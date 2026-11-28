@@ -1,5 +1,10 @@
 # Aftersound: what changed
 
+## 0.2.6 (2026-11-28)
+
+- On the dark theme the DAP mark and the name sit where they do on
+  the light one, inside the corner of the glass.
+
 ## 0.2.5 (2026-11-28)
 
 - Fixed: a linked setting moved straight after it was linked could
