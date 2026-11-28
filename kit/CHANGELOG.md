@@ -6,6 +6,9 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-11-28
 
+- The DAP mark and the plugin's name sit in the same place on the
+  dark theme as on the light: inside the corner of the glass, no
+  longer breaking past its edge.
 - New: a transformer's core can be read by a second winding.
   `Transformer::opening` says how much a small signal wound beside
   the sound gets through, from nought when the sound has filled the

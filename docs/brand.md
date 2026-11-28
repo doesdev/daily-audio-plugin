@@ -30,9 +30,9 @@ dark version did not; they are left out until one way is chosen.
 
 The mark is in the README and in every editor. There it sits at the
 top left corner of the glass, 128 wide, with the plugin's name
-centred under its letters in purple, at 15 px. On the dark theme it
-breaks past the corner's edge; on the light theme, whose ground is
-pale, it keeps inside the corner, since the part past the edge would
-be cream on grey. The placement was chosen on the design canvas. A
+centred under its letters in purple, at 15 px. It keeps inside the
+corner in both themes, in the same place: the dark theme used to
+let it break past the corner's edge, and the owner chose the light
+theme's place for both. A
 plugin's one line about itself, which used to sit under its name, is
 now what pointing at the name shows.
