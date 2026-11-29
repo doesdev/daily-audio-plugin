@@ -85,6 +85,38 @@ export const describe = (row, norm) => {
   return row.unit ? `${text} ${row.unit}` : text
 }
 
+// Two levels held as one (`levels`): `a` has gone from `fromA` to
+// `toA`, and `b`, which stood at `fromB`, goes the same count of its
+// own units the other way, as far as its range lets it. So pushing
+// harder into a valve leaves what comes out no louder.
+export const countered = (a, b, fromA, fromB, toA) => {
+  const moved = plainOf(a, toA) - plainOf(a, fromA)
+  return normOf(b, clamp(plainOf(b, fromB) - moved, b.lo, b.hi))
+}
+
+// The arc of a ring: from the top of a circle of radius `r` round
+// (100, 100) to `turn` of the way round, where 1 is the 135 degrees
+// either side that a ring runs to. Clockwise for more, the other way
+// for less.
+export const ringArc = (r, turn) => {
+  const at = (t) => {
+    const a = t * 0.75 * Math.PI
+    return `${(100 + r * Math.sin(a)).toFixed(2)} ` +
+      `${(100 - r * Math.cos(a)).toFixed(2)}`
+  }
+  const [from, to] = turn < 0 ? [turn, 0] : [0, turn]
+  return `M${at(from)}A${r} ${r} 0 0 1 ${at(to)}`
+}
+
+// How far round its ring a level sits, from -1 to 1: nothing at the
+// level it rests at, the top of the ring.
+export const ringTurn = (row, norm) => {
+  const rest = plainOf(row, row.default)
+  const plain = plainOf(row, norm)
+  const room = plain < rest ? rest - row.lo : row.hi - rest
+  return room > 0 ? clamp((plain - rest) / room, -1, 1) : 0
+}
+
 // The normalized value for text a person typed, or null. A number may
 // carry the setting's unit or not, and a k for thousands ("8k", "1.2k
 // Hz"); a list is chosen by name, or by the start of one.
@@ -2497,6 +2529,200 @@ export const faders = (...children) => h('div.kit-faders', {}, children)
 // What stands beside the picture, one thing over another, at the foot
 // of the glass.
 export const column = (...children) => h('div.kit-column', {}, children)
+
+// ---- input and output: two levels in one knob
+//
+// The kit's one knob, for the two levels a plugin that bends the
+// sound is worked by: how hard the sound goes in, on the inner ring,
+// and how loud it comes out, on the outer. Each ring fills from the
+// top, so with the two linked they mirror each other.
+//
+// Linked, which is how it starts, the whole knob is one control: drag
+// it anywhere and input goes one way while output goes the other by
+// the same amount. The link in the gap at the foot of the rings lets
+// go, and then each ring is its own: drag on the inner for input, on
+// the outer for output. Linking again keeps the two where they are
+// and moves them together from there.
+//
+// The number in the middle is input's, and output's while the outer
+// ring is the one being touched. Purple is for the ring in hand.
+const RINGS = { input: 56, output: 80 }
+
+export const levels = (ui, opts = {}) => {
+  const { gain_in: input, output, level_link: link } = ui.p
+  const sides = { input, output }
+  const linked = () => link.plain === 1
+  const texts = { input: valueText(input), output: valueText(output) }
+  const ring = (name) => {
+    const r = RINGS[name]
+    return {
+      track: h('path.kit-ring-track', {
+        d: ringArc(r, -1) + ringArc(r, 1).replace('M', 'L')
+      }),
+      fill: h(`path.kit-ring-fill.kit-ring-${name}`),
+      dot: h(`circle.kit-ring-dot.kit-ring-${name}`, { r: 7 })
+    }
+  }
+  const drawn = { input: ring('input'), output: ring('output') }
+  // Each ring is a slider of its own to a keyboard and a reader.
+  const sliders = Object.fromEntries(Object.keys(sides).map((name) => [
+    name, h('g.kit-ring', {
+      tabindex: 0, role: 'slider', 'data-ring': name,
+      'aria-label': sides[name].row.title
+    }, drawn[name].track, drawn[name].fill, drawn[name].dot)
+  ]))
+  const svg = h('svg.kit-rings-drawn', { viewBox: '8 8 184 184' },
+    sliders.output, sliders.input,
+    h('path.kit-ring-tick', { d: 'M100 8V18M100 34V40' }))
+  const button = h('button.kit-link.kit-rings-link', {
+    type: 'button',
+    onclick: () => link.set(linked() ? 0 : 1)
+  }, icon('link'))
+  const said = h('span.kit-rings-name')
+  const rings = h('div.kit-rings', {}, svg,
+    h('div.kit-rings-read', {}, said, texts.input, texts.output), button)
+  const el = h('div.kit-control.kit-levels', { 'data-key': 'levels' },
+    h('span.kit-title', {}, opts.title ?? 'Level'), rings)
+
+  let shown = 'input'
+  const show = () => {
+    Object.entries(sides).forEach(([name, handle]) => {
+      const turn = ringTurn(handle.row, handle.value)
+      const r = RINGS[name]
+      const a = turn * 0.75 * Math.PI
+      drawn[name].fill.setAttribute('d', ringArc(r, turn))
+      drawn[name].dot.setAttribute('cx', 100 + r * Math.sin(a))
+      drawn[name].dot.setAttribute('cy', 100 - r * Math.cos(a))
+      sliders[name].setAttribute('aria-valuetext', handle.text)
+    })
+    const on = linked()
+    button.setAttribute('aria-pressed', on)
+    button.setAttribute('aria-label', on
+      ? 'Input and output move as one. Press to part them'
+      : 'Link input and output')
+    el.dataset.shown = shown
+    said.textContent = shown === 'input' ? 'In' : 'Out'
+  }
+
+  // What a gesture moves: both when linked, else the ring it is on.
+  const moving = (name) => (linked() ? ['input', 'output'] : [name])
+  const hold = (names) => {
+    if (names) el.dataset.held = names.join(' ')
+    else delete el.dataset.held
+    ui.touch(names ? names[0] : null)
+  }
+  // The ring a point is over: inside the gap between them is input.
+  const under = (event) => {
+    const box = svg.getBoundingClientRect()
+    const scale = 184 / box.width
+    const x = (event.clientX - box.left) * scale - 92
+    const y = (event.clientY - box.top) * scale - 92
+    return Math.hypot(x, y) < (RINGS.input + RINGS.output) / 2
+      ? 'input'
+      : 'output'
+  }
+  // Moves the ring `name` to `norm`, and with it the other when the
+  // two are linked, from where each stood when the gesture began.
+  const move = (name, norm, from) => {
+    const [lead, other] = name === 'input'
+      ? [input, output]
+      : [output, input]
+    lead.move(norm)
+    if (!linked()) return
+    const [fromLead, fromOther] = name === 'input'
+      ? [from.input, from.output]
+      : [from.output, from.input]
+    other.move(countered(lead.row, other.row, fromLead, fromOther, lead.value))
+  }
+  const once = (name, norm) => {
+    const from = { input: input.value, output: output.value }
+    const names = moving(name)
+    names.forEach((n) => sides[n].begin())
+    move(name, norm, from)
+    names.forEach((n) => sides[n].end())
+  }
+
+  let drag = null
+  rings.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || event.target.closest('button, input')) return
+    const name = linked() ? 'input' : under(event)
+    drag = {
+      name, at: event.clientY, input: input.value, output: output.value
+    }
+    shown = name
+    rings.setPointerCapture(event.pointerId)
+    hold(moving(name))
+    moving(name).forEach((n) => sides[n].begin())
+    show()
+  })
+  rings.addEventListener('pointermove', (event) => {
+    if (!drag) return
+    const fine = event.shiftKey || prefs.fine === 'Always'
+    const { row } = sides[drag.name]
+    move(drag.name,
+      dragged(row, drag[drag.name], drag.at - event.clientY, fine), drag)
+  })
+  const stop = () => {
+    if (!drag) return
+    moving(drag.name).forEach((n) => sides[n].end())
+    drag = null
+    hold(null)
+  }
+  rings.addEventListener('pointerup', stop)
+  rings.addEventListener('pointercancel', stop)
+  rings.addEventListener('dblclick', (event) => {
+    if (event.target.closest('button, input, output')) return
+    moving(linked() ? 'input' : under(event))
+      .forEach((n) => sides[n].set(sides[n].row.default))
+  })
+  rings.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    const name = linked() ? 'input' : under(event)
+    const { row, value: from } = sides[name]
+    shown = name
+    once(name, nudged(row, from, event.deltaY < 0 ? 1 : -1, event.shiftKey))
+    show()
+  }, { passive: false })
+  Object.entries(sliders).forEach(([name, slider]) => {
+    slider.addEventListener('focus', () => { shown = name; show() })
+    slider.addEventListener('keydown', (event) => {
+      const { row, value: from } = sides[name]
+      if (event.key === 'Enter') return texts[name].edit()
+      if (event.key === 'Delete' || event.key === 'Backspace') {
+        return moving(name).forEach((n) => sides[n].set(sides[n].row.default))
+      }
+      const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
+      if (!by[event.key]) return
+      event.preventDefault()
+      once(name, nudged(row, from, by[event.key], event.shiftKey))
+    })
+  })
+  // Each ring has the menu any value has: type, copy, lock, learn,
+  // and linking it to other instances.
+  rings.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    event.kitMenu = true
+    const name = under(event)
+    shown = name
+    show()
+    valueMenu(el, sides[name], texts[name], ui, [event.clientX, event.clientY])
+  })
+  ;[input, output, link].forEach((handle) => handle.on(show))
+  show()
+  // The knob is as tall as the room the meters beside it leave, and a
+  // box cannot be told in a stylesheet to be as wide as it turns out
+  // tall, so it is told here.
+  new ResizeObserver(() => {
+    el.style.width = `${rings.offsetHeight}px`
+  }).observe(rings)
+  return el
+}
+
+// The knob beside the two meters it sets, one over the other: the
+// name over each starts on one line, and the knob ends where the
+// lower meter does.
+export const levelled = (ui, ...meters) => h('div.kit-levelled', {},
+  levels(ui), h('div.kit-readouts.kit-stacked', {}, meters))
 
 // Both, Mid, Side: small pills on the glass, since it is for hearing
 // with and not a part of the sound.

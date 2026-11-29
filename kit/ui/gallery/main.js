@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  span, pairs, pad, notice, menu, toggle, column, listen, flag
+  span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled
 } from './kit/kit.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
@@ -51,6 +51,23 @@ const PAGES = {
         value(ui.p.tone, { ui }),
         value(ui.p.mix, { ui }),
         value(ui.p.output, { ui, bipolar: true })),
+      foot(ui, choice(ui.p.shape, { ui })))
+  ],
+  levels: (ui) => [
+    glass(
+      header(ui, { note: 'Input and output in one knob' }),
+      stage(
+        column(
+          listen(ui.p.listen, { ui }),
+          levelled(ui,
+            meter(ui.m.input, { title: 'In' }),
+            meter(ui.m.level, { title: 'Out' }))),
+        picture(ui, curve(ui)))),
+    sheet(
+      values(
+        value(ui.p.drive, { ui }),
+        value(ui.p.tone, { ui }),
+        value(ui.p.mix, { ui })),
       foot(ui, choice(ui.p.shape, { ui })))
   ],
   groups: (ui) => [

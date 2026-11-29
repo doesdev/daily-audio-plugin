@@ -752,6 +752,33 @@
         "steel_closes_sooner_than_nickel_on_a_quieter_sound",
         "its_reach_grows_with_the_drive_and_the_depth_of_the_note"
       ]
+    },
+    {
+      "id": "levels",
+      "what": "Input and output level for a plugin that bends the sound",
+      "covers": [
+        "levels",
+        "levelled"
+      ],
+      "leaders": [
+        {
+          "who": "Soundtoys Decapitator",
+          "does": "A drive knob with an Auto switch that turns the output down as the drive goes up, and a separate output knob",
+          "source": null
+        },
+        {
+          "who": "FabFilter Saturn 2",
+          "does": "Separate input and output level knobs, set one at a time",
+          "source": null
+        }
+      ],
+      "ours": "One knob of two rings, input inside and output outside. Linked, a drag moves both opposite ways by the same count of dB, so the valve is hit harder without the result getting louder; parted, each ring is its own, and linked again they go on from where they stand. Each ring is a slider to a keyboard and a reader, has the menu any value has, and turns purple alone while it is held. Under in one respect: the link is the editor's, so a host that automates input does not move output with it; next is to carry the link into the plugin for hosts that ask.",
+      "verdict": "meets",
+      "proof": [
+        "input and output are one knob, linked until parted",
+        "linked, one level goes as far down as the other goes up",
+        "a ring fills from the top, by how far from rest"
+      ]
     }
   ]
 }

@@ -212,6 +212,64 @@ test('a digit starts a value with no click first, and Delete is the default', as
   })
 })
 
+test('input and output are one knob, linked until parted', async (assert) => {
+  const plain = (key) => `(() => {
+    const el = document.querySelector('.kit-ring[data-ring="${key}"]')
+    return el.getAttribute('aria-valuetext')
+  })()`
+  const box = (sel) => `(() => {
+    const r = document.querySelector('${sel}').getBoundingClientRect()
+    return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+  })()`
+  await onGallery('levels', [], async (tab) => {
+    // It stands beside the meters it sets: the names on one line, and
+    // the link at its foot level with the foot of the lower meter.
+    const name = await tab.evaluate(box('.kit-levels .kit-title'))
+    const first = await tab.evaluate(box('.kit-stacked .kit-title'))
+    const link = await tab.evaluate(box('.kit-rings-link'))
+    const rings = await tab.evaluate(box('.kit-rings'))
+    const foot = await tab.evaluate(
+      box('.kit-stacked .kit-meter:last-child .kit-segments'))
+    assert.truthy(Math.abs(name.top - first.top) < 1, 'the names line up')
+    assert.truthy(Math.abs(link.bottom - foot.bottom) < 1, 'the feet line up')
+    assert.truthy(Math.abs((rings.right - rings.left) -
+      (rings.bottom - rings.top)) < 1, 'the knob is round')
+    assert.truthy(rings.top - name.bottom > 8, 'the name has room under it')
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    // Linked: one drag moves both, opposite ways by the same amount.
+    await STEPS.drag(tab, ['.kit-rings', 40])
+    assert.is(await tab.evaluate(plain('input')), '12.0 dB')
+    assert.is(await tab.evaluate(plain('output')), '-12.0 dB')
+    const moved = (await posted(tab)).map((m) => [m.type, m.id])
+    assert.deepEqual(moved.filter(([type]) => type === 'begin'),
+      [['begin', 42], ['begin', 3]])
+    assert.deepEqual(moved.filter(([type]) => type === 'end'),
+      [['end', 42], ['end', 3]])
+
+    // Parted: the outer ring is output's alone, the inner input's.
+    await click(tab, '.kit-rings-link')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-rings-link").getAttribute("aria-pressed")'),
+    'false')
+    const r = await tab.evaluate(box('.kit-rings'))
+    const mid = { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }
+    const size = r.right - r.left
+    await STEPS.dragAt(tab, [{ x: mid.x - size * 0.42, y: mid.y }, 20])
+    assert.is(await tab.evaluate(plain('input')), '12.0 dB')
+    assert.is(await tab.evaluate(plain('output')), '-7.5 dB')
+    await STEPS.dragAt(tab, [{ x: mid.x - size * 0.2, y: mid.y }, -20])
+    assert.is(await tab.evaluate(plain('input')), '6.0 dB')
+    assert.is(await tab.evaluate(plain('output')), '-7.5 dB')
+
+    // Linked again they go on from where they are.
+    await click(tab, '.kit-rings-link')
+    await STEPS.dragAt(tab, [{ x: mid.x - size * 0.2, y: mid.y }, 10])
+    assert.is(await tab.evaluate(plain('input')), '9.0 dB')
+    assert.is(await tab.evaluate(plain('output')), '-10.5 dB')
+  })
+})
+
 test('quality is the plugin\'s own, and can be kept as the default', async (assert) => {
   const pick = (row, name) => ({
     sel: `[data-setting="${row}"] .kit-option`, text: name

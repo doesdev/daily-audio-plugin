@@ -153,6 +153,14 @@ export const STEPS = {
     await mouse(tab, 'mouseMoved', { x: point.x, y: point.y - dy })
     await mouse(tab, 'mouseReleased', { x: point.x, y: point.y - dy })
   },
+  // The same from a point of the window, for a control whose parts
+  // are told apart by where on it the press lands.
+  dragAt: async (tab, [point, dy]) => {
+    await mouse(tab, 'mouseMoved', point, 'none')
+    await mouse(tab, 'mousePressed', point)
+    await mouse(tab, 'mouseMoved', { x: point.x, y: point.y - dy })
+    await mouse(tab, 'mouseReleased', { x: point.x, y: point.y - dy })
+  },
   // Press on an element, move `dx` pixels to the right, and let go.
   slide: async (tab, [spec, dx]) => {
     const point = await at(tab, spec)

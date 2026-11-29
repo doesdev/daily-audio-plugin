@@ -92,6 +92,10 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
     'How far a held loud sound eases back'),
   range(23, 'tube_glow', 'Glow', [0, 100, 0], '%',
     'How high the harmonics it adds sit'),
+  range(42, 'gain_in', 'Input', [-24, 24, 0], 'dB',
+    'How hard the sound is pushed in', { decimals: 1 }),
+  { ...list(43, 'level_link', 'Link levels', ['Off', 'On'],
+    'Input and output move as one'), default: 1 },
   list(40, 'oversampling', 'Oversampling',
     ['Auto', 'Off', '2x', '4x', '8x', '16x'], 'The rate the bend runs at'),
   list(41, 'render', 'When rendering',
@@ -180,6 +184,16 @@ export const SCENES = [
   },
   { name: 'bypassed', steps: [['click', '.kit-power'], ['away']] },
   { name: 'groups', page: 'groups' },
+  { name: 'levels', page: 'levels', steps: [['drag', '.kit-rings', 40]] },
+  {
+    name: 'levels-apart',
+    page: 'levels',
+    steps: [
+      ['drag', '.kit-rings', 40],
+      ['click', '.kit-rings-link'],
+      ['away']
+    ]
+  },
   {
     name: 'tube',
     page: 'tone',

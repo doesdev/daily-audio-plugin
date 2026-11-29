@@ -4,6 +4,17 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-11-29
+
+- New: input and output in one knob. The inner ring is how hard the
+  sound goes in and the outer how loud it comes out. Linked, which is
+  how it starts, the whole knob is one control and the two go
+  opposite ways by the same amount; the link at its foot parts them,
+  and then each ring is dragged by itself. It stands in the glass
+  beside the In and Out meters, which sit one over the other there.
+- New: `kit::input_level`, `kit::output_level` and `kit::level_link`
+  for any plugin that bends the sound.
+
 ## 2026-11-28
 
 - The DAP mark and the plugin's name sit in the same place on the
