@@ -1,0 +1,188 @@
+[
+  {
+    "name": "editor",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    }
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    }
+  },
+  {
+    "name": "thrown",
+    "values": {
+      "throw": 10,
+      "push": 9,
+      "cone": 50,
+      "input": 0.85,
+      "level": 0.83,
+      "travel": 0.2,
+      "reach": 0.67
+    }
+  },
+  {
+    "name": "ringing",
+    "theme": "light",
+    "values": {
+      "damping": 5,
+      "cone": 45,
+      "input": 0.8,
+      "level": 0.8,
+      "travel": 0.82,
+      "reach": 0.73
+    }
+  },
+  {
+    "name": "held",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"cone\"] .kit-scrub",
+        30
+      ]
+    ]
+  },
+  {
+    "name": "held-dark",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.37,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"throw\"] .kit-scrub",
+        30
+      ]
+    ]
+  },
+  {
+    "name": "both",
+    "values": {
+      "rides": "Both",
+      "throw": 3,
+      "input": 0.8,
+      "level": 0.8,
+      "travel": 0.63,
+      "reach": 0.3
+    }
+  },
+  {
+    "name": "sidechain",
+    "values": {
+      "key": "On",
+      "push": 6,
+      "input": 0.7,
+      "level": 0.72,
+      "travel": 0.74,
+      "reach": 0.53
+    }
+  },
+  {
+    "name": "sides",
+    "theme": "light",
+    "values": {
+      "listen": "Side",
+      "balance": 40,
+      "input": 0.8,
+      "level": 0.7,
+      "travel": 0.63,
+      "reach": 0.3
+    }
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "controls",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "hover",
+        "[data-key=\"throw\"] .kit-scrub"
+      ]
+    ],
+    "crop": [
+      ".kit-sheet"
+    ]
+  },
+  {
+    "name": "quality",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-settings"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "levels",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "drag",
+        ".kit-rings",
+        20
+      ]
+    ]
+  }
+]

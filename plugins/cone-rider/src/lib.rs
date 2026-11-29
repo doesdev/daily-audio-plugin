@@ -1,0 +1,528 @@
+//! Cone Rider: the sides ride a loudspeaker cone that the middle's
+//! bass moves. The cone is a mass on a spring, filled by the middle
+//! (or by another track), and stopped softly at the end of its travel.
+//! Whatever rides it comes from a little nearer as it moves out and a
+//! little further as it moves back, so its pitch bends in time with
+//! the bass: the Doppler of a single full range speaker, put only on
+//! the stereo image. The middle, and so the sound in mono, comes out
+//! as it went in.
+
+use kit::level::{db_to_gain, peak, to_fraction};
+use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
+use kit_dsp::{Bend, Delay, FLOOR, Match, MidSide, Oversampled, Smooth, Svf, pole};
+
+// Indexes into PARAMS, for `Block`.
+pub const THROW: usize = 0;
+pub const PUSH: usize = 1;
+pub const CONE: usize = 2;
+pub const DAMPING: usize = 3;
+pub const RIDES: usize = 4;
+pub const MIX: usize = 5;
+pub const BYPASS: usize = 6;
+pub const MATCH: usize = 7;
+pub const BALANCE: usize = 8;
+pub const LISTEN: usize = 9;
+pub const KEY: usize = 10;
+pub const OVERSAMPLING: usize = 11;
+pub const RENDER: usize = 12;
+pub const GAIN_IN: usize = 13;
+pub const OUTPUT: usize = 14;
+pub const LEVEL_LINK: usize = 15;
+// Indexes into METERS.
+pub const INPUT: usize = 0;
+pub const LEVEL: usize = 1;
+pub const TRAVEL: usize = 2;
+pub const REACH: usize = 3;
+
+// What rides the cone.
+pub const SIDES: usize = 0;
+pub const BOTH: usize = 1;
+
+/// The speed of sound in air at room temperature, in metres a second.
+pub const SOUND: f32 = 343.0;
+/// The most Throw there is, in centimetres. At 16 cm a 60 Hz bass that
+/// fills the cone bends what rides it by about three semitones.
+pub const MOST_THROW: f32 = 16.0;
+
+// How fast a moved setting is followed, in ms.
+const EASE_MS: f32 = 20.0;
+// The reach meter holds its peak this long, so the picture can read
+// it at the rate an editor redraws.
+const REACH_HOLD_MS: f32 = 60.0;
+// Room in the riding delay at the fastest rate there is: enough for
+// twice the most throw at 16 times 192 kHz, and a little over.
+const RING: usize = 8192;
+
+/// How much the cone rings at its resonance, as a filter's Q, for
+/// Damping as a part from nought to one: fully damped it is 0.5 and
+/// does not ring at all, undamped 5.
+pub fn q_of(damping: f32) -> f32 {
+    0.5 * 10f32.powf(1.0 - damping.clamp(0.0, 1.0))
+}
+
+/// Where the cone sits, from -1 (all the way back) to 1 (all the way
+/// out), for a mass on a spring with its resonance at `hz` and its
+/// ring `q`, pushed by `push` (a gain). Below the resonance it goes
+/// as far as it is pushed; above, 12 dB an octave less. Its
+/// suspension stops it softly at the end of its travel.
+#[derive(Debug, Clone, Copy)]
+pub struct Cone {
+    svf: Svf,
+}
+
+impl Cone {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            svf: Svf::new(rate),
+        }
+    }
+
+    pub fn set(&mut self, hz: f32, q: f32) {
+        self.svf.set(hz, q);
+    }
+
+    pub fn reset(&mut self) {
+        self.svf.reset();
+    }
+
+    #[inline]
+    pub fn next(&mut self, x: f32, push: f32) -> f32 {
+        (self.svf.next(x).low * push).tanh()
+    }
+}
+
+/// How far a steady note at `hz` of size `size` moves a cone at
+/// `cone` hertz ringing `q`, pushed by `push`: the farthest it goes
+/// each way, from nought to one, the end of its travel. A mass on a
+/// spring, then the suspension.
+pub fn reach_at(hz: f32, size: f32, cone: f32, q: f32, push: f32) -> f32 {
+    let r = hz / cone;
+    let gain = 1.0 / ((1.0 - r * r).powi(2) + (r / q).powi(2)).sqrt();
+    (size * gain * push).tanh()
+}
+
+/// How far, in cents either way, a note at `hz` moving the cone
+/// `reach` of its travel bends what rides it, with `throw` in
+/// centimetres: the cone's fastest speed over the speed of sound.
+pub fn cents_at(hz: f32, throw: f32, reach: f32) -> f32 {
+    let speed = std::f32::consts::TAU * hz * throw * 0.01 * reach;
+    1200.0 * (1.0 + speed / SOUND).log2()
+}
+
+/// How many plain samples late anything that rides is at rest: enough
+/// that the cone at the end of the most throw toward the listener is
+/// still behind now. Everything else waits as long.
+pub fn rest_of(rate: f32) -> usize {
+    (MOST_THROW * 0.01 / SOUND * rate).ceil() as usize + 1
+}
+
+/// What rides the cone: a delay read nearer as the cone comes out and
+/// further as it goes back. It runs at whatever rate keeps the bend
+/// from folding back, and at rest it is a whole number of samples
+/// late, so a still cone is only a delay.
+#[derive(Clone, Copy)]
+pub struct Rider {
+    // The plain rate, and how many times that this one runs at.
+    rate: f32,
+    times: f32,
+    rest: f32,
+    ring: [f32; RING],
+    at: usize,
+}
+
+impl Rider {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            rate,
+            times: 1.0,
+            rest: rest_of(rate) as f32,
+            ring: [0.0; RING],
+            at: 0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.ring = [0.0; RING];
+    }
+
+    /// One sample, with the cone brought `ahead` seconds of sound
+    /// nearer than where it rests (less than nought: further away).
+    #[inline]
+    pub fn next(&mut self, x: f32, ahead: f32) -> f32 {
+        self.ring[self.at] = x;
+        let late = (self.rest - ahead * self.rate) * self.times;
+        let late = late.clamp(1.0, (RING - 3) as f32);
+        let whole = late as usize;
+        let part = late - whole as f32;
+        let back = |n: usize| self.ring[(self.at + RING - n) % RING];
+        let (y0, y1, y2, y3) = (
+            back(whole - 1),
+            back(whole),
+            back(whole + 1),
+            back(whole + 2),
+        );
+        self.at = (self.at + 1) % RING;
+        hermite(y0, y1, y2, y3, part)
+    }
+}
+
+impl Bend for Rider {
+    fn retune(&mut self, rate: f32) {
+        self.times = rate / self.rate;
+    }
+}
+
+/// Four points' curve between the middle two, at `t` from nought (at
+/// `y1`) to one (at `y2`): smooth through each sample, and exactly the
+/// sample at nought.
+#[inline]
+pub fn hermite(y0: f32, y1: f32, y2: f32, y3: f32, t: f32) -> f32 {
+    let c1 = 0.5 * (y2 - y0);
+    let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
+    let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
+    ((c3 * t + c2) * t + c1) * t + y1
+}
+
+/// The rate Auto wants, as a power of two, for a cone whose ride is
+/// moving `speed` (seconds of delay a second): plain while it is
+/// still, and more the faster it bends.
+pub fn wanted(speed: f32) -> usize {
+    match speed {
+        s if s < 1e-5 => 0,
+        s if s < 0.01 => 1,
+        s if s < 0.05 => 2,
+        _ => 3,
+    }
+}
+
+/// Auto for one thing that rides: the rate `wanted` asks for while
+/// it is moving and there is something riding, taken up at once and
+/// let go a step at a time, a quarter of a second after it is not
+/// needed. A silent half, or a still one, runs at the plain rate.
+#[derive(Debug, Clone, Copy)]
+pub struct Pace {
+    rate: f32,
+    fall: f32,
+    speed: f32,
+    size: f32,
+    last: f32,
+    log2: usize,
+    calm: u32,
+}
+
+impl Pace {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            rate,
+            fall: pole(50.0, rate),
+            speed: 0.0,
+            size: 0.0,
+            last: 0.0,
+            log2: 0,
+            calm: 0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::new(self.rate);
+    }
+
+    /// The rate for a sample `x` riding a cone `ahead` seconds near.
+    #[inline]
+    pub fn next(&mut self, x: f32, ahead: f32) -> usize {
+        self.speed = ((ahead - self.last).abs() * self.rate).max(self.speed * self.fall);
+        self.size = x.abs().max(self.size * self.fall);
+        self.last = ahead;
+        let want = match self.size > FLOOR {
+            true => wanted(self.speed),
+            false => 0,
+        };
+        if want >= self.log2 {
+            (self.log2, self.calm) = (want, 0);
+        } else {
+            self.calm += 1;
+            if self.calm as f32 >= self.rate * 0.25 {
+                (self.log2, self.calm) = (self.log2 - 1, 0);
+            }
+        }
+        self.log2
+    }
+}
+
+pub struct ConeRider {
+    rate: f32,
+    mix: Smooth,
+    gain_in: Smooth,
+    output: Smooth,
+    ride_mid: Smooth,
+    throw: Smooth,
+    matcher: Match,
+    halves: MidSide,
+    rendering: bool,
+    cone: Cone,
+    sides: Oversampled<Rider>,
+    middle: Oversampled<Rider>,
+    waiting: [Delay; 2],
+    // Auto's choice: how fast the ride has bent lately, and how long it
+    // has wanted less than it has.
+    paces: [Pace; 2],
+    reach: f32,
+    reach_fall: f32,
+}
+
+impl Plugin for ConeRider {
+    // A delay moved by a sound: a modulation effect.
+    const CATEGORY: kit::Category = kit::Category::Modulation;
+    const INFO: &'static Info = &Info {
+        name: "Cone Rider",
+        vendor: kit::VENDOR,
+        url: "https://github.com/doesdev/daily-audio-plugin",
+        description: "The sides ride a speaker cone the middle's bass moves",
+        version: env!("CARGO_PKG_VERSION"),
+        // Fixed for good: hosts save projects by these three.
+        clap_id: "dev.doesdev.cone-rider",
+        vst3_processor: [0xD02B_28E5, 0xEF04_FC06, 0xCD8A_7B8C, 0x7D70_B26D],
+        vst3_controller: [0x0167_E424, 0x67E1_BB92, 0xD12D_CAE5, 0xEE84_FF11],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        size: (820, 500),
+        min_size: (615, 375),
+    };
+
+    // The ids are fixed for good too. A new setting takes the next id
+    // and goes wherever it reads best; none is ever reused.
+    const PARAMS: &'static [Param] = &[
+        range(0, "throw", "Throw", "Cone", (0.0, MOST_THROW as f64, 2.0), "cm")
+            // The small throws are the subtle ones, so they get most of
+            // the travel; 2 cm sits halfway.
+            .skew(3.0)
+            .decimals(2)
+            .about("How far the cone travels either way when it is filled: the further, the more what rides it bends"),
+        range(1, "push", "Push", "Cone", (-24.0, 24.0, 0.0), "dB")
+            .decimals(1)
+            .about("How hard the middle's bass pushes the cone toward the end of its travel"),
+        range(2, "cone", "Cone", "Cone", (20.0, 400.0, 80.0), "Hz")
+            .skew(2.5)
+            .step(1.0)
+            .decimals(0)
+            .about("The cone's resonance: notes below it move it fully, notes above far less"),
+        range(3, "damping", "Damping", "Cone", (0.0, 100.0, 60.0), "%")
+            .decimals(0)
+            .about("How much the cone is held from ringing at its resonance"),
+        list(4, "rides", "Rides", "Cone", &["Sides", "Both"], SIDES)
+            .about("What rides the cone: the sides alone, leaving mono untouched, or the whole sound"),
+        kit::mix(5),
+        // Ids 6 to 9 are the meters'.
+        kit::bypass(10),
+        kit::level_match(11),
+        kit::balance(12),
+        kit::listen(13),
+        kit::key(14),
+        kit::oversampling(15),
+        kit::render_quality(16),
+        kit::input_level(17),
+        kit::output_level(18),
+        kit::level_link(19),
+    ];
+
+    // A sidechain: another track's bass can move the cone.
+    const KEY_IN: u32 = 2;
+    const METERS: &'static [Param] = &[
+        meter(6, "input", "In"),
+        meter(7, "level", "Out"),
+        meter(8, "travel", "Travel").fraction(),
+        meter(9, "reach", "Reach").fraction(),
+    ];
+
+    const ASSETS: &'static [Asset] = &[
+        ("/main.js", "text/javascript", include_str!("../ui/main.js")),
+        ("/style.css", "text/css", include_str!("../ui/style.css")),
+        ("/cone.js", "text/javascript", include_str!("../ui/cone.js")),
+    ];
+
+    fn new() -> Self {
+        let rate = 48_000.0;
+        Self {
+            rate,
+            mix: Smooth::new(1.0, EASE_MS, rate),
+            gain_in: Smooth::new(1.0, EASE_MS, rate),
+            output: Smooth::new(1.0, EASE_MS, rate),
+            ride_mid: Smooth::new(0.0, EASE_MS, rate),
+            throw: Smooth::new(0.0, EASE_MS, rate),
+            matcher: Match::new(rate),
+            halves: MidSide::new(rate),
+            rendering: false,
+            cone: Cone::new(rate),
+            sides: Oversampled::new(rate, false, Rider::new(rate)),
+            middle: Oversampled::new(rate, false, Rider::new(rate)),
+            waiting: std::array::from_fn(|_| Delay::new(1)),
+            paces: [Pace::new(rate); 2],
+            reach: 0.0,
+            reach_fall: 0.0,
+        }
+    }
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
+    fn latency(&self) -> u32 {
+        (self.sides.delay() + rest_of(self.rate)) as u32
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        let at = |index: usize| Self::PARAMS[index].default as f32;
+        self.rate = rate;
+        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
+        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
+        self.ride_mid = Smooth::new(0.0, EASE_MS, rate);
+        self.throw = Smooth::new(at(THROW) * 0.01 / SOUND, EASE_MS, rate);
+        self.matcher = Match::new(rate);
+        self.halves = MidSide::new(rate);
+        self.cone = Cone::new(rate);
+        self.sides = Oversampled::new(rate, self.rendering, Rider::new(rate));
+        self.middle = Oversampled::new(rate, self.rendering, Rider::new(rate));
+        let late = self.sides.delay() + rest_of(rate) + 1;
+        self.waiting = std::array::from_fn(|_| Delay::new(late));
+        self.paces = [Pace::new(rate); 2];
+        self.reach = 0.0;
+        self.reach_fall = 1.0 / (REACH_HOLD_MS * 0.001 * rate);
+    }
+
+    fn reset(&mut self) {
+        self.cone.reset();
+        self.sides.reset(Rider::reset);
+        self.middle.reset(Rider::reset);
+        self.waiting.iter_mut().for_each(Delay::reset);
+        self.paces.iter_mut().for_each(Pace::reset);
+        self.reach = 0.0;
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        // The throw in seconds of sound: how much nearer the cone
+        // brings what rides it at the end of its travel.
+        let throw = block.value(THROW) * 0.01 / SOUND;
+        let push = db_to_gain(block.value(PUSH));
+        let mix = block.value(MIX) / 100.0;
+        let gain_in = db_to_gain(block.value(GAIN_IN));
+        let output = db_to_gain(block.value(OUTPUT));
+        let ride_mid = match block.choice(RIDES) {
+            BOTH => 1.0,
+            _ => 0.0,
+        };
+        let matching = block.choice(MATCH) == 1;
+        let balance = block.value(BALANCE) / 100.0;
+        let listen = block.choice(LISTEN);
+        let keyed = block.on(KEY);
+        let quality = quality(
+            block.choice(OVERSAMPLING),
+            block.choice(RENDER),
+            self.rendering,
+        );
+        // The cone is a filter on what pushes it, never on the sound,
+        // so it is set once a block and a step in it is not heard.
+        self.cone
+            .set(block.value(CONE), q_of(block.value(DAMPING) / 100.0));
+        let rest = rest_of(self.rate);
+        let late = (self.sides.delay() + rest + 1) as f32;
+
+        let mut heard = 0.0f32;
+        for ch in 0..block.inputs() {
+            heard = heard.max(peak(block.input(ch)));
+        }
+        let mut at = 0.0f32;
+        for i in 0..block.frames() {
+            // What came in, before Input: matching holds the level
+            // going out to this, so Input then only pushes the cone.
+            let came = sample(block, 0, i).powi(2) + sample(block, 1, i).powi(2);
+            let (mix, output) = (self.mix.next(mix), self.output.next(output));
+            let (gain_in, throw) = (self.gain_in.next(gain_in), self.throw.next(throw));
+            let ride_mid = self.ride_mid.next(ride_mid);
+            // Input is the level of everything that follows: what
+            // pushes, what rides, and what it is mixed with.
+            let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
+            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            // What fills the cone: the middle, or with the sidechain on
+            // the middle of the track routed there, and then nothing
+            // of this sound's own.
+            let pusher = match keyed {
+                true => (key_sample(block, 0, i) + key_sample(block, 1, i)) * 0.5 * gain_in,
+                false => mid,
+            };
+            at = self.cone.next(pusher, push);
+            self.reach = (self.reach - self.reach_fall).max(at.abs());
+            let ahead = at * throw;
+
+            // Each half at the rate that keeps its bend from folding
+            // back: Auto asks only of a half that rides and is moving.
+            let mid_ahead = ahead * ride_mid;
+            let [side_rate, mid_rate] = match quality.rate {
+                Rate::Fixed(log2) => [log2, log2],
+                Rate::Auto => [
+                    self.paces[0].next(side, ahead),
+                    self.paces[1].next(mid, mid_ahead),
+                ],
+            };
+            let ridden_side = self.sides.next(side, ahead, side_rate, |rider, x, ahead| {
+                rider.next(x, ahead)
+            });
+            let ridden_mid = self
+                .middle
+                .next(mid, mid_ahead, mid_rate, |rider, x, ahead| {
+                    rider.next(x, ahead)
+                });
+
+            // Both come out late, so what they are mixed with waits.
+            let [left_was, right_was] = &mut self.waiting;
+            left_was.write(left);
+            right_was.write(right);
+            let (left, right) = (left_was.read(late), right_was.read(late));
+            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            // The middle rides only as far as Rides has eased it in;
+            // still, it is the middle as it was, only late.
+            let ridden_mid = mid + (ridden_mid - mid) * ride_mid;
+            let mid = mid + (ridden_mid - mid) * mix;
+            let side = side + (ridden_side - side) * mix;
+
+            // Matched to what came in before the output trim, which is
+            // then the person's own to set on top.
+            let (out_l, out_r) = (mid + side, mid - side);
+            let made = out_l * out_l + out_r * out_r;
+            let output = output * self.matcher.next(came, made, matching);
+            // Soloing and weighing the halves come last.
+            let (mid_gain, side_gain) = self.halves.next(balance, listen);
+            let (mid, side) = (mid * mid_gain, side * side_gain);
+            let outs = [(mid + side) * output, (mid - side) * output];
+            for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
+                block.output(ch)[i] = *value;
+            }
+        }
+        let mut loudest = 0.0f32;
+        for ch in 0..block.outputs() {
+            loudest = loudest.max(peak(block.output(ch)));
+        }
+        block.meter(INPUT, to_fraction(heard));
+        block.meter(LEVEL, to_fraction(loudest));
+        block.meter(TRAVEL, ((at + 1.0) * 0.5) as f64);
+        block.meter(REACH, self.reach.min(1.0) as f64);
+    }
+}
+
+// Sample `i` of sidechain channel `ch`: silence if nothing is routed.
+#[inline]
+fn key_sample(block: &Block, ch: usize, i: usize) -> f32 {
+    block.key(ch).map_or(0.0, |buf| buf[i])
+}
+
+// Sample `i` of input `ch`; a mono input answers for both sides.
+fn sample(block: &Block, ch: usize, i: usize) -> f32 {
+    let ch = ch.min(block.inputs().saturating_sub(1));
+    block.input(ch).get(i).copied().unwrap_or(0.0)
+}
+
+kit_vst3::export!(ConeRider);
+kit_clap::export!(ConeRider);
