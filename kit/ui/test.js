@@ -327,6 +327,32 @@ test('the picture is drawn, and drawn again when a setting moves', async (assert
   })
 })
 
+test('the picture is drawn again when its box changes and the window does not', async (assert) => {
+  // What sits beside the picture can change its size after it is
+  // drawn (the knob of two rings does, once it knows how tall it is),
+  // and the window has not changed. The picture is drawn again at
+  // its new size, not stretched into it.
+  const sized = `(() => {
+    const c = document.querySelector('.kit-picture canvas')
+    return Math.abs(c.width / c.clientWidth - c.height / c.clientHeight)
+  })()`
+  const squeeze = `(() => {
+    const beside = document.querySelector('.kit-stage').firstElementChild
+    beside.style.minWidth = (beside.offsetWidth + 120) + 'px'
+    return true
+  })()`
+  const frame = 'new Promise((r) => requestAnimationFrame(() => r(true)))'
+  await onPage([], async (tab) => {
+    await tab.evaluate(frame)
+    assert.true(await tab.evaluate(sized) < 0.01)
+    await tab.evaluate(squeeze)
+    await tab.evaluate(frame)
+    await tab.evaluate(frame)
+    assert.true(await tab.evaluate(sized) < 0.01,
+      'drawn at the size it is shown')
+  })
+})
+
 test('a slide along a value is one gesture for the host', async (assert) => {
   const width = `document.querySelector('${MIX} .kit-scrub')
     .getBoundingClientRect().width`

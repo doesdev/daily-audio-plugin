@@ -22,11 +22,22 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Aftersound | 0.12% | 0.21% |
 | Hand-Me-Down | 0.13% | 0.22% |
 | Ironside | 0.35% | 0.65% |
+| Cone Rider (29 November) | 0.36% | 0.72% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
 heard on the middle, once read by the sides) and works its choke's
-corner out again every sample. The ceiling in the
+corner out again every sample. Cone Rider's phrase is mono, so its
+sides never ride fast enough to need a higher rate there; on a stereo
+sound with a 50 Hz bass moving the cone, measured the same day at
+48 kHz in blocks of 64, it costs 0.47% at its defaults, 1.0% at the
+most Throw (Auto chooses 4 and 8 times) and 2.9% held at 16 times.
+Auto leaves a half at the plain rate while it is silent or still,
+which took the phrase from 0.53% to 0.33% and changes nothing heard.
+Its delay first lived inside what the oversampler copies, which
+overflowed the stack of clap-validator's audio thread on Windows; on
+the heap, with a ring whose length is a power of two, it costs 0.36%.
+The ceiling in the
 suite is 10%, so a plugin has room to be fifty times dearer than
 these, which matters below.
 

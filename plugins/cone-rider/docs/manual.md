@@ -1,0 +1,202 @@
+# Cone Rider
+
+Cone Rider puts the sides of a stereo sound on a loudspeaker cone that
+the middle's bass moves. A cone carrying a bass note goes back and
+forth, and anything else it plays comes from a little nearer and then
+a little further away: a touch higher in pitch on the way out, a touch
+lower on the way back. Here only the sides ride the cone, so the wide
+part of the sound bends in pitch in time with every swing of the bass,
+while the middle, and so the sound in mono, comes out as it went in.
+
+The cone is a mass on a spring. Notes below its resonance throw it as
+far as they push it, notes above it far less, so a low bass moves the
+sides a great deal and a high one hardly at all. Its suspension stops
+it softly at the end of its travel, however hard it is pushed.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Cone Rider on anything with a bass in the middle and something
+wide beside it: a mix bus, a synth with a stereo pad over a sub, a
+band with doubled guitars. At its defaults the sides bend by a few
+cents with each swing of the bass, enough to make them shimmer. Raise
+**Throw** for more, and listen to the sides alone (**Side**, on the
+glass) to hear exactly what the cone is doing.
+
+## The picture
+
+On the left is the cone itself, in profile, facing you on the right.
+Dashed is where it rests; solid is where it is now. The marks above
+and below are the ends of its travel, with how far that is written
+over them. While audio plays the cone moves with the bass.
+
+On the right is how far each note moves the cone, from 20 Hz to 2 kHz,
+for a bass at -12 dB: low notes on the left, high on the right. The
+solid curve is how far it goes; the dashed curve, where it shows, is
+how far the push would throw it with nothing to stop it, so the space
+between the two is the suspension at work. The line marked **End of
+travel** is as far as the cone can go, and **Lately** is as far as it
+has gone in the last moments. Above it all is what a 50 Hz bass at
+-12 dB bends the riders by, in cents either way at the cone's fastest.
+
+Drag across the picture for **Cone** and up for **Push**. Whatever a
+held setting shapes turns purple: the cone and its curve for Push,
+Cone and Damping; the travel marks and the bend for Throw.
+
+![Cone being dragged](images/held.png)
+
+![Throw being dragged](images/held-dark.png)
+
+## The settings
+
+### Cone
+
+**Throw** is how far the cone travels either way when it is pushed to
+its end, from 0 to 16 cm. The further it goes, the faster it moves,
+and the more what rides it bends. At 2 cm a bass bends the sides by
+a few cents; at 16 cm by over two semitones. At 0 the cone is still
+and the sound passes through untouched, only late.
+
+**Push** is how hard the middle's bass pushes the cone toward the end
+of its travel, from -24 to +24 dB. Pushed hard, the cone spends more
+of each swing near its ends and the bend takes on a harder shape.
+
+![A far throw, pushed hard](images/thrown.png)
+
+**Cone** is the cone's resonance, from 20 to 400 Hz. Notes below it
+move the cone fully; above it, each octave moves it a quarter as far.
+Lower it so only the deepest bass rides; raise it to let the low mids
+move the cone as well.
+
+**Damping** is how much the cone is held from ringing at its
+resonance, from 0 to 100%. At 100% it does not ring at all. Lowered,
+notes near the resonance throw it much further than the rest, so one
+note of a bass line can bend the sides far more than its neighbours.
+
+![A ringing cone](images/ringing.png)
+
+**Rides**, at the foot of the sheet, says what rides the cone.
+**Sides**, where it starts, puts only the sides on it and leaves mono
+untouched. **Both** puts the whole sound on it, as one full range
+speaker would: the middle bends too.
+
+![Both halves riding](images/both.png)
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the pushing to another
+track. Route that track to Cone Rider's sidechain input in your host
+(the second input, named Sidechain), then switch it on. The middle of
+that track now moves the cone, and nothing of this track's own does:
+a kick or a bass on another channel can bend a pad's sides. The
+sidechain itself is never heard. With it on and nothing routed,
+nothing moves the cone. **Input** still sets how hard it pushes.
+
+The picture draws the cone from what this track hears. With the
+sidechain on the page is not sent the other track, so the cone is
+drawn from its travel meter, which moves more slowly than a bass.
+
+![The sidechain moving the cone](images/sidechain.png)
+
+### Mid and side
+
+**Listen** is the three buttons on the glass above the meters.
+**Both**, **Mid** and **Side** choose what you hear: everything, the
+middle alone, or the sides alone. Set it back to Both before you
+print.
+
+**Balance** weighs the two halves, from -100 to 100%. Below 0% the
+sides are turned down, to nothing at -100%; above, the middle is.
+
+![Listening to the sides alone](images/sides.png)
+
+### Levels
+
+The knob on the glass beside the meters is two levels in one. The
+inner ring is **Input**, from -24 to +24 dB: how hard the sound comes
+in, which in Cone Rider is how hard the bass pushes the cone as well
+as how loud the rest is. The outer ring is **Output**, from -24 to
++24 dB: the level after everything else. **Link levels**, the button
+at its foot, ties the two while it is on, which is how it starts:
+drag the knob and Input goes up while Output comes down by the same,
+so the cone is pushed harder and the result is no louder. Press it to
+part them, and each ring is dragged by itself.
+
+![The knob being turned](images/levels.png)
+
+### Output
+
+**Mix** blends what Cone Rider makes with the sound that came in, from
+0 to 100%. At 0% it is the sound that came in, only late.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, before
+Input, so a change is heard as tone and not as louder. Bending the
+pitch barely changes the level, so it matters most with Input up:
+then Input only pushes the cone. It works before Output and moves
+over a few tenths of a second, so it never pumps.
+
+### Quality
+
+A cone that moves fast bends what rides it by enough to put a little
+above the top of hearing, which would fold back down as tones that
+were never played. Cone Rider runs whatever rides the cone at a higher
+rate inside where that is needed, which also makes the in-between
+reading of the moving sound finer. Two settings say how, in Settings
+(the button with two sliders), under the line that says they are Cone
+Rider's own.
+
+![The Settings panel](images/quality.png)
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
+4, 8 or 16 times. Leave it at Auto. It spends only what would be
+heard: a half that is silent, or that is not riding, or a cone that is
+still, runs at the plain rate, and the faster the cone moves the
+higher the rate.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with finer filters. **As playing** uses the Oversampling
+setting, and the rest are a rate by hand.
+
+**Keep as default** makes the two, as they stand, where every new
+Cone Rider starts, and sets every Cone Rider open in the project to
+match: **For Cone Rider**. **For every DAP plugin** does the same for
+all of ours that have these settings.
+
+Cone Rider comes out a little late: the cone needs room to come
+toward you, and the higher rate needs its filters. At 48 kHz that is
+63 samples while playing and 89 when rendering (61 and 87 at 44.1
+kHz). It tells your host, which lines the other tracks up with it.
+
+## Dense and light
+
+Density, in the header, trades the size of the numbers for room on the
+glass, and the theme button sets light or dark.
+
+![Dense, in the light theme](images/dense.png)
+
+![The light theme](images/light.png)
+
+![The sheet, with Throw under the pointer](images/controls.png)
+
+## Troubleshooting
+
+**Nothing changes.** Cone Rider only bends what rides the cone, and
+at Sides that is the sides, so a mono track passes as it is. Check
+that there is something wide, and something low in the middle to move
+the cone. Raise Throw, or Push, or lower Cone toward the bass.
+
+**It sounds seasick.** Throw is far for this bass. Bring it down, or
+raise Cone so less of the bass moves it.
+
+**One note jumps out.** Damping is low and that note sits on the
+cone's resonance. Raise Damping, or move Cone away from it.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**, and tick the ones to link.

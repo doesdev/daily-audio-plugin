@@ -15,7 +15,10 @@ last that had been searched (Ironside).
 
 Nothing else that has been searched is waiting. The run of
 2026-11-28 made the shared core (Ironside) as a saturable reactor;
-the literal version is under Dropped.
+the literal version is under Dropped. The run of 2026-11-29 took the
+second direction below (a delay whose length follows the signal) and
+made Cone Rider: the sides' delay follows a cone the middle's bass
+moves.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
@@ -116,3 +119,4 @@ what kinds of idea they rated: it is the best guide to the next one.
 | Saturation of the body of a sound only, the hit kept clean | Transient-split saturation exists (Audio Assault TransFreak, Saturator Pro) | https://producerstack.com/products/saturator-pro-max-for-live |
 | Pan a mono line by its own detected pitch, like a piano's spread | Melda's modulators have a pitch mode that can drive pan; frequency panners exist | https://www.meldaproduction.com/tutorials/modulators-pitch-mode |
 | Mid and side wound on one core with both windings carrying their sound into one flux | Mid plus side is left and mid less side is right, so it comes to one core on each of left and right, which every stereo transformer emulation does. Made instead as a saturable reactor, one winding steering what the other gets through (Ironside) | plugins/ironside/NOVELTY.md |
+| A delay moved by the sound's own low end, the whole sound bending with its bass | Logic's Phase Distortion moves a delay by a low-passed copy of its own input, Kilohearts' Phase Distortion lets a signal move its own phase, and EffeTune's Doppler Distortion models each channel's own cone. Made instead with one half riding a cone the other fills (Cone Rider) | plugins/cone-rider/NOVELTY.md |

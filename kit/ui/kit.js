@@ -1406,6 +1406,10 @@ export const picture = (ui, draw, opts = {}) => {
   if (opts.drag) draggable(el, ui, opts.drag)
   ;['resize', 'kit-theme', 'kit-touch', 'kit-density'].forEach((name) =>
     window.addEventListener(name, ask))
+  // Its box can change with the window unchanged: what sits beside it
+  // may size itself once it is laid out, as the knob of two rings
+  // does. Drawn again at the new size, it is never shown stretched.
+  new ResizeObserver(ask).observe(el)
   requestAnimationFrame(paint)
   return el
 }

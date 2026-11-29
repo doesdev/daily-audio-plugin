@@ -1,0 +1,58 @@
+{
+  "plugin": "cone-rider",
+  "kind": "Modulation driven by a sound: a delay moved by audio, not by an oscillator, across the halves of a stereo image",
+  "leaders": [
+    {
+      "who": "Kilohearts Phase Distortion",
+      "does": "The signal modulates its own phase, like feedback FM: Drive, Normalize (insensitive to input gain), Tone (filters the modulation), Bias, Spread (left against right) and Mix, with a sidechain listed on its product page; a resizable window, a randomise button; free with an account",
+      "source": "https://kilohearts.com/products/phase_distortion"
+    },
+    {
+      "who": "Logic Pro Phase Distortion",
+      "does": "A delay line whose time is moved by a low-pass-filtered copy of the input itself, through an internal sidechain: Cutoff and Resonance of that filter, Max Modulation (the longest delay), Intensity, Mix, a Monitor to hear the filtered signal, Phase Reverse for the right channel, and a display of the settings",
+      "source": "https://help.apple.com/logicpro/mac/9.1.6/en/logicpro/effects/chapter_3_section_6.html"
+    },
+    {
+      "who": "EffeTune Doppler Distortion",
+      "does": "A speaker cone's movement modelled as a mass on a spring driven by the sound: Coil Force, Speaker Mass, Spring Constant and Damping Factor, each channel moving its own cone",
+      "source": "https://raw.githubusercontent.com/Frieve-A/effetune/main/docs/plugins/modulation.md"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The cone itself in profile, where the middle has thrown it now, dashed at rest and with its travel marked, and behind it the path it took over the latest stretch of sound, worked out by the page from the sound as the plugin does, carried away from the cone the way its sound is. Logic draws its settings and Kilohearts draws nothing of the modulation; neither shows the thing that moves. Under in one respect: with the sidechain on the page is not sent the other track, so the path is drawn from the travel meter, and the swing of a fast bass is heard and not seen."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: fine drag, wheel and arrows, a default one double-click away, typed values with units, Throw in centimetres and Cone in hertz. Logic has knobs with fields to type in; Kilohearts has knobs."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, which neither Phase Distortion names on its own page. Both are forgotten when the editor closes, the kit's gap."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot of the sheet, and help adds its range. Logic and Kilohearts explain their controls in a manual."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities, as Kilohearts' window resizes. Logic's is a fixed size."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the cone and its path turn purple while Throw, Push, Cone or Damping is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Four of its own, and a person's are files to copy and share. Logic and Kilohearts ship libraries. Four show what it is for. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "It bends time, not level: there is no valve in it",
+    "transformer": "It bends time, not level: there is no transformer in it"
+  }
+}

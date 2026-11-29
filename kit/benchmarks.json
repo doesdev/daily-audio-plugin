@@ -223,6 +223,7 @@
       "verdict": "meets",
       "proof": [
         "the picture is drawn, and drawn again when a setting moves",
+        "the picture is drawn again when its box changes and the window does not",
         "the picture is itself dragged: up is more Drive, as one gesture",
         "the picture keeps the last few seconds of level, and draws them",
         "with audio running, the picture is the sound itself",

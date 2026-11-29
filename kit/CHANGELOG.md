@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-11-29
 
+- Fixed: the picture is drawn again whenever its own box changes size,
+  not only when the window does. The knob of two rings sizes itself
+  once the page is laid out, which narrows the picture beside it, and
+  until something else moved the picture was shown squeezed sideways,
+  as it was in every resting screenshot of a plugin with the knob.
 - New: input and output in one knob. The inner ring is how hard the
   sound goes in and the outer how loud it comes out. Linked, which is
   how it starts, the whole knob is one control and the two go
