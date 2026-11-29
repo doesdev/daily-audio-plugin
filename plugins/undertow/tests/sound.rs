@@ -494,3 +494,57 @@ fn a_sidechain_does_the_pushing_when_asked_and_only_then() {
     assert!(beside(&bassy, &on) < 1e-5);
     assert!(beside(&bassy, &[]) > 0.002);
 }
+
+#[test]
+fn input_is_the_level_going_in_and_output_the_level_coming_out() {
+    use undertow::GAIN_IN;
+    // At no mix nothing is bent, so the two levels are all there is.
+    let voice = signals::sung(RATE);
+    let side: Vec<f32> = (0..voice.len())
+        .map(|i| 0.2 * (i as f32 * 0.11).sin())
+        .collect();
+    let input = stereo(&voice, &side);
+    let cases = [
+        // input dB, output dB, what comes out against what went in
+        (6.0, 0.0, 1.9953),
+        (0.0, -6.0, 0.5012),
+        // Linked in the editor they go opposite ways: no louder.
+        (6.0, -6.0, 1.0),
+        (-12.0, 12.0, 1.0),
+    ];
+    for (gain_in, gain_out, times) in cases {
+        let mut runner = with(&[(MIX, 0.0), (GAIN_IN, gain_in), (OUTPUT, gain_out)]);
+        let (mid, _) = settled(&mut runner, &input);
+        let wanted: Vec<f32> = voice.iter().map(|v| v * times).collect();
+        assert!(
+            worst(&mid, &wanted) < 2e-4,
+            "{gain_in} in, {gain_out} out: off by {}",
+            worst(&mid, &wanted)
+        );
+    }
+}
+
+#[test]
+fn more_input_drives_the_valve_harder() {
+    use undertow::GAIN_IN;
+    // A side alone, bent: with input up and output down by the same
+    // it is no louder going in to the comparison, and more bent.
+    let side: Vec<f32> = (0..SECOND)
+        .map(|i| (std::f64::consts::TAU * 1000.0 * i as f64 / RATE as f64).sin() as f32 * 0.2)
+        .collect();
+    let input = stereo(&vec![0.0; SECOND], &side);
+    let third = |gain_in: f64| {
+        let mut runner = with(&[
+            (STEER, 0.0),
+            (DRIVE, 6.0),
+            (MIX, 100.0),
+            (GAIN_IN, gain_in),
+            (OUTPUT, -gain_in),
+        ]);
+        let (_, out) = settled(&mut runner, &input);
+        let (re, im) = at(&out[SECOND / 2..], 3000.0);
+        re.hypot(im)
+    };
+    let (plain, pushed) = (third(0.0), third(12.0));
+    assert!(pushed > plain * 2.0, "{plain} then {pushed}");
+}

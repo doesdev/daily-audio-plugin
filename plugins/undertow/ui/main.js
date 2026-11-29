@@ -4,8 +4,8 @@
 // it. Dashed is where they would sit at rest; solid is where they are.
 
 import {
-  mount, glass, header, stage, readouts, meter, picture, sheet, values,
-  value, choice, foot, h, column, listen, tubeCurve, flag
+  mount, glass, header, stage, meter, picture, sheet, values,
+  value, choice, foot, h, column, listen, tubeCurve, flag, levelled
 } from './kit/kit.js'
 
 // As src/lib.rs has it.
@@ -164,7 +164,7 @@ mount((ui) => [
     stage(
       column(
         listen(ui.p.listen, { ui }),
-        readouts(
+        levelled(ui,
           meter(ui.m.input, { title: 'In' }),
           meter(ui.m.level, { title: 'Out' }))),
       picture(ui, draw(ui), {
@@ -179,7 +179,6 @@ mount((ui) => [
       value(ui.p.follow, { ui }),
       value(ui.p.drive, { ui }),
       value(ui.p.mix, { ui }),
-      value(ui.p.balance, { ui, bipolar: true }),
-      value(ui.p.output, { ui, bipolar: true })),
+      value(ui.p.balance, { ui, bipolar: true })),
     foot(ui, choice(ui.p.steer, { ui }), flag(ui.p.key, { ui })))
 ], { presets: PRESETS })

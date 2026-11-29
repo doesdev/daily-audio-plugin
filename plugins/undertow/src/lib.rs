@@ -31,6 +31,8 @@ pub const TUBE_BLOOM: usize = 16;
 pub const TUBE_FEEDBACK: usize = 17;
 pub const OVERSAMPLING: usize = 18;
 pub const RENDER: usize = 19;
+pub const GAIN_IN: usize = 20;
+pub const LEVEL_LINK: usize = 21;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -86,6 +88,7 @@ pub struct Undertow {
     waiting: [Delay; 3],
     halves: MidSide,
     output: Smooth,
+    gain_in: Smooth,
     lean: f32,
     lean_fall: f32,
 }
@@ -154,6 +157,10 @@ impl Plugin for Undertow {
         kit::tube_feedback(21),
         kit::oversampling(22),
         kit::render_quality(23),
+        // Output, above, shipped before these and keeps its id and
+        // its range; the knob in the editor goes by their keys.
+        kit::input_level(24),
+        kit::level_link(25),
     ];
 
     // A sidechain: another track can do the pushing.
@@ -187,6 +194,7 @@ impl Plugin for Undertow {
             waiting: std::array::from_fn(|_| Delay::new(1)),
             halves: MidSide::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
+            gain_in: Smooth::new(1.0, EASE_MS, rate),
             lean: 0.0,
             lean_fall: 0.0,
         }
@@ -214,6 +222,7 @@ impl Plugin for Undertow {
         self.waiting = std::array::from_fn(|_| Delay::new(late));
         self.halves = MidSide::new(rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
+        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.lean = 0.0;
         self.lean_fall = 1.0 / (LEAN_HOLD_MS * 0.001 * rate);
     }
@@ -232,6 +241,7 @@ impl Plugin for Undertow {
         let drive = db_to_gain(block.value(DRIVE));
         let mix = block.value(MIX) / 100.0;
         let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = db_to_gain(block.value(GAIN_IN));
         let mid_leans = block.choice(STEER) == MID_ON_SIDE;
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
@@ -274,7 +284,10 @@ impl Plugin for Undertow {
         for i in 0..block.frames() {
             let (push, drive) = (self.push.next(push), self.drive.next(drive));
             let (mix, output) = (self.mix.next(mix), self.output.next(output));
-            let (left, right) = (sample(block, 0, i), sample(block, 1, i));
+            // Input is the level of everything that follows: what
+            // leans, what is bent, and what it is mixed with.
+            let gain_in = self.gain_in.next(gain_in);
+            let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
             let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
             let (passed, carried) = if mid_leans { (mid, side) } else { (side, mid) };
             // What does the pushing: the other half of this sound, or

@@ -60,7 +60,7 @@ glass turns purple with it.
 Hold Shift for fine moves, use the mouse wheel or the arrow keys for
 single steps, and double-click a line to put it back to its default.
 Double-click a number to type one: `1k` and `1000 Hz` both work for
-Follow. **Output** rests in the middle of its range, so its line
+Follow. **Balance** rests in the middle of its range, so its line
 fills from its default, not from the left.
 
 ![Drive being dragged, in the dark theme](images/held-dark.png)
@@ -230,9 +230,28 @@ Neither is ever turned up, so with Output it sets the level of each.
 100%. The other half is never touched, so Mix only ever changes the
 carried one.
 
-**Output** sets the level after everything else, from -24 to +12 dB.
+**Input** and **Output** are the two rings of the knob on the glass,
+under "Level". The inner ring is Input: the level of the sound as it
+comes in, before anything else, from -24 to +24 dB. The more of it,
+the harder the valve is driven. The outer ring is Output: the level
+after everything else, from -24 to +12 dB. Each ring fills from the
+top, to the right for more and to the left for less. The number in
+the middle is Input's, and Output's while you are on the outer ring.
 
-**In** and **Out** on the glass show the peak level before and after.
+![Input up and Output down by the same](images/levels.png)
+
+**Link levels** is the round button at the foot of the knob, and it
+starts on. With it on the whole knob is one control: drag it up and
+Input rises while Output falls by the same amount, so you hear the
+valve work harder and not simply more level. Turn it off and each
+ring is its own: drag on the inner ring for Input, on the outer for
+Output. Turn it on again and the two go on together from where they
+are. The wheel, the arrow keys, Shift for fine moves and a right
+click all work on a ring as they do on a number. The link is the
+editor's: automation of Input from your host moves Input alone.
+
+**In** and **Out** beside the knob show the peak level before and
+after.
 
 **Bypass** passes the sound through unchanged. It is the On button at
 the top right, and your host's own bypass for the plugin: the two are
