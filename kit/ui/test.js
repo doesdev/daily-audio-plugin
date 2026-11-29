@@ -5,10 +5,10 @@
 
 import test from 'mvt'
 import {
-  DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, densityFor, describe,
+  DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densityFor, describe,
   differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
-  spectrum, steady, themeFor, undone, zoneFills, zoneOf
+  ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -764,4 +764,43 @@ test('a frequency in whole hertz drags and nudges like a range, not a hertz at a
   const count = { kind: 'range', steps: 8 }
   assert.is(nudged(count, 0, 1), 1 / 8)
   assert.is(dragged(count, 0, 24 * 8, false, 160), 1)
+})
+
+test('linked, one level goes as far down as the other goes up', (assert) => {
+  const level = (lo, hi) => ({
+    kind: 'range', lo, hi, skew: 1, step: 0, steps: 0,
+    default: -lo / (hi - lo)
+  })
+  const [a, b] = [level(-24, 24), level(-24, 12)]
+  const out = (fromA, fromB, toA) => plainOf(b, countered(a, b,
+    normOf(a, fromA), normOf(b, fromB), normOf(a, toA)))
+  const cases = [
+    // input from, output from, input to, output to
+    [0, 0, 6, -6],
+    [0, 0, -6, 6],
+    // The gap between them is kept, wherever they started.
+    [3, -9, 9, -15],
+    // And an end of the range is as far as it goes.
+    [0, 0, -18, 12],
+    [0, -20, 12, -24]
+  ]
+  cases.forEach(([fromA, fromB, toA, toB]) =>
+    assert.truthy(Math.abs(out(fromA, fromB, toA) - toB) < 1e-9,
+      `${fromA}, ${fromB}, ${toA}: ${out(fromA, fromB, toA)}`))
+})
+
+test('a ring fills from the top, by how far from rest', (assert) => {
+  const row = {
+    kind: 'range', lo: -24, hi: 12, skew: 1, step: 0, steps: 0, default: 2 / 3
+  }
+  const turn = (plain) => ringTurn(row, normOf(row, plain))
+  assert.truthy(Math.abs(turn(0)) < 1e-9)
+  // Each side of rest has the whole of its side of the ring.
+  assert.truthy(Math.abs(turn(12) - 1) < 1e-9)
+  assert.truthy(Math.abs(turn(-24) + 1) < 1e-9)
+  assert.truthy(Math.abs(turn(-12) + 0.5) < 1e-9)
+  // More runs clockwise from the top, less the other way, and either
+  // is drawn in the one direction so the arc never takes the long way.
+  assert.is(ringArc(80, 1 / 3), 'M100.00 20.00A80 80 0 0 1 156.57 43.43')
+  assert.is(ringArc(80, -1 / 3), 'M43.43 43.43A80 80 0 0 1 100.00 20.00')
 })

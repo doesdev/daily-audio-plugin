@@ -42,7 +42,9 @@ npm run gallery                    # the kit's own pictures, both themes
 - A plugin that bends the sound runs the bend through the kit's
   oversampler and ships the kit's two quality settings
   (`docs/quality.md`). The delay it adds is told to the host, and
-  whatever the bend is mixed with waits as long.
+  whatever the bend is mixed with waits as long. It also ships the
+  kit's input and output levels as the one knob of two rings, beside
+  its meters (`docs/design.md`, "The one knob").
 - An editor is built round a picture only that plugin has, and says
   in `NOVELTY.md` where it is under the bar.
 - An editor follows `docs/design.md`: mostly one tone with depth,

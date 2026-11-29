@@ -1,5 +1,16 @@
 # Undertow: what changed
 
+## 0.7.0 (2026-11-29)
+
+- New: an Input level, and a knob for it and Output together, in the
+  glass beside the meters. The inner ring is Input and the outer
+  Output. Drag the knob and Input goes up while Output comes down by
+  the same, so the valve is driven harder and the result is no
+  louder. The link at its foot parts the two, and then each ring is
+  dragged by itself.
+- Output has moved from the row of numbers to the knob's outer ring.
+  It is the same setting, and projects and automation keep it.
+
 ## 0.6.1 (2026-11-28)
 
 - On the dark theme the DAP mark and the name sit where they do on

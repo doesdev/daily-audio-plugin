@@ -27,6 +27,8 @@
   --g-line: #2A2A30;
   --g-pill: #232328;
   --g-touch: #B3A1FF;
+  --g-track: #34343B;
+  --g-edge: #3A3A42;
   --g-red: #F0605A;
 
   /* A level's zones, as they read on the sheet. */
@@ -1425,3 +1427,124 @@ button { cursor: pointer; }
   background: var(--g-ink);
   color: var(--glass);
 }
+
+/* ---- input and output: two levels in one knob (`levels`) */
+
+.kit-levelled {
+  display: flex;
+  align-items: stretch;
+  gap: 26px;
+}
+
+.kit-readouts.kit-stacked {
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* With the meters one over the other the column is tall, so what
+   sits over them sits closer. */
+.kit-column:has(.kit-levelled) { gap: 10px; }
+
+/* The name on a line with the meters' names, and the knob pushed to
+   the foot, where it ends level with the lower meter's bar. */
+.kit-levels {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.kit-levels .kit-title { flex: none; }
+
+.kit-rings {
+  flex: 1 1 0;
+  min-height: 0;
+  aspect-ratio: 1;
+  margin-top: 11px;
+  position: relative;
+  touch-action: none;
+  cursor: ns-resize;
+}
+
+.kit-rings-drawn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.kit-ring { outline: none; }
+
+.kit-ring-track, .kit-ring-fill, .kit-ring-tick {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.kit-ring-track { stroke: var(--g-track); stroke-width: 10; }
+.kit-ring-fill { stroke-width: 10; }
+.kit-ring-tick { stroke: var(--g-soft); stroke-width: 2; }
+.kit-ring-fill.kit-ring-input { stroke: var(--g-ink); }
+.kit-ring-fill.kit-ring-output { stroke: var(--g-soft); }
+.kit-ring-dot { stroke: var(--glass); stroke-width: 3; }
+.kit-ring-dot.kit-ring-input { fill: var(--g-ink); }
+.kit-ring-dot.kit-ring-output { fill: var(--g-soft); }
+
+/* Purple for the ring in hand, and for the one a keyboard is on. */
+.kit-levels[data-held~='input'] .kit-ring-fill.kit-ring-input,
+.kit-ring[data-ring='input']:focus-visible .kit-ring-fill,
+.kit-levels[data-held~='output'] .kit-ring-fill.kit-ring-output,
+.kit-ring[data-ring='output']:focus-visible .kit-ring-fill {
+  stroke: var(--g-touch);
+}
+
+.kit-levels[data-held~='input'] .kit-ring-dot.kit-ring-input,
+.kit-ring[data-ring='input']:focus-visible .kit-ring-dot,
+.kit-levels[data-held~='output'] .kit-ring-dot.kit-ring-output,
+.kit-ring[data-ring='output']:focus-visible .kit-ring-dot {
+  fill: var(--g-touch);
+}
+
+.kit-levels[data-held] .kit-rings-read .kit-number { color: var(--g-touch); }
+
+/* The number in the middle: one level's at a time. */
+.kit-rings-read {
+  position: absolute;
+  inset: 0 0 12% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.kit-rings-read .kit-value { pointer-events: auto; }
+.kit-rings-name { font-size: 11px; color: var(--g-soft); }
+.kit-rings-read .kit-number { font-size: 17px; font-weight: 600; }
+.kit-rings-read .kit-unit { display: none; }
+.kit-rings-read .kit-entry { width: 56px; text-align: center; }
+.kit-levels[data-shown='input'] .kit-rings-read .kit-value:last-child,
+.kit-levels[data-shown='output'] .kit-rings-read .kit-value:nth-child(2) {
+  display: none;
+}
+
+/* The link, in the gap the rings leave at the foot. */
+.kit-rings-link {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 27%;
+  height: 27%;
+  translate: -50% 0;
+  color: var(--g-ink);
+  border-color: var(--g-edge);
+}
+
+.kit-rings-link[aria-pressed='true'] {
+  border-color: var(--g-ink);
+  background: var(--g-ink);
+  color: var(--glass);
+}
+
+.kit-rings-link .kit-icon { width: 16px; height: 16px; }

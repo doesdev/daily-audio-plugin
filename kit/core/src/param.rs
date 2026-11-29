@@ -187,6 +187,32 @@ pub const fn key(id: u32) -> Param {
         .about("Follows the track routed to the sidechain in place of its own sound")
 }
 
+/// The two levels a plugin that bends the sound is worked by, which
+/// the editor shows as one knob of two rings (`levels` in the page):
+/// how hard the sound goes in, how loud it comes out, and whether the
+/// two move as one. The link is the editor's: with it on, a move of
+/// one in the editor moves the other the same amount the other way.
+/// A host that automates one moves that one alone. A plugin that has
+/// shipped an output of its own keeps it, with its id and its range:
+/// the knob goes by the keys `gain_in` and `output`. (`input` is the
+/// key of the meter beside it, in every plugin that has one.)
+pub const fn input_level(id: u32) -> Param {
+    range(id, "gain_in", "Input", "Level", (-24.0, 24.0, 0.0), "dB")
+        .decimals(1)
+        .about("How hard the sound is pushed in, before anything else")
+}
+
+pub const fn output_level(id: u32) -> Param {
+    range(id, "output", "Output", "Level", (-24.0, 24.0, 0.0), "dB")
+        .decimals(1)
+        .about("Level after everything else")
+}
+
+pub const fn level_link(id: u32) -> Param {
+    toggle(id, "level_link", "Link levels", "Level", true)
+        .about("Input and output move as one in the editor: one up, the other down by the same")
+}
+
 /// For a plugin that bends the sound (`docs/quality.md`): how many
 /// times the sample rate the bend runs at while playing, and what
 /// happens when the host renders to a file. `quality` reads the two.

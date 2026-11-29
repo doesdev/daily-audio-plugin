@@ -166,8 +166,9 @@ plugin's page should not bring one back:
 - labels in capitals, or letter-spaced;
 - a monospace face for numbers;
 - every group in the same rounded card, whatever it is;
-- a knob as an arc or a ring of lights; a meter as one bar fading
-  from green to red;
+- a knob as an arc or a ring of lights, with the one exception set
+  out under "The one knob" below; a meter as one bar fading from
+  green to red;
 - a glow, or a gradient under a curve, as decoration;
 - a near-black ground with one bright accent, or a cream ground with
   a serif and a clay accent;
@@ -191,3 +192,22 @@ Every scene is shot in the dark theme unless it says `"theme":
 committing: contrast that works in one is the commonest thing to
 break in the other. Then put the picture beside a screenshot of the
 best plugin of its kind and ask which you would rather use.
+
+## The one knob
+
+The house control is a number with a line under it, and that is what
+a setting gets. There is one knob in the kit, `levels`, and it is
+there because of what it holds, not because knobs look like audio:
+two levels that belong to each other, how hard the sound goes in and
+how loud it comes out, which a person working a valve or a core moves
+as one. Two rings round one centre say that in a way two numbers side
+by side cannot. Input is the inner ring and output the outer; each
+fills from the top, so while they are linked they mirror each other,
+and the link sits in the gap the rings leave at the foot.
+
+It stands in the glass beside the two meters it sets, which sit one
+over the other there: "Level" over the knob on a line with "In" over
+the meters, and the link's foot level with the lower meter's bar. The
+owner chose it and its place on the design canvas on 2026-11-29. It
+is the kit's own and is not to be taken as leave for a second knob.
+

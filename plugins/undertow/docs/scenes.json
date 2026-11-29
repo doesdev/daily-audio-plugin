@@ -185,5 +185,21 @@
         "away"
       ]
     ]
+  },
+  {
+    "name": "levels",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "lean": 0.42,
+      "swing": 0.16
+    },
+    "steps": [
+      [
+        "drag",
+        ".kit-rings",
+        20
+      ]
+    ]
   }
 ]
