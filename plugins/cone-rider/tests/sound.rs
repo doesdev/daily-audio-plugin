@@ -3,7 +3,7 @@
 
 use cone_rider::{
     BALANCE, BOTH, Cone, ConeRider, GAIN_IN, KEY, LISTEN, MATCH, MIX, OUTPUT, OVERSAMPLING, PUSH,
-    REACH, RENDER, RIDES, SIDES, THROW, TRAVEL, cents_at, hermite, q_of, reach_at, wanted,
+    REACH, RENDER, RIDES, Rider, SIDES, THROW, TRAVEL, cents_at, hermite, q_of, reach_at, wanted,
 };
 use kit::{Param, Plugin, Runner};
 use kit_test::signals;
@@ -484,18 +484,15 @@ fn the_bend_the_page_names_is_the_bend_that_is_heard() {
 }
 
 #[test]
-fn it_runs_on_a_small_stack_through_every_change_of_rate() {
-    // Some hosts run the audio on a thread with little stack: the
-    // moving delay lives on the heap, never in what is copied about.
-    let worker = std::thread::Builder::new()
-        .stack_size(256 * 1024)
-        .spawn(|| {
-            let input = bass_and_sides(50.0, 0.5);
-            for rate in [0.0, 1.0, 2.0, 5.0, 3.0, 0.0] {
-                let mut runner = with(&[(THROW, 16.0), (OVERSAMPLING, rate)]);
-                render(&mut runner, &input);
-            }
-        })
-        .expect("a thread");
-    assert!(worker.join().is_ok());
+fn what_is_copied_about_is_small() {
+    // The oversampler keeps two of what it bends and builds a new one
+    // on the audio thread when its rate changes, and a host's audio
+    // thread may have little stack: the moving delay lives on the
+    // heap. Kept in the rider, 32 KB a ring, it overflowed the stack
+    // of clap-validator's audio thread on Windows.
+    let rider = std::mem::size_of::<Rider>();
+    let plugin = std::mem::size_of::<ConeRider>();
+
+    assert!(rider <= 64, "a rider is {rider} bytes");
+    assert!(plugin <= 64 * 1024, "the plugin is {plugin} bytes");
 }
