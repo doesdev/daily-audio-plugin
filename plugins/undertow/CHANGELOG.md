@@ -1,5 +1,11 @@
 # Undertow: what changed
 
+## 0.7.1 (2026-11-29)
+
+- Fixed: the valve's curve on the glass was drawn squeezed sideways
+  when the editor opened, until a setting or a meter moved. It is
+  now drawn at its true shape from the start.
+
 ## 0.7.0 (2026-11-29)
 
 - New: an Input level, and a knob for it and Output together, in the
