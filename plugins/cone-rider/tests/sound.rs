@@ -482,3 +482,20 @@ fn the_bend_the_page_names_is_the_bend_that_is_heard() {
         "heard {heard} cents, drawn {drawn}"
     );
 }
+
+#[test]
+fn it_runs_on_a_small_stack_through_every_change_of_rate() {
+    // Some hosts run the audio on a thread with little stack: the
+    // moving delay lives on the heap, never in what is copied about.
+    let worker = std::thread::Builder::new()
+        .stack_size(256 * 1024)
+        .spawn(|| {
+            let input = bass_and_sides(50.0, 0.5);
+            for rate in [0.0, 1.0, 2.0, 5.0, 3.0, 0.0] {
+                let mut runner = with(&[(THROW, 16.0), (OVERSAMPLING, rate)]);
+                render(&mut runner, &input);
+            }
+        })
+        .expect("a thread");
+    assert!(worker.join().is_ok());
+}

@@ -9,7 +9,7 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
-use kit_dsp::{Bend, Delay, FLOOR, Match, MidSide, Oversampled, Smooth, Svf, pole};
+use kit_dsp::{Bend, Delay, FLOOR, MOST, Match, MidSide, Oversampled, Smooth, Svf, pole};
 
 // Indexes into PARAMS, for `Block`.
 pub const THROW: usize = 0;
@@ -49,9 +49,6 @@ const EASE_MS: f32 = 20.0;
 // The reach meter holds its peak this long, so the picture can read
 // it at the rate an editor redraws.
 const REACH_HOLD_MS: f32 = 60.0;
-// Room in the riding delay at the fastest rate there is: enough for
-// twice the most throw at 16 times 192 kHz, and a little over.
-const RING: usize = 8192;
 
 /// How much the cone rings at its resonance, as a filter's Q, for
 /// Damping as a part from nought to one: fully damped it is 0.5 and
@@ -116,17 +113,32 @@ pub fn rest_of(rate: f32) -> usize {
     (MOST_THROW * 0.01 / SOUND * rate).ceil() as usize + 1
 }
 
+/// How long each of a rider's rings is at `rate`: room for twice the
+/// rest at the fastest rate there is, and the four points read, made
+/// a power of two so a read wraps round with a mask, not a division.
+pub fn ring_of(rate: f32) -> usize {
+    (2 * rest_of(rate) * (1 << MOST) + 8).next_power_of_two()
+}
+
 /// What rides the cone: a delay read nearer as the cone comes out and
 /// further as it goes back. It runs at whatever rate keeps the bend
 /// from folding back, and at rest it is a whole number of samples
 /// late, so a still cone is only a delay.
-#[derive(Clone, Copy)]
+///
+/// The delay's memory is not in here but on the heap, in two rings the
+/// plugin holds, so what the oversampler copies about (and builds on
+/// the audio thread when the rate changes) is small. The oversampler
+/// runs two of a rider at once while it changes rate, each at its own
+/// rate, so each needs a ring of its own: every retune is a new one of
+/// them, and it takes the ring the last one did not.
+#[derive(Debug, Clone, Copy)]
 pub struct Rider {
     // The plain rate, and how many times that this one runs at.
     rate: f32,
     times: f32,
     rest: f32,
-    ring: [f32; RING],
+    len: usize,
+    slot: usize,
     at: usize,
 }
 
@@ -136,32 +148,34 @@ impl Rider {
             rate,
             times: 1.0,
             rest: rest_of(rate) as f32,
-            ring: [0.0; RING],
+            len: ring_of(rate),
+            slot: 0,
             at: 0,
         }
     }
 
-    pub fn reset(&mut self) {
-        self.ring = [0.0; RING];
-    }
-
     /// One sample, with the cone brought `ahead` seconds of sound
     /// nearer than where it rests (less than nought: further away).
+    /// `rings` is the two rings, `ring_of` long each.
     #[inline]
-    pub fn next(&mut self, x: f32, ahead: f32) -> f32 {
-        self.ring[self.at] = x;
+    pub fn next(&mut self, rings: &mut [f32], x: f32, ahead: f32) -> f32 {
+        let len = self.len;
+        let ring = &mut rings[self.slot * len..(self.slot + 1) * len];
+        ring[self.at] = x;
         let late = (self.rest - ahead * self.rate) * self.times;
-        let late = late.clamp(1.0, (RING - 3) as f32);
+        let late = late.clamp(1.0, (len - 3) as f32);
         let whole = late as usize;
         let part = late - whole as f32;
-        let back = |n: usize| self.ring[(self.at + RING - n) % RING];
+        let at = self.at;
+        let wrap = len - 1;
+        let back = |n: usize| ring[(at + len - n) & wrap];
         let (y0, y1, y2, y3) = (
             back(whole - 1),
             back(whole),
             back(whole + 1),
             back(whole + 2),
         );
-        self.at = (self.at + 1) % RING;
+        self.at = (self.at + 1) & wrap;
         hermite(y0, y1, y2, y3, part)
     }
 }
@@ -169,6 +183,7 @@ impl Rider {
 impl Bend for Rider {
     fn retune(&mut self, rate: f32) {
         self.times = rate / self.rate;
+        self.slot = 1 - self.slot;
     }
 }
 
@@ -262,6 +277,9 @@ pub struct ConeRider {
     cone: Cone,
     sides: Oversampled<Rider>,
     middle: Oversampled<Rider>,
+    // Each rider's two rings, one after the other.
+    side_rings: Vec<f32>,
+    mid_rings: Vec<f32>,
     waiting: [Delay; 2],
     // Auto's choice: how fast the ride has bent lately, and how long it
     // has wanted less than it has.
@@ -358,6 +376,8 @@ impl Plugin for ConeRider {
             cone: Cone::new(rate),
             sides: Oversampled::new(rate, false, Rider::new(rate)),
             middle: Oversampled::new(rate, false, Rider::new(rate)),
+            side_rings: vec![0.0; 2 * ring_of(rate)],
+            mid_rings: vec![0.0; 2 * ring_of(rate)],
             waiting: std::array::from_fn(|_| Delay::new(1)),
             paces: [Pace::new(rate); 2],
             reach: 0.0,
@@ -386,6 +406,8 @@ impl Plugin for ConeRider {
         self.cone = Cone::new(rate);
         self.sides = Oversampled::new(rate, self.rendering, Rider::new(rate));
         self.middle = Oversampled::new(rate, self.rendering, Rider::new(rate));
+        self.side_rings = vec![0.0; 2 * ring_of(rate)];
+        self.mid_rings = vec![0.0; 2 * ring_of(rate)];
         let late = self.sides.delay() + rest_of(rate) + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));
         self.paces = [Pace::new(rate); 2];
@@ -395,8 +417,10 @@ impl Plugin for ConeRider {
 
     fn reset(&mut self) {
         self.cone.reset();
-        self.sides.reset(Rider::reset);
-        self.middle.reset(Rider::reset);
+        self.sides.reset(|_| ());
+        self.middle.reset(|_| ());
+        self.side_rings.fill(0.0);
+        self.mid_rings.fill(0.0);
         self.waiting.iter_mut().for_each(Delay::reset);
         self.paces.iter_mut().for_each(Pace::reset);
         self.reach = 0.0;
@@ -467,13 +491,15 @@ impl Plugin for ConeRider {
                     self.paces[1].next(mid, mid_ahead),
                 ],
             };
+            let rings = &mut self.side_rings;
             let ridden_side = self.sides.next(side, ahead, side_rate, |rider, x, ahead| {
-                rider.next(x, ahead)
+                rider.next(rings, x, ahead)
             });
+            let rings = &mut self.mid_rings;
             let ridden_mid = self
                 .middle
                 .next(mid, mid_ahead, mid_rate, |rider, x, ahead| {
-                    rider.next(x, ahead)
+                    rider.next(rings, x, ahead)
                 });
 
             // Both come out late, so what they are mixed with waits.
