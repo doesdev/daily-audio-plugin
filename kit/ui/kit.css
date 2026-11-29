@@ -148,7 +148,8 @@ button { cursor: pointer; }
 /* The DAP mark, at the top left corner of the glass, with the
    plugin's name centred under its letters (not under the trails that
    run out to their left). It is the mark drawn for a dark ground,
-   since the glass is dark in both themes. */
+   since the glass is dark in both themes. It keeps inside the
+   corner in both: the same place whichever theme is on. */
 .kit-brand {
   flex: none;
   display: flex;
@@ -156,13 +157,6 @@ button { cursor: pointer; }
   gap: 2px;
   width: 128px;
   margin: -6px 0 0 -10px;
-}
-
-/* On the dark theme it breaks past the corner's edge. On the light
-   theme's pale ground that part would be cream on grey, so there the
-   mark keeps inside the corner. */
-:root[data-theme='dark'] .kit-brand {
-  margin: calc(-1 * var(--pad) - 14px) 0 0 -40px;
 }
 
 .kit-mark {

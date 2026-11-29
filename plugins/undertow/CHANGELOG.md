@@ -1,5 +1,10 @@
 # Undertow: what changed
 
+## 0.6.1 (2026-11-28)
+
+- On the dark theme the DAP mark and the name sit where they do on
+  the light one, inside the corner of the glass.
+
 ## 0.6.0 (2026-11-28)
 
 - New: the valve runs at up to 16 times the sample rate, so the
