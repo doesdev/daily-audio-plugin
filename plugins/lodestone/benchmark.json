@@ -1,0 +1,55 @@
+{
+  "plugin": "lodestone",
+  "kind": "Transformer and character saturation",
+  "leaders": [
+    {
+      "who": "Kazrog True Iron",
+      "does": "Six transformer voicings (UTC HA-108X, Malotki 4001B, Haufe V178, Western Electric 111C, Marinair LO1166, UTC O-12) with Crush, Strength, Morph, Mix and Out Gain; two A/B slots; quick help popups; a resizable window with a second theme; a preset browser with nested folders; oversampling to 32 times, online and offline apart. The guide describes no meter or picture of the sound, and nothing of hysteresis, remanence or memory.",
+      "source": "https://m.barryrudolph.com/recall/manuals/kazrog_true_iron.pdf"
+    },
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "An interactive multiband display that is also a real-time analyser of the sound going out; undo, redo, A/B and copy at the top; a resizable, full-screen window; factory presets; modulation of almost any setting, including an envelope follower that follows the loudness or transients of the sound.",
+      "source": "https://www.fabfilter.com/help/saturn/using/overview"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Neither leader shows what is distinctive about its own sound: True Iron shows no picture of the sound at all, and Saturn 2 shows bands over a spectrum. Lodestone shows its memory over the last four seconds as a line that jumps at each hit, slides as what follows wipes it and holds flat through silence, beside the core's curve leaning by what is kept now, with the sound's own swing drawn on it. Under Saturn 2 in one respect: no spectrum of what is added."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, dragged finely with Shift, a default one double-click away, its range shown while held. True Iron's guide names a tenfold finer Mix; every kit value is that fine."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B in the header, as Saturn 2 has; True Iron has two A/B slots and no undo in its guide. Under both in one respect: the kit forgets A/B and undo when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "The foot of the sheet says what each setting does as the pointer comes to it, as True Iron's quick help popups do, and the line under the name says what writes the memory: this sound's hits, or with the sidechain on, the routed track's."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Any window size, scaled and laid out to fill it, with three densities. Both leaders resize; Saturn 2 also goes full screen, which the kit leaves to the host."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look, a picture no other plugin has, and the kit's five transformer characters in its window. True Iron has six voicings of named parts; the kit's are kinds of part, set by cause, none yet checked against hardware by ear."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Four of its own, each a way of using the memory (a drum that marks the bass, a memory kept through rests, one wiped as it rings, steel that remembers); a person's own are files to copy and share. Fewer than either leader ships."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each with its own core and its own memory, and never splits the sound into middle and side",
+    "tube": "It models a transformer's core, not a valve",
+    "transformer": true,
+    "quality": true,
+    "levels": true
+  }
+}

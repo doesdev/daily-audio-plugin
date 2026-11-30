@@ -1,0 +1,279 @@
+# Lodestone
+
+Lodestone is a transformer whose core remembers the last hit. Each
+hit of the sound magnetises the core the way the hit swung: a drum
+pushed one way leaves the core leaning that way, one pulled the
+other way leaves it leaning the other. What follows plays through a
+core that leans, so it comes out with even harmonics, a fuller and
+more lopsided tone, and with them turned over when the core leans
+the other way.
+
+The sound that follows the hit wipes the memory as it plays, the
+louder the faster, the way a fading tone takes the magnetism out of
+a tape head. Silence keeps it. So a hard hit colours the quiet note
+after it, even across a rest, a soft hit leaves the core as it was,
+and a note that rings on cleans itself as it goes.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Lodestone on something with hits and something after them: a
+bass with a kick in it, a drum bus, a plucked part, a piano. At its
+defaults each hard hit marks the core and the next notes carry the
+mark. Raise **Drive** to hear the core more, raise **Memory** for a
+deeper mark, and set **Wipe** and **Hold** for how long it lasts.
+
+### The picture
+
+The dark glass shows the core and its memory.
+
+On the left is the core's curve: how it gives under the sound,
+steep in the middle and flat at both ends. The dashed curve is the
+core with nothing kept, even either way. The solid curve is the core
+as the last hit has left it, bent round where it now leans, with a
+dot where it rests. The heavy stretch is how far a full note at the
+core's **Size** swings it at this Drive. Under it, which way the core
+leans and how far, as a share of the most a hit can leave.
+
+On the right is the memory over time, up for a core leaning up and
+down for one leaning down. The soft line is a story told with your
+settings: a hard hit, a note that rings and dies, a rest, and a
+softer hit the other way. You see the hit write the memory, the
+ringing note wipe some of it, the rest hold it, and the softer hit
+take some back. The columns along the foot are that story's sound.
+The ink line ends at **Now**, where the core's memory really is: while
+sound plays it draws the last few seconds, jumping at each hit and
+sliding as the sound wipes it.
+
+![Nothing kept: the core even](images/even.png)
+
+![Leaning down, after a hit the other way, on a steel core](images/down.png)
+
+At the left of the glass, **In** and **Out** are the levels before
+and after: each number is the peak, and the segments under it break
+at -24, -12, -6, -3 and 0 dB. The last segment lights if the level
+clips, and stays lit until you click it.
+
+The glass is also a control: drag it across for Wipe and up for
+Memory. Double-click it to put both back.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it.
+
+![Wipe being dragged: the story wiped sooner](images/held.png)
+
+![Memory being dragged, in the light theme](images/held-light.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one. The foot of the sheet says what
+the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it. With a number selected you can also start typing
+digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside
+the name is the preset that is loaded. Press it to open the presets:
+point at one to hear it, press it to keep it, and **Save as new**
+keeps your own, as a file under
+`%APPDATA%\doesdev\Lodestone\Presets`. Lodestone comes with four: The
+drum marks the bass, Kept through the rests, Wiped as it rings and
+Steel remembers.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
+and **A B** flips between two sets of settings. The stacked bars step
+through three densities, the split disc switches theme, the two
+sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Memory
+
+**Memory** is how much of a hit's swing the core keeps after it, from
+0 to 100%. A hit that drives the core hard leaves nearly all of this;
+a gentle one leaves less. At 0% nothing is kept and Lodestone is a
+plain transformer. A harder hit always writes over what is there. A
+softer hit the same way leaves it alone. A softer hit the other way
+pulls it back, by as much as it is softer: a magnet's memory is only
+rewritten by a bigger swing.
+
+**Sense** is how far a sound must leap over its own recent level to
+count as a hit, from 3 to 24 dB. Low, and every note's start is a
+hit. High, and only the sharpest drum is. A sound that swells in is
+never a hit, however loud it gets.
+
+**Wipe** is how fast the sound that follows a hit wipes the memory,
+from 0 to 100%. The louder that sound, the faster: at 100% a full
+level note halves the memory in a sixtieth of a second, and one a
+tenth as loud in a sixth. At 0% nothing the sound does wipes it, and
+only Hold lets it go.
+
+**Hold** is how long the memory lasts through silence, from 0.1 to 60
+seconds: the time it takes to fall to about a third. Long, and a hit
+before a rest colours whatever plays after it. Short, and the memory
+lives only as long as the note it was left on.
+
+![Kept through the rests: Memory full, Wipe at nought, Hold at a minute](images/kept.png)
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the hits to another
+track. Route that track to Lodestone's sidechain input in your host
+(the second input, named Sidechain), then switch it on. That track's
+hits now write the memory, each the way it swung, and this track's
+own hits write nothing. This track's own sound still wipes it. So a
+kick on another channel can magnetise the core a bass plays through.
+The sidechain itself is never heard. With it on and nothing routed,
+nothing writes the memory and the core stays as it was.
+
+![The sidechain writing the memory, leaning down](images/sidechain.png)
+
+### The transformer window
+
+**Transformer**, at the foot of the sheet, opens a window on the core.
+Every plugin of ours with a transformer has this same window. A dot
+on the button means something in there has been moved, **At rest**
+puts it all back, and **Done** closes the window. In Lodestone it is
+the core that remembers, so each setting here also changes how the
+memory is heard.
+
+![The transformer window, set as an O-12 kind](images/transformer.png)
+
+**Character** sets the whole window in one step, after a kind of
+transformer: a T14 microphone output, an O-12 ouncer, a gapped LO1166
+output, a clean nickel input or a big steel output. They are places
+to start from, not copies of a part.
+
+**Drive** is how hard the sound is pushed into the core, from 0 to
+100%, and is also on the sheet. Lodestone starts it at 50%, because a
+core that is never pushed changes nothing heard however it leans. The
+more Drive, the more the memory is heard, and the more of the core's
+own thickening with it.
+
+**Size** is how much iron there is: the note at which a full level
+fills the core, from 20 Hz to 1 kHz. The lower the note, the sooner
+it fills the core, and the more of a hit's swing goes into the
+memory: a low drum marks the core far more than a high one at the
+same level.
+
+**Iron** is what the core is made of, from nickel at 0% to steel at
+100%. Nickel holds straight until a sudden knee, so a leaning nickel
+core is heard on louder notes. Steel bends sooner and more gently, so
+its memory is heard on quieter ones.
+
+**Source** is how much what feeds the core resists, from 0 to 100%:
+more of the core's bend is heard, and less bass until the sound is
+loud.
+
+**Grip** is a standing current in a gapped core, from 0 to 100%: the
+core leans one way before any hit, which adds even harmonics of its
+own and gives up some bass. A hit's memory adds to it, or takes from
+it when the hit swung the other way.
+
+**Top** brings the windings' resonance down into hearing, from 0 to
+100%, and **Ring** is how little the load damps it, from 0 to 100%:
+a smooth roll at the top, or a peak with an edge.
+
+### Output
+
+**Mix** blends what Lodestone makes with the sound that came in, from
+0 to 100%.
+
+**Input** and **Output** are the two rings of the knob on the glass,
+under "Level". The inner ring is Input: the level of the sound as it
+comes in, before anything else, from -24 to +24 dB. The more of it,
+the harder each hit drives the core and the deeper its mark. A
+sidechain is left as it comes. The outer ring is Output: the level
+after everything else, from -24 to +24 dB. Each ring fills from the
+top, to the right for more and to the left for less. The number in
+the middle is Input's, and Output's while you are on the outer ring.
+
+![Input up and Output down by the same](images/levels.png)
+
+**Link levels** is the round button at the foot of the knob, and it
+starts on. With it on the whole knob is one control: drag it up and
+Input rises while Output falls by the same amount, so you hear the
+core work harder and not simply more level. Turn it off and each
+ring is its own: drag on the inner ring for Input, on the outer for
+Output. The wheel, the arrow keys, Shift for fine moves and a right
+click all work on a ring as they do on a number. The link is the
+editor's: automation of Input from your host moves Input alone.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, so you
+hear what the memory does to the tone and are not fooled by its
+being louder. It works before Output, and moves over a few tenths of
+a second, so it never pumps.
+
+### Quality
+
+The core bends the sound, and bending makes a little above the top
+of hearing that would fold back down as tones that were never
+played. Lodestone runs the core at a higher rate inside where there
+is room for it. Two settings say how, in Settings (the button with
+two sliders), under the line that says they are Lodestone's own.
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
+4, 8 or 16 times. Leave it at Auto: it follows how far up the core
+each side is driven, a leaning core included, and spends only what
+would be heard.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with finer filters. **As playing** uses the Oversampling
+setting, and the rest are a rate by hand.
+
+**Keep as default** makes the two, as they stand, where every new
+Lodestone starts, and sets every Lodestone open in the project to
+match: **For Lodestone**. **For every DAP plugin** does the same for
+all of ours that have these settings.
+
+Lodestone comes out a little late for this: 39 samples while playing
+and 65 when rendering. It tells your host, which lines the other
+tracks up with it.
+
+### Left and right
+
+Each side has its own core and its own memory, written by its own
+hits: a hit panned hard left marks the left core alone. A sound in
+the middle marks both alike. Lodestone never splits the sound into
+middle and side.
+
+## Troubleshooting
+
+**Nothing changes.** Lodestone is heard only through a driven core:
+check that **Drive** is up. Then check that the sound has hits: raise
+**Sense** if every note's start is counted and the memory never
+settles, or lower it if nothing is counted. A sound with no rests
+and no hits is a plain transformer here.
+
+**The colour sticks around too long.** Raise **Wipe**, or shorten
+**Hold** if it is lasting through the rests.
+
+**Hits that swing both ways cancel out.** That is the memory doing
+its job: a softer hit the other way takes some back. Use the
+sidechain to let one steady drum do the writing.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**, and tick the ones to link. The transformer
+window's settings link with the same settings in any other DAP
+plugin with a transformer.

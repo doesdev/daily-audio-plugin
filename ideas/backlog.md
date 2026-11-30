@@ -18,7 +18,10 @@ Nothing else that has been searched is waiting. The run of
 the literal version is under Dropped. The run of 2026-11-29 took the
 second direction below (a delay whose length follows the signal) and
 made Cone Rider: the sides' delay follows a cone the middle's bass
-moves.
+moves. The run of 2026-11-30 took the first direction (an effect
+steered by what it hears) on the transient and sustain lever and
+made Lodestone: a sound's hits write a memory into a transformer's
+core that what follows plays through and wipes.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
