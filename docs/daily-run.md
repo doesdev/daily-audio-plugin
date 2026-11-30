@@ -146,6 +146,46 @@ documents every one of their settings.
 Matching goes before the output trim, and a test in `tests/sound.rs`
 shows that with it on, what goes out is as loud as what came in.
 
+## When the kit grows
+
+A standing order from the owner (2026-11-30): whenever the kit gains
+something a plugin could use, the whole line-up is looked at again in
+the same piece of work, not only the plugin it was made for. The
+input and output knob went into Undertow alone at first, and Ironside,
+which is worked by level just as much, was left without it. That is
+what this is here to stop.
+
+So a change that adds a tool to the kit also:
+
+1. Adds the tool to `TOOLS` in `scripts/benchmarks.js`. From then
+   the check fails until every plugin's `benchmark.json` says of it,
+   under `tools`, either `true` or why it makes no sense there.
+2. Goes through every plugin in `plugins/`, the template included,
+   and answers honestly. "It was not built with it" is not a reason.
+   A reason is one a musician would accept: an instrument has
+   nothing coming in, a plugin that bends nothing has nothing to
+   oversample.
+3. Gives the tool to each plugin that should have it, in that same
+   pull request or the next: tests first, a new version, a line in
+   its changelog, its manual and its pictures.
+
+The daily run does the same in step 2, "Repair first": if the kit
+has a tool some plugin has not answered for, that comes before the
+day's new plugin.
+
+The line-up as it stands, by `tools` in each `benchmark.json`:
+
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes |
+| Ironside | yes | yes | yes | no | yes | yes | yes |
+| Cone Rider | yes | yes | yes | no | no | yes | yes |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no |
+| Aftersound | no | no | yes | no | no | no | no |
+| Template | yes | yes | no | no | no | no | no |
+
+Each "no" has its reason in that plugin's `benchmark.json`.
+
 ## The benchmark comes first
 
 Before the editor, write `plugins/NAME/benchmark.json`

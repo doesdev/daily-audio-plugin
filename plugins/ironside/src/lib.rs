@@ -33,6 +33,8 @@ pub const IRON_TOP: usize = 16;
 pub const IRON_RING: usize = 17;
 pub const OVERSAMPLING: usize = 18;
 pub const RENDER: usize = 19;
+pub const GAIN_IN: usize = 20;
+pub const LEVEL_LINK: usize = 21;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -112,6 +114,7 @@ pub struct Ironside {
     rate: f32,
     mix: Smooth,
     output: Smooth,
+    gain_in: Smooth,
     matcher: Match,
     halves: MidSide,
     rendering: bool,
@@ -193,6 +196,10 @@ impl Plugin for Ironside {
         kit::iron_ring(20),
         kit::oversampling(21),
         kit::render_quality(22),
+        // Output, above, shipped before these and keeps its id and
+        // its range; the knob in the editor goes by their keys.
+        kit::input_level(23),
+        kit::level_link(24),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -215,6 +222,7 @@ impl Plugin for Ironside {
             rate,
             mix: Smooth::new(1.0, EASE_MS, rate),
             output: Smooth::new(1.0, EASE_MS, rate),
+            gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
@@ -242,6 +250,7 @@ impl Plugin for Ironside {
         self.rate = rate;
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
+        self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
         self.halves = MidSide::new(rate);
         self.heard = Oversampled::new(rate, self.rendering, Transformer::new(rate));
@@ -272,6 +281,7 @@ impl Plugin for Ironside {
         let recover = block.value(RECOVER);
         let mix = block.value(MIX) / 100.0;
         let output = db_to_gain(block.value(OUTPUT));
+        let gain_in = db_to_gain(block.value(GAIN_IN));
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
@@ -309,7 +319,12 @@ impl Plugin for Ironside {
         }
         for i in 0..block.frames() {
             let (mix, output) = (self.mix.next(mix), self.output.next(output));
-            let (left, right) = (sample(block, 0, i), sample(block, 1, i));
+            // Input is the level of everything that follows: what
+            // fills the core, what is wound on it, and what that is
+            // mixed with. A sidechain is another track's and is left
+            // as it comes.
+            let gain_in = self.gain_in.next(gain_in);
+            let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
             let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
             // What fills the core: the middle, or with the sidechain on
             // the middle of the track routed there, and then nothing

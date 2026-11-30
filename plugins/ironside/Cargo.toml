@@ -1,6 +1,6 @@
 [package]
 name = "ironside"
-version = "0.1.0"
+version = "0.2.0"
 description = "The sides are wound on a core the middle fills"
 edition.workspace = true
 license.workspace = true

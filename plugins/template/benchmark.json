@@ -48,6 +48,8 @@
     "match": true,
     "mid_side": "It treats left and right alike and never splits them into mid and side",
     "tube": "Its shaper is a plain curve for showing how a plugin is written, not a model of a valve",
-    "transformer": "It models no transformer"
+    "transformer": "It models no transformer",
+    "quality": "Kept to the least a plugin needs, to show how one is written. A plugin made from it that bends the sound adds these, as docs/kit.md sets out",
+    "levels": "Kept to the least a plugin needs, to show how one is written. A plugin made from it that bends the sound adds these, as docs/kit.md sets out"
   }
 }

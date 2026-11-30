@@ -4,6 +4,15 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-11-30
+
+- The pills over the input and output knob keep clear of the
+  plugin's name: with the meters one over the other, their numbers
+  are a size smaller and the column is that much shorter.
+- A standing order: when the kit gains a tool, every plugin answers
+  for it. Oversampling and the input and output knob are now on the
+  list the check holds each plugin to.
+
 ## 2026-11-29
 
 - Fixed: the picture is drawn again whenever its own box changes size,

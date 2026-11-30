@@ -6,7 +6,7 @@
 // pushed it now, and the span it has climbed struck through.
 
 import {
-  mount, glass, header, stage, readouts, meter, picture, sheet, values,
+  mount, glass, header, stage, levelled, meter, picture, sheet, values,
   value, foot, h, column, listen, flag
 } from './kit/kit.js'
 import { MOST_FILL, cornerOf, fluxAt, ironSlope, keptDb } from './core.js'
@@ -233,7 +233,7 @@ mount((ui) => [
     stage(
       column(
         listen(ui.p.listen, { ui }),
-        readouts(
+        levelled(ui,
           meter(ui.m.input, { title: 'In' }),
           meter(ui.m.level, { title: 'Out' }))),
       picture(ui, draw(ui), {
@@ -250,7 +250,6 @@ mount((ui) => [
       value(ui.p.ceiling, { ui }),
       value(ui.p.recover, { ui }),
       value(ui.p.mix, { ui }),
-      value(ui.p.balance, { ui, bipolar: true }),
-      value(ui.p.output, { ui, bipolar: true })),
+      value(ui.p.balance, { ui, bipolar: true })),
     foot(ui, flag(ui.p.key, { ui })))
 ], { presets: PRESETS })
