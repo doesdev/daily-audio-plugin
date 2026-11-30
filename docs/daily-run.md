@@ -180,6 +180,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Undertow | yes | yes | yes | yes | no | yes | yes |
 | Ironside | yes | yes | yes | no | yes | yes | yes |
 | Cone Rider | yes | yes | yes | no | no | yes | yes |
+| Lodestone | yes | yes | no | no | yes | yes | yes |
 | Hand-Me-Down | yes | yes | yes | no | no | no | no |
 | Aftersound | no | no | yes | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no |

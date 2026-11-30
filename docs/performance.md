@@ -23,6 +23,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Hand-Me-Down | 0.13% | 0.22% |
 | Ironside | 0.35% | 0.65% |
 | Cone Rider (29 November) | 0.36% | 0.72% |
+| Lodestone (30 November) | 0.8% | 1.0% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -37,6 +38,13 @@ which took the phrase from 0.53% to 0.33% and changes nothing heard.
 Its delay first lived inside what the oversampler copies, which
 overflowed the stack of clap-validator's audio thread on Windows; on
 the heap, with a ring whose length is a power of two, it costs 0.36%.
+Lodestone was measured on a slower day: beside it, the same run
+measured Ironside at 0.77% and 1.29%, against 1.72% and 2.18% for
+Lodestone, so its row is scaled to the table's day by Ironside, and
+it costs a little over twice what Ironside does. It drives a core on
+each side from the start, where Ironside's heard core rests undriven
+at its defaults, and Auto takes each driven core up to the rate its
+reach needs; its hit detector costs next to nothing beside that.
 The ceiling in the
 suite is 10%, so a plugin has room to be fifty times dearer than
 these, which matters below.

@@ -111,8 +111,9 @@ Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
 | Cone Rider | A delay on the sides that the middle's bass moves | Yes |
 | Hand-Me-Down | Nothing apart: both halves are cut and joined alike | |
 | Aftersound | An instrument: it makes its two halves | |
+| Lodestone | Nothing apart: left and right alike, each its own core and its own memory | |
 
-All four effects pass both checks.
+All five effects pass both checks.
 
 ## What is not done yet
 

@@ -27,6 +27,12 @@
 //! - **Top** and **Ring**: the windings resonate above the band. Top
 //!   brings that down into hearing, and Ring is how little the load
 //!   damps it: a smooth roll, or a peak with an edge.
+//!
+//! A plugin can also lean on the core from outside, sample by sample
+//! (`next_leaning`): a magnetisation the core holds that the sound
+//! did not just put there, as Grip's standing current is one it did
+//! not put there either. The core is then heard bending round where
+//! it leans, and the lean moving is not itself heard.
 
 use crate::{Svf, pole};
 
@@ -109,8 +115,11 @@ pub struct Transformer {
     // felt it, steel's lag and all, and the grip's standing lean.
     felt: f32,
     lean: f32,
-    // The bend at the last sample, to turn the bend back into sound.
+    // The bend at the last sample, to turn the bend back into sound,
+    // and the flux at the last sample, to work it out again when the
+    // core has been leaned on since.
     bent: f32,
+    flux_was: f32,
     // What the source's resistance holds back of the lows.
     held: f32,
     corner: f32,
@@ -121,6 +130,9 @@ pub struct Transformer {
 
 /// How far a fully gripped core stands off centre.
 const STANDING: f32 = 0.35;
+/// The furthest a core can be leaned on from outside, either way: past
+/// this the curve is flat and leaning further changes nothing heard.
+pub const MOST_LEAN: f32 = 1.5;
 /// How far steel's magnetisation can lag the flux, and how much of
 /// the lag is felt.
 const LAG: f32 = 0.02;
@@ -142,6 +154,7 @@ impl Transformer {
             felt: 0.0,
             lean: 0.0,
             bent: 0.0,
+            flux_was: 0.0,
             held: 0.0,
             corner: 0.0,
             top: Svf::new(rate),
@@ -154,7 +167,7 @@ impl Transformer {
     pub fn reset(&mut self) {
         (self.flux, self.filled, self.lag) = (0.0, 0.0, 0.0);
         (self.felt, self.lean) = (0.0, 0.0);
-        (self.bent, self.held) = (0.0, 0.0);
+        (self.bent, self.held, self.flux_was) = (0.0, 0.0, 0.0);
         self.top.reset();
     }
 
@@ -194,6 +207,23 @@ impl Transformer {
 
     #[inline]
     pub fn next(&mut self, x: f32) -> f32 {
+        self.step(x, 0.0, false)
+    }
+
+    /// One sample with the core leaned on from outside by `lean`, on
+    /// the curve's own scale (where Grip at full leans it 0.35), either
+    /// way: a magnetisation the core holds that this sound did not put
+    /// there. Silence stays silent however it leans, and moving the
+    /// lean is not itself heard: only the sound moving through the
+    /// core, bent round wherever the core now leans. With `lean` at
+    /// nought it is `next`, to the bit.
+    #[inline]
+    pub fn next_leaning(&mut self, x: f32, lean: f32) -> f32 {
+        self.step(x, lean.clamp(-MOST_LEAN, MOST_LEAN), true)
+    }
+
+    #[inline]
+    fn step(&mut self, x: f32, outside: f32, rebase: bool) -> f32 {
         let IronShape {
             drive,
             iron,
@@ -209,6 +239,7 @@ impl Transformer {
             // grips it.
             self.flux = self.flux * self.leak + x * self.scale;
             (self.lag, self.felt, self.lean) = (self.flux, self.flux, 0.0);
+            (self.bent, self.flux_was) = (0.0, self.flux);
             return x;
         }
         // The source and the gap hold back the lows. A core's
@@ -234,13 +265,25 @@ impl Transformer {
         let felt = flux + (self.lag - flux) * iron * FELT;
         // Grip: the core already leans one way before the sound comes.
         // What the lean alone gives is taken off: silence stays silent.
-        let lean = grip * STANDING / push.max(1.0);
-        (self.felt, self.lean) = (felt, lean);
+        // A lean from outside adds to it, either way.
+        let lean = (grip * STANDING + outside) / push.max(1.0);
+        // Where the core was leaned on since the last sample, the last
+        // sample's bend is worked out again round the new lean, so the
+        // lean moving is not turned into sound: only the flux moving.
+        if rebase && lean != self.lean {
+            self.bent = iron_curve(self.felt + lean, push, iron)
+                - iron_curve(lean, push, iron)
+                - self.flux_was;
+        }
+        (self.felt, self.lean, self.flux_was) = (felt, lean, flux);
         let bent = iron_curve(felt + lean, push, iron) - iron_curve(lean, push, iron) - flux;
         // Only the bend is turned back into sound and added, so what
         // the core leaves alone comes out exactly as it went in. The
-        // more the source resists, the more of the bend is heard.
-        let out = x + (bent - self.bent) / self.scale * (1.0 + 2.0 * source);
+        // more the source resists, the more of the bend is heard, but
+        // only while the core still gives: a full core passes nothing
+        // more, whatever feeds it, so it is never louder than its sound.
+        let give = 1.0 + 2.0 * source * iron_slope(felt + lean, push, iron);
+        let out = x + (bent - self.bent) / self.scale * give;
         self.bent = bent;
         if top <= 0.0 {
             return out;
@@ -265,7 +308,7 @@ impl Transformer {
     /// curve's own scale, for `Need`.
     #[inline]
     pub fn reach(&self) -> f32 {
-        (self.felt.abs() + self.lean) * self.shape.drive * PUSH
+        (self.felt.abs() + self.lean.abs()) * self.shape.drive * PUSH
     }
 }
 
@@ -412,6 +455,20 @@ mod tests {
     }
 
     #[test]
+    fn a_full_core_is_never_louder_than_its_sound_whatever_feeds_it() {
+        let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
+        for source in [0.0, 0.5, 1.0] {
+            for (level, hz) in [(1.0, 30.0), (2.0, 40.0), (0.8, 60.0)] {
+                let shape = IronShape { source, ..driven() };
+                let out = run(shape, level, hz);
+                let went = rms(&out[24_000..]);
+                let came = level * std::f32::consts::FRAC_1_SQRT_2;
+                assert!(went <= came, "{source} {level} {hz}: {went} {came}");
+            }
+        }
+    }
+
+    #[test]
     fn the_top_rolls_smoothly_damped_and_peaks_when_it_rings() {
         let kept = |ring: f32, hz: f32| {
             let shape = IronShape {
@@ -537,5 +594,89 @@ mod tests {
         assert_eq!(reach(0.0, 60.0), 0.0);
         assert!(reach(1.0, 60.0) > reach(0.5, 60.0) * 1.5);
         assert!(reach(1.0, 60.0) > reach(1.0, 240.0) * 3.0);
+    }
+
+    // `level` of `hz` through a driven core leaned on by `lean`, with
+    // the lean stepped to `then` half way through.
+    fn leaned(level: f32, hz: f32, lean: f32, then: f32) -> Vec<f32> {
+        let mut iron = Transformer::new(RATE);
+        iron.set(driven());
+        (0..48_000)
+            .map(|i| {
+                let x = level * (std::f32::consts::TAU * hz * i as f32 / RATE).sin();
+                iron.next_leaning(x, if i < 24_000 { lean } else { then })
+            })
+            .collect()
+    }
+
+    // The part of the last half second of `x` at `hz`, as a phasor.
+    fn phasor(x: &[f32], hz: f32) -> (f32, f32) {
+        let x = &x[24_000..];
+        x.iter().enumerate().fold((0.0, 0.0), |(re, im), (i, v)| {
+            let phase = std::f32::consts::TAU * hz * i as f32 / RATE;
+            (re + v * phase.cos(), im + v * phase.sin())
+        })
+    }
+
+    #[test]
+    fn leaned_on_from_outside_it_adds_even_harmonics_and_the_side_turns_them_over() {
+        let second = |lean: f32| at(&leaned(0.3, 60.0, lean, lean), 120.0);
+        assert!(second(0.0) < 0.001, "{}", second(0.0));
+        assert!(second(0.6) > 0.01, "{}", second(0.6));
+        // Leaned the other way, the same second harmonic, upside down.
+        assert!((second(-0.6) - second(0.6)).abs() < second(0.6) * 0.01);
+        let (up, down) = (
+            phasor(&leaned(0.3, 60.0, 0.6, 0.6), 120.0),
+            phasor(&leaned(0.3, 60.0, -0.6, -0.6), 120.0),
+        );
+        let alike = (up.0 * down.0 + up.1 * down.1) / (up.0.hypot(up.1) * down.0.hypot(down.1));
+        assert!(alike < -0.99, "{alike}");
+    }
+
+    #[test]
+    fn with_no_lean_from_outside_it_is_the_core_as_it_was_to_the_bit() {
+        let shape = IronShape {
+            drive: 0.7,
+            iron: 0.6,
+            source: 0.4,
+            grip: 0.5,
+            top: 0.3,
+            ..IronShape::default()
+        };
+        let (mut plain, mut leaned) = (Transformer::new(RATE), Transformer::new(RATE));
+        plain.set(shape);
+        leaned.set(shape);
+        for i in 0..9600 {
+            let x = 0.6 * (std::f32::consts::TAU * 70.0 * i as f32 / RATE).sin();
+            assert_eq!(
+                plain.next(x).to_bits(),
+                leaned.next_leaning(x, 0.0).to_bits()
+            );
+        }
+    }
+
+    #[test]
+    fn a_lean_moved_is_not_heard_as_a_thump_and_silence_stays_silent() {
+        // A step from no lean to a full one, half way through a bass.
+        let y = leaned(0.3, 60.0, 0.0, MOST_LEAN);
+        let jump = |range: std::ops::Range<usize>| {
+            range
+                .map(|i| (y[i] - y[i - 1]).abs())
+                .fold(0.0f32, f32::max)
+        };
+        // The core's give changes at once, which can make a corner in
+        // the wave, never more than a few times the sound's own steepest
+        // step. Turned into sound, the lean's own move would be a thump
+        // thousands of times that.
+        let steady = jump(20_000..23_000).max(jump(30_000..33_000));
+        let at_the_step = jump(23_990..24_010);
+        assert!(at_the_step < steady * 3.0, "{at_the_step} {steady}");
+        // However it leans and however that moves, silence is silence.
+        let mut iron = Transformer::new(RATE);
+        iron.set(driven());
+        for i in 0..4800 {
+            let lean = (i as f32 * 0.01).sin() * MOST_LEAN;
+            assert_eq!(iron.next_leaning(0.0, lean), 0.0);
+        }
     }
 }

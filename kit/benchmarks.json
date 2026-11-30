@@ -541,6 +541,7 @@
         "a_smaller_core_fills_higher_up",
         "nickel_is_clean_until_its_knee_and_steel_is_heard_on_a_quiet_sound",
         "a_source_that_resists_shows_more_of_the_bend_and_less_of_the_bass",
+        "a_full_core_is_never_louder_than_its_sound_whatever_feeds_it",
         "grip_adds_even_harmonics_and_takes_some_of_the_bass",
         "the_top_rolls_smoothly_damped_and_peaks_when_it_rings",
         "the windows draw the curves the sound is made with",
@@ -752,6 +753,35 @@
         "the_core_keeps_count_at_rest_and_the_sound_still_passes_exactly",
         "steel_closes_sooner_than_nickel_on_a_quieter_sound",
         "its_reach_grows_with_the_drive_and_the_depth_of_the_note"
+      ]
+    },
+    {
+      "id": "a-core-leaned-on",
+      "what": "A magnetisation held in a transformer's core that the sound passing did not put there: a remanence, leaned on from outside sample by sample",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Holters and Zölzer, DAFx-16",
+          "does": "The Jiles-Atherton model of a hysteretic core solved each sample, so a core's magnetisation depends on its history and a remanence is left where the field returns to nought",
+          "source": "https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2017/10/Holters_jamodel_DAFx16.pdf"
+        },
+        {
+          "who": "Jatin Chowdhury, hysteresis for ChowTape",
+          "does": "A real-time Jiles-Atherton hysteresis for tape, solved by Runge-Kutta or Newton steps, whose output carries the loop's memory of where the signal has been",
+          "source": "https://ccrma.stanford.edu/~jatin/ComplexNonlinearities/Hysteresis.html"
+        },
+        {
+          "who": "MousePlugins Hysteresis Shaper",
+          "does": "A saturator whose output depends on where its magnetisation state was a moment ago, with a Memory amount and a Bias for a DC offset; how long the state lasts and what clears it are not said",
+          "source": "https://mouseplugins.com/en/products/hysteresisshaper"
+        }
+      ],
+      "ours": "Transformer::next_leaning takes, each sample, a lean on the core from outside, either way, on the curve's own scale, adding to Grip's standing one. The core is heard bending round where it leans, and the lean moving is not turned into sound: the last sample's bend is worked out again round the new lean, so a lean that jumps leaves at most a corner in the wave, where turning its move into sound would be a thump thousands of times louder. With no lean it is the core as it was, to the bit. What the leaders grow from a loop, a plugin can write and wipe by its own rule, which is what lets one sound's hits leave a memory another sound plays through. Under them in one respect: the memory is not grown by a hysteresis loop, so it is only as physical as the rule that writes it.",
+      "verdict": "meets",
+      "proof": [
+        "leaned_on_from_outside_it_adds_even_harmonics_and_the_side_turns_them_over",
+        "with_no_lean_from_outside_it_is_the_core_as_it_was_to_the_bit",
+        "a_lean_moved_is_not_heard_as_a_thump_and_silence_stays_silent"
       ]
     },
     {

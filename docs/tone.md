@@ -109,7 +109,9 @@ clean from a low source and coloured from a high one
 ([Whitlock, for Jensen](https://www.jensen-transformers.com/wp-content/uploads/2014/09/Audio-Transformers-Chapter.pdf)).
 A core's inductance also rises with level before it saturates, which
 is why a loud low note gets through a high source that holds a quiet
-one back.
+one back. Once the core is full it gives nothing more, so the
+source's share of the bend falls away with the core's slope: a
+saturated core is never louder than the sound fed to it.
 
 **Iron**: steel distorts low notes even at low level, and does not
 get much worse until it saturates, which is at a higher level; a
@@ -121,6 +123,10 @@ model, which is the better one and costs a solver each sample
 
 **Grip**: direct current in a winding reduces inductance and adds
 even harmonics (Whitlock). Both are coupled inside the one lever.
+A plugin can also lean on the core from outside, either way, and
+move the lean as it plays (`Transformer::next_leaning`): a remanence
+written by the plugin's own rule rather than grown from a hysteresis
+loop. It adds to Grip and is not a lever of the window.
 
 **Top and Ring**: in hardware this resonance, from leakage inductance
 and winding capacitance, sits from about 30 to over 100 kHz, and the

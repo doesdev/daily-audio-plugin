@@ -190,8 +190,12 @@ and the picture can tell when it is held.
   numbers: change one and change the other. `Transformer::opening`
   reads the core from a second winding: how much a sound wound
   beside the one that fills it gets through, which is how one sound
-  can close the core on another (Ironside). A plugin that has any of
-  the three says so in `benchmark.json`, as with Mix.
+  can close the core on another (Ironside), and
+  `Transformer::next_leaning` leans on it from outside, sample by
+  sample, either way: a magnetisation it holds that the sound did
+  not just put there, which is how one sound's hits can leave a
+  memory the next notes play through (Lodestone). A plugin that
+  has any of the three says so in `benchmark.json`, as with Mix.
 - `const CATEGORY: kit::Category` says what kind of thing the plugin
   is, which is where a host files it: `Distortion`, `Dynamics`, `Eq`,
   `Filter`, `Delay`, `Reverb`, `Modulation`, `Spatial`, `PitchShift`,

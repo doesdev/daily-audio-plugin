@@ -6,6 +6,21 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-11-30
 
+- Fixed: a transformer driven deep into its core with Source high came
+  out louder than the sound going in, up to twice as loud and turned
+  over, and at the extremes of the input and output levels that went
+  far past full scale. A full core now passes nothing more, however
+  much what feeds it resists. Below its knee, which is where it is
+  usually heard, nothing changes.
+- New: a transformer's core can be leaned on from outside.
+  `Transformer::next_leaning` takes, each sample, a magnetisation the
+  core holds that the sound passing did not put there, either way:
+  the sound is heard bending round where the core leans, with even
+  harmonics turned over when it leans the other way, and moving the
+  lean is not itself heard as a thump. Nothing changes for a plugin
+  that does not use it, to the bit. It is a part a plugin is built
+  from, not a setting a person sees, so there is nothing new on the
+  list every plugin answers for.
 - Presets, linking, Settings and the tube and transformer windows no
   longer move anything when they open: each keeps to the sheet's own
   room and scrolls there. A button by Done lays any of them over the
