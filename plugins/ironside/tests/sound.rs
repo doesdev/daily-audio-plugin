@@ -381,3 +381,45 @@ fn it_is_as_late_as_the_manual_says() {
     runner.render(&[vec![0.0; 64], vec![0.0; 64]], 64, 64);
     assert_eq!(runner.latency(), 65);
 }
+
+#[test]
+fn input_is_the_level_going_in_and_output_the_level_coming_out() {
+    use ironside::GAIN_IN;
+    // At no mix nothing is wound on the core, so the two levels are
+    // all there is.
+    let bass = sine(60.0, 0.3);
+    let tone = sine(150.0, 0.1);
+    let input = stereo(&bass, &tone);
+    let cases = [
+        // input dB, output dB, what comes out against what went in
+        (6.0, 0.0, 1.9953),
+        (0.0, -6.0, 0.5012),
+        // Linked in the editor they go opposite ways: no louder.
+        (6.0, -6.0, 1.0),
+        (-12.0, 12.0, 1.0),
+    ];
+    for (gain_in, gain_out, times) in cases {
+        let mut runner = with(&[(MIX, 0.0), (GAIN_IN, gain_in), (OUTPUT, gain_out)]);
+        let (mid, _) = settled(&mut runner, &input);
+        let wanted: Vec<f32> = bass.iter().map(|v| v * times).collect();
+        assert!(
+            worst(&mid, &wanted) < 2e-4,
+            "{gain_in} in, {gain_out} out: off by {}",
+            worst(&mid, &wanted)
+        );
+    }
+}
+
+#[test]
+fn more_input_fills_the_core_further() {
+    use ironside::GAIN_IN;
+    // The same sound pushed in harder, and turned down after by as
+    // much: the middle fills the core further, as the meter shows.
+    let full = |gain_in: f64| {
+        let mut runner = with(&[(GAIN_IN, gain_in), (OUTPUT, -gain_in)]);
+        settled(&mut runner, &stereo(&sine(60.0, 0.1), &sine(300.0, 0.05)));
+        runner.meters()[FULL]
+    };
+    let (plain, pushed) = (full(0.0), full(12.0));
+    assert!(pushed > plain + 0.05, "{plain} then {pushed}");
+}

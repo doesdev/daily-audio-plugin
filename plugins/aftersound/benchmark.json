@@ -48,6 +48,8 @@
     "match": "An instrument has nothing coming in to match its level to",
     "mid_side": true,
     "tube": "It models strings and a bridge, with no valve in it",
-    "transformer": "It models strings and a bridge, with no transformer in it"
+    "transformer": "It models strings and a bridge, with no transformer in it",
+    "quality": "Its strings and bridge are linear: nothing in it bends the sound, so nothing folds",
+    "levels": "An instrument has nothing coming in to set the level of; its Output is its one level"
   }
 }

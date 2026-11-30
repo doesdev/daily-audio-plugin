@@ -136,5 +136,20 @@
       "listen": "Side",
       "balance": 40
     }
+  },
+  {
+    "name": "levels",
+    "values": {
+      "input": 0.82,
+      "level": 0.8,
+      "full": 0.86
+    },
+    "steps": [
+      [
+        "drag",
+        ".kit-rings",
+        20
+      ]
+    ]
   }
 ]

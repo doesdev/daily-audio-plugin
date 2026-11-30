@@ -1,5 +1,10 @@
 # Undertow: what changed
 
+## 0.7.2 (2026-11-30)
+
+- The Both, Mid and Side pills keep clear of the name above them:
+  the two meters under them are a size smaller.
+
 ## 0.7.1 (2026-11-29)
 
 - Fixed: the valve's curve on the glass was drawn squeezed sideways
