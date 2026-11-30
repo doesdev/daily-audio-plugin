@@ -6,6 +6,27 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-11-30
 
+- Presets, linking, Settings and the tube and transformer windows no
+  longer move anything when they open: each keeps to the sheet's own
+  room and scrolls there. A button by Done lays any of them over the
+  whole editor for more room, with what is under it left exactly
+  where it was. Which ones you keep wide is remembered while the
+  editor is open, and Settings starts wide.
+- The middle and the sides are kept alike to the sample
+  (`docs/mid-side.md`). Only what a bend adds goes through the
+  oversampler's filters now, and the sound itself is simply made
+  late, so a half that is bent and one that is not keep the same
+  level to the top of the band, and a bend that does nothing gives
+  back the very samples it was given.
+- Fixed: a gain put back to where it started stopped a hair short of
+  it for good. Between a middle and its sides that was a faint leak
+  from one side to the other with every setting at rest.
+- New: `kit_dsp::SideCut` takes the low end off the sides without
+  turning the picture, and `encode`, `decode` and `leak_db` are the
+  one way in and out of the middle and the sides.
+- The suite holds every plugin to two more things: at no mix it
+  gives back what it was given, to 120 dB, and a half heard alone is
+  that half alone.
 - The pills over the input and output knob keep clear of the
   plugin's name: with the meters one over the other, their numbers
   are a size smaller and the column is that much shorter.

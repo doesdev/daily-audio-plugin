@@ -309,6 +309,53 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
   })
 })
 
+test('a panel moves nothing round it, and widens over it all', async (assert) => {
+  const box = (sel) => `(() => {
+    const r = document.querySelector('${sel}').getBoundingClientRect()
+    return [r.left, r.top, r.right, r.bottom].map((v) => Math.round(v))
+  })()`
+  const wide = 'document.querySelector(".kit-sheet").hasAttribute("data-wide")'
+  await onGallery('main', [], async (tab) => {
+    const glass = await tab.evaluate(box('.kit-glass'))
+    const sheet = await tab.evaluate(box('.kit-sheet'))
+    const app = await tab.evaluate(box('#app'))
+
+    // Presets open in the sheet's own room: nothing has moved.
+    await click(tab, '.kit-preset')
+    assert.false(await tab.evaluate(wide))
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+
+    // Widened they lie over the whole editor, and the glass under
+    // them is where it was.
+    await click(tab, '.kit-widen')
+    assert.true(await tab.evaluate(wide))
+    const over = await tab.evaluate(box('.kit-sheet'))
+    assert.deepEqual(over, [app[0] + 18, app[1] + 18, app[2] - 18, app[3] - 18])
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    // Done puts everything back, and the choice is remembered.
+    await click(tab, '.kit-done')
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
+    await click(tab, '.kit-preset')
+    assert.true(await tab.evaluate(wide))
+    await click(tab, '.kit-widen')
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    await click(tab, '.kit-done')
+
+    // Settings is long, so it starts wide; put back in the sheet it
+    // scrolls there, and still moves nothing.
+    await click(tab, '.kit-settings')
+    assert.true(await tab.evaluate(wide))
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
+    await click(tab, '.kit-widen')
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
+  })
+})
+
 test('settings are chosen in a panel and kept for every editor', async (assert) => {
   const pick = (row, name) => ({
     sel: `[data-setting="${row}"] .kit-option`, text: name

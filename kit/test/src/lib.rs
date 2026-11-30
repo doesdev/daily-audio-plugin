@@ -65,6 +65,16 @@ macro_rules! suite {
         }
 
         #[test]
+        fn at_no_mix_it_gives_back_what_it_was_given() {
+            $crate::checks::at_no_mix_it_gives_back_what_it_was_given::<$plugin>();
+        }
+
+        #[test]
+        fn a_half_heard_alone_is_that_half_alone() {
+            $crate::checks::a_half_heard_alone_is_that_half_alone::<$plugin>();
+        }
+
+        #[test]
         fn loads_in_every_format() {
             $crate::checks::loads_in_every_format::<$plugin>();
         }

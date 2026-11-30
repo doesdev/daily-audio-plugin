@@ -174,6 +174,9 @@ and the picture can tell when it is held.
   (and `kit::output_level`, unless it shipped an output of its own),
   applies the two gains itself, and puts `levelled(ui, in, out)` in
   its glass: the knob of two rings beside its two meters.
+- A plugin that works on the middle and the sides apart follows
+  `docs/mid-side.md`: the kit's `encode` and `decode`, both halves
+  as late as each other, and `SideCut` for any filter on one half.
   Give the plugin `kit::tube_stage`, `tube_bias`, `tube_grid`,
   `tube_bloom`, `tube_feedback`, `tube_sag` and `tube_glow` (or
   `kit::iron_drive`, `iron_size`, `iron_material`, `iron_source`,

@@ -4,8 +4,18 @@
 //!
 //! `Oversampled<T>` holds the thing that bends (a valve, a core) and
 //! runs it at 1, 2, 4, 8 or 16 times the rate between two filters.
-//! Three things about it are promises, each with a test:
+//! Four things about it are promises, each with a test:
 //!
+//! - **Only the change goes through the filters.** What the bend
+//!   adds, its output less its input, is worked out at the high rate
+//!   and brought back down, and that is added to the sound itself,
+//!   which is only made late by a whole number of samples. So a bend
+//!   that does nothing gives back the very samples it was given, and
+//!   no filter's droop near the top of the band ever touches the
+//!   sound, only what was added to it. Where a plugin bends one half
+//!   of a stereo sound and not the other, this is what keeps the two
+//!   halves alike (`docs/mid-side.md`).
+
 //! - **The delay is one whole number of samples whatever the rate.**
 //!   A plugin tells its host that number once, and moving between
 //!   rates never moves the sound in time.
@@ -308,12 +318,14 @@ impl<T: Bend> Lane<T> {
                     inner,
                     ..
                 } = self;
+                // What comes back down is what the bend added, not
+                // the sound: `next` adds it to the sound made late.
                 let mut bend = |x: f32| {
                     ring[*side_at] = now;
                     now += step;
                     let met = ring[(*side_at + SIDE - *side_lag) % SIDE];
                     *side_at = (*side_at + 1) % SIDE;
-                    f(inner, x, met)
+                    f(inner, x, met) - x
                 };
                 through(&mut halves[..log2], &taps[..log2], x, &mut bend)
             }
@@ -344,6 +356,9 @@ pub struct Oversampled<T: Bend> {
     now: Lane<T>,
     coming: Lane<T>,
     phase: Phase,
+    // The sound itself, kept as long as every lane is late.
+    dry: [f32; PAD],
+    dry_at: usize,
 }
 
 impl<T: Bend> Oversampled<T> {
@@ -366,6 +381,8 @@ impl<T: Bend> Oversampled<T> {
             now,
             coming: now,
             phase: Phase::Steady,
+            dry: [0.0; PAD],
+            dry_at: 0,
         }
     }
 
@@ -397,6 +414,7 @@ impl<T: Bend> Oversampled<T> {
         f(&mut self.now.inner);
         self.coming = self.now;
         self.phase = Phase::Steady;
+        self.dry = [0.0; PAD];
     }
 
     /// One sample through the bend at two to the `log2` times the
@@ -416,7 +434,17 @@ impl<T: Bend> Oversampled<T> {
             self.phase = Phase::Filling(self.latest as u32 + 40);
         }
         let taps = &self.taps;
+        self.dry[self.dry_at] = x;
+        let late = self.dry[(self.dry_at + PAD - self.latest) % PAD];
+        self.dry_at = (self.dry_at + 1) % PAD;
+        // At the plain rate a lane gives the bent sound whole; above
+        // it, what the bend added, to go on the sound made late.
+        let whole = |lane: &Lane<T>, out: f32| match lane.log2 {
+            0 => out,
+            _ => late + out,
+        };
         let heard = self.now.run(taps, x, side, &mut f);
+        let heard = whole(&self.now, heard);
         match self.phase {
             Phase::Steady => heard,
             Phase::Filling(left) => {
@@ -429,6 +457,7 @@ impl<T: Bend> Oversampled<T> {
             }
             Phase::Crossing(left) => {
                 let next = self.coming.run(taps, x, side, &mut f);
+                let next = whole(&self.coming, next);
                 let across = 1.0 - left as f32 / CROSS as f32;
                 self.phase = match left {
                     0 | 1 => {
@@ -594,19 +623,48 @@ mod tests {
     }
 
     #[test]
-    fn every_rate_is_late_by_the_same_whole_number_of_samples() {
+    fn a_bend_that_does_nothing_gives_back_the_very_samples_late() {
+        // Not nearly: bit for bit, at every rate and through a change
+        // of rate, since only what a bend adds meets a filter.
         let input = sine(1000.0, 6000);
         for rendering in [false, true] {
-            // What the filters leave of a tone inside the band.
-            let near = if rendering { 2e-5 } else { 2e-3 };
             for log2 in 0..=MOST {
                 let mut over = Oversampled::new(RATE, rendering, Wire);
+                let late = over.delay();
                 let out: Vec<f32> = input
                     .iter()
                     .map(|x| over.next(*x, 0.0, log2, |_, x, _| x))
                     .collect();
-                let off = apart(&input, &out, over.delay(), 2000);
-                assert!(off < near, "rendering {rendering}, log2 {log2}: {off}");
+                for i in late..out.len() {
+                    assert_eq!(
+                        out[i].to_bits(),
+                        input[i - late].to_bits(),
+                        "rendering {rendering}, log2 {log2}, sample {i}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_bend_is_as_late_and_as_level_at_every_rate_to_the_top_of_the_band() {
+        // A gain is the plainest bend. At 21 kHz, past where the
+        // filters start to fall, the sound is still its true level:
+        // the filters only ever had the difference.
+        for hz in [1000.0, 21_000.0] {
+            let input = sine(hz, 6000);
+            for log2 in 0..=MOST {
+                let mut over = Oversampled::new(RATE, false, Wire);
+                let out: Vec<f32> = input
+                    .iter()
+                    .map(|x| over.next(*x, 0.0, log2, |_, x, _| x * 0.98))
+                    .collect();
+                let wanted: Vec<f32> = input.iter().map(|x| x * 0.98).collect();
+                let off = apart(&wanted, &out, over.delay(), 2000);
+                assert!(off < 0.021, "{hz} Hz, log2 {log2}: {off}");
+                if hz < 2000.0 {
+                    assert!(off < 1e-4, "{hz} Hz, log2 {log2}: {off}");
+                }
             }
         }
     }

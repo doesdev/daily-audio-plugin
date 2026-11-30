@@ -3,6 +3,9 @@
 
 use crate::pole;
 
+/// How near, as a part of where it is going, counts as there.
+const ARRIVED: f32 = 1e-4;
+
 #[derive(Debug, Clone, Copy)]
 pub struct Smooth {
     now: f32,
@@ -27,10 +30,19 @@ impl Smooth {
         self.now
     }
 
-    /// One sample nearer `target`.
+    /// One sample nearer `target`, and once it is as near as makes
+    /// no difference, there. Left to the sum alone a float stops
+    /// short: near one, the last 0.00005 of the way is less than it
+    /// can count in a step, so a gain put back to one stayed a hair
+    /// under it for good. Where one half of a stereo sound has such a
+    /// gain and the other does not, a hair is a leak between them
+    /// (`docs/mid-side.md`), so the last step is taken whole: 80 dB
+    /// under the setting, which is not heard.
     #[inline]
     pub fn next(&mut self, target: f32) -> f32 {
-        self.now = target + (self.now - target) * self.pole;
+        let next = target + (self.now - target) * self.pole;
+        let near = (next - target).abs() <= ARRIVED * target.abs() + 1e-12;
+        self.now = if near { target } else { next };
         self.now
     }
 
@@ -60,6 +72,17 @@ mod tests {
             s.next(1.0);
         }
         assert!(s.settled(1.0), "{}", s.get());
+    }
+
+    #[test]
+    fn it_arrives_and_does_not_stop_a_hair_short() {
+        // From half to one, as a level put back to nought dB, and
+        // from nought to a frequency: each ends exactly there.
+        for (from, to) in [(0.5, 1.0), (2.0, 1.0), (0.0, 6000.0), (1.0, 0.0)] {
+            let mut s = Smooth::new(from, 20.0, 48_000.0);
+            let last = (0..48_000).fold(from, |_, _| s.next(to));
+            assert_eq!(last, to, "from {from}");
+        }
     }
 
     #[test]
