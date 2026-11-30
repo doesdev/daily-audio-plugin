@@ -2,6 +2,8 @@
 
 ## 0.1.2 (2026-11-30)
 
+- Presets, linking and Settings open without moving anything, and
+  a button by Done lays any of them over the whole editor.
 - Cleaner between the middle and the sides: only what it adds goes
   through the oversampling filters now, so the sound itself keeps
   its level to the top of the band and both halves stay in step.

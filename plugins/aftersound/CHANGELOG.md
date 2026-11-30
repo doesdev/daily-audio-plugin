@@ -2,6 +2,8 @@
 
 ## 0.2.7 (2026-11-30)
 
+- Presets, linking and Settings open without moving anything, and
+  a button by Done lays any of them over the whole editor.
 - Fixed: a level or a balance put back where it started stopped a
   hair short of it.
 
