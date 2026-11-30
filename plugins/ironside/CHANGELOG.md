@@ -1,5 +1,14 @@
 # Ironside: what changed
 
+## 0.2.1 (2026-11-30)
+
+- Cleaner between the middle and the sides: only what it adds goes
+  through the oversampling filters now, so the sound itself keeps
+  its level to the top of the band and both halves stay in step.
+- Fixed: a level or a balance put back where it started stopped a
+  hair short of it, which left a faint leak from one side to the
+  other.
+
 ## 0.2.0 (2026-11-30)
 
 - New: an Input level, and a knob for it and Output together, in the

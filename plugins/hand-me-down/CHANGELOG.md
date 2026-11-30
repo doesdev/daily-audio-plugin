@@ -1,5 +1,10 @@
 # Hand-Me-Down: what changed
 
+## 0.1.5 (2026-11-30)
+
+- Fixed: a level or a balance put back where it started stopped a
+  hair short of it.
+
 ## 0.1.4 (2026-11-28)
 
 - On the dark theme the DAP mark and the name sit where they do on
