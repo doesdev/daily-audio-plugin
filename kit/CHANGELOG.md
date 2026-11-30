@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-11-30
 
+- Fixed: a transformer driven deep into its core with Source high came
+  out louder than the sound going in, up to twice as loud and turned
+  over, and at the extremes of the input and output levels that went
+  far past full scale. A full core now passes nothing more, however
+  much what feeds it resists. Below its knee, which is where it is
+  usually heard, nothing changes.
 - New: a transformer's core can be leaned on from outside.
   `Transformer::next_leaning` takes, each sample, a magnetisation the
   core holds that the sound passing did not put there, either way:

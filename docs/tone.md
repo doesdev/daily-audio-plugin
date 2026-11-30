@@ -109,7 +109,9 @@ clean from a low source and coloured from a high one
 ([Whitlock, for Jensen](https://www.jensen-transformers.com/wp-content/uploads/2014/09/Audio-Transformers-Chapter.pdf)).
 A core's inductance also rises with level before it saturates, which
 is why a loud low note gets through a high source that holds a quiet
-one back.
+one back. Once the core is full it gives nothing more, so the
+source's share of the bend falls away with the core's slope: a
+saturated core is never louder than the sound fed to it.
 
 **Iron**: steel distorts low notes even at low level, and does not
 get much worse until it saturates, which is at a higher level; a

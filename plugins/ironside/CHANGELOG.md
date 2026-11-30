@@ -1,5 +1,12 @@
 # Ironside: what changed
 
+## 0.2.2 (2026-11-30)
+
+- With Source turned well up and the middle driven hard into the
+  core, the middle no longer comes out louder than it went in: a
+  full core holds back, as one fed from a resisting source does.
+  Below the core's knee it sounds as it did.
+
 ## 0.2.1 (2026-11-30)
 
 - Presets, linking and Settings open without moving anything, and

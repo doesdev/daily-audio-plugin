@@ -279,8 +279,11 @@ impl Transformer {
         let bent = iron_curve(felt + lean, push, iron) - iron_curve(lean, push, iron) - flux;
         // Only the bend is turned back into sound and added, so what
         // the core leaves alone comes out exactly as it went in. The
-        // more the source resists, the more of the bend is heard.
-        let out = x + (bent - self.bent) / self.scale * (1.0 + 2.0 * source);
+        // more the source resists, the more of the bend is heard, but
+        // only while the core still gives: a full core passes nothing
+        // more, whatever feeds it, so it is never louder than its sound.
+        let give = 1.0 + 2.0 * source * iron_slope(felt + lean, push, iron);
+        let out = x + (bent - self.bent) / self.scale * give;
         self.bent = bent;
         if top <= 0.0 {
             return out;
@@ -449,6 +452,20 @@ mod tests {
         };
         let kept = at(&run(quiet, 0.001, 20.0), 20.0) / 0.001;
         assert!(kept < 0.85, "{kept}");
+    }
+
+    #[test]
+    fn a_full_core_is_never_louder_than_its_sound_whatever_feeds_it() {
+        let rms = |x: &[f32]| (x.iter().map(|s| s * s).sum::<f32>() / x.len() as f32).sqrt();
+        for source in [0.0, 0.5, 1.0] {
+            for (level, hz) in [(1.0, 30.0), (2.0, 40.0), (0.8, 60.0)] {
+                let shape = IronShape { source, ..driven() };
+                let out = run(shape, level, hz);
+                let went = rms(&out[24_000..]);
+                let came = level * std::f32::consts::FRAC_1_SQRT_2;
+                assert!(went <= came, "{source} {level} {hz}: {went} {came}");
+            }
+        }
     }
 
     #[test]
