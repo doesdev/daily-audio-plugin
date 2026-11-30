@@ -121,6 +121,10 @@ model, which is the better one and costs a solver each sample
 
 **Grip**: direct current in a winding reduces inductance and adds
 even harmonics (Whitlock). Both are coupled inside the one lever.
+A plugin can also lean on the core from outside, either way, and
+move the lean as it plays (`Transformer::next_leaning`): a remanence
+written by the plugin's own rule rather than grown from a hysteresis
+loop. It adds to Grip and is not a lever of the window.
 
 **Top and Ring**: in hardware this resonance, from leakage inductance
 and winding capacitance, sits from about 30 to over 100 kHz, and the
