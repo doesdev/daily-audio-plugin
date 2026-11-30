@@ -815,6 +815,28 @@
         "a_path_that_is_not_the_sound_at_no_mix_is_caught",
         "a_solo_that_leaks_the_other_half_is_caught"
       ]
+    },
+    {
+      "id": "panels",
+      "what": "Room for a crowded panel without moving the editor",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter (Pro-Q 4, Saturn 2)",
+          "does": "A preset browser and settings that open over the interface as an overlay, leaving the layout beneath unchanged",
+          "source": null
+        },
+        {
+          "who": "u-he",
+          "does": "A preset browser that takes over the whole plugin window as its own view",
+          "source": null
+        }
+      ],
+      "ours": "A panel keeps to the sheet's room and scrolls; one button lays it over the whole editor with nothing beneath it moved, and puts it back. The choice is kept for each panel while the editor is open. Under in one respect: the choice is not kept between sessions; next is to keep it with the other settings.",
+      "verdict": "meets",
+      "proof": [
+        "a panel moves nothing round it, and widens over it all"
+      ]
     }
   ]
 }

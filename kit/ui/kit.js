@@ -822,6 +822,8 @@ export const h = (tag, attrs = {}, ...children) => {
 // The icon set: one 1.6 line on a 20 grid, round ends, no fills.
 export const ICONS = {
   undo: 'M8 5 4.5 8.5 8 12M4.5 8.5H12a3.5 3.5 0 0 1 0 7H9.5',
+  widen: 'M11.5 4.5h4v4M15.5 4.5l-4.5 4.500M8.5 15.5h-4v-4M4.5 15.5l4.500-4.500',
+  narrow: 'M15.5 8.5h-4v-4M11.5 8.500l4-4M4.5 11.5h4v4M8.500 11.500l-4 4',
   redo: 'M12 5l3.5 3.5L12 12M15.5 8.5H8a3.5 3.5 0 0 0 0 7h2.5',
   roomy: 'M4.5 4.5h11v4.5h-11zM4.5 11h11v4.5h-11z',
   regular: 'M4.5 5.5h11M4.5 10h11M4.5 14.5h11',
@@ -1925,11 +1927,46 @@ const linkPanel = (ui, title, handles, back) => () => {
 
 // ---- panels: the sheet turned over to something else for a moment
 
+//
+// A panel never moves what is round it. It has the sheet's own room,
+// and what does not fit there scrolls. For more, any panel can be
+// widened to lie over the whole editor: the sheet is lifted out of
+// the page and laid over it, and something its size is left where it
+// was, so the glass under it does not shift by a pixel and is there
+// unchanged when the panel is put back. Which panels a person keeps
+// wide is remembered; Settings, which is long, starts that way.
+const WIDE = { settings: true }
+
+// Lays the open panel over the whole editor, or puts it back.
+const widenPanel = (on) => {
+  const sheetEl = document.querySelector('.kit-sheet[data-panel]')
+  if (!sheetEl) return
+  const held = sheetEl.previousElementSibling?.matches('.kit-sheet-hold')
+    ? sheetEl.previousElementSibling
+    : null
+  if (on && !held) {
+    sheetEl.before(h('div.kit-sheet-hold', {
+      style: `height: ${sheetEl.offsetHeight}px`
+    }))
+  }
+  if (!on) held?.remove()
+  if (on) sheetEl.dataset.wide = ''
+  else delete sheetEl.dataset.wide
+  const button = sheetEl.querySelector('.kit-widen')
+  if (!button) return
+  button.replaceChildren(icon(on ? 'narrow' : 'widen'))
+  button.setAttribute('aria-pressed', on)
+  button.setAttribute('aria-label', on
+    ? 'Put this back in the sheet'
+    : 'Lay this over the whole editor')
+}
+
 const closePanel = () => {
   const sheetEl = document.querySelector('.kit-sheet[data-panel]')
   if (!sheetEl) return
+  widenPanel(false)
   sheetEl.querySelector('.kit-panel')?.remove()
-  sheetEl.style.minHeight = ''
+  sheetEl.style.height = ''
   delete sheetEl.dataset.panel
   window.dispatchEvent(new Event('kit-panel'))
 }
@@ -1942,7 +1979,7 @@ const togglePanel = (name, build) => {
   const same = sheetEl.dataset.panel === name
   closePanel()
   if (same) return
-  sheetEl.style.minHeight = `${sheetEl.offsetHeight}px`
+  sheetEl.style.height = `${sheetEl.offsetHeight}px`
   sheetEl.dataset.panel = name
   const panel = h('div.kit-panel', { 'data-panel': name }, build())
   panel.addEventListener('keydown', (event) => {
@@ -1950,7 +1987,17 @@ const togglePanel = (name, build) => {
     event.stopPropagation()
     closePanel()
   })
+  // Every panel's bar gets the same way to more room, by its Done.
+  panel.querySelector('.kit-panel-bar .kit-done')?.before(
+    h('button.kit-widen', {
+      type: 'button',
+      onclick: () => {
+        WIDE[name] = !('wide' in sheetEl.dataset)
+        widenPanel(WIDE[name])
+      }
+    }))
   sheetEl.append(panel)
+  widenPanel(Boolean(WIDE[name]))
   window.dispatchEvent(new Event('kit-panel'))
   panel.querySelector('input, button')?.focus()
 }

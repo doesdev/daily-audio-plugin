@@ -173,6 +173,14 @@ export const SCENES = [
   { name: 'main' },
   { name: 'presets', steps: [['click', '.kit-preset'], ['away']] },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
+  {
+    name: 'presets-wide',
+    steps: [['click', '.kit-preset'], ['click', '.kit-widen'], ['away']]
+  },
+  {
+    name: 'settings-narrow',
+    steps: [['click', '.kit-settings'], ['click', '.kit-widen'], ['away']]
+  },
   { name: 'menu', steps: [['menu', `${DRIVE} .kit-scrub`]] },
   {
     name: 'help',

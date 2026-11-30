@@ -798,11 +798,49 @@ button { cursor: pointer; }
 .kit-sheet[data-panel] > :not(.kit-panel) { display: none; }
 
 .kit-panel {
-  flex: 1 0 auto;
+  flex: 1 1 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
+
+/* What a panel holds scrolls where it does not fit: the sheet never
+   grows for it, so nothing round it moves. */
+.kit-panel > :not(.kit-panel-bar) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Widened, the sheet is laid over the whole editor, and this is left
+   where it was, at its size, so the glass keeps its own. */
+.kit-sheet-hold {
+  flex: none;
+  margin: calc(-1 * var(--lap)) 26px 2px;
+}
+
+.kit-sheet[data-wide] {
+  position: absolute;
+  inset: 18px;
+  z-index: 6;
+  height: auto !important;
+  margin: 0;
+}
+
+.kit-widen {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--target) - 12px);
+  height: calc(var(--target) - 12px);
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+}
+
+.kit-widen:hover { background: var(--hover, rgba(127, 127, 140, 0.14)); }
 
 .kit-panel-bar {
   display: flex;

@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-11-30
 
+- Presets, linking, Settings and the tube and transformer windows no
+  longer move anything when they open: each keeps to the sheet's own
+  room and scrolls there. A button by Done lays any of them over the
+  whole editor for more room, with what is under it left exactly
+  where it was. Which ones you keep wide is remembered while the
+  editor is open, and Settings starts wide.
 - The middle and the sides are kept alike to the sample
   (`docs/mid-side.md`). Only what a bend adds goes through the
   oversampler's filters now, and the sound itself is simply made
