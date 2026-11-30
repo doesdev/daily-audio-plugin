@@ -1,0 +1,131 @@
+# The middle and the sides
+
+Several plugins here take a stereo sound apart into its middle and
+its sides, do something to one that the other steers, and put them
+back. That is where their character comes from. It is also a
+technique that punishes carelessness: anything that treats the two
+halves differently when it was not meant to shows up as sound leaking
+between left and right. This is what the kit does about it, what a
+plugin must do, and what is held to by tests. The research behind it
+was done for the owner on 2026-11-30.
+
+## What goes wrong, in one formula
+
+Say the middle comes through a plugin as `Hm` and the sides as `Hs`.
+Put back together, a sound that was on the left alone is on the left
+as `(Hm + Hs) / 2` and has leaked to the right as `(Hm - Hs) / 2`. So
+the leak is the difference between the two halves over their sum, and
+nothing else. `kit_dsp::leak_db` works it out:
+
+| The sides against the middle | Leak |
+| --- | --- |
+| 0.1 dB louder or quieter | -45 dB |
+| 1 dB | -25 dB |
+| 3 dB | -15 dB |
+| 1 degree later | -41 dB |
+| 25 degrees | -13 dB |
+| 90 degrees | 0 dB: the sound is everywhere |
+| one sample late, at 12 kHz | 0 dB |
+
+The level figures are Michael Gerzon's (Studio Sound, July 1986). Two
+things follow from the algebra that are worth knowing by heart:
+
+- **What is heard in mono is the middle alone.** Left plus right is
+  twice the middle, whatever was done to the sides. A process on the
+  sides is never heard in mono, and what it adds, harmonics and
+  folded tones alike, comes out opposite on the two sides.
+- **What is done to the middle is on both sides alike.** Bend the
+  middle and a sound that was on the left alone has harmonics on the
+  right.
+
+## What the kit does
+
+**Halves, and nothing cleverer.** `kit_dsp::encode` is half the sum
+and half the difference, and `decode` the sum and the difference. A
+half is exact in a float. Neither half is ever louder than the louder
+side, and a sound in the middle drives a valve exactly as hard as it
+would drive one side. Rotating the axes to follow the sound, or
+taking the centre out by its spectrum, were looked at: each moves the
+picture or adds delay, and neither is cleaner at rest.
+
+**Only the change meets a filter.** `kit_dsp::Oversampled` works out
+what a bend adds, its output less its input, at the high rate, brings
+that back down, and adds it to the sound itself made late by a whole
+number of samples. So the half that is bent and the half that is not
+are late by the same count and have the same level to the top of the
+band, and a bend that does nothing gives back the very samples. Had
+the bent half gone through the filters whole, their droop near the
+top would have been a mismatch between the halves: half a dB of it is
+-30 dB of leak up there.
+
+**A setting arrives.** `kit_dsp::Smooth` eases a gain to where it was
+put and then is exactly there. Before, a float's last step left a
+gain put back to one a hair under it for good, which between two
+halves is a leak of about -100 dB with every setting at rest.
+
+**A filter on one half is matched on the other.**
+`kit_dsp::SideCut` takes the low end off the sides and gives the
+middle the same turn of phase with all of its level, so the two
+differ in level alone. It is for a corner that is set and left. No
+plugin uses it yet; it is there so the next one that needs to filter
+a half does not do it bare.
+
+**Hearing and weighing.** `kit_dsp::MidSide` is the one solo and the
+one balance. The balance only ever turns a half down, so it is a
+width control and not a level one, and at its middle both gains are
+exactly one.
+
+## What a plugin must do
+
+1. Take the sound apart and put it back with the kit's `encode` and
+   `decode`, or the same sums written out. No other weights.
+2. Run anything that bends through `Oversampled`, and make the other
+   half, and whatever the bent half is mixed with, wait `delay()`
+   samples: a whole number, the same for both.
+3. Leave no filter, gain or delay on one half that is not on the
+   other, unless it is the effect itself. Where it is the effect,
+   say so in the plugin's `NOVELTY.md`, with its leak from the table.
+4. Scale both halves by the same level matching and the same output.
+   A gain worked out for one half alone changes the width.
+5. Mix against the sound made as late as the wet sound, and turned
+   as the wet sound is turned if it is turned at all.
+
+## What the suite holds every plugin to
+
+- `at_no_mix_it_gives_back_what_it_was_given`: with Mix at nought and
+  its own levels at nought, what comes out is what went in, as late
+  as the plugin says, on both sides, to 120 dB. A path a sample out,
+  a filter left on a half, or a dry sound not made to wait fails it.
+- `a_half_heard_alone_is_that_half_alone`: the middle alone is the
+  same on both sides and the sides alone opposite, to 100 dB.
+- `block_size_is_not_heard`, which was already there.
+
+Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
+
+## Where the line-up stands
+
+| | What it does to a half | Is that the effect? |
+| --- | --- | --- |
+| Undertow | Bends one half through a valve the other half's bass moves | Yes |
+| Ironside | A low corner on the sides that the middle's bass moves, fast | Yes. It is a filter on one half, unmatched, on purpose: matching it would turn the middle's phase at the bass's own rate, which is heard in mono |
+| Cone Rider | A delay on the sides that the middle's bass moves | Yes |
+| Hand-Me-Down | Nothing apart: both halves are cut and joined alike | |
+| Aftersound | An instrument: it makes its two halves | |
+
+All four effects pass both checks.
+
+## What is not done yet
+
+- **Meters.** A correlation meter and a picture of left against right
+  are what the leaders give a person to keep out of trouble. Next.
+- **A guard for bass on the sides** as a shared setting, on
+  `SideCut`, with the bass it takes put back in the middle.
+- **Placement tests for each plugin**: two tones, one a side, and a
+  check that what the plugin adds is in the half it bent and in no
+  other, and that a valve leaves no steady offset on the sides when
+  nothing is playing. The algebra says where things land; these have
+  not been measured plugin by plugin.
+- **The plugins still write the sums out** where `encode` and
+  `decode` now are. They are the same sums.
+- Rendering in doubles throughout, and a side filter with no turn of
+  phase at all, for the quality-at-any-cost render.

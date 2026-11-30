@@ -302,3 +302,62 @@ fn a_plugin_in_the_runner_never_meets_a_denormal() {
     );
     assert_eq!(met, 0.0);
 }
+
+// With a Mix, and a path that is not quite the sound even at none of
+// it: a thousandth quieter, as a filter left in the way would be.
+struct Smeared;
+
+impl Plugin for Smeared {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.smeared", 304);
+    const PARAMS: &'static [Param] = &[kit::mix(1)];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            for (o, i) in output.iter_mut().zip(input) {
+                *o = i * 0.999;
+            }
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "at no mix the left is off by")]
+fn a_path_that_is_not_the_sound_at_no_mix_is_caught() {
+    checks::at_no_mix_it_gives_back_what_it_was_given::<Smeared>();
+}
+
+// Offers the middle alone and gives the whole sound.
+struct Leaky;
+
+impl Plugin for Leaky {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.leaky", 305);
+    const PARAMS: &'static [Param] = &[kit::listen(1)];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output.copy_from_slice(input);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "the middle alone has")]
+fn a_solo_that_leaks_the_other_half_is_caught() {
+    checks::a_half_heard_alone_is_that_half_alone::<Leaky>();
+}

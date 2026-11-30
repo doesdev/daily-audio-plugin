@@ -1,8 +1,113 @@
-//! Hearing and weighing the middle and the sides: every plugin that
-//! works on them apart lets a person solo either and turn one down
-//! against the other, the same way everywhere.
+//! The middle and the sides: taking a left and a right apart into
+//! them and putting them back, hearing and weighing either, and
+//! filtering one without smearing the picture. `docs/mid-side.md` is
+//! why each of these is the way it is; every plugin that works on the
+//! two apart uses these and nothing of its own.
 
 use crate::Smooth;
+
+/// The middle and the sides of a left and a right. Halves, so neither
+/// is ever louder than the louder side, and so a sound in the middle
+/// drives whatever the middle goes into exactly as hard as it would
+/// drive one side. A half is a power of two, which a float multiplies
+/// by exactly.
+#[inline]
+pub fn encode(left: f32, right: f32) -> (f32, f32) {
+    ((left + right) * 0.5, (left - right) * 0.5)
+}
+
+/// The left and the right of a middle and its sides.
+#[inline]
+pub fn decode(mid: f32, side: f32) -> (f32, f32) {
+    (mid + side, mid - side)
+}
+
+/// How much of a sound on one side alone turns up on the other, in
+/// dB, when the sides come through `gain_db` louder and `degrees`
+/// later than the middle. This is the whole of what goes wrong when
+/// the two halves are not treated alike, and it is unforgiving: one
+/// dB is -25 dB of leak, one degree -41 dB.
+pub fn leak_db(gain_db: f32, degrees: f32) -> f32 {
+    let g = 10f32.powf(gain_db / 20.0);
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    // The sides against the middle as a point on a circle: the leak
+    // is how far that point is from one, over how far it is from
+    // minus one.
+    let apart = ((1.0 - g * cos).powi(2) + (g * sin).powi(2)).sqrt();
+    let together = ((1.0 + g * cos).powi(2) + (g * sin).powi(2)).sqrt();
+    20.0 * (apart / together.max(1e-12)).max(1e-12).log10()
+}
+
+/// The low end taken off the sides without turning the picture: for
+/// keeping bass in the middle, as a cutting lathe or a club's system
+/// wants, or wherever a plugin has to filter one half alone.
+///
+/// A filter on the sides alone turns their phase against the
+/// middle's, and a turn between the two is a leak between left and
+/// right at every frequency it reaches (25 degrees is -13 dB). So the
+/// sides get a high-pass of a kind (two one-pole stages, which is a
+/// Linkwitz-Riley) whose turn of phase can be had with no change of
+/// level at all, and the middle gets exactly that: all of its level,
+/// and the sides' turn. Then the two differ in level alone, below the
+/// corner, which is what was asked for.
+///
+/// The corner is for setting and leaving. Moved fast, the middle's
+/// turn of phase would move with it, and that is heard in mono, where
+/// a filter on the sides alone never is.
+#[derive(Debug, Clone, Copy)]
+pub struct SideCut {
+    rate: f32,
+    // How much of the way each stage goes in a sample: nought is off.
+    go: f64,
+    side: [f64; 2],
+    mid: f64,
+}
+
+impl SideCut {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            rate,
+            go: 0.0,
+            side: [0.0; 2],
+            mid: 0.0,
+        }
+    }
+
+    /// Sides below `hz` are turned down. At nought it does nothing,
+    /// to the sample.
+    pub fn set(&mut self, hz: f32) {
+        let g = (std::f64::consts::PI * (hz as f64).clamp(0.0, self.rate as f64 * 0.45)
+            / self.rate as f64)
+            .tan();
+        self.go = g / (1.0 + g);
+    }
+
+    pub fn reset(&mut self) {
+        (self.side, self.mid) = ([0.0; 2], 0.0);
+    }
+
+    /// The middle and the sides, in and out.
+    #[inline]
+    pub fn next(&mut self, mid: f32, side: f32) -> (f32, f32) {
+        if self.go == 0.0 {
+            return (mid, side);
+        }
+        let go = self.go;
+        // What is under the corner, by one stage.
+        let low = |x: f64, kept: &mut f64| {
+            let step = (x - *kept) * go;
+            let low = step + *kept;
+            *kept = low + step;
+            low
+        };
+        let once = side as f64 - low(side as f64, &mut self.side[0]);
+        let twice = once - low(once, &mut self.side[1]);
+        // What is over the corner less what is under it: every
+        // frequency at its own level, turned as the sides were.
+        let turned = mid as f64 - 2.0 * low(mid as f64, &mut self.mid);
+        (turned as f32, twice as f32)
+    }
+}
 
 /// Which of the two is heard.
 pub const BOTH: usize = 0;
@@ -51,6 +156,115 @@ impl MidSide {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn apart_and_back_together_is_the_sound_it_was() {
+        let pairs = [
+            (0.3, -0.7),
+            (1.0, 1.0),
+            (-0.25, 0.25),
+            (0.123_456, 0.654_321),
+        ];
+        for (left, right) in pairs {
+            let (mid, side) = encode(left, right);
+            let (l, r) = decode(mid, side);
+            // To the last bit or two of a float: 140 dB down.
+            assert!((l - left).abs() < 2e-7 && (r - right).abs() < 2e-7);
+            assert!(mid.abs() <= left.abs().max(right.abs()));
+            assert!(side.abs() <= left.abs().max(right.abs()));
+        }
+        // A sound in the middle is in the middle at its own level.
+        assert_eq!(encode(0.8, 0.8), (0.8, 0.0));
+        assert_eq!(encode(0.8, -0.8), (0.0, 0.8));
+    }
+
+    #[test]
+    fn a_mismatch_between_the_halves_leaks_as_gerzon_tabled_it() {
+        // Michael Gerzon, Studio Sound, July 1986, for level; the
+        // tangent of half the angle for phase.
+        let cases = [
+            (1.0, 0.0, -24.8),
+            (-1.0, 0.0, -24.8),
+            (3.0, 0.0, -15.3),
+            (6.0, 0.0, -9.6),
+            (0.1, 0.0, -44.8),
+            (0.0, 1.0, -41.2),
+            (0.0, 25.0, -13.1),
+            (0.0, 90.0, 0.0),
+        ];
+        for (gain, degrees, want) in cases {
+            let got = leak_db(gain, degrees);
+            assert!((got - want).abs() < 0.1, "{gain} dB, {degrees} deg: {got}");
+        }
+    }
+
+    // How the middle and the sides each come through a `SideCut` at
+    // `hz`: (level, phase in degrees) for each.
+    fn through_cut(corner: f32, hz: f32) -> ((f32, f32), (f32, f32)) {
+        let rate = 48_000.0;
+        let mut cut = SideCut::new(rate);
+        cut.set(corner);
+        let n = 96_000;
+        let (mut mid, mut side) = ([0.0f64; 2], [0.0f64; 2]);
+        for i in 0..n {
+            let turn = std::f64::consts::TAU * hz as f64 * i as f64 / rate as f64;
+            let x = turn.sin() as f32;
+            let (m, s) = cut.next(x, x);
+            // Once it has settled, what is in step with the tone and
+            // what is a quarter turn from it.
+            if i >= n / 2 {
+                mid = [
+                    mid[0] + m as f64 * turn.sin(),
+                    mid[1] + m as f64 * turn.cos(),
+                ];
+                side = [
+                    side[0] + s as f64 * turn.sin(),
+                    side[1] + s as f64 * turn.cos(),
+                ];
+            }
+        }
+        let polar = |[re, im]: [f64; 2]| {
+            let level = re.hypot(im) / (n / 4) as f64;
+            (level as f32, im.atan2(re).to_degrees() as f32)
+        };
+        (polar(mid), polar(side))
+    }
+
+    #[test]
+    fn the_sides_lose_their_low_end_and_the_picture_does_not_turn() {
+        for corner in [60.0, 120.0, 300.0] {
+            // Whole numbers of cycles in the second measured.
+            for hz in [20.0, 60.0, 120.0, 300.0, 1000.0, 8000.0] {
+                let ((mid, mid_turn), (side, side_turn)) = through_cut(corner, hz);
+                // The middle keeps its level at every frequency.
+                assert!((mid - 1.0).abs() < 1e-3, "{corner} at {hz}: mid {mid}");
+                // And the two are turned alike, to half a degree.
+                let apart = (mid_turn - side_turn + 540.0).rem_euclid(360.0) - 180.0;
+                assert!(apart.abs() < 0.5, "{corner} at {hz}: {apart} degrees apart");
+                // The sides are 6 dB down at the corner, far down
+                // under it and whole well over it.
+                if hz == corner {
+                    assert!((side - 0.5).abs() < 0.01, "{corner}: {side} at the corner");
+                }
+                if hz >= corner * 8.0 {
+                    assert!(side > 0.97, "{corner} at {hz}: {side}");
+                }
+                if hz <= corner / 3.0 {
+                    assert!(side < 0.12, "{corner} at {hz}: {side}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn at_no_corner_it_is_not_there() {
+        let mut cut = SideCut::new(48_000.0);
+        cut.set(0.0);
+        for i in 0..1000 {
+            let (m, s) = ((i as f32 * 0.37).sin(), (i as f32 * 0.11).cos());
+            assert_eq!(cut.next(m, s), (m, s));
+        }
+    }
 
     #[test]
     fn the_balance_turns_one_down_and_never_the_other_up() {

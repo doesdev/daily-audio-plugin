@@ -19,7 +19,7 @@ mod tube;
 pub use delay::Delay;
 pub use follower::Follower;
 pub use level_match::Match;
-pub use mid_side::{BOTH, MID, MidSide, SIDE, mid_side_gains};
+pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
 pub use oversample::{Bend, FLOOR, MOST, Need, Oversampled, dot};
 pub use smooth::Smooth;
 pub use svf::{Svf, SvfOut};

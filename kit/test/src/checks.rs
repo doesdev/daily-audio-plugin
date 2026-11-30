@@ -363,6 +363,110 @@ pub fn a_tail_costs_no_more_than_the_sound<P: Plugin>() {
     );
 }
 
+// A left and a right that are not alike: a voice in the middle and a
+// tone of its own on each side, so both halves carry something.
+fn wide(rate: f32) -> Vec<Vec<f32>> {
+    let voice = signals::sung(rate);
+    let side: Vec<f32> = (0..voice.len())
+        .map(|i| 0.2 * (i as f32 * 0.071).sin() + 0.1 * (i as f32 * 0.93).sin())
+        .collect();
+    vec![
+        voice.iter().zip(&side).map(|(m, s)| m + s).collect(),
+        voice.iter().zip(&side).map(|(m, s)| m - s).collect(),
+    ]
+}
+
+// The setting called `key`, if the plugin has one.
+fn setting<P: Plugin>(key: &str) -> Option<usize> {
+    P::PARAMS.iter().position(|p| p.key == key)
+}
+
+// `wide` through the plugin with `settings`, twice over: the first
+// time for its settings to arrive, the second to be judged, lined up
+// with what went in by the lateness the plugin reports: (in left, in
+// right, out left, out right).
+#[allow(clippy::type_complexity)]
+fn settled<P: Plugin>(settings: &[(usize, f64)]) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    let mut runner = Runner::<P>::new(RATE, 256);
+    for &(index, plain) in settings {
+        runner.params[index] = P::PARAMS[index].normalized(plain);
+    }
+    let input = wide(RATE);
+    let n = input[0].len();
+    let late = runner.latency() as usize;
+    runner.render(&input, n, 256);
+    let out = runner.render(&input, n, 256);
+    (
+        input[0][..n - late].to_vec(),
+        input[1][..n - late].to_vec(),
+        out[0][late..].to_vec(),
+        out[1][late..].to_vec(),
+    )
+}
+
+/// An effect with a Mix, at no mix, gives back what it was given, as
+/// late as it says and no later, on both sides. This is where a path
+/// that is a sample out, a filter left on one half, or a dry sound
+/// that was not made to wait shows: any of them moves the stereo
+/// picture even with every setting at rest (`docs/mid-side.md`). What
+/// is allowed is the rounding of a float and nothing else: 120 dB
+/// down.
+pub fn at_no_mix_it_gives_back_what_it_was_given<P: Plugin>() {
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    // A level is a level: where the plugin has its own, they are put
+    // at nought so that only the path is in question.
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let at_rest: Vec<(usize, f64)> = std::iter::once(mix)
+        .chain(levels)
+        .map(|i| (i, 0.0))
+        .collect();
+    let (in_l, in_r, out_l, out_r) = settled::<P>(&at_rest);
+    let off = |a: &[f32], b: &[f32]| {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0f32, f32::max)
+    };
+    let (left, right) = (off(&in_l, &out_l), off(&in_r, &out_r));
+    assert!(
+        left < 1e-6 && right < 1e-6,
+        "at no mix the left is off by {left} and the right by {right}"
+    );
+}
+
+/// A plugin that lets the middle or the sides be heard alone gives
+/// exactly that: the middle alone is the same on both sides, and the
+/// sides alone are opposite on the two. Anything else in a solo is a
+/// leak between the halves.
+pub fn a_half_heard_alone_is_that_half_alone<P: Plugin>() {
+    let Some(listen) = setting::<P>("listen") else {
+        return;
+    };
+    if P::INFO.audio_out < 2 {
+        return;
+    }
+    let loud = |x: &[f32]| x.iter().fold(0.0f32, |a, b| a.max(b.abs()));
+    let (_, _, left, right) = settled::<P>(&[(listen, 1.0)]);
+    let apart: Vec<f32> = left.iter().zip(&right).map(|(l, r)| l - r).collect();
+    assert!(
+        loud(&apart) < 1e-5 * loud(&left).max(1e-3),
+        "the middle alone has {} of side in it",
+        loud(&apart)
+    );
+    let (_, _, left, right) = settled::<P>(&[(listen, 2.0)]);
+    let summed: Vec<f32> = left.iter().zip(&right).map(|(l, r)| l + r).collect();
+    assert!(
+        loud(&summed) < 1e-5 * loud(&left).max(1e-3),
+        "the sides alone have {} of middle in them",
+        loud(&summed)
+    );
+}
+
 /// Loaded through each format's own front door, it describes itself as
 /// its spec does and its state survives a save and a load; and what
 /// comes out of each is what comes out of the plugin itself.

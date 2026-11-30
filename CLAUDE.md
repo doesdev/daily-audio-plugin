@@ -39,6 +39,10 @@ npm run gallery                    # the kit's own pictures, both themes
   balance; one that models a valve or a transformer uses the kit's,
   with its shared window (`docs/tone.md` is why its levers are what
   they are). None of these is written twice.
+- The two halves are treated alike except where the difference is
+  the effect: the same delay, to the sample, the same level, and no
+  filter on one that is not matched on the other
+  (`docs/mid-side.md`). The suite holds every plugin to it.
 - A plugin that bends the sound runs the bend through the kit's
   oversampler and ships the kit's two quality settings
   (`docs/quality.md`). The delay it adds is told to the host, and

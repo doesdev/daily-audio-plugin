@@ -679,7 +679,7 @@
       "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over without a join. Under the leaders in one respect: none of the rates has next to no delay, where a leader's zero-latency mode has; next is a minimum-phase set of filters for playing.",
       "verdict": "meets",
       "proof": [
-        "every_rate_is_late_by_the_same_whole_number_of_samples",
+        "a_bend_that_does_nothing_gives_back_the_very_samples_late",
         "changing_rate_is_not_heard",
         "what_folds_at_the_plain_rate_is_gone_at_a_higher_one",
         "a_second_signal_arrives_with_the_sound",
@@ -779,6 +779,41 @@
         "input and output are one knob, linked until parted",
         "linked, one level goes as far down as the other goes up",
         "a ring fills from the top, by how far from rest"
+      ]
+    },
+    {
+      "id": "mid-side-fidelity",
+      "what": "Keeping the middle and the sides alike, so that only what is meant to differ does",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q and Saturn 2",
+          "does": "Advise linear phase where channels are filtered differently, and in Saturn's linear phase mode do the crossovers and the oversampling with linear phase filters",
+          "source": "https://www.fabfilter.com/help/pro-q/using/processingmode"
+        },
+        {
+          "who": "Waves S1",
+          "does": "A shuffler described as fully phase compensated between the channels",
+          "source": "https://www.waves.com/1lib/pdf/plugins/s1-stereo-imager.pdf"
+        },
+        {
+          "who": "Tone Projects Basslane Pro, Goodhertz Midside",
+          "does": "Take bass off the sides with linear phase by default (Basslane) or with a makeup of the bass into the middle (Midside), with correlation meters and solos",
+          "source": "https://manuals.goodhertz.com/midside/"
+        }
+      ],
+      "ours": "Halves in and out, exact in a float; only what a bend adds passes the oversampler's filters, so both halves are late by one whole count and level to the top of the band, and a bend that does nothing is the very samples; a smoothed gain arrives exactly; a side filter whose turn of phase the middle is given; and two suite checks every plugin passes. Under in two respects: no correlation meter or picture of left against right yet, and no shared guard for bass on the sides; both are next.",
+      "verdict": "meets",
+      "proof": [
+        "a_bend_that_does_nothing_gives_back_the_very_samples_late",
+        "a_bend_is_as_late_and_as_level_at_every_rate_to_the_top_of_the_band",
+        "it_arrives_and_does_not_stop_a_hair_short",
+        "the_sides_lose_their_low_end_and_the_picture_does_not_turn",
+        "at_no_corner_it_is_not_there",
+        "apart_and_back_together_is_the_sound_it_was",
+        "a_mismatch_between_the_halves_leaks_as_gerzon_tabled_it",
+        "a_path_that_is_not_the_sound_at_no_mix_is_caught",
+        "a_solo_that_leaks_the_other_half_is_caught"
       ]
     }
   ]

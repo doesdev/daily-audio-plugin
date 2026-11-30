@@ -110,8 +110,10 @@ open now are told over the same loopback channel linking uses.
   at Best is not affected. Next: look ahead by that much.
 - **The top of the band at 44.1 kHz.** The filters leave everything
   up to 0.417 of the sample rate alone: 20 kHz at 48 kHz, 18.4 kHz
-  at 44.1 kHz. Above that they start to fall, and what folds lands
-  there too, out of hearing.
+  at 44.1 kHz. Above that what the bend adds starts to fall, and
+  what folds lands there too, out of hearing. The sound itself no
+  longer meets the filters at all: only what the bend adds does
+  (`docs/mid-side.md`), so its own level holds to the top.
 - **A hard grid, lifted and driven at the very top of the band**
   still leaves 80 dB down at 16 times, not 100: the curve has a join
   in it there that no rate here cures.
