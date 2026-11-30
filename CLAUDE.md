@@ -45,6 +45,10 @@ npm run gallery                    # the kit's own pictures, both themes
   whatever the bend is mixed with waits as long. It also ships the
   kit's input and output levels as the one knob of two rings, beside
   its meters (`docs/design.md`, "The one knob").
+- When the kit gains a tool, the whole line-up is looked at again in
+  the same piece of work: the tool goes in `TOOLS` in
+  `scripts/benchmarks.js`, and every plugin either takes it or says
+  why not (`docs/daily-run.md`, "When the kit grows").
 - An editor is built round a picture only that plugin has, and says
   in `NOVELTY.md` where it is under the bar.
 - An editor follows `docs/design.md`: mostly one tone with depth,

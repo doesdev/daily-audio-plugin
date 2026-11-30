@@ -1439,8 +1439,13 @@ button { cursor: pointer; }
 .kit-readouts.kit-stacked {
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
+  gap: 4px;
 }
+
+/* Two meters deep is a tall column under the plugin's name, so one
+   over the other they are a size smaller, and what is over them
+   keeps clear of the name. */
+.kit-stacked .kit-meter .kit-number { font-size: 23px; }
 
 /* With the meters one over the other the column is tall, so what
    sits over them sits closer. */

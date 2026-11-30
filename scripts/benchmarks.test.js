@@ -77,7 +77,9 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     match: 'An instrument: nothing comes in to match',
     mid_side: none,
     tube: none,
-    transformer: none
+    transformer: none,
+    quality: none,
+    levels: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -98,7 +100,9 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
 test('a plugin ships a mix and a level match, or says why not', (assert) => {
   const points = Object.fromEntries(
     POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
-  const rest = { mid_side: 'No', tube: 'No', transformer: 'No' }
+  const rest = {
+    mid_side: 'No', tube: 'No', transformer: 'No', quality: 'No', levels: 'No'
+  }
   const sheet = (tools) => ({
     plugin: 'echo',
     kind: 'Delay',
@@ -127,6 +131,7 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
 })
 
 test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) => {
+  const no = 'It has none'
   const points = Object.fromEntries(
     POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
   const said = (tools, source) => pluginProblems('echo', {
@@ -134,10 +139,9 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
     kind: 'Delay',
     leaders: [leader, leader],
     points,
-    tools: { mix: true, match: true, ...tools }
+    tools: { mix: true, match: true, quality: no, levels: no, ...tools }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
   const all = 'kit::listen(9), kit::tube_bias(10), kit::iron_drive(14),'
-  const no = 'It has none'
 
   assert.deepEqual(
     said({ mid_side: true, tube: true, transformer: true }, all), [])
@@ -152,4 +156,30 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
   ]
   cases.forEach(([tools, source, want]) => assert.true(
     said(tools, source).some((problem) => problem.includes(want)), want))
+})
+
+test('a tool the kit gains is one every plugin answers for', (assert) => {
+  // The standing order: these two were added after the first plugins
+  // shipped, and each of those then had to say yes or why not.
+  const points = Object.fromEntries(
+    POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
+  const no = 'Nothing in it bends the sound'
+  const older = {
+    mix: true, match: true, mid_side: no, tube: no, transformer: no
+  }
+  const said = (tools, source) => pluginProblems('echo', {
+    plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
+  }, 'kit::mix(3), kit::level_match(8), ' + source)
+
+  // Written before the kit had them, it has answered for neither.
+  assert.deepEqual(said(older, ''), [
+    'echo: tools.quality must be true, or say why it makes no sense here',
+    'echo: tools.levels must be true, or say why it makes no sense here'
+  ])
+  assert.deepEqual(said({ ...older, quality: no, levels: no }, ''), [])
+  assert.deepEqual(said({ ...older, quality: true, levels: true },
+    'kit::oversampling(21), kit::level_link(24),'), [])
+  // And saying yes is not having it.
+  assert.true(said({ ...older, quality: no, levels: true }, '')
+    .some((problem) => problem.includes('says it has levels')))
 })

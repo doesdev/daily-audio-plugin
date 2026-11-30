@@ -89,11 +89,16 @@ export const TOOLS = {
   match: 'kit::level_match(',
   mid_side: 'kit::listen(',
   tube: 'kit::tube_bias(',
-  transformer: 'kit::iron_drive('
+  transformer: 'kit::iron_drive(',
+  quality: 'kit::oversampling(',
+  levels: 'kit::level_link('
 }
 
 // A plugin says of each tool either `true`, and then its source has
-// it, or why it does not make sense here.
+// it, or why it does not make sense here. This list is the standing
+// order of `docs/daily-run.md`, "When the kit grows": a tool added to
+// the kit is added here in the same change, and from then the check
+// fails until every plugin in the line-up has answered for it.
 const toolProblems = (at, sheet, source) => Object.entries(TOOLS)
   .flatMap(([tool, call]) => {
     const said = sheet.tools?.[tool]
