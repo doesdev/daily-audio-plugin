@@ -1710,6 +1710,76 @@ button { cursor: pointer; }
   height: 100%;
 }
 
+/* The picture with, under it when there is room, the two ways to
+   draw it; and beside it what is read. */
+.kit-stereo-seen {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.kit-stereo-read {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.kit-stereo-views { display: flex; gap: 8px; }
+
+.kit-stereo-views .kit-option {
+  height: 32px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+/* A strip under the figures: what it is, the drawing, and for the
+   one by pitch where the pitches are. */
+.kit-stereo-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.kit-strip-name, .kit-strip-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.kit-strip-ends { font-size: 11px; }
+
+.kit-strip-room { position: relative; height: 64px; }
+.kit-stereo-spread .kit-strip-room { height: 86px; }
+.kit-strip-room[data-drag] { cursor: ew-resize; touch-action: none; }
+
+.kit-strip-room canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* All of that is for the sheet given the whole window. As it sits,
+   the sheet is the picture and its figures and nothing is squeezed
+   in beside them. */
+.kit-sheet:not([data-wide]) .kit-stereo-more { display: none; }
+
+.kit-sheet[data-wide] .kit-stereo { gap: 30px; }
+
+.kit-sheet[data-wide] .kit-stereo-picture {
+  width: clamp(150px, 38%, 300px);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.kit-sheet[data-wide] .kit-stereo-seen { flex: 0 0 auto; width: 38%; max-width: 300px; }
+.kit-sheet[data-wide] .kit-stereo-seen .kit-stereo-picture { width: 100%; }
+
 .kit-stereo .kit-values {
   flex: 1 1 0;
   grid-template-columns: repeat(var(--count, 4), minmax(0, 1fr));

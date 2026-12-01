@@ -170,10 +170,54 @@ pub struct Runner<P: Plugin> {
     /// that what is faded to in bypass lines up with what it made.
     lag: Vec<Vec<f32>>,
     lag_at: usize,
+    /// For a host that gives its sound in doubles (`run_fine`): the
+    /// block as it came, held back as `lag` is, and what goes out.
+    fine: Vec<Vec<f64>>,
+    fine_lag: Vec<Vec<f64>>,
+    fine_out: Vec<Vec<f64>>,
     rendering: bool,
     /// The plugin's `latency_key` for the settings it was last
     /// prepared with.
     settled: u32,
+}
+
+/// What a host's sound comes in: singles or doubles. A format's
+/// wrapper is written once for both and this picks the runner's way.
+pub trait Sample: Copy + Default + 'static {
+    fn run<P: Plugin>(
+        runner: &mut Runner<P>,
+        frames: usize,
+        transport: Transport,
+        read: impl FnMut(usize, usize, &mut [Self]),
+        write: impl FnMut(usize, usize, &[Self]),
+        send: impl FnMut(Event),
+    );
+}
+
+impl Sample for f32 {
+    fn run<P: Plugin>(
+        runner: &mut Runner<P>,
+        frames: usize,
+        transport: Transport,
+        read: impl FnMut(usize, usize, &mut [Self]),
+        write: impl FnMut(usize, usize, &[Self]),
+        send: impl FnMut(Event),
+    ) {
+        runner.run(frames, transport, read, write, send)
+    }
+}
+
+impl Sample for f64 {
+    fn run<P: Plugin>(
+        runner: &mut Runner<P>,
+        frames: usize,
+        transport: Transport,
+        read: impl FnMut(usize, usize, &mut [Self]),
+        write: impl FnMut(usize, usize, &[Self]),
+        send: impl FnMut(Event),
+    ) {
+        runner.run_fine(frames, transport, read, write, send)
+    }
 }
 
 /// Which of a test's channels feeds channel `ch` of a plugin whose own
@@ -200,14 +244,17 @@ impl<P: Plugin> Runner<P> {
         let params: Vec<f64> = P::PARAMS.iter().map(Param::default_norm).collect();
         plugin.settle(&params);
         plugin.prepare(rate, max);
-        let buffers = |n: u32| (0..n).map(|_| vec![0.0; max]).collect();
+        fn buffers<T: Clone + Default>(n: u32, max: usize) -> Vec<Vec<T>> {
+            (0..n).map(|_| vec![T::default(); max]).collect()
+        }
+        let buffers_of = buffers::<f32>;
         Self {
             plugin,
             rate,
             max,
-            ins: buffers(P::INFO.audio_in),
-            keys: buffers(Spec::of::<P>().key_in),
-            outs: buffers(P::INFO.audio_out),
+            ins: buffers_of(P::INFO.audio_in, max),
+            keys: buffers_of(Spec::of::<P>().key_in, max),
+            outs: buffers_of(P::INFO.audio_out, max),
             settled: P::latency_key(&params),
             params,
             pending: Vec::with_capacity(EVENTS),
@@ -220,6 +267,9 @@ impl<P: Plugin> Runner<P> {
             scope: None,
             lag: Vec::new(),
             lag_at: 0,
+            fine: buffers(P::INFO.audio_in, max),
+            fine_lag: Vec::new(),
+            fine_out: buffers(P::INFO.audio_out, max),
             rendering: false,
         }
         .lagged()
@@ -234,6 +284,7 @@ impl<P: Plugin> Runner<P> {
     fn keep_lag(&mut self) {
         let late = self.plugin.latency() as usize;
         self.lag = self.ins.iter().map(|_| vec![0.0; late]).collect();
+        self.fine_lag = self.ins.iter().map(|_| vec![0.0; late]).collect();
         self.lag_at = 0;
     }
 
@@ -281,21 +332,27 @@ impl<P: Plugin> Runner<P> {
     }
 
     // Swaps the block that came in for the one that came in as long
-    // ago as the plugin is late.
-    fn hold_back(&mut self, n: usize) {
+    // ago as the plugin is late, and with `fine` the same block in
+    // doubles for its own.
+    fn hold_back(&mut self, n: usize, fine: bool) {
         let late = self.lag.first().map_or(0, Vec::len);
         if late == 0 {
             return;
         }
-        let from = self.lag_at;
-        for (ring, buf) in self.lag.iter_mut().zip(self.ins.iter_mut()) {
-            let mut at = from;
-            for sample in buf[..n].iter_mut() {
-                std::mem::swap(&mut ring[at], sample);
-                at = if at + 1 == late { 0 } else { at + 1 };
+        fn swap<T>(rings: &mut [Vec<T>], blocks: &mut [Vec<T>], from: usize, n: usize) {
+            for (ring, buf) in rings.iter_mut().zip(blocks.iter_mut()) {
+                let mut at = from;
+                for sample in buf[..n].iter_mut() {
+                    std::mem::swap(&mut ring[at], sample);
+                    at = if at + 1 == ring.len() { 0 } else { at + 1 };
+                }
             }
         }
-        self.lag_at = (from + n) % late;
+        swap(&mut self.lag, &mut self.ins, self.lag_at, n);
+        if fine {
+            swap(&mut self.fine_lag, &mut self.fine, self.lag_at, n);
+        }
+        self.lag_at = (self.lag_at + n) % late;
     }
 
     /// Has every block copied to `scope`, in and out, as it is heard:
@@ -379,7 +436,6 @@ impl<P: Plugin> Runner<P> {
         let mut transport = transport;
         while start < frames {
             let n = (frames - start).min(self.max);
-            let last = start + n >= frames;
             for (ch, buf) in self.ins.iter_mut().enumerate() {
                 read(ch, start, &mut buf[..n]);
             }
@@ -388,49 +444,131 @@ impl<P: Plugin> Runner<P> {
             for (k, buf) in self.keys.iter_mut().enumerate() {
                 read(main + k, start, &mut buf[..n]);
             }
-            self.outs.iter_mut().for_each(|buf| buf[..n].fill(0.0));
-
-            self.piece.clear();
-            self.sent.clear();
-            let here = |e: &&Event| {
-                let at = e.offset as usize;
-                at >= start && (at < start + n || last)
-            };
-            for e in self.pending.iter().filter(here) {
-                let offset = (e.offset as usize - start).min(n - 1) as u32;
-                self.piece.push(Event { offset, ..*e });
-            }
-
-            self.plugin.process(&mut Block {
-                frames: n,
-                ins: &self.ins,
-                keys: &self.keys,
-                outs: &mut self.outs,
-                params: &self.params,
-                spec: P::PARAMS,
-                out: &mut self.sent,
-                meters: &mut self.meters,
-                events: &self.piece,
-                transport,
-                rate: self.rate,
-            });
-
-            self.hold_back(n);
-            self.fade_to_dry(n);
-            self.show(n);
+            self.piece(n, start, frames, transport, false, &mut send);
             for (ch, buf) in self.outs.iter().enumerate() {
                 write(ch, start, &buf[..n]);
-            }
-            for e in &self.sent {
-                send(Event {
-                    offset: e.offset + start as u32,
-                    ..*e
-                });
             }
             transport.sample = transport.sample.map(|s| s + n as i64);
             start += n;
         }
         self.pending.clear();
+    }
+
+    /// The same for a host that gives its sound in doubles. The
+    /// plugin works in singles, and what it did to the sound, the
+    /// difference between what it was given and what it gave, is
+    /// added to the sound in doubles. So whatever the plugin leaves
+    /// alone comes back to the bit, bypassed or on, and whatever it
+    /// changes is as fine as it is in singles. The sidechain is only
+    /// listened to, so it is given in singles. No allocation.
+    pub fn run_fine(
+        &mut self,
+        frames: usize,
+        transport: Transport,
+        mut read: impl FnMut(usize, usize, &mut [f64]),
+        mut write: impl FnMut(usize, usize, &[f64]),
+        mut send: impl FnMut(Event),
+    ) {
+        let _flushed = crate::denormal::Flushed::new();
+        self.pending.sort_unstable_by_key(|e| e.offset);
+        let mut start = 0;
+        let mut transport = transport;
+        while start < frames {
+            let n = (frames - start).min(self.max);
+            for (ch, (fine, buf)) in self.fine.iter_mut().zip(&mut self.ins).enumerate() {
+                read(ch, start, &mut fine[..n]);
+                for (single, x) in buf[..n].iter_mut().zip(&fine[..n]) {
+                    *single = *x as f32;
+                }
+            }
+            let main = self.ins.len();
+            for (k, buf) in self.keys.iter_mut().enumerate() {
+                // The output's room is free until the plugin has run.
+                let Some(lent) = self.fine_out.first_mut() else {
+                    break;
+                };
+                read(main + k, start, &mut lent[..n]);
+                for (single, x) in buf[..n].iter_mut().zip(&lent[..n]) {
+                    *single = *x as f32;
+                }
+            }
+            self.piece(n, start, frames, transport, true, &mut send);
+            // Both now hold the sound as it came in, as long ago as
+            // the plugin is late: the single is the double rounded.
+            let (ins, fine) = (&self.ins, &self.fine);
+            for (ch, (out, made)) in self.fine_out.iter_mut().zip(&self.outs).enumerate() {
+                let given = ins.get(ch).or(ins.last()).zip(fine.get(ch).or(fine.last()));
+                match given {
+                    Some((single, double)) => {
+                        for k in 0..n {
+                            out[k] = double[k] + (made[k] as f64 - single[k] as f64);
+                        }
+                    }
+                    // An instrument: there is only what it made.
+                    None => {
+                        for k in 0..n {
+                            out[k] = made[k] as f64;
+                        }
+                    }
+                }
+                write(ch, start, &out[..n]);
+            }
+            transport.sample = transport.sample.map(|s| s + n as i64);
+            start += n;
+        }
+        self.pending.clear();
+    }
+
+    // One piece of a block, no longer than the plugin was promised:
+    // the input is in `ins` and `keys`, and what goes out is left in
+    // `outs`, with `ins` then holding the input as late as the plugin
+    // is.
+    fn piece(
+        &mut self,
+        n: usize,
+        start: usize,
+        frames: usize,
+        transport: Transport,
+        fine: bool,
+        send: &mut impl FnMut(Event),
+    ) {
+        let last = start + n >= frames;
+        self.outs.iter_mut().for_each(|buf| buf[..n].fill(0.0));
+
+        self.piece.clear();
+        self.sent.clear();
+        let here = |e: &&Event| {
+            let at = e.offset as usize;
+            at >= start && (at < start + n || last)
+        };
+        for e in self.pending.iter().filter(here) {
+            let offset = (e.offset as usize - start).min(n - 1) as u32;
+            self.piece.push(Event { offset, ..*e });
+        }
+
+        self.plugin.process(&mut Block {
+            frames: n,
+            ins: &self.ins,
+            keys: &self.keys,
+            outs: &mut self.outs,
+            params: &self.params,
+            spec: P::PARAMS,
+            out: &mut self.sent,
+            meters: &mut self.meters,
+            events: &self.piece,
+            transport,
+            rate: self.rate,
+        });
+
+        self.hold_back(n, fine);
+        self.fade_to_dry(n);
+        self.show(n);
+        for e in &self.sent {
+            send(Event {
+                offset: e.offset + start as u32,
+                ..*e
+            });
+        }
     }
 
     /// Mixes the sound that came in over what the plugin made, by how
@@ -481,6 +619,40 @@ impl<P: Plugin> Runner<P> {
                 |ch, s, into| match source(input, P::INFO.audio_in as usize, ch) {
                     Some(buf) => into.copy_from_slice(&buf[at + s..at + s + into.len()]),
                     None => into.fill(0.0),
+                },
+                |ch, s, from| out[ch][at + s..at + s + from.len()].copy_from_slice(from),
+                |_| {},
+            );
+            start += n;
+        }
+        out
+    }
+
+    /// The same in doubles, as `run_fine` runs it.
+    pub fn render_fine(
+        &mut self,
+        input: &[Vec<f64>],
+        frames: usize,
+        block: usize,
+    ) -> Vec<Vec<f64>> {
+        let mut out = vec![vec![0.0; frames]; P::INFO.audio_out as usize];
+        let main = P::INFO.audio_in as usize;
+        let mut start = 0;
+        while start < frames {
+            let n = (frames - start).min(block.max(1));
+            let at = start;
+            self.run_fine(
+                n,
+                Transport::default(),
+                |ch, s, into| {
+                    let from = match ch < main {
+                        true => input.get(ch).or(input.get(..main).and_then(<[_]>::last)),
+                        false => input.get(ch),
+                    };
+                    match from {
+                        Some(buf) => into.copy_from_slice(&buf[at + s..at + s + into.len()]),
+                        None => into.fill(0.0),
+                    }
                 },
                 |ch, s, from| out[ch][at + s..at + s + from.len()].copy_from_slice(from),
                 |_| {},
@@ -683,6 +855,77 @@ mod tests {
             let out = runner.render(&ramp, 600, 50);
             for i in 520..600 {
                 assert_eq!(out[0][i], ramp[0][i - late as usize], "sample {i}");
+            }
+        }
+    }
+
+    // A sound no single can hold: every sample has more to it than a
+    // single's 24 bits.
+    fn fine_sound(frames: usize) -> Vec<Vec<f64>> {
+        let side = |turn: f64| (0..frames).map(|i| 0.3 * (i as f64 * turn).sin()).collect();
+        let sound: Vec<Vec<f64>> = vec![side(0.0171), side(0.0233)];
+        let lost = sound[0].iter().filter(|x| **x as f32 as f64 != **x).count();
+        assert!(lost > frames * 9 / 10, "the sound fits in singles");
+        sound
+    }
+
+    #[test]
+    fn in_doubles_what_a_plugin_leaves_alone_comes_back_to_the_bit() {
+        // Bypassed, a host's sound in doubles comes back exactly as
+        // it went in, as late as the plugin said: not rounded to a
+        // single on the way.
+        let sound = fine_sound(2400);
+        for (rendering, late) in [(false, 7), (true, 19)] {
+            let mut runner = Runner::<Late>::new(48_000.0, 64);
+            runner.set_rendering(rendering);
+            runner.params[0] = 1.0;
+            let out = runner.render_fine(&sound, 2400, 50);
+            for ch in 0..2 {
+                for i in 2000..2400 {
+                    assert_eq!(out[ch][i], sound[ch][i - late], "channel {ch}, sample {i}");
+                }
+            }
+        }
+        // And so does a sound the plugin passes untouched while on.
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        runner.params[0] = 0.25;
+        let out = runner.render_fine(&sound, 2400, 64);
+        assert_eq!(out, sound);
+    }
+
+    #[test]
+    fn in_doubles_what_a_plugin_changes_is_as_fine_as_it_is_in_singles() {
+        // Doubled: what comes back is the sound in doubles and the
+        // plugin's change to it, the change worked in singles. So it
+        // is off the true doubling by no more than a single rounds.
+        let sound = fine_sound(2400);
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        let out = runner.render_fine(&sound, 2400, 64);
+        for ch in 0..2 {
+            for i in 0..2400 {
+                let (got, want) = (out[ch][i], 2.0 * sound[ch][i]);
+                assert!((got - want).abs() <= 6e-8 * want.abs(), "{got} for {want}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_doubles_or_singles_a_plugin_is_run_the_same() {
+        // The same notes, meters and sound, to what a single holds.
+        let sound = fine_sound(600);
+        let single: Vec<Vec<f32>> = sound
+            .iter()
+            .map(|side| side.iter().map(|x| *x as f32).collect())
+            .collect();
+        let (mut a, mut b) = (
+            Runner::<Double>::new(48_000.0, 64),
+            Runner::<Double>::new(48_000.0, 64),
+        );
+        let (plain, fine) = (a.render(&single, 600, 64), b.render_fine(&sound, 600, 64));
+        assert_eq!(a.meters(), b.meters());
+        for ch in 0..2 {
+            for i in 0..600 {
+                assert!((plain[ch][i] as f64 - fine[ch][i]).abs() < 1e-7);
             }
         }
     }

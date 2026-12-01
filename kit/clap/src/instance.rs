@@ -20,7 +20,7 @@ use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{
     CLAP_PROCESS_CONTINUE, CLAP_PROCESS_ERROR, clap_process, clap_process_status,
 };
-use kit::{BEGIN, END, Event, Param, Plugin, Runner, SET, Shared, Spec};
+use kit::{BEGIN, END, Event, Param, Plugin, Runner, SET, Sample, Shared, Spec};
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Arc;
@@ -437,22 +437,96 @@ pub fn exchange(core: &Core, in_events: *const clap_input_events, out: *const cl
     }
 }
 
+// A host's singles or its doubles: where a port keeps each.
+trait Held: Sample {
+    fn of(port: &clap_sys::audio_buffer::clap_audio_buffer) -> *mut *mut Self;
+}
+
+impl Held for f32 {
+    fn of(port: &clap_sys::audio_buffer::clap_audio_buffer) -> *mut *mut Self {
+        port.data32
+    }
+}
+
+impl Held for f64 {
+    fn of(port: &clap_sys::audio_buffer::clap_audio_buffer) -> *mut *mut Self {
+        port.data64
+    }
+}
+
 // The first port's channel pointers, or none when there is no port.
-unsafe fn channels<'a>(
+unsafe fn channels<'a, T: Held>(
     buffers: *const clap_sys::audio_buffer::clap_audio_buffer,
     count: u32,
-) -> &'a [*mut f32] {
+) -> &'a [*mut T] {
     let Some(port) = (unsafe { buffers.as_ref() }).filter(|_| count > 0) else {
         return &[];
     };
-    if port.data32.is_null() || port.channel_count == 0 {
+    let held = T::of(port);
+    if held.is_null() || port.channel_count == 0 {
         return &[];
     }
-    unsafe { std::slice::from_raw_parts(port.data32, port.channel_count as usize) }
+    unsafe { std::slice::from_raw_parts(held, port.channel_count as usize) }
 }
 
-// Each piece of input is read in full before its output is written:
-// the host may hand the same buffers in and out.
+// One block's sound, in the host's singles or its doubles. Each piece
+// of input is read in full before its output is written: the host
+// may hand the same buffers in and out.
+unsafe fn pass<P: Plugin, T: Held>(core: &Core, runner: &mut Runner<P>, process: &clap_process) {
+    let n = process.frames_count as usize;
+    let ins = unsafe { channels::<T>(process.audio_inputs, process.audio_inputs_count) };
+    // The sidechain is the second input port, when the host gives it.
+    let key = match process.audio_inputs_count > 1 && core.spec.key_in > 0 {
+        true => unsafe { channels::<T>(process.audio_inputs.add(1), 1) },
+        false => &[],
+    };
+    let main = core.spec.info.audio_in as usize;
+    let outs = unsafe { channels::<T>(process.audio_outputs, process.audio_outputs_count) };
+    let made = core.spec.info.audio_out as usize;
+    let rate = runner.rate();
+    T::run(
+        runner,
+        n,
+        transport::read(unsafe { process.transport.as_ref() }, rate),
+        |ch, start, into| {
+            let src = match ch < main {
+                true => ins.get(ch).or(ins.last()),
+                false => key.get(ch - main).or(key.last()),
+            }
+            .filter(|p| !p.is_null());
+            match src {
+                Some(&p) => into.copy_from_slice(unsafe {
+                    std::slice::from_raw_parts(p.add(start), into.len())
+                }),
+                None => into.fill(T::default()),
+            }
+        },
+        |ch, start, from| {
+            if let Some(&p) = outs.get(ch).filter(|p| !p.is_null()) {
+                unsafe { std::slice::from_raw_parts_mut(p.add(start), from.len()) }
+                    .copy_from_slice(from);
+            }
+        },
+        |midi| {
+            let event = clap_event_midi {
+                header: header::<clap_event_midi>(midi.offset, CLAP_EVENT_MIDI),
+                port_index: 0,
+                data: midi.data,
+            };
+            push(process.out_events, &event);
+        },
+    );
+    // Channels the host has that the plugin does not make.
+    for &p in outs
+        .get(made..)
+        .unwrap_or(&[])
+        .iter()
+        .filter(|p| !p.is_null())
+    {
+        unsafe { std::slice::from_raw_parts_mut(p, n) }.fill(T::default());
+    }
+}
+
 unsafe extern "C" fn process<P: Plugin>(
     plugin: *const clap_plugin,
     process: *const clap_process,
@@ -479,55 +553,15 @@ unsafe extern "C" fn process<P: Plugin>(
         runner.push(midi);
     }
 
-    let n = process.frames_count as usize;
-    let ins = unsafe { channels(process.audio_inputs, process.audio_inputs_count) };
-    // The sidechain is the second input port, when the host gives it.
-    let key = match process.audio_inputs_count > 1 && core.spec.key_in > 0 {
-        true => unsafe { channels(process.audio_inputs.add(1), 1) },
-        false => &[],
-    };
-    let main = core.spec.info.audio_in as usize;
-    let outs = unsafe { channels(process.audio_outputs, process.audio_outputs_count) };
-    let made = core.spec.info.audio_out as usize;
-    runner.run(
-        n,
-        transport::read(unsafe { process.transport.as_ref() }, runner.rate()),
-        |ch, start, into| {
-            let src = match ch < main {
-                true => ins.get(ch).or(ins.last()),
-                false => key.get(ch - main).or(key.last()),
-            }
-            .filter(|p| !p.is_null());
-            match src {
-                Some(&p) => into.copy_from_slice(unsafe {
-                    std::slice::from_raw_parts(p.add(start), into.len())
-                }),
-                None => into.fill(0.0),
-            }
-        },
-        |ch, start, from| {
-            if let Some(&p) = outs.get(ch).filter(|p| !p.is_null()) {
-                unsafe { std::slice::from_raw_parts_mut(p.add(start), from.len()) }
-                    .copy_from_slice(from);
-            }
-        },
-        |midi| {
-            let event = clap_event_midi {
-                header: header::<clap_event_midi>(midi.offset, CLAP_EVENT_MIDI),
-                port_index: 0,
-                data: midi.data,
-            };
-            push(process.out_events, &event);
-        },
-    );
-    // Channels the host has that the plugin does not make.
-    for &p in outs
-        .get(made..)
-        .unwrap_or(&[])
-        .iter()
-        .filter(|p| !p.is_null())
-    {
-        unsafe { std::slice::from_raw_parts_mut(p, n) }.fill(0.0);
+    // Every port says it takes doubles and that all ports are given
+    // alike (`ports.rs`), so what the output is given in is what the
+    // block is in.
+    let fine = process.audio_outputs_count > 0
+        && unsafe { process.audio_outputs.as_ref() }
+            .is_some_and(|port| port.data32.is_null() && !port.data64.is_null());
+    match fine {
+        true => unsafe { pass::<P, f64>(core, runner, process) },
+        false => unsafe { pass::<P, f32>(core, runner, process) },
     }
 
     for (i, &value) in runner.meters().iter().enumerate() {

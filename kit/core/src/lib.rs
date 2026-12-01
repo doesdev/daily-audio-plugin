@@ -34,6 +34,6 @@ pub use param::{
     tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Asset, Category, Info, Plugin, Role, Spec};
-pub use runner::{Block, EVENTS, Event, Runner, Transport, source};
-pub use scope::{SCOPE, Scope};
+pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};
+pub use scope::{LONG, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};

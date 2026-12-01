@@ -399,3 +399,48 @@ fn a_render_is_prepared_for_the_settings_as_they_are_and_not_the_defaults() {
     host.offline(false);
     assert_eq!(host.latency(), 0);
 }
+
+// A sound no single can hold.
+fn fine_sound(frames: usize) -> Vec<Vec<f64>> {
+    let side = |turn: f64| (0..frames).map(|i| 0.3 * (i as f64 * turn).sin()).collect();
+    vec![side(0.0171), side(0.0233)]
+}
+
+#[test]
+fn a_host_working_in_doubles_gets_its_sound_back_in_doubles() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let sound = fine_sound(300);
+    assert!(sound[0].iter().any(|x| *x as f32 as f64 != *x));
+    // At unity nothing is changed, and nothing is rounded: promised
+    // 16 and handed 64, so in pieces too.
+    let mut small = Host::load_promised::<Gain>(48_000.0, 16, 64);
+    assert_eq!(host.render_fine(&sound, 300, 64), sound);
+    assert_eq!(small.render_fine(&sound, 300, 64), sound);
+
+    // Halved and upside down: the change is as fine as a single.
+    host.set(10, 0.25);
+    host.set(11, 1.0);
+    let moved = host.render_fine(&sound, 300, 64);
+    for ch in 0..2 {
+        for (got, x) in moved[ch].iter().zip(&sound[ch]) {
+            assert!((got + 0.5 * x).abs() < 4e-8, "{got} for {}", -0.5 * x);
+        }
+    }
+
+    // And in singles after, as before.
+    let ramp: Vec<f32> = (0..200).map(|i| i as f32 / 200.0).collect();
+    let want: Vec<f32> = ramp.iter().map(|s| s * -0.5).collect();
+    assert_eq!(host.render(std::slice::from_ref(&ramp), 200, 64)[1], want);
+}
+
+#[test]
+fn a_sidechain_in_doubles_is_heard() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let mut sound = fine_sound(64);
+    sound.push(vec![0.25; 64]);
+    sound.push(vec![0.25; 64]);
+    let out = host.render_fine(&sound, 64, 64);
+    for (got, x) in out[0].iter().zip(&sound[0]) {
+        assert!((got - (x + 0.25)).abs() < 4e-8, "{got}");
+    }
+}

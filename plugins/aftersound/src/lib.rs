@@ -119,15 +119,19 @@ pub fn dulling(bright: f32, after: f32, hz: f32, rate: f32) -> f32 {
 /// One string: a delay as long as its period, a first-order allpass
 /// for the part of a sample that a delay cannot give, and a one-pole
 /// low-pass for the upper partials dying sooner than the fundamental.
+///
+/// What goes round the loop is kept in doubles. A string goes round
+/// thousands of times before it is quiet, and each pass rounds what
+/// it keeps: in singles that gathered to 129 dB under the ring.
 struct Wire {
-    line: Vec<f32>,
+    line: Vec<f64>,
     at: usize,
     taps: usize,
-    eta: f32,
-    ap_x: f32,
-    ap_y: f32,
-    dull: f32,
-    lp_y: f32,
+    eta: f64,
+    ap_x: f64,
+    ap_y: f64,
+    dull: f64,
+    lp_y: f64,
     // What the low-pass takes from the fundamental each pass, so that
     // what the settings ask of the fundamental is what it does.
     lp_gain: f32,
@@ -158,8 +162,8 @@ impl Wire {
         let taps = ((want - 0.5).floor() as usize).clamp(1, most);
         let frac = (want - taps as f32).clamp(0.0, 1.99);
         self.taps = taps;
-        self.eta = (1.0 - frac) / (1.0 + frac);
-        self.dull = dull;
+        self.eta = ((1.0 - frac) / (1.0 + frac)) as f64;
+        self.dull = dull as f64;
         self.lp_gain = (1.0 - dull) / (1.0 - 2.0 * dull * w.cos() + dull * dull).sqrt();
     }
 
@@ -170,7 +174,7 @@ impl Wire {
 
     /// The wave coming back to the bridge, a period after it left.
     #[inline]
-    fn back(&mut self) -> f32 {
+    fn back(&mut self) -> f64 {
         let len = self.line.len();
         let x = self.line[(self.at + len - self.taps) % len];
         let y = self.eta * x + self.ap_x - self.eta * self.ap_y;
@@ -181,7 +185,7 @@ impl Wire {
 
     /// The wave leaving the bridge.
     #[inline]
-    fn send(&mut self, x: f32) {
+    fn send(&mut self, x: f64) {
         self.line[self.at] = x;
         self.at = (self.at + 1) % self.line.len();
     }
@@ -271,30 +275,37 @@ impl Voice {
     /// One sample of both strings.
     #[inline]
     fn next(&mut self) -> (f32, f32) {
+        let (l, r) = self.fine();
+        (l as f32, r as f32)
+    }
+
+    /// The same, as finely as it is worked.
+    #[inline]
+    fn fine(&mut self) -> (f64, f64) {
         let kept = match self.released {
             true => self.damped,
             false => self.kept,
         };
-        let a = kept[0] * self.wires[0].back();
-        let b = kept[1] * self.wires[1].back();
-        let pull = self.pull * (a + b);
+        let a = kept[0] as f64 * self.wires[0].back();
+        let b = kept[1] as f64 * self.wires[1].back();
+        let pull = self.pull as f64 * (a + b);
         let blow = match self.stroke < self.stroke_len {
             true => {
-                let u = std::f32::consts::TAU * self.stroke as f32 / self.stroke_len as f32;
+                let u = std::f64::consts::TAU * self.stroke as f64 / self.stroke_len as f64;
                 self.stroke += 1;
                 // One cycle, so the blow leaves nothing standing still
                 // on the strings.
-                self.force * u.sin() * 0.5 * (1.0 - u.cos())
+                self.force as f64 * u.sin() * 0.5 * (1.0 - u.cos())
             }
             false => 0.0,
         };
         let (l, r) = (
-            a - pull + blow * self.share[0],
-            b - pull + blow * self.share[1],
+            a - pull + blow * self.share[0] as f64,
+            b - pull + blow * self.share[1] as f64,
         );
         self.wires[0].send(l);
         self.wires[1].send(r);
-        self.level = l.abs().max(r.abs()).max(self.level * 0.9995);
+        self.level = (l.abs().max(r.abs()) as f32).max(self.level * 0.9995);
         if self.level < QUIET && self.stroke >= self.stroke_len {
             self.sounding = false;
         }
@@ -315,22 +326,23 @@ struct Settings {
 // Takes the still-standing part out, so nothing slow gathers.
 #[derive(Clone, Copy)]
 struct DcBlock {
-    x: f32,
-    y: f32,
-    r: f32,
+    x: f64,
+    y: f64,
+    r: f64,
 }
 
 impl DcBlock {
     fn new(rate: f32) -> Self {
-        let r = 1.0 - std::f32::consts::TAU * 8.0 / rate;
+        let r = 1.0 - std::f64::consts::TAU * 8.0 / rate as f64;
         Self { x: 0.0, y: 0.0, r }
     }
 
     #[inline]
     fn next(&mut self, x: f32) -> f32 {
+        let x = x as f64;
         self.y = x - self.x + self.r * self.y;
         self.x = x;
-        self.y
+        self.y as f32
     }
 }
 
@@ -578,3 +590,55 @@ impl Plugin for Aftersound {
 
 kit_vst3::export!(Aftersound);
 kit_clap::export!(Aftersound);
+
+#[cfg(test)]
+mod fine {
+    use super::*;
+
+    // A string is a loop that only delays, filters and scales, so a
+    // blow a third as hard rings as the hard one does, a third as
+    // loud, sample for sample. Whatever else comes out is rounding:
+    // a string goes round thousands of times, each pass rounding what
+    // it keeps. A third, not a half: halving a float rounds nothing.
+    fn off(rate: f32, key: u8, seconds: f32) -> f64 {
+        let s = Settings {
+            prompt: 0.4,
+            after: 12.0,
+            mistune: 0.7,
+            strike: 0.2,
+            bright: 0.6,
+            release: 0.3,
+        };
+        let length = (rate / LOWEST_HZ) as usize + 8;
+        let (mut hard, mut soft) = (Voice::new(length), Voice::new(length));
+        hard.strike(key, 100, &s, rate);
+        soft.strike(key, 100, &s, rate);
+        soft.force /= 3.0;
+        // As near a third as a single comes.
+        let times = hard.force as f64 / soft.force as f64;
+        let (mut off, mut top) = (0.0f64, 0.0f64);
+        for _ in 0..(rate * seconds) as usize {
+            let (a, b) = (hard.fine(), soft.fine());
+            for (hard, soft) in [(a.0, b.0), (a.1, b.1)] {
+                off = off.max((hard - times * soft).abs());
+                top = top.max(hard.abs());
+            }
+        }
+        20.0 * (off / top).max(1e-18).log10()
+    }
+
+    #[test]
+    fn a_soft_blow_rings_as_a_hard_one_does_only_quieter() {
+        // With what goes round the loop kept in singles, and read as
+        // singles, these were off by 129 to 135 dB under the ring.
+        for (rate, key) in [
+            (48_000.0, 33),
+            (48_000.0, 69),
+            (192_000.0, 33),
+            (192_000.0, 93),
+        ] {
+            let db = off(rate, key, 3.0);
+            assert!(db < -250.0, "{rate} Hz, key {key}: off by {db:.0} dB");
+        }
+    }
+}

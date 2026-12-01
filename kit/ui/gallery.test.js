@@ -597,6 +597,163 @@ test('the picture of left against right remembers where the sound has been', asy
   })
 })
 
+test('given the whole window the Stereo sheet shows more, and as it sits it does not', async (assert) => {
+  const seen = (spec) => `(() => {
+    const el = document.querySelector(${JSON.stringify(spec)})
+    return Boolean(el && el.getClientRects().length)
+  })()`
+  const side = 'document.querySelector(".kit-stereo-picture").offsetWidth'
+  const more = ['.kit-stereo-views', '.kit-stereo-trace', '.kit-stereo-spread']
+  await onGallery('tone', [['click', '.kit-stereo-open']], async (tab) => {
+    // As it sits: the picture and its figures, and nothing squeezed in.
+    for (const spec of more) assert.false(await tab.evaluate(seen(spec)), spec)
+    const small = await tab.evaluate(side)
+    await STEPS.widen(tab, [])
+    for (const spec of more) assert.true(await tab.evaluate(seen(spec)), spec)
+    assert.true(await tab.evaluate(side) > small * 2)
+    // And put back, it is as it was.
+    await STEPS.widen(tab, [])
+    for (const spec of more) assert.false(await tab.evaluate(seen(spec)), spec)
+    assert.is(await tab.evaluate(side), small)
+  })
+})
+
+test('the picture is drawn as dots or as a fan, and the choice is kept', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const pressed = `[...document.querySelectorAll('.kit-stereo-views .kit-option')]
+    .map((el) => el.textContent + ':' + el.getAttribute('aria-pressed'))`
+  // Which way it says it is drawn, and how much of it is lit above
+  // and below where a fan stands, three quarters of the way down the
+  // square: dots lie all about the middle, and so does their frame;
+  // a fan and its frame have nothing under its foot.
+  const drawn = `(() => {
+    const el = document.querySelector('.kit-stereo-picture')
+    const c = el.querySelector('canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    const lit = (from, to) => {
+      let n = 0
+      for (let y = Math.round(c.height * from); y < c.height * to; y += 1) {
+        for (let x = 0; x < c.width; x += 1) {
+          if (d[(y * c.width + x) * 4 + 3] > 40) n += 1
+        }
+      }
+      return n
+    }
+    return { view: el.dataset.view, above: lit(0.3, 0.74), under: lit(0.78, 1) }
+  })()`
+  const steps = [['click', '.kit-stereo-open'], ['widen']]
+  await onGallery('tone', steps, async (tab) => {
+    assert.deepEqual(await tab.evaluate(pressed), ['Dots:true', 'Fan:false'])
+    await STEPS.sound(tab, [0.3, 0.1])
+    await tab.evaluate(frames)
+    const dots = await tab.evaluate(drawn)
+    assert.is(dots.view, 'dots')
+    assert.true(dots.above > 500 && dots.under > 50, JSON.stringify(dots))
+
+    await click(tab, '.kit-stereo-views .kit-option:last-child')
+    assert.deepEqual(await tab.evaluate(pressed), ['Dots:false', 'Fan:true'])
+    await tab.evaluate(frames)
+    const fan = await tab.evaluate(drawn)
+    assert.is(fan.view, 'fan')
+    assert.true(fan.above > 500, JSON.stringify(fan))
+    assert.is(fan.under, 0, JSON.stringify(fan))
+
+    // Closed and opened again, it is still a fan.
+    await click(tab, '.kit-done')
+    await click(tab, '.kit-stereo-open')
+    assert.deepEqual(await tab.evaluate(pressed), ['Dots:false', 'Fan:true'])
+  })
+})
+
+test('the number over ten seconds keeps a moment under nought in sight', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  // Whether anything red is drawn on the trace, and where its line
+  // ends: the newest reading is at the right edge.
+  const trace = `(() => {
+    const c = document.querySelector('.kit-stereo-trace canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let red = 0
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 60 && d[i] > d[i + 1] * 1.6 && d[i] > d[i + 2] * 1.6) red += 1
+    }
+    return { red, label: c.parentNode.getAttribute('aria-label') }
+  })()`
+  await onGallery('tone', [], async (tab) => {
+    // It is gathered with the sheet shut: ten seconds in which the
+    // sides took over for a moment, and came back.
+    await STEPS.sound(tab, [0.3, 0.13, 0.02, { seconds: 10 }])
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-alike-said").textContent'), '+0.7')
+    await click(tab, '.kit-stereo-open')
+    await STEPS.widen(tab, [])
+    await STEPS.tell(tab, [{ ...sound(0.3, 0.13), at: 600000, alike: 0.7 }])
+    await tab.evaluate(frames)
+    const seen = await tab.evaluate(trace)
+    assert.true(seen.red > 200, JSON.stringify(seen))
+    assert.true(seen.label.includes('under nought for some of it'), seen.label)
+  })
+  await onGallery('tone', [['click', '.kit-stereo-open'], ['widen']], async (tab) => {
+    // Never under: nothing red, and it says so.
+    await STEPS.sound(tab, [0.3, 0.05])
+    await tab.evaluate(frames)
+    const seen = await tab.evaluate(trace)
+    assert.is(seen.red, 0, JSON.stringify(seen))
+    assert.true(seen.label.includes('over nought throughout'), seen.label)
+  })
+})
+
+test('the guard is put where the bass on the sides is seen to be', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const guard = `document.querySelector(
+    '.kit-stereo [data-key="sides_from"] .kit-number').textContent`
+  const room = `(() => {
+    const box = document.querySelector('.kit-stereo-spread .kit-strip-room')
+      .getBoundingClientRect()
+    return { x: box.left, y: box.top + box.height / 2, w: box.width }
+  })()`
+  const label = `document.querySelector(
+    '.kit-stereo-spread .kit-strip-room').getAttribute('aria-label')`
+  const press = (tab, type, point, buttons = 1) =>
+    tab.send('Input.dispatchMouseEvent', {
+      type, ...point, button: 'left', buttons, clickCount: 1
+    })
+  const steps = [['click', '.kit-stereo-open'], ['widen']]
+  await onGallery('tone', steps, async (tab) => {
+    assert.true((await tab.evaluate(label)).includes('nothing has played'))
+    await STEPS.sound(tab, [0.3, 0.13])
+    await tab.evaluate(frames)
+    // Read out for someone who cannot see it: how much of the bass
+    // is on the sides, and where the guard is.
+    const said = await tab.evaluate(label)
+    assert.true(/Below 110 hertz, at most \d+ percent/.test(said), said)
+    assert.true(said.includes('Sides from: Off'), said)
+
+    // 20 Hz to 20 kHz is three tenfolds, so 100 Hz is 0.233 of the
+    // way along. Pressed there, the guard is there, and dragged on
+    // to where 200 Hz is, it follows.
+    const { x, y, w } = await tab.evaluate(room)
+    const at = (hz) => ({ x: x + w * Math.log10(hz / 20) / 3, y })
+    await press(tab, 'mouseMoved', at(100), 0)
+    await press(tab, 'mousePressed', at(100))
+    assert.is(await tab.evaluate(guard), '100')
+    await press(tab, 'mouseMoved', at(200))
+    assert.is(await tab.evaluate(guard), '200')
+    // Past where it can go it stops, and off the start it is Off.
+    await press(tab, 'mouseMoved', at(5000))
+    assert.is(await tab.evaluate(guard), '300')
+    await press(tab, 'mouseMoved', { x: x - 30, y })
+    // Nought, which the plugin's own words for it call Off.
+    assert.is(await tab.evaluate(guard), '0')
+    await press(tab, 'mouseMoved', at(120))
+    await press(tab, 'mouseReleased', at(120), 0)
+    assert.is(await tab.evaluate(guard), '120')
+    assert.true((await tab.evaluate(label)).includes('Sides from: 120 Hz'))
+  })
+})
+
 // What in an open panel is cut off or made to scroll, and what in its
 // bar lies over something else in the bar.
 const cut = `(() => {

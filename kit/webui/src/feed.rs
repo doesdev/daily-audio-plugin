@@ -2,7 +2,8 @@
 //! there is something new to draw.
 
 use crate::bridge;
-use kit::{Scope, Spec};
+use crate::spread::Spread;
+use kit::{LONG, Scope, Spec};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -17,6 +18,9 @@ pub type Feed = Box<dyn Fn() -> Option<String>>;
 /// How many samples go to the page each way: a wave to draw, and a
 /// spectrum of half as many bins.
 pub const SHOWN: usize = 1024;
+// How much of each pitch is on the sides goes with every this many
+// sendings of the sound.
+const SPREAD_EVERY: usize = 3;
 
 /// Asked with each message from the page: whether it was one of ours,
 /// and so dealt with.
@@ -112,9 +116,18 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 
 /// The feed that sends the latest of `link`'s scope while audio runs,
 /// and nothing while it does not.
+///
+/// With it goes how alike the two sides were measured to be, and on
+/// every third sending, some ten times a second, how much of each
+/// pitch is on the sides, worked out here from the third of a second
+/// the scope keeps. Neither is sent for a plugin with one channel out.
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
+    let sent = Cell::new(0usize);
     let samples = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
+    // Made when first wanted: it is a third of a megabyte.
+    let spread: RefCell<Option<Spread>> = RefCell::new(None);
+    let long = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
     Box::new(move || {
         let link = link.borrow();
         let scope = link.as_ref()?;
@@ -124,6 +137,20 @@ pub fn signal(link: ScopeLink) -> Feed {
         }
         let mut samples = samples.borrow_mut();
         let (input, output, apart) = &mut *samples;
+        let alike = scope.alike();
+        let turn = sent.replace(sent.get() + 1);
+        let mut long = long.borrow_mut();
+        let (far, wide, shares) = &mut *long;
+        let shared = (alike.is_some() && turn.is_multiple_of(SPREAD_EVERY)).then(|| {
+            scope.long(LONG, far, wide);
+            spread.borrow_mut().get_or_insert_with(Spread::default).of(
+                scope.rate(),
+                far,
+                wide,
+                shares,
+            );
+            &shares[..]
+        });
         scope.latest_wide(SHOWN, input, output, apart);
         Some(bridge::signal(
             scope.rate(),
@@ -131,7 +158,8 @@ pub fn signal(link: ScopeLink) -> Feed {
             input,
             output,
             apart,
-            scope.alike(),
+            alike,
+            shared,
         ))
     })
 }
@@ -181,6 +209,25 @@ mod tests {
         scope.push(0.0, 0.0, 0.0);
         let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
         assert_eq!(told["alike"], -1.0);
+        // And with it, on every third sending, how much of each pitch
+        // is on the sides: nothing yet, there being too little sound.
+        let shares = |told: &Value| told.get("spread").and_then(Value::as_array).cloned();
+        assert!(shares(&told).is_none());
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            // A second of 1 kHz, all on the sides.
+            let turn = std::f32::consts::TAU * 1000.0 / 48_000.0;
+            (0..48_000).for_each(|i| scope.push(0.0, 0.0, (i as f32 * turn).sin() * 0.5));
+            let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+            seen.push(shares(&told));
+        }
+        let said: Vec<bool> = seen.iter().map(Option::is_some).collect();
+        assert_eq!(said, [false, true, false, false, true, false]);
+        let shares = seen[1].clone().unwrap();
+        assert_eq!(shares.len(), crate::spread::BANDS);
+        // 1 kHz is step 27 of 48 from 20 Hz to 20 kHz.
+        assert_eq!(shares[27], 1000);
+        assert_eq!(shares[5], crate::spread::NOTHING);
 
         assert_eq!(feed(), None);
     }

@@ -1,5 +1,17 @@
 # Ironside: what changed
 
+## 0.4.3 (2026-12-01)
+
+- The Stereo sheet has more to show when it is given the whole
+  window (the small button beside Done): the picture drawn as Dots
+  or as a Fan, Alike over the last ten seconds with any time under 0
+  filled in red, and how much of each pitch is on the sides, with
+  Sides from as a line on it that you drag to where the bass is.
+- A host that works in doubles (64-bit) is given its sound back in
+  doubles. Bypassed, or wherever the plugin leaves the sound alone,
+  it comes back exactly as it went in, where it was rounded on the
+  way through.
+
 ## 0.4.2 (2026-12-01)
 
 - Fixed: a low note through the core had a faint hiss under it, and

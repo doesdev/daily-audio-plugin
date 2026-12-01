@@ -176,6 +176,37 @@
     ]
   },
   {
+    "name": "stereo-wide",
+    "values": {
+      "input": 0.82,
+      "level": 0.8,
+      "full": 0.86,
+      "sides_from": 120
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-stereo-open"
+      ],
+      [
+        "widen"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13,
+        0.02,
+        {
+          "seconds": 10,
+          "guard": 120
+        }
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
     "name": "mix-bands",
     "values": {
       "input": 0.82,

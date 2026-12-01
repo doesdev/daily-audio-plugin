@@ -301,6 +301,33 @@ export const SCENES = [
     ]
   },
   {
+    // The same sheet given the whole window: the number over the last
+    // ten seconds, with the moment the sides took over still in it,
+    // and how much of each pitch is on the sides, the guard on it.
+    name: 'stereo-wide',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-stereo-open'],
+      ['widen'],
+      ['slide', '[data-key="sides_from"] .kit-scrub', 49],
+      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['away']
+    ]
+  },
+  {
+    // And its picture drawn the other way: a fan.
+    name: 'stereo-fan',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-stereo-open'],
+      ['widen'],
+      ['click', '.kit-stereo-views .kit-option:last-child'],
+      ['slide', '[data-key="sides_from"] .kit-scrub', 49],
+      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['away']
+    ]
+  },
+  {
     name: 'link',
     page: 'tone',
     steps: [

@@ -164,20 +164,53 @@ rounded.
 
 Not done, and why:
 
-- **The host's samples are singles.** A host working in doubles
-  (Cubase since 9.5, among others) hands them to the plugins that
-  say they take them, and the kit does not say so. What would be
-  gained is what a single loses on the way in and out, 150 dB under
-  the sound. Doing it means every plugin's `process` written for
-  both, and tested for both.
-- **Aftersound's strings and its filter for what stands still** keep
-  their memory in singles. By the same sum as the choke's that is
-  about 117 dB under a string's own ring. This is reckoned and has
-  not been measured: there is no twin in doubles to measure against.
+- **What a plugin changes is worked in singles, even for a host in
+  doubles.** See "A host in doubles" below: what the plugin leaves
+  alone comes back to the bit, and what it changes is as fine as a
+  single. Working that part in doubles too means every plugin's
+  `process` and every kit block written for both, and the
+  oversampler's sums done four abreast and not eight. Nothing
+  measured asks for it.
 - **A plugin's own memory is not held to this by the suite.** The
   kit's blocks are, each by its own test. A plugin that writes a
   filter of its own is trusted to keep it in a double, and
   `docs/daily-run.md` says so.
+
+### Aftersound's strings
+
+Reckoned at 117 dB under their own ring before they were measured.
+Measured, by striking a string and striking it a third as hard and
+taking three of the one from the other, they were 129 to 135 dB
+under: on the line, and better than reckoned. They are in doubles
+now, with the filter that takes out what stands still, and by the
+same measure read in doubles they are off by less than 250 dB, which
+is to say not at all. It costs what it did: 0.14% of a core.
+
+### A host in doubles
+
+A host that works in doubles (Cubase since 9.5, among others) asks a
+plugin whether it takes them, and one that says no is handed
+singles: the host rounds its sound to a single on the way in, even
+for a plugin that is switched off. The kit now says yes, in VST3
+(`kSample64`) and in CLAP (every port takes 64 bits), and does this
+with them (`Runner::run_fine`):
+
+- The plugin is run as ever, in singles, on the sound rounded to a
+  single.
+- What it did to the sound, what it gave less what it was given as
+  late as it is late, is added to the sound in doubles.
+
+So whatever a plugin leaves alone comes back **to the bit**:
+bypassed, or with its Mix at nought, or the half of the sound it
+does not touch at a moment it is not touching it. A plugin in a
+chain that is doing nothing no longer costs the chain its last
+bits. And whatever it changes is as fine as it is in singles, off by
+no more than a single rounds, because the change is all that passed
+through a single. Tests hold both, in the runner and through each
+format as a host would ask.
+
+It is not a path in doubles from end to end, and the register says
+so (`doubles`, under).
 
 ## Where it is under
 

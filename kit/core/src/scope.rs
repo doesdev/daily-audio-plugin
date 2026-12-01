@@ -10,6 +10,11 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 /// How many samples are kept each way: enough for a wave on the glass
 /// and for a spectrum of a thousand bins.
 pub const SCOPE: usize = 2048;
+/// How far back what went out is kept, its mean and its sides, for
+/// what is worked out from more than a glance: how much of each
+/// pitch is on the sides needs a third of a second to tell low notes
+/// apart.
+pub const LONG: usize = 16_384;
 
 // How long a hold on a control is believed with no word of its end.
 const HELD_SECONDS: f32 = 10.0;
@@ -57,12 +62,13 @@ pub struct Scope {
 impl Default for Scope {
     fn default() -> Self {
         let ring = || (0..SCOPE).map(|_| AtomicU32::new(0)).collect();
+        let long = || (0..LONG).map(|_| AtomicU32::new(0)).collect();
         Self {
             learn: Learn::default(),
             links: Links::default(),
             input: ring(),
-            output: ring(),
-            apart: ring(),
+            output: long(),
+            apart: long(),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -143,10 +149,10 @@ impl Scope {
     /// what went out. Never allocates, locks or waits.
     pub fn push(&self, input: f32, output: f32, apart: f32) {
         let at = self.written.load(Ordering::Relaxed);
-        let slot = (at % SCOPE as u64) as usize;
+        let (slot, long) = ((at % SCOPE as u64) as usize, (at % LONG as u64) as usize);
         self.input[slot].store(input.to_bits(), Ordering::Relaxed);
-        self.output[slot].store(output.to_bits(), Ordering::Relaxed);
-        self.apart[slot].store(apart.to_bits(), Ordering::Relaxed);
+        self.output[long].store(output.to_bits(), Ordering::Relaxed);
+        self.apart[long].store(apart.to_bits(), Ordering::Relaxed);
         self.written.store(at + 1, Ordering::Release);
     }
 
@@ -214,16 +220,30 @@ impl Scope {
     ) {
         let end = self.written();
         let n = n.min(SCOPE).min(end as usize);
-        let read = |ring: &[AtomicU32], into: &mut Vec<f32>| {
-            into.clear();
-            into.extend((end - n as u64..end).map(|at| {
-                f32::from_bits(ring[(at % SCOPE as u64) as usize].load(Ordering::Relaxed))
-            }));
-        };
-        read(&self.input, input);
-        read(&self.output, output);
-        read(&self.apart, apart);
+        read(&self.input, end, n, input);
+        read(&self.output, end, n, output);
+        read(&self.apart, end, n, apart);
     }
+
+    /// The last `n` samples of what went out, up to `LONG` of them:
+    /// its mean and its sides, oldest first. Fewer if fewer have been
+    /// written. Not for the audio thread.
+    pub fn long(&self, n: usize, output: &mut Vec<f32>, apart: &mut Vec<f32>) {
+        let end = self.written();
+        let n = n.min(LONG).min(end as usize);
+        read(&self.output, end, n, output);
+        read(&self.apart, end, n, apart);
+    }
+}
+
+// The `n` samples before `end` of a ring, whatever its length.
+fn read(ring: &[AtomicU32], end: u64, n: usize, into: &mut Vec<f32>) {
+    into.clear();
+    into.extend(
+        (end - n as u64..end).map(|at| {
+            f32::from_bits(ring[(at % ring.len() as u64) as usize].load(Ordering::Relaxed))
+        }),
+    );
 }
 
 #[cfg(test)]
@@ -270,6 +290,24 @@ mod tests {
         let (mut i, mut o, mut a) = (Vec::new(), Vec::new(), Vec::new());
         scope.latest_wide(2, &mut i, &mut o, &mut a);
         assert_eq!((o, a), (vec![0.5, 0.1], vec![0.25, -0.1]));
+    }
+
+    #[test]
+    fn what_went_out_is_kept_a_good_deal_longer_than_what_is_drawn() {
+        let scope = Scope::default();
+        (0..LONG + 100).for_each(|i| scope.push(i as f32, i as f32, -(i as f32)));
+        let (mut output, mut apart) = (Vec::new(), Vec::new());
+        scope.long(LONG + 5000, &mut output, &mut apart);
+        assert_eq!(output.len(), LONG);
+        assert_eq!((output[0], output[LONG - 1]), (100.0, (LONG + 99) as f32));
+        assert_eq!(apart[LONG - 1], -((LONG + 99) as f32));
+        // And what is drawn is still the last of it.
+        let mut input = Vec::new();
+        scope.latest_wide(3, &mut input, &mut output, &mut apart);
+        let end = (LONG + 99) as f32;
+        assert_eq!(input, [end - 2.0, end - 1.0, end]);
+        assert_eq!(output, input);
+        assert_eq!(apart, [2.0 - end, 1.0 - end, -end]);
     }
 
     #[test]

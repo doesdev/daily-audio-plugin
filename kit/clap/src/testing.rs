@@ -381,6 +381,101 @@ impl Host {
         self.lists.input.clear();
     }
 
+    /// As a host working in doubles does: every port must have said
+    /// it takes them, and then all of `input` is played in blocks of
+    /// `block`, in doubles. Allocates.
+    pub fn render_fine(
+        &mut self,
+        input: &[Vec<f64>],
+        frames: usize,
+        block: usize,
+    ) -> Vec<Vec<f64>> {
+        use clap_sys::ext::audio_ports::*;
+        let ports = unsafe {
+            let get = self.raw().get_extension.expect("extensions");
+            &*(get(self.plugin, CLAP_EXT_AUDIO_PORTS.as_ptr()) as *const clap_plugin_audio_ports)
+        };
+        for is_input in [true, false] {
+            let count = unsafe { ports.count.expect("count")(self.plugin, is_input) };
+            for index in 0..count {
+                let mut info: clap_audio_port_info = unsafe { std::mem::zeroed() };
+                assert!(unsafe {
+                    ports.get.expect("get")(self.plugin, index, is_input, &mut info)
+                });
+                let fine =
+                    CLAP_AUDIO_PORT_SUPPORTS_64BITS | CLAP_AUDIO_PORT_REQUIRES_COMMON_SAMPLE_SIZE;
+                assert_eq!(info.flags & fine, fine, "a port that does not take doubles");
+            }
+        }
+        let room = |n: usize| -> Vec<Vec<f64>> { (0..n).map(|_| vec![0.0; block]).collect() };
+        let (mut ins, mut keys, mut outs) = (
+            room(self.input.len()),
+            room(self.key.len()),
+            room(self.output.len()),
+        );
+        let ptrs = |bufs: &mut Vec<Vec<f64>>| -> Vec<*mut f64> {
+            bufs.iter_mut().map(|b| b.as_mut_ptr()).collect()
+        };
+        let (mut in_ptrs, mut key_ptrs, mut out_ptrs) =
+            (ptrs(&mut ins), ptrs(&mut keys), ptrs(&mut outs));
+        let mut out = vec![Vec::with_capacity(frames); outs.len()];
+        let main = ins.len();
+        let mut start = 0;
+        while start < frames {
+            let n = (frames - start).min(block);
+            for (ch, buf) in ins.iter_mut().chain(keys.iter_mut()).enumerate() {
+                let from = match ch < main {
+                    true => input.get(ch).or(input.get(..main).and_then(<[_]>::last)),
+                    false => input.get(ch),
+                };
+                match from {
+                    Some(src) => buf[..n].copy_from_slice(&src[start..start + n]),
+                    None => buf[..n].fill(0.0),
+                }
+            }
+            self.lists.output.clear();
+            let ctx = &mut *self.lists as *mut Lists as *mut c_void;
+            let in_events = clap_input_events {
+                ctx,
+                size: Some(in_size),
+                get: Some(in_get),
+            };
+            let out_events = clap_output_events {
+                ctx,
+                try_push: Some(out_push),
+            };
+            let buffer = |ptrs: &mut Vec<*mut f64>| clap_audio_buffer {
+                data32: std::ptr::null_mut(),
+                data64: ptrs.as_mut_ptr(),
+                channel_count: ptrs.len() as u32,
+                latency: 0,
+                constant_mask: 0,
+            };
+            let audio_in = [buffer(&mut in_ptrs), buffer(&mut key_ptrs)];
+            let given = u32::from(!in_ptrs.is_empty()) + u32::from(!key_ptrs.is_empty());
+            let mut audio_out = buffer(&mut out_ptrs);
+            let process = clap_process {
+                steady_time: -1,
+                frames_count: n as u32,
+                transport: std::ptr::null(),
+                audio_inputs: audio_in.as_ptr(),
+                audio_outputs: &mut audio_out,
+                audio_inputs_count: given,
+                audio_outputs_count: 1,
+                in_events: &in_events,
+                out_events: &out_events,
+            };
+            let run = self.raw().process.expect("process");
+            assert_ne!(unsafe { run(self.plugin, &process) }, CLAP_PROCESS_ERROR);
+            self.lists.input.clear();
+            for (ch, buf) in outs.iter().enumerate() {
+                out[ch].extend_from_slice(&buf[..n]);
+            }
+            start += n;
+        }
+        out
+    }
+
     /// Plays all of `input` (by channel) in blocks of `block` and
     /// gives back everything that came out. Allocates the result.
     pub fn render(&mut self, input: &[Vec<f32>], frames: usize, block: usize) -> Vec<Vec<f32>> {

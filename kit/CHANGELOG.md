@@ -6,6 +6,26 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- The Stereo sheet, given the whole window, shows three more things:
+  a second way to draw the picture (Dots or Fan, `fanOf`), the Alike
+  number over the last ten seconds with its time under nought filled
+  in red (`alikeTrace`), and how much of each pitch is on the sides
+  from 20 Hz to 20 kHz, with Sides from as a line on it that is
+  dragged to where the bass is seen. As it sits the sheet is as it
+  was.
+- How much of each pitch is on the sides is worked out off the audio
+  thread (`kit_webui::spread::Spread`) from a third of a second of
+  what went out, which the scope now keeps (`kit::LONG`,
+  `Scope::long`), and sent with every third lot of sound (`spread`
+  in the message).
+- A host that works in doubles is given its sound back in doubles,
+  in VST3 and in CLAP (`Runner::run_fine`, `kit::Sample`). The
+  plugin works in singles and what it did is added to the sound in
+  doubles, so whatever it leaves alone comes back to the bit,
+  bypassed or on. A plugin needs no change for it
+  (`docs/quality.md`, "A host in doubles").
+- In the scenes, `sound` takes how long it plays and where the guard
+  is, and `widen` gives the open panel the whole window.
 - The picture of left against right in the Stereo sheet remembers a
   second of sound: what is playing now as before, and what came
   before it as a haze behind, fainter the older. `stereoTrail` and

@@ -224,6 +224,21 @@ the middle alone, which is exactly what one speaker would play. It is
 the Mid button on the glass by another name, and like it is saved
 with the project.
 
+The small button beside Done gives the sheet the whole window, and
+with the room it shows three more things. Under the picture, **Dots**
+and **Fan** choose how it is drawn: every sample a dot, which shows
+the shape of the sound, or a ray for each direction, as long as the
+sound reaches that way, which is quicker to read. **Alike, the last
+ten seconds** draws the number against time, newest at the right,
+and fills in red wherever it went under 0, so a moment out of phase
+is still there to see after it has passed. **On the sides, by pitch**
+shows how much of the sound is on the sides from 20 Hz to 20 kHz:
+nothing at the bottom, all of it at the top. The line on it is
+**Sides from**. Press or drag anywhere along the strip to put it
+there, under the bass you can see on the sides.
+
+![The Stereo sheet given the whole window, with a moment out of phase still in its trace](images/stereo-wide.png)
+
 **Sides from** keeps bass in the middle. Below the frequency you set,
 up to 300 Hz, the sides are taken away and the middle is left at its
 full level, so a low end that has wandered to one side comes back to

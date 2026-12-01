@@ -204,7 +204,9 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// many samples of sound have ever gone by, so the page can tell
 /// which of these are new since the last it was sent. `alike` is how
 /// alike the left and the right are as the plugin measured it from
-/// every sample (`Scope::alike`), where it has two channels out.
+/// every sample (`Scope::alike`), where it has two channels out, and
+/// `spread`, when it is given, how much of each step of pitch is on
+/// the sides (`spread::Spread`).
 pub fn signal(
     rate: f32,
     at: u64,
@@ -212,6 +214,7 @@ pub fn signal(
     output: &[f32],
     apart: &[f32],
     alike: Option<f32>,
+    spread: Option<&[i32]>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -231,6 +234,9 @@ pub fn signal(
     if let Some(alike) = alike {
         // To a thousandth: finer than it is read.
         told["alike"] = json!((alike as f64 * 1000.0).round() / 1000.0);
+    }
+    if let Some(spread) = spread {
+        told["spread"] = json!(spread);
     }
     told.to_string()
 }

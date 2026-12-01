@@ -888,14 +888,19 @@
           "source": "https://s3.amazonaws.com/izotopedownloads/docs/insight200/en/sound-field/index.html"
         }
       ],
-      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought; a button before it opens the Stereo sheet with one picture of left against right that remembers a second of sound, fainter the older, the number again, the peaks of the middle and the sides, and Mono. The number is measured in the plugin from every sample over the last third of a second and sent with the sound. The line is read to a screen reader in words.",
+      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought; a button before it opens the Stereo sheet with a picture of left against right that remembers a second of sound, the number, the peaks of the middle and the sides, and Mono. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen. The number is measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words.",
       "verdict": "under",
-      "gap": "One view where the leaders have three, no trace of the number over time and no width by frequency. Clipped samples are not marked in the picture.",
-      "next": "The other views, the trace and the width by frequency are drawn on the canvas for the owner to choose from, since each changes how the sheet is laid out.",
+      "gap": "Two ways to draw the picture where the leaders have three: there is no Lissajous left unturned. Clipped samples are not marked in the picture. The sides by pitch is of what goes out, so under the guard it shows what is left and not what was taken.",
+      "next": "Mark clipped samples in the picture. A third view only if it is asked for: it is the dots turned an eighth of a turn.",
       "proof": [
         "how_alike_the_two_sides_are_is_measured_from_every_sample",
         "how_alike_looks_back_a_third_of_a_second",
-        "a_watched_runner_measures_how_alike_its_two_sides_are"
+        "a_watched_runner_measures_how_alike_its_two_sides_are",
+        "each_pitch_is_shared_between_the_middle_and_the_sides",
+        "low_notes_a_few_hertz_apart_are_told_apart",
+        "the number is remembered for ten seconds of sound",
+        "a fan is how far the sound reaches each way",
+        "the guard is put where the bass on the sides is seen to be"
       ]
     },
     {
@@ -1004,15 +1009,18 @@
           "source": "https://helpcenter.steinberg.de/hc/en-us/articles/115001716324-Cubase-9-5-64-bit-double-precision-audio-processing"
         }
       ],
-      "ours": "Whatever a kit block keeps between samples, and whatever a quiet sound is added to, is in doubles, playing or rendering: the transformer's flux, the filter's memory, the curve a valve is read from, the guard for bass on the sides and the transforms of the mix by band. Each was measured in singles first (a core hissed 71 dB under a 30 Hz note at the rate a render at Best runs it) and is held by a test to what a sample can hold. What is summed many at once stays in singles where that was measured to be 140 dB under or better.",
+      "ours": "Whatever a kit block keeps between samples, and whatever a quiet sound is added to, is in doubles, playing or rendering: the transformer's flux, the filter's memory, the curve a valve is read from, the guard for bass on the sides and the transforms of the mix by band. Each was measured in singles first (a core hissed 71 dB under a 30 Hz note at the rate a render at Best runs it) and is held by a test to what a sample can hold. A host working in doubles is given its sound back in doubles, VST3 and CLAP: the plugin works in singles and what it did to the sound is added to the sound in doubles, so whatever it leaves alone, bypassed or on, comes back to the bit. What is summed many at once stays in singles where that was measured to be 140 dB under or better.",
       "verdict": "under",
-      "gap": "The host's samples are taken and given in singles, so a host working in 64-bit converts on the way in and out, which is 150 dB under the sound. A plugin's own filter is not held to doubles by the suite, and Aftersound's strings are in singles, reckoned at 117 dB under their own ring and not measured.",
-      "next": "A measure of Aftersound's strings against a twin in doubles. Taking the host's sound in doubles only if a host is found where it is heard or measured to matter.",
+      "gap": "What a plugin changes is worked in singles even for a host in doubles: that part is as fine as a single, 150 dB under itself, and no finer. A plugin's own filter is not held to doubles by the suite.",
+      "next": "Working the changed part in doubles too would mean every plugin and every kit block written for both, and the oversampler's sums at half as many abreast. Not begun: nothing measured asks for it.",
       "proof": [
         "a_low_note_through_a_core_has_no_hiss_under_it",
         "a_low_corner_at_a_high_rate_is_still_the_filter_to_what_a_sample_holds",
         "however_quiet_the_note_a_valve_puts_no_hiss_under_it",
-        "the_sum_in_pieces_is_the_filter_tap_for_tap"
+        "the_sum_in_pieces_is_the_filter_tap_for_tap",
+        "in_doubles_what_a_plugin_leaves_alone_comes_back_to_the_bit",
+        "in_doubles_what_a_plugin_changes_is_as_fine_as_it_is_in_singles",
+        "a_host_working_in_doubles_gets_its_sound_back_in_doubles"
       ]
     }
   ]

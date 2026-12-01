@@ -534,6 +534,54 @@ export const stereoTrail = (trail, signal) => {
 // at first, as the eye expects of something fading.
 export const trailInk = (age) => (1 - clamp(age / STEREO_FADES, 0, 1)) ** 2
 
+// How long the trace of the number remembers, in seconds of sound.
+export const ALIKE_REMEMBERS = 10
+
+// The trace with the newest reading added, `at` seconds into the
+// sound, and what is older than it remembers let go. A time that has
+// gone back is another run of sound; nothing measured adds nothing.
+export const alikeTrace = (trace, at, alike) => {
+  if (alike === null || alike === undefined) return trace
+  const last = trace[trace.length - 1]
+  const before = last && at < last.at ? [] : trace
+  return [
+    ...before.filter((moment) => at - moment.at < ALIKE_REMEMBERS),
+    { at, alike }
+  ]
+}
+
+// The other way to draw left against right: how far the sound reaches
+// in each of `rays` directions, from hard left through straight up,
+// the middle, to hard right. A sample and its opposite lie on one
+// line through the middle, so they are one direction. It is read at a
+// glance and it loses the shape, which is what the dots are for.
+export const fanOf = (output, side, rays = 61) => {
+  const reach = new Array(rays).fill(0)
+  output.forEach((m, i) => {
+    const s = side[i] ?? 0
+    const [x, y] = m >= 0 ? [-s, m] : [s, -m]
+    const far = Math.hypot(x, y)
+    if (!far) return
+    const ray = Math.round((Math.atan2(x, y) / Math.PI + 0.5) * (rays - 1))
+    reach[ray] = Math.max(reach[ray], far)
+  })
+  return reach
+}
+
+// Where a pitch is along the strip of the sides by pitch, from 20 Hz
+// at 0 to 20 kHz at 1, each tenfold a third of the way, and back.
+export const spreadT = (hz) =>
+  clamp(Math.log(Math.max(hz, 1e-9) / 20) / Math.log(1000), 0, 1)
+export const spreadHz = (t) => 20 * Math.pow(1000, clamp(t, 0, 1))
+
+// Where the guard lands when it is dragged to `t` along that strip:
+// on one of its own steps, never past where it can go, and off the
+// strip's start it is Off.
+export const guardAt = (row, t) => (t <= 0
+  ? row.lo
+  : clamp(Math.round(spreadHz(t) / row.step) * row.step,
+    row.lo + row.step, row.hi))
+
 // A reading eased toward the newest, so a number can be read: `by` of
 // the way each time, and all the way from nothing.
 export const eased = (shown, next, by = 0.35) =>
@@ -587,7 +635,12 @@ export const reduce = (state, msg) => {
         // How alike the plugin measured the two sides to be, and how
         // many samples of sound have gone by, where the host says.
         ...(msg.alike === undefined ? {} : { alike: msg.alike }),
-        ...(msg.at === undefined ? {} : { at: msg.at })
+        ...(msg.at === undefined ? {} : { at: msg.at }),
+        // How much of each step of pitch is on the sides, which comes
+        // with some of the sound and stands until it comes again.
+        ...(msg.spread
+          ? { spread: msg.spread.map((v) => (v < 0 ? null : v / 1000)) }
+          : state.signal?.spread ? { spread: state.signal.spread } : {})
       }
     }
   }
@@ -916,6 +969,10 @@ export const mount = (build, opts = {}) => {
         touched = key
         window.dispatchEvent(new Event('kit-touch'))
       },
+      // What the Stereo sheet keeps while the editor is open: which
+      // way its picture is drawn, and the number over the last ten
+      // seconds, gathered whether or not the sheet is.
+      stereo: { view: 'dots', trace: [], at: null },
       // Says something on the glass in place of the picture, until it
       // is answered: `notice`'s options, or nothing to take it away.
       notify: (said) => {
@@ -3410,6 +3467,11 @@ const alike = (ui) => {
   })
   stereoFeed(ui, el, (now) => {
     const at = now?.alike ?? null
+    if (now) {
+      const { stereo } = ui
+      stereo.at = soundAt(now.signal, stereo.at)
+      stereo.trace = alikeTrace(stereo.trace, stereo.at, now.alike)
+    }
     dot.hidden = at === null
     dot.style.setProperty('--at', String(((at ?? 0) + 1) / 2))
     said.textContent = at === null ? '' : signed(at)
@@ -3423,45 +3485,80 @@ const alike = (ui) => {
   return el
 }
 
+// How many seconds into the sound a lot of it is: by the host's count
+// where it gives one, and where it does not, a thirtieth of a second
+// after the lot before.
+const soundAt = (signal, last) => (signal.at === undefined
+  ? (last === null ? 0 : last + 1 / 30)
+  : signal.at / signal.rate)
+
+// A canvas kept as sharp as the screen and drawn again whenever its
+// room, the theme or the zoom changes: `draw(ctx, w, h, ink)` draws
+// it, `ink(name)` being one of the page's own colours. Gives back
+// what asks for it to be drawn again, on the next frame.
+const drawn = (el, canvas, draw) => {
+  const paint = () => {
+    const [w, high] = [canvas.clientWidth, canvas.clientHeight]
+    if (!w || !high) return
+    const app = document.getElementById('app')
+    const density = (window.devicePixelRatio || 1) *
+      (Number(app?.style.zoom) || 1)
+    canvas.width = Math.round(w * density)
+    canvas.height = Math.round(high * density)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(density, 0, 0, density, 0, 0)
+    const style = getComputedStyle(el)
+    draw(ctx, w, high, (name) => style.getPropertyValue(name).trim())
+  }
+  let queued = false
+  const ask = () => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(() => { queued = false; paint() })
+  }
+  ;['kit-theme', 'resize'].forEach((name) =>
+    window.addEventListener(name, () => { if (el.isConnected) ask() }))
+  new ResizeObserver(ask).observe(canvas)
+  return ask
+}
+
+const stroke = (ctx, points, close = false) => {
+  ctx.beginPath()
+  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+  if (close) ctx.closePath()
+  ctx.stroke()
+}
+
 // Left against right, turned so the middle stands upright: a sound in
 // the middle is a line up and down, one on the sides alone a line
 // across, and the left and the right alone lie along the two dashed
 // diagonals. It remembers a second of sound, the older the fainter,
-// so where the sound has been is seen beside where it is.
-const stereoPicture = (ui) => {
+// so where the sound has been is seen beside where it is. `view()`
+// says which way it is drawn: every sample a dot, or a fan of rays,
+// how far the sound reaches in each direction.
+const stereoPicture = (ui, view) => {
   const canvas = h('canvas')
   const el = h('div.kit-stereo-picture', {
     role: 'img', 'aria-label': 'Left against right: nothing is playing'
   }, canvas)
   let trail = []
   let gain = null
-  const paint = () => {
-    const size = canvas.clientWidth
-    if (!size) return
-    const app = document.getElementById('app')
-    const density = (window.devicePixelRatio || 1) *
-      (Number(app?.style.zoom) || 1)
-    canvas.width = canvas.height = Math.round(size * density)
-    const ctx = canvas.getContext('2d')
-    ctx.setTransform(density, 0, 0, density, 0, 0)
-    const style = getComputedStyle(el)
-    const ink = (name) => style.getPropertyValue(name).trim()
+  // Up is the middle and across the sides, the left to the left: full
+  // scale on one side alone reaches the edge. It shows a shape, not a
+  // level, which the figures beside it give: the loudest point is
+  // drawn most of the way to the edge, however quiet the sound, up to
+  // forty times.
+  const dots = (ctx, size, ink) => {
     const [c, r] = [size / 2, size / 2 - 2]
-    const path = (points, close = false) => {
-      ctx.beginPath()
-      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
-      if (close) ctx.closePath()
-      ctx.stroke()
-    }
     ctx.lineWidth = 1
     ctx.strokeStyle = ink('--edge')
-    path([[c, c - r], [c + r, c], [c, c + r], [c - r, c]], true)
+    stroke(ctx, [[c, c - r], [c + r, c], [c, c + r], [c - r, c]], true)
     ctx.strokeStyle = ink('--track')
-    path([[c, c - r], [c, c + r]])
-    path([[c - r, c], [c + r, c]])
+    stroke(ctx, [[c, c - r], [c, c + r]])
+    stroke(ctx, [[c - r, c], [c + r, c]])
     ctx.setLineDash([2, 4])
-    path([[c - r / 2, c - r / 2], [c + r / 2, c + r / 2]])
-    path([[c + r / 2, c - r / 2], [c - r / 2, c + r / 2]])
+    stroke(ctx, [[c - r / 2, c - r / 2], [c + r / 2, c + r / 2]])
+    stroke(ctx, [[c + r / 2, c - r / 2], [c - r / 2, c + r / 2]])
     ctx.setLineDash([])
     ctx.fillStyle = ink('--soft')
     ctx.font = '10px ' + ink('--font')
@@ -3469,11 +3566,6 @@ const stereoPicture = (ui) => {
     ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
     const newest = trail[trail.length - 1]
     if (!newest) return
-    // Up is the middle and across the sides, the left to the left:
-    // full scale on one side alone reaches the edge.
-    // It shows a shape, not a level, which the figures beside it
-    // give: the loudest point is drawn most of the way to the edge,
-    // however quiet the sound, up to forty times.
     ctx.fillStyle = ink('--ink')
     trail.forEach((moment) => {
       const { at, output, side } = moment
@@ -3491,12 +3583,64 @@ const stereoPicture = (ui) => {
     })
     ctx.globalAlpha = 1
   }
-  let queued = false
-  const ask = () => {
-    if (queued) return
-    queued = true
-    requestAnimationFrame(() => { queued = false; paint() })
+  // Half a circle standing on the middle of the square: straight up
+  // is the middle, flat to either side is the sides alone, and the
+  // left and the right alone are the two dashed lines half way over.
+  const fan = (ctx, size, ink) => {
+    const r = size / 2 - 2
+    const [cx, cy] = [size / 2, size / 2 + r / 2]
+    const out = (ray, far, rays) => {
+      const a = (ray / (rays - 1) - 0.5) * Math.PI
+      return [cx + Math.sin(a) * far * r, cy - Math.cos(a) * far * r]
+    }
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--edge')
+    ctx.beginPath()
+    ctx.arc(cx, cy, r, Math.PI, 0)
+    ctx.closePath()
+    ctx.stroke()
+    ctx.strokeStyle = ink('--track')
+    stroke(ctx, [[cx, cy], [cx, cy - r]])
+    ctx.setLineDash([2, 4])
+    stroke(ctx, [[cx, cy], out(1, 1, 5)])
+    stroke(ctx, [[cx, cy], out(3, 1, 5)])
+    ctx.setLineDash([])
+    ctx.fillStyle = ink('--soft')
+    ctx.font = '10px ' + ink('--font')
+    const [lx, ly] = out(1, 1, 5)
+    ctx.fillText('L', lx - 14, ly - 2)
+    ctx.fillText('R', 2 * cx - lx + 8, ly - 2)
+    const newest = trail[trail.length - 1]
+    if (!newest) return
+    ctx.strokeStyle = ink('--ink')
+    ctx.lineWidth = 1.5
+    // Where the sound has been is one fainter fan behind: the
+    // furthest each ray reached in the second gone, drawing in as
+    // that moment fades. Rays laid over rays would only fill it in.
+    const fans = trail.map((moment) => ({
+      ink: moment === newest ? 1 : trailInk(newest.at - moment.at),
+      reach: fanOf(moment.output, moment.side)
+    }))
+    const been = fans[0].reach.map((_, ray) =>
+      Math.max(...fans.map(({ ink, reach }) => reach[ray] * ink)))
+    // As with the dots it shows a shape and not a level: the longest
+    // ray of the second gone is drawn most of the way to the edge.
+    const by = Math.min(40, 0.85 / Math.max(...been, 1e-6))
+    const rays = (reach, alpha) => {
+      ctx.globalAlpha = alpha
+      reach.forEach((far, ray) => {
+        if (!far) return
+        stroke(ctx, [[cx, cy], out(ray, Math.min(1, far * by), reach.length)])
+      })
+    }
+    rays(been, 0.22)
+    rays(fans[fans.length - 1].reach, 0.8)
+    ctx.globalAlpha = 1
   }
+  const ask = drawn(el, canvas, (ctx, w, _high, ink) => {
+    el.dataset.view = view()
+    ;(view() === 'fan' ? fan : dots)(ctx, w, ink)
+  })
   stereoFeed(ui, el, (now) => {
     trail = now ? stereoTrail(trail, now.signal) : []
     const newest = trail[trail.length - 1]
@@ -3514,9 +3658,180 @@ const stereoPicture = (ui) => {
       : 'Left against right: nothing is playing')
     ask()
   })
-  ;['kit-theme', 'resize'].forEach((name) =>
-    window.addEventListener(name, () => { if (el.isConnected) ask() }))
-  new ResizeObserver(ask).observe(el)
+  return [el, ask]
+}
+
+// How alike the two sides have been over the last ten seconds: the
+// number on the glass, drawn against time, newest at the right. Under
+// nought it is filled in red, so a moment when a mono speaker would
+// have lost the sound is still there to be seen after it has passed.
+const stereoTrace = (ui) => {
+  const canvas = h('canvas')
+  const el = h('div.kit-stereo-strip.kit-stereo-trace', {},
+    h('div.kit-strip-name', {},
+      h('span', {}, 'Alike, the last ten seconds'), h('span', {}, 'now')),
+    h('div.kit-strip-room', { role: 'img' }, canvas))
+  const room = el.lastChild
+  const ask = drawn(el, canvas, (ctx, w, high, ink) => {
+    const trace = ui.stereo.trace
+    const y = (v) => high / 2 - v * (high / 2 - 3)
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--track')
+    stroke(ctx, [[0, y(0)], [w, y(0)]])
+    const newest = trace[trace.length - 1]
+    if (!newest) return
+    const x = (at) => w - (newest.at - at) / ALIKE_REMEMBERS * w
+    const points = trace.map(({ at, alike }) => [x(at), y(alike)])
+    ctx.fillStyle = ink('--z-red')
+    ctx.globalAlpha = 0.5
+    ctx.beginPath()
+    ctx.moveTo(points[0][0], y(0))
+    trace.forEach(({ at, alike }) => ctx.lineTo(x(at), y(Math.min(alike, 0))))
+    ctx.lineTo(w, y(0))
+    ctx.closePath()
+    ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = ink('--ink')
+    ctx.lineWidth = 1.5
+    ctx.lineJoin = 'round'
+    stroke(ctx, points)
+  })
+  ui.store.on((state, prev) => {
+    if (state.signal === prev.signal || !el.isConnected) return
+    const trace = ui.stereo.trace
+    const under = trace.filter(({ alike }) => alike < 0).length
+    room.setAttribute('aria-label', !trace.length
+      ? 'How alike the two sides have been: nothing has played'
+      : under
+        ? 'How alike the two sides have been over the last ten seconds: ' +
+          'under nought for some of it'
+        : 'How alike the two sides have been over the last ten seconds: ' +
+          'over nought throughout')
+    ask()
+  })
+  return el
+}
+
+// How much of the sound is on the sides at each pitch, from 20 Hz to
+// 20 kHz: nothing at the bottom, all of it at the top. Where the
+// plugin has the guard for bass on the sides, its corner is a line on
+// this, and dragging anywhere along the strip puts it there: the bass
+// on the sides is seen where it is, and the guard is put under it.
+const stereoSpread = (ui, guard) => {
+  const canvas = h('canvas')
+  const room = h('div.kit-strip-room', { role: 'img' }, canvas)
+  const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
+    h('div.kit-strip-name', {},
+      h('span', {}, 'On the sides, by pitch'),
+      guard ? h('span', {}, 'Drag for Sides from') : null),
+    room,
+    h('div.kit-strip-ends', { 'aria-hidden': 'true' },
+      ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
+  let shown = null
+  let from = null
+  let held = false
+  const ask = drawn(el, canvas, (ctx, w, high, ink) => {
+    const y = (v) => high - 2 - v * (high - 6)
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--track')
+    stroke(ctx, [[0, high - 1], [w, high - 1]])
+    // Each run of steps with sound in them is its own shape: nothing
+    // is drawn across a gap where there is none.
+    const runs = (shown ?? []).reduce((all, v, i) => {
+      if (v === null) return [...all, []]
+      const point = [(i + 0.5) / shown.length * w, y(v)]
+      return [...all.slice(0, -1), [...all[all.length - 1], point]]
+    }, [[]]).filter((run) => run.length)
+    runs.forEach((run) => {
+      ctx.fillStyle = ink('--ink')
+      ctx.globalAlpha = 0.18
+      ctx.beginPath()
+      ctx.moveTo(run[0][0], high - 1)
+      run.forEach(([px, py]) => ctx.lineTo(px, py))
+      ctx.lineTo(run[run.length - 1][0], high - 1)
+      ctx.closePath()
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = ink('--ink')
+      ctx.lineWidth = 1.5
+      ctx.lineJoin = 'round'
+      // One step alone is a mark, not a line.
+      stroke(ctx, run.length > 1 ? run : [[run[0][0] - 2, run[0][1]], [run[0][0] + 2, run[0][1]]])
+    })
+    if (!guard) return
+    const hz = guard.plain
+    if (hz <= 0) return
+    // Under the guard the sides are kept in the middle: a wash over
+    // that part, and the line itself, in the colour of what is being
+    // touched while it is.
+    const gx = spreadT(hz) * w
+    ctx.fillStyle = ink('--ink')
+    ctx.globalAlpha = 0.07
+    ctx.fillRect(0, 0, gx, high)
+    ctx.globalAlpha = 1
+    ctx.strokeStyle = ctx.fillStyle = ink(held ? '--touch' : '--ink')
+    ctx.lineWidth = 1
+    stroke(ctx, [[gx, 0], [gx, high]])
+    ctx.beginPath()
+    ctx.roundRect(gx - 3, high / 2 - 9, 6, 18, 3)
+    ctx.fill()
+  })
+  const says = () => {
+    const has = (shown ?? []).some((v) => v !== null)
+    const low = (shown ?? []).slice(0, 12).filter((v) => v !== null)
+    const bass = low.length ? Math.max(...low) : 0
+    room.setAttribute('aria-label', !has
+      ? 'How much of the sound is on the sides at each pitch: ' +
+        'nothing has played long enough to say'
+      : `How much of the sound is on the sides at each pitch. Below 110 hertz, ` +
+        `at most ${Math.round(bass * 100)} percent.` +
+        (guard
+          ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}.`
+          : ''))
+  }
+  let last = null
+  ui.store.on((state, prev) => {
+    if (state.signal === prev.signal || !el.isConnected) return
+    const spread = state.signal?.spread ?? null
+    if (spread === last) return
+    last = spread
+    // Each step eased on its own, and a step with nothing in it is
+    // nothing at once.
+    shown = spread && spread.map((v, i) =>
+      (v === null ? null : eased(shown?.[i] ?? null, v, 0.4)))
+    says()
+    ask()
+  })
+  if (guard) {
+    guard.on(() => { says(); ask() })
+    room.dataset.drag = 'true'
+    const to = (event) => {
+      const box = room.getBoundingClientRect()
+      const t = (event.clientX - box.left) / box.width
+      guard.move(normOf(guard.row, guardAt(guard.row, t)))
+    }
+    room.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      from = true
+      held = true
+      room.setPointerCapture(event.pointerId)
+      guard.begin()
+      ui.touch(guard.row.key)
+      to(event)
+    })
+    room.addEventListener('pointermove', (event) => { if (from) to(event) })
+    const stop = () => {
+      if (!from) return
+      from = null
+      held = false
+      guard.end()
+      ui.touch(null)
+      ask()
+    }
+    room.addEventListener('pointerup', stop)
+    room.addEventListener('pointercancel', stop)
+  }
+  says()
   return el
 }
 
@@ -3558,11 +3873,41 @@ const stereoPanel = (ui) => () => {
     heard.on(show)
     show()
   }
+  // Which way the picture is drawn is kept while the editor is open.
+  const [picture, redraw] = stereoPicture(ui, () => ui.stereo.view)
+  const views = ['Dots', 'Fan'].map((name) => pill(name, false, () => {
+    ui.stereo.view = name.toLowerCase()
+    look()
+    redraw()
+  }))
+  const look = () => views.forEach((el) => el.setAttribute('aria-pressed',
+    String(el.textContent.toLowerCase() === ui.stereo.view)))
+  look()
+  // The sheet as it sits is the picture and its figures. Given the
+  // whole window (the button by Done) it has room for more: the two
+  // ways to draw the picture, the number over time, and the sides by
+  // pitch.
   const body = h('div.kit-stereo', {},
-    stereoPicture(ui),
-    h('div.kit-values', { style: `--count: ${guard ? 4 : 3}` },
-      figures.map(([el]) => el),
-      guard ? value(guard, { ui }) : null))
+    h('div.kit-stereo-seen', {},
+      picture,
+      h('div.kit-stereo-views.kit-stereo-more', {
+        role: 'group', 'aria-label': 'How the picture is drawn'
+      }, views.map((el, i) => tipped(el, (help) => ({
+        title: el.textContent,
+        text: !help
+          ? ''
+          : i
+            ? 'How far the sound reaches in each direction: quicker to ' +
+              'read, and it loses the shape.'
+            : 'Every sample a dot: the shape of the sound, and where it ' +
+              'has just been.'
+      }))))),
+    h('div.kit-stereo-read', {},
+      h('div.kit-values', { style: `--count: ${guard ? 4 : 3}` },
+        figures.map(([el]) => el),
+        guard ? value(guard, { ui }) : null),
+      h('div.kit-stereo-more', {}, stereoTrace(ui)),
+      h('div.kit-stereo-more', {}, stereoSpread(ui, guard))))
   const level = (says, db) => (db === null
     ? says('silent')
     : says(db.toFixed(0), 'dB'))
