@@ -469,7 +469,7 @@ impl Plugin for ConeRider {
             // Input is the level of everything that follows: what
             // pushes, what rides, and what it is mixed with.
             let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
-            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            let (mid, side) = kit_dsp::encode(left, right);
             // What fills the cone: the middle, or with the sidechain on
             // the middle of the track routed there, and then nothing
             // of this sound's own.
@@ -507,7 +507,7 @@ impl Plugin for ConeRider {
             left_was.write(left);
             right_was.write(right);
             let (left, right) = (left_was.read(late), right_was.read(late));
-            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            let (mid, side) = kit_dsp::encode(left, right);
             // The middle rides only as far as Rides has eased it in;
             // still, it is the middle as it was, only late.
             let ridden_mid = mid + (ridden_mid - mid) * ride_mid;
@@ -516,13 +516,14 @@ impl Plugin for ConeRider {
 
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
-            let (out_l, out_r) = (mid + side, mid - side);
+            let (out_l, out_r) = kit_dsp::decode(mid, side);
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.
             let (mid_gain, side_gain) = self.halves.next(balance, listen);
             let (mid, side) = (mid * mid_gain, side * side_gain);
-            let outs = [(mid + side) * output, (mid - side) * output];
+            let (out_l, out_r) = kit_dsp::decode(mid, side);
+            let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }

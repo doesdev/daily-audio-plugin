@@ -496,3 +496,27 @@ fn what_is_copied_about_is_small() {
     assert!(rider <= 64, "a rider is {rider} bytes");
     assert!(plugin <= 64 * 1024, "the plugin is {plugin} bytes");
 }
+
+// The cone thrown as far as it goes and pushed, riding the sides, all
+// wet, with its own levels at nought.
+fn thrown() -> Vec<(usize, f64)> {
+    vec![
+        (THROW, 8.0),
+        (PUSH, 12.0),
+        (RIDES, SIDES as f64),
+        (MIX, 100.0),
+        (OUTPUT, 0.0),
+    ]
+}
+
+#[test]
+fn nothing_it_does_to_the_sides_is_heard_in_mono() {
+    use kit_test::checks::{Half, the_half_not_bent_is_left_as_it_was};
+    the_half_not_bent_is_left_as_it_was::<ConeRider>(&thrown(), Half::Side);
+}
+
+#[test]
+fn it_puts_nothing_on_sides_that_were_silent() {
+    use kit_test::checks::{Half, nothing_is_put_on_a_half_that_was_silent};
+    nothing_is_put_on_a_half_that_was_silent::<ConeRider>(&thrown(), Half::Side);
+}

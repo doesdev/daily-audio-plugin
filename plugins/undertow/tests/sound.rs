@@ -548,3 +548,24 @@ fn more_input_drives_the_valve_harder() {
     let (plain, pushed) = (third(0.0), third(12.0));
     assert!(pushed > plain * 2.0, "{plain} then {pushed}");
 }
+
+// Driven hard and all wet, with its own levels at nought: the two
+// ways it can lean, and the half each bends.
+fn leaning(steer: f64) -> Vec<(usize, f64)> {
+    vec![(STEER, steer), (DRIVE, 18.0), (MIX, 100.0), (OUTPUT, 0.0)]
+}
+
+#[test]
+fn the_half_it_does_not_bend_is_left_as_it_was() {
+    use kit_test::checks::{Half, the_half_not_bent_is_left_as_it_was};
+    // The middle leaning on the sides is never heard in mono.
+    the_half_not_bent_is_left_as_it_was::<Undertow>(&leaning(0.0), Half::Side);
+    the_half_not_bent_is_left_as_it_was::<Undertow>(&leaning(1.0), Half::Mid);
+}
+
+#[test]
+fn it_puts_nothing_on_a_half_that_was_silent() {
+    use kit_test::checks::{Half, nothing_is_put_on_a_half_that_was_silent};
+    nothing_is_put_on_a_half_that_was_silent::<Undertow>(&leaning(0.0), Half::Side);
+    nothing_is_put_on_a_half_that_was_silent::<Undertow>(&leaning(1.0), Half::Mid);
+}
