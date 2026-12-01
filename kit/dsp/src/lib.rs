@@ -6,6 +6,7 @@
 //! another plugin could use, it goes in here with its own tests, not
 //! in the plugin.
 
+mod bands;
 mod correlation;
 mod delay;
 mod follower;
@@ -17,6 +18,7 @@ mod svf;
 mod transformer;
 mod tube;
 
+pub use bands::{BandMix, Bands, LANES, LATENCY_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ};
 pub use correlation::Correlation;
 pub use delay::Delay;
 pub use follower::Follower;
