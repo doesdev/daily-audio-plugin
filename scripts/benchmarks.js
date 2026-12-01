@@ -91,7 +91,8 @@ export const TOOLS = {
   tube: 'kit::tube_bias(',
   transformer: 'kit::iron_drive(',
   quality: 'kit::oversampling(',
-  levels: 'kit::level_link('
+  levels: 'kit::level_link(',
+  stereo: 'kit::sides_from('
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -156,7 +157,8 @@ const RUST = [
   'kit/core/src/link.rs', 'kit/core/src/denormal.rs',
   'kit/test/tests/teeth.rs', 'kit/dsp/src/oversample.rs',
   'kit/core/src/defaults.rs', 'kit/dsp/src/smooth.rs',
-  'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs'
+  'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs',
+  'kit/core/src/param.rs'
 ]
 
 export const allProblems = () => {

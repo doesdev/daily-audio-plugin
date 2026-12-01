@@ -27,11 +27,11 @@ pub mod state;
 pub use learn::{LEARNABLE, Learn};
 pub use link::{Links, Peer};
 pub use param::{
-    BYPASS, Kind, MATCH, MIX, Param, Quality, Rate, balance, bypass, input_level, iron_drive,
-    iron_grip, iron_material, iron_ring, iron_size, iron_source, iron_top, key, level_link,
-    level_match, list, listen, meter, mix, output_level, oversampling, quality, range,
-    render_quality, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag,
-    tube_stage,
+    BYPASS, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, balance, bypass, input_level,
+    iron_drive, iron_grip, iron_material, iron_ring, iron_size, iron_source, iron_top, key,
+    level_link, level_match, list, listen, meter, mix, output_level, oversampling, quality, range,
+    render_quality, sides_from, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid,
+    tube_sag, tube_stage,
 };
 pub use plugin::{Asset, Category, Info, Plugin, Role, Spec};
 pub use runner::{Block, EVENTS, Event, Runner, Transport, source};

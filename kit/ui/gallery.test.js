@@ -11,7 +11,7 @@ import {
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { PARAMS, openGallery, withGallery } from '../../scripts/gallery.js'
-import { STEPS } from '../../scripts/shots.js'
+import { STEPS, crowded, sound } from '../../scripts/shots.js'
 
 const [DRIVE, TONE, MIX, OUTPUT, SHAPE] = PARAMS
 
@@ -357,6 +357,78 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
   })
 })
 
+test('how alike the sides are is on the glass, and its button opens Stereo', async (assert) => {
+  const said = 'document.querySelector(".kit-alike-said").textContent'
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const many = (tab, msg) => Array.from({ length: 12 }).reduce(
+    (done) => done.then(() => STEPS.tell(tab, [msg])), Promise.resolve())
+  await onGallery('tone', [], async (tab) => {
+    // Nothing playing: no number and no dot, and the line says so.
+    assert.is(await tab.evaluate(said), '')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-alike-dot").hidden'))
+
+    // Mostly middle: well over nought, and not news.
+    await many(tab, sound(0.3, 0.13))
+    const over = await tab.evaluate(said)
+    assert.true(/^\+0\.[5-9]$/.test(over), over)
+    assert.false(await has(tab, '.kit-alike[data-under]'))
+
+    // Mostly sides: under nought, which is.
+    await many(tab, sound(0.1, 0.3))
+    const under = await tab.evaluate(said)
+    assert.true(/^-0\.[5-9]$/.test(under), under)
+    assert.true(await has(tab, '.kit-alike[data-under]'))
+
+    // The line is only read: pressing it opens nothing.
+    await click(tab, '.kit-alike-line')
+    assert.false(await has(tab, '.kit-panel'))
+
+    // The button before it opens the Stereo sheet and shows pressed.
+    await click(tab, '.kit-stereo-open')
+    assert.is(await text(tab, '.kit-panel-title'), 'Stereo')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-stereo-open").getAttribute("aria-pressed")'),
+    'true')
+    await many(tab, sound(0.3, 0.13))
+    await tab.evaluate(frames)
+    const figure = (key) => text(tab, `[data-figure="${key}"] .kit-number`)
+    assert.is(await figure('alike'), await tab.evaluate(said))
+    // The middle peaks at 0.3 of full scale or a little under.
+    const mid = await figure('mid')
+    assert.true(['-10', '-11', '-12'].includes(mid), mid)
+    assert.true(Number(await figure('side')) < -17)
+    // Something has been drawn inside the square.
+    assert.true(await tab.evaluate(`(() => {
+      const c = document.querySelector('.kit-stereo-picture canvas')
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+      let lit = 0
+      for (let i = 3; i < d.length; i += 4) lit += d[i] > 150 ? 1 : 0
+      return lit > 200
+    })()`))
+
+    // The guard is a value like any other, and says Off at its lowest.
+    assert.is(await text(tab, '[data-key="sides_from"] .kit-number'), 'Off')
+
+    // Mono is the listen pills' Mid by another name, both ways.
+    const heard = `[...document.querySelectorAll('.kit-listen .kit-option')]
+      .find((el) => el.getAttribute('aria-pressed') === 'true').textContent`
+    await click(tab, '.kit-mono')
+    assert.is(await tab.evaluate(heard), 'Mid')
+    await click(tab, '.kit-mono')
+    assert.is(await tab.evaluate(heard), 'Both')
+    await click(tab, { sel: '.kit-listen .kit-option', text: 'Mid' })
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-mono").getAttribute("aria-pressed")'), 'true')
+
+    await click(tab, '.kit-done')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-stereo-open").getAttribute("aria-pressed")'),
+    'false')
+  })
+})
+
 // What in an open panel is cut off or made to scroll, and what in its
 // bar lies over something else in the bar.
 const cut = `(() => {
@@ -378,16 +450,6 @@ const cut = `(() => {
     }).map((el) => el.parentElement)
   return [...short, ...over.map(([el]) => el), ...out]
     .map((el) => el.className)
-})()`
-
-// What on the stage has been pushed out of it by a sheet grown too far.
-const crush = `(() => {
-  const stage = document.querySelector('.kit-stage')
-  const room = stage.getBoundingClientRect()
-  return [...stage.children].filter((el) => {
-    const r = el.getBoundingClientRect()
-    return r.height && (r.top < room.top - 1 || r.bottom > room.bottom + 1)
-  }).map((el) => el.className)
 })()`
 
 const SHAPES = [
@@ -412,7 +474,7 @@ const opened = (assert, page, open, density, [where, size]) =>
         'document.querySelector(".kit-sheet").hasAttribute("data-wide")')
       if (!isWide) {
         assert.deepEqual(await tab.evaluate(cut), [], said)
-        assert.deepEqual(await tab.evaluate(crush), [], said)
+        assert.deepEqual(await tab.evaluate(crowded), [], said)
       }
       assert.deepEqual(await tab.evaluate(spills), [], said)
     } finally {

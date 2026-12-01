@@ -131,14 +131,31 @@ Undertow passes both leaning either way, and Ironside (with its
 window at rest) and Cone Rider pass both for the sides. Measured on
 2026-12-01; nothing had to be mended.
 
+## Seeing it, and keeping bass in the middle
+
+Every plugin with the listen pills has, under them, a line that shows
+how alike the left and the right are, from minus one to one, and a
+button that opens the Stereo sheet: left against right as a picture,
+the peaks of the middle and the sides, and Mono, which is the pills'
+Mid by another name, since the middle alone is exactly what one
+speaker plays. The page works the number out from the sound the host
+sends it, the last 43 ms eased, by the same sum as
+`kit_dsp::Correlation`; it is a guide for the eye. A plugin that
+needs to act on the number uses `Correlation` itself.
+
+**Sides from** (`kit::sides_from`) is the guard for bass on the
+sides, and `MidSide::weigh` does it with `SideCut`, last of all,
+before the balance and the solo. Off, the very samples pass, so the
+null at no mix holds. On, the middle is turned in phase with the
+sides, so the null at no mix does not hold and is not claimed: the
+suite checks instead that the bass has left the sides and that the
+middle and the top are as loud as they went in
+(`the_guard_keeps_the_bass_in_the_middle`).
+
 ## What is not done yet
 
-- **Meters in the editor.** `kit_dsp::Correlation` measures how
-  alike the two sides are, from one to minus one, and is tested.
-  Where it and a picture of left against right go in the glass is
-  on the design canvas for the owner to choose; nothing shows it
-  yet.
-- **A guard for bass on the sides** as a shared setting, on
-  `SideCut`. Its place in the editor is on the same canvas.
 - Rendering in doubles throughout, and a side filter with no turn of
   phase at all, for the quality-at-any-cost render.
+- A history that fades in the picture of left against right, and a
+  trace of the number over time (`kit/benchmarks.json`,
+  `stereo-meter`, which says where this is under the leaders).

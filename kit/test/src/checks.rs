@@ -570,6 +570,73 @@ pub fn a_half_heard_alone_is_that_half_alone<P: Plugin>() {
     );
 }
 
+/// A plugin with the guard for bass on the sides (`kit::sides_from`)
+/// does what it says: with the guard at 200 Hz, a low tone on the left
+/// alone comes out of the sides 20 dB down or more and of the middle
+/// as loud as it went in, and a high tone is left where it was. The
+/// plugin's own work is taken out of it with Mix at nought.
+pub fn the_guard_keeps_the_bass_in_the_middle<P: Plugin>() {
+    let (Some(guard), Some(mix)) = (setting::<P>(kit::SIDES_FROM), setting::<P>("mix")) else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let mut runner = Runner::<P>::new(RATE, 256);
+    for (index, plain) in std::iter::once((mix, 0.0))
+        .chain(levels.map(|i| (i, 0.0)))
+        .chain(std::iter::once((guard, 200.0)))
+    {
+        runner.params[index] = P::PARAMS[index].normalized(plain);
+    }
+    let n = RATE as usize;
+    let turn = |hz: f32, i: usize| std::f32::consts::TAU * hz * i as f32 / RATE;
+    let left: Vec<f32> = (0..n)
+        .map(|i| 0.4 * turn(50.0, i).sin() + 0.2 * turn(3000.0, i).sin())
+        .collect();
+    let input = vec![left, vec![0.0; n]];
+    runner.render(&input, n, 256);
+    let out = runner.render(&input, n, 256);
+    // How much of a tone at `hz` is in `x`, over its second half.
+    let much = |x: &dyn Fn(usize) -> f32, hz: f32| {
+        let (re, im) = (n / 2..n).fold((0.0f64, 0.0f64), |(re, im), i| {
+            let (sin, cos) = (turn(hz, i) as f64).sin_cos();
+            (re + x(i) as f64 * sin, im + x(i) as f64 * cos)
+        });
+        re.hypot(im) / (n / 4) as f64
+    };
+    let mid = |i: usize| (out[0][i] + out[1][i]) * 0.5;
+    let side = |i: usize| (out[0][i] - out[1][i]) * 0.5;
+    // Each half went in at half of what was on the left.
+    let (low, high) = (0.2f64, 0.1f64);
+    let said = |what: &str, got: f64, want: f64| format!("{what}: {got} for {want}");
+    let got = much(&side, 50.0);
+    assert!(
+        got < low * 0.1,
+        "{}",
+        said("bass left on the sides", got, 0.0)
+    );
+    let got = much(&mid, 50.0);
+    assert!(
+        (got / low - 1.0).abs() < 0.01,
+        "{}",
+        said("bass in the middle", got, low)
+    );
+    let got = much(&side, 3000.0);
+    assert!(
+        (got / high - 1.0).abs() < 0.02,
+        "{}",
+        said("the top of the sides", got, high)
+    );
+    let got = much(&mid, 3000.0);
+    assert!(
+        (got / high - 1.0).abs() < 0.01,
+        "{}",
+        said("the top of the middle", got, high)
+    );
+}
+
 /// Loaded through each format's own front door, it describes itself as
 /// its spec does and its state survives a save and a load; and what
 /// comes out of each is what comes out of the plugin itself.

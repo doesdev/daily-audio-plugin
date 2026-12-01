@@ -20,6 +20,9 @@ pub struct Scope {
     pub links: Links,
     input: Box<[AtomicU32]>,
     output: Box<[AtomicU32]>,
+    /// Half the left going out less half the right: with `output`,
+    /// which is their mean, it is both sides of what is heard.
+    apart: Box<[AtomicU32]>,
     written: AtomicU64,
     rate: AtomicU32,
 }
@@ -32,6 +35,7 @@ impl Default for Scope {
             links: Links::default(),
             input: ring(),
             output: ring(),
+            apart: ring(),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
         }
@@ -48,13 +52,14 @@ impl Scope {
         f32::from_bits(self.rate.load(Ordering::Relaxed))
     }
 
-    /// From the audio thread: one sample each way. Never allocates,
-    /// locks or waits.
-    pub fn push(&self, input: f32, output: f32) {
+    /// From the audio thread: one sample each way, and the sides of
+    /// what went out. Never allocates, locks or waits.
+    pub fn push(&self, input: f32, output: f32, apart: f32) {
         let at = self.written.load(Ordering::Relaxed);
         let slot = (at % SCOPE as u64) as usize;
         self.input[slot].store(input.to_bits(), Ordering::Relaxed);
         self.output[slot].store(output.to_bits(), Ordering::Relaxed);
+        self.apart[slot].store(apart.to_bits(), Ordering::Relaxed);
         self.written.store(at + 1, Ordering::Release);
     }
 
@@ -68,6 +73,18 @@ impl Scope {
     /// `output`. Fewer if fewer have been written. Not for the audio
     /// thread: it may grow the vectors.
     pub fn latest(&self, n: usize, input: &mut Vec<f32>, output: &mut Vec<f32>) {
+        let mut apart = Vec::new();
+        self.latest_wide(n, input, output, &mut apart);
+    }
+
+    /// As `latest`, with the sides of what went out as well.
+    pub fn latest_wide(
+        &self,
+        n: usize,
+        input: &mut Vec<f32>,
+        output: &mut Vec<f32>,
+        apart: &mut Vec<f32>,
+    ) {
         let end = self.written();
         let n = n.min(SCOPE).min(end as usize);
         let read = |ring: &[AtomicU32], into: &mut Vec<f32>| {
@@ -78,6 +95,7 @@ impl Scope {
         };
         read(&self.input, input);
         read(&self.output, output);
+        read(&self.apart, apart);
     }
 }
 
@@ -94,7 +112,7 @@ mod tests {
     #[test]
     fn the_latest_samples_come_back_oldest_first() {
         let scope = Scope::default();
-        (0..5).for_each(|i| scope.push(i as f32, -(i as f32)));
+        (0..5).for_each(|i| scope.push(i as f32, -(i as f32), 0.0));
 
         assert_eq!(scope.written(), 5);
         assert_eq!(
@@ -109,12 +127,22 @@ mod tests {
     fn it_keeps_only_the_newest_once_it_is_full() {
         let scope = Scope::default();
         let total = SCOPE + 10;
-        (0..total).for_each(|i| scope.push(i as f32, 0.0));
+        (0..total).for_each(|i| scope.push(i as f32, 0.0, 0.0));
 
         let (input, _) = latest(&scope, SCOPE + 500);
         assert_eq!(input.len(), SCOPE);
         assert_eq!(input[0], 10.0);
         assert_eq!(input[SCOPE - 1], (total - 1) as f32);
+    }
+
+    #[test]
+    fn the_sides_of_what_went_out_are_kept_beside_it() {
+        let scope = Scope::default();
+        scope.push(0.0, 0.5, 0.25);
+        scope.push(0.0, 0.1, -0.1);
+        let (mut i, mut o, mut a) = (Vec::new(), Vec::new(), Vec::new());
+        scope.latest_wide(2, &mut i, &mut o, &mut a);
+        assert_eq!((o, a), (vec![0.5, 0.1], vec![0.25, -0.1]));
     }
 
     #[test]

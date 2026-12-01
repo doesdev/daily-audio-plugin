@@ -60,6 +60,7 @@ fn describe(p: &Param) -> Value {
         "about": p.about,
         "default": p.default_norm(),
         "steps": p.steps(),
+        "floor": p.floor,
     });
     let more = match p.kind {
         Kind::List(choices) => json!({ "kind": "list", "choices": choices }),
@@ -197,8 +198,10 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
 pub const SIGNAL_SCALE: f32 = 16384.0;
 
 /// The sound itself: the latest samples that came in and went out,
-/// oldest first, at `rate`.
-pub fn signal(rate: f32, input: &[f32], output: &[f32]) -> String {
+/// oldest first, at `rate`, each mixed to one channel, and `side`,
+/// half of what the left going out has that the right has not: the
+/// left is `output + side` and the right `output - side`.
+pub fn signal(rate: f32, input: &[f32], output: &[f32], apart: &[f32]) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
             .iter()
@@ -211,6 +214,7 @@ pub fn signal(rate: f32, input: &[f32], output: &[f32]) -> String {
         "scale": SIGNAL_SCALE,
         "input": whole(input),
         "output": whole(output),
+        "side": whole(apart),
     })
     .to_string()
 }

@@ -79,7 +79,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     tube: none,
     transformer: none,
     quality: none,
-    levels: none
+    levels: none,
+    stereo: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -101,7 +102,12 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
   const points = Object.fromEntries(
     POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
   const rest = {
-    mid_side: 'No', tube: 'No', transformer: 'No', quality: 'No', levels: 'No'
+    mid_side: 'No',
+    tube: 'No',
+    transformer: 'No',
+    quality: 'No',
+    levels: 'No',
+    stereo: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -139,7 +145,9 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
     kind: 'Delay',
     leaders: [leader, leader],
     points,
-    tools: { mix: true, match: true, quality: no, levels: no, ...tools }
+    tools: {
+      mix: true, match: true, quality: no, levels: no, stereo: no, ...tools
+    }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
   const all = 'kit::listen(9), kit::tube_bias(10), kit::iron_drive(14),'
 
@@ -159,7 +167,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
 })
 
 test('a tool the kit gains is one every plugin answers for', (assert) => {
-  // The standing order: these two were added after the first plugins
+  // The standing order: these were added after the first plugins
   // shipped, and each of those then had to say yes or why not.
   const points = Object.fromEntries(
     POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
@@ -174,12 +182,15 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
   // Written before the kit had them, it has answered for neither.
   assert.deepEqual(said(older, ''), [
     'echo: tools.quality must be true, or say why it makes no sense here',
-    'echo: tools.levels must be true, or say why it makes no sense here'
+    'echo: tools.levels must be true, or say why it makes no sense here',
+    'echo: tools.stereo must be true, or say why it makes no sense here'
   ])
-  assert.deepEqual(said({ ...older, quality: no, levels: no }, ''), [])
-  assert.deepEqual(said({ ...older, quality: true, levels: true },
-    'kit::oversampling(21), kit::level_link(24),'), [])
+  assert.deepEqual(
+    said({ ...older, quality: no, levels: no, stereo: no }, ''), [])
+  assert.deepEqual(
+    said({ ...older, quality: true, levels: true, stereo: true },
+      'kit::oversampling(21), kit::level_link(24), kit::sides_from(26),'), [])
   // And saying yes is not having it.
-  assert.true(said({ ...older, quality: no, levels: true }, '')
+  assert.true(said({ ...older, quality: no, levels: true, stereo: no }, '')
     .some((problem) => problem.includes('says it has levels')))
 })
