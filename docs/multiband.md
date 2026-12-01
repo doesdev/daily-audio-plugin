@@ -135,8 +135,9 @@ change for that.
    good. **Up to six bands** is proposed, for the sheet's sake and not
    for the sound's. **No band narrower than 100 Hz**, which is where
    it stops reaching its own mix, and no border under 40 Hz.
-3. No turn of phase, 20 ms late, the lateness told to the host and
-   everything else made to wait as long.
+3. No turn of phase. Late only while there is more than one band,
+   by as much as the bands drawn need; the lateness is told to the
+   host and everything else is made to wait as long.
 4. The suite holds any plugin with it to three things: all bands at
    nought is the dry sound to 120 dB, all bands alike is the plain
    Mix to 100 dB, and a band heard alone holds what was set at its
@@ -147,20 +148,29 @@ change for that.
 6. The standing order applies: `bands` joins `TOOLS`, and every
    plugin with a Mix takes it or says why not.
 
-## Open, for the owner
+## Decided by the owner, 2026-12-01
 
-- **When the 20 ms is paid.** Always, so a plugin's lateness never
-  changes while it is open but every instance is 20 ms later than it
-  is today; or only once a second band is added, so nothing changes
-  for anyone who does not use it, and the lateness steps when they
-  first do (hosts take that with a short gap).
-- **A way with no latency.** None that leaves the dry sound alone
-  holds up. Either there is none, or it is Linkwitz-Riley, named for
-  what it is: no lateness, and the phase of the whole sound turned
-  for as long as the bands differ.
-- 20 ms, or 10 ms with wider borders at the bottom (a border at
-  100 Hz would not be done until 216 Hz), or 40 ms with tighter ones.
-- Six bands as the most.
+- **The lateness is paid only while Mix is set by band.** One band
+  is the plain Mix, as it is today, with none. Nothing changes for
+  anyone who does not use it.
+- **No way with no latency.** The sheet says plainly that a mix by
+  band costs lateness; a person who wants none stays with the plain
+  Mix. Phase is not traded away for it.
+- **The lateness follows the bands, if it can.** Wide bands high up
+  need a short filter and narrow ones low down a long one, so the
+  lateness is to be worked out from the bands the person has drawn,
+  shown in the sheet in milliseconds, and said in the hint line when
+  a move changes it. If that cannot be done well, 20 ms always.
+- **Six bands at most.**
+
+## Still to settle, in the build
+
+- How the lateness steps. A host takes a change of lateness with a
+  short gap, so it should move in a few steps (5, 10, 20, 40 ms is
+  the sketch) and only when a border is let go, not while it is
+  dragged: while held, the picture shows the border as wide as the
+  present filter makes it.
+- Where in the sheet the figure sits: on the canvas.
 
 ## Sources
 
