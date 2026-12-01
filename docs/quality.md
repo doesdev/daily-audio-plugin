@@ -88,6 +88,11 @@ At **Best** a render gets 16 times the rate, the steeper filters,
 and the finest of whatever else a plugin solves by steps: a valve's
 feedback is found in 8 turns of Newton's method, not 3.
 
+A plugin with the guard for bass on the sides also does that with no
+turn of phase in a render at Best, where playing it turns the middle
+to match the sides (`docs/mid-side.md`). It adds latency to the
+render, told to the host.
+
 ### Defaults (`kit::defaults`, and linking's `take`)
 
 Two small files beside the presets, one for the plugin and one for

@@ -509,3 +509,69 @@ fn bands_with_no_latency_told_are_caught() {
 fn a_band_that_does_not_have_its_own_mix_is_caught() {
     checks::each_band_has_the_mix_it_was_given::<Unbanded>();
 }
+
+// Offers a render at its best and a guard for bass on the sides, and
+// rendering turns the middle's phase all the same: says it is later,
+// and is, but the middle goes through a one-pole all-pass.
+struct Turned {
+    kept: [f32; 2],
+    late: [[f32; 2]; 8],
+    at: usize,
+}
+
+impl Plugin for Turned {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.turned", 310);
+    const PARAMS: &'static [Param] = &[
+        kit::mix(1),
+        kit::sides_from(2),
+        kit::oversampling(3),
+        kit::render_quality(4),
+    ];
+
+    fn new() -> Self {
+        Self {
+            kept: [0.0; 2],
+            late: [[0.0; 2]; 8],
+            at: 0,
+        }
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn settle(&mut self, settings: &[f64]) {
+        self.at = if settings[1] > 0.0 { 1 } else { 0 };
+    }
+
+    fn latency(&self) -> u32 {
+        if self.at > 0 { 8 } else { 0 }
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let guarded = block.value(1) > 0.0;
+        for i in 0..block.frames() {
+            let (l, r) = (block.input(0)[i], block.input(1)[i]);
+            let (mid, side) = ((l + r) * 0.5, (l - r) * 0.5);
+            let (mid, side) = match guarded {
+                false => (mid, side),
+                true => {
+                    // An all-pass on the middle, a cut on the sides.
+                    let turned = -0.5 * mid + self.kept[0] + 0.5 * self.kept[1];
+                    (self.kept[0], self.kept[1]) = (mid, turned);
+                    let slot = self.at % 8;
+                    let was = std::mem::replace(&mut self.late[slot], [turned, side * 0.5]);
+                    self.at = slot + 1 + 8;
+                    (was[0], was[1])
+                }
+            };
+            block.output(0)[i] = mid + side;
+            block.output(1)[i] = mid - side;
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "the middle is turned")]
+fn a_render_at_its_best_that_turns_the_middle_is_caught() {
+    checks::rendering_at_its_best_the_guard_turns_no_phase::<Turned>();
+}

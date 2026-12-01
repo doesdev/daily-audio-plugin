@@ -152,12 +152,28 @@ suite checks instead that the bass has left the sides and that the
 middle and the top are as loud as they went in
 (`the_guard_keeps_the_bass_in_the_middle`).
 
+## The guard in a render at its best
+
+Playing, the guard gives the middle the sides' turn of phase so the
+two stay in step. That turn is all it costs, and a render at its best
+(`docs/quality.md`) does not pay it: there the guard is a filter with
+no turn of phase at all (`MidSide::straighten`). The sides lose
+exactly what `SideCut` takes from them, the same gain at every
+frequency, and the middle is not touched: it waits, and that is all.
+
+It costs latency, 5 to 40 ms by how low the corner is, which the
+plugin tells the host for the render. So it is decided when the
+render starts, from the settings as they stand: a guard that is on
+then is straight for the whole render, and follows its corner if that
+is moved. A guard that is off when the render starts and automated on
+part way through is done the playing way, since by then the host has
+been told a latency. Three plugins have it, the three with a render
+at its best: Undertow, Ironside and Cone Rider. The suite holds them
+to it (`rendering_at_its_best_the_guard_turns_no_phase`).
+
 ## What is not done yet
 
-- Rendering in doubles throughout, and a side filter with no turn of
-  phase at all, for the quality-at-any-cost render. The filter comes
-  with the linear-phase low-pass of `docs/multiband.md` and waits for
-  it.
+- Rendering in doubles throughout.
 - A history that fades in the picture of left against right, and a
   trace of the number over time (`kit/benchmarks.json`,
   `stereo-meter`, which says where this is under the leaders).

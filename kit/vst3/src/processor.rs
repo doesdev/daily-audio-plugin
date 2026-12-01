@@ -518,13 +518,15 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         let mut runner = Runner::<P>::new(setup.sampleRate as f32, block);
         // A host says here whether it is rendering to a file, before
         // it asks how late the plugin is.
-        runner.set_rendering(setup.processMode == ProcessModes_::kOffline as i32);
-        runner.watch(self.shared.scope());
-        // The settings a project was saved with may already be here.
+        // The settings a project was saved with may already be here:
+        // the plugin is prepared for them, playing or rendering, and
+        // not for its defaults.
         self.shared.snapshot(&mut runner.params);
-        if runner.unsettled() {
-            runner.settle();
+        match setup.processMode == ProcessModes_::kOffline as i32 {
+            true => runner.set_rendering(true),
+            false => runner.settle(),
         }
+        runner.watch(self.shared.scope());
         let every = (setup.sampleRate as f32 / METERS_A_SECOND) as u32;
         self.meter_every.store(every.max(1), Ordering::Relaxed);
         self.latency.store(runner.latency(), Ordering::Relaxed);

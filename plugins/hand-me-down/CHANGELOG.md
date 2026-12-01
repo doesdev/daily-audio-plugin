@@ -1,5 +1,10 @@
 # Hand-Me-Down: what changed
 
+## 0.3.1 (2026-12-01)
+
+- With Mix set by band, the picture draws the bands' mean where it
+  drew the plain Mix that was not being heard.
+
 ## 0.3.0 (2026-12-01)
 
 - New: Mix by band. The small button beside Mix opens a sheet where

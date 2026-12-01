@@ -6,6 +6,23 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- New: `mixOf(ui)` in the page, the Mix as one number for a plugin's
+  own picture: the plain Mix, or by band the bands' mean.
+- A hold on a control that nobody ends, as when an editor is shut in
+  the middle of a drag, is let go after ten seconds of sound, so it
+  cannot keep a plugin from its new latency for good.
+- New: `MidSide::straighten(hz)`, the guard for bass on the sides
+  with no turn of phase, for a render at its best. The sides lose
+  what `SideCut` takes, to a third of a dB, and the middle only
+  waits. It has latency, which `MidSide::delay` says. The suite
+  check `rendering_at_its_best_the_guard_turns_no_phase` holds a
+  plugin with the guard and a render at its best to it.
+- New: `Bands::shaped`, the engine of the Mix by band with a filter
+  of the caller's own, and `reshape` to cross to another.
+- When a host sets a plugin up it is prepared for its settings as
+  they stand, playing or rendering. It was prepared for its defaults
+  and then again only if its latency key differed, which a setting
+  that matters to a render alone does not change.
 - New: Mix by band. `kit::band_count`, `band_border` and `band_mix`
   are its twelve settings, `kit_dsp::BandMix::read` reads them, and a
   plugin passes its dry and wet sound to `Bands::next` where it

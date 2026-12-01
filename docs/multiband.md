@@ -206,13 +206,19 @@ The suite, for any plugin with `kit::band_count`:
   let go, and is shown in the sheet beside the name.
 - Six bands at most.
 
+## What else runs on it
+
+`Bands::shaped` is the same engine with a filter of the caller's own:
+any long filter with no turn of phase, summed in pieces. The guard
+for bass on the sides uses it in a render at its best
+(`docs/mid-side.md`).
+
 ## Not done
 
-- The phase-free filter for the guard for bass on the sides
-  (`docs/mid-side.md`), which is to use the same low-pass.
 - A sum cheaper still above 96 kHz: pieces of more than one size.
 - The pictures of plugins that draw their Mix (Ironside,
-  Hand-Me-Down) draw the plain Mix while it is set by band.
+  Hand-Me-Down) have room for one number, and by band draw the
+  bands' mean (`mixOf`), not each band.
 
 ## Sources
 

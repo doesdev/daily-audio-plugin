@@ -80,6 +80,9 @@ pub struct Undertow {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
+    // The corner of the guard for bass on the sides, where a render at
+    // its best does it with no turn of phase; nought where not.
+    guard_start: f32,
     matcher: Match,
     // The valve itself, as the tube window sets it, and which of the
     // middle and the sides is heard.
@@ -205,6 +208,7 @@ impl Plugin for Undertow {
             drive: Smooth::new(1.0, EASE_MS, rate),
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
+            guard_start: 0.0,
             matcher: Match::new(rate),
             tube: Oversampled::new(rate, false, Tube::new(rate)),
             need: Need::new(rate),
@@ -223,7 +227,7 @@ impl Plugin for Undertow {
     }
 
     fn latency(&self) -> u32 {
-        (self.tube.delay() + self.bands.delay()) as u32
+        (self.tube.delay() + self.bands.delay() + self.halves.delay()) as u32
     }
 
     // The Mix by band is late by what its bands need, and only as
@@ -231,6 +235,12 @@ impl Plugin for Undertow {
     fn settle(&mut self, settings: &[f64]) {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
+        // Rendering at its best, the guard for bass on the sides is
+        // done with no turn of phase, which costs latency: so it is
+        // decided here, from the settings the render starts with.
+        let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
+        self.guard_start = if best { at(GUARD) } else { 0.0 };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -252,6 +262,7 @@ impl Plugin for Undertow {
         let late = self.tube.delay() + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));
         self.halves = MidSide::new(rate);
+        self.halves.straighten(self.guard_start);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.lean = 0.0;

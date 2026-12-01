@@ -545,6 +545,60 @@ pub fn at_no_mix_it_gives_back_what_it_was_given<P: Plugin>() {
     );
 }
 
+/// A plugin with the guard for bass on the sides and a render at its
+/// best (`kit::render_quality`), rendering so with the guard on, does
+/// the guard with no turn of phase: the middle comes out as it went
+/// in, only later, where playing it is turned to match the sides. It
+/// is later for it than the same render with the guard off, and says
+/// so. The plugin's own work is taken out with Mix at nought.
+pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
+    let (Some(guard), Some(mix), Some(_)) = (
+        setting::<P>(kit::SIDES_FROM),
+        setting::<P>("mix"),
+        setting::<P>("render"),
+    ) else {
+        return;
+    };
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let rest: Vec<usize> = std::iter::once(mix).chain(levels).collect();
+    let render = |hz: f64| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        runner.set_rendering(true);
+        for &index in &rest {
+            runner.params[index] = P::PARAMS[index].normalized(0.0);
+        }
+        runner.params[guard] = P::PARAMS[guard].normalized(hz);
+        runner.settle();
+        let input = wide(RATE);
+        let n = input[0].len();
+        runner.render(&input, n, 256);
+        let out = runner.render(&input, n, 256);
+        (runner.latency() as usize, input, out)
+    };
+    let (unguarded, _, _) = render(0.0);
+    let (late, input, out) = render(200.0);
+    assert!(
+        late > unguarded,
+        "a guard with no turn of phase has latency, and none is told: {late} for {unguarded}"
+    );
+    let n = input[0].len();
+    let mid = |x: &[Vec<f32>], i: usize| (x[0][i] + x[1][i]) * 0.5;
+    let off = (late..n).fold(0.0f32, |off, i| {
+        off.max((mid(&out, i) - mid(&input, i - late)).abs())
+    });
+    assert!(
+        off < 1e-5,
+        "rendering at its best the middle is turned: off by {off}"
+    );
+    // And the guard is still a guard: the sides have lost level.
+    let side = |x: &[Vec<f32>], i: usize| (x[0][i] - x[1][i]) * 0.5;
+    let power = |x: &[Vec<f32>], from: usize| (from..n).map(|i| side(x, i).powi(2)).sum::<f32>();
+    assert!(
+        power(&out, late) < power(&input, late),
+        "the guard took nothing from the sides"
+    );
+}
+
 // The settings of a mix by band, where the plugin has one: the count,
 // then each border and each band's mix as given, in the plugin's own
 // terms. None for a plugin without one, or with one channel.
