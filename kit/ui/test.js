@@ -10,6 +10,7 @@ import {
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
+  ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean
 } from './kit.js'
@@ -855,6 +856,74 @@ test('a moment in the picture fades from all its ink to none', (assert) => {
   // Fastest at first: half way through, a quarter is left.
   assert.is(trailInk(STEREO_FADES / 2), 0.25)
   assert.true(trailInk(0.1) > trailInk(0.2))
+})
+
+test('how much of each pitch is on the sides comes now and then, and is kept', (assert) => {
+  const msg = {
+    type: 'signal', rate: 48000, scale: 16384, input: [0], output: [8192], side: [0]
+  }
+  assert.false('spread' in reduce(EMPTY, msg).signal)
+  // In thousandths, and -1 where there is no sound to share out.
+  const told = reduce(EMPTY, { ...msg, spread: [0, 250, 1000, -1] })
+  assert.deepEqual(told.signal.spread, [0, 0.25, 1, null])
+  // The sound comes thirty times a second and this only ten: what
+  // was last said stands until the next.
+  assert.deepEqual(reduce(told, msg).signal.spread, [0, 0.25, 1, null])
+  assert.deepEqual(reduce(told, { ...msg, spread: [500] }).signal.spread, [0.5])
+})
+
+test('the number is remembered for ten seconds of sound', (assert) => {
+  const one = alikeTrace([], 1, 0.5)
+  assert.deepEqual(one, [{ at: 1, alike: 0.5 }])
+  const two = alikeTrace(one, 1.5, -0.25)
+  assert.deepEqual(two.map((m) => m.alike), [0.5, -0.25])
+  // What is older than it remembers is let go.
+  const later = alikeTrace(two, 1.2 + ALIKE_REMEMBERS, 0)
+  assert.deepEqual(later.map((m) => m.at), [1.5, 1.2 + ALIKE_REMEMBERS])
+  // A count that has gone back is another run of sound.
+  assert.deepEqual(alikeTrace(two, 0.2, 1), [{ at: 0.2, alike: 1 }])
+  // Nothing measured is nothing kept.
+  assert.is(alikeTrace(two, 2, null), two)
+})
+
+test('a fan is how far the sound reaches each way', (assert) => {
+  // Five rays: hard left, half left, the middle, half right, hard right.
+  const reach = (output, side) => fanOf(output, side, 5)
+    .map((r) => Math.round(r * 1000) / 1000)
+  // The same on both: straight up, as far as it is loud.
+  assert.deepEqual(reach([0.5, -0.25], [0, 0]), [0, 0, 0.5, 0, 0])
+  // The left alone: its mean and its side are alike, so half way
+  // over to the left, and the right alone half way to the right.
+  assert.deepEqual(reach([0.3], [0.3]), [0, 0.424, 0, 0, 0])
+  assert.deepEqual(reach([0.3], [-0.3]), [0, 0, 0, 0.424, 0])
+  // The sides alone lie flat, and either sign is the same line.
+  assert.deepEqual(reach([0, 0], [0.2, -0.4]), [0.2, 0, 0, 0, 0.4])
+  // The furthest in each direction is what is kept.
+  assert.deepEqual(reach([0.1, 0.6, -0.2], [0, 0, 0]), [0, 0, 0.6, 0, 0])
+  assert.deepEqual(reach([], []), [0, 0, 0, 0, 0])
+})
+
+test('the strip under the picture runs from 20 Hz to 20 kHz by ratio', (assert) => {
+  assert.is(spreadT(20), 0)
+  assert.is(spreadT(20000), 1)
+  assert.true(Math.abs(spreadT(200) - 1 / 3) < 1e-9)
+  assert.true(Math.abs(spreadHz(2 / 3) - 2000) < 1e-6)
+  assert.is(spreadT(5), 0)
+  assert.is(spreadT(99999), 1)
+})
+
+test('the guard dragged on the strip lands on a step, or off', (assert) => {
+  const row = { lo: 0, hi: 300, step: 5 }
+  // Where 120 Hz is on the strip is 120 Hz.
+  assert.is(guardAt(row, spreadT(120)), 120)
+  assert.is(guardAt(row, spreadT(118.4)), 120)
+  // Never past where the guard can go.
+  assert.is(guardAt(row, spreadT(2000)), 300)
+  // Left of the strip's start, and just inside it, is Off: there is
+  // no guard from 20 Hz.
+  assert.is(guardAt(row, -0.2), 0)
+  assert.is(guardAt(row, 0), 0)
+  assert.is(guardAt(row, spreadT(24)), 25)
 })
 
 test('a level is its loudest sample in decibels, and silence is none', (assert) => {

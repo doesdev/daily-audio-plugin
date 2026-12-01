@@ -515,6 +515,103 @@ impl Host {
         out
     }
 
+    /// As a host working in doubles does: asks whether the plugin
+    /// takes them, sets it up for them, and plays all of `input` in
+    /// blocks of `block`. Then sets it up for singles again.
+    /// Allocates.
+    pub fn render_fine(
+        &mut self,
+        input: &[Vec<f64>],
+        frames: usize,
+        block: usize,
+    ) -> Vec<Vec<f64>> {
+        let fine = SymbolicSampleSizes_::kSample64 as i32;
+        assert_eq!(unsafe { self.proc.canProcessSampleSize(fine) }, kResultTrue);
+        self.set_up(ProcessModes_::kRealtime as i32, fine);
+        let room = |n: usize| -> Vec<Vec<f64>> { (0..n).map(|_| vec![0.0; block]).collect() };
+        let (mut ins, mut keys, mut outs) = (
+            room(self.input.len()),
+            room(self.key.len()),
+            room(self.output.len()),
+        );
+        let ptrs = |bufs: &mut Vec<Vec<f64>>| -> Vec<*mut f64> {
+            bufs.iter_mut().map(|b| b.as_mut_ptr()).collect()
+        };
+        let (mut in_ptrs, mut key_ptrs, mut out_ptrs) =
+            (ptrs(&mut ins), ptrs(&mut keys), ptrs(&mut outs));
+        let mut out = vec![Vec::with_capacity(frames); outs.len()];
+        let main = ins.len();
+        let mut start = 0;
+        while start < frames {
+            let n = (frames - start).min(block);
+            for (ch, buf) in ins.iter_mut().chain(keys.iter_mut()).enumerate() {
+                let from = match ch < main {
+                    true => input.get(ch).or(input.get(..main).and_then(<[_]>::last)),
+                    false => input.get(ch),
+                };
+                match from {
+                    Some(src) => buf[..n].copy_from_slice(&src[start..start + n]),
+                    None => buf[..n].fill(0.0),
+                }
+            }
+            let bus = |ptrs: &mut Vec<*mut f64>| AudioBusBuffers {
+                numChannels: ptrs.len() as i32,
+                silenceFlags: 0,
+                __field0: AudioBusBuffers__type0 {
+                    channelBuffers64: ptrs.as_mut_ptr(),
+                },
+            };
+            let mut inputs = [bus(&mut in_ptrs), bus(&mut key_ptrs)];
+            let given = i32::from(!in_ptrs.is_empty()) + i32::from(!key_ptrs.is_empty());
+            let mut output = bus(&mut out_ptrs);
+            self.changes_out.0.used.set(0);
+            self.notes_out.0.0.borrow_mut().clear();
+            let mut data = ProcessData {
+                processMode: ProcessModes_::kRealtime as i32,
+                symbolicSampleSize: fine,
+                numSamples: n as i32,
+                numInputs: given,
+                numOutputs: 1,
+                inputs: inputs.as_mut_ptr(),
+                outputs: &mut output,
+                inputParameterChanges: self.changes_in.1.as_ptr(),
+                outputParameterChanges: self.changes_out.1.as_ptr(),
+                inputEvents: self.notes_in.1.as_ptr(),
+                outputEvents: self.notes_out.1.as_ptr(),
+                processContext: &mut self.context,
+            };
+            assert_eq!(unsafe { self.proc.process(&mut data) }, kResultOk);
+            self.changes_in.0.used.set(0);
+            self.notes_in.0.0.borrow_mut().clear();
+            for (ch, buf) in outs.iter().enumerate() {
+                out[ch].extend_from_slice(&buf[..n]);
+            }
+            start += n;
+        }
+        self.set_up(
+            ProcessModes_::kRealtime as i32,
+            SymbolicSampleSizes_::kSample32 as i32,
+        );
+        out
+    }
+
+    // Stops, says how it will be run, and starts again.
+    fn set_up(&mut self, mode: i32, size: i32) {
+        let mut setup = ProcessSetup {
+            processMode: mode,
+            symbolicSampleSize: size,
+            maxSamplesPerBlock: self.promised as i32,
+            sampleRate: self.rate as f64,
+        };
+        unsafe {
+            assert_eq!(self.proc.setProcessing(0), kResultOk);
+            assert_eq!(self.component.setActive(0), kResultOk);
+            assert_eq!(self.proc.setupProcessing(&mut setup), kResultOk);
+            assert_eq!(self.component.setActive(1), kResultOk);
+            assert_eq!(self.proc.setProcessing(1), kResultOk);
+        }
+    }
+
     /// The meters the last block reported, as (host id, value).
     pub fn reported(&self) -> Vec<(u32, f64)> {
         let changes = &self.changes_out.0;
@@ -558,19 +655,7 @@ impl Host {
             true => ProcessModes_::kOffline,
             false => ProcessModes_::kRealtime,
         };
-        let mut setup = ProcessSetup {
-            processMode: mode as i32,
-            symbolicSampleSize: SymbolicSampleSizes_::kSample32 as i32,
-            maxSamplesPerBlock: self.promised as i32,
-            sampleRate: self.rate as f64,
-        };
-        unsafe {
-            assert_eq!(self.proc.setProcessing(0), kResultOk);
-            assert_eq!(self.component.setActive(0), kResultOk);
-            assert_eq!(self.proc.setupProcessing(&mut setup), kResultOk);
-            assert_eq!(self.component.setActive(1), kResultOk);
-            assert_eq!(self.proc.setProcessing(1), kResultOk);
-        }
+        self.set_up(mode as i32, SymbolicSampleSizes_::kSample32 as i32);
     }
 
     pub fn latency(&self) -> u32 {

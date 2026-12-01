@@ -30,6 +30,11 @@ unsafe extern "C" fn audio_count(plugin: *const clap_plugin, is_input: bool) -> 
     u32::from(channels(core, is_input) > 0) + u32::from(is_input && core.spec.key_in > 0)
 }
 
+// Every port takes a host's doubles as well as its singles, and all
+// of them the same, so a block is one or the other and never both
+// (`Runner::run_fine`).
+const FINE: u32 = CLAP_AUDIO_PORT_SUPPORTS_64BITS | CLAP_AUDIO_PORT_REQUIRES_COMMON_SAMPLE_SIZE;
+
 unsafe extern "C" fn audio_get(
     plugin: *const clap_plugin,
     index: u32,
@@ -56,7 +61,7 @@ unsafe extern "C" fn audio_get(
     if key {
         info.id = 1;
         copy(c"Sidechain", &mut info.name);
-        info.flags = 0;
+        info.flags = FINE;
         info.channel_count = count;
         info.port_type = stereo_or_mono;
         info.in_place_pair = CLAP_INVALID_ID;
@@ -65,7 +70,7 @@ unsafe extern "C" fn audio_get(
 
     info.id = 0;
     copy(if is_input { c"Input" } else { c"Output" }, &mut info.name);
-    info.flags = CLAP_AUDIO_PORT_IS_MAIN;
+    info.flags = CLAP_AUDIO_PORT_IS_MAIN | FINE;
     info.channel_count = count;
     info.port_type = stereo_or_mono;
     // In place only when the other side is the same shape.

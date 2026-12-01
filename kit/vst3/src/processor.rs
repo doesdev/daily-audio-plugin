@@ -5,7 +5,7 @@
 use crate::events::{from_event, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
-use kit::{Plugin, Runner, Shared, Spec, state};
+use kit::{Plugin, Runner, Sample, Shared, Spec, state};
 use std::slice;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -55,6 +55,89 @@ impl<P: Plugin> Class for Processor<P> {
 // When the host connects the controller, it is offered the sound to
 // draw: see `connect`.
 impl<P: Plugin> Processor<P> {
+    // One block, in the host's singles or its doubles. Each piece of
+    // input is read in full before its output is written: hosts may
+    // hand the same buffer in as input and out as output.
+    unsafe fn pass<T: Sample>(&self, data: &mut ProcessData) -> tresult {
+        unsafe { self.read_param_changes(data.inputParameterChanges) };
+        let n = data.numSamples.max(0) as usize;
+        let ins = unsafe { channels::<T>(data.inputs, data.numInputs) };
+        // The sidechain is the second input bus, when the host gives it.
+        let key = match data.numInputs > 1 && self.spec.key_in > 0 {
+            true => unsafe { channels::<T>(data.inputs.add(1), 1) },
+            false => &[],
+        };
+        let main = self.spec.info.audio_in as usize;
+        let outs = unsafe { channels::<T>(data.outputs, data.numOutputs) };
+
+        let Ok(mut slot) = self.runner.try_lock() else {
+            unsafe { silence(outs, n) };
+            return kResultOk;
+        };
+        let Some(runner) = slot.as_mut() else {
+            unsafe { silence(outs, n) };
+            return kResultOk;
+        };
+
+        self.shared.snapshot(&mut runner.params);
+        // Notes are only for a plugin that asked for them.
+        let notes = unsafe { ComRef::from_raw(data.inputEvents) };
+        if let Some(events) = notes.filter(|_| self.spec.info.midi_in) {
+            for i in 0..unsafe { events.getEventCount() } {
+                let mut ev: Event = unsafe { std::mem::zeroed() };
+                if unsafe { events.getEvent(i, &mut ev) } == kResultOk
+                    && let Some(midi) = from_event(&ev)
+                {
+                    runner.push(midi);
+                }
+            }
+        }
+
+        let sink = unsafe { ComRef::from_raw(data.outputEvents) };
+        let made = self.spec.info.audio_out as usize;
+        T::run(
+            runner,
+            n,
+            transport::read(unsafe { data.processContext.as_ref() }),
+            |ch, start, into| {
+                let src = match ch < main {
+                    true => ins.get(ch).or(ins.last()),
+                    false => key.get(ch - main).or(key.last()),
+                }
+                .filter(|p| !p.is_null());
+                match src {
+                    Some(&p) => into.copy_from_slice(unsafe {
+                        slice::from_raw_parts(p.add(start), into.len())
+                    }),
+                    None => into.fill(T::default()),
+                }
+            },
+            |ch, start, from| {
+                if let Some(&p) = outs.get(ch).filter(|p| !p.is_null()) {
+                    unsafe { slice::from_raw_parts_mut(p.add(start), from.len()) }
+                        .copy_from_slice(from);
+                }
+            },
+            |midi| {
+                if let (Some(sink), Some(mut ev)) = (sink.as_ref(), to_event(midi)) {
+                    unsafe { sink.addEvent(&mut ev) };
+                }
+            },
+        );
+        // Channels the host has that the plugin does not make.
+        unsafe { silence(outs.get(made..).unwrap_or(&[]), n) };
+        if let Some(bus) = unsafe { data.outputs.as_mut() }.filter(|_| data.numOutputs > 0) {
+            bus.silenceFlags = 0;
+        }
+
+        for (i, &value) in runner.meters().iter().enumerate() {
+            self.shared.set_meter(i, value);
+        }
+        let last = n.saturating_sub(1) as i32;
+        unsafe { self.report(data.outputParameterChanges, last, runner.meters(), n as u32) };
+        kResultOk
+    }
+
     // Whether buses of this kind and direction include a sidechain.
     fn keyed(&self, media: MediaType, input: bool) -> bool {
         input && media as MediaTypes == MediaTypes_::kAudio && self.spec.key_in > 0
@@ -495,8 +578,10 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
     }
 
     unsafe fn canProcessSampleSize(&self, size: i32) -> tresult {
+        // Singles or doubles: a host working in doubles is given its
+        // sound back in doubles (`Runner::run_fine`).
         match size as SymbolicSampleSizes {
-            SymbolicSampleSizes_::kSample32 => kResultTrue,
+            SymbolicSampleSizes_::kSample32 | SymbolicSampleSizes_::kSample64 => kResultTrue,
             _ => kResultFalse,
         }
     }
@@ -542,88 +627,15 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         kResultOk
     }
 
-    // Each piece of input is read in full before its output is written:
-    // hosts may hand the same buffer in as input and out as output.
     unsafe fn process(&self, data: *mut ProcessData) -> tresult {
         let Some(data) = (unsafe { data.as_mut() }) else {
             return kInvalidArgument;
         };
-        unsafe { self.read_param_changes(data.inputParameterChanges) };
-        let n = data.numSamples.max(0) as usize;
-        let ins = unsafe { channels(data.inputs, data.numInputs) };
-        // The sidechain is the second input bus, when the host gives it.
-        let key = match data.numInputs > 1 && self.spec.key_in > 0 {
-            true => unsafe { channels(data.inputs.add(1), 1) },
-            false => &[],
-        };
-        let main = self.spec.info.audio_in as usize;
-        let outs = unsafe { channels(data.outputs, data.numOutputs) };
-
-        let Ok(mut slot) = self.runner.try_lock() else {
-            unsafe { silence(outs, n) };
-            return kResultOk;
-        };
-        let Some(runner) = slot.as_mut() else {
-            unsafe { silence(outs, n) };
-            return kResultOk;
-        };
-
-        self.shared.snapshot(&mut runner.params);
-        // Notes are only for a plugin that asked for them.
-        let notes = unsafe { ComRef::from_raw(data.inputEvents) };
-        if let Some(events) = notes.filter(|_| self.spec.info.midi_in) {
-            for i in 0..unsafe { events.getEventCount() } {
-                let mut ev: Event = unsafe { std::mem::zeroed() };
-                if unsafe { events.getEvent(i, &mut ev) } == kResultOk
-                    && let Some(midi) = from_event(&ev)
-                {
-                    runner.push(midi);
-                }
-            }
+        // The host says with every block which it is sending.
+        match data.symbolicSampleSize == SymbolicSampleSizes_::kSample64 as i32 {
+            true => unsafe { self.pass::<f64>(data) },
+            false => unsafe { self.pass::<f32>(data) },
         }
-
-        let sink = unsafe { ComRef::from_raw(data.outputEvents) };
-        let made = self.spec.info.audio_out as usize;
-        runner.run(
-            n,
-            transport::read(unsafe { data.processContext.as_ref() }),
-            |ch, start, into| {
-                let src = match ch < main {
-                    true => ins.get(ch).or(ins.last()),
-                    false => key.get(ch - main).or(key.last()),
-                }
-                .filter(|p| !p.is_null());
-                match src {
-                    Some(&p) => into.copy_from_slice(unsafe {
-                        slice::from_raw_parts(p.add(start), into.len())
-                    }),
-                    None => into.fill(0.0),
-                }
-            },
-            |ch, start, from| {
-                if let Some(&p) = outs.get(ch).filter(|p| !p.is_null()) {
-                    unsafe { slice::from_raw_parts_mut(p.add(start), from.len()) }
-                        .copy_from_slice(from);
-                }
-            },
-            |midi| {
-                if let (Some(sink), Some(mut ev)) = (sink.as_ref(), to_event(midi)) {
-                    unsafe { sink.addEvent(&mut ev) };
-                }
-            },
-        );
-        // Channels the host has that the plugin does not make.
-        unsafe { silence(outs.get(made..).unwrap_or(&[]), n) };
-        if let Some(bus) = unsafe { data.outputs.as_mut() }.filter(|_| data.numOutputs > 0) {
-            bus.silenceFlags = 0;
-        }
-
-        for (i, &value) in runner.meters().iter().enumerate() {
-            self.shared.set_meter(i, value);
-        }
-        let last = n.saturating_sub(1) as i32;
-        unsafe { self.report(data.outputParameterChanges, last, runner.meters(), n as u32) };
-        kResultOk
     }
 
     unsafe fn getTailSamples(&self) -> u32 {
@@ -638,21 +650,22 @@ impl<P: Plugin> IProcessContextRequirementsTrait for Processor<P> {
 }
 
 // The first bus's channel pointers, or none when the host sent no bus.
-unsafe fn channels<'a>(buses: *mut AudioBusBuffers, count: i32) -> &'a [*mut f32] {
+// Singles and doubles are the same pointer under two names.
+unsafe fn channels<'a, T>(buses: *mut AudioBusBuffers, count: i32) -> &'a [*mut T] {
     if count < 1 || buses.is_null() {
         return &[];
     }
 
     let bus = unsafe { &*buses };
-    let buffers = unsafe { bus.__field0.channelBuffers32 };
+    let buffers = unsafe { bus.__field0.channelBuffers32 } as *mut *mut T;
     if buffers.is_null() || bus.numChannels < 1 {
         return &[];
     }
     unsafe { slice::from_raw_parts(buffers, bus.numChannels as usize) }
 }
 
-unsafe fn silence(outs: &[*mut f32], n: usize) {
+unsafe fn silence<T: Sample>(outs: &[*mut T], n: usize) {
     outs.iter()
         .filter(|p| !p.is_null())
-        .for_each(|&p| unsafe { slice::from_raw_parts_mut(p, n) }.fill(0.0));
+        .for_each(|&p| unsafe { slice::from_raw_parts_mut(p, n) }.fill(T::default()));
 }

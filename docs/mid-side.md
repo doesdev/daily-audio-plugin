@@ -157,6 +157,40 @@ sound and not by the clock: the host says how many samples have gone
 by with each lot it sends, the page keeps only the ones that are
 new, and a host that stops sending leaves the picture as it stood.
 
+As it sits, the sheet is that picture and its figures. Given the
+whole window, by the button beside Done, it has room for three more
+things (`stereo-wide` and `stereo-fan` in the gallery):
+
+- **Dots or Fan**, two pills under the picture. Dots is every sample
+  a dot: the shape of the sound. Fan is how far the sound reaches in
+  each of sixty-one directions, a ray for each, with the furthest
+  each reached in the second gone fainter behind it (`fanOf`). It is
+  read at a glance and it loses the shape, which is why it is the
+  second and not the first. The choice is kept while the editor is
+  open.
+- **Alike, the last ten seconds**: the number drawn against time,
+  newest at the right, and filled in red wherever it was under
+  nought. The number on the glass only says where it is; a moment
+  out of phase that has passed is still here to be seen. It is
+  gathered whether the sheet is open or not (`alikeTrace`).
+- **On the sides, by pitch**: from 20 Hz to 20 kHz, how much of the
+  sound at each pitch is on the sides, nothing at the bottom and all
+  of it at the top. A sound in the middle is nought, one side alone
+  is a half. Where the plugin has **Sides from**, its corner is a
+  line on this strip, and pressing or dragging anywhere along it
+  puts the guard there: bass on the sides is seen where it is and
+  the guard is put under it. The figure beside it is the same
+  setting, for the keyboard.
+
+The pitches are worked out off the audio thread
+(`kit_webui::spread`), some ten times a second, from the last third
+of a second the scope keeps of what went out (`kit::LONG`, 16,384
+samples), in forty-eight steps of a fifth of an octave. A third of
+a second is what tells 40 Hz from 50; at 192 kHz the same samples
+are 85 ms and the lowest steps share what they are given. It is of
+what goes out, so under the guard it shows what is left on the
+sides, which is next to nothing, and not what the guard took.
+
 **Sides from** (`kit::sides_from`) is the guard for bass on the
 sides, and `MidSide::weigh` does it with `SideCut`, last of all,
 before the balance and the solo. Off, the very samples pass, so the
@@ -187,11 +221,8 @@ to it (`rendering_at_its_best_the_guard_turns_no_phase`).
 
 ## What is not done yet
 
-- Taking the host's sound in doubles. What is kept between samples
-  is in doubles everywhere it was measured to matter, playing and
-  rendering (`docs/quality.md`, "Doubles").
-- More than one view of left against right, a trace of the number
-  over time and a width by frequency (`kit/benchmarks.json`,
-  `stereo-meter`, which says where this is under the leaders). They
-  change how the sheet is laid out, so they are on the canvas for the
-  owner to choose from before any is built.
+- Clipped samples marked in the picture, and a third way to draw it
+  (`kit/benchmarks.json`, `stereo-meter`, which says where this is
+  under the leaders).
+- The sides by pitch before the guard as well as after, so what the
+  guard takes is seen and not only what it leaves.

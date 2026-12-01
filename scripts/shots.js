@@ -163,22 +163,61 @@ export const sound = (mid, side, n = 1024, start = 0) => {
 // A run of that sound as a host sends it while it plays: a message
 // every thirtieth of a second, each the latest 2048 samples with how
 // much sound has gone by and how alike the plugin has measured the
-// two sides to be. The sides swell from `from` to `side` over the
-// run, so the picture of left against right has somewhere to have
-// been.
+// two sides to be, and with every third how much of each pitch is on
+// the sides. The sides swell from `from` to `side` over the run, so
+// the picture of left against right has somewhere to have been.
+//
+// `more.seconds` is how long it plays, two fifths of a second unless
+// said. Over five, the sides take over for a moment three quarters of
+// the way through, as a patch of sound out of phase does, so the
+// trace of the number has something under nought to remember.
+// `more.guard` is where the plugin's guard for bass on the sides is
+// set, in Hz: a stand-in has no sound to work the pitches out from,
+// so they are made up, bass and all, and what is under the guard is
+// taken off as the plugin would have taken it.
 const TICK = 1600
-export const soundRun = (mid, side, from = side, count = 12) => {
+const HEARD = 14400
+export const soundRun = (mid, side, from = side, more = {}) => {
+  const { seconds = 0.4, guard = 0 } = more
+  const count = Math.round(seconds * 30)
   const all = count * TICK + 2048
-  const swell = (i) => from + (side - from) * Math.min(1, i / (all - 2048))
+  const over = (i) => seconds > 5 && i > all * 0.7 && i < all * 0.77
+  const swell = (i) => (over(i)
+    ? mid * 4
+    : from + (side - from) * Math.min(1, i / (all - 2048)))
+  const whole = sound(mid, swell, all, 0)
+  const spread = (end) => {
+    const now = swell(end - 1)
+    const share = now * now / (mid * mid + now * now || 1)
+    return Array.from({ length: 48 }, (_, k) => {
+      const hz = 20 * Math.pow(1000, (k + 0.5) / 48)
+      const bass = 0.3 * Math.exp(-Math.pow(Math.log(hz / 70) / 0.45, 2))
+      const shaped = share * (0.6 + 0.8 * k / 48) + bass
+      return Math.round(1000 * Math.min(1, hz < guard ? 0.02 : shaped))
+    })
+  }
   return Array.from({ length: count }, (_, k) => {
     const end = (k + 1) * TICK + 2048
-    const msg = sound(mid, swell, 2048, end - 2048)
+    // All of it for the last second and a bit, which is all the
+    // picture remembers; before that a sliver, to keep the run light.
+    const sent = count - k <= 36 ? 2048 : 64
+    const cut = (samples) => samples.slice(end - sent, end)
+    const heard = (samples) => samples.slice(Math.max(0, end - HEARD), end)
     // What the plugin would have measured by now: its sum looks back
-    // a third of a second, which here is all there has been.
-    const heard = sound(mid, swell, end, 0)
-    const sides = sidesOf({ output: heard.output, side: heard.side })
+    // a third of a second.
+    const sides = sidesOf({
+      output: heard(whole.output), side: heard(whole.side)
+    })
     const alike = Math.round(alikeOf(sides.left, sides.right) * 1000) / 1000
-    return { ...msg, at: end, alike }
+    return {
+      ...whole,
+      input: cut(whole.input),
+      output: cut(whole.output),
+      side: cut(whole.side),
+      at: end,
+      alike,
+      ...(k % 3 === 2 || k === count - 1 ? { spread: spread(end) } : {})
+    }
   })
 }
 
@@ -261,13 +300,16 @@ export const STEPS = {
     await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event })
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
   },
-  // The host playing a stereo sound for two fifths of a second, its
-  // middle `mid` loud and its sides `side`, swelling from `from` if
-  // that is given.
-  sound: (tab, [mid, side, from]) => tab.evaluate(
-    `${JSON.stringify(soundRun(mid, side, from))}.forEach((msg) =>
+  // The host playing a stereo sound, its middle `mid` loud and its
+  // sides `side`, swelling from `from` if that is given; `more` is
+  // how long and where the guard is (`soundRun`).
+  sound: (tab, [mid, side, from, more]) => tab.evaluate(
+    `${JSON.stringify(soundRun(mid, side, from ?? side, more))}.forEach((msg) =>
       window.kit.receive(msg)) ?? true`
   ),
+  // The open panel given the whole window, or put back.
+  widen: (tab) => tab.evaluate(
+    'document.querySelector(".kit-panel .kit-widen").click() ?? true'),
   // A mix by band, set where the page keeps its settings: borders in
   // Hz, one fewer than the bands' mixes, which are in percent.
   bands: (tab, [borders, mixes]) => tab.evaluate(`(() => {
