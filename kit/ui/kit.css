@@ -798,19 +798,25 @@ button { cursor: pointer; }
 .kit-sheet[data-panel] > :not(.kit-panel) { display: none; }
 
 .kit-panel {
-  flex: 1 1 0;
-  min-height: 0;
+  flex: 1 0 auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-/* What a panel holds scrolls where it does not fit: the sheet never
-   grows for it, so nothing round it moves. */
-.kit-panel > :not(.kit-panel-bar) {
+/* In the sheet a panel is never cut short: the sheet is at least the
+   height it had, and grows for a panel that needs more. Only widened,
+   where the room is the whole editor and fixed, does what a panel
+   holds scroll. */
+.kit-sheet[data-wide] .kit-panel {
   flex: 1 1 0;
   min-height: 0;
-  overflow-y: auto;
+}
+
+.kit-sheet[data-wide] .kit-panel > :not(.kit-panel-bar) {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
 }
 
 /* Widened, the sheet is laid over the whole editor, and this is left
@@ -824,22 +830,29 @@ button { cursor: pointer; }
   position: absolute;
   inset: 18px;
   z-index: 6;
-  height: auto !important;
+  min-height: 0 !important;
   margin: 0;
 }
+
+/* A crowded bar wraps under itself before anything in it is covered. */
+.kit-panel-bar { flex-wrap: wrap; row-gap: 6px; }
+.kit-panel-bar > * { flex-shrink: 0; }
+.kit-panel-bar > .kit-space { flex-shrink: 1; }
 
 .kit-widen {
   flex: none;
   display: grid;
   place-items: center;
-  width: calc(var(--target) - 12px);
-  height: calc(var(--target) - 12px);
+  /* Never smaller than its own mark, however tight the rows are. */
+  width: max(30px, calc(var(--target) - 12px));
+  height: max(30px, calc(var(--target) - 12px));
   border: 1px solid var(--edge);
   border-radius: 50%;
   background: transparent;
   color: var(--ink);
 }
 
+.kit-widen[hidden] { display: none; }
 .kit-widen:hover { background: var(--hover, rgba(127, 127, 140, 0.14)); }
 
 .kit-panel-bar {

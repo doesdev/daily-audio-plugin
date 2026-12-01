@@ -178,8 +178,14 @@ export const SCENES = [
     steps: [['click', '.kit-preset'], ['click', '.kit-widen'], ['away']]
   },
   {
-    name: 'settings-narrow',
-    steps: [['click', '.kit-settings'], ['click', '.kit-widen'], ['away']]
+    name: 'tube-dense',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-density'],
+      ['click', '.kit-density'],
+      ['click', '.kit-open-tube'],
+      ['away']
+    ]
   },
   { name: 'menu', steps: [['menu', `${DRIVE} .kit-scrub`]] },
   {

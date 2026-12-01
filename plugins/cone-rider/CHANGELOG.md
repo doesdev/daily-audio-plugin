@@ -1,5 +1,15 @@
 # Cone Rider: what changed
 
+## 0.1.4 (2026-12-01)
+
+- Fixed: a panel opened in the sheet was cut off and given
+  scrollbars when it needed more height than the sheet had, most
+  easily seen with the rows set to dense. The sheet grows for it
+  again, and nothing in it scrolls unless it is laid over the whole
+  editor.
+- Fixed: with the rows set to dense, the button that widens a panel
+  sat partly under Done.
+
 ## 0.1.3 (2026-12-01)
 
 - Nothing to hear. Two more tests hold it to this: the half it does
