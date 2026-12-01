@@ -1374,6 +1374,129 @@ button { cursor: pointer; }
   font-size: 12px;
 }
 
+/* ---- stereo: the line under the listen pills, and its sheet */
+
+.kit-hearing {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.kit-alike {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 264px;
+  max-width: 100%;
+  color: var(--g-ink);
+}
+
+.kit-stereo-open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--g-edge);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-ink);
+}
+
+.kit-stereo-open[aria-pressed='true'] {
+  border-color: var(--g-ink);
+  background: var(--g-ink);
+  color: var(--glass);
+}
+
+.kit-stereo-open .kit-icon { width: 16px; height: 16px; }
+
+.kit-alike-name { font-size: 12px; color: var(--g-soft); }
+
+.kit-alike-line {
+  position: relative;
+  flex: 1 1 0;
+  height: 14px;
+}
+
+/* From opposite at the left to the same at the right. The quarter
+   nearest opposite is where a mono speaker loses the sound, and is
+   marked for it. */
+.kit-alike-track {
+  position: absolute;
+  inset: 6px 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--g-red) 45%, var(--g-line)) 25%,
+    var(--g-line) 25%);
+}
+
+.kit-alike-middle {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 1px;
+  height: 10px;
+  background: var(--g-soft);
+}
+
+.kit-alike-dot {
+  position: absolute;
+  left: calc(var(--at, 0.5) * 100% - 4px);
+  top: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--g-ink);
+}
+
+.kit-alike-dot[hidden] { display: none; }
+
+.kit-alike-said {
+  flex: none;
+  width: 30px;
+  text-align: right;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Under nought the two sides are taking from each other: news. */
+.kit-alike[data-under] .kit-alike-dot { background: var(--g-red); }
+.kit-alike[data-under] .kit-alike-said { color: var(--g-red); }
+
+.kit-stereo {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  --num: 26px;
+}
+
+.kit-stereo-picture {
+  position: relative;
+  flex: none;
+  width: 110px;
+  height: 110px;
+}
+
+.kit-stereo-picture canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.kit-stereo .kit-values {
+  flex: 1 1 0;
+  grid-template-columns: repeat(var(--count, 4), minmax(0, 1fr));
+  column-gap: 18px;
+  align-items: end;
+}
+
+.kit-figure .kit-value { font-variant-numeric: tabular-nums; }
+
 /* ---- the tube and the transformer windows */
 
 .kit-tone {

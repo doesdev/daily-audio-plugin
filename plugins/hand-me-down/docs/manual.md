@@ -193,6 +193,38 @@ print, since it is a setting like any other and your host saves it.
 sides are turned down, to nothing at -100%; above, the middle is.
 Neither is ever turned up.
 
+### Stereo
+
+Under the Listen buttons a line shows how alike the left and the
+right are, from -1 at its left end to +1 at its right, with the
+number beside it. At +1 both sides carry the same sound. Near 0 they
+have little in common, which is a wide sound. Below 0 the two sides
+are working against each other: the dot and the number turn red, and
+what you hear will thin out or vanish on a single speaker. The line
+shows nothing while nothing plays, and it is only read.
+
+The round button before the line opens the Stereo sheet. Its picture
+draws left against right, turned so that a sound in the middle stands
+upright and a sound on the sides alone lies flat. It is drawn to fill
+the square however quiet the sound is, so it shows a shape and not a
+level. Beside it are **Alike**, the same number as on the glass, and
+the peak levels of the **Middle** and the **Sides**. **Mono** plays
+the middle alone, which is exactly what one speaker would play. It is
+the Mid button on the glass by another name, and like it is saved
+with the project.
+
+**Sides from** keeps bass in the middle. Below the frequency you set,
+up to 300 Hz, the sides are taken away and the middle is left at its
+full level, so a low end that has wandered to one side comes back to
+the centre, where a club system or a cutting lathe needs it. At its
+lowest it reads Off and does nothing at all. It works on what comes
+out, after everything else. With it on, Mix at 0% no longer gives
+back the dry sound sample for sample: the middle is turned in phase
+to stay in step with the filtered sides, which is not heard on its
+own.
+
+![The Stereo sheet, with the guard at 120 Hz](images/stereo.png)
+
 ### Output
 
 **Mix** blends what Hand-Me-Down makes with the sound that came in,

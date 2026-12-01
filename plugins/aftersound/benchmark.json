@@ -50,6 +50,7 @@
     "tube": "It models strings and a bridge, with no valve in it",
     "transformer": "It models strings and a bridge, with no transformer in it",
     "quality": "Its strings and bridge are linear: nothing in it bends the sound, so nothing folds",
-    "levels": "An instrument has nothing coming in to set the level of; its Output is its one level"
+    "levels": "An instrument has nothing coming in to set the level of; its Output is its one level",
+    "stereo": true
   }
 }

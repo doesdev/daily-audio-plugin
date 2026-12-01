@@ -428,3 +428,31 @@ impl Plugin for Offset {
 fn a_bend_that_fills_a_silent_half_is_caught() {
     checks::nothing_is_put_on_a_half_that_was_silent::<Offset>(&[], checks::Half::Side);
 }
+
+// Offers the guard for bass on the sides and does nothing about it.
+struct Unguarded;
+
+impl Plugin for Unguarded {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.unguarded", 308);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::sides_from(2)];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output.copy_from_slice(input);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "bass left on the sides")]
+fn a_guard_that_guards_nothing_is_caught() {
+    checks::the_guard_keeps_the_bass_in_the_middle::<Unguarded>();
+}

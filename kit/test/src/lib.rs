@@ -75,6 +75,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn the_guard_keeps_the_bass_in_the_middle() {
+            $crate::checks::the_guard_keeps_the_bass_in_the_middle::<$plugin>();
+        }
+
+        #[test]
         fn loads_in_every_format() {
             $crate::checks::loads_in_every_format::<$plugin>();
         }

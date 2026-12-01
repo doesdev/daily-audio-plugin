@@ -202,7 +202,7 @@ mod tests {
         let controller = ComWrapper::new(Controller::new(SPEC));
         let point = controller.to_com_ptr::<IConnectionPoint>().unwrap();
         let scope = Arc::new(Scope::default());
-        scope.push(0.25, 0.5);
+        scope.push(0.25, 0.5, 0.0);
 
         assert!(offer(&point.as_com_ref(), scope.clone()));
 

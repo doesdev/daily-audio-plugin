@@ -160,11 +160,17 @@ and the picture can tell when it is held.
   says in its `benchmark.json` under `tools` why one makes no sense
   for it (an instrument has nothing coming in to match or to mix
   with). The template does both: copy how.
-- `kit::listen(id)` and `kit::balance(id)` with `kit_dsp::MidSide`
-  are how either half is heard alone and weighed against the other:
-  multiply mid and side by what `next(balance, listen)` returns, as
-  the last thing. On the page, `listen(ui.p.listen, { ui })` is the
-  pills, and `column(...)` stacks them over the `readouts`.
+- `kit::listen(id)`, `kit::balance(id)` and `kit::sides_from(id)`
+  with `kit_dsp::MidSide` are how either half is heard alone, how the
+  two are weighed, and how bass is kept off the sides: call
+  `guard(hz)` once a block and pass mid and side through
+  `weigh(mid, side, balance, listen)` as the last thing. On the page,
+  `listen(ui.p.listen, { ui })` is the pills with the line that shows
+  how alike the two sides are and the button to the Stereo sheet
+  under them, and `column(...)` stacks them over the `readouts`. A
+  glass with the pills, the line and the knob of two rings needs a
+  window 536 tall at 820 wide; the scenes check says CROWDED where a
+  plugin has less.
 - `kit_dsp::Tube` is the one valve and `kit_dsp::Transformer` the
   one transformer; `docs/tone.md` says what each lever stands for.
   Either is run through `kit_dsp::Oversampled`, with the settings

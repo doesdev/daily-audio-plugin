@@ -184,5 +184,29 @@
         20
       ]
     ]
+  },
+  {
+    "name": "stereo",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3,
+      "sides_from": 120
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-stereo-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13
+      ],
+      [
+        "away"
+      ]
+    ]
   }
 ]

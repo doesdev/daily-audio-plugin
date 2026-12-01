@@ -135,6 +135,7 @@ pub fn mid_side_gains(balance: f32, listen: usize) -> (f32, f32) {
 pub struct MidSide {
     mid: Smooth,
     side: Smooth,
+    cut: SideCut,
 }
 
 impl MidSide {
@@ -142,7 +143,33 @@ impl MidSide {
         Self {
             mid: Smooth::new(1.0, 20.0, rate),
             side: Smooth::new(1.0, 20.0, rate),
+            cut: SideCut::new(rate),
         }
+    }
+
+    /// Where the guard for bass on the sides sits (`kit::sides_from`):
+    /// below `hz` the sides are taken away. Nought is no guard, and
+    /// then `weigh` leaves the very samples. Once a block: it is a
+    /// corner that is set and left.
+    pub fn guard(&mut self, hz: f32) {
+        if hz <= 0.0 {
+            self.cut.reset();
+        }
+        self.cut.set(hz);
+    }
+
+    /// Forgets the sound the guard has heard.
+    pub fn reset(&mut self) {
+        self.cut.reset();
+    }
+
+    /// The last thing done to the two halves: the guard, then the
+    /// balance and the solo.
+    #[inline]
+    pub fn weigh(&mut self, mid: f32, side: f32, balance: f32, listen: usize) -> (f32, f32) {
+        let (mid, side) = self.cut.next(mid, side);
+        let (mid_gain, side_gain) = self.next(balance, listen);
+        (mid * mid_gain, side * side_gain)
     }
 
     /// One frame's gains for the middle and the sides.
@@ -293,5 +320,30 @@ mod tests {
 
         assert!(first.1 > 0.99, "{first:?}");
         assert!(later.1 < 0.001 && later.0 > 0.999, "{later:?}");
+    }
+
+    #[test]
+    fn weighing_guards_the_bass_and_at_rest_leaves_the_very_samples() {
+        let mut halves = MidSide::new(48_000.0);
+        // No guard, no balance, both heard: nothing is done at all.
+        (0..64).for_each(|i| {
+            let (m, s) = (i as f32 * 0.01, 0.3 - i as f32 * 0.02);
+            assert_eq!(halves.weigh(m, s, 0.0, BOTH), (m, s));
+        });
+        // With the guard at 200 Hz a 50 Hz side is 20 dB down or more.
+        halves.guard(200.0);
+        let loud = (0..48_000).fold(0.0f32, |loud, i| {
+            let x = (std::f32::consts::TAU * 50.0 * i as f32 / 48_000.0).sin();
+            let (_, side) = halves.weigh(0.0, x, 0.0, BOTH);
+            if i > 24_000 {
+                loud.max(side.abs())
+            } else {
+                loud
+            }
+        });
+        assert!(loud < 0.1, "{loud}");
+        // Taken off again, it is nothing again.
+        halves.guard(0.0);
+        assert_eq!(halves.weigh(0.25, -0.5, 0.0, BOTH), (0.25, -0.5));
     }
 }

@@ -373,6 +373,41 @@ export const textFit = (wide, room, least = 0.6) =>
 
 // ---- the store: what the host last said, folded message by message
 
+// ---- the stereo picture: how alike the left and the right are
+
+// The left and the right of what is heard, from the sound as the host
+// sends it: `output` is their mean and `side` half their difference.
+// A plugin with one channel out sends no sides, and is its own both.
+export const sidesOf = (signal) => {
+  const side = signal?.side ?? []
+  const mid = signal?.output ?? []
+  return {
+    left: mid.map((m, i) => m + (side[i] ?? 0)),
+    right: mid.map((m, i) => m - (side[i] ?? 0))
+  }
+}
+
+// How alike two sides are, as kit_dsp::Correlation has it: one for
+// the same sound on both, nought for nothing in common, minus one for
+// the same sound upside down on one. Silence, and one side alone, are
+// nought: there is nothing there to disagree about.
+export const alikeOf = (left, right) => {
+  const sum = (f) => left.reduce((acc, l, i) => acc + f(l, right[i] ?? 0), 0)
+  const size = Math.sqrt(sum((l) => l * l) * sum((l, r) => r * r))
+  return size > 1e-10 ? clamp(sum((l, r) => l * r) / size, -1, 1) : 0
+}
+
+// The loudest of some samples in decibels, or null for silence.
+export const peakDb = (samples) => {
+  const peak = samples.reduce((top, v) => Math.max(top, Math.abs(v)), 0)
+  return peak > 1e-5 ? 20 * Math.log10(peak) : null
+}
+
+// A reading eased toward the newest, so a number can be read: `by` of
+// the way each time, and all the way from nothing.
+export const eased = (shown, next, by = 0.35) =>
+  (shown === null ? next : shown + (next - shown) * by)
+
 export const EMPTY = {
   ready: false,
   name: '',
@@ -414,7 +449,10 @@ export const reduce = (state, msg) => {
     return {
       ...state,
       signal: {
-        rate: msg.rate, input: real(msg.input), output: real(msg.output)
+        rate: msg.rate,
+        input: real(msg.input),
+        output: real(msg.output),
+        ...(msg.side ? { side: real(msg.side) } : {})
       }
     }
   }
@@ -844,6 +882,9 @@ export const ICONS = {
   reset: 'M5 10a5 5 0 1 0 1.6-3.7M5 3.5v3h3',
   copy: 'M7.5 7.5h8v8h-8zM4.5 12.5v-8h8',
   paste: 'M6 4.5h8v11H6zM8 4.5v-1.5h4v1.5M8.5 9h3M8.5 12h3',
+  // A square on its corner with the middle drawn through it: the
+  // picture of left against right that the Stereo sheet opens on.
+  stereo: 'M10 3.5 16.5 10 10 16.500 3.500 10ZM10 7v6',
   lock: 'M5.5 9.5h9v6h-9zM7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5',
   link: 'M8.5 11.5l3-3M9 6.5l1.2-1.2a3 3 0 0 1 4.3 4.3L13.3 11M11 ' +
     '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9'
@@ -1975,7 +2016,7 @@ const closePanel = () => {
 const crushed = (stage) => {
   if (!stage) return false
   const room = stage.getBoundingClientRect()
-  return [...stage.children]
+  return [...stage.querySelectorAll('*')]
     .map((el) => el.getBoundingClientRect())
     .some((r) => r.height && (r.top < room.top - 1 ||
       r.bottom > room.bottom + 1))
@@ -2796,7 +2837,240 @@ export const levelled = (ui, ...meters) => h('div.kit-levelled', {},
 export const listen = (handle, opts = {}) => {
   const el = choice(handle, opts)
   el.classList.add('kit-listen')
+  // Hearing a half and seeing how the halves agree go together: with
+  // the page's `ui` to read the sound from, the line is under them.
+  return opts.ui ? h('div.kit-hearing', {}, el, alike(opts.ui)) : el
+}
+
+// ---- stereo: how alike the two sides are, and the sheet behind it
+
+// What of the sound a stereo reading is made from, or null when no
+// audio runs.
+const stereoNow = (ui) => {
+  const { signal } = ui.store.get()
+  if (!signal?.output?.length) return null
+  const { left, right } = sidesOf(signal)
+  return {
+    alike: alikeOf(left, right),
+    mid: peakDb(signal.output),
+    side: peakDb(signal.side ?? []),
+    signal
+  }
+}
+
+// Readings that follow the sound, each eased: `on(fn)` calls `fn`
+// with `{ alike, mid, side, signal }`, or with null while nothing
+// plays, for as long as `el` is on the page.
+const stereoFeed = (ui, el, fn) => {
+  let shown = null
+  ui.store.on((state, prev) => {
+    if (state.signal === prev.signal || !el.isConnected) return
+    const now = stereoNow(ui)
+    const ease = (key) => (now[key] === null
+      ? null
+      : eased(shown?.[key] ?? null, now[key]))
+    shown = now && {
+      alike: ease('alike'), mid: ease('mid'), side: ease('side'), signal: now.signal
+    }
+    fn(shown)
+  })
+  fn(null)
+}
+
+// As the meters beside it write a level: a plain sign, one place.
+const signed = (v) => `${v < 0 ? '-' : '+'}${Math.abs(v).toFixed(1)}`
+
+// The line under the listen pills: where between opposite and the
+// same the two sides are now, its number, and before it the button
+// that opens the Stereo sheet. The line is only read; the button is
+// the way in.
+const alike = (ui) => {
+  const dot = h('i.kit-alike-dot')
+  const said = h('output.kit-alike-said')
+  const line = h('div.kit-alike-line', { role: 'img' },
+    h('i.kit-alike-track'), h('i.kit-alike-middle'), dot)
+  const button = h('button.kit-stereo-open', {
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-pressed': 'false',
+    'aria-label': 'Stereo',
+    onclick: () => togglePanel('stereo', stereoPanel(ui))
+  }, icon('stereo'))
+  const el = h('div.kit-alike', {},
+    tipped(button, (help) => ({
+      title: 'Stereo',
+      text: help
+        ? 'Left against right as a picture, the middle and the sides ' +
+          'as levels, and a guard that keeps bass off the sides.'
+        : ''
+    })),
+    h('span.kit-alike-name', {}, 'Alike'), line, said)
+  window.addEventListener('kit-panel', () => {
+    if (!el.isConnected) return
+    const open = document.querySelector('.kit-sheet')?.dataset.panel
+    button.setAttribute('aria-pressed', String(open === 'stereo'))
+  })
+  stereoFeed(ui, el, (now) => {
+    const at = now?.alike ?? null
+    dot.hidden = at === null
+    dot.style.setProperty('--at', String(((at ?? 0) + 1) / 2))
+    said.textContent = at === null ? '' : signed(at)
+    line.setAttribute('aria-label', at === null
+      ? 'How alike the left and the right are: nothing is playing'
+      : `The left and the right are ${signed(at)} alike, ` +
+        'from minus one, opposite, to one, the same')
+    if (at !== null && at < 0) el.dataset.under = 'true'
+    else delete el.dataset.under
+  })
   return el
+}
+
+// Left against right, turned so the middle stands upright: a sound in
+// the middle is a line up and down, one on the sides alone a line
+// across, and the left and the right alone lie along the two dashed
+// diagonals.
+const stereoPicture = (ui) => {
+  const canvas = h('canvas')
+  const el = h('div.kit-stereo-picture', {
+    role: 'img', 'aria-label': 'Left against right: nothing is playing'
+  }, canvas)
+  let latest = null
+  const paint = () => {
+    const size = canvas.clientWidth
+    if (!size) return
+    const app = document.getElementById('app')
+    const density = (window.devicePixelRatio || 1) *
+      (Number(app?.style.zoom) || 1)
+    canvas.width = canvas.height = Math.round(size * density)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(density, 0, 0, density, 0, 0)
+    const style = getComputedStyle(el)
+    const ink = (name) => style.getPropertyValue(name).trim()
+    const [c, r] = [size / 2, size / 2 - 2]
+    const path = (points, close = false) => {
+      ctx.beginPath()
+      points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+      if (close) ctx.closePath()
+      ctx.stroke()
+    }
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--edge')
+    path([[c, c - r], [c + r, c], [c, c + r], [c - r, c]], true)
+    ctx.strokeStyle = ink('--track')
+    path([[c, c - r], [c, c + r]])
+    path([[c - r, c], [c + r, c]])
+    ctx.setLineDash([2, 4])
+    path([[c - r / 2, c - r / 2], [c + r / 2, c + r / 2]])
+    path([[c + r / 2, c - r / 2], [c - r / 2, c + r / 2]])
+    ctx.setLineDash([])
+    ctx.fillStyle = ink('--soft')
+    ctx.font = '10px ' + ink('--font')
+    ctx.fillText('L', c - r / 2 - 12, c - r / 2 - 2)
+    ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
+    if (!latest) return
+    // Up is the middle and across the sides, the left to the left:
+    // full scale on one side alone reaches the edge.
+    // It shows a shape, not a level, which the figures beside it
+    // give: the loudest point is drawn most of the way to the edge,
+    // however quiet the sound, up to forty times.
+    const { output, side = [] } = latest
+    const far = output.reduce((top, m, i) =>
+      Math.max(top, Math.abs(m) + Math.abs(side[i] ?? 0)), 0)
+    const gain = Math.min(40, 0.85 / Math.max(far, 1e-6))
+    ctx.fillStyle = ink('--ink')
+    ctx.globalAlpha = 0.7
+    output.forEach((m, i) => {
+      if (i % 2) return
+      const [x, y] = [-(side[i] ?? 0) * gain, m * gain]
+      ctx.fillRect(c + x * r - 0.75, c - y * r - 0.75, 1.5, 1.5)
+    })
+    ctx.globalAlpha = 1
+  }
+  let queued = false
+  const ask = () => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(() => { queued = false; paint() })
+  }
+  stereoFeed(ui, el, (now) => {
+    latest = now?.signal ?? null
+    el.setAttribute('aria-label', now
+      ? `Left against right: ${signed(now.alike)} alike`
+      : 'Left against right: nothing is playing')
+    ask()
+  })
+  ;['kit-theme', 'resize'].forEach((name) =>
+    window.addEventListener(name, () => { if (el.isConnected) ask() }))
+  new ResizeObserver(ask).observe(el)
+  return el
+}
+
+// One figure of the Stereo sheet: only read.
+const stereoFigure = (name, key) => {
+  const number = h('span.kit-number')
+  const unit = h('span.kit-unit')
+  const el = h('div.kit-control.kit-setting.kit-figure', { 'data-figure': key },
+    h('span.kit-title', {}, name), h('output.kit-value', {}, number, unit))
+  return [el, (text, units = '') => {
+    number.textContent = text
+    unit.textContent = text && units ? ` ${units}` : ''
+  }]
+}
+
+// The Stereo sheet: the picture of left against right, how alike the
+// two are, how loud the middle and the sides, the guard for bass on
+// the sides where the plugin has one (`kit::sides_from`), and Mono,
+// which is the listen pills' Mid by another name: the middle alone is
+// exactly what a mono speaker plays.
+const stereoPanel = (ui) => () => {
+  const { listen: heard, sides_from: guard } = ui.p
+  const figures = [
+    stereoFigure('Alike', 'alike'),
+    stereoFigure('Middle', 'mid'),
+    stereoFigure('Sides', 'side')
+  ]
+  const [[, saysAlike], [, saysMid], [, saysSide]] = figures
+  const mono = heard
+    ? pill('Mono', false, () => {
+      const last = heard.row.choices.length - 1
+      const on = Math.round(heard.value * last) === 1
+      heard.set((on ? 0 : 1) / last)
+    }, '.kit-mono')
+    : null
+  if (mono) {
+    const show = () => mono.setAttribute('aria-pressed', String(
+      Math.round(heard.value * (heard.row.choices.length - 1)) === 1))
+    heard.on(show)
+    show()
+  }
+  const body = h('div.kit-stereo', {},
+    stereoPicture(ui),
+    h('div.kit-values', { style: `--count: ${guard ? 4 : 3}` },
+      figures.map(([el]) => el),
+      guard ? value(guard, { ui }) : null))
+  const level = (says, db) => (db === null
+    ? says('silent')
+    : says(db.toFixed(0), 'dB'))
+  stereoFeed(ui, body, (now) => {
+    if (!now) return figures.forEach(([, says]) => says(''))
+    saysAlike(signed(now.alike))
+    level(saysMid, now.mid)
+    level(saysSide, now.side)
+  })
+  return [
+    h('div.kit-panel-bar', {},
+      h('b.kit-panel-title', {}, 'Stereo'),
+      h('span.kit-space'),
+      mono && tipped(mono, (help) => ({
+        title: 'Mono',
+        text: help
+          ? 'Hear what a single speaker would play: the middle alone. ' +
+            'The same as Mid on the glass.'
+          : ''
+      })),
+      pill('Done', false, closePanel, '.kit-done')),
+    body
+  ]
 }
 
 // ---- the tube and the transformer: a window each, the same in every

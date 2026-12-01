@@ -6,6 +6,27 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- New: `listen(handle, { ui })` now puts a line under the pills that
+  shows how alike the left and the right are, from -1 to +1, red
+  under nought, and before it a button that opens the Stereo sheet:
+  a picture of left against right, the peaks of the middle and the
+  sides, Mono (the pills' Mid by another name) and the guard below.
+  Every plugin with the pills has it with no change to its page. It
+  costs 35 px of glass: Undertow, Ironside and Cone Rider open 36 px
+  taller for it.
+- New: `kit::sides_from(id)`, a guard for bass on the sides, and
+  `MidSide::guard` and `MidSide::weigh`, which do it: the guard, then
+  the balance and the solo, as the last thing done to the halves. A
+  plugin calls `weigh` where it multiplied by `next`'s gains. The
+  suite check `the_guard_keeps_the_bass_in_the_middle` holds a plugin
+  that offers the guard to it.
+- New: a range can name its lowest value: `.floor("Off")`.
+- The scope carries the sides of what goes out, so the page has both
+  sides of what is heard (`signal.side`, `sidesOf`).
+- No picture is taken, of a plugin or of the gallery, of a glass too
+  full for what is on it: the scenes check fails with CROWDED, which
+  is how the three plugins above were found to need the room.
+- `stereo` joins `TOOLS`: every plugin has answered for it.
 - Fixed: a panel in the sheet was cut off and given scrollbars
   wherever it needed more height than the sheet had, which is every
   tone window with the rows set to dense. The sheet is at least the

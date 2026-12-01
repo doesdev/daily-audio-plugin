@@ -12,10 +12,10 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { withBrowser } from './lib/browser.js'
 import { ROOT } from './lib/plugins.js'
-import { openScene, writeScene } from './shots.js'
+import { crowded, openScene, writeScene } from './shots.js'
 
 const UI = join(ROOT, 'kit', 'ui')
-export const SIZE = [820, 500]
+export const SIZE = [820, 536]
 
 // A setting's row as the host would send it.
 const range = (id, key, title, [lo, hi, rest], unit, about, more = {}) => ({
@@ -92,6 +92,11 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
     'How far a held loud sound eases back'),
   range(23, 'tube_glow', 'Glow', [0, 100, 0], '%',
     'How high the harmonics it adds sit'),
+  {
+    ...range(44, 'sides_from', 'Sides from', [0, 300, 0], 'Hz',
+      'Below this the sides are taken away', { step: 5, steps: 60 }),
+    floor: 'Off'
+  },
   range(42, 'gain_in', 'Input', [-24, 24, 0], 'dB',
     'How hard the sound is pushed in', { decimals: 1 }),
   { ...list(43, 'level_link', 'Link levels', ['Off', 'On'],
@@ -125,7 +130,9 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
 
 const text = (row, norm) => row.kind === 'list'
   ? row.choices[Math.round(norm * row.steps)]
-  : `${(row.lo + norm * (row.hi - row.lo)).toFixed(row.decimals)} ${row.unit}`
+  : row.floor && norm <= 0
+    ? row.floor
+    : `${(row.lo + norm * (row.hi - row.lo)).toFixed(row.decimals)} ${row.unit}`
 
 export const hello = (levels = [0.8, 0.6]) => ({
   type: 'hello',
@@ -236,6 +243,26 @@ export const SCENES = [
     ]
   },
   {
+    name: 'alike',
+    page: 'tone',
+    steps: [['sound', 0.3, 0.13], ['away']]
+  },
+  {
+    name: 'alike-under',
+    page: 'tone',
+    steps: [['sound', 0.1, 0.3], ['away']]
+  },
+  {
+    name: 'stereo',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-stereo-open'],
+      ['slide', '[data-key="sides_from"] .kit-scrub', 49],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
+  {
     name: 'link',
     page: 'tone',
     steps: [
@@ -300,6 +327,10 @@ export const takeGallery = (out) => withGallery((site) =>
         try {
           await tab.evaluate('document.fonts.ready.then(() => true)')
           if (tab.errors.length) throw new Error(`${name}: ${tab.errors[0]}`)
+          const tight = await tab.evaluate(crowded)
+          if (tight.length) {
+            throw new Error(`${name}: the glass has no room for ${tight[0]}`)
+          }
           const { data } = await tab.send('Page.captureScreenshot', {
             format: 'png'
           })

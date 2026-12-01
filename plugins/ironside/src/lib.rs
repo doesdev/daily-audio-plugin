@@ -35,6 +35,7 @@ pub const OVERSAMPLING: usize = 18;
 pub const RENDER: usize = 19;
 pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
+pub const GUARD: usize = 22;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -150,8 +151,8 @@ impl Plugin for Ironside {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (820, 500),
-        min_size: (615, 375),
+        size: (820, 536),
+        min_size: (615, 402),
     };
 
     // The ids are fixed for good too. A new setting takes the next id
@@ -200,6 +201,7 @@ impl Plugin for Ironside {
         // its range; the knob in the editor goes by their keys.
         kit::input_level(23),
         kit::level_link(24),
+        kit::sides_from(25),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -265,6 +267,7 @@ impl Plugin for Ironside {
     }
 
     fn reset(&mut self) {
+        self.halves.reset();
         self.heard.reset(Transformer::reset);
         self.core.reset();
         self.choke.reset(Choke::reset);
@@ -285,6 +288,8 @@ impl Plugin for Ironside {
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        // The guard for bass on the sides is set and left: once a block.
+        self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         let quality = quality(
             block.choice(OVERSAMPLING),
@@ -374,8 +379,7 @@ impl Plugin for Ironside {
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.
-            let (mid_gain, side_gain) = self.halves.next(balance, listen);
-            let (mid, side) = (mid * mid_gain, side * side_gain);
+            let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {

@@ -55,6 +55,7 @@
     "tube": "Its colour is a transformer's core; there is no valve in it",
     "transformer": true,
     "quality": true,
-    "levels": true
+    "levels": true,
+    "stereo": true
   }
 }

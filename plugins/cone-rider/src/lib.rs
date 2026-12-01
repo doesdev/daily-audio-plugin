@@ -28,6 +28,7 @@ pub const RENDER: usize = 12;
 pub const GAIN_IN: usize = 13;
 pub const OUTPUT: usize = 14;
 pub const LEVEL_LINK: usize = 15;
+pub const GUARD: usize = 16;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -306,8 +307,8 @@ impl Plugin for ConeRider {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (820, 500),
-        min_size: (615, 375),
+        size: (820, 536),
+        min_size: (615, 402),
     };
 
     // The ids are fixed for good too. A new setting takes the next id
@@ -344,6 +345,7 @@ impl Plugin for ConeRider {
         kit::input_level(17),
         kit::output_level(18),
         kit::level_link(19),
+        kit::sides_from(20),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -416,6 +418,7 @@ impl Plugin for ConeRider {
     }
 
     fn reset(&mut self) {
+        self.halves.reset();
         self.cone.reset();
         self.sides.reset(|_| ());
         self.middle.reset(|_| ());
@@ -441,6 +444,8 @@ impl Plugin for ConeRider {
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        // The guard for bass on the sides is set and left: once a block.
+        self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         let quality = quality(
             block.choice(OVERSAMPLING),
@@ -520,8 +525,7 @@ impl Plugin for ConeRider {
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.
-            let (mid_gain, side_gain) = self.halves.next(balance, listen);
-            let (mid, side) = (mid * mid_gain, side * side_gain);
+            let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {

@@ -201,5 +201,29 @@
         20
       ]
     ]
+  },
+  {
+    "name": "stereo",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "lean": 0.42,
+      "swing": 0.16,
+      "sides_from": 120
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-stereo-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13
+      ],
+      [
+        "away"
+      ]
+    ]
   }
 ]

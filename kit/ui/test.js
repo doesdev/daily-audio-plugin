@@ -8,7 +8,8 @@ import {
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densityFor, describe,
   differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
-  ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf
+  ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
+  alikeOf, eased, peakDb, sidesOf
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -689,6 +690,47 @@ test('the store keeps the sound the host sends, at full scale', (assert) => {
 
   assert.is(EMPTY.signal, null)
   assert.deepEqual(told.signal, { rate: 48000, input: [0.5, -1], output: [0, 2] })
+})
+
+test('the sound keeps its sides when the host sends them', (assert) => {
+  const told = reduce(EMPTY, {
+    type: 'signal', rate: 48000, scale: 16384, input: [0], output: [8192], side: [4096]
+  })
+  assert.deepEqual(told.signal.side, [0.25])
+  assert.deepEqual(sidesOf(told.signal), { left: [0.75], right: [0.25] })
+  // One channel out: no sides, and it is its own both.
+  assert.deepEqual(sidesOf({ output: [0.5] }), { left: [0.5], right: [0.5] })
+  assert.deepEqual(sidesOf(null), { left: [], right: [] })
+})
+
+test('alike runs from the same on both sides to opposite', (assert) => {
+  const tone = (hz) => Array.from({ length: 2048 }, (_, i) =>
+    Math.sin(2 * Math.PI * hz * i / 48000))
+  const [a, b] = [tone(440), tone(1310)]
+  const near = (got, want) => assert.true(Math.abs(got - want) < 0.03, `${got}`)
+  // As kit_dsp::Correlation's own table has them.
+  near(alikeOf(a, a), 1)
+  near(alikeOf(a, a.map((v) => -v)), -1)
+  near(alikeOf(a, b), 0)
+  near(alikeOf(a, a.map((v) => v * 0.1)), 1)
+  // A middle and sides as loud as each other: nothing in common.
+  near(alikeOf(a.map((v, i) => v + b[i]), a.map((v, i) => v - b[i])), 0)
+  // Silence, and one side alone, are nought.
+  assert.is(alikeOf(a, a.map(() => 0)), 0)
+  assert.is(alikeOf([], []), 0)
+})
+
+test('a level is its loudest sample in decibels, and silence is none', (assert) => {
+  assert.is(peakDb([0.1, -1, 0.5]), 0)
+  assert.true(Math.abs(peakDb([0.5, -0.25]) + 6.02) < 0.01)
+  assert.is(peakDb([0, 0]), null)
+  assert.is(peakDb([]), null)
+})
+
+test('a reading eases toward the newest and starts where it is', (assert) => {
+  assert.is(eased(null, 0.8), 0.8)
+  assert.is(eased(0, 1, 0.25), 0.25)
+  assert.is(eased(1, 1), 1)
 })
 
 test('with audio running, the picture is the sound itself', async (assert) => {

@@ -41,6 +41,9 @@ pub struct Param {
     pub kind: Kind,
     /// The default, in the setting's own terms.
     pub default: f64,
+    /// For a range: what it is called at its lowest value, where that
+    /// is not a number but the thing being off. Empty for none.
+    pub floor: &'static str,
 }
 
 const OFF_ON: [&str; 2] = ["Off", "On"];
@@ -71,6 +74,7 @@ pub const fn range(
         about: "",
         kind,
         default,
+        floor: "",
     }
 }
 
@@ -92,6 +96,7 @@ pub const fn list(
         about: "",
         kind: Kind::List(choices),
         default: default as f64,
+        floor: "",
     }
 }
 
@@ -178,6 +183,30 @@ pub const fn listen(id: u32) -> Param {
     )
     .about("Hear both, the middle alone, or the sides alone")
 }
+
+/// A guard for bass on the sides, for any effect that works on the
+/// middle and the sides: below this the sides are taken away, so the
+/// low end is in the middle and survives mono and a cutting lathe.
+/// Off at its lowest. The work is `kit_dsp::SideCut`, which gives the
+/// middle the same turn of phase (`docs/mid-side.md`); the editor's
+/// place for it is the Stereo sheet (`stereo` in the page).
+pub const fn sides_from(id: u32) -> Param {
+    range(
+        id,
+        SIDES_FROM,
+        "Sides from",
+        "Output",
+        (0.0, 300.0, 0.0),
+        "Hz",
+    )
+    .step(5.0)
+    .decimals(0)
+    .floor("Off")
+    .about("Below this the sides are taken away, so the bass is in the middle alone")
+}
+
+/// The key of the guard for bass on the sides.
+pub const SIDES_FROM: &str = "sides_from";
 
 /// For an effect with a sidechain (`Plugin::KEY_IN`): whether what it
 /// follows is its own input or the sidechain. Off by default, since a
@@ -393,6 +422,7 @@ pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
         about: "",
         kind: Kind::Level,
         default: 0.0,
+        floor: "",
     }
 }
 
@@ -404,6 +434,14 @@ impl Param {
 
     pub const fn about(mut self, about: &'static str) -> Self {
         self.about = about;
+        self
+    }
+
+    /// For a range: the name of its lowest value, shown and typed in
+    /// place of the number: "Off" for a filter whose lowest corner is
+    /// no filter at all.
+    pub const fn floor(mut self, name: &'static str) -> Self {
+        self.floor = name;
         self
     }
 
@@ -545,6 +583,9 @@ impl Param {
     pub fn display(&self, norm: f64) -> String {
         match self.kind {
             Kind::List(names) => names[self.index(norm).min(names.len() - 1)].to_string(),
+            Kind::Range { lo, .. } if !self.floor.is_empty() && self.plain(norm) <= lo => {
+                self.floor.to_string()
+            }
             Kind::Range {
                 decimals, unit: "", ..
             } => format!("{:.*}", decimals, self.plain(norm)),
@@ -566,6 +607,11 @@ impl Param {
                 .iter()
                 .position(|n| n.eq_ignore_ascii_case(text))
                 .map(|i| i as f64 / (names.len() - 1).max(1) as f64),
+            Kind::Range { .. }
+                if !self.floor.is_empty() && text.eq_ignore_ascii_case(self.floor) =>
+            {
+                Some(0.0)
+            }
             Kind::Range { lo, hi, unit, .. } => text
                 .strip_suffix(unit)
                 .unwrap_or(text)
@@ -693,6 +739,18 @@ mod tests {
         assert_eq!(MODE.parse("fold"), Some(1.0), "any case");
         assert_eq!(TIME.parse("900 ms"), None, "out of range");
         assert_eq!(MIX.parse("loud"), None);
+    }
+
+    #[test]
+    fn a_range_can_name_its_lowest_value() {
+        let guard = sides_from(7);
+        assert_eq!(guard.display(0.0), "Off");
+        assert_eq!(guard.display(guard.normalized(120.0)), "120 Hz");
+        assert_eq!(guard.parse("off"), Some(0.0));
+        assert_eq!(guard.parse("120 Hz"), Some(guard.normalized(120.0)));
+        assert_eq!(guard.default_norm(), 0.0);
+        // A range with no name for it shows the number.
+        assert_eq!(mix(0).display(0.0), "0 %");
     }
 
     #[test]

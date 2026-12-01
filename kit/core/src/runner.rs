@@ -281,7 +281,13 @@ impl<P: Plugin> Runner<P> {
             0 => 0.0,
             count => bufs.iter().map(|buf| buf[k]).sum::<f32>() / count as f32,
         };
-        (0..n).for_each(|k| scope.push(mixed(&self.ins, k), mixed(&self.outs, k)));
+        // The sides of what goes out, for a picture of left against
+        // right: nothing where there is one channel.
+        let apart = |k: usize| match self.outs.len() {
+            2 => (self.outs[0][k] - self.outs[1][k]) * 0.5,
+            _ => 0.0,
+        };
+        (0..n).for_each(|k| scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k)));
     }
 
     pub fn rate(&self) -> f32 {

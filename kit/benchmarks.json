@@ -871,6 +871,53 @@
         "a panel widens over it all and moves nothing under it",
         "in the sheet no panel is cut off or scrolls, whatever the window"
       ]
+    },
+    {
+      "id": "stereo-meter",
+      "what": "Seeing the stereo picture: how alike the two sides are, and left against right",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "iZotope Ozone Imager",
+          "does": "A vectorscope with three views (Polar Sample, Polar Level, Lissajous) whose history fades over seconds, a correlation meter from +1 to -1, a correlation trace over time and a width spectrum",
+          "source": "https://s3.amazonaws.com/izotopedownloads/docs/ozone9/en/imager/index.html"
+        },
+        {
+          "who": "iZotope Insight 2 Sound Field",
+          "does": "A vectorscope with the same three views, clipped samples drawn in red, a balance meter under it and a correlation meter beside it",
+          "source": "https://s3.amazonaws.com/izotopedownloads/docs/insight200/en/sound-field/index.html"
+        }
+      ],
+      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought; a button before it opens the Stereo sheet with one picture of left against right, the number again, the peaks of the middle and the sides, and Mono. The line is read to a screen reader in words.",
+      "verdict": "under",
+      "gap": "One view where the leaders have three, no history that fades, no trace of the number over time and no width by frequency. The number is worked out in the page from the last 43 ms of sound and eased, not over a set window in the plugin, so it is a guide and not a measurement to quote.",
+      "next": "A fading history in the picture, and the number taken from kit_dsp::Correlation in the plugin where a plugin acts on it.",
+      "proof": []
+    },
+    {
+      "id": "bass-guard",
+      "what": "Keeping bass in the middle",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Brainworx bx_digital V3",
+          "does": "Mono Maker: folds everything below a chosen corner to mono by cutting the low end of the sides and making up the bass in the middle",
+          "source": "https://www.plugin-alliance.com/products/bx_digital-v3"
+        },
+        {
+          "who": "FabFilter Pro-Q",
+          "does": "A high-pass band set to act on the sides alone, with a choice of slopes and of zero-latency, natural or linear phase",
+          "source": null
+        }
+      ],
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. Under in two respects: one slope where Pro-Q offers many, and the middle's bass is not made up for what the sides lose, as Mono Maker's is; next is a render with no turn of phase at all.",
+      "verdict": "meets",
+      "proof": [
+        "a_guard_that_guards_nothing_is_caught",
+        "weighing_guards_the_bass_and_at_rest_leaves_the_very_samples",
+        "a_range_can_name_its_lowest_value",
+        "how alike the sides are is on the glass, and its button opens Stereo"
+      ]
     }
   ]
 }

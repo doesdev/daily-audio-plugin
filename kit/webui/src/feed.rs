@@ -114,7 +114,7 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// and nothing while it does not.
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
-    let samples = RefCell::new((Vec::new(), Vec::new()));
+    let samples = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
     Box::new(move || {
         let link = link.borrow();
         let scope = link.as_ref()?;
@@ -123,9 +123,9 @@ pub fn signal(link: ScopeLink) -> Feed {
             return None;
         }
         let mut samples = samples.borrow_mut();
-        let (input, output) = &mut *samples;
-        scope.latest(SHOWN, input, output);
-        Some(bridge::signal(scope.rate(), input, output))
+        let (input, output, apart) = &mut *samples;
+        scope.latest_wide(SHOWN, input, output, apart);
+        Some(bridge::signal(scope.rate(), input, output, apart))
     })
 }
 
@@ -146,8 +146,8 @@ mod tests {
         *link.borrow_mut() = Some(scope.clone());
         assert_eq!(feed(), None);
 
-        scope.push(0.5, -0.25);
-        scope.push(1.0, 3.0);
+        scope.push(0.5, -0.25, 0.125);
+        scope.push(1.0, 3.0, 0.0);
         let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
         assert_eq!(told["type"], "signal");
         assert_eq!(told["rate"], 48_000.0);
@@ -163,6 +163,8 @@ mod tests {
         assert_eq!(heard("input"), [0.5, 1.0]);
         // Past twice full scale it is held there, not wrapped.
         assert_eq!(heard("output"), [-0.25, 2.0]);
+        // The sides of what went out go with it.
+        assert_eq!(heard("side"), [0.125, 0.0]);
 
         assert_eq!(feed(), None);
     }

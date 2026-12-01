@@ -138,6 +138,26 @@ const mouse = (tab, type, point, button = 'left') =>
     type, ...point, button, buttons: button === 'left' ? 1 : 0, clickCount: 1
   })
 
+// A stereo sound as the host sends it: a middle and sides of two
+// tones each, `mid` and `side` loud. Made, not random, so a picture of
+// it is the same every time.
+export const sound = (mid, side, n = 1024) => {
+  // Two tones and a hiss, the hiss from a count so it never changes.
+  const hiss = (i, a) => ((Math.sin(i * 12.9898 * a + 4) * 43758.5453) % 1)
+  const tone = (i, a, b) =>
+    0.5 * Math.sin(i * a) + 0.2 * Math.sin(i * b + 1) + 0.3 * hiss(i, a)
+  const whole = (level, a, b) => Array.from({ length: n }, (_, i) =>
+    Math.round(level * tone(i, a, b) * 16384))
+  return {
+    type: 'signal',
+    rate: 48000,
+    scale: 16384,
+    input: whole(mid, 0.031, 0.47),
+    output: whole(mid, 0.031, 0.47),
+    side: whole(side, 0.083, 0.29)
+  }
+}
+
 export const STEPS = {
   click: async (tab, [spec]) => {
     const point = await at(tab, spec)
@@ -217,6 +237,12 @@ export const STEPS = {
     await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event })
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
   },
+  // The host sending a stereo sound, its middle `mid` loud and its
+  // sides `side`, a dozen times so an eased reading has arrived.
+  sound: (tab, [mid, side]) => tab.evaluate(
+    `Array.from({ length: 12 }).forEach(() =>
+      window.kit.receive(${JSON.stringify(sound(mid, side))})) ?? true`
+  ),
   // What the host would say next: a state or meters message.
   tell: (tab, [msg]) => tab.evaluate(
     `window.kit.receive(${JSON.stringify(msg)}) ?? true`
@@ -274,6 +300,18 @@ export const openScene = async (browser, url, scene, size) => {
   return tab
 }
 
+// What on the stage does not fit in it, by class: nothing, where the
+// glass has room, or while a panel lies over the whole editor.
+export const crowded = `(() => {
+  const stage = document.querySelector('.kit-stage')
+  if (!stage || document.querySelector('.kit-sheet[data-wide]')) return []
+  const room = stage.getBoundingClientRect()
+  return [...stage.querySelectorAll('*')].filter((el) => {
+    const r = el.getBoundingClientRect()
+    return r.height && (r.top < room.top - 1 || r.bottom > room.bottom + 1)
+  }).map((el) => el.className)
+})()`
+
 const shoot = async (browser, url, scene, size) => {
   const tab = await openScene(browser, url, scene, size)
   try {
@@ -281,6 +319,14 @@ const shoot = async (browser, url, scene, size) => {
     await tab.evaluate(frames)
     if (tab.errors.length) {
       throw fail('PAGEERROR', `${scene.name}: ${tab.errors.join('; ')}`)
+    }
+
+    // No picture is taken of a glass too full for what is on it: a
+    // plugin given more than its window holds is given a taller one.
+    const out = await tab.evaluate(crowded)
+    if (out.length) {
+      throw fail('CROWDED', `${scene.name}: the glass has no room for ` +
+        `${out.join(', ')}: its window is too short for what it holds`)
     }
 
     const clip = scene.crop ? await tab.evaluate(clipOf(scene.crop)) : null

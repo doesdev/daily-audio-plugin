@@ -50,6 +50,7 @@
     "tube": true,
     "transformer": "Its colour is a valve's curve; there is no transformer in it",
     "quality": true,
-    "levels": true
+    "levels": true,
+    "stereo": true
   }
 }
