@@ -1,5 +1,12 @@
 # Lodestone: what changed
 
+## 0.2.2 (2026-12-01)
+
+- A host that works in doubles (64-bit) is given its sound back in
+  doubles. Bypassed, or wherever the plugin leaves the sound alone,
+  it comes back exactly as it went in, where it was rounded on the
+  way through.
+
 ## 0.2.1 (2026-12-01)
 
 - Fixed: a low note had a faint hiss under it, and a render at Best

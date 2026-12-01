@@ -1,5 +1,12 @@
 # Shiver: what changed
 
+## 0.1.2 (2026-12-01)
+
+- A host that works in doubles (64-bit) is given its sound back in
+  doubles. Bypassed, or wherever the plugin leaves the sound alone,
+  it comes back exactly as it went in, where it was rounded on the
+  way through.
+
 ## 0.1.1 (2026-12-01)
 
 - A quiet sound through the valve wired as a triode no longer has a
