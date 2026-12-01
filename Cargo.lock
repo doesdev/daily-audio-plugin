@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aftersound"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "kit",
  "kit-clap",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "cone-rider"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -723,7 +723,7 @@ dependencies = [
 
 [[package]]
 name = "hand-me-down"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "kit",
  "kit-clap",
@@ -888,7 +888,7 @@ dependencies = [
 
 [[package]]
 name = "ironside"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1048,7 +1048,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1949,7 +1949,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undertow"
-version = "0.7.4"
+version = "0.7.5"
 dependencies = [
  "kit",
  "kit-clap",
