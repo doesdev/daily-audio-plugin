@@ -9,7 +9,7 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
-use kit_dsp::{Follower, Match, MidSide, Smooth};
+use kit_dsp::{BandMix, Bands, Follower, Match, MidSide, Smooth};
 
 // Indexes into PARAMS, for `Block`.
 pub const THRESHOLD: usize = 0;
@@ -28,6 +28,7 @@ pub const BALANCE: usize = 12;
 pub const LISTEN: usize = 13;
 pub const KEY: usize = 14;
 pub const GUARD: usize = 15;
+pub const BANDS: usize = 16;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -93,7 +94,9 @@ pub struct HandMeDown {
     heir: f32,
     hit_gain: Smooth,
     body_gain: Smooth,
-    mix: Smooth,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
     matcher: Match,
     halves: MidSide,
     output: Smooth,
@@ -190,6 +193,18 @@ impl Plugin for HandMeDown {
         kit::listen(17),
         kit::key(18),
         kit::sides_from(19),
+        kit::band_count(20),
+        kit::band_border(21, 1),
+        kit::band_border(22, 2),
+        kit::band_border(23, 3),
+        kit::band_border(24, 4),
+        kit::band_border(25, 5),
+        kit::band_mix(26, 1),
+        kit::band_mix(27, 2),
+        kit::band_mix(28, 3),
+        kit::band_mix(29, 4),
+        kit::band_mix(30, 5),
+        kit::band_mix(31, 6),
     ];
 
     // A sidechain: another track can say where the notes start.
@@ -227,13 +242,30 @@ impl Plugin for HandMeDown {
             heir: 0.0,
             hit_gain: Smooth::new(1.0, EASE_MS, 48_000.0),
             body_gain: Smooth::new(1.0, EASE_MS, 48_000.0),
-            mix: Smooth::new(1.0, EASE_MS, 48_000.0),
+            bands: Bands::new(48_000.0, 0),
+            band_start: BandMix::plain(1.0),
             matcher: Match::new(48_000.0),
             halves: MidSide::new(48_000.0),
             output: Smooth::new(1.0, EASE_MS, 48_000.0),
         };
         plugin.prepare(48_000.0, 1024);
         plugin
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+    }
+
+    fn latency(&self) -> u32 {
+        self.bands.delay() as u32
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -248,7 +280,8 @@ impl Plugin for HandMeDown {
         self.slow = Follower::new(15.0, 150.0, rate);
         self.hit_gain = Smooth::new(db_to_gain(at(HIT_GAIN)), EASE_MS, rate);
         self.body_gain = Smooth::new(db_to_gain(at(BODY_GAIN)), EASE_MS, rate);
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
         self.halves = MidSide::new(rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
@@ -256,6 +289,7 @@ impl Plugin for HandMeDown {
     }
 
     fn reset(&mut self) {
+        self.bands.reset();
         self.halves.reset();
         // The memory is not cleared: that is megabytes, and a host may
         // reset on the audio thread. With no note remembered nothing
@@ -281,7 +315,8 @@ impl Plugin for HandMeDown {
         let into = block.choice(INTO);
         let hit_gain = db_to_gain(block.value(HIT_GAIN));
         let body_gain = db_to_gain(block.value(BODY_GAIN));
-        let mix = block.value(MIX) / 100.0;
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
@@ -352,17 +387,20 @@ impl Plugin for HandMeDown {
 
             let (hit_gain, body_gain) =
                 (self.hit_gain.next(hit_gain), self.body_gain.next(body_gain));
-            let (mix, output) = (self.mix.next(mix), self.output.next(output));
-            let shaped = |own_half: f32, body: f32| {
-                let wet = own * hit_gain * own_half + (1.0 - own) * body_gain * body;
-                own_half + (wet - own_half) * mix
+            let output = self.output.next(output);
+            let wet = |own_half: f32, body: f32| {
+                own * hit_gain * own_half + (1.0 - own) * body_gain * body
             };
-            let (mid, side) = (shaped(own_mid, body_mid), shaped(own_side, body_side));
+            // The Mix, plain or by band. By band it is late by what the
+            // bands need, and what the level is matched to waits as
+            // long.
+            let mid = self.bands.next(0, own_mid, wet(own_mid, body_mid));
+            let side = self.bands.next(1, own_side, wet(own_side, body_side));
 
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let heard_now = left * left + right * right;
+            let heard_now = self.bands.wait(0, left * left + right * right);
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(heard_now, made, matching);
             // Soloing and weighing the halves come last, after the

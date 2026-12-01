@@ -30,6 +30,31 @@ pub fn cc_of(id: u32) -> Option<u8> {
         .filter(|&cc| cc < 128)
 }
 
+/// From the editor: a control has been taken hold of, or let go. A
+/// plugin is not started again for a new latency while one is held.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn hold(link: &ScopeLink, on: bool) {
+    if let Some(scope) = link.borrow().as_ref() {
+        scope.hold(on);
+    }
+}
+
+/// On the host's own thread: if the settings now ask for another
+/// latency than the processor was last prepared with, and nothing is
+/// held, the host is asked to start the plugin again. It then asks
+/// the processor how late it is, and the processor settles on the
+/// way (`Processor::resettle`). Says so once for each new latency.
+pub(crate) fn ask_restart(handler: &Handler, link: &ScopeLink) -> bool {
+    let due = link
+        .borrow()
+        .as_ref()
+        .is_some_and(|scope| scope.restart_due());
+    if due && let Some(host) = handler.borrow().as_ref() {
+        unsafe { host.restartComponent(RestartFlags_::kLatencyChanged) };
+    }
+    due
+}
+
 pub struct Controller {
     spec: Spec,
     values: Values,
@@ -178,6 +203,9 @@ impl IEditControllerTrait for Controller {
             .iter()
             .zip(values)
             .for_each(|(cell, v)| cell.set(v));
+        // The processor has had the same state already: if it wants
+        // another latency for it, this is where the host is asked.
+        ask_restart(&self.handler, &self.scope);
         kResultOk
     }
 
@@ -288,6 +316,10 @@ impl IEditControllerTrait for Controller {
         };
 
         cell.set(value.clamp(0.0, 1.0));
+        // A host playing automation with the editor shut says so
+        // here, on its own thread: the moment to ask it to start the
+        // plugin again if the latency is to change.
+        ask_restart(&self.handler, &self.scope);
         kResultOk
     }
 

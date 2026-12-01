@@ -391,6 +391,9 @@ fn settled<P: Plugin>(settings: &[(usize, f64)]) -> (Vec<f32>, Vec<f32>, Vec<f32
     for &(index, plain) in settings {
         runner.params[index] = P::PARAMS[index].normalized(plain);
     }
+    // Started again for these settings, as a host would be asked to:
+    // a plugin whose latency follows them is as late as they need.
+    runner.settle();
     let input = wide(RATE);
     let n = input[0].len();
     let late = runner.latency() as usize;
@@ -540,6 +543,197 @@ pub fn at_no_mix_it_gives_back_what_it_was_given<P: Plugin>() {
         left < 1e-6 && right < 1e-6,
         "at no mix the left is off by {left} and the right by {right}"
     );
+}
+
+// The settings of a mix by band, where the plugin has one: the count,
+// then each border and each band's mix as given, in the plugin's own
+// terms. None for a plugin without one, or with one channel.
+fn banded<P: Plugin>(borders: &[f64], mixes: &[f64]) -> Option<Vec<(usize, f64)>> {
+    let first = setting::<P>(kit::BANDS)?;
+    setting::<P>("mix")?;
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return None;
+    }
+    // Levels at nought and matching off, so only the mix is judged.
+    let rest = ["output", "gain_in", kit::MATCH]
+        .into_iter()
+        .filter_map(setting::<P>)
+        .map(|i| (i, 0.0));
+    Some(
+        std::iter::once((first, mixes.len() as f64))
+            .chain(
+                borders
+                    .iter()
+                    .enumerate()
+                    .map(|(k, hz)| (first + 1 + k, *hz)),
+            )
+            .chain(
+                mixes
+                    .iter()
+                    .enumerate()
+                    .map(|(k, mix)| (first + 6 + k, *mix)),
+            )
+            .chain(rest)
+            .collect(),
+    )
+}
+
+fn worst(a: &[f32], b: &[f32]) -> f32 {
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0f32, f32::max)
+}
+
+/// An effect whose Mix can be set by band (`kit::band_count`), with
+/// every band at nought, gives back what it was given, as late as it
+/// says and no later, on both sides: the dry sound is never filtered,
+/// whatever the borders. The latency it says is more than with one
+/// band by what the bands need, and no other.
+pub fn with_every_band_at_nought_it_gives_back_what_it_was_given<P: Plugin>() {
+    for borders in [&[1000.0][..], &[90.0, 190.0, 5000.0]] {
+        let mixes = vec![0.0; borders.len() + 1];
+        let Some(settings) = banded::<P>(borders, &mixes) else {
+            return;
+        };
+        let plain = Runner::<P>::new(RATE, 256).latency();
+        let mut runner = Runner::<P>::new(RATE, 256);
+        for &(index, value) in &settings {
+            runner.params[index] = P::PARAMS[index].normalized(value);
+        }
+        runner.settle();
+        let ms = P::latency_key(&runner.params);
+        assert!(
+            ms > 0,
+            "more than one band, and it says it needs no latency"
+        );
+        assert_eq!(
+            runner.latency() - plain,
+            (ms as f32 * 0.001 * RATE).round() as u32,
+            "the latency told for bands at {borders:?}"
+        );
+        let (in_l, in_r, out_l, out_r) = settled::<P>(&settings);
+        let (left, right) = (worst(&in_l, &out_l), worst(&in_r, &out_r));
+        assert!(
+            left < 1e-6 && right < 1e-6,
+            "with every band at nought the left is off by {left} and the right by {right}"
+        );
+    }
+}
+
+/// With every band at the same mix it is the plain Mix at that mix,
+/// only later: nothing is filtered, so no border can be heard.
+pub fn every_band_alike_is_the_plain_mix<P: Plugin>() {
+    let Some(by_band) = banded::<P>(&[200.0, 1000.0, 5000.0], &[40.0; 4]) else {
+        return;
+    };
+    let mix = setting::<P>("mix").expect("a mix");
+    let plain: Vec<(usize, f64)> = by_band
+        .iter()
+        .filter(|(i, _)| P::PARAMS[*i].key != kit::BANDS)
+        .copied()
+        .chain(std::iter::once((mix, 40.0)))
+        .collect();
+    let (_, _, plain_l, plain_r) = settled::<P>(&plain);
+    let (_, _, band_l, band_r) = settled::<P>(&by_band);
+    // Each is lined up with what went in, so with each other; the
+    // later one is the shorter.
+    let n = band_l.len();
+    let (left, right) = (worst(&plain_l[..n], &band_l), worst(&plain_r[..n], &band_r));
+    assert!(
+        left < 1e-5 && right < 1e-5,
+        "bands all at 40% are off the plain Mix at 40% by {left} and {right}"
+    );
+}
+
+/// A band at nought is left as it came, and a band at the whole of
+/// its mix is all effect. A low tone is put through with the border
+/// well above it: with the low band at nought the tone comes out as
+/// it went in, whatever the effect adds higher up; with the low band
+/// whole and the high one at nought, the tone comes out as the plain
+/// Mix at 100% gives it.
+pub fn each_band_has_the_mix_it_was_given<P: Plugin>() {
+    let (Some(low_dry), Some(low_wet)) = (
+        banded::<P>(&[1500.0], &[0.0, 100.0]),
+        banded::<P>(&[1500.0], &[100.0, 0.0]),
+    ) else {
+        return;
+    };
+    let whole: Vec<(usize, f64)> = low_wet
+        .iter()
+        .filter(|(i, _)| P::PARAMS[*i].key != kit::BANDS)
+        .copied()
+        .collect();
+    let n = RATE as usize;
+    let turn = |i: usize| std::f32::consts::TAU * 200.0 * i as f32 / RATE;
+    let tone: Vec<f32> = (0..n).map(|i| 0.25 * turn(i).sin()).collect();
+    let input = vec![tone.clone(), tone];
+    // How much of the tone is in what comes out, both sides together.
+    let much = |settings: &[(usize, f64)]| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        for &(index, value) in settings {
+            runner.params[index] = P::PARAMS[index].normalized(value);
+        }
+        runner.settle();
+        runner.render(&input, n, 256);
+        let out = runner.render(&input, n, 256);
+        let (re, im) = (n / 2..n).fold((0.0f64, 0.0f64), |(re, im), i| {
+            let (sin, cos) = (turn(i) as f64).sin_cos();
+            let x = (out[0][i] + out[1][i]) as f64 * 0.5;
+            (re + x * sin, im + x * cos)
+        });
+        re.hypot(im) / (n / 4) as f64
+    };
+    let kept = much(&low_dry);
+    assert!(
+        (kept / 0.25 - 1.0).abs() < 0.01,
+        "a band at nought: a tone of 0.25 in it came out at {kept}"
+    );
+    let (banded, plain) = (much(&low_wet), much(&whole));
+    assert!(
+        (banded - plain).abs() < 0.01 * plain.max(0.01),
+        "a band at the whole of its mix gave {banded} where the plain Mix gives {plain}"
+    );
+}
+
+/// With its Mix set by band and running, `process` never allocates,
+/// while the borders and the mixes are moved every block.
+pub fn a_mix_by_band_never_allocates<P: Plugin>() {
+    let (Some(one), Some(other)) = (
+        banded::<P>(&[90.0, 190.0, 5000.0], &[100.0, 0.0, 60.0, 0.0]),
+        banded::<P>(&[300.0, 2000.0, 9000.0], &[0.0, 100.0, 20.0, 80.0]),
+    ) else {
+        return;
+    };
+    let audio = signals::sung(RATE);
+    let block = 64;
+    let mut runner = Runner::<P>::new(RATE, block);
+    let set = |runner: &mut Runner<P>, settings: &[(usize, f64)]| {
+        for &(index, value) in settings {
+            runner.params[index] = P::PARAMS[index].normalized(value);
+        }
+    };
+    set(&mut runner, &one);
+    runner.settle();
+    play(&mut runner, &audio[..block * 4], &[], block);
+    let mut out = vec![0.0; audio.len()];
+    let count = allocations(|| {
+        let mut start = 0;
+        let mut turn = 0;
+        while start + block <= audio.len() {
+            set(&mut runner, if turn % 2 == 0 { &other } else { &one });
+            runner.run(
+                block,
+                Transport::default(),
+                |_, s, into| into.copy_from_slice(&audio[start + s..start + s + into.len()]),
+                |_, s, from| out[start + s..start + s + from.len()].copy_from_slice(from),
+                |_| {},
+            );
+            start += block;
+            turn += 1;
+        }
+    });
+    assert_eq!(count, 0, "allocations or frees with the Mix set by band");
 }
 
 /// A plugin that lets the middle or the sides be heard alone gives

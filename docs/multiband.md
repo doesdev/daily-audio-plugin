@@ -8,8 +8,13 @@ what was measured, what is built and what is not. The sheet's design
 was chosen on the canvas on 2026-12-01: a small button beside the Mix
 label, and a sheet that draws the bands, each as tall as its mix.
 
-**Built:** `kit_dsp::Bands`, the filter, with its tests. **Not
-built:** the settings, the sheet, and any plugin using it.
+**Built**, all of it: the filter (`kit_dsp::Bands`), the settings,
+the sheet, a latency that follows the bands, and every plugin with a
+Mix. Not verified in a real host: how each takes being asked to start
+a plugin again for a new latency (below).
+
+In the editor and the manuals the word is **latency**, which is what
+an audio engineer calls it.
 
 ## What the leaders do
 
@@ -106,71 +111,108 @@ dry sound untouched. It stays open (below).
 
 ## What it costs
 
-`kit_dsp::Bands` as built, a left and a right, measured on the build
-machine on 2026-12-01 (`bands::tests::cost`):
+`kit_dsp::Bands` with four bands, a left and a right, measured on the
+build machine on 2026-12-01 (`bands::tests::cost`):
 
-| Rate | One band | Four bands | Working a filter out |
-| --- | --- | --- | --- |
-| 48 kHz | 0.1% of a core | 4.6% | 0.2 ms |
-| 96 kHz | 0.3% | 16.6% | 0.4 ms |
-| 192 kHz | 0.5% | 58% | 0.5 ms |
+| Rate | One band | 5 ms | 20 ms | 40 ms | Working a filter out |
+| --- | --- | --- | --- | --- | --- |
+| 48 kHz | 0.1% of a core | 0.8% | 1.1% | 1.5% | 0.04 ms a block at most |
+| 96 kHz | 0.1% | 1.6% | 2.5% | 3.6% | 0.06 ms |
+| 192 kHz | 0.2% | 4.1% | 6.0% | 7.7% | 0.11 ms |
 
-One band is the plain mix and filters nothing. With bands it is one
-sum over 20 ms of sound for every sample, which at 48 kHz is fair and
-above that is not: twice the rate is four times the work. Before it
-goes into a plugin the sum is to be done in pieces by transform (a
-short head summed directly so nothing is added to the lateness, the
-long tail by FFT), which is the known way to make this cost a few
-tenths of a percent at any rate. The filter and its tests do not
-change for that.
+One band is the plain Mix and filters nothing. With bands, the sum
+over the filter is done in pieces: the first 64 samples of it (at
+48 kHz) directly, so nothing is added to the latency, and the rest a
+block at a time by transform. Summed whole it cost 4.6%, 16.6% and
+58% at the three rates. A new filter is worked out a little each
+block over about fourteen blocks, then crossed to over 43 ms, so a
+border being dragged is followed about twenty times a second.
 
-## What is proposed
+## Latency that follows the bands
 
-1. `kit_dsp::Bands` (built): borders and a mix for each band in, one
-   filter out, run on the difference. It allocates when it is made
-   and never after; a change of border or mix is crossed to over 43
-   ms, one change at a time.
-2. `kit::mix_bands`: the settings. A count of bands, a border between
-   each pair and a mix for each, all automatable, with ids fixed for
-   good. **Up to six bands** is proposed, for the sheet's sake and not
-   for the sound's. **No band narrower than 100 Hz**, which is where
-   it stops reaching its own mix, and no border under 40 Hz.
-3. No turn of phase. Late only while there is more than one band,
-   by as much as the bands drawn need; the lateness is told to the
-   host and everything else is made to wait as long.
-4. The suite holds any plugin with it to three things: all bands at
-   nought is the dry sound to 120 dB, all bands alike is the plain
-   Mix to 100 dB, and a band heard alone holds what was set at its
-   middle.
-5. The guard for bass on the sides gets its render with no turn of
-   phase from the same linear-phase low-pass, which is why that item
-   of `docs/mid-side.md` waits for this.
-6. The standing order applies: `bands` joins `TOOLS`, and every
-   plugin with a Mix takes it or says why not.
+A filter's borders are as sharp as it is long. At 20 ms a border is
+done within about 43 Hz either side of where it is put, and that
+width halves each time the length doubles. So the latency is chosen
+from the bands: the shortest of 5, 10, 20 and 40 ms at which the
+narrowest band is still at least `2000 / ms` Hz wide, the lowest band
+counting as twice its border since it reaches as far below nought.
+
+| Narrowest band | Latency |
+| --- | --- |
+| 400 Hz or wider (lowest border at 200 Hz or above) | 5 ms |
+| 200 Hz | 10 ms |
+| 100 Hz | 20 ms |
+| under 100 Hz | 40 ms |
+
+No band may be narrower than 50 Hz, and no border lower than 25 Hz.
+One band is no latency at all.
+
+A host is told one figure for a plugin's latency and lines every
+other track up by it, so the plugin cannot simply become later while
+it runs. What happens instead (`Plugin::latency_key`,
+`Plugin::settle`):
+
+1. The plugin says which settings its latency follows. While it runs
+   it stays exactly as late as it last told the host, whatever the
+   settings do: with a longer latency wanted and not yet had, the
+   borders are as wide as the present filter makes them, and with
+   bands wanted and no latency at all yet, the bands are heard as
+   their mean.
+2. When the settings ask for another latency and nobody has hold of a
+   control in the editor, the host is asked, once, to start the
+   plugin again: `restartComponent(kLatencyChanged)` in VST3,
+   `request_restart` in CLAP. Mid-drag it is not asked, so a drag is
+   not cut into; it is asked when the border is let go.
+3. The host stops the plugin, asks how late it is and starts it
+   again. The plugin is prepared afresh for its settings on the way.
+   There is a short gap in the sound, which is the host's.
+
+Both formats are tested with a host of the kit's own that does what
+the formats' documents say a host does. **What Cubase, Live, Reaper
+and the rest each do when asked has not been seen here.** A host
+that ignores the plea leaves the plugin as late as it was, which is
+safe and means the bands are not heard as drawn until the plugin is
+next started.
+
+## The sheet
+
+Chosen on the canvas, 2026-12-01. A small round button beside the
+word Mix opens it. The spectrum from 20 Hz to 20 kHz is one band to
+begin with; a double click cuts a band in two there, up to six; a
+band is dragged up and down for its mix and a border left and right;
+a double click on a border takes it away; One band puts the plain
+Mix back. The line across is the mix as the filter makes it. Beside
+the name it says the latency, and for a few seconds after a move
+changes it, why. While Mix is by band the number on the main sheet
+is replaced by the bands. Every part of it works from the keyboard.
+
+## What holds a plugin to it
+
+The suite, for any plugin with `kit::band_count`:
+
+- every band at nought gives back the sound that came in to 120 dB,
+  as late as the bands need and no later;
+- every band alike is the plain Mix to 100 dB;
+- a band at nought is left as it came, and a band at the whole of
+  its mix is all effect, each to 1%;
+- nothing is allocated while the bands are moved.
 
 ## Decided by the owner, 2026-12-01
 
-- **The lateness is paid only while Mix is set by band.** One band
-  is the plain Mix, as it is today, with none. Nothing changes for
-  anyone who does not use it.
-- **No way with no latency.** The sheet says plainly that a mix by
-  band costs lateness; a person who wants none stays with the plain
-  Mix. Phase is not traded away for it.
-- **The lateness follows the bands, if it can.** Wide bands high up
-  need a short filter and narrow ones low down a long one, so the
-  lateness is to be worked out from the bands the person has drawn,
-  shown in the sheet in milliseconds, and said in the hint line when
-  a move changes it. If that cannot be done well, 20 ms always.
-- **Six bands at most.**
+- The latency is paid only while Mix is set by band.
+- No way with no latency: the sheet says plainly that a mix by band
+  adds latency, and a person who wants none keeps to one band.
+- The latency follows the bands, in steps, changing when a border is
+  let go, and is shown in the sheet beside the name.
+- Six bands at most.
 
-## Still to settle, in the build
+## Not done
 
-- How the lateness steps. A host takes a change of lateness with a
-  short gap, so it should move in a few steps (5, 10, 20, 40 ms is
-  the sketch) and only when a border is let go, not while it is
-  dragged: while held, the picture shows the border as wide as the
-  present filter makes it.
-- Where in the sheet the figure sits: on the canvas.
+- The phase-free filter for the guard for bass on the sides
+  (`docs/mid-side.md`), which is to use the same low-pass.
+- A sum cheaper still above 96 kHz: pieces of more than one size.
+- The pictures of plugins that draw their Mix (Ironside,
+  Hand-Me-Down) draw the plain Mix while it is set by band.
 
 ## Sources
 

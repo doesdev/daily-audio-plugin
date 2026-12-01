@@ -171,6 +171,9 @@ pub struct Runner<P: Plugin> {
     lag: Vec<Vec<f32>>,
     lag_at: usize,
     rendering: bool,
+    /// The plugin's `latency_key` for the settings it was last
+    /// prepared with.
+    settled: u32,
 }
 
 /// Which of a test's channels feeds channel `ch` of a plugin whose own
@@ -194,6 +197,8 @@ impl<P: Plugin> Runner<P> {
     pub fn new(rate: f32, max_block: usize) -> Self {
         let max = max_block.max(1);
         let mut plugin = P::new();
+        let params: Vec<f64> = P::PARAMS.iter().map(Param::default_norm).collect();
+        plugin.settle(&params);
         plugin.prepare(rate, max);
         let buffers = |n: u32| (0..n).map(|_| vec![0.0; max]).collect();
         Self {
@@ -203,7 +208,8 @@ impl<P: Plugin> Runner<P> {
             ins: buffers(P::INFO.audio_in),
             keys: buffers(Spec::of::<P>().key_in),
             outs: buffers(P::INFO.audio_out),
-            params: P::PARAMS.iter().map(Param::default_norm).collect(),
+            settled: P::latency_key(&params),
+            params,
             pending: Vec::with_capacity(EVENTS),
             piece: Vec::with_capacity(EVENTS),
             sent: Vec::with_capacity(EVENTS),
@@ -240,8 +246,34 @@ impl<P: Plugin> Runner<P> {
         }
         self.rendering = on;
         self.plugin.rendering(on);
+        self.settle();
+    }
+
+    /// Prepares the plugin afresh for the settings as they are now in
+    /// `params`: its latency may be different after. Allocates, so
+    /// never on the audio thread; a host does it between stopping the
+    /// plugin and starting it again.
+    pub fn settle(&mut self) {
+        self.plugin.settle(&self.params);
         self.plugin.prepare(self.rate, self.max);
+        self.settled = P::latency_key(&self.params);
         self.keep_lag();
+        self.tell_latency();
+    }
+
+    /// Whether the settings now ask for another latency than the
+    /// plugin was last prepared with.
+    pub fn unsettled(&self) -> bool {
+        P::latency_key(&self.params) != self.settled
+    }
+
+    /// Lets whoever watches know what latency the settings ask for
+    /// and what was last prepared. Each block does it; a host does it
+    /// too when it changes `params` between blocks.
+    pub fn tell_latency(&self) {
+        if let Some(scope) = &self.scope {
+            scope.latency(P::latency_key(&self.params), self.settled);
+        }
     }
 
     pub fn rendering(&self) -> bool {
@@ -271,6 +303,7 @@ impl<P: Plugin> Runner<P> {
     pub fn watch(&mut self, scope: Arc<Scope>) {
         scope.set_rate(self.rate);
         self.scope = Some(scope);
+        self.tell_latency();
     }
 
     fn show(&self, n: usize) {
@@ -288,6 +321,7 @@ impl<P: Plugin> Runner<P> {
             _ => 0.0,
         };
         (0..n).for_each(|k| scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k)));
+        scope.latency(P::latency_key(&self.params), self.settled);
     }
 
     pub fn rate(&self) -> f32 {
@@ -648,6 +682,86 @@ mod tests {
                 assert_eq!(out[0][i], ramp[0][i - late as usize], "sample {i}");
             }
         }
+    }
+
+    // Late by as many samples as its one setting says, a delay and
+    // nothing else: but only as it was last settled.
+    struct Follows {
+        late: usize,
+        kept: Vec<f32>,
+        at: usize,
+    }
+
+    impl Plugin for Follows {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] =
+            &[crate::range(0, "late", "Late", "", (0.0, 100.0, 0.0), "").step(1.0)];
+
+        fn new() -> Self {
+            Self {
+                late: 0,
+                kept: Vec::new(),
+                at: 0,
+            }
+        }
+
+        fn settle(&mut self, settings: &[f64]) {
+            self.late = Self::latency_key(settings) as usize;
+        }
+
+        fn latency_key(settings: &[f64]) -> u32 {
+            Self::PARAMS[0].plain(settings[0]) as u32
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {
+            self.kept = vec![0.0; self.late.max(1)];
+            self.at = 0;
+        }
+
+        fn latency(&self) -> u32 {
+            self.late as u32
+        }
+
+        fn process(&mut self, block: &mut Block) {
+            let (input, output) = block.io(0);
+            for (o, i) in output.iter_mut().zip(input) {
+                match self.late {
+                    0 => *o = *i,
+                    _ => {
+                        *o = std::mem::replace(&mut self.kept[self.at], *i);
+                        self.at = (self.at + 1) % self.late;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_latency_that_follows_the_settings_changes_only_when_settled() {
+        let ramp = vec![(1..=400).map(|i| i as f32).collect::<Vec<f32>>()];
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Follows>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        assert_eq!(runner.latency(), 0);
+        assert!(!runner.unsettled());
+
+        // The setting moves while it runs: it is not late by more
+        // yet, the host having been told nothing, but it is known to
+        // want to be, and whoever watches is told so.
+        runner.params[0] = 0.3;
+        let out = runner.render(&ramp, 400, 64);
+        assert_eq!(out[0], ramp[0]);
+        assert_eq!(runner.latency(), 0);
+        assert!(runner.unsettled());
+        assert!(scope.restart_due());
+
+        // Settled, it is, and what it is bypassed to waits as long.
+        runner.settle();
+        assert_eq!(runner.latency(), 30);
+        assert!(!runner.unsettled());
+        let out = runner.render(&ramp, 400, 64);
+        assert_eq!(out[0][30..], ramp[0][..370]);
+        assert!(!scope.restart_due());
     }
 
     #[test]

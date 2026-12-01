@@ -175,15 +175,15 @@ day's new plugin.
 
 The line-up as it stands, by `tools` in each `benchmark.json`:
 
-| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Undertow | yes | yes | yes | yes | no | yes | yes | yes |
-| Ironside | yes | yes | yes | no | yes | yes | yes | yes |
-| Cone Rider | yes | yes | yes | no | no | yes | yes | yes |
-| Lodestone | yes | yes | no | no | yes | yes | yes | no |
-| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes |
-| Aftersound | no | no | yes | no | no | no | no | yes |
-| Template | yes | yes | no | no | no | no | no | no |
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes |
+| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes |
+| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes |
+| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes |
+| Aftersound | no | no | yes | no | no | no | no | yes | no |
+| Template | yes | yes | no | no | no | no | no | no | yes |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 

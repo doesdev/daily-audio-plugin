@@ -9,7 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    Bend, Delay, IronShape, Match, MidSide, Need, Oversampled, Smooth, Transformer, pole,
+    BandMix, Bands, Bend, Delay, IronShape, Match, MidSide, Need, Oversampled, Smooth, Transformer,
+    pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -36,6 +37,7 @@ pub const RENDER: usize = 19;
 pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
 pub const GUARD: usize = 22;
+pub const BANDS: usize = 23;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -113,7 +115,9 @@ impl Bend for Choke {
 
 pub struct Ironside {
     rate: f32,
-    mix: Smooth,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
     output: Smooth,
     gain_in: Smooth,
     matcher: Match,
@@ -202,6 +206,18 @@ impl Plugin for Ironside {
         kit::input_level(23),
         kit::level_link(24),
         kit::sides_from(25),
+        kit::band_count(26),
+        kit::band_border(27, 1),
+        kit::band_border(28, 2),
+        kit::band_border(29, 3),
+        kit::band_border(30, 4),
+        kit::band_border(31, 5),
+        kit::band_mix(32, 1),
+        kit::band_mix(33, 2),
+        kit::band_mix(34, 3),
+        kit::band_mix(35, 4),
+        kit::band_mix(36, 5),
+        kit::band_mix(37, 6),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -222,7 +238,8 @@ impl Plugin for Ironside {
         let rate = 48_000.0;
         Self {
             rate,
-            mix: Smooth::new(1.0, EASE_MS, rate),
+            bands: Bands::new(48_000.0, 0),
+            band_start: BandMix::plain(1.0),
             output: Smooth::new(1.0, EASE_MS, rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
@@ -244,13 +261,26 @@ impl Plugin for Ironside {
     }
 
     fn latency(&self) -> u32 {
-        self.heard.delay() as u32
+        (self.heard.delay() + self.bands.delay()) as u32
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
@@ -267,6 +297,7 @@ impl Plugin for Ironside {
     }
 
     fn reset(&mut self) {
+        self.bands.reset();
         self.halves.reset();
         self.heard.reset(Transformer::reset);
         self.core.reset();
@@ -282,7 +313,8 @@ impl Plugin for Ironside {
         let rest = block.value(CORNER);
         let ceiling = block.value(CEILING) * 1000.0;
         let recover = block.value(RECOVER);
-        let mix = block.value(MIX) / 100.0;
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         let output = db_to_gain(block.value(OUTPUT));
         let gain_in = db_to_gain(block.value(GAIN_IN));
         let matching = block.choice(MATCH) == 1;
@@ -323,7 +355,7 @@ impl Plugin for Ironside {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (mix, output) = (self.mix.next(mix), self.output.next(output));
+            let output = self.output.next(output);
             // Input is the level of everything that follows: what
             // fills the core, what is wound on it, and what that is
             // mixed with. A sidechain is another track's and is left
@@ -369,13 +401,16 @@ impl Plugin for Ironside {
             right_was.write(right);
             let (left, right) = (left_was.read(late), right_was.read(late));
             let (mid, side) = kit_dsp::encode(left, right);
-            let mid = mid + (bent_mid - mid) * mix;
-            let side = side + (bent_side - side) * mix;
+            // The Mix, plain or by band. By band it is late by what the
+            // bands need, and what the level is matched to waits as
+            // long.
+            let mid = self.bands.next(0, mid, bent_mid);
+            let side = self.bands.next(1, side, bent_side);
 
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let came = left * left + right * right;
+            let came = self.bands.wait(0, left * left + right * right);
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(came, made, matching);
             // Soloing and weighing the halves come last.

@@ -357,6 +357,118 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
   })
 })
 
+test('the Mix can be set band by band from the button beside it', async (assert) => {
+  const plain = (key) => `(() => {
+    const { params, values } = window.kit.store.get()
+    const i = params.findIndex((p) => p.key === '${key}')
+    const row = params[i]
+    return Math.round(row.lo + Math.pow(values[i], row.skew || 1) * (row.hi - row.lo))
+  })()`
+  const at = (key) => (tab) => tab.evaluate(plain(key))
+  const late = (tab) => text(tab, '.kit-bands-late')
+  const count = (tab, sel) => tab.evaluate(
+    `document.querySelectorAll(${JSON.stringify(sel)}).length`)
+  const box = (sel) => `(() => {
+    const r = document.querySelector('${sel}').getBoundingClientRect()
+    return [r.left, r.top, r.right, r.bottom]
+  })()`
+  const dbl = async (tab, sel, part) => {
+    const [x0, y0, x1, y1] = await tab.evaluate(box(sel))
+    const point = { x: x0 + (x1 - x0) * part, y: (y0 + y1) / 2 }
+    const press = (type, clickCount) => tab.send('Input.dispatchMouseEvent',
+      { type, ...point, button: 'left', clickCount })
+    await press('mousePressed', 1)
+    await press('mouseReleased', 1)
+    await press('mousePressed', 2)
+    await press('mouseReleased', 2)
+  }
+  await onGallery('main', [], async (tab) => {
+    // The way in is beside the name, and at rest Mix is its number.
+    assert.true(await has(tab, '[data-key="mix"] .kit-title .kit-bands-open'))
+    assert.false(await has(tab, '[data-key="mix"][data-banded]'))
+    await click(tab, '.kit-bands-open')
+    assert.is(await text(tab, '.kit-panel-title'), 'Mix')
+    assert.is(await count(tab, '.kit-band'), 1)
+    assert.is(await late(tab), 'No latency')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-one-band").disabled'))
+
+    // One band is the plain Mix: dragged down, Mix goes down.
+    await STEPS.drag(tab, ['[data-band="0"]', -30])
+    const mix = await at('mix')(tab)
+    assert.true(mix < 90 && mix > 40, `${mix}`)
+
+    // A double click cuts the band in two there, each half with its
+    // mix, and from then on it has latency and says how much.
+    await tab.evaluate('window.posted.length = 1')
+    await dbl(tab, '.kit-bands', 2 / 3)
+    assert.is(await at('bands')(tab), 2)
+    const border = await at('border_1')(tab)
+    assert.true(Math.abs(border - 2000) < 150, `${border}`)
+    assert.is(await at('mix_1')(tab), mix)
+    assert.is(await at('mix_2')(tab), mix)
+    assert.is(await late(tab), '5 ms latency')
+    // The host is told of it as one gesture on each setting.
+    const sent = (await posted(tab)).map((m) => m.type)
+    assert.is(sent.filter((t) => t === 'begin').length,
+      sent.filter((t) => t === 'end').length)
+    assert.true(sent.indexOf('set') > sent.lastIndexOf('begin') - 1)
+
+    // The upper band is dragged down: its mix alone moves.
+    await STEPS.drag(tab, ['[data-band="1"]', -20])
+    assert.is(await at('mix_1')(tab), mix)
+    assert.true(await at('mix_2')(tab) < mix)
+
+    // The border is dragged down the spectrum, and the latency
+    // follows it and says why.
+    const [x0, y0, x1, y1] = await tab.evaluate(box('[data-border="0"]'))
+    const from = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 }
+    const move = (type, x) => tab.send('Input.dispatchMouseEvent',
+      { type, x, y: from.y, button: 'left', buttons: 1, clickCount: 1 })
+    await move('mousePressed', from.x)
+    await move('mouseMoved', from.x - 330)
+    assert.true(await has(tab, '[data-border="0"][data-held]'))
+    await move('mouseReleased', from.x - 330)
+    const low = await at('border_1')(tab)
+    assert.true(low < 100 && low >= 25, `${low}`)
+    assert.is(await late(tab), low * 2 >= 100 ? '20 ms latency' : '40 ms latency')
+    assert.true((await text(tab, '.kit-bands-why')).includes('It was 5.'))
+
+    // With the keyboard: a band is cut with Enter, a border moved a
+    // semitone a press and taken away with Delete.
+    await STEPS.focus(tab, ['[data-band="1"]'])
+    await STEPS.key(tab, ['Enter'])
+    assert.is(await at('bands')(tab), 3)
+    assert.is(await count(tab, '.kit-border'), 2)
+    await STEPS.focus(tab, ['[data-border="1"]'])
+    const before = await at('border_2')(tab)
+    await STEPS.key(tab, ['ArrowRight'])
+    const after = await at('border_2')(tab)
+    assert.true(Math.abs(after / before - Math.pow(2, 1 / 12)) < 0.01,
+      `${before} ${after}`)
+    await STEPS.key(tab, ['Delete'])
+    assert.is(await at('bands')(tab), 2)
+
+    // Shut, the bands stand where Mix's number was.
+    await click(tab, '.kit-done')
+    assert.true(await has(tab, '[data-key="mix"][data-banded]'))
+    assert.is(await count(tab, '.kit-bands-spark i'), 2)
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-bands-open").getAttribute("aria-pressed")'),
+    'true')
+
+    // One band is the plain Mix again, at the lowest band's mix, with
+    // no latency.
+    await click(tab, '.kit-bands-spark')
+    await click(tab, '.kit-one-band')
+    assert.is(await at('bands')(tab), 1)
+    assert.is(await at('mix')(tab), mix)
+    assert.is(await late(tab), 'No latency')
+    await click(tab, '.kit-done')
+    assert.false(await has(tab, '[data-key="mix"][data-banded]'))
+  })
+})
+
 test('how alike the sides are is on the glass, and its button opens Stereo', async (assert) => {
   const said = 'document.querySelector(".kit-alike-said").textContent'
   const frames = `new Promise((r) => requestAnimationFrame(() =>

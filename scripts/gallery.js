@@ -97,6 +97,17 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
       'Below this the sides are taken away', { step: 5, steps: 60 }),
     floor: 'Off'
   },
+  // A mix by band: the count, five borders and six mixes, as
+  // kit::band_count and the eleven after it have them.
+  range(50, 'bands', 'Bands', [1, 6, 1], '', 'How many bands the Mix is set by',
+    { step: 1, steps: 5 }),
+  ...[120, 500, 2000, 6000, 12000].map((hz, k) => ({
+    ...range(51 + k, `border_${k + 1}`, `Border ${k + 1}`, [25, 20000, 25], 'Hz',
+      'Where one band of the Mix ends and the next begins', { skew: 3, step: 1 }),
+    default: Math.pow((hz - 25) / 19975, 1 / 3)
+  })),
+  ...[1, 2, 3, 4, 5, 6].map((n) => range(55 + n, `mix_${n}`, `Band ${n} mix`,
+    [0, 100, 100], '%', 'How much of this band is the effect')),
   range(42, 'gain_in', 'Input', [-24, 24, 0], 'dB',
     'How hard the sound is pushed in', { decimals: 1 }),
   { ...list(43, 'level_link', 'Link levels', ['Off', 'On'],
@@ -240,6 +251,31 @@ export const SCENES = [
     steps: [
       ['tell', { type: 'learn', waiting: 1, map: { 0: 74 } }],
       ['menu', '[data-key="drive"] .kit-scrub']
+    ]
+  },
+  {
+    name: 'mix-bands',
+    steps: [
+      ['click', '.kit-bands-open'],
+      ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['away']
+    ]
+  },
+  {
+    name: 'mix-banded',
+    steps: [
+      ['click', '.kit-bands-open'],
+      ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['click', '.kit-done'],
+      ['away']
+    ]
+  },
+  {
+    name: 'mix-held',
+    steps: [
+      ['click', '.kit-bands-open'],
+      ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['press', '[data-band="1"]', 0]
     ]
   },
   {

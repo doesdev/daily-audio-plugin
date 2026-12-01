@@ -92,7 +92,8 @@ export const TOOLS = {
   transformer: 'kit::iron_drive(',
   quality: 'kit::oversampling(',
   levels: 'kit::level_link(',
-  stereo: 'kit::sides_from('
+  stereo: 'kit::sides_from(',
+  bands: 'kit::band_count('
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -158,7 +159,8 @@ const RUST = [
   'kit/test/tests/teeth.rs', 'kit/dsp/src/oversample.rs',
   'kit/core/src/defaults.rs', 'kit/dsp/src/smooth.rs',
   'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs',
-  'kit/core/src/param.rs'
+  'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',
+  'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs'
 ]
 
 export const allProblems = () => {

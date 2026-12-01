@@ -25,6 +25,14 @@ pub struct Scope {
     apart: Box<[AtomicU32]>,
     written: AtomicU64,
     rate: AtomicU32,
+    // For a plugin whose latency follows its settings
+    // (`Plugin::latency_key`): the key the settings ask for now, the
+    // key last prepared, the last one the host was asked to restart
+    // for, and how many controls the editor has hold of.
+    wanted: AtomicU32,
+    settled: AtomicU32,
+    asked: AtomicU32,
+    held: AtomicU32,
 }
 
 impl Default for Scope {
@@ -38,6 +46,10 @@ impl Default for Scope {
             apart: ring(),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
+            wanted: AtomicU32::new(0),
+            settled: AtomicU32::new(0),
+            asked: AtomicU32::new(0),
+            held: AtomicU32::new(0),
         }
     }
 }
@@ -50,6 +62,48 @@ impl Scope {
     /// The sample rate of what is kept, or 0 before audio has run.
     pub fn rate(&self) -> f32 {
         f32::from_bits(self.rate.load(Ordering::Relaxed))
+    }
+
+    /// From wherever the settings are known: the latency key they ask
+    /// for now and the one the plugin was last prepared with.
+    pub fn latency(&self, wanted: u32, settled: u32) {
+        self.wanted.store(wanted, Ordering::Relaxed);
+        self.settled.store(settled, Ordering::Relaxed);
+    }
+
+    /// From the editor: a control has been taken hold of (`true`) or
+    /// let go. A plugin is not started again while one is held, so a
+    /// drag is not cut into by it.
+    pub fn hold(&self, on: bool) {
+        match on {
+            true => self.held.fetch_add(1, Ordering::Relaxed),
+            false => self
+                .held
+                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                    Some(n.saturating_sub(1))
+                })
+                .unwrap_or(0),
+        };
+    }
+
+    /// Whether the editor has hold of a control.
+    pub fn is_held(&self) -> bool {
+        self.held.load(Ordering::Relaxed) > 0
+    }
+
+    /// Whether the host should now be asked to start the plugin again
+    /// for a new latency: the settings ask for one it was not prepared
+    /// with, nothing is held, and it has not been asked for this one
+    /// already. Asking is the caller's to do; this only says once.
+    pub fn restart_due(&self) -> bool {
+        let wanted = self.wanted.load(Ordering::Relaxed);
+        if wanted == self.settled.load(Ordering::Relaxed) {
+            // Nothing to ask for, so the next change is asked afresh.
+            self.asked.store(wanted, Ordering::Relaxed);
+            return false;
+        }
+        self.held.load(Ordering::Relaxed) == 0
+            && self.asked.swap(wanted, Ordering::Relaxed) != wanted
     }
 
     /// From the audio thread: one sample each way, and the sides of
@@ -143,6 +197,38 @@ mod tests {
         let (mut i, mut o, mut a) = (Vec::new(), Vec::new(), Vec::new());
         scope.latest_wide(2, &mut i, &mut o, &mut a);
         assert_eq!((o, a), (vec![0.5, 0.1], vec![0.25, -0.1]));
+    }
+
+    #[test]
+    fn a_restart_is_due_once_for_each_new_latency_and_never_mid_drag() {
+        let scope = Scope::default();
+        assert!(!scope.restart_due());
+        // The settings ask for another latency while a control is held.
+        scope.hold(true);
+        scope.latency(20, 0);
+        assert!(!scope.restart_due());
+        // Let go: due, once.
+        scope.hold(false);
+        assert!(scope.restart_due());
+        assert!(!scope.restart_due());
+        // Another asked for before the host has acted: due again.
+        scope.latency(40, 0);
+        assert!(scope.restart_due());
+        // The host started it again: nothing due.
+        scope.latency(40, 40);
+        assert!(!scope.restart_due());
+        // Back to what it was, and to 40 again: each is asked afresh.
+        scope.latency(0, 40);
+        assert!(scope.restart_due());
+        scope.latency(40, 40);
+        assert!(!scope.restart_due());
+        scope.latency(0, 40);
+        assert!(scope.restart_due());
+        // Letting go more often than taking hold does not stick.
+        scope.hold(false);
+        scope.hold(true);
+        scope.latency(20, 40);
+        assert!(!scope.restart_due());
     }
 
     #[test]

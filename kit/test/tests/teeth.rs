@@ -456,3 +456,56 @@ impl Plugin for Unguarded {
 fn a_guard_that_guards_nothing_is_caught() {
     checks::the_guard_keeps_the_bass_in_the_middle::<Unguarded>();
 }
+
+// Offers a Mix by band and has only the plain Mix: half as loud wet,
+// whatever the bands say.
+struct Unbanded;
+
+impl Plugin for Unbanded {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.unbanded", 309);
+    const PARAMS: &'static [Param] = &[
+        kit::mix(1),
+        kit::band_count(2),
+        kit::band_border(3, 1),
+        kit::band_border(4, 2),
+        kit::band_border(5, 3),
+        kit::band_border(6, 4),
+        kit::band_border(7, 5),
+        kit::band_mix(8, 1),
+        kit::band_mix(9, 2),
+        kit::band_mix(10, 3),
+        kit::band_mix(11, 4),
+        kit::band_mix(12, 5),
+        kit::band_mix(13, 6),
+    ];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        let mix = block.value(0) / 100.0;
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output
+                .iter_mut()
+                .zip(input)
+                .for_each(|(o, i)| *o = i + (i * 0.5 - i) * mix);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "it says it needs no latency")]
+fn bands_with_no_latency_told_are_caught() {
+    checks::with_every_band_at_nought_it_gives_back_what_it_was_given::<Unbanded>();
+}
+
+#[test]
+#[should_panic(expected = "a band at nought")]
+fn a_band_that_does_not_have_its_own_mix_is_caught() {
+    checks::each_band_has_the_mix_it_was_given::<Unbanded>();
+}

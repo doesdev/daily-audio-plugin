@@ -233,6 +233,56 @@ own.
 
 ![The Stereo sheet, with the guard at 120 Hz](images/stereo.png)
 
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the effect in the low mids and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands left or right to move it, and double-click a
+border to take it away. With the keyboard, the arrow keys set a band
+or move a border, Enter cuts a band in two and Delete takes a border
+away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not
+step at a border, it crosses it, and the crossing is the same width
+in Hz wherever the border is: wide to look at in the bass and a hair
+in the treble.
+
+Only what Ironside changed is divided into bands. The sound that came
+in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside
+its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
+Wide bands high up need little, and a narrow band low down needs the
+most, because telling 90 Hz from 190 Hz takes a longer look at the
+sound than telling 2 kHz from 5 kHz. The sheet says when a move
+changes it. Your host is told the new figure when you let go, and
+keeps the track in time; expect a short gap in the sound as it does.
+There is no way of doing this with no latency that leaves the dry
+sound untouched, so there is none here: for no latency, keep to one
+band.
+
+While Mix is set by band the Mix number on the main sheet is replaced
+by the bands themselves. Press them, or the button, to open the sheet
+again.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with four bands](images/mix-bands.png)
+
 ### Output
 
 **Mix** blends what Ironside makes with the sound that came in, from

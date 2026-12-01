@@ -138,6 +138,70 @@ pub const fn mix(id: u32) -> Param {
         .about("How much of what goes out is the effect, against the sound that came in")
 }
 
+/// The key of the count of bands the Mix is set by.
+pub const BANDS: &str = "bands";
+/// How many settings a mix by band is: the count, five borders and
+/// six mixes, in that order, which is the order `kit_dsp::BandMix`
+/// reads them in.
+pub const BAND_SETTINGS: usize = 12;
+
+const BORDER_KEYS: [&str; 5] = ["border_1", "border_2", "border_3", "border_4", "border_5"];
+const BORDER_TITLES: [&str; 5] = ["Border 1", "Border 2", "Border 3", "Border 4", "Border 5"];
+const BORDER_STARTS: [f64; 5] = [120.0, 500.0, 2000.0, 6000.0, 12_000.0];
+const BAND_KEYS: [&str; 6] = ["mix_1", "mix_2", "mix_3", "mix_4", "mix_5", "mix_6"];
+const BAND_TITLES: [&str; 6] = [
+    "Band 1 mix",
+    "Band 2 mix",
+    "Band 3 mix",
+    "Band 4 mix",
+    "Band 5 mix",
+    "Band 6 mix",
+];
+
+/// How many bands the Mix is set by, 1 to 6: an effect with a Mix has
+/// this and the eleven settings after it (`band_border` 1 to 5, then
+/// `band_mix` 1 to 6), with these keys. One band is the plain Mix,
+/// with no latency. More, and each band of the spectrum has a mix of
+/// its own, at the price of latency that follows the bands
+/// (`docs/multiband.md`). `kit_dsp::Bands` does the work; the
+/// editor's place for it is the sheet the button beside Mix opens.
+pub const fn band_count(id: u32) -> Param {
+    range(id, BANDS, "Bands", "Mix by band", (1.0, 6.0, 1.0), "")
+        .step(1.0)
+        .decimals(0)
+        .about("How many bands the Mix is set by. One is the plain Mix, with no latency")
+}
+
+/// Where band `n` ends and the next begins, `n` from 1 to 5.
+pub const fn band_border(id: u32, n: usize) -> Param {
+    range(
+        id,
+        BORDER_KEYS[n - 1],
+        BORDER_TITLES[n - 1],
+        "Mix by band",
+        (25.0, 20_000.0, BORDER_STARTS[n - 1]),
+        "Hz",
+    )
+    .skew(3.0)
+    .step(1.0)
+    .decimals(0)
+    .about("Where one band of the Mix ends and the next begins")
+}
+
+/// The mix of band `n`, from 1 to 6, counted from the bottom.
+pub const fn band_mix(id: u32, n: usize) -> Param {
+    range(
+        id,
+        BAND_KEYS[n - 1],
+        BAND_TITLES[n - 1],
+        "Mix by band",
+        (0.0, 100.0, 100.0),
+        "%",
+    )
+    .decimals(0)
+    .about("How much of this band is the effect, against the sound that came in")
+}
+
 /// Level matching, Off or On: every effect it makes sense for has one,
 /// with this key. On, the level going out is held to the level coming
 /// in, so a change is judged by its tone. `kit_dsp::Match` does the
@@ -739,6 +803,27 @@ mod tests {
         assert_eq!(MODE.parse("fold"), Some(1.0), "any case");
         assert_eq!(TIME.parse("900 ms"), None, "out of range");
         assert_eq!(MIX.parse("loud"), None);
+    }
+
+    #[test]
+    fn a_mix_by_band_is_twelve_settings_with_keys_of_their_own() {
+        let all: Vec<Param> = std::iter::once(band_count(30))
+            .chain((1..=5).map(|n| band_border(30 + n as u32, n)))
+            .chain((1..=6).map(|n| band_mix(35 + n as u32, n)))
+            .collect();
+        assert_eq!(all.len(), BAND_SETTINGS);
+        let keys: std::collections::HashSet<&str> = all.iter().map(|p| p.key).collect();
+        assert_eq!(keys.len(), BAND_SETTINGS);
+        // One band, the plain Mix, until a person asks for more.
+        assert_eq!(all[0].plain(all[0].default_norm()), 1.0);
+        assert_eq!(all[0].display(1.0), "6");
+        // Borders start in order, and a default comes back as itself.
+        let starts: Vec<f64> = all[1..6]
+            .iter()
+            .map(|p| p.plain(p.default_norm()))
+            .collect();
+        assert_eq!(starts, [120.0, 500.0, 2000.0, 6000.0, 12_000.0]);
+        assert_eq!(all[6].display(all[6].default_norm()), "100 %");
     }
 
     #[test]

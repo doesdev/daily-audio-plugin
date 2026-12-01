@@ -160,6 +160,25 @@ pub trait Plugin: Send + 'static {
     /// off the audio thread, and `prepare` is called again after it,
     /// so a plugin may be later, and cost more, when rendering.
     fn rendering(&mut self, _on: bool) {}
+
+    /// For a plugin whose latency follows its settings. Before every
+    /// `prepare`, off the audio thread, it is told what its settings
+    /// are, each from 0 to 1 in the order of `PARAMS`. What it makes
+    /// of them here is what it is late by until it is told again:
+    /// `process` must not change it, whatever the settings do
+    /// meanwhile, since the host has been told a number and lines
+    /// every other track up by it.
+    fn settle(&mut self, _settings: &[f64]) {}
+
+    /// For the same plugin: a number that differs whenever the
+    /// settings would make its latency differ. When it changes while
+    /// the plugin runs and nobody has hold of a control, the host is
+    /// asked to start the plugin again, and `settle` and `prepare`
+    /// follow. A plugin whose latency is always the same leaves this.
+    fn latency_key(_settings: &[f64]) -> u32 {
+        0
+    }
+
     /// Forget what has been heard: the transport jumped or stopped.
     fn reset(&mut self) {}
 
