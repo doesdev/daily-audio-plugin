@@ -88,7 +88,7 @@ npm run new -- NAME "Display Name"      # --instrument if it is played
    a plugin keeps between samples (a filter's memory, a sum that
    runs on) is kept in an `f64`, and so is anything a quiet sound is
    added to before a curve: in singles those hiss (`docs/quality.md`,
-   "Doubles"). `cargo test --release -p NAME how_far_under --
+   "Doubles"). `DAP_MEASURE=1 cargo test --release -p NAME how_far_under --
    --ignored --nocapture` prints how loud the hiss is under a low
    note.
 5. The editor: `ui/main.js`, `ui/style.css`, to `docs/design.md`.

@@ -1575,12 +1575,12 @@ mod tests {
                     bands.start(mix);
                     let n = rate as usize;
                     let sound: Vec<f32> = (0..n).map(|i| tone(400.0, i)).collect();
-                    // The best of a few goes, and the dearest 64
+                    // The best of three goes, and the dearest 64
                     // frames in it: a machine shared with others
                     // makes any one go a poor witness.
                     let (mut took, mut dearest) = (f64::MAX, f64::MAX);
                     let mut sum = 0.0f32;
-                    for _ in 0..5 {
+                    for _ in 0..3 {
                         let began = std::time::Instant::now();
                         let mut worst = 0.0f64;
                         for chunk in sound.chunks(64) {

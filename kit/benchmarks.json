@@ -888,11 +888,15 @@
           "source": "https://s3.amazonaws.com/izotopedownloads/docs/insight200/en/sound-field/index.html"
         }
       ],
-      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought; a button before it opens the Stereo sheet with one picture of left against right, the number again, the peaks of the middle and the sides, and Mono. The line is read to a screen reader in words.",
+      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought; a button before it opens the Stereo sheet with one picture of left against right that remembers a second of sound, fainter the older, the number again, the peaks of the middle and the sides, and Mono. The number is measured in the plugin from every sample over the last third of a second and sent with the sound. The line is read to a screen reader in words.",
       "verdict": "under",
-      "gap": "One view where the leaders have three, no history that fades, no trace of the number over time and no width by frequency. The number is worked out in the page from the last 43 ms of sound and eased, not over a set window in the plugin, so it is a guide and not a measurement to quote.",
-      "next": "A fading history in the picture, and the number taken from kit_dsp::Correlation in the plugin where a plugin acts on it.",
-      "proof": []
+      "gap": "One view where the leaders have three, no trace of the number over time and no width by frequency. Clipped samples are not marked in the picture.",
+      "next": "The other views, the trace and the width by frequency are drawn on the canvas for the owner to choose from, since each changes how the sheet is laid out.",
+      "proof": [
+        "how_alike_the_two_sides_are_is_measured_from_every_sample",
+        "how_alike_looks_back_a_third_of_a_second",
+        "a_watched_runner_measures_how_alike_its_two_sides_are"
+      ]
     },
     {
       "id": "bass-guard",

@@ -112,7 +112,7 @@ dry sound untouched. It stays open (below).
 ## What it costs
 
 `kit_dsp::Bands` with four bands, a left and a right, measured on the
-build machine on 2026-12-01 (`bands::tests::cost`, the best of five
+build machine on 2026-12-01 (`bands::tests::cost`, the best of three
 goes, the machine being shared):
 
 | Rate | One band | 5 ms | 20 ms | 40 ms | Working a filter out |

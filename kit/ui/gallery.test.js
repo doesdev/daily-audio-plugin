@@ -11,7 +11,7 @@ import {
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { PARAMS, openGallery, withGallery } from '../../scripts/gallery.js'
-import { STEPS, crowded, sound } from '../../scripts/shots.js'
+import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
 
 const [DRIVE, TONE, MIX, OUTPUT, SHAPE] = PARAMS
 
@@ -538,6 +538,62 @@ test('how alike the sides are is on the glass, and its button opens Stereo', asy
     assert.is(await tab.evaluate(
       'document.querySelector(".kit-stereo-open").getAttribute("aria-pressed")'),
     'false')
+  })
+})
+
+test('the number is the plugin\'s own measure where it sends one', async (assert) => {
+  const said = 'document.querySelector(".kit-alike-said").textContent'
+  await onGallery('tone', [], async (tab) => {
+    // Mostly middle by what was sent, which the page would call well
+    // over nought; the plugin, having heard every sample, says under.
+    const msg = { ...sound(0.3, 0.13), at: 4800, alike: -0.4 }
+    await STEPS.tell(tab, [msg])
+    // Shown as it came, at once: it has been eased already.
+    assert.is(await tab.evaluate(said), '-0.4')
+    assert.true(await has(tab, '.kit-alike[data-under]'))
+    await STEPS.tell(tab, [{ ...msg, at: 6400, alike: 0.62 }])
+    assert.is(await tab.evaluate(said), '+0.6')
+    assert.false(await has(tab, '.kit-alike[data-under]'))
+  })
+})
+
+test('the picture of left against right remembers where the sound has been', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  // How many points of the picture are lit well out to either side,
+  // past a quarter of the way from the middle: faintly, and brightly.
+  const wide = `(() => {
+    const c = document.querySelector('.kit-stereo-picture canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    const out = { faint: 0, bright: 0 }
+    for (let y = 0; y < c.height; y += 1) {
+      for (let x = 0; x < c.width; x += 1) {
+        const far = Math.abs(x - c.width / 2) > c.width / 8
+        const up = Math.abs(y - c.height / 2) < c.height / 5
+        const lit = d[(y * c.width + x) * 4 + 3]
+        if (!far || !up) continue
+        if (lit > 150) out.bright += 1
+        else if (lit > 8 && lit < 90) out.faint += 1
+      }
+    }
+    return out
+  })()`
+  await onGallery('tone', [['click', '.kit-stereo-open']], async (tab) => {
+    // Wide to begin with and narrowing to the middle alone: by the
+    // end nothing new is out at the sides, and what was is still
+    // there, fainter.
+    await STEPS.sound(tab, [0.2, 0, 0.3])
+    await tab.evaluate(frames)
+    const narrowed = await tab.evaluate(wide)
+    // Steady in the middle from the start: nothing out there but the
+    // square's own lines, which the two have alike.
+    await STEPS.sound(tab, [0.2, 0])
+    await tab.evaluate(frames)
+    const steady = await tab.evaluate(wide)
+    const said = JSON.stringify({ narrowed, steady })
+    assert.true(narrowed.faint - steady.faint > 40, said)
+    // (A faint point over a line can tip a few of its points bright.)
+    assert.true(Math.abs(narrowed.bright - steady.bright) < 10, said)
   })
 })
 

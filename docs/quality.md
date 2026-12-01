@@ -154,7 +154,7 @@ whatever a gentle curve adds to it, is smooth, so each sample is the
 mean of its two neighbours to 150 dB. What is left after taking each
 from that mean is rounding (`kit_dsp::hiss` in the kit's tests,
 `kit_test::checks::hiss_under_a_low_note` for a whole plugin, printed
-by `cargo test --release -p NAME how_far_under -- --ignored
+by `DAP_MEASURE=1 cargo test --release -p NAME how_far_under -- --ignored
 --nocapture`). It reads high with nothing wrong for an effect that
 adds a bright sound of its own, as Shiver's ringing wire does, so it
 is a measure and not a check on every plugin. Rounding that is as

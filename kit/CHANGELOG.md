@@ -6,6 +6,19 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- The picture of left against right in the Stereo sheet remembers a
+  second of sound: what is playing now as before, and what came
+  before it as a haze behind, fainter the older. `stereoTrail` and
+  `trailInk` in the page are how.
+- How alike the two sides are is measured in the plugin, from every
+  sample over a third of a second (`Scope::compare`, `Scope::alike`),
+  and sent to the page with the sound, where it was worked out in the
+  page from the last 43 ms it happened to be sent. The message also
+  says how many samples have gone by (`at`), so the page knows which
+  of the sound it is sent is new.
+- The Mix sheet's standing line is short enough to be read whole at
+  the default size: "Bands add latency. For none, keep to one."
+- `npm run gallery -- NAME ...` takes only the scenes named.
 - `Transformer` keeps its flux and everything worked from it in
   doubles. In singles a low note through a core had hiss under it:
   83 dB under a 30 Hz note at 192 kHz, and 71 dB under at the rate a

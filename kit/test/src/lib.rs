@@ -105,11 +105,16 @@ macro_rules! suite {
         }
 
         // Not a check: prints how loud the hiss is under a low note,
-        // for `docs/quality.md`.
-        // `cargo test --release -p NAME how_far_under -- --ignored --nocapture`
+        // for `docs/quality.md`. It renders at the highest rates there
+        // are, which is slow, and CI runs everything ignored for the
+        // editor's sake, so it also waits to be asked:
+        // `DAP_MEASURE=1 cargo test --release -p NAME how_far_under -- --ignored --nocapture`
         #[test]
         #[ignore]
         fn how_far_under_a_low_note_it_hisses() {
+            if std::env::var_os("DAP_MEASURE").is_none() {
+                return;
+            }
             for (rate, rendering) in [(48_000.0, false), (192_000.0, false), (192_000.0, true)] {
                 println!(
                     "{rate} Hz, rendering {rendering}: {:.0} dB",

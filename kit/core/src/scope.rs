@@ -13,6 +13,11 @@ pub const SCOPE: usize = 2048;
 
 // How long a hold on a control is believed with no word of its end.
 const HELD_SECONDS: f32 = 10.0;
+// How far back the measure of how alike the two sides are looks, and
+// under what there is nothing to compare: 100 dB down. Both as
+// `kit_dsp::Correlation` has them.
+const ALIKE_SECONDS: f64 = 0.3;
+const ALIKE_FLOOR: f64 = 1e-10;
 
 pub struct Scope {
     /// Which controller moves which setting. It is here because this
@@ -38,6 +43,15 @@ pub struct Scope {
     held: AtomicU32,
     // How much sound had gone by when a control was last taken hold of.
     held_since: AtomicU64,
+    // How alike the left and the right going out are: the sum of the
+    // one times the other, and of each squared, over the last third
+    // of a second. Doubles, as bits: each sample adds very little to
+    // them (`docs/quality.md`, "Doubles"). `compared` is whether
+    // anything has been summed yet.
+    both: AtomicU64,
+    left: AtomicU64,
+    right: AtomicU64,
+    compared: AtomicU32,
 }
 
 impl Default for Scope {
@@ -56,6 +70,10 @@ impl Default for Scope {
             asked: AtomicU32::new(0),
             held: AtomicU32::new(0),
             held_since: AtomicU64::new(0),
+            both: AtomicU64::new(0),
+            left: AtomicU64::new(0),
+            right: AtomicU64::new(0),
+            compared: AtomicU32::new(0),
         }
     }
 }
@@ -130,6 +148,46 @@ impl Scope {
         self.output[slot].store(output.to_bits(), Ordering::Relaxed);
         self.apart[slot].store(apart.to_bits(), Ordering::Relaxed);
         self.written.store(at + 1, Ordering::Release);
+    }
+
+    /// From the audio thread, once a block: each frame that went out
+    /// as its mean and its sides (half the left less half the right),
+    /// for how alike the two sides are. The same sum as
+    /// `kit_dsp::Correlation`, over the same third of a second, and
+    /// from every sample, so it is a measurement and not a glance at
+    /// the last few. Never allocates, locks or waits.
+    pub fn compare(&self, frames: impl Iterator<Item = (f32, f32)>) {
+        let take = 1.0 - (-1.0 / (ALIKE_SECONDS * self.rate().max(1.0) as f64)).exp();
+        let read = |sum: &AtomicU64| f64::from_bits(sum.load(Ordering::Relaxed));
+        let (mut both, mut left, mut right) =
+            (read(&self.both), read(&self.left), read(&self.right));
+        for (mean, apart) in frames {
+            let (l, r) = ((mean + apart) as f64, (mean - apart) as f64);
+            both += (l * r - both) * take;
+            left += (l * l - left) * take;
+            right += (r * r - right) * take;
+        }
+        self.both.store(both.to_bits(), Ordering::Relaxed);
+        self.left.store(left.to_bits(), Ordering::Relaxed);
+        self.right.store(right.to_bits(), Ordering::Relaxed);
+        self.compared.store(1, Ordering::Release);
+    }
+
+    /// How alike the left and the right going out are, from minus
+    /// one, the same sound upside down on one side, through nought,
+    /// nothing in common, to one, the same on both. Silence, and one
+    /// side alone, are nought. None until something has been
+    /// compared, which a plugin with one channel out never is.
+    pub fn alike(&self) -> Option<f32> {
+        if self.compared.load(Ordering::Acquire) == 0 {
+            return None;
+        }
+        let read = |sum: &AtomicU64| f64::from_bits(sum.load(Ordering::Relaxed));
+        let size = (read(&self.left) * read(&self.right)).sqrt();
+        Some(match size > ALIKE_FLOOR {
+            true => (read(&self.both) / size).clamp(-1.0, 1.0) as f32,
+            false => 0.0,
+        })
     }
 
     /// How many samples have ever been written: it moves while audio
@@ -212,6 +270,52 @@ mod tests {
         let (mut i, mut o, mut a) = (Vec::new(), Vec::new(), Vec::new());
         scope.latest_wide(2, &mut i, &mut o, &mut a);
         assert_eq!((o, a), (vec![0.5, 0.1], vec![0.25, -0.1]));
+    }
+
+    #[test]
+    fn how_alike_the_two_sides_are_is_measured_from_every_sample() {
+        let tone = |hz: f32, i: usize| (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin();
+        // What the left and the right are at each sample, and what
+        // that comes to after a second.
+        type Sides = fn(f32, f32) -> (f32, f32);
+        let cases: [(&str, Sides, f32); 5] = [
+            ("the same on both", |a, _| (a, a), 1.0),
+            ("one upside down", |a, _| (a, -a), -1.0),
+            ("nothing in common", |a, b| (a, b), 0.0),
+            ("one side alone", |a, _| (a, 0.0), 0.0),
+            ("silence", |_, _| (0.0, 0.0), 0.0),
+        ];
+        for (name, sides, want) in cases {
+            let scope = Scope::default();
+            scope.set_rate(48_000.0);
+            // Nothing is said until something has been compared.
+            assert_eq!(scope.alike(), None, "{name}");
+            for block in 0..750 {
+                scope.compare((0..64).map(|k| {
+                    let i = block * 64 + k;
+                    let (left, right) = sides(tone(440.0, i), tone(1130.0, i));
+                    ((left + right) * 0.5, (left - right) * 0.5)
+                }));
+            }
+            let got = scope.alike().expect("compared");
+            assert!((got - want).abs() < 0.02, "{name}: {got}");
+        }
+    }
+
+    #[test]
+    fn how_alike_looks_back_a_third_of_a_second() {
+        // The same on both for a second, then one upside down: a
+        // twentieth of a second on it is still well above nought, and
+        // by a third of a second it has crossed.
+        let scope = Scope::default();
+        scope.set_rate(48_000.0);
+        let tone = |i: usize| (i as f32 * 0.05).sin();
+        scope.compare((0..48_000).map(|i| (tone(i), 0.0)));
+        assert!(scope.alike().unwrap() > 0.99);
+        scope.compare((0..2_400).map(|i| (0.0, tone(i))));
+        assert!(scope.alike().unwrap() > 0.5, "{:?}", scope.alike());
+        scope.compare((0..12_000).map(|i| (0.0, tone(i))));
+        assert!(scope.alike().unwrap() < -0.2, "{:?}", scope.alike());
     }
 
     #[test]
