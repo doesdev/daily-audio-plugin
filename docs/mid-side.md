@@ -155,7 +155,9 @@ middle and the top are as loud as they went in
 ## What is not done yet
 
 - Rendering in doubles throughout, and a side filter with no turn of
-  phase at all, for the quality-at-any-cost render.
+  phase at all, for the quality-at-any-cost render. The filter comes
+  with the linear-phase low-pass of `docs/multiband.md` and waits for
+  it.
 - A history that fades in the picture of left against right, and a
   trace of the number over time (`kit/benchmarks.json`,
   `stereo-meter`, which says where this is under the leaders).
