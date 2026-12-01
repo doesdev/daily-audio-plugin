@@ -61,7 +61,12 @@ modelled.
 
 Not built: the screen sagging with the supply in a pentode, and
 noise, hum and microphony. Microphony is the likeliest physical cause
-of one maker's valve sounding more open than another's.
+of one maker's valve sounding more open than another's. Shiver
+(2026-12-01) made microphony a plugin of its own, a grid wire shaken
+by the plugin's own output that moves the valve's gain; it is not a
+lever of this window. Whether a quiet, fixed version of it belongs
+here, as part of what tells one maker's valve from another's, is
+still open.
 
 ### Characters
 

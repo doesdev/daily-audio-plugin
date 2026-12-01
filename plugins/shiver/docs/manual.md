@@ -1,0 +1,321 @@
+# Shiver
+
+Shiver is a valve whose grid shivers. Inside a preamp valve the grid
+is a fine wire wound round two rods, and in a vacuum almost nothing
+damps it. Stand the valve near the loudspeaker it feeds and the
+sound shakes the wire, which rings at a few thousand hertz; as it
+moves, the gap between the wire and the cathode changes, and with it
+the valve's gain. That is microphony, the fault an EF86 in an old
+Vox is known for. Shiver plays it on purpose.
+
+What comes out of Shiver is the loudspeaker. Each hit shakes the
+wire, and the notes after it shimmer as the wire pulls the valve's
+gain up and down, then settle as it rings down. You can hear the
+wire's own ring too, a tiny bell after each hit. And because what
+comes out shakes the wire again, the loop can hold itself up: turned
+far enough, the ring never dies and the valve howls at the wire's
+pitch, as a real amplifier does beside a bad valve.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Shiver on something with hits and something that sustains
+between them: a drum bus with a pad under it, a guitar, a piano, a
+vocal with a snare in the room. At its defaults the hits make what
+follows them shimmer for a moment. Raise **Sway** for more shimmer,
+**Ring** for a longer one, and **Shake** for the wire to answer
+quieter sounds as well. Lower **Pitch** for a darker, slower ring.
+
+### The picture
+
+The dark glass shows the valve's grid and its ring.
+
+On the left is the grid itself: the wire wound between its two rods,
+one half-turn above the next. Dashed is where the wire rests. Solid
+is where it is now, each half-turn bent in its middle as far as the
+wire is ringing, neighbours the other way, as a wire held at both
+ends bends. Under it, **Wire** says how far it moves, as a share of
+the most the gap to the cathode can close. With Spread up, the lower
+half (the right side's valve) is drawn a little out of step with the
+upper.
+
+![At rest: nothing playing, the wire still](images/still.png)
+
+On the right is the ring over four seconds, from 0 to -60 dB. The
+dashed line is how fast the wire alone would fall silent after a
+hit: Ring. The solid line is how fast it really falls, with the loop
+from the loudspeaker closed at these settings: the loop gives back
+part of what the wire loses, so it rings longer. When the loop gives
+back as much as it takes, the solid line runs flat along the top and
+the line above says it howls. The columns are how far the wire has
+really moved over the last four seconds, up to now at the right.
+
+![Holding the wire up: Shake and Ping high enough that it howls](images/howl.png)
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it. Drag the picture itself across for Ring
+and up for Shake.
+
+![Ring being dragged: the ring lasts longer](images/held.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one: `1.2k` for Pitch is 1200 Hz. The
+foot of the sheet says what the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it. With a number selected you can also start typing
+digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside
+the name is the preset that is loaded. Press it to open the presets:
+point at one to hear it, press it to keep it, and **Save as new**
+keeps your own, as a file under
+`%APPDATA%\doesdev\Shiver\Presets`. Shiver comes with five: Shaken on
+the backbeat, A loose wire, Low and wide, On the edge and Howl.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
+and **A B** flips between two sets of settings. The stacked bars step
+through three densities, the split disc switches theme, the two
+sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### The wire
+
+**Shake** is how hard the sound coming out shakes the grid wire, from
+0 to 100%. At 0% the wire never moves and Shiver is the plain valve.
+Higher, and quieter sounds move it too; at the defaults a hit near
+full scale throws it as far as it goes.
+
+**Pitch** is where the wire rings, from 300 Hz to 8 kHz. It is the
+first way the wire bends; it also bends at 2.76 and 5.40 times that,
+as a wire clamped at both ends does, more faintly and dying faster.
+An EF86's grid rings near 2.8 kHz, where it starts.
+
+**Ring** is how long the wire rings once shaken, from 0.02 to 4
+seconds, to fall 60 dB, if nothing fed it back. With the loop closed
+it rings longer: the line on the glass and the words above it say how
+long.
+
+**Sway** is how far the wire's movement moves the valve's gain, from
+0 to 100%. This is the shimmer: every note going through grows faint
+copies of itself a wire's pitch above and below, which come and go
+with the ring. At 100% a wire thrown its furthest moves the gain all
+the way, from nothing to twice: a fault at its worst.
+
+**Ping** is how much of the wire's own ring is heard, from 0 to 100%:
+the voltage it makes on the grid by moving, heard as a small bell
+after a hit. What you hear of it goes out of the loudspeaker too, so
+Ping is also how much the wire feeds itself.
+
+Shake and Ping together close the loop. When Shake times Ping is past
+40% the loop gives back as much as it takes, a ring holds itself up,
+and the valve howls at the wire's pitch. It grows until the wire
+meets the end of its travel, which holds it at about -18 dB at Ping
+100%, under the music and not over it. Bring either down and it rings
+away. The loudspeaker is set a whole number of the wire's swings
+away, never nearer than a millisecond and a half, so that whatever the
+Pitch it is these two alone that decide.
+
+**Spread** is how far apart the two sides' wires ring, from 0 to
+100%: the right one higher, by up to 12%, as two valves of one type
+never ring quite alike. At 0% the two sides are one; higher, a mono
+sound comes out with a shimmer that moves across the stereo field.
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the shaking to
+another track. Route that track to Shiver's sidechain input in your
+host (the second input, named Sidechain), then switch it on. That
+track now shakes the wires, each side by the same side of it, and
+this track's own sound shakes nothing: a kick on the same stand rings
+the vocal's valve. The sidechain itself is never heard. With it on
+and nothing routed, nothing shakes the wire and Shiver is the plain
+valve.
+
+![The sidechain shaking the wire](images/sidechain.png)
+
+### The tube window
+
+**Tube**, at the foot of the sheet, opens a window on the valve
+itself. Every plugin of ours with a valve in it has this same window.
+It draws the curve its settings make; the dashed line is a sound left
+alone. A dot on the Tube button means something in there has been
+moved, **At rest** puts it all back, and **Done** closes the window.
+In Shiver everything the wire does goes through this valve.
+
+![The tube window, set as an EF86 pentode, open](images/tube.png)
+
+**Character** is a list of settings of the whole window, each after a
+kind of valve stage: an EF86 as a pentode, open or tight; an EF86
+strapped as a triode; a 12AX7 stage; a starved plate; a push-pull
+pair. Choosing one sets everything in the window in one step, which
+one undo takes back. They are places to start from, not copies of a
+part.
+
+**Stage** is how the valve is wired. **Pentode**, where it rests, has
+a curve that is the same either side, so it adds odd harmonics.
+**Triode** is lopsided: it adds the second harmonic at any level,
+cuts off on the way down, and its top is a little darker. **Strapped**
+is a pentode wired as a triode, between the two.
+
+**Bias** is where on its curve the valve rests, from -100 to 100%.
+Off 0% it adds even harmonics.
+
+**Grid** is how suddenly the top half of the curve gives out, from 0
+to 100%. Higher is harder and brighter.
+
+**Bloom** is what a loud sound leaves behind, from 0 to 100%: after a
+hit the sound is thinner for a moment and then fills out again.
+
+**Feedback** is how much the stage holds itself straight, from 0 to
+100%. Higher is cleaner and firmer up to the point where it runs out.
+
+**Sag** is how far a held loud sound eases back, from 0 to 100%, as a
+valve's supply droops under load. A howl sags with it.
+
+**Glow** is how high the harmonics the valve adds sit, from 0 to
+100%. Only what the curve adds is made brighter.
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the shimmer in the top and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands to move it, and double-click a border to
+take it away. With the keyboard, the arrow keys set a band or move a
+border, Enter cuts a band in two and Delete takes a border away.
+**One band** puts it back to the plain Mix.
+
+Only what Shiver changed is divided into bands. The sound that came
+in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside
+its name: 5, 10, 20 or 40 ms, as the bands you have drawn need. Your
+host is told the new figure when you let go, and keeps the track in
+time; expect a short gap in the sound as it does. For no latency,
+keep to one band.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with four bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends what Shiver makes with the sound that came in, from 0
+to 100%. The wire still rings at 0%; it is only not heard.
+
+**Input** and **Output** are the two rings of the knob on the glass,
+under "Level". The inner ring is Input: the level of the sound as it
+comes in, before anything else, from -24 to +24 dB. The more of it,
+the harder the valve is driven, and the harder what comes out shakes
+the wire. A sidechain is left as it comes. The outer ring is Output:
+the level after everything else, from -24 to +24 dB. Each ring fills
+from the top, to the right for more and to the left for less. The
+number in the middle is Input's, and Output's while you are on the
+outer ring.
+
+![Input up and Output down by the same](images/levels.png)
+
+**Link levels** is the round button at the foot of the knob, and it
+starts on. With it on the whole knob is one control: drag it up and
+Input rises while Output falls by the same amount, so you hear the
+valve work harder and not simply more level. Turn it off and each
+ring is its own. The link is the editor's: automation of Input from
+your host moves Input alone.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, so you
+hear what the wire does to the tone and are not fooled by its being
+louder. It works before Output and moves over a few tenths of a
+second, so it never pumps. A howl with nothing coming in is not
+matched: there is nothing to match it to.
+
+### Quality
+
+A valve adds harmonics, and the wire's sway adds copies of every note
+a few thousand hertz up; at an ordinary sample rate the highest of
+them would fold back down as tones that were never played. Shiver
+runs its valves, and the wire's hold on them, at a higher rate inside
+where there is room. Two settings say how, in Settings (the button
+with two sliders), under the line that says they are Shiver's own.
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
+4, 8 or 16 times. Leave it at Auto: it follows how far up its curve
+each valve is driven and spends only what would be heard.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with finer filters and a more exact valve. **As playing** uses
+the Oversampling setting, and the rest are a rate by hand.
+
+**Keep as default** makes the two, as they stand, where every new
+Shiver starts, and sets every Shiver open in the project to match:
+**For Shiver**. **For every DAP plugin** does the same for all of
+ours that have these settings.
+
+![Quality, in Settings](images/quality.png)
+
+Shiver comes out a little late for this: 39 samples while playing
+and 65 when rendering. It tells your host, which lines the other
+tracks up with it.
+
+### Left and right
+
+Each side has its own valve and its own wire, and each wire is
+shaken by its own side's loudspeaker: a hit panned hard left rings
+the left wire alone. Shiver never splits the sound into middle and
+side.
+
+## Troubleshooting
+
+**Nothing changes.** The wire is shaken by what comes out at a few
+thousand hertz, so a dark sound with no hits barely moves it. Raise
+**Shake**, or Input on the knob, or lower **Pitch** toward where the
+sound has something to give. Watch Wire under the grid.
+
+**It howls and will not stop.** Shake and Ping together are past the
+point where the loop holds itself up; the words over the ring say
+so. Bring either down. A howl carries on through silence, as a real
+one does.
+
+**The shimmer sounds like a fault.** It is one, on purpose. Lower
+**Sway**, shorten **Ring**, or set the Mix by band so only the top
+of the sound carries it.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**, and tick the ones to link. The tube window's
+settings link with the same settings in any other DAP plugin with a
+valve.

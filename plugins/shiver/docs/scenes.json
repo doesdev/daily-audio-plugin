@@ -1,0 +1,66 @@
+[
+  { "name": "editor", "values": { "input": 0.8, "level": 0.78, "wire": 0.62 } },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": { "input": 0.8, "level": 0.78, "wire": 0.62 }
+  },
+  {
+    "name": "still",
+    "values": { "input": 0.0, "level": 0.0, "wire": 0.0 }
+  },
+  {
+    "name": "held",
+    "values": { "input": 0.8, "level": 0.78, "wire": 0.7 },
+    "steps": [["press", "[data-key=\"ring\"] .kit-scrub", 40]]
+  },
+  {
+    "name": "howl",
+    "theme": "light",
+    "values": {
+      "shake": 100, "ping": 70, "input": 0.7, "level": 0.86, "wire": 1.0
+    },
+    "steps": [["press", "[data-key=\"ping\"] .kit-scrub", 0]]
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": { "input": 0.8, "level": 0.78, "wire": 0.5 },
+    "steps": [
+      ["click", ".kit-density"], ["click", ".kit-density"], ["away"]
+    ]
+  },
+  {
+    "name": "tube",
+    "values": { "input": 0.8, "level": 0.79, "wire": 0.6 },
+    "steps": [
+      ["click", ".kit-open-tube"],
+      ["click", ".kit-character"],
+      ["click", { "sel": ".kit-pop button", "text": "EF86 pentode, open" }],
+      ["away"]
+    ]
+  },
+  {
+    "name": "sidechain",
+    "values": { "key": "On", "input": 0.8, "level": 0.79, "wire": 0.4 }
+  },
+  {
+    "name": "quality",
+    "values": { "input": 0.8, "level": 0.79, "wire": 0.5 },
+    "steps": [["click", ".kit-settings"], ["away"]]
+  },
+  {
+    "name": "levels",
+    "values": { "input": 0.82, "level": 0.8, "wire": 0.6 },
+    "steps": [["drag", ".kit-rings", 20]]
+  },
+  {
+    "name": "mix-bands",
+    "values": { "input": 0.8, "level": 0.78, "wire": 0.6 },
+    "steps": [
+      ["click", ".kit-bands-open"],
+      ["bands", [120, 800, 5000], [20, 100, 60, 0]],
+      ["away"]
+    ]
+  }
+]

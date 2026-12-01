@@ -21,7 +21,11 @@ made Cone Rider: the sides' delay follows a cone the middle's bass
 moves. The run of 2026-11-30 took the first direction (an effect
 steered by what it hears) on the transient and sustain lever and
 made Lodestone: a sound's hits write a memory into a transformer's
-core that what follows plays through and wipes.
+core that what follows plays through and wipes. The run of
+2026-12-01 took the tube-inspired shimmer lever and one of the
+things this list had as not built, microphony, and made Shiver: a
+valve's grid wire shaken by the plugin's own loudspeaker, its ring
+moving the valve's gain.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
@@ -87,8 +91,9 @@ here because it is the brief:
 
 Still open: no character has been set against the hardware by ear;
 the T14 character rests on the least; makers of one valve type are
-not told apart beyond two EF86 settings; noise and microphony, the
-screen's sag and oversampling are not built.
+not told apart beyond two EF86 settings; noise, the screen's sag and
+a microphony in the tube window itself are not built (Shiver has
+microphony as an effect of its own).
 
 And a **sidechain** wherever one sound steers what is done to another:
 the other track is as good a steerer as the sound's own other half.

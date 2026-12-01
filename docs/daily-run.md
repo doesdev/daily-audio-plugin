@@ -183,6 +183,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Lodestone | yes | yes | no | no | yes | yes | yes | no | yes |
 | Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes |
 | Aftersound | no | no | yes | no | no | no | no | yes | no |
+| Shiver | yes | yes | no | yes | no | yes | yes | no | yes |
 | Template | yes | yes | no | no | no | no | no | no | yes |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
