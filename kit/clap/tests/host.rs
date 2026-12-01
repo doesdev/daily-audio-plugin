@@ -217,6 +217,7 @@ struct Follows {
     late: usize,
     kept: Vec<f32>,
     at: usize,
+    rendering: bool,
 }
 
 impl Plugin for Follows {
@@ -231,19 +232,29 @@ impl Plugin for Follows {
         midi_out: false,
         ..*Gain::INFO
     };
-    const PARAMS: &'static [Param] =
-        &[range(20, "late", "Late", "", (0.0, 100.0, 0.0), "").step(1.0)];
+    const PARAMS: &'static [Param] = &[
+        range(20, "late", "Late", "", (0.0, 100.0, 0.0), "").step(1.0),
+        // More latency still, but only when rendering, and not in the
+        // key: read when the plugin is prepared and at no other time.
+        range(21, "more", "More", "", (0.0, 100.0, 0.0), "").step(1.0),
+    ];
 
     fn new() -> Self {
         Self {
             late: 0,
             kept: Vec::new(),
             at: 0,
+            rendering: false,
         }
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn settle(&mut self, settings: &[f64]) {
-        self.late = Self::latency_key(settings) as usize;
+        let more = Self::PARAMS[1].plain(settings[1]) as usize;
+        self.late = Self::latency_key(settings) as usize + if self.rendering { more } else { 0 };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -308,4 +319,18 @@ fn a_saved_latency_is_asked_for_when_restored_into_a_running_plugin() {
     other.block(64);
     assert_eq!(other.restarts_asked(), 1);
     assert_eq!(other.restart(), 40);
+}
+
+#[test]
+fn a_render_is_prepared_for_the_settings_as_they_are_and_not_the_defaults() {
+    let mut host = Host::load::<Follows>(48_000.0, 64);
+    host.set(21, 0.05);
+    host.block(64);
+    assert_eq!(host.latency(), 0, "playing, it is no later for it");
+    // About to render, the host stops it, says so and starts it
+    // again: what it is told then is for the settings as they stand.
+    host.offline(true);
+    assert_eq!(host.latency(), 5);
+    host.offline(false);
+    assert_eq!(host.latency(), 0);
 }

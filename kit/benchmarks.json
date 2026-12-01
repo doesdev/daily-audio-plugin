@@ -910,13 +910,15 @@
           "source": null
         }
       ],
-      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. Under in two respects: one slope where Pro-Q offers many, and the middle's bass is not made up for what the sides lose, as Mono Maker's is; next is a render with no turn of phase at all.",
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. In a render at its best it is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host. Under in two respects: one slope where Pro-Q offers many, and the middle's bass is not made up for what the sides lose, as Mono Maker's is.",
       "verdict": "meets",
       "proof": [
         "a_guard_that_guards_nothing_is_caught",
         "weighing_guards_the_bass_and_at_rest_leaves_the_very_samples",
         "a_range_can_name_its_lowest_value",
-        "how alike the sides are is on the glass, and its button opens Stereo"
+        "how alike the sides are is on the glass, and its button opens Stereo",
+        "straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing",
+        "a_render_at_its_best_that_turns_the_middle_is_caught"
       ]
     },
     {

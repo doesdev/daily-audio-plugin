@@ -345,6 +345,65 @@ impl Bands {
         }
     }
 
+    /// The same engine with a filter of the caller's own in place of
+    /// bands: `out = dry + G(wet - dry)`, where `G` is the filter whose
+    /// tap `n` samples either side of its middle is `tap(n)`. For a
+    /// filter with no turn of phase that is too long to sum directly,
+    /// which is what this sums cheaply. `tend` is not for it;
+    /// `reshape` gives it another filter. Allocates.
+    pub fn shaped(rate: f32, ms: u32, tap: impl Fn(usize) -> f64) -> Self {
+        let mut bands = Self::new(rate, ms);
+        // Never the plain mix: two bands that are not alike stand for
+        // "a filter is in use".
+        let mut stand_in = BandMix::plain(1.0);
+        stand_in.count = 2;
+        stand_in.mixes[1] = 0.0;
+        bands.made = stand_in;
+        bands.flat = None;
+        bands.fill_work(tap);
+        cut_head(&bands.work, &mut bands.now);
+        for piece in 0..bands.pieces {
+            cut_piece(
+                &bands.work,
+                &mut bands.now,
+                piece,
+                &bands.fft,
+                &mut bands.re,
+                &mut bands.im,
+            );
+        }
+        bands
+    }
+
+    /// Another filter for one made by `shaped`, crossed to over the
+    /// next blocks. Passed over while the last is still being crossed
+    /// to: ask again. Never allocates.
+    pub fn reshape(&mut self, tap: impl Fn(usize) -> f64) -> bool {
+        if self.job != Job::Idle || self.steps_left > 0 {
+            return false;
+        }
+        self.fill_work(tap);
+        self.doing = self.made;
+        self.job = Job::Cut(0);
+        true
+    }
+
+    /// Carries on with a filter `reshape` began. Once a block.
+    pub fn shape_on(&mut self) {
+        if self.job != Job::Idle {
+            self.work_on();
+        }
+    }
+
+    fn fill_work(&mut self, tap: impl Fn(usize) -> f64) {
+        let half = self.half;
+        for n in 0..=half {
+            let value = tap(half - n);
+            self.work[n] = value;
+            self.work[2 * half - n] = value;
+        }
+    }
+
     /// The latency, in samples, always: the plugin tells its host this
     /// and makes whatever else it has wait as long.
     pub fn delay(&self) -> usize {
@@ -922,6 +981,38 @@ mod tests {
                 "{ms} ms: it rings on"
             );
         }
+    }
+
+    #[test]
+    fn a_filter_of_the_callers_own_is_summed_as_given_and_crossed_to() {
+        // A three-tap smoother, then nothing at all.
+        let smooth = |n: usize| match n {
+            0 => 0.5,
+            1 => 0.25,
+            _ => 0.0,
+        };
+        let mut bands = Bands::shaped(RATE, 5, smooth);
+        let late = bands.delay();
+        let out: Vec<f32> = (0..600)
+            .map(|i| bands.next(0, 0.0, if i == 100 { 1.0 } else { 0.0 }))
+            .collect();
+        for (got, want) in out[100 + late - 1..100 + late + 2]
+            .iter()
+            .zip([0.25, 0.5, 0.25])
+        {
+            assert!((got - want).abs() < 1e-6, "{got} for {want}");
+        }
+        assert!(out.iter().map(|x| x.abs()).sum::<f32>() < 1.0 + 1e-5);
+        // Reshaped to nothing, it fades to the dry sound alone.
+        assert!(bands.reshape(|_| 0.0));
+        let mut last = 1.0f32;
+        for _ in 0..200 {
+            bands.shape_on();
+            for _ in 0..64 {
+                last = bands.next(0, 0.25, 1.0);
+            }
+        }
+        assert_eq!(last, 0.25);
     }
 
     #[test]

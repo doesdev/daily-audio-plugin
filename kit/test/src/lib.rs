@@ -75,6 +75,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn rendering_at_its_best_the_guard_turns_no_phase() {
+            $crate::checks::rendering_at_its_best_the_guard_turns_no_phase::<$plugin>();
+        }
+
+        #[test]
         fn with_every_band_at_nought_it_gives_back_what_it_was_given() {
             $crate::checks::with_every_band_at_nought_it_gives_back_what_it_was_given::<$plugin>();
         }

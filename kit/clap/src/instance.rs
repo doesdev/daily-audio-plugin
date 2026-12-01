@@ -200,15 +200,16 @@ unsafe extern "C" fn activate<P: Plugin>(
     };
 
     let mut runner = Runner::<P>::new(rate as f32, (max as usize).max(1));
-    runner.set_rendering(this.core.rendering.load(Ordering::Acquire));
-    runner.watch(this.core.shared.scope());
     // The settings as they are now, which a project or the editor may
-    // have changed since the plugin was last running: a host asked to
-    // start it again for a new latency does it here.
+    // have changed since the plugin was last running: it is prepared
+    // for them, playing or rendering, and not for its defaults. A host
+    // asked to start it again for a new latency does it here.
     this.core.shared.snapshot(&mut runner.params);
-    if runner.unsettled() {
-        runner.settle();
+    match this.core.rendering.load(Ordering::Acquire) {
+        true => runner.set_rendering(true),
+        false => runner.settle(),
     }
+    runner.watch(this.core.shared.scope());
     // The host tells of a track's name only when it changes: this is
     // the first chance, on the main thread, to ask what it is now.
     this.core.read_track();

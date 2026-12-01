@@ -4,7 +4,7 @@
 //! why each of these is the way it is; every plugin that works on the
 //! two apart uses these and nothing of its own.
 
-use crate::Smooth;
+use crate::{Bands, LATENCIES_MS, Smooth};
 
 /// The middle and the sides of a left and a right. Halves, so neither
 /// is ever louder than the louder side, and so a sound in the middle
@@ -130,12 +130,29 @@ pub fn mid_side_gains(balance: f32, listen: usize) -> (f32, f32) {
     }
 }
 
+// What lies under a corner at `hz`, as a filter with no turn of phase
+// `half` samples long either way: tap `n` samples from its middle. It
+// is what the two one-pole stages of `SideCut` take from the sides,
+// `fc^2 / (f^2 + fc^2)`, whose shape in time is a decay either way.
+// The taps kept add up to one, so the lowest note is taken whole
+// however much of the decay there was room for. Nought is none.
+fn under(hz: f32, rate: f32, half: usize) -> impl Fn(usize) -> f64 {
+    let fall = std::f64::consts::TAU * hz as f64 / rate as f64;
+    let r = (-fall).exp();
+    let kept = 1.0 + 2.0 * r * (1.0 - r.powi(half as i32)) / (1.0 - r).max(1e-12);
+    let scale = if hz > 0.0 { 1.0 / kept } else { 0.0 };
+    move |n| scale * (-fall * n as f64).exp()
+}
+
 /// The same, eased so a solo or a move of the balance does not click.
-#[derive(Debug, Clone, Copy)]
 pub struct MidSide {
     mid: Smooth,
     side: Smooth,
     cut: SideCut,
+    // For a render at any cost: the guard with no turn of phase, the
+    // corner it was last given, and the rate.
+    straight: Option<(Bands, f32)>,
+    rate: f32,
 }
 
 impl MidSide {
@@ -144,7 +161,36 @@ impl MidSide {
             mid: Smooth::new(1.0, 20.0, rate),
             side: Smooth::new(1.0, 20.0, rate),
             cut: SideCut::new(rate),
+            straight: None,
+            rate,
         }
+    }
+
+    /// For a render at any cost (`docs/quality.md`): the guard for
+    /// bass on the sides done with no turn of phase at all. The sides
+    /// lose exactly what `SideCut` takes from them, and the middle is
+    /// not turned to match, because there is no turn to match: it only
+    /// waits. That costs latency, which `delay` then says, so this is
+    /// for `prepare`, with the corner as it stands; a corner of nought
+    /// leaves the guard as it is when playing. Allocates.
+    pub fn straighten(&mut self, hz: f32) {
+        self.straight = (hz > 0.0).then(|| {
+            // What the two stages of `SideCut` pass is, as a filter
+            // with no turn of phase, a decay either side of the
+            // middle. Five of its time constants are all but all of it.
+            let reach_ms = 5.0 * 1000.0 / (std::f32::consts::TAU * hz);
+            let ms = LATENCIES_MS
+                .into_iter()
+                .find(|ms| *ms as f32 >= reach_ms)
+                .unwrap_or(LATENCIES_MS[LATENCIES_MS.len() - 1]);
+            let half = (ms as f32 * 0.001 * self.rate).round() as usize;
+            (Bands::shaped(self.rate, ms, under(hz, self.rate, half)), hz)
+        });
+    }
+
+    /// How late `weigh` is, in samples: nought unless straightened.
+    pub fn delay(&self) -> usize {
+        self.straight.as_ref().map_or(0, |(bands, _)| bands.delay())
     }
 
     /// Where the guard for bass on the sides sits (`kit::sides_from`):
@@ -152,6 +198,15 @@ impl MidSide {
     /// then `weigh` leaves the very samples. Once a block: it is a
     /// corner that is set and left.
     pub fn guard(&mut self, hz: f32) {
+        if let Some((bands, was)) = &mut self.straight {
+            // Moved while rendering, the straight guard follows, as
+            // late as it was made: at nought it passes everything.
+            bands.shape_on();
+            if hz != *was && bands.reshape(under(hz, self.rate, bands.delay())) {
+                *was = hz;
+            }
+            return;
+        }
         if hz <= 0.0 {
             self.cut.reset();
         }
@@ -161,13 +216,21 @@ impl MidSide {
     /// Forgets the sound the guard has heard.
     pub fn reset(&mut self) {
         self.cut.reset();
+        if let Some((bands, _)) = &mut self.straight {
+            bands.reset();
+        }
     }
 
     /// The last thing done to the two halves: the guard, then the
     /// balance and the solo.
     #[inline]
     pub fn weigh(&mut self, mid: f32, side: f32, balance: f32, listen: usize) -> (f32, f32) {
-        let (mid, side) = self.cut.next(mid, side);
+        let (mid, side) = match &mut self.straight {
+            // What is under the corner is taken from the sides, and
+            // the middle waits as long.
+            Some((bands, _)) => (bands.wait(0, mid), bands.next(0, side, 0.0)),
+            None => self.cut.next(mid, side),
+        };
         let (mid_gain, side_gain) = self.next(balance, listen);
         (mid * mid_gain, side * side_gain)
     }
@@ -345,5 +408,89 @@ mod tests {
         // Taken off again, it is nothing again.
         halves.guard(0.0);
         assert_eq!(halves.weigh(0.25, -0.5, 0.0, BOTH), (0.25, -0.5));
+    }
+
+    // How loud a tone at `hz` on the sides comes out, and how far the
+    // middle is from itself as late as `delay` says.
+    fn through(halves: &mut MidSide, hz: f32) -> (f32, f32) {
+        let late = halves.delay();
+        let tone = |i: usize| (std::f32::consts::TAU * hz * i as f32 / 48_000.0).sin();
+        let n = 48_000;
+        (0..n).fold((0.0f32, 0.0f32), |(loud, off), i| {
+            let (mid, side) = halves.weigh(tone(i) * 0.5, tone(i), 0.0, BOTH);
+            match i > n / 2 {
+                true => (
+                    loud.max(side.abs()),
+                    off.max((mid - tone(i - late) * 0.5).abs()),
+                ),
+                false => (loud, off),
+            }
+        })
+    }
+
+    #[test]
+    fn straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing() {
+        for corner in [60.0f32, 120.0, 250.0] {
+            let mut playing = MidSide::new(48_000.0);
+            playing.guard(corner);
+            let mut render = MidSide::new(48_000.0);
+            render.straighten(corner);
+            render.guard(corner);
+            assert!(render.delay() > 0);
+            for hz in [corner / 2.0, corner, corner * 2.0, 3000.0] {
+                let (as_played, _) = through(&mut playing, hz);
+                let (straight, off) = through(&mut render, hz);
+                // The same level from the sides, to a third of a dB.
+                assert!(
+                    (straight / as_played - 1.0).abs() < 0.04,
+                    "{corner} Hz corner, {hz} Hz: {straight} for {as_played}"
+                );
+                // And the middle is the middle, only later.
+                assert!(
+                    off < 1e-6,
+                    "{corner} Hz corner, {hz} Hz: the middle is off by {off}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn straightened_the_sides_keep_their_phase_above_the_corner() {
+        // A high tone on the sides comes out where it went in, only
+        // later: with the turn `SideCut` gives, it would not.
+        let mut render = MidSide::new(48_000.0);
+        render.straighten(120.0);
+        render.guard(120.0);
+        let late = render.delay();
+        let tone = |i: usize| (std::f32::consts::TAU * 1000.0 * i as f32 / 48_000.0).sin();
+        let off = (0..24_000).fold(0.0f32, |off, i| {
+            let (_, side) = render.weigh(0.0, tone(i), 0.0, BOTH);
+            if i > 12_000 {
+                off.max((side - tone(i - late)).abs())
+            } else {
+                off
+            }
+        });
+        assert!(off < 0.02, "the sides at 1 kHz are off by {off}");
+        // A corner of nought is not straightened: nothing to wait for.
+        let mut none = MidSide::new(48_000.0);
+        none.straighten(0.0);
+        assert_eq!(none.delay(), 0);
+    }
+
+    #[test]
+    fn a_straight_guard_moved_while_it_renders_follows_as_late_as_it_was() {
+        let mut render = MidSide::new(48_000.0);
+        render.straighten(120.0);
+        let late = render.delay();
+        // Taken off: after the crossing the sides pass whole, as late.
+        for _ in 0..200 {
+            render.guard(0.0);
+            (0..64).for_each(|_| {
+                render.weigh(0.0, 0.5, 0.0, BOTH);
+            });
+        }
+        assert_eq!(render.delay(), late);
+        assert_eq!(render.weigh(0.0, 0.5, 0.0, BOTH).1, 0.5);
     }
 }
