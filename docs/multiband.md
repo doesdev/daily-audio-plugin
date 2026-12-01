@@ -112,21 +112,57 @@ dry sound untouched. It stays open (below).
 ## What it costs
 
 `kit_dsp::Bands` with four bands, a left and a right, measured on the
-build machine on 2026-12-01 (`bands::tests::cost`):
+build machine on 2026-12-01 (`bands::tests::cost`, the best of five
+goes, the machine being shared):
 
 | Rate | One band | 5 ms | 20 ms | 40 ms | Working a filter out |
 | --- | --- | --- | --- | --- | --- |
-| 48 kHz | 0.1% of a core | 0.8% | 1.1% | 1.5% | 0.04 ms a block at most |
-| 96 kHz | 0.1% | 1.6% | 2.5% | 3.6% | 0.06 ms |
-| 192 kHz | 0.2% | 4.1% | 6.0% | 7.7% | 0.11 ms |
+| 48 kHz | 0.04% of a core | 0.3% | 0.5% | 0.5% | 0.02 ms a block at most |
+| 96 kHz | 0.07% | 0.7% | 1.0% | 1.1% | 0.04 ms |
+| 192 kHz | 0.15% | 1.7% | 2.4% | 2.7% | 0.07 ms |
 
 One band is the plain Mix and filters nothing. With bands, the sum
-over the filter is done in pieces: the first 64 samples of it (at
-48 kHz) directly, so nothing is added to the latency, and the rest a
-block at a time by transform. Summed whole it cost 4.6%, 16.6% and
-58% at the three rates. A new filter is worked out a little each
-block over about fourteen blocks, then crossed to over 43 ms, so a
-border being dragged is followed about twenty times a second.
+over the filter is done in pieces: the first 64 samples of it (128
+above 96 kHz) directly, so nothing is added to the latency, and the
+rest a block at a time by transform. Summed whole it cost 4.6%, 16.6%
+and 58% at the three rates.
+
+The pieces are of two sizes. The taps from the head to sixteen times
+its length are summed in pieces as long as the head, the moment each
+block is full. The taps beyond are summed in pieces eight times as
+long. Those begin two of their own blocks into the filter, so their
+sum is not wanted for a whole block after the sound for it is in, and
+it is done in three parts on three blocks of the small size: no one
+block pays for a long transform. The dearest 64 frames in a second
+of sound took 0.03 ms at 48 kHz, 0.04 at 96 and 0.07 at 192, on a
+machine where a few hundredths of a millisecond is also what being
+interrupted costs, so those are ceilings.
+
+This is the second go. The first had pieces of one size and cost
+0.8, 1.1 and 1.5% at 48 kHz, 1.6, 2.5 and 3.6% at 96 and 4.1, 6.0
+and 7.7% at 192. What was found on the way to this one:
+
+- The transforms were most of the cost, not the sums. Each size of
+  piece needs one transform out and one back a block, whatever the
+  filter's length, and that came to as much as a head of 200 taps.
+  So more sizes is not cheaper: pieces four times the size before
+  (three sizes) and sixteen times were both measured against eight
+  (two sizes), and eight won at every rate.
+- The sound is real, so its transform is worked as one of half the
+  length. That alone took a third off.
+- The transforms are worked in doubles. In singles the sum was the
+  filter to 2e-6 of the difference between wet and dry, 114 dB down;
+  in doubles it is the filter to 7e-9, which is what a sample can
+  hold. Doubles cost about a tenth more than singles here, and the
+  rule is that speed is not bought with quality
+  (`docs/performance.md`).
+
+A new filter is worked out a little each block over about fourteen
+blocks. Then its sums are made ready beside the old filter's, which
+takes two blocks of the larger size (21 ms), and what comes out
+fades from the old to the new over 20 ms, sample by sample: both
+filters run through the fade and neither is changed under the sound.
+A border being dragged is followed ten to twenty times a second.
 
 ## Latency that follows the bands
 
@@ -215,7 +251,10 @@ for bass on the sides uses it in a render at its best
 
 ## Not done
 
-- A sum cheaper still above 96 kHz: pieces of more than one size.
+- A transform quicker than the kit's own plain one. It is what the
+  cost now is, and one written for the processor it runs on would be
+  perhaps twice as quick. Not begun: 2.7% of a core at 192 kHz for
+  the longest filter is not where a mix is short of anything.
 - The pictures of plugins that draw their Mix (Ironside,
   Hand-Me-Down) have room for one number, and by band draw the
   bands' mean (`mixOf`), not each band.

@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- `Bands` costs about a third of what it did: 0.5% of a core at
+  48 kHz and 2.7% at 192 kHz for its longest filter, where it was
+  1.5% and 7.7%. The filter is summed in pieces of two sizes, the
+  larger ones a part at a time so no block pays for a long transform,
+  and a real sound's transform is worked at half its length
+  (`docs/multiband.md`, "What it costs").
+- `Bands` works its transforms in doubles. The sum is the filter to
+  what a sample can hold (7e-9), where it was right to 2e-6.
+- `Bands` crosses from one filter to the next by running both and
+  fading what comes out, sample by sample, where it moved the
+  filter's taps a step a block. `start` is for before the sound or
+  after `reset`.
 - New: `mixOf(ui)` in the page, the Mix as one number for a plugin's
   own picture: the plain Mix, or by band the bands' mean.
 - A hold on a control that nobody ends, as when an editor is shut in
