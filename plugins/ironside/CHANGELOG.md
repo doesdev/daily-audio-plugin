@@ -6,6 +6,8 @@
   middle with no turn of phase at all: the middle is left exactly as
   it was. It adds latency to the render, which your host accounts
   for. Playing, nothing changes.
+- With Mix set by band, the picture draws the bands' mean where it
+  drew the plain Mix that was not being heard.
 
 ## 0.4.0 (2026-12-01)
 

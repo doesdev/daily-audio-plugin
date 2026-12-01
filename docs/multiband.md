@@ -217,7 +217,8 @@ for bass on the sides uses it in a render at its best
 
 - A sum cheaper still above 96 kHz: pieces of more than one size.
 - The pictures of plugins that draw their Mix (Ironside,
-  Hand-Me-Down) draw the plain Mix while it is set by band.
+  Hand-Me-Down) have room for one number, and by band draw the
+  bands' mean (`mixOf`), not each band.
 
 ## Sources
 

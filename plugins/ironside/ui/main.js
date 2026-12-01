@@ -7,7 +7,8 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, values,
-  value, foot, h, column, listen, flag
+  value, foot, h, column, listen, flag,
+  mixOf
 } from './kit/kit.js'
 import { MOST_FILL, cornerOf, fluxAt, ironSlope, keptDb } from './core.js'
 
@@ -35,7 +36,7 @@ const draw = (ui) => (pen) => {
   const iron = p.iron_material.plain / 100
   const rest = p.corner.plain
   const ceiling = p.ceiling.plain * 1000
-  const mix = p.mix.plain / 100
+  const mix = mixOf(ui)
   const open = Math.max(0, 1 - ui.m.full.value)
   const now = cornerOf(rest, ceiling, open)
   const font = fontOf()

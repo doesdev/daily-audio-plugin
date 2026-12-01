@@ -6,6 +6,8 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- New: `mixOf(ui)` in the page, the Mix as one number for a plugin's
+  own picture: the plain Mix, or by band the bands' mean.
 - A hold on a control that nobody ends, as when an editor is shut in
   the middle of a drag, is let go after ten seconds of sound, so it
   cannot keep a plugin from its new latency for good.

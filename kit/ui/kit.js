@@ -450,6 +450,14 @@ export const bandMerge = (bands, k) => ({
   mixes: bands.mixes.filter((_, i) => i !== k + 1)
 })
 
+// The bands' mixes as one number, for a picture that has room for
+// one: each weighed by how many octaves it covers.
+export const bandsMean = (bands) => {
+  const edges = [BAND_FLOOR, ...bands.borders, BAND_TOP].map(bandT)
+  return bands.mixes.reduce(
+    (sum, mix, k) => sum + mix * (edges[k + 1] - edges[k]), 0)
+}
+
 // The mix at a frequency as the filter makes it: each border is
 // crossed over as many Hz as a filter `ms` long needs, the same count
 // of Hz wherever it is, so wide down low and a hair up high.
@@ -2955,6 +2963,12 @@ const bandsNow = (ui) => {
       : BAND_KEYS.map((key) => ui.p[key].plain / 100)
   })
 }
+
+// The Mix as one number from 0 to 1, for a plugin's own picture: the
+// plain Mix, or set by band, the bands' mean.
+export const mixOf = (ui) => (hasBands(ui)
+  ? bandsMean(bandsNow(ui))
+  : ui.p.mix.plain / 100)
 
 // The settings that differ between two sets of bands, as
 // [handle, plain value] pairs. One band is written to the plain Mix.

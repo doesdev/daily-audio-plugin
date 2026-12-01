@@ -924,7 +924,9 @@
     {
       "id": "mix-by-band",
       "what": "A mix set band by band",
-      "covers": [],
+      "covers": [
+        "mixOf"
+      ],
       "leaders": [
         {
           "who": "Kilohearts Multipass",

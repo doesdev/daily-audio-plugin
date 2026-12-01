@@ -10,7 +10,8 @@ import {
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, eased, peakDb, sidesOf,
-  bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept
+  bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
+  bandsMean
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -742,6 +743,13 @@ test('a band is cut in two where it is pressed, and a border taken away', (asser
   assert.deepEqual(bandMerge(three, 0),
     { count: 2, borders: [5000], mixes: [0.2, 0.9] })
   assert.deepEqual(bandMerge(two, 0), one)
+})
+
+test('bands come to one mix by the octaves each covers', (assert) => {
+  assert.is(bandsMean({ count: 1, borders: [], mixes: [0.4] }), 0.4)
+  // Two decades at nought and one at the whole of its mix.
+  const third = bandsMean({ count: 2, borders: [2000], mixes: [0, 1] })
+  assert.true(Math.abs(third - 1 / 3) < 1e-9, `${third}`)
 })
 
 test('the picture of the bands has octaves as wide as each other', (assert) => {

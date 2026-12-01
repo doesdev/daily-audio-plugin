@@ -6,7 +6,8 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
-  value, choice, menu, foot, h, column, listen, flag
+  value, choice, menu, foot, h, column, listen, flag,
+  mixOf
 } from './kit/kit.js'
 import {
   RESTING, bodyAt, fall, heightOf, heirs, hitWeight, startsIn
@@ -33,7 +34,7 @@ const draw = (ui) => (pen) => {
   const p = ui.p
   const back = p.back.plain + 1
   const [midTakes, sideTakes] = TAKES[p.into.plain]
-  const wet = p.mix.plain / 100
+  const wet = mixOf(ui)
   const hitGain = gain(p.hit_gain.plain)
   const bodyGain = gain(p.body_gain.plain)
   const weightAt = (seconds) => hitWeight(seconds * 1000, CROSS_MS,
