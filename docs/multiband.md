@@ -159,7 +159,7 @@ and 7.7% at 192. What was found on the way to this one:
 
 A new filter is worked out a little each block over about fourteen
 blocks. Then its sums are made ready beside the old filter's, which
-takes two blocks of the larger size (21 ms), and what comes out
+takes two blocks of the larger size (21 ms at 48 kHz), and what comes out
 fades from the old to the new over 20 ms, sample by sample: both
 filters run through the fade and neither is changed under the sound.
 A border being dragged is followed ten to twenty times a second.
