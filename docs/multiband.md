@@ -1,11 +1,15 @@
 # Mix by band
 
-A plan, not yet built. The owner asked on 2026-11-30 for the kit's
-Mix to open into a sheet where the mix is set for each of some bands
-the person draws across the spectrum, at the best quality that can be
-had, and for it to be the ground later tools by band are built on.
-This is what was found, what was measured, and what is proposed. The
-design of the sheet is on the canvas for the owner to choose.
+The owner asked on 2026-11-30 for the kit's Mix to open into a sheet
+where the mix is set for each of some bands the person draws across
+the spectrum, at the best quality that can be had, and for it to be
+the ground later tools by band are built on. This is what was found,
+what was measured, what is built and what is not. The sheet's design
+was chosen on the canvas on 2026-12-01: a small button beside the Mix
+label, and a sheet that draws the bands, each as tall as its mix.
+
+**Built:** `kit_dsp::Bands`, the filter, with its tests. **Not
+built:** the settings, the sheet, and any plugin using it.
 
 ## What the leaders do
 
@@ -74,33 +78,66 @@ At 10 ms the same border is 60 dB down only at 216 Hz, and at 40 ms at
 129 Hz. The width of a border is the same count of Hz wherever it is
 put, so it only binds at the bottom of the spectrum.
 
-**No latency.** The same `G`, turned into its minimum-phase twin by
-the cepstrum and kept to 2048 samples, has the same gain at every
-frequency to one part in ten thousand and no latency. Its phase turns
-only across a border whose two sides differ, and only on the
-difference, never on the dry sound. With all bands alike it is a
-plain number and nothing turns.
+**With no latency: tried twice, and neither holds.** This corrects
+the first version of this page, which said one did.
 
-A chain of shelving filters, which is the cheap way to no latency,
-was tried and set aside: it is exact for gentle steps (100, 50, 100,
-100% came out 99.7, 52.5, 99.2, 100) and falls apart for steep ones
-(100, 0, 100, 0% came out 45, 2, 4, 0).
+- The same `G` turned into its minimum-phase twin by the cepstrum has
+  the same gain at every frequency and no latency. But a mix is
+  `dry + G(wet - dry)`, which is `(1 - G) dry + G wet`, and with the
+  phase of `G` turned, `1 - G` is no longer small where `G` is one.
+  Built and run, a band at 100% beside one at 0% left the dry sound
+  in at 146% where it should have been gone. The first sketch
+  measured the gain of `G` alone and missed it; the kit's own test,
+  which measures what comes out, caught it.
+- A pair of minimum-phase filters, one for the dry sound with gain
+  `1 - m` and one for the wet with gain `m`, has each right on its
+  own and the two out of step with each other. A sound the plugin
+  barely changed came out with a notch at a border: 13 dB deep for
+  100% beside 0%, and to nothing at all where two bands meet at
+  50%.
+- A chain of shelving filters is exact for gentle steps (100, 50,
+  100, 100% came out 99.7, 52.5, 99.2, 100) and falls apart for
+  steep ones (100, 0, 100, 0% came out 45, 2, 4, 0).
+
+What the leaders ship for no latency is Linkwitz-Riley, which keeps
+every band in step by turning the phase of the dry sound as well.
+That gives up the one thing this design has that theirs do not: the
+dry sound untouched. It stays open (below).
+
+## What it costs
+
+`kit_dsp::Bands` as built, a left and a right, measured on the build
+machine on 2026-12-01 (`bands::tests::cost`):
+
+| Rate | One band | Four bands | Working a filter out |
+| --- | --- | --- | --- |
+| 48 kHz | 0.1% of a core | 4.6% | 0.2 ms |
+| 96 kHz | 0.3% | 16.6% | 0.4 ms |
+| 192 kHz | 0.5% | 58% | 0.5 ms |
+
+One band is the plain mix and filters nothing. With bands it is one
+sum over 20 ms of sound for every sample, which at 48 kHz is fair and
+above that is not: twice the rate is four times the work. Before it
+goes into a plugin the sum is to be done in pieces by transform (a
+short head summed directly so nothing is added to the lateness, the
+long tail by FFT), which is the known way to make this cost a few
+tenths of a percent at any rate. The filter and its tests do not
+change for that.
 
 ## What is proposed
 
-1. A kit tool, `kit_dsp::Bands`: borders and a weight for each band
-   in, one filter out, run on a difference. It allocates when it is
-   made and never after; a change of border or weight is worked out
-   in pieces over the next blocks and crossed to, as the oversampler
-   crosses between rates.
+1. `kit_dsp::Bands` (built): borders and a mix for each band in, one
+   filter out, run on the difference. It allocates when it is made
+   and never after; a change of border or mix is crossed to over 43
+   ms, one change at a time.
 2. `kit::mix_bands`: the settings. A count of bands, a border between
    each pair and a mix for each, all automatable, with ids fixed for
    good. **Up to six bands** is proposed, for the sheet's sake and not
    for the sound's. **No band narrower than 100 Hz**, which is where
-   it stops reaching its own mix.
-3. Linear by default, with its 20 ms told to the host and the dry
-   sound made to wait as long; No latency as the other choice, for
-   playing through. The same gain curve either way.
+   it stops reaching its own mix, and no border under 40 Hz.
+3. No turn of phase. Late only while there is more than one band,
+   by as much as the bands drawn need; the lateness is told to the
+   host and everything else is made to wait as long.
 4. The suite holds any plugin with it to three things: all bands at
    nought is the dry sound to 120 dB, all bands alike is the plain
    Mix to 100 dB, and a band heard alone holds what was set at its
@@ -111,14 +148,29 @@ was tried and set aside: it is exact for gentle steps (100, 50, 100,
 6. The standing order applies: `bands` joins `TOOLS`, and every
    plugin with a Mix takes it or says why not.
 
-## Open, for the owner
+## Decided by the owner, 2026-12-01
 
-- 20 ms of latency for Linear, or 10 ms with wider borders at the
-  bottom (a border at 100 Hz would not be done until 216 Hz), or
-  40 ms with tighter ones.
-- Whether Linear or No latency is what a new instance starts in.
-- Six bands as the most.
-- Which of the sheets on the canvas.
+- **The lateness is paid only while Mix is set by band.** One band
+  is the plain Mix, as it is today, with none. Nothing changes for
+  anyone who does not use it.
+- **No way with no latency.** The sheet says plainly that a mix by
+  band costs lateness; a person who wants none stays with the plain
+  Mix. Phase is not traded away for it.
+- **The lateness follows the bands, if it can.** Wide bands high up
+  need a short filter and narrow ones low down a long one, so the
+  lateness is to be worked out from the bands the person has drawn,
+  shown in the sheet in milliseconds, and said in the hint line when
+  a move changes it. If that cannot be done well, 20 ms always.
+- **Six bands at most.**
+
+## Still to settle, in the build
+
+- How the lateness steps. A host takes a change of lateness with a
+  short gap, so it should move in a few steps (5, 10, 20, 40 ms is
+  the sketch) and only when a border is let go, not while it is
+  dragged: while held, the picture shows the border as wide as the
+  present filter makes it.
+- Where in the sheet the figure sits: on the canvas.
 
 ## Sources
 

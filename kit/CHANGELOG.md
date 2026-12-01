@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- New: `kit_dsp::Bands` and `BandMix`, a mix set band by band
+  (`docs/multiband.md`). Only the difference between wet and dry is
+  filtered, by one linear-phase filter whatever the count of bands, 20
+  ms late. Every band at nought is the dry sound to the sample, every
+  band alike is the plain mix, and each band holds its mix to 0.2%.
+  No plugin uses it yet: it costs 4.6% of a core at 48 kHz and far
+  more above, and is to be made cheap first.
 - New: `listen(handle, { ui })` now puts a line under the pills that
   shows how alike the left and the right are, from -1 to +1, red
   under nought, and before it a button that opens the Stereo sheet:
