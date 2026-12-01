@@ -550,7 +550,7 @@ impl Plugin for Aftersound {
             // Last of all, which half is heard and how they weigh.
             let (gm, gs) = self.halves.next(balance, listen);
             let (mid, side) = (0.5 * (l + r) * gm, 0.5 * (l - r) * gs);
-            let (l, r) = (mid + side, mid - side);
+            let (l, r) = kit_dsp::decode(mid, side);
             mids = mids.max(mid.abs());
             sides = sides.max(side.abs());
             loudest = loudest.max(l.abs()).max(r.abs());

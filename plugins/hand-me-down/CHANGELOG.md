@@ -1,5 +1,10 @@
 # Hand-Me-Down: what changed
 
+## 0.1.6 (2026-12-01)
+
+- Nothing to hear: its middle and sides are taken apart by the
+  kit's own sums now.
+
 ## 0.1.5 (2026-11-30)
 
 - Presets, linking and Settings open without moving anything, and

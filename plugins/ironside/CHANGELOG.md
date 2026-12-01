@@ -1,5 +1,11 @@
 # Ironside: what changed
 
+## 0.2.3 (2026-12-01)
+
+- Nothing to hear. Two more tests hold it to this: the half it does
+  not bend comes out untouched, and it puts nothing on a half that
+  was silent.
+
 ## 0.2.2 (2026-11-30)
 
 - With Source turned well up and the middle driven hard into the

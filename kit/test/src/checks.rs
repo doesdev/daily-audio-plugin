@@ -404,6 +404,109 @@ fn settled<P: Plugin>(settings: &[(usize, f64)]) -> (Vec<f32>, Vec<f32>, Vec<f32
     )
 }
 
+/// One of the two halves of a stereo sound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Half {
+    Mid,
+    Side,
+}
+
+// A voice and a bass in the middle and two tones on the sides, with
+// one half left out if asked: what a plugin that bends one half by
+// the other is worked hardest by.
+fn steered(rate: f32, without: Option<Half>) -> Vec<Vec<f32>> {
+    let voice = signals::sung(rate);
+    let n = voice.len();
+    let tau = std::f64::consts::TAU;
+    let tone =
+        |hz: f64, gain: f64, i: usize| (gain * (tau * hz * i as f64 / rate as f64).sin()) as f32;
+    let mid: Vec<f32> = (0..n)
+        .map(|i| match without {
+            Some(Half::Mid) => 0.0,
+            _ => voice[i] * 0.5 + tone(55.0, 0.4, i),
+        })
+        .collect();
+    let side: Vec<f32> = (0..n)
+        .map(|i| match without {
+            Some(Half::Side) => 0.0,
+            _ => tone(310.0, 0.2, i) + tone(4100.0, 0.1, i),
+        })
+        .collect();
+    vec![
+        mid.iter().zip(&side).map(|(m, s)| m + s).collect(),
+        mid.iter().zip(&side).map(|(m, s)| m - s).collect(),
+    ]
+}
+
+// `input` through the plugin with `settings`, twice, and the second
+// time's middle and sides, in and out, lined up: (in, out) of each.
+#[allow(clippy::type_complexity)]
+fn halves<P: Plugin>(
+    settings: &[(usize, f64)],
+    input: &[Vec<f32>],
+) -> ((Vec<f32>, Vec<f32>), (Vec<f32>, Vec<f32>)) {
+    let mut runner = Runner::<P>::new(RATE, 256);
+    for &(index, plain) in settings {
+        runner.params[index] = P::PARAMS[index].normalized(plain);
+    }
+    let n = input[0].len();
+    let late = runner.latency() as usize;
+    runner.render(input, n, 256);
+    let out = runner.render(input, n, 256);
+    let half = |x: &[Vec<f32>], from: usize, to: usize, sign: f32| -> Vec<f32> {
+        (from..to)
+            .map(|i| (x[0][i] + sign * x[1][i]) * 0.5)
+            .collect()
+    };
+    (
+        (half(input, 0, n - late, 1.0), half(&out, late, n, 1.0)),
+        (half(input, 0, n - late, -1.0), half(&out, late, n, -1.0)),
+    )
+}
+
+fn loudest(x: &[f32]) -> f32 {
+    x.iter().fold(0.0f32, |a, b| a.max(b.abs()))
+}
+
+/// A plugin set by `settings` to bend one half leaves the other as it
+/// found it: the same samples, as late as it says, to 100 dB. So
+/// where the sides are what is bent, nothing it does is heard in
+/// mono, which is the middle and nothing else (`docs/mid-side.md`).
+/// The plugin's own levels must be at nought in `settings`.
+pub fn the_half_not_bent_is_left_as_it_was<P: Plugin>(settings: &[(usize, f64)], bent: Half) {
+    let ((mid_in, mid_out), (side_in, side_out)) = halves::<P>(settings, &steered(RATE, None));
+    let (was, is, name) = match bent {
+        Half::Side => (mid_in, mid_out, "middle"),
+        Half::Mid => (side_in, side_out, "sides"),
+    };
+    let off = was
+        .iter()
+        .zip(&is)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0f32, f32::max);
+    assert!(
+        off < 1e-5,
+        "the {name} were not to be touched and are off by {off}"
+    );
+}
+
+/// With nothing at all on the half it bends, a plugin puts nothing
+/// there: no hum from whatever steers the bend, and no steady offset.
+/// A valve whose bias is moved by the other half's bass is the one to
+/// watch, since what it gives with nothing going in moves too.
+pub fn nothing_is_put_on_a_half_that_was_silent<P: Plugin>(settings: &[(usize, f64)], bent: Half) {
+    let (mid, side) = halves::<P>(settings, &steered(RATE, Some(bent)));
+    let (out, name) = match bent {
+        Half::Side => (side.1, "sides"),
+        Half::Mid => (mid.1, "middle"),
+    };
+    assert!(
+        loudest(&out) < 1e-5,
+        "the {name} were silent going in and came out at {}",
+        loudest(&out)
+    );
+}
+
 /// An effect with a Mix, at no mix, gives back what it was given, as
 /// late as it says and no later, on both sides. This is where a path
 /// that is a sample out, a filter left on one half, or a dry sound

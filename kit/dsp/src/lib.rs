@@ -6,6 +6,7 @@
 //! another plugin could use, it goes in here with its own tests, not
 //! in the plugin.
 
+mod correlation;
 mod delay;
 mod follower;
 mod level_match;
@@ -16,6 +17,7 @@ mod svf;
 mod transformer;
 mod tube;
 
+pub use correlation::Correlation;
 pub use delay::Delay;
 pub use follower::Follower;
 pub use level_match::Match;

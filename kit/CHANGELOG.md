@@ -4,6 +4,16 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-01
+
+- Two more checks for a plugin that bends one half of a stereo
+  sound: the other half comes out untouched, and nothing is put on a
+  half that was silent. Undertow, Ironside and Cone Rider pass both.
+- New: `kit_dsp::Correlation`, how alike the left and the right are,
+  for a meter that is not in the editor yet.
+- Every plugin takes its middle and sides apart with the kit's own
+  `encode` and `decode`.
+
 ## 2026-11-30
 
 - Fixed: a transformer driven deep into its core with Source high came

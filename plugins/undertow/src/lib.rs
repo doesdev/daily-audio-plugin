@@ -288,7 +288,7 @@ impl Plugin for Undertow {
             // leans, what is bent, and what it is mixed with.
             let gain_in = self.gain_in.next(gain_in);
             let (left, right) = (sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in);
-            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            let (mid, side) = kit_dsp::encode(left, right);
             let (passed, carried) = if mid_leans { (mid, side) } else { (side, mid) };
             // What does the pushing: the other half of this sound, or
             // with the sidechain on, the middle of the track routed
@@ -321,7 +321,7 @@ impl Plugin for Undertow {
             drive_was.write(drive);
             let (left, right) = (left_was.read(late), right_was.read(late));
             let drive = drive_was.read(late).max(1e-6);
-            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            let (mid, side) = kit_dsp::encode(left, right);
             let (passed, carried) = if mid_leans { (mid, side) } else { (side, mid) };
             let wet = bent / drive;
             let carried = carried + (wet - carried) * mix;
@@ -335,7 +335,7 @@ impl Plugin for Undertow {
             };
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
-            let (out_l, out_r) = (mid + side, mid - side);
+            let (out_l, out_r) = kit_dsp::decode(mid, side);
             let heard_now = left * left + right * right;
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(heard_now, made, matching);
@@ -344,7 +344,8 @@ impl Plugin for Undertow {
             // must not make the matcher turn the rest up.
             let (mid_gain, side_gain) = self.halves.next(balance, listen);
             let (mid, side) = (mid * mid_gain, side * side_gain);
-            let outs = [(mid + side) * output, (mid - side) * output];
+            let (out_l, out_r) = kit_dsp::decode(mid, side);
+            let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }

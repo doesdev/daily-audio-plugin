@@ -361,3 +361,70 @@ impl Plugin for Leaky {
 fn a_solo_that_leaks_the_other_half_is_caught() {
     checks::a_half_heard_alone_is_that_half_alone::<Leaky>();
 }
+
+// Says it bends the sides, and lets a little of them into the middle
+// on the way: heard in mono, where nothing done to the sides should
+// be.
+struct Spilled;
+
+impl Plugin for Spilled {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.spilled", 306);
+    const PARAMS: &'static [Param] = &[GAIN];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for i in 0..block.frames() {
+            let (left, right) = (block.input(0)[i], block.input(1)[i]);
+            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            let (mid, side) = (mid + side * 0.001, side.tanh());
+            let (l, r) = (mid + side, mid - side);
+            block.output(0)[i] = l;
+            block.output(1)[i] = r;
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "the middle were not to be touched")]
+fn a_bend_of_the_sides_that_reaches_the_middle_is_caught() {
+    checks::the_half_not_bent_is_left_as_it_was::<Spilled>(&[], checks::Half::Side);
+}
+
+// A bend that is not nought at nought, as a valve off its resting
+// point is: with nothing on the sides it puts a steady offset there.
+struct Offset;
+
+impl Plugin for Offset {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.offset", 307);
+    const PARAMS: &'static [Param] = &[GAIN];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for i in 0..block.frames() {
+            let (left, right) = (block.input(0)[i], block.input(1)[i]);
+            let (mid, side) = ((left + right) * 0.5, (left - right) * 0.5);
+            let side = (side + 0.2).tanh();
+            let (l, r) = (mid + side, mid - side);
+            block.output(0)[i] = l;
+            block.output(1)[i] = r;
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "the sides were silent going in")]
+fn a_bend_that_fills_a_silent_half_is_caught() {
+    checks::nothing_is_put_on_a_half_that_was_silent::<Offset>(&[], checks::Half::Side);
+}

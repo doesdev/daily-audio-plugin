@@ -1,5 +1,11 @@
 # Cone Rider: what changed
 
+## 0.1.3 (2026-12-01)
+
+- Nothing to hear. Two more tests hold it to this: the half it does
+  not bend comes out untouched, and it puts nothing on a half that
+  was silent.
+
 ## 0.1.2 (2026-11-30)
 
 - Presets, linking and Settings open without moving anything, and

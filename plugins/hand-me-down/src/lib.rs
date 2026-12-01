@@ -337,8 +337,8 @@ impl Plugin for HandMeDown {
             let (body_l, body_r) = (handed(&self.ring[0], left), handed(&self.ring[1], right));
             // Into the middle or the sides alone: the other half keeps
             // its own body.
-            let (own_mid, own_side) = ((left + right) * 0.5, (left - right) * 0.5);
-            let (got_mid, got_side) = ((body_l + body_r) * 0.5, (body_l - body_r) * 0.5);
+            let (own_mid, own_side) = kit_dsp::encode(left, right);
+            let (got_mid, got_side) = kit_dsp::encode(body_l, body_r);
             let (body_mid, body_side) = match into {
                 MID => (got_mid, own_side),
                 SIDE => (own_mid, got_side),
@@ -356,7 +356,7 @@ impl Plugin for HandMeDown {
 
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
-            let (out_l, out_r) = (mid + side, mid - side);
+            let (out_l, out_r) = kit_dsp::decode(mid, side);
             let heard_now = left * left + right * right;
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(heard_now, made, matching);
@@ -364,7 +364,8 @@ impl Plugin for HandMeDown {
             // level is matched on the whole.
             let (mid_gain, side_gain) = self.halves.next(balance, listen);
             let (mid, side) = (mid * mid_gain, side * side_gain);
-            let outs = [(mid + side) * output, (mid - side) * output];
+            let (out_l, out_r) = kit_dsp::decode(mid, side);
+            let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }

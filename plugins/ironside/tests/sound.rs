@@ -423,3 +423,28 @@ fn more_input_fills_the_core_further() {
     let (plain, pushed) = (full(0.0), full(12.0));
     assert!(pushed > plain + 0.05, "{plain} then {pushed}");
 }
+
+// The core filled as far as it goes, all wet, with its own levels at
+// nought and the transformer window at rest: that window is the
+// middle's own core, and with it driven the middle is bent too, on
+// purpose.
+fn wound() -> Vec<(usize, f64)> {
+    vec![
+        (FILL, 100.0),
+        (IRON_DRIVE, 0.0),
+        (MIX, 100.0),
+        (OUTPUT, 0.0),
+    ]
+}
+
+#[test]
+fn nothing_it_does_to_the_sides_is_heard_in_mono() {
+    use kit_test::checks::{Half, the_half_not_bent_is_left_as_it_was};
+    the_half_not_bent_is_left_as_it_was::<Ironside>(&wound(), Half::Side);
+}
+
+#[test]
+fn it_puts_nothing_on_sides_that_were_silent() {
+    use kit_test::checks::{Half, nothing_is_put_on_a_half_that_was_silent};
+    nothing_is_put_on_a_half_that_was_silent::<Ironside>(&wound(), Half::Side);
+}

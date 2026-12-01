@@ -107,7 +107,7 @@ Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
 | | What it does to a half | Is that the effect? |
 | --- | --- | --- |
 | Undertow | Bends one half through a valve the other half's bass moves | Yes |
-| Ironside | A low corner on the sides that the middle's bass moves, fast | Yes. It is a filter on one half, unmatched, on purpose: matching it would turn the middle's phase at the bass's own rate, which is heard in mono |
+| Ironside | A low corner on the sides that the middle's bass moves, fast; and, with its transformer window driven, the middle through a core of its own | Yes. The corner is a filter on one half, unmatched, on purpose: matching it would turn the middle's phase at the bass's own rate, which is heard in mono. With the window at rest the middle is untouched |
 | Cone Rider | A delay on the sides that the middle's bass moves | Yes |
 | Hand-Me-Down | Nothing apart: both halves are cut and joined alike | |
 | Aftersound | An instrument: it makes its two halves | |
@@ -115,18 +115,30 @@ Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
 
 All five effects pass both checks.
 
+## Where what is added lands
+
+Two more checks, which a plugin calls with the settings that drive it
+hardest and the half it bends (`kit_test::checks`):
+
+- `the_half_not_bent_is_left_as_it_was`: the other half comes out the
+  very sound that went in, to 100 dB. For a plugin that bends the
+  sides this is the proof that nothing it does is heard in mono.
+- `nothing_is_put_on_a_half_that_was_silent`: with nothing on the
+  half it bends, it puts nothing there: no hum from the bass that
+  steers it and no steady offset from a valve off its rest.
+
+Undertow passes both leaning either way, and Ironside (with its
+window at rest) and Cone Rider pass both for the sides. Measured on
+2026-12-01; nothing had to be mended.
+
 ## What is not done yet
 
-- **Meters.** A correlation meter and a picture of left against right
-  are what the leaders give a person to keep out of trouble. Next.
+- **Meters in the editor.** `kit_dsp::Correlation` measures how
+  alike the two sides are, from one to minus one, and is tested.
+  Where it and a picture of left against right go in the glass is
+  on the design canvas for the owner to choose; nothing shows it
+  yet.
 - **A guard for bass on the sides** as a shared setting, on
-  `SideCut`, with the bass it takes put back in the middle.
-- **Placement tests for each plugin**: two tones, one a side, and a
-  check that what the plugin adds is in the half it bent and in no
-  other, and that a valve leaves no steady offset on the sides when
-  nothing is playing. The algebra says where things land; these have
-  not been measured plugin by plugin.
-- **The plugins still write the sums out** where `encode` and
-  `decode` now are. They are the same sums.
+  `SideCut`. Its place in the editor is on the same canvas.
 - Rendering in doubles throughout, and a side filter with no turn of
   phase at all, for the quality-at-any-cost render.
