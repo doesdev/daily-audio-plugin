@@ -102,6 +102,83 @@ for all. Saying a default for all takes that setting out of every
 plugin's own file, so the last thing said is what holds. Instances
 open now are told over the same loopback channel linking uses.
 
+## Doubles
+
+A float is a single or a double: seven digits or sixteen. A host
+gives a plugin singles and takes singles back, and a single holds a
+sound to 150 dB under itself, which is finer than any converter. So
+singles are enough for a sound passing through. They stop being
+enough in two places, and both were found by measuring, on
+2026-12-01, when "rendering in doubles throughout" came up from the
+list of what was not done.
+
+**Where a memory is large beside the steps it is made of.** A filter
+with a low corner at a high rate adds a ten-thousandth of the sound
+to what it holds each sample. A transformer adds the sound up into
+flux and takes each sample's bend from the last to turn it back: a
+30 Hz note is a flux thousands of times the size of one sample's
+step. The rounding of the large number comes out as hiss under the
+small one.
+
+**Where a quiet sound is added to something large.** A triode's
+curve begins by adding the sound to one, and every valve reads its
+curve the sound's distance from where it rests. A sound 66 dB down
+loses eleven of its bits to the one it is added to.
+
+What was measured, and what was done:
+
+| Block | In singles | Now |
+| --- | --- | --- |
+| `Transformer`, a 30 Hz note, at 192 kHz | hiss 83 dB under the note | 130 dB under, in doubles |
+| the same at 768 kHz, where a render at Best runs it | 71 dB under | 151 dB under |
+| Lodestone at its defaults, rendered at Best at 192 kHz | 74 dB under | 125 dB under |
+| `Svf`, a 100 Hz corner at 192 kHz | 111 dB under the sound | 147 dB under or better, in doubles |
+| `Tube`, a triode, a note 66 dB down | hiss 90 dB under the note, 155 dB under full level whatever the note | 150 dB under the note or better at every level, the curve read in doubles |
+| Ironside's choke, a 30 Hz corner at 768 kHz | 117 dB under | 149 dB under, in doubles |
+| `Bands`, the sum against the filter | 114 dB under | 164 dB under, its transforms in doubles (`docs/multiband.md`) |
+| `SideCut`, the guard for bass on the sides | | in doubles since it was written |
+| the oversampler's filters, each sum | 144 dB under | left in singles |
+| mid and side apart and together again | 140 dB under | left in singles |
+
+So the rule is not "doubles when rendering" but: **whatever is kept
+between samples and whatever a quiet sound is added to is in
+doubles, always, playing or rendering.** One number worked in
+doubles costs what it costs in singles: the valve, the core and the
+filter cost the same after as before to the second figure
+(`docs/performance.md`). What is summed many at once, eight abreast,
+stays in singles where it was measured to be fine, since there
+doubles would halve what is done at a time.
+
+The hiss is measured by one tool: a 30 Hz note at a high rate, and
+whatever a gentle curve adds to it, is smooth, so each sample is the
+mean of its two neighbours to 150 dB. What is left after taking each
+from that mean is rounding (`kit_dsp::hiss` in the kit's tests,
+`kit_test::checks::hiss_under_a_low_note` for a whole plugin, printed
+by `DAP_MEASURE=1 cargo test --release -p NAME how_far_under -- --ignored
+--nocapture`). It reads high with nothing wrong for an effect that
+adds a bright sound of its own, as Shiver's ringing wire does, so it
+is a measure and not a check on every plugin. Rounding that is as
+slow as the sound it is under does not show this way, and for the
+filter and the choke the measure is the same sums done with nothing
+rounded.
+
+Not done, and why:
+
+- **The host's samples are singles.** A host working in doubles
+  (Cubase since 9.5, among others) hands them to the plugins that
+  say they take them, and the kit does not say so. What would be
+  gained is what a single loses on the way in and out, 150 dB under
+  the sound. Doing it means every plugin's `process` written for
+  both, and tested for both.
+- **Aftersound's strings and its filter for what stands still** keep
+  their memory in singles. By the same sum as the choke's that is
+  about 117 dB under a string's own ring. This is reckoned and has
+  not been measured: there is no twin in doubles to measure against.
+- **A plugin's own memory is not held to this by the suite.** The
+  kit's blocks are, each by its own test. A plugin that writes a
+  filter of its own is trusted to keep it in a double, and
+  `docs/daily-run.md` says so.
+
 ## Where it is under
 
 - **No setting has next to no delay.** The leaders' "zero latency"

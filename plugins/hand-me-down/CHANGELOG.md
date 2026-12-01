@@ -1,5 +1,17 @@
 # Hand-Me-Down: what changed
 
+## 0.3.2 (2026-12-01)
+
+- A mix by band costs about a third of what it did, and a change of
+  band fades from the old to the new where it stepped across in
+  thirty small steps.
+- The picture in the Stereo sheet remembers a second of sound: what
+  is playing now as before, and behind it, fainter the older, where
+  the sound has just been. A moment that swings wide is seen to have.
+- The Alike number is measured from every sample over the last third
+  of a second, where it was a glance at the last few hundredths, so
+  it holds still enough to read and can be quoted.
+
 ## 0.3.1 (2026-12-01)
 
 - With Mix set by band, the picture draws the bands' mean where it

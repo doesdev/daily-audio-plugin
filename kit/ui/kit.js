@@ -500,6 +500,40 @@ export const peakDb = (samples) => {
   return peak > 1e-5 ? 20 * Math.log10(peak) : null
 }
 
+// How long the picture of left against right remembers, in seconds
+// of sound, and the most moments it keeps.
+export const STEREO_FADES = 1
+const TRAIL_MOST = 48
+
+// The picture's memory with the newest sound added: each moment is
+// when it was, in seconds of sound, and the samples that are new
+// since the moment before, as the host sends the latest two thousand
+// each time and some of them it has sent already. What is older than
+// the picture remembers is let go. A host that does not say how much
+// sound has gone by is taken to send a thirtieth of a second each
+// time, all of it new.
+export const stereoTrail = (trail, signal) => {
+  const last = trail[trail.length - 1]
+  const told = signal.at !== undefined
+  const at = told ? signal.at / signal.rate : (last ? last.at + 1 / 30 : 0)
+  // A count that has gone back is another run of sound.
+  const before = last && at < last.at ? [] : trail
+  const prior = before[before.length - 1]
+  const fresh = told && prior
+    ? Math.round((at - prior.at) * signal.rate)
+    : signal.output.length
+  const newest = (samples) => samples.slice(-Math.max(1, fresh))
+  return [
+    ...before.filter((moment) => at - moment.at < STEREO_FADES),
+    { at, output: newest(signal.output), side: newest(signal.side ?? []) }
+  ].slice(-TRAIL_MOST)
+}
+
+// How much of its ink a moment that many seconds old still has: all
+// of it now and none once the picture has forgotten it, going fastest
+// at first, as the eye expects of something fading.
+export const trailInk = (age) => (1 - clamp(age / STEREO_FADES, 0, 1)) ** 2
+
 // A reading eased toward the newest, so a number can be read: `by` of
 // the way each time, and all the way from nothing.
 export const eased = (shown, next, by = 0.35) =>
@@ -549,7 +583,11 @@ export const reduce = (state, msg) => {
         rate: msg.rate,
         input: real(msg.input),
         output: real(msg.output),
-        ...(msg.side ? { side: real(msg.side) } : {})
+        ...(msg.side ? { side: real(msg.side) } : {}),
+        // How alike the plugin measured the two sides to be, and how
+        // many samples of sound have gone by, where the host says.
+        ...(msg.alike === undefined ? {} : { alike: msg.alike }),
+        ...(msg.at === undefined ? {} : { at: msg.at })
       }
     }
   }
@@ -3268,12 +3306,12 @@ const mixPanel = (ui) => () => {
     if (was !== null && was !== ms && ms && was) {
       news = Date.now() + 6000
       why.textContent = ms > was
-        ? `Bands this narrow, this low, need ${ms} ms. It was ${was}.`
+        ? `Bands this narrow or low need ${ms} ms. It was ${was}.`
         : `Bands this wide need only ${ms} ms. It was ${was}.`
       setTimeout(() => { if (strip.isConnected) draw() }, 6100)
     } else if (Date.now() >= news) {
       why.textContent = ms
-        ? 'A mix by band adds latency. For none, keep to one band.'
+        ? 'Bands add latency. For none, keep to one.'
         : 'One band is the plain Mix. Double-click to cut it in two.'
     }
     why.title = why.textContent
@@ -3303,7 +3341,9 @@ const stereoNow = (ui) => {
   if (!signal?.output?.length) return null
   const { left, right } = sidesOf(signal)
   return {
-    alike: alikeOf(left, right),
+    // As the plugin measured it from every sample, where it says; if
+    // not, from what was sent, which is a glance at the last of it.
+    alike: signal.alike ?? alikeOf(left, right),
     mid: peakDb(signal.output),
     side: peakDb(signal.side ?? []),
     signal
@@ -3321,8 +3361,14 @@ const stereoFeed = (ui, el, fn) => {
     const ease = (key) => (now[key] === null
       ? null
       : eased(shown?.[key] ?? null, now[key]))
+    // A measure the plugin made looks back a third of a second
+    // already, and is shown as it is.
+    const measured = now?.signal.alike !== undefined
     shown = now && {
-      alike: ease('alike'), mid: ease('mid'), side: ease('side'), signal: now.signal
+      alike: measured ? now.alike : ease('alike'),
+      mid: ease('mid'),
+      side: ease('side'),
+      signal: now.signal
     }
     fn(shown)
   })
@@ -3380,13 +3426,15 @@ const alike = (ui) => {
 // Left against right, turned so the middle stands upright: a sound in
 // the middle is a line up and down, one on the sides alone a line
 // across, and the left and the right alone lie along the two dashed
-// diagonals.
+// diagonals. It remembers a second of sound, the older the fainter,
+// so where the sound has been is seen beside where it is.
 const stereoPicture = (ui) => {
   const canvas = h('canvas')
   const el = h('div.kit-stereo-picture', {
     role: 'img', 'aria-label': 'Left against right: nothing is playing'
   }, canvas)
-  let latest = null
+  let trail = []
+  let gain = null
   const paint = () => {
     const size = canvas.clientWidth
     if (!size) return
@@ -3419,22 +3467,27 @@ const stereoPicture = (ui) => {
     ctx.font = '10px ' + ink('--font')
     ctx.fillText('L', c - r / 2 - 12, c - r / 2 - 2)
     ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
-    if (!latest) return
+    const newest = trail[trail.length - 1]
+    if (!newest) return
     // Up is the middle and across the sides, the left to the left:
     // full scale on one side alone reaches the edge.
     // It shows a shape, not a level, which the figures beside it
     // give: the loudest point is drawn most of the way to the edge,
     // however quiet the sound, up to forty times.
-    const { output, side = [] } = latest
-    const far = output.reduce((top, m, i) =>
-      Math.max(top, Math.abs(m) + Math.abs(side[i] ?? 0)), 0)
-    const gain = Math.min(40, 0.85 / Math.max(far, 1e-6))
     ctx.fillStyle = ink('--ink')
-    ctx.globalAlpha = 0.7
-    output.forEach((m, i) => {
-      if (i % 2) return
-      const [x, y] = [-(side[i] ?? 0) * gain, m * gain]
-      ctx.fillRect(c + x * r - 0.75, c - y * r - 0.75, 1.5, 1.5)
+    trail.forEach((moment) => {
+      const { at, output, side } = moment
+      // The sound now as it always was, some five hundred points of
+      // it, and what came before as a haze behind it: a fifth as
+      // many points, and at most under half the ink.
+      const now = moment === newest
+      const every = Math.max(1, Math.ceil(output.length / (now ? 512 : 96)))
+      ctx.globalAlpha = now ? 0.7 : 0.3 * trailInk(newest.at - at)
+      output.forEach((m, i) => {
+        if (i % every) return
+        const [x, y] = [-(side[i] ?? 0) * gain, m * gain]
+        ctx.fillRect(c + x * r - 0.75, c - y * r - 0.75, 1.5, 1.5)
+      })
     })
     ctx.globalAlpha = 1
   }
@@ -3445,7 +3498,17 @@ const stereoPicture = (ui) => {
     requestAnimationFrame(() => { queued = false; paint() })
   }
   stereoFeed(ui, el, (now) => {
-    latest = now?.signal ?? null
+    trail = now ? stereoTrail(trail, now.signal) : []
+    const newest = trail[trail.length - 1]
+    if (newest) {
+      // The picture's size follows the sound's, eased, so what it
+      // remembers is not redrawn at a new size every time.
+      const far = newest.output.reduce((top, m, i) =>
+        Math.max(top, Math.abs(m) + Math.abs(newest.side[i] ?? 0)), 0)
+      gain = eased(gain, Math.min(40, 0.85 / Math.max(far, 1e-6)), 0.25)
+    } else {
+      gain = null
+    }
     el.setAttribute('aria-label', now
       ? `Left against right: ${signed(now.alike)} alike`
       : 'Left against right: nothing is playing')

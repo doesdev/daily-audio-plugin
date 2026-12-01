@@ -9,7 +9,7 @@ import {
   differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
-  alikeOf, eased, peakDb, sidesOf,
+  alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean
 } from './kit.js'
@@ -800,6 +800,61 @@ test('alike runs from the same on both sides to opposite', (assert) => {
   // Silence, and one side alone, are nought.
   assert.is(alikeOf(a, a.map(() => 0)), 0)
   assert.is(alikeOf([], []), 0)
+})
+
+test('how alike the plugin measured the sides to be comes with the sound', (assert) => {
+  const msg = {
+    type: 'signal', rate: 48000, scale: 16384, input: [0], output: [8192], side: [0]
+  }
+  // Not said: the page works it out from what it was sent.
+  assert.false('alike' in reduce(EMPTY, msg).signal)
+  assert.false('at' in reduce(EMPTY, msg).signal)
+  // Said: kept as it came, with how much sound has gone by.
+  const told = reduce(EMPTY, { ...msg, alike: -0.25, at: 96000 })
+  assert.is(told.signal.alike, -0.25)
+  assert.is(told.signal.at, 96000)
+})
+
+test('the picture of left against right remembers a second of sound', (assert) => {
+  const moment = (at, n = 2048) => ({
+    rate: 48000, at, output: new Array(n).fill(0.1), side: new Array(n).fill(0)
+  })
+  // Each moment is kept with when it was, in seconds of sound.
+  const one = stereoTrail([], moment(48000))
+  assert.is(one.length, 1)
+  assert.is(one[0].at, 1)
+  assert.is(one[0].output.length, 2048)
+  // The next came 1600 samples on, and of its 2048 only those 1600
+  // are new: the rest were drawn with the moment before.
+  const two = stereoTrail(one, moment(49600))
+  assert.is(two.length, 2)
+  assert.is(two[1].output.length, 1600)
+  assert.is(two[1].side.length, 1600)
+  // More went by than it was sent: all of it is new.
+  assert.is(stereoTrail(one, moment(57600))[1].output.length, 2048)
+  // What is older than it remembers is let go.
+  const later = stereoTrail(two, moment(49600 + (STEREO_FADES + 0.01) * 48000))
+  assert.deepEqual(later.map((m) => m.at > 1.5), [true])
+  // A count that has gone back is another run of sound: nothing
+  // before it is kept.
+  assert.is(stereoTrail(two, moment(100)).length, 1)
+  // A host that does not say how much sound has gone by: each is
+  // taken to follow the last by a thirtieth of a second, whole.
+  const blind = [1, 2, 3].reduce((trail) =>
+    stereoTrail(trail, { rate: 48000, output: [0.1, 0.2], side: [0, 0] }), [])
+  assert.deepEqual(blind.map((m) => Math.round(m.at * 30)), [0, 1, 2])
+  assert.is(blind[2].output.length, 2)
+  // One channel out has no sides.
+  assert.deepEqual(stereoTrail([], { rate: 48000, output: [0.5] })[0].side, [])
+})
+
+test('a moment in the picture fades from all its ink to none', (assert) => {
+  assert.is(trailInk(0), 1)
+  assert.is(trailInk(STEREO_FADES), 0)
+  assert.is(trailInk(STEREO_FADES * 2), 0)
+  // Fastest at first: half way through, a quarter is left.
+  assert.is(trailInk(STEREO_FADES / 2), 0.25)
+  assert.true(trailInk(0.1) > trailInk(0.2))
 })
 
 test('a level is its loudest sample in decibels, and silence is none', (assert) => {

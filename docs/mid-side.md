@@ -138,10 +138,24 @@ how alike the left and the right are, from minus one to one, and a
 button that opens the Stereo sheet: left against right as a picture,
 the peaks of the middle and the sides, and Mono, which is the pills'
 Mid by another name, since the middle alone is exactly what one
-speaker plays. The page works the number out from the sound the host
-sends it, the last 43 ms eased, by the same sum as
-`kit_dsp::Correlation`; it is a guide for the eye. A plugin that
-needs to act on the number uses `Correlation` itself.
+speaker plays.
+
+The number is measured in the plugin, from every sample that goes
+out, over the last third of a second (`Scope::compare`, the same sum
+and the same window as `kit_dsp::Correlation`), and sent to the page
+with the sound. So it is a measurement and can be quoted as one. It
+is only measured while an editor is open. A page sent no number, as
+by a host of an older build, works one out from the last 43 ms it was
+sent, which is a guide for the eye and no more. A plugin that needs
+to act on the number uses `Correlation` itself.
+
+The picture remembers a second of sound. What is playing now is
+drawn as it always was, and what came before it is a haze behind,
+fainter the older it is and gone after a second, so a sound that
+swings wide for a moment is seen to have. The second is counted in
+sound and not by the clock: the host says how many samples have gone
+by with each lot it sends, the page keeps only the ones that are
+new, and a host that stops sending leaves the picture as it stood.
 
 **Sides from** (`kit::sides_from`) is the guard for bass on the
 sides, and `MidSide::weigh` does it with `SideCut`, last of all,
@@ -173,7 +187,11 @@ to it (`rendering_at_its_best_the_guard_turns_no_phase`).
 
 ## What is not done yet
 
-- Rendering in doubles throughout.
-- A history that fades in the picture of left against right, and a
-  trace of the number over time (`kit/benchmarks.json`,
-  `stereo-meter`, which says where this is under the leaders).
+- Taking the host's sound in doubles. What is kept between samples
+  is in doubles everywhere it was measured to matter, playing and
+  rendering (`docs/quality.md`, "Doubles").
+- More than one view of left against right, a trace of the number
+  over time and a width by frequency (`kit/benchmarks.json`,
+  `stereo-meter`, which says where this is under the leaders). They
+  change how the sheet is laid out, so they are on the canvas for the
+  owner to choose from before any is built.

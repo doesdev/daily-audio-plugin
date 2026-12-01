@@ -200,23 +200,39 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// The sound itself: the latest samples that came in and went out,
 /// oldest first, at `rate`, each mixed to one channel, and `side`,
 /// half of what the left going out has that the right has not: the
-/// left is `output + side` and the right `output - side`.
-pub fn signal(rate: f32, input: &[f32], output: &[f32], apart: &[f32]) -> String {
+/// left is `output + side` and the right `output - side`. `at` is how
+/// many samples of sound have ever gone by, so the page can tell
+/// which of these are new since the last it was sent. `alike` is how
+/// alike the left and the right are as the plugin measured it from
+/// every sample (`Scope::alike`), where it has two channels out.
+pub fn signal(
+    rate: f32,
+    at: u64,
+    input: &[f32],
+    output: &[f32],
+    apart: &[f32],
+    alike: Option<f32>,
+) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
             .iter()
             .map(|s| (s.clamp(-2.0, 2.0) * SIGNAL_SCALE).round() as i32)
             .collect()
     };
-    json!({
+    let mut told = json!({
         "type": "signal",
         "rate": rate,
+        "at": at,
         "scale": SIGNAL_SCALE,
         "input": whole(input),
         "output": whole(output),
         "side": whole(apart),
-    })
-    .to_string()
+    });
+    if let Some(alike) = alike {
+        // To a thousandth: finer than it is read.
+        told["alike"] = json!((alike as f64 * 1000.0).round() / 1000.0);
+    }
+    told.to_string()
 }
 
 /// The kit's own page, the same for every plugin.

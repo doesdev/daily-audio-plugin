@@ -125,7 +125,14 @@ pub fn signal(link: ScopeLink) -> Feed {
         let mut samples = samples.borrow_mut();
         let (input, output, apart) = &mut *samples;
         scope.latest_wide(SHOWN, input, output, apart);
-        Some(bridge::signal(scope.rate(), input, output, apart))
+        Some(bridge::signal(
+            scope.rate(),
+            now,
+            input,
+            output,
+            apart,
+            scope.alike(),
+        ))
     })
 }
 
@@ -151,6 +158,8 @@ mod tests {
         let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
         assert_eq!(told["type"], "signal");
         assert_eq!(told["rate"], 48_000.0);
+        // How much sound has gone by, so the page knows what is new.
+        assert_eq!(told["at"], 2);
         let scale = told["scale"].as_f64().unwrap();
         let heard = |way: &str| -> Vec<f64> {
             told[way]
@@ -165,6 +174,13 @@ mod tests {
         assert_eq!(heard("output"), [-0.25, 2.0]);
         // The sides of what went out go with it.
         assert_eq!(heard("side"), [0.125, 0.0]);
+        // How alike the two sides are is not said until the plugin
+        // has measured it, and then it is: here, one upside down.
+        assert!(told.get("alike").is_none());
+        scope.compare((0..48_000).map(|i| (0.0, (i as f32 * 0.05).sin())));
+        scope.push(0.0, 0.0, 0.0);
+        let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+        assert_eq!(told["alike"], -1.0);
 
         assert_eq!(feed(), None);
     }

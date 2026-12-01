@@ -6,6 +6,46 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- The picture of left against right in the Stereo sheet remembers a
+  second of sound: what is playing now as before, and what came
+  before it as a haze behind, fainter the older. `stereoTrail` and
+  `trailInk` in the page are how.
+- How alike the two sides are is measured in the plugin, from every
+  sample over a third of a second (`Scope::compare`, `Scope::alike`),
+  and sent to the page with the sound, where it was worked out in the
+  page from the last 43 ms it happened to be sent. The message also
+  says how many samples have gone by (`at`), so the page knows which
+  of the sound it is sent is new.
+- The Mix sheet's standing line is short enough to be read whole at
+  the default size: "Bands add latency. For none, keep to one."
+- `npm run gallery -- NAME ...` takes only the scenes named.
+- `Transformer` keeps its flux and everything worked from it in
+  doubles. In singles a low note through a core had hiss under it:
+  83 dB under a 30 Hz note at 192 kHz, and 71 dB under at the rate a
+  render at Best runs a core. It is now 130 dB under or better, and
+  costs the same.
+- `Svf` keeps its memory in doubles. With a low corner at a high rate
+  it was off by as much as 111 dB under the sound, and is now the
+  filter to what a sample can hold.
+- `Tube` reads its curve in doubles. A triode's hiss stayed where it
+  was however quiet the sound, 90 dB under a note 66 dB down; it now
+  goes down with the note.
+- New in the suite, not a check: `how_far_under_a_low_note_it_hisses`
+  prints a plugin's hiss under a 30 Hz note, playing and rendering
+  (`docs/quality.md`, "Doubles", says what was measured and what the
+  rule now is).
+- `Bands` costs about a third of what it did: 0.5% of a core at
+  48 kHz and 2.7% at 192 kHz for its longest filter, where it was
+  1.5% and 7.7%. The filter is summed in pieces of two sizes, the
+  larger ones a part at a time so no block pays for a long transform,
+  and a real sound's transform is worked at half its length
+  (`docs/multiband.md`, "What it costs").
+- `Bands` works its transforms in doubles. The sum is the filter to
+  what a sample can hold (7e-9), where it was right to 2e-6.
+- `Bands` crosses from one filter to the next by running both and
+  fading what comes out, sample by sample, where it moved the
+  filter's taps a step a block. `start` is for before the sound or
+  after `reset`.
 - New: `mixOf(ui)` in the page, the Mix as one number for a plugin's
   own picture: the plain Mix, or by band the bands' mean.
 - A hold on a control that nobody ends, as when an editor is shut in

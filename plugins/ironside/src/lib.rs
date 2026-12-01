@@ -71,8 +71,10 @@ pub struct Choke {
     rate: f32,
     rest: f32,
     ceiling: f32,
-    // What the choke has let through below the corner so far.
-    low: f32,
+    // What the choke has let through below the corner so far. Kept
+    // in a double: with a low corner at a high rate each sample adds
+    // very little to it, and a single rounded that away.
+    low: f64,
 }
 
 impl Choke {
@@ -99,11 +101,13 @@ impl Choke {
         let corner = corner_of(self.rest, self.ceiling, open);
         // A one-pole high-pass in its trapezoidal form, which stays
         // what it is however fast its corner is moved.
-        let g = (std::f32::consts::PI * corner / self.rate).min(1.5).tan();
-        let v = (x - self.low) * g / (1.0 + g);
+        let g = (std::f64::consts::PI * corner as f64 / self.rate as f64)
+            .min(1.5)
+            .tan();
+        let v = (x as f64 - self.low) * g / (1.0 + g);
         let low = v + self.low;
         self.low = low + v;
-        x - low
+        (x as f64 - low) as f32
     }
 }
 

@@ -1,5 +1,23 @@
 # Ironside: what changed
 
+## 0.4.2 (2026-12-01)
+
+- Fixed: a low note through the core had a faint hiss under it, and
+  the higher the rate the louder: with the core measured alone, 83 dB
+  under a 30 Hz note at 192 kHz and 71 dB under at the rate a render
+  at Best runs it. It is now 130 dB under or better.
+- The choke on the sides is exact at a low corner and a high rate,
+  where it was off by 117 dB under the sound.
+- A mix by band costs about a third of what it did, and a change of
+  band fades from the old to the new where it stepped across in
+  thirty small steps.
+- The picture in the Stereo sheet remembers a second of sound: what
+  is playing now as before, and behind it, fainter the older, where
+  the sound has just been. A moment that swings wide is seen to have.
+- The Alike number is measured from every sample over the last third
+  of a second, where it was a glance at the last few hundredths, so
+  it holds still enough to read and can be quoted.
+
 ## 0.4.1 (2026-12-01)
 
 - Rendered with When rendering at Best, Sides from keeps bass in the

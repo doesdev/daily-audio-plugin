@@ -1,5 +1,14 @@
 # Aftersound: what changed
 
+## 0.3.1 (2026-12-01)
+
+- The picture in the Stereo sheet remembers a second of sound: what
+  is playing now as before, and behind it, fainter the older, where
+  the sound has just been. A moment that swings wide is seen to have.
+- The Alike number is measured from every sample over the last third
+  of a second, where it was a glance at the last few hundredths, so
+  it holds still enough to read and can be quoted.
+
 ## 0.3.0 (2026-12-01)
 
 - New: a line under the Listen buttons shows how alike the left and

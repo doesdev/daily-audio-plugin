@@ -1,5 +1,23 @@
 # Undertow: what changed
 
+## 0.9.2 (2026-12-01)
+
+- A quiet sound through a triode no longer has a hiss under it. The
+  hiss was far below hearing at any ordinary level, 155 dB under full,
+  but it stayed there as the sound fell, so under a sound 66 dB down
+  it was only 90 dB under. It now goes down with the sound.
+- The filter that finds the bass is exact at low corners and high
+  rates, where it was off by as much as 111 dB under the sound.
+- A mix by band costs about a third of what it did, and a change of
+  band fades from the old to the new where it stepped across in
+  thirty small steps.
+- The picture in the Stereo sheet remembers a second of sound: what
+  is playing now as before, and behind it, fainter the older, where
+  the sound has just been. A moment that swings wide is seen to have.
+- The Alike number is measured from every sample over the last third
+  of a second, where it was a glance at the last few hundredths, so
+  it holds still enough to read and can be quoted.
+
 ## 0.9.1 (2026-12-01)
 
 - Rendered with When rendering at Best, Sides from keeps bass in the

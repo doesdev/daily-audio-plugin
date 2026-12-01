@@ -321,6 +321,9 @@ impl<P: Plugin> Runner<P> {
             _ => 0.0,
         };
         (0..n).for_each(|k| scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k)));
+        if self.outs.len() == 2 {
+            scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
+        }
         scope.latency(P::latency_key(&self.params), self.settled);
     }
 
@@ -801,6 +804,24 @@ mod tests {
         assert_eq!(seen_in, [2.0, 3.0, 4.0, 5.0]);
         assert_eq!(seen_out, [4.0, 6.0, 8.0, 10.0]);
         assert_eq!(scope.rate(), 48_000.0);
+    }
+
+    #[test]
+    fn a_watched_runner_measures_how_alike_its_two_sides_are() {
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        assert_eq!(scope.alike(), None);
+        // The right is the left upside down, for a second.
+        let left: Vec<f32> = (0..48_000)
+            .map(|i| (i as f32 * 0.05).sin() * 0.25)
+            .collect();
+        let right: Vec<f32> = left.iter().map(|x| -x).collect();
+        runner.render(&[left.clone(), right], 48_000, 64);
+        assert!(scope.alike().expect("measured") < -0.99);
+        // And then the same on both.
+        runner.render(&[left.clone(), left], 48_000, 64);
+        assert!(scope.alike().expect("measured") > 0.9);
     }
 
     #[test]

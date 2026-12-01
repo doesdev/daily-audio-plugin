@@ -294,7 +294,9 @@ export const SCENES = [
     steps: [
       ['click', '.kit-stereo-open'],
       ['slide', '[data-key="sides_from"] .kit-scrub', 49],
-      ['sound', 0.3, 0.13],
+      // The sides swell as it plays, so the picture shows where the
+      // sound has been, fainter, inside where it is.
+      ['sound', 0.3, 0.13, 0.02],
       ['away']
     ]
   },
@@ -352,11 +354,14 @@ export const SCENES = [
 
 const THEMES = ['light', 'dark']
 
-export const takeGallery = (out) => withGallery((site) =>
+// Every scene in both themes, or only those named.
+export const takeGallery = (out, only = []) => withGallery((site) =>
   withBrowser(async (browser) => {
     mkdirSync(out, { recursive: true })
     const taken = []
-    for (const scene of SCENES) {
+    const wanted = SCENES.filter(({ name }) =>
+      !only.length || only.includes(name))
+    for (const scene of wanted) {
       for (const theme of THEMES) {
         const name = `${scene.name}-${theme}`
         const tab = await openGallery(browser, site, { ...scene, name, theme })
@@ -382,6 +387,6 @@ export const takeGallery = (out) => withGallery((site) =>
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = process.env.GALLERY_OUT ?? join(ROOT, 'docs', 'images', 'kit')
-  const taken = await takeGallery(out)
+  const taken = await takeGallery(out, process.argv.slice(2))
   console.log(`gallery: ${taken.length} pictures in ${out}`)
 }

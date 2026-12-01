@@ -22,6 +22,7 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { alikeOf, sidesOf } from '../kit/ui/kit.js'
 import { withBrowser } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
 
@@ -141,13 +142,14 @@ const mouse = (tab, type, point, button = 'left') =>
 // A stereo sound as the host sends it: a middle and sides of two
 // tones each, `mid` and `side` loud. Made, not random, so a picture of
 // it is the same every time.
-export const sound = (mid, side, n = 1024) => {
+export const sound = (mid, side, n = 1024, start = 0) => {
   // Two tones and a hiss, the hiss from a count so it never changes.
   const hiss = (i, a) => ((Math.sin(i * 12.9898 * a + 4) * 43758.5453) % 1)
   const tone = (i, a, b) =>
     0.5 * Math.sin(i * a) + 0.2 * Math.sin(i * b + 1) + 0.3 * hiss(i, a)
-  const whole = (level, a, b) => Array.from({ length: n }, (_, i) =>
-    Math.round(level * tone(i, a, b) * 16384))
+  const level = (of, i) => (typeof of === 'function' ? of(i) : of)
+  const whole = (of, a, b) => Array.from({ length: n }, (_, k) =>
+    Math.round(level(of, start + k) * tone(start + k, a, b) * 16384))
   return {
     type: 'signal',
     rate: 48000,
@@ -156,6 +158,28 @@ export const sound = (mid, side, n = 1024) => {
     output: whole(mid, 0.031, 0.47),
     side: whole(side, 0.083, 0.29)
   }
+}
+
+// A run of that sound as a host sends it while it plays: a message
+// every thirtieth of a second, each the latest 2048 samples with how
+// much sound has gone by and how alike the plugin has measured the
+// two sides to be. The sides swell from `from` to `side` over the
+// run, so the picture of left against right has somewhere to have
+// been.
+const TICK = 1600
+export const soundRun = (mid, side, from = side, count = 12) => {
+  const all = count * TICK + 2048
+  const swell = (i) => from + (side - from) * Math.min(1, i / (all - 2048))
+  return Array.from({ length: count }, (_, k) => {
+    const end = (k + 1) * TICK + 2048
+    const msg = sound(mid, swell, 2048, end - 2048)
+    // What the plugin would have measured by now: its sum looks back
+    // a third of a second, which here is all there has been.
+    const heard = sound(mid, swell, end, 0)
+    const sides = sidesOf({ output: heard.output, side: heard.side })
+    const alike = Math.round(alikeOf(sides.left, sides.right) * 1000) / 1000
+    return { ...msg, at: end, alike }
+  })
 }
 
 export const STEPS = {
@@ -237,11 +261,12 @@ export const STEPS = {
     await tab.send('Input.dispatchKeyEvent', { type: 'keyDown', ...event })
     await tab.send('Input.dispatchKeyEvent', { type: 'keyUp', ...event })
   },
-  // The host sending a stereo sound, its middle `mid` loud and its
-  // sides `side`, a dozen times so an eased reading has arrived.
-  sound: (tab, [mid, side]) => tab.evaluate(
-    `Array.from({ length: 12 }).forEach(() =>
-      window.kit.receive(${JSON.stringify(sound(mid, side))})) ?? true`
+  // The host playing a stereo sound for two fifths of a second, its
+  // middle `mid` loud and its sides `side`, swelling from `from` if
+  // that is given.
+  sound: (tab, [mid, side, from]) => tab.evaluate(
+    `${JSON.stringify(soundRun(mid, side, from))}.forEach((msg) =>
+      window.kit.receive(msg)) ?? true`
   ),
   // A mix by band, set where the page keeps its settings: borders in
   // Hz, one fewer than the bands' mixes, which are in percent.

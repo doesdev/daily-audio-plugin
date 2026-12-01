@@ -231,6 +231,42 @@ pub fn never_allocates<P: Plugin>() {
     }
 }
 
+/// How loud the hiss is under a 30 Hz note through the plugin at its
+/// defaults, in dB under the note, on the left. A low note at a high
+/// rate, and whatever a gentle effect adds to it, is smooth: each
+/// sample is the mean of its neighbours. What is left after taking
+/// each from that mean is what is not smooth, and rounding is not
+/// smooth at all. A plugin that keeps a memory in singles where the
+/// memory is large beside the steps it is made of is found out this
+/// way (`docs/quality.md`, "Doubles"). It is a measure and not a
+/// check: an effect that adds a bright sound of its own, as a ringing
+/// string does, reads high here with nothing wrong.
+pub fn hiss_under_a_low_note<P: Plugin>(rate: f32, rendering: bool) -> f64 {
+    let mut runner = Runner::<P>::new(rate, 256);
+    runner.set_rendering(rendering);
+    runner.settle();
+    let n = rate as usize;
+    let level = 0.25f64;
+    let note: Vec<f32> = (0..n)
+        .map(|i| {
+            let turn = std::f64::consts::TAU * 30.0 * i as f64 / rate as f64;
+            (level * turn.sin()) as f32
+        })
+        .collect();
+    let input = vec![note; (P::INFO.audio_in as usize).max(1)];
+    let out = runner.render(&input, n, 256);
+    let Some(left) = out.first() else {
+        return f64::NEG_INFINITY;
+    };
+    let rough = left[n / 2..]
+        .windows(3)
+        .map(|w| (w[1] as f64 - (w[0] as f64 + w[2] as f64) * 0.5).powi(2))
+        .sum::<f64>()
+        / (n / 2 - 2) as f64;
+    // White noise of size s leaves 1.5 s^2 of itself here.
+    20.0 * ((rough / 1.5).sqrt() / level).max(1e-12).log10()
+}
+
 /// One instance costs under a tenth of a core on average, and no block
 /// takes over half its own length, at any rate and block size.
 pub fn is_within_budget<P: Plugin>() {
