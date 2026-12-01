@@ -231,6 +231,13 @@ back the dry sound sample for sample: the middle is turned in phase
 to stay in step with the filtered sides, which is not heard on its
 own.
 
+Rendered to a file with **When rendering** at Best, the guard is done
+another way, with no turn of phase at all: the sides lose the same
+bass and the middle is not touched, so even that holds. It adds
+latency to the render, 5 to 40 ms by how low the frequency is, which
+your host accounts for. It is decided when the render starts: turn
+the guard on before you render, not part way through.
+
 ![The Stereo sheet, with the guard at 120 Hz](images/stereo.png)
 
 ### Mix by band

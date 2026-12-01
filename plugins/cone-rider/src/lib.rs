@@ -273,6 +273,9 @@ pub struct ConeRider {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
+    // The corner of the guard for bass on the sides, where a render at
+    // its best does it with no turn of phase; nought where not.
+    guard_start: f32,
     gain_in: Smooth,
     output: Smooth,
     ride_mid: Smooth,
@@ -386,6 +389,7 @@ impl Plugin for ConeRider {
             rate,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
+            guard_start: 0.0,
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             output: Smooth::new(1.0, EASE_MS, rate),
             ride_mid: Smooth::new(0.0, EASE_MS, rate),
@@ -410,7 +414,7 @@ impl Plugin for ConeRider {
     }
 
     fn latency(&self) -> u32 {
-        (self.sides.delay() + rest_of(self.rate) + self.bands.delay()) as u32
+        (self.sides.delay() + rest_of(self.rate) + self.bands.delay() + self.halves.delay()) as u32
     }
 
     // The Mix by band is late by what its bands need, and only as
@@ -418,6 +422,12 @@ impl Plugin for ConeRider {
     fn settle(&mut self, settings: &[f64]) {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
+        // Rendering at its best, the guard for bass on the sides is
+        // done with no turn of phase, which costs latency: so it is
+        // decided here, from the settings the render starts with.
+        let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
+        self.guard_start = if best { at(GUARD) } else { 0.0 };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -436,6 +446,7 @@ impl Plugin for ConeRider {
         self.throw = Smooth::new(at(THROW) * 0.01 / SOUND, EASE_MS, rate);
         self.matcher = Match::new(rate);
         self.halves = MidSide::new(rate);
+        self.halves.straighten(self.guard_start);
         self.cone = Cone::new(rate);
         self.sides = Oversampled::new(rate, self.rendering, Rider::new(rate));
         self.middle = Oversampled::new(rate, self.rendering, Rider::new(rate));

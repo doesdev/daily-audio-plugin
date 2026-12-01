@@ -1,5 +1,12 @@
 # Ironside: what changed
 
+## 0.4.1 (2026-12-01)
+
+- Rendered with When rendering at Best, Sides from keeps bass in the
+  middle with no turn of phase at all: the middle is left exactly as
+  it was. It adds latency to the render, which your host accounts
+  for. Playing, nothing changes.
+
 ## 0.4.0 (2026-12-01)
 
 - New: Mix by band. The small button beside Mix opens a sheet where
