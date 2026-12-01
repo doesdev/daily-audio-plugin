@@ -1,29 +1,184 @@
 [
-  { "name": "editor", "values": { "input": 0.8, "level": 0.78, "scar": 0.82 } },
-  { "name": "light", "theme": "light",
-    "values": { "input": 0.8, "level": 0.78, "scar": 0.82 } },
-  { "name": "even", "values": { "input": 0.5, "level": 0.5, "scar": 0.5 } },
-  { "name": "down", "theme": "light",
-    "values": { "input": 0.82, "level": 0.8, "scar": 0.2,
-      "iron_material": 100 } },
-  { "name": "held", "values": { "input": 0.8, "level": 0.78, "scar": 0.75 },
-    "steps": [["press", "[data-key=\"wipe\"] .kit-scrub", 40]] },
-  { "name": "held-light", "theme": "light",
-    "values": { "input": 0.8, "level": 0.78, "scar": 0.7 },
-    "steps": [["press", "[data-key=\"memory\"] .kit-scrub", 30]] },
-  { "name": "kept", "values": { "memory": 100, "wipe": 0, "hold": 60,
-    "input": 0.6, "level": 0.6, "scar": 0.95 } },
-  { "name": "dense", "theme": "light",
-    "values": { "input": 0.8, "level": 0.78, "scar": 0.66 },
-    "steps": [["click", ".kit-density"], ["click", ".kit-density"],
-      ["away"]] },
-  { "name": "transformer", "values": { "input": 0.8, "level": 0.79,
-    "scar": 0.8 },
-    "steps": [["click", ".kit-open-transformer"], ["click", ".kit-character"],
-      ["click", { "sel": ".kit-pop button", "text": "Ouncer, O-12 kind" }],
-      ["away"]] },
-  { "name": "sidechain", "values": { "key": "On", "input": 0.8,
-    "level": 0.79, "scar": 0.3 } },
-  { "name": "levels", "values": { "input": 0.82, "level": 0.8, "scar": 0.8 },
-    "steps": [["drag", ".kit-rings", 20]] }
+  {
+    "name": "editor",
+    "values": {
+      "input": 0.8,
+      "level": 0.78,
+      "scar": 0.82
+    }
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.78,
+      "scar": 0.82
+    }
+  },
+  {
+    "name": "even",
+    "values": {
+      "input": 0.5,
+      "level": 0.5,
+      "scar": 0.5
+    }
+  },
+  {
+    "name": "down",
+    "theme": "light",
+    "values": {
+      "input": 0.82,
+      "level": 0.8,
+      "scar": 0.2,
+      "iron_material": 100
+    }
+  },
+  {
+    "name": "held",
+    "values": {
+      "input": 0.8,
+      "level": 0.78,
+      "scar": 0.75
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"wipe\"] .kit-scrub",
+        40
+      ]
+    ]
+  },
+  {
+    "name": "held-light",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.78,
+      "scar": 0.7
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"memory\"] .kit-scrub",
+        30
+      ]
+    ]
+  },
+  {
+    "name": "kept",
+    "values": {
+      "memory": 100,
+      "wipe": 0,
+      "hold": 60,
+      "input": 0.6,
+      "level": 0.6,
+      "scar": 0.95
+    }
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": {
+      "input": 0.8,
+      "level": 0.78,
+      "scar": 0.66
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "transformer",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "scar": 0.8
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-open-transformer"
+      ],
+      [
+        "click",
+        ".kit-character"
+      ],
+      [
+        "click",
+        {
+          "sel": ".kit-pop button",
+          "text": "Ouncer, O-12 kind"
+        }
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "sidechain",
+    "values": {
+      "key": "On",
+      "input": 0.8,
+      "level": 0.79,
+      "scar": 0.3
+    }
+  },
+  {
+    "name": "levels",
+    "values": {
+      "input": 0.82,
+      "level": 0.8,
+      "scar": 0.8
+    },
+    "steps": [
+      [
+        "drag",
+        ".kit-rings",
+        20
+      ]
+    ]
+  },
+  {
+    "name": "mix-bands",
+    "values": {
+      "input": 0.8,
+      "level": 0.78,
+      "scar": 0.82
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-bands-open"
+      ],
+      [
+        "bands",
+        [
+          120,
+          800,
+          5000
+        ],
+        [
+          20,
+          100,
+          60,
+          0
+        ]
+      ],
+      [
+        "away"
+      ]
+    ]
+  }
 ]

@@ -5,7 +5,7 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
-use kit_dsp::{Match, Smooth, Svf};
+use kit_dsp::{BandMix, Bands, Match, Smooth, Svf};
 
 // Indexes into PARAMS, for `Block`.
 pub const DRIVE: usize = 0;
@@ -15,6 +15,7 @@ pub const MIX: usize = 3;
 pub const OUTPUT: usize = 4;
 pub const BYPASS: usize = 5;
 pub const MATCH: usize = 6;
+pub const BANDS: usize = 7;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -31,7 +32,9 @@ pub struct Template {
     filters: [Svf; 2],
     drive: Smooth,
     tone: Smooth,
-    mix: Smooth,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
     matcher: Match,
     output: Smooth,
 }
@@ -97,6 +100,18 @@ impl Plugin for Template {
         // Ids 5 and 6 are the meters'.
         kit::bypass(7),
         kit::level_match(8),
+        kit::band_count(9),
+        kit::band_border(10, 1),
+        kit::band_border(11, 2),
+        kit::band_border(12, 3),
+        kit::band_border(13, 4),
+        kit::band_border(14, 5),
+        kit::band_mix(15, 1),
+        kit::band_mix(16, 2),
+        kit::band_mix(17, 3),
+        kit::band_mix(18, 4),
+        kit::band_mix(19, 5),
+        kit::band_mix(20, 6),
     ];
 
     const METERS: &'static [Param] = &[meter(5, "level", "Out"), meter(6, "input", "In")];
@@ -113,10 +128,23 @@ impl Plugin for Template {
             filters: [Svf::new(rate); 2],
             drive: Smooth::new(0.0, EASE_MS, rate),
             tone: Smooth::new(0.0, EASE_MS, rate),
-            mix: Smooth::new(0.0, EASE_MS, rate),
+            bands: Bands::new(48_000.0, 0),
+            band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
             output: Smooth::new(0.0, EASE_MS, rate),
         }
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -125,19 +153,26 @@ impl Plugin for Template {
         self.filters = [Svf::new(rate); 2];
         self.drive = Smooth::new(db_to_gain(at(DRIVE)), EASE_MS, rate);
         self.tone = Smooth::new(at(TONE), EASE_MS, rate);
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
     }
 
+    fn latency(&self) -> u32 {
+        self.bands.delay() as u32
+    }
+
     fn reset(&mut self) {
+        self.bands.reset();
         self.filters.iter_mut().for_each(Svf::reset);
     }
 
     fn process(&mut self, block: &mut Block) {
         let drive = db_to_gain(block.value(DRIVE));
         let tone = block.value(TONE);
-        let mix = block.value(MIX) / 100.0;
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         let output = db_to_gain(block.value(OUTPUT));
         let shape = block.choice(SHAPE);
         let matching = block.choice(MATCH) == 1;
@@ -149,7 +184,7 @@ impl Plugin for Template {
         }
         for i in 0..block.frames() {
             // Each setting eased once a sample, the same for both sides.
-            let (drive, mix) = (self.drive.next(drive), self.mix.next(mix));
+            let drive = self.drive.next(drive);
             let (tone, output) = (self.tone.next(tone), self.output.next(output));
             let (mut heard_now, mut made) = (0.0, 0.0);
             let mut mixed = [0.0f32; 2];
@@ -159,10 +194,15 @@ impl Plugin for Template {
                 let filter = &mut self.filters[ch];
                 filter.set(tone, 0.707);
                 let wet = filter.next(shaped(shape, dry * drive)).low;
-                *mixed = dry + (wet - dry) * mix;
+                // The Mix, plain or by band: `Bands` eases the one
+                // and filters the other, and is late by what its
+                // bands need.
+                *mixed = self.bands.next(ch, dry, wet);
                 heard_now += dry * dry;
                 made += *mixed * *mixed;
             }
+            // What it is matched to waits as long as the Mix is late.
+            let heard_now = self.bands.wait(0, heard_now);
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let gain = self.matcher.next(heard_now, made, matching) * output;

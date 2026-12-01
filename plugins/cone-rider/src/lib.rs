@@ -9,7 +9,9 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
-use kit_dsp::{Bend, Delay, FLOOR, MOST, Match, MidSide, Oversampled, Smooth, Svf, pole};
+use kit_dsp::{
+    BandMix, Bands, Bend, Delay, FLOOR, MOST, Match, MidSide, Oversampled, Smooth, Svf, pole,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const THROW: usize = 0;
@@ -29,6 +31,7 @@ pub const GAIN_IN: usize = 13;
 pub const OUTPUT: usize = 14;
 pub const LEVEL_LINK: usize = 15;
 pub const GUARD: usize = 16;
+pub const BANDS: usize = 17;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -267,7 +270,9 @@ impl Pace {
 
 pub struct ConeRider {
     rate: f32,
-    mix: Smooth,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
     gain_in: Smooth,
     output: Smooth,
     ride_mid: Smooth,
@@ -346,6 +351,18 @@ impl Plugin for ConeRider {
         kit::output_level(18),
         kit::level_link(19),
         kit::sides_from(20),
+        kit::band_count(21),
+        kit::band_border(22, 1),
+        kit::band_border(23, 2),
+        kit::band_border(24, 3),
+        kit::band_border(25, 4),
+        kit::band_border(26, 5),
+        kit::band_mix(27, 1),
+        kit::band_mix(28, 2),
+        kit::band_mix(29, 3),
+        kit::band_mix(30, 4),
+        kit::band_mix(31, 5),
+        kit::band_mix(32, 6),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -367,7 +384,8 @@ impl Plugin for ConeRider {
         let rate = 48_000.0;
         Self {
             rate,
-            mix: Smooth::new(1.0, EASE_MS, rate),
+            bands: Bands::new(48_000.0, 0),
+            band_start: BandMix::plain(1.0),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             output: Smooth::new(1.0, EASE_MS, rate),
             ride_mid: Smooth::new(0.0, EASE_MS, rate),
@@ -392,13 +410,26 @@ impl Plugin for ConeRider {
     }
 
     fn latency(&self) -> u32 {
-        (self.sides.delay() + rest_of(self.rate)) as u32
+        (self.sides.delay() + rest_of(self.rate) + self.bands.delay()) as u32
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.ride_mid = Smooth::new(0.0, EASE_MS, rate);
@@ -418,6 +449,7 @@ impl Plugin for ConeRider {
     }
 
     fn reset(&mut self) {
+        self.bands.reset();
         self.halves.reset();
         self.cone.reset();
         self.sides.reset(|_| ());
@@ -434,7 +466,8 @@ impl Plugin for ConeRider {
         // brings what rides it at the end of its travel.
         let throw = block.value(THROW) * 0.01 / SOUND;
         let push = db_to_gain(block.value(PUSH));
-        let mix = block.value(MIX) / 100.0;
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         let gain_in = db_to_gain(block.value(GAIN_IN));
         let output = db_to_gain(block.value(OUTPUT));
         let ride_mid = match block.choice(RIDES) {
@@ -468,7 +501,7 @@ impl Plugin for ConeRider {
             // What came in, before Input: matching holds the level
             // going out to this, so Input then only pushes the cone.
             let came = sample(block, 0, i).powi(2) + sample(block, 1, i).powi(2);
-            let (mix, output) = (self.mix.next(mix), self.output.next(output));
+            let output = self.output.next(output);
             let (gain_in, throw) = (self.gain_in.next(gain_in), self.throw.next(throw));
             let ride_mid = self.ride_mid.next(ride_mid);
             // Input is the level of everything that follows: what
@@ -516,8 +549,12 @@ impl Plugin for ConeRider {
             // The middle rides only as far as Rides has eased it in;
             // still, it is the middle as it was, only late.
             let ridden_mid = mid + (ridden_mid - mid) * ride_mid;
-            let mid = mid + (ridden_mid - mid) * mix;
-            let side = side + (ridden_side - side) * mix;
+            // The Mix, plain or by band. By band it is late by what the
+            // bands need, and what the level is matched to waits as
+            // long.
+            let mid = self.bands.next(0, mid, ridden_mid);
+            let side = self.bands.next(1, side, ridden_side);
+            let came = self.bands.wait(0, came);
 
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.

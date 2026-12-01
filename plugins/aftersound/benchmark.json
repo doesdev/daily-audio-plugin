@@ -51,6 +51,7 @@
     "transformer": "It models strings and a bridge, with no transformer in it",
     "quality": "Its strings and bridge are linear: nothing in it bends the sound, so nothing folds",
     "levels": "An instrument has nothing coming in to set the level of; its Output is its one level",
-    "stereo": true
+    "stereo": true,
+    "bands": "It is an instrument: there is no sound coming in for a Mix to blend it with, so there is no Mix to set by band"
   }
 }

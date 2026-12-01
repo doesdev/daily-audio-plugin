@@ -6,8 +6,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    Delay, Match, MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, Tube,
-    TubeShape,
+    BandMix, Bands, Delay, Match, MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS,
+    Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -34,6 +34,7 @@ pub const RENDER: usize = 19;
 pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
 pub const GUARD: usize = 22;
+pub const BANDS: usize = 23;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -76,7 +77,9 @@ pub struct Undertow {
     low: Svf,
     push: Smooth,
     drive: Smooth,
-    mix: Smooth,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
     matcher: Match,
     // The valve itself, as the tube window sets it, and which of the
     // middle and the sides is heard.
@@ -163,6 +166,18 @@ impl Plugin for Undertow {
         kit::input_level(24),
         kit::level_link(25),
         kit::sides_from(26),
+        kit::band_count(27),
+        kit::band_border(28, 1),
+        kit::band_border(29, 2),
+        kit::band_border(30, 3),
+        kit::band_border(31, 4),
+        kit::band_border(32, 5),
+        kit::band_mix(33, 1),
+        kit::band_mix(34, 2),
+        kit::band_mix(35, 3),
+        kit::band_mix(36, 4),
+        kit::band_mix(37, 5),
+        kit::band_mix(38, 6),
     ];
 
     // A sidechain: another track can do the pushing.
@@ -188,7 +203,8 @@ impl Plugin for Undertow {
             low: Svf::new(rate),
             push: Smooth::new(0.0, EASE_MS, rate),
             drive: Smooth::new(1.0, EASE_MS, rate),
-            mix: Smooth::new(0.0, EASE_MS, rate),
+            bands: Bands::new(48_000.0, 0),
+            band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
             tube: Oversampled::new(rate, false, Tube::new(rate)),
             need: Need::new(rate),
@@ -207,7 +223,19 @@ impl Plugin for Undertow {
     }
 
     fn latency(&self) -> u32 {
-        self.tube.delay() as u32
+        (self.tube.delay() + self.bands.delay()) as u32
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -216,7 +244,8 @@ impl Plugin for Undertow {
         self.low = Svf::new(rate);
         self.push = Smooth::new(at(PUSH) / 100.0, EASE_MS, rate);
         self.drive = Smooth::new(db_to_gain(at(DRIVE)), EASE_MS, rate);
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
         self.tube = Oversampled::new(rate, self.rendering, Tube::new(rate));
         self.need = Need::new(rate);
@@ -230,6 +259,7 @@ impl Plugin for Undertow {
     }
 
     fn reset(&mut self) {
+        self.bands.reset();
         self.halves.reset();
         self.low.reset();
         self.lean = 0.0;
@@ -242,7 +272,8 @@ impl Plugin for Undertow {
         let push = block.value(PUSH) / 100.0 * REACH;
         let follow = block.value(FOLLOW);
         let drive = db_to_gain(block.value(DRIVE));
-        let mix = block.value(MIX) / 100.0;
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         let output = db_to_gain(block.value(OUTPUT));
         let gain_in = db_to_gain(block.value(GAIN_IN));
         let mid_leans = block.choice(STEER) == MID_ON_SIDE;
@@ -288,7 +319,7 @@ impl Plugin for Undertow {
         let mut swing = 0.0f32;
         for i in 0..block.frames() {
             let (push, drive) = (self.push.next(push), self.drive.next(drive));
-            let (mix, output) = (self.mix.next(mix), self.output.next(output));
+            let output = self.output.next(output);
             // Input is the level of everything that follows: what
             // leans, what is bent, and what it is mixed with.
             let gain_in = self.gain_in.next(gain_in);
@@ -329,7 +360,12 @@ impl Plugin for Undertow {
             let (mid, side) = kit_dsp::encode(left, right);
             let (passed, carried) = if mid_leans { (mid, side) } else { (side, mid) };
             let wet = bent / drive;
-            let carried = carried + (wet - carried) * mix;
+            // The Mix, plain or by band. By band it is late by what the
+            // bands need, so the half that is passed waits as long,
+            // and so does what the level is matched to.
+            let carried = self.bands.next(0, carried, wet);
+            let passed = self.bands.wait(0, passed);
+            let heard_now = self.bands.wait(1, left * left + right * right);
 
             self.lean = (self.lean - self.lean_fall).max(bias.abs() / REACH);
             swing = swing.max((carried * drive).abs() / REACH);
@@ -341,7 +377,6 @@ impl Plugin for Undertow {
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
             let (out_l, out_r) = kit_dsp::decode(mid, side);
-            let heard_now = left * left + right * right;
             let made = out_l * out_l + out_r * out_r;
             let output = output * self.matcher.next(heard_now, made, matching);
             // Soloing and weighing the halves come last, after the

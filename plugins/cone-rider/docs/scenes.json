@@ -208,5 +208,37 @@
         "away"
       ]
     ]
+  },
+  {
+    "name": "mix-bands",
+    "values": {
+      "input": 0.8,
+      "level": 0.79,
+      "travel": 0.63,
+      "reach": 0.3
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-bands-open"
+      ],
+      [
+        "bands",
+        [
+          120,
+          800,
+          5000
+        ],
+        [
+          20,
+          100,
+          60,
+          0
+        ]
+      ],
+      [
+        "away"
+      ]
+    ]
   }
 ]

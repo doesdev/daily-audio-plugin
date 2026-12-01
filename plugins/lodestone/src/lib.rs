@@ -8,7 +8,9 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
-use kit_dsp::{Delay, Follower, IronShape, Match, Need, Oversampled, Smooth, Transformer};
+use kit_dsp::{
+    BandMix, Bands, Delay, Follower, IronShape, Match, Need, Oversampled, Smooth, Transformer,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const MEMORY: usize = 0;
@@ -31,6 +33,7 @@ pub const OVERSAMPLING: usize = 16;
 pub const RENDER: usize = 17;
 pub const GAIN_IN: usize = 18;
 pub const LEVEL_LINK: usize = 19;
+pub const BANDS: usize = 20;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -226,7 +229,9 @@ impl Memory {
 
 pub struct Lodestone {
     rate: f32,
-    mix: Smooth,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
     output: Smooth,
     gain_in: Smooth,
     matcher: Match,
@@ -301,6 +306,18 @@ impl Plugin for Lodestone {
         kit::render_quality(20),
         kit::input_level(21),
         kit::level_link(22),
+        kit::band_count(23),
+        kit::band_border(24, 1),
+        kit::band_border(25, 2),
+        kit::band_border(26, 3),
+        kit::band_border(27, 4),
+        kit::band_border(28, 5),
+        kit::band_mix(29, 1),
+        kit::band_mix(30, 2),
+        kit::band_mix(31, 3),
+        kit::band_mix(32, 4),
+        kit::band_mix(33, 5),
+        kit::band_mix(34, 6),
     ];
 
     // A sidechain: another track's hits can magnetise the core.
@@ -321,7 +338,8 @@ impl Plugin for Lodestone {
         let rate = 48_000.0;
         Self {
             rate,
-            mix: Smooth::new(1.0, EASE_MS, rate),
+            bands: Bands::new(48_000.0, 0),
+            band_start: BandMix::plain(1.0),
             output: Smooth::new(1.0, EASE_MS, rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
@@ -338,13 +356,26 @@ impl Plugin for Lodestone {
     }
 
     fn latency(&self) -> u32 {
-        self.cores[0].delay() as u32
+        (self.cores[0].delay() + self.bands.delay()) as u32
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
@@ -357,6 +388,7 @@ impl Plugin for Lodestone {
     }
 
     fn reset(&mut self) {
+        self.bands.reset();
         self.cores
             .iter_mut()
             .for_each(|c| c.reset(Transformer::reset));
@@ -366,7 +398,8 @@ impl Plugin for Lodestone {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let mix = block.value(MIX) / 100.0;
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
         let output = db_to_gain(block.value(OUTPUT));
         let gain_in = db_to_gain(block.value(GAIN_IN));
         let matching = block.choice(MATCH) == 1;
@@ -404,7 +437,7 @@ impl Plugin for Lodestone {
             heard = heard.max(peak(block.input(ch)));
         }
         for i in 0..block.frames() {
-            let (mix, output) = (self.mix.next(mix), self.output.next(output));
+            let output = self.output.next(output);
             // Input is the level of everything that follows. A sidechain
             // is another track's and is left as it comes.
             // What came in, before Input: matching holds the level
@@ -435,11 +468,15 @@ impl Plugin for Lodestone {
                 let waiting = &mut self.waiting[ch];
                 waiting.write(x);
                 let dry = waiting.read(late);
-                outs[ch] = dry + (bent - dry) * mix;
+                // The Mix, plain or by band: by band it is late by
+                // what the bands need.
+                outs[ch] = self.bands.next(ch, dry, bent);
                 made += outs[ch] * outs[ch];
             }
             // Matched to what came in before the output trim, which is
             // then the person's own to set on top.
+            // What it is matched to waits as long as the Mix is late.
+            let came = self.bands.wait(0, came);
             let output = output * self.matcher.next(came, made, matching);
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value * output;

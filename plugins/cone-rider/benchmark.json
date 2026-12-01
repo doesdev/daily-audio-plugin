@@ -56,6 +56,7 @@
     "transformer": "It bends time, not level: there is no transformer in it",
     "quality": true,
     "levels": true,
-    "stereo": true
+    "stereo": true,
+    "bands": true
   }
 }
