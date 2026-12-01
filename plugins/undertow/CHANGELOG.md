@@ -1,5 +1,17 @@
 # Undertow: what changed
 
+## 0.8.0 (2026-12-01)
+
+- New: a line under the Listen buttons shows how alike the left and
+  the right are, from -1 to +1, and turns red below 0, where the
+  sound would thin out on a single speaker.
+- New: the round button before that line opens the Stereo sheet: a
+  picture of left against right, the levels of the middle and the
+  sides, and Mono.
+- New: Sides from, in the Stereo sheet, takes the sides away below a
+  frequency you set so the bass is in the middle alone. Off until
+  you set it.
+
 ## 0.7.5 (2026-12-01)
 
 - Fixed: the Tube window opened in the sheet was cut off and given

@@ -50,6 +50,7 @@
     "tube": "It models a transformer's core, not a valve",
     "transformer": true,
     "quality": true,
-    "levels": true
+    "levels": true,
+    "stereo": "It treats left and right alike and has no middle or sides to hear apart, so there are no listen pills for the line to sit under and no sides for a guard to keep bass off"
   }
 }

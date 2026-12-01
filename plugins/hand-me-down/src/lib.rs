@@ -27,6 +27,7 @@ pub const MATCH: usize = 11;
 pub const BALANCE: usize = 12;
 pub const LISTEN: usize = 13;
 pub const KEY: usize = 14;
+pub const GUARD: usize = 15;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -188,6 +189,7 @@ impl Plugin for HandMeDown {
         kit::balance(16),
         kit::listen(17),
         kit::key(18),
+        kit::sides_from(19),
     ];
 
     // A sidechain: another track can say where the notes start.
@@ -254,6 +256,7 @@ impl Plugin for HandMeDown {
     }
 
     fn reset(&mut self) {
+        self.halves.reset();
         // The memory is not cleared: that is megabytes, and a host may
         // reset on the audio thread. With no note remembered nothing
         // reads behind this moment, so what is there is never heard.
@@ -283,6 +286,8 @@ impl Plugin for HandMeDown {
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        // The guard for bass on the sides is set and left: once a block.
+        self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         let cross = CROSS_MS * 0.001 * self.rate;
         let end_fade = END_MS * 0.001 * self.rate;
@@ -362,8 +367,7 @@ impl Plugin for HandMeDown {
             let output = output * self.matcher.next(heard_now, made, matching);
             // Soloing and weighing the halves come last, after the
             // level is matched on the whole.
-            let (mid_gain, side_gain) = self.halves.next(balance, listen);
-            let (mid, side) = (mid * mid_gain, side * side_gain);
+            let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {

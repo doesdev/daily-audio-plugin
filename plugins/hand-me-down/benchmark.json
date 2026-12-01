@@ -55,6 +55,7 @@
     "tube": "It colours nothing: it moves a sound's body in time, with no valve in it",
     "transformer": "It models no transformer",
     "quality": "Nothing in it bends the sound: it cuts a note's hit from its body and joins them again, which adds no harmonics to fold",
-    "levels": "It works the same at any level: its threshold is a rise in level, not a level, so pushing the sound in harder changes nothing but how loud it is"
+    "levels": "It works the same at any level: its threshold is a rise in level, not a level, so pushing the sound in harder changes nothing but how loud it is",
+    "stereo": true
   }
 }

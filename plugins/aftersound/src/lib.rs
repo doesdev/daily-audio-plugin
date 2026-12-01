@@ -21,6 +21,7 @@ pub const OUTPUT: usize = 6;
 pub const BYPASS: usize = 7;
 pub const BALANCE: usize = 8;
 pub const LISTEN: usize = 9;
+pub const GUARD: usize = 10;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const MID: usize = 1;
@@ -465,6 +466,7 @@ impl Plugin for Aftersound {
         kit::bypass(10),
         kit::balance(11),
         kit::listen(12),
+        kit::sides_from(13),
     ];
 
     const METERS: &'static [Param] = &[
@@ -509,6 +511,7 @@ impl Plugin for Aftersound {
     }
 
     fn reset(&mut self) {
+        self.halves.reset();
         for voice in &mut self.voices {
             voice.wires.iter_mut().for_each(Wire::clear);
             voice.sounding = false;
@@ -527,6 +530,8 @@ impl Plugin for Aftersound {
         let output = db_to_gain(block.value(OUTPUT));
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        // The guard for bass on the sides is set and left: once a block.
+        self.halves.guard(block.value(GUARD));
         for voice in self.voices.iter_mut().filter(|v| v.sounding) {
             voice.settle(&s);
         }
@@ -548,8 +553,8 @@ impl Plugin for Aftersound {
             let trim = self.output.next(output);
             let (l, r) = (self.dc[0].next(l) * trim, self.dc[1].next(r) * trim);
             // Last of all, which half is heard and how they weigh.
-            let (gm, gs) = self.halves.next(balance, listen);
-            let (mid, side) = (0.5 * (l + r) * gm, 0.5 * (l - r) * gs);
+            let (mid, side) = kit_dsp::encode(l, r);
+            let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (l, r) = kit_dsp::decode(mid, side);
             mids = mids.max(mid.abs());
             sides = sides.max(side.abs());

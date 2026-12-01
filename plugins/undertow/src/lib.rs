@@ -33,6 +33,7 @@ pub const OVERSAMPLING: usize = 18;
 pub const RENDER: usize = 19;
 pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
+pub const GUARD: usize = 22;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -109,8 +110,8 @@ impl Plugin for Undertow {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (820, 500),
-        min_size: (615, 375),
+        size: (820, 536),
+        min_size: (615, 402),
     };
 
     // The ids are fixed for good too. A new setting takes the next id
@@ -161,6 +162,7 @@ impl Plugin for Undertow {
         // its range; the knob in the editor goes by their keys.
         kit::input_level(24),
         kit::level_link(25),
+        kit::sides_from(26),
     ];
 
     // A sidechain: another track can do the pushing.
@@ -228,6 +230,7 @@ impl Plugin for Undertow {
     }
 
     fn reset(&mut self) {
+        self.halves.reset();
         self.low.reset();
         self.lean = 0.0;
         self.tube.reset(Tube::reset);
@@ -246,6 +249,8 @@ impl Plugin for Undertow {
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
+        // The guard for bass on the sides is set and left: once a block.
+        self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
         // The valve is refined once a block: these are set and left,
         // not ridden.
@@ -342,8 +347,7 @@ impl Plugin for Undertow {
             // Soloing and weighing the halves come last, after the
             // level is matched on the whole: a solo is for hearing, and
             // must not make the matcher turn the rest up.
-            let (mid_gain, side_gain) = self.halves.next(balance, listen);
-            let (mid, side) = (mid * mid_gain, side * side_gain);
+            let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {

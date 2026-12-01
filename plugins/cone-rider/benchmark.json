@@ -55,6 +55,7 @@
     "tube": "It bends time, not level: there is no valve in it",
     "transformer": "It bends time, not level: there is no transformer in it",
     "quality": true,
-    "levels": true
+    "levels": true,
+    "stereo": true
   }
 }
