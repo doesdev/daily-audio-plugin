@@ -6,6 +6,9 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- A hold on a control that nobody ends, as when an editor is shut in
+  the middle of a drag, is let go after ten seconds of sound, so it
+  cannot keep a plugin from its new latency for good.
 - New: `MidSide::straighten(hz)`, the guard for bass on the sides
   with no turn of phase, for a render at its best. The sides lose
   what `SideCut` takes, to a third of a dB, and the middle only

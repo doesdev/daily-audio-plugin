@@ -11,6 +11,9 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 /// and for a spectrum of a thousand bins.
 pub const SCOPE: usize = 2048;
 
+// How long a hold on a control is believed with no word of its end.
+const HELD_SECONDS: f32 = 10.0;
+
 pub struct Scope {
     /// Which controller moves which setting. It is here because this
     /// is the one thing the audio thread and the editor both hold in
@@ -33,6 +36,8 @@ pub struct Scope {
     settled: AtomicU32,
     asked: AtomicU32,
     held: AtomicU32,
+    // How much sound had gone by when a control was last taken hold of.
+    held_since: AtomicU64,
 }
 
 impl Default for Scope {
@@ -50,6 +55,7 @@ impl Default for Scope {
             settled: AtomicU32::new(0),
             asked: AtomicU32::new(0),
             held: AtomicU32::new(0),
+            held_since: AtomicU64::new(0),
         }
     }
 }
@@ -75,6 +81,10 @@ impl Scope {
     /// let go. A plugin is not started again while one is held, so a
     /// drag is not cut into by it.
     pub fn hold(&self, on: bool) {
+        if on {
+            let now = self.written.load(Ordering::Relaxed);
+            self.held_since.store(now, Ordering::Relaxed);
+        }
         match on {
             true => self.held.fetch_add(1, Ordering::Relaxed),
             false => self
@@ -86,9 +96,15 @@ impl Scope {
         };
     }
 
-    /// Whether the editor has hold of a control.
+    /// Whether the editor has hold of a control. A hold is believed
+    /// for ten seconds of sound and no longer: an editor shut in the
+    /// middle of a drag never says it let go, and that must not keep
+    /// a plugin from its new latency for good.
     pub fn is_held(&self) -> bool {
-        self.held.load(Ordering::Relaxed) > 0
+        let since = self.held_since.load(Ordering::Relaxed);
+        let gone = self.written.load(Ordering::Relaxed).saturating_sub(since);
+        let rate = f32::from_bits(self.rate.load(Ordering::Relaxed)).max(1.0);
+        self.held.load(Ordering::Relaxed) > 0 && gone as f32 <= HELD_SECONDS * rate
     }
 
     /// Whether the host should now be asked to start the plugin again
@@ -102,8 +118,7 @@ impl Scope {
             self.asked.store(wanted, Ordering::Relaxed);
             return false;
         }
-        self.held.load(Ordering::Relaxed) == 0
-            && self.asked.swap(wanted, Ordering::Relaxed) != wanted
+        !self.is_held() && self.asked.swap(wanted, Ordering::Relaxed) != wanted
     }
 
     /// From the audio thread: one sample each way, and the sides of
@@ -229,6 +244,20 @@ mod tests {
         scope.hold(true);
         scope.latency(20, 40);
         assert!(!scope.restart_due());
+    }
+
+    #[test]
+    fn a_hold_nobody_ends_is_let_go_after_ten_seconds_of_sound() {
+        let scope = Scope::default();
+        scope.set_rate(1000.0);
+        scope.hold(true);
+        scope.latency(20, 0);
+        (0..9_000).for_each(|_| scope.push(0.0, 0.0, 0.0));
+        assert!(scope.is_held());
+        assert!(!scope.restart_due());
+        (0..2_000).for_each(|_| scope.push(0.0, 0.0, 0.0));
+        assert!(!scope.is_held());
+        assert!(scope.restart_due());
     }
 
     #[test]
