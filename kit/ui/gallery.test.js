@@ -309,7 +309,7 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
   })
 })
 
-test('a panel moves nothing round it, and widens over it all', async (assert) => {
+test('a panel widens over it all and moves nothing under it', async (assert) => {
   const box = (sel) => `(() => {
     const r = document.querySelector('${sel}').getBoundingClientRect()
     return [r.left, r.top, r.right, r.bottom].map((v) => Math.round(v))
@@ -320,11 +320,11 @@ test('a panel moves nothing round it, and widens over it all', async (assert) =>
     const sheet = await tab.evaluate(box('.kit-sheet'))
     const app = await tab.evaluate(box('#app'))
 
-    // Presets open in the sheet's own room: nothing has moved.
+    // Presets open in the sheet, which is never smaller for them.
     await click(tab, '.kit-preset')
     assert.false(await tab.evaluate(wide))
-    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
-    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    const grown = await tab.evaluate(box('.kit-sheet'))
+    assert.true(grown[3] - grown[1] >= sheet[3] - sheet[1])
 
     // Widened they lie over the whole editor, and the glass under
     // them is where it was.
@@ -342,18 +342,96 @@ test('a panel moves nothing round it, and widens over it all', async (assert) =>
     await click(tab, '.kit-preset')
     assert.true(await tab.evaluate(wide))
     await click(tab, '.kit-widen')
-    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), grown)
     await click(tab, '.kit-done')
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
 
-    // Settings is long, so it starts wide; put back in the sheet it
-    // scrolls there, and still moves nothing.
+    // Settings is long, so it starts wide; the sheet could not hold it
+    // without crushing the glass, so there is no way back offered.
     await click(tab, '.kit-settings')
     assert.true(await tab.evaluate(wide))
     assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
-    await click(tab, '.kit-widen')
-    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
-    assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-widen").hidden'))
   })
+})
+
+// What in an open panel is cut off or made to scroll, and what in its
+// bar lies over something else in the bar.
+const cut = `(() => {
+  const all = [...document.querySelectorAll('.kit-panel, .kit-panel *')]
+  const short = all.filter((el) =>
+    el.scrollHeight > el.clientHeight + 1 &&
+    ['auto', 'scroll'].includes(getComputedStyle(el).overflowY))
+  const bar = [...document.querySelectorAll('.kit-panel-bar > *')]
+    .map((el) => [el, el.getBoundingClientRect()])
+    .filter(([, r]) => r.width)
+  const over = bar.filter(([, a], i) => bar.some(([, b], j) => j > i &&
+    a.right > b.left + 1 && b.right > a.left + 1 &&
+    a.bottom > b.top + 1 && b.bottom > a.top + 1))
+  // A button's mark lies inside the button.
+  const out = [...document.querySelectorAll('.kit-panel-bar button svg')]
+    .filter((el) => {
+      const [a, b] = [el, el.parentElement].map((e) => e.getBoundingClientRect())
+      return a.left < b.left - 1 || a.right > b.right + 1
+    }).map((el) => el.parentElement)
+  return [...short, ...over.map(([el]) => el), ...out]
+    .map((el) => el.className)
+})()`
+
+// What on the stage has been pushed out of it by a sheet grown too far.
+const crush = `(() => {
+  const stage = document.querySelector('.kit-stage')
+  const room = stage.getBoundingClientRect()
+  return [...stage.children].filter((el) => {
+    const r = el.getBoundingClientRect()
+    return r.height && (r.top < room.top - 1 || r.bottom > room.bottom + 1)
+  }).map((el) => el.className)
+})()`
+
+const SHAPES = [
+  ['at its own size', {}],
+  ['in a tall window', { width: 1250, height: 920 }],
+  ['in a narrow window', { width: 620, height: 700 }],
+  ['in a short wide window', { width: 1300, height: 420 }]
+]
+
+const opened = (assert, page, open, density, [where, size]) =>
+  withGallery((site) => withBrowser(async (browser) => {
+    const scene = { name: 'test', page, steps: [], ...size }
+    const tab = await openGallery(browser, site, scene)
+    const said = `${open}, ${density}, ${where}`
+    try {
+      await tab.evaluate(
+        `document.documentElement.dataset.density = '${density}'`)
+      await click(tab, open)
+      // Either it fits the sheet whole, with the glass above it left
+      // room for what it holds, or it is laid over it all.
+      const isWide = await tab.evaluate(
+        'document.querySelector(".kit-sheet").hasAttribute("data-wide")')
+      if (!isWide) {
+        assert.deepEqual(await tab.evaluate(cut), [], said)
+        assert.deepEqual(await tab.evaluate(crush), [], said)
+      }
+      assert.deepEqual(await tab.evaluate(spills), [], said)
+    } finally {
+      await tab.close()
+    }
+  }))
+
+test('in the sheet no panel is cut off or scrolls, whatever the window', async (assert) => {
+  const opens = [
+    ['main', '.kit-preset'],
+    ['main', '.kit-settings'],
+    ['tone', '.kit-open-tube'],
+    ['tone', '.kit-open-transformer']
+  ]
+  const cases = SHAPES.flatMap((shape) => opens.flatMap(([page, open]) =>
+    ['regular', 'dense'].map((density) => [page, open, density, shape])))
+  await cases.reduce((done, [page, open, density, shape]) =>
+    done.then(() => opened(assert, page, open, density, shape)),
+  Promise.resolve())
 })
 
 test('settings are chosen in a panel and kept for every editor', async (assert) => {

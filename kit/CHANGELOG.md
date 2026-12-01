@@ -6,6 +6,20 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- Fixed: a panel in the sheet was cut off and given scrollbars
+  wherever it needed more height than the sheet had, which is every
+  tone window with the rows set to dense. The sheet is at least the
+  height it had and grows for a panel that needs more, as it did
+  before 2026-11-30; only a panel laid over the whole editor scrolls.
+- Fixed: with the rows set to dense the button that widens a panel
+  was smaller than its own mark and sat under Done. It is never
+  under 30 px now, and a crowded bar wraps before anything in it is
+  covered.
+- A panel the sheet cannot hold without crushing the glass above it,
+  which is Settings at most sizes, opens over the whole editor and is
+  not offered the way back into the sheet.
+- The page tests open every panel at four window shapes and two
+  densities and fail on anything cut off, scrolling, or covered.
 - Two more checks for a plugin that bends one half of a stereo
   sound: the other half comes out untouched, and nothing is put on a
   half that was silent. Undertow, Ironside and Cone Rider pass both.

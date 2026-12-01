@@ -865,10 +865,11 @@
           "source": null
         }
       ],
-      "ours": "A panel keeps to the sheet's room and scrolls; one button lays it over the whole editor with nothing beneath it moved, and puts it back. The choice is kept for each panel while the editor is open. Under in one respect: the choice is not kept between sessions; next is to keep it with the other settings.",
+      "ours": "One button lays a panel over the whole editor with nothing beneath it moved, and puts it back. In the sheet a panel is never cut off or made to scroll: the sheet grows for one that needs more, and one it could not hold without crushing the glass is only shown wide. The choice is kept for each panel while the editor is open. Under in two respects: a panel taller than the sheet still moves the glass until it is widened, where the leaders' overlays never do, and the choice is not kept between sessions; next is to keep it with the other settings.",
       "verdict": "meets",
       "proof": [
-        "a panel moves nothing round it, and widens over it all"
+        "a panel widens over it all and moves nothing under it",
+        "in the sheet no panel is cut off or scrolls, whatever the window"
       ]
     }
   ]

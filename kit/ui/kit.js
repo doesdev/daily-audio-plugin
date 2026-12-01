@@ -1946,7 +1946,7 @@ const widenPanel = (on) => {
     : null
   if (on && !held) {
     sheetEl.before(h('div.kit-sheet-hold', {
-      style: `height: ${sheetEl.offsetHeight}px`
+      style: `height: ${sheetEl.style.minHeight}`
     }))
   }
   if (!on) held?.remove()
@@ -1966,20 +1966,32 @@ const closePanel = () => {
   if (!sheetEl) return
   widenPanel(false)
   sheetEl.querySelector('.kit-panel')?.remove()
-  sheetEl.style.height = ''
+  sheetEl.style.minHeight = ''
   delete sheetEl.dataset.panel
   window.dispatchEvent(new Event('kit-panel'))
 }
 
+// Whether the stage has been left less room than what it holds needs.
+const crushed = (stage) => {
+  if (!stage) return false
+  const room = stage.getBoundingClientRect()
+  return [...stage.children]
+    .map((el) => el.getBoundingClientRect())
+    .some((r) => r.height && (r.top < room.top - 1 ||
+      r.bottom > room.bottom + 1))
+}
+
 // Opens the panel `name` over the sheet, or closes it if it is open.
-// The sheet keeps its height, so the glass does not jump.
+// The sheet keeps at least its height, so the glass does not jump for
+// a panel that fits, and grows for one that does not: nothing in a
+// panel is cut off or made to scroll while it sits in the sheet.
 const togglePanel = (name, build) => {
   const sheetEl = document.querySelector('.kit-sheet')
   if (!sheetEl) return
   const same = sheetEl.dataset.panel === name
   closePanel()
   if (same) return
-  sheetEl.style.height = `${sheetEl.offsetHeight}px`
+  sheetEl.style.minHeight = `${sheetEl.offsetHeight}px`
   sheetEl.dataset.panel = name
   const panel = h('div.kit-panel', { 'data-panel': name }, build())
   panel.addEventListener('keydown', (event) => {
@@ -1997,7 +2009,11 @@ const togglePanel = (name, build) => {
       }
     }))
   sheetEl.append(panel)
-  widenPanel(Boolean(WIDE[name]))
+  // A panel the sheet cannot hold without crushing the glass above it
+  // is only ever shown wide, and is not offered the way back.
+  const fits = !crushed(document.querySelector('.kit-stage'))
+  panel.querySelector('.kit-widen')?.toggleAttribute('hidden', !fits)
+  widenPanel(!fits || Boolean(WIDE[name]))
   window.dispatchEvent(new Event('kit-panel'))
   panel.querySelector('input, button')?.focus()
 }
