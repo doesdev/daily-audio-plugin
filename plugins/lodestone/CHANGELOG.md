@@ -1,5 +1,15 @@
 # Lodestone: what changed
 
+## 0.2.1 (2026-12-01)
+
+- Fixed: a low note had a faint hiss under it, and a render at Best
+  made it louder, not quieter. At its defaults at 192 kHz the hiss
+  was 86 dB under a 30 Hz note playing and 74 dB under rendered at
+  Best. It is now 125 dB under both ways.
+- A mix by band costs about a third of what it did, and a change of
+  band fades from the old to the new where it stepped across in
+  thirty small steps.
+
 ## 0.2.0 (2026-12-01)
 
 - New: Mix by band. The small button beside Mix opens a sheet where

@@ -448,3 +448,33 @@ fn it_puts_nothing_on_sides_that_were_silent() {
     use kit_test::checks::{Half, nothing_is_put_on_a_half_that_was_silent};
     nothing_is_put_on_a_half_that_was_silent::<Ironside>(&wound(), Half::Side);
 }
+
+#[test]
+fn the_choke_keeps_what_it_has_let_through_finely_enough_for_a_low_corner() {
+    // The same sums with nothing rounded on the way. A corner of
+    // 30 Hz at the rate a render at its best runs the choke at adds
+    // very little each sample to a memory that is large beside it:
+    // kept in a single, the rounding of that was 117 dB under the
+    // sound.
+    let rate = 768_000.0f32;
+    let mut choke = ironside::Choke::new(rate);
+    choke.set(30.0, 1200.0);
+    let g = (std::f64::consts::PI * 30.0 / rate as f64).tan();
+    let mut low = 0.0f64;
+    let mut off = 0.0f64;
+    let n = rate as usize;
+    for i in 0..n {
+        let t = i as f64 / rate as f64;
+        let x = (0.4 * (std::f64::consts::TAU * 55.0 * t).sin()
+            + 0.4 * (std::f64::consts::TAU * 1234.0 * t).sin()) as f32;
+        let got = choke.next(x, 1.0) as f64;
+        let v = (x as f64 - low) * g / (1.0 + g);
+        let passed = v + low;
+        low = passed + v;
+        if i > n / 2 {
+            off = off.max((got - (x as f64 - passed)).abs());
+        }
+    }
+    let db = 20.0 * (off / 0.8).max(1e-12).log10();
+    assert!(db < -140.0, "off by {db:.0} dB");
+}

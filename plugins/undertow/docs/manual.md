@@ -228,7 +228,8 @@ Neither is ever turned up, so with Output it sets the level of each.
 
 Under the Listen buttons a line shows how alike the left and the
 right are, from -1 at its left end to +1 at its right, with the
-number beside it. At +1 both sides carry the same sound. Near 0 they
+number beside it, measured over the last third of a second. At +1
+both sides carry the same sound. Near 0 they
 have little in common, which is a wide sound. Below 0 the two sides
 are working against each other: the dot and the number turn red, and
 what you hear will thin out or vanish on a single speaker. The line
@@ -238,7 +239,9 @@ The round button before the line opens the Stereo sheet. Its picture
 draws left against right, turned so that a sound in the middle stands
 upright and a sound on the sides alone lies flat. It is drawn to fill
 the square however quiet the sound is, so it shows a shape and not a
-level. Beside it are **Alike**, the same number as on the glass, and
+level. It remembers the last second: what is playing now is bright,
+and behind it, fainter the older, is where the sound has just been.
+Beside it are **Alike**, the same number as on the glass, and
 the peak levels of the **Middle** and the **Sides**. **Mono** plays
 the middle alone, which is exactly what one speaker would play. It is
 the Mid button on the glass by another name, and like it is saved
