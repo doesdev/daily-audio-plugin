@@ -832,7 +832,7 @@
           "source": "https://manuals.goodhertz.com/midside/"
         }
       ],
-      "ours": "Halves in and out, exact in a float; only what a bend adds passes the oversampler's filters, so both halves are late by one whole count and level to the top of the band, and a bend that does nothing is the very samples; a smoothed gain arrives exactly; a side filter whose turn of phase the middle is given; and two suite checks every plugin passes. Under in two respects: no correlation meter or picture of left against right yet, and no shared guard for bass on the sides; both are next.",
+      "ours": "Halves in and out, exact in a float; only what a bend adds passes the oversampler's filters, so both halves are late by one whole count and level to the top of the band, and a bend that does nothing is the very samples; a smoothed gain arrives exactly; a side filter whose turn of phase the middle is given; two suite checks every plugin passes, and two more that hold what a plugin adds to the half it bends; a correlation measure is in the kit. Under in two respects: no correlation meter or picture of left against right yet, and no shared guard for bass on the sides; both are next.",
       "verdict": "meets",
       "proof": [
         "a_bend_that_does_nothing_gives_back_the_very_samples_late",
@@ -843,7 +843,10 @@
         "apart_and_back_together_is_the_sound_it_was",
         "a_mismatch_between_the_halves_leaks_as_gerzon_tabled_it",
         "a_path_that_is_not_the_sound_at_no_mix_is_caught",
-        "a_solo_that_leaks_the_other_half_is_caught"
+        "a_solo_that_leaks_the_other_half_is_caught",
+        "a_bend_of_the_sides_that_reaches_the_middle_is_caught",
+        "a_bend_that_fills_a_silent_half_is_caught",
+        "it_runs_from_the_same_on_both_sides_to_opposite"
       ]
     },
     {

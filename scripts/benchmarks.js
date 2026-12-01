@@ -156,7 +156,7 @@ const RUST = [
   'kit/core/src/link.rs', 'kit/core/src/denormal.rs',
   'kit/test/tests/teeth.rs', 'kit/dsp/src/oversample.rs',
   'kit/core/src/defaults.rs', 'kit/dsp/src/smooth.rs',
-  'kit/dsp/src/mid_side.rs'
+  'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs'
 ]
 
 export const allProblems = () => {
