@@ -95,13 +95,28 @@ unsafe extern "C" fn no_extension(_: *const clap_host, _: *const c_char) -> *con
 
 unsafe extern "C" fn nothing(_: *const clap_host) {}
 
+// What a `Host` keeps for its plugin to reach through `host_data`: the
+// track's name, and how often it has been asked to start the plugin
+// again.
+#[derive(Default)]
+struct Told {
+    track: RefCell<String>,
+    restarts: std::cell::Cell<u32>,
+}
+
+unsafe extern "C" fn restart_asked(host: *const clap_host) {
+    if let Some(told) = unsafe { ((*host).host_data as *const Told).as_ref() } {
+        told.restarts.set(told.restarts.get() + 1);
+    }
+}
+
 // A host that names the plugin's track: `host_data` is the name.
 static TRACKS: clap_host_track_info = clap_host_track_info {
     get: Some(track_of),
 };
 
 unsafe extern "C" fn track_of(host: *const clap_host, info: *mut clap_track_info) -> bool {
-    let name = unsafe { ((*host).host_data as *const RefCell<String>).as_ref() };
+    let name = unsafe { ((*host).host_data as *const Told).as_ref() }.map(|told| &told.track);
     let (Some(name), Some(info)) = (name, unsafe { info.as_mut() }) else {
         return false;
     };
@@ -180,7 +195,7 @@ pub struct Host {
     // Kept alive: the plugin holds pointers to both.
     _host: Box<clap_host>,
     // The track the host says the plugin is on.
-    track: Box<RefCell<String>>,
+    told: Box<Told>,
     _desc: Box<Descriptor>,
     rate: f32,
     promised: usize,
@@ -197,10 +212,11 @@ impl Host {
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
         let spec = Spec::of::<P>();
         let desc = Box::new(Descriptor::of::<P>());
-        let track = Box::new(RefCell::new(String::new()));
+        let told = Box::new(Told::default());
         let host = Box::new(clap_host {
-            host_data: &*track as *const RefCell<String> as *mut c_void,
+            host_data: &*told as *const Told as *mut c_void,
             get_extension: Some(names_tracks),
+            request_restart: Some(restart_asked),
             ..no_host()
         });
         let plugin = create::<P>(desc.raw(), &*host);
@@ -234,7 +250,7 @@ impl Host {
                 output: Vec::with_capacity(kit::EVENTS),
             }),
             _host: host,
-            track,
+            told,
             _desc: desc,
             rate,
             promised,
@@ -273,7 +289,7 @@ impl Host {
 
     /// As a host does when the plugin's track is named or renamed.
     pub fn name_track(&self, name: &str) {
-        *self.track.borrow_mut() = name.to_string();
+        *self.told.track.borrow_mut() = name.to_string();
         let ext = self.extension::<clap_plugin_track_info>(CLAP_EXT_TRACK_INFO);
         unsafe { ext.changed.expect("changed")(self.plugin) };
     }
@@ -426,6 +442,29 @@ impl Host {
     pub fn latency(&self) -> u32 {
         let latency = self.extension::<clap_plugin_latency>(CLAP_EXT_LATENCY);
         unsafe { latency.get.expect("get")(self.plugin) }
+    }
+
+    /// How many times the plugin has asked to be started again.
+    pub fn restarts_asked(&self) -> u32 {
+        self.told.restarts.get()
+    }
+
+    /// As a host does when asked: stops the plugin, starts it again,
+    /// and asks how late it now is.
+    pub fn restart(&mut self) -> u32 {
+        let raw = self.raw();
+        unsafe {
+            raw.stop_processing.expect("stop")(self.plugin);
+            raw.deactivate.expect("deactivate")(self.plugin);
+            assert!(raw.activate.expect("activate")(
+                self.plugin,
+                self.rate as f64,
+                1,
+                self.promised as u32
+            ));
+            assert!(raw.start_processing.expect("start")(self.plugin));
+        }
+        self.latency()
     }
 }
 

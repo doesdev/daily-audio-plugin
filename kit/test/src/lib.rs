@@ -75,6 +75,26 @@ macro_rules! suite {
         }
 
         #[test]
+        fn with_every_band_at_nought_it_gives_back_what_it_was_given() {
+            $crate::checks::with_every_band_at_nought_it_gives_back_what_it_was_given::<$plugin>();
+        }
+
+        #[test]
+        fn every_band_alike_is_the_plain_mix() {
+            $crate::checks::every_band_alike_is_the_plain_mix::<$plugin>();
+        }
+
+        #[test]
+        fn each_band_has_the_mix_it_was_given() {
+            $crate::checks::each_band_has_the_mix_it_was_given::<$plugin>();
+        }
+
+        #[test]
+        fn a_mix_by_band_never_allocates() {
+            $crate::checks::a_mix_by_band_never_allocates::<$plugin>();
+        }
+
+        #[test]
         fn the_guard_keeps_the_bass_in_the_middle() {
             $crate::checks::the_guard_keeps_the_bass_in_the_middle::<$plugin>();
         }

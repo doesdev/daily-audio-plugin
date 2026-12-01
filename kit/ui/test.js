@@ -9,7 +9,8 @@ import {
   differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
-  alikeOf, eased, peakDb, sidesOf
+  alikeOf, eased, peakDb, sidesOf,
+  bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -690,6 +691,79 @@ test('the store keeps the sound the host sends, at full scale', (assert) => {
 
   assert.is(EMPTY.signal, null)
   assert.deepEqual(told.signal, { rate: 48000, input: [0.5, -1], output: [0, 2] })
+})
+
+const bands = (borders, mixes = borders.map(() => 1).concat(1)) =>
+  ({ count: borders.length + 1, borders, mixes })
+
+test('the latency of a mix by band follows its narrowest band', (assert) => {
+  // As BandMix::latency_ms has them, case for case.
+  const cases = [
+    [[], 0],
+    [[1000], 5],
+    [[200], 5],
+    [[199], 10],
+    [[100, 1000], 10],
+    [[1000, 1200, 5000], 10],
+    [[90, 190], 20],
+    [[50], 20],
+    [[30, 80], 40]
+  ]
+  cases.forEach(([borders, ms]) =>
+    assert.is(bandLatency(bands(borders)), ms, `${borders}`))
+})
+
+test('bands are kept in order, in what can be heard, and no narrower than they may be', (assert) => {
+  const wild = bandsKept(
+    { count: 4, borders: [5000, 10, 30000, 1, 1], mixes: [2, -1, 0.5, 0.5, 9, 9] })
+  assert.deepEqual(wild.borders, [5000, 5050, 20000])
+  assert.deepEqual(wild.mixes, [1, 0, 0.5, 0.5])
+  assert.deepEqual(bandsKept(bands([30000, 30000])).borders, [19950, 20000])
+  // One band has no borders, and a count is whole and at most six.
+  assert.deepEqual(bandsKept({ count: 1, borders: [120], mixes: [0.4, 1] }),
+    { count: 1, borders: [], mixes: [0.4] })
+  assert.is(bandsKept({ count: 9.2, borders: [], mixes: [] }).count, 6)
+})
+
+test('a band is cut in two where it is pressed, and a border taken away', (assert) => {
+  const one = { count: 1, borders: [], mixes: [0.4] }
+  const two = bandSplit(one, 1000.4)
+  assert.deepEqual(two, { count: 2, borders: [1000], mixes: [0.4, 0.4] })
+  const three = bandSplit({ ...two, mixes: [0.2, 0.9] }, 5000)
+  assert.deepEqual(three, { count: 3, borders: [1000, 5000], mixes: [0.2, 0.9, 0.9] })
+  assert.is(bandOf(three, 999), 0)
+  assert.is(bandOf(three, 1000), 1)
+  assert.is(bandOf(three, 19000), 2)
+  // No room: too near a border, too low, or six bands already.
+  assert.is(bandSplit(three, 1040), null)
+  assert.is(bandSplit(three, 20), null)
+  assert.is(bandSplit(bands([100, 200, 400, 800, 1600]), 5000), null)
+  // Taken away, the two bands either side are one, with the lower's mix.
+  assert.deepEqual(bandMerge(three, 0),
+    { count: 2, borders: [5000], mixes: [0.2, 0.9] })
+  assert.deepEqual(bandMerge(two, 0), one)
+})
+
+test('the picture of the bands has octaves as wide as each other', (assert) => {
+  assert.is(bandT(20), 0)
+  assert.is(bandT(20000), 1)
+  assert.true(Math.abs(bandT(200) - 1 / 3) < 1e-9)
+  assert.true(Math.abs(bandHz(2 / 3) - 2000) < 1e-6)
+  assert.is(bandT(5), 0)
+})
+
+test('the line across the bands is each mix, crossed as wide as the filter makes it', (assert) => {
+  const four = { count: 4, borders: [120, 800, 5000], mixes: [0.2, 1, 0.6, 0] }
+  // Well inside a band it is that band's mix.
+  const middles = [[40, 0.2], [400, 1], [2500, 0.6], [12000, 0]]
+  middles.forEach(([hz, mix]) =>
+    assert.true(Math.abs(bandCurve(four, hz, 20) - mix) < 1e-9, `${hz}`))
+  // On a border it is half way, and a longer filter crosses sooner.
+  assert.true(Math.abs(bandCurve(four, 800, 20) - 0.8) < 1e-9)
+  const [short, long] = [5, 40].map((ms) => bandCurve(four, 830, ms))
+  assert.true(short > long && long === 0.6, `${short} ${long}`)
+  // One band is one mix, everywhere.
+  assert.is(bandCurve({ count: 1, borders: [], mixes: [0.4] }, 3000, 5), 0.4)
 })
 
 test('the sound keeps its sides when the host sends them', (assert) => {

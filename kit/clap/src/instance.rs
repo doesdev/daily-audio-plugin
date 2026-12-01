@@ -202,6 +202,13 @@ unsafe extern "C" fn activate<P: Plugin>(
     let mut runner = Runner::<P>::new(rate as f32, (max as usize).max(1));
     runner.set_rendering(this.core.rendering.load(Ordering::Acquire));
     runner.watch(this.core.shared.scope());
+    // The settings as they are now, which a project or the editor may
+    // have changed since the plugin was last running: a host asked to
+    // start it again for a new latency does it here.
+    this.core.shared.snapshot(&mut runner.params);
+    if runner.unsettled() {
+        runner.settle();
+    }
     // The host tells of a track's name only when it changes: this is
     // the first chance, on the main thread, to ask what it is now.
     this.core.read_track();
@@ -524,6 +531,15 @@ unsafe extern "C" fn process<P: Plugin>(
 
     for (i, &value) in runner.meters().iter().enumerate() {
         core.shared.set_meter(i, value);
+    }
+    // The settings may now ask for another latency than the plugin
+    // was started with. With nothing held in the editor, the host is
+    // asked, once, to start it again: it may be asked from any thread.
+    if core.shared.scope().restart_due()
+        && let Some(host) = unsafe { core.host.as_ref() }
+        && let Some(restart) = host.request_restart
+    {
+        unsafe { restart(host) };
     }
     CLAP_PROCESS_CONTINUE
 }

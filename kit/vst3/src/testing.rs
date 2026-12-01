@@ -196,6 +196,33 @@ impl IBStreamTrait for Stream {
     }
 }
 
+// The controller's way to its host. Only a plea to be started again
+// is kept: its flags, in the order they came.
+struct Asked(RefCell<Vec<i32>>);
+
+impl Class for Asked {
+    type Interfaces = (IComponentHandler,);
+}
+
+impl IComponentHandlerTrait for Asked {
+    unsafe fn beginEdit(&self, _id: ParamID) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn performEdit(&self, _id: ParamID, _value: ParamValue) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn endEdit(&self, _id: ParamID) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn restartComponent(&self, flags: i32) -> tresult {
+        self.0.borrow_mut().push(flags);
+        kResultOk
+    }
+}
+
 /// A plugin loaded through its factory, set up and switched on.
 pub struct Host {
     pub spec: Spec,
@@ -217,6 +244,7 @@ pub struct Host {
     context: ProcessContext,
     rate: f32,
     promised: usize,
+    asked: (ComWrapper<Asked>, ComPtr<IComponentHandler>),
 }
 
 fn create<I: Interface>(factory: &ComPtr<IPluginFactory>, class: [u32; 4]) -> ComPtr<I> {
@@ -348,6 +376,11 @@ impl Host {
             assert_eq!(component.setActive(1), kResultOk);
             assert_eq!(proc.setProcessing(1), kResultOk);
         }
+        let asked = ComWrapper::new(Asked(RefCell::default()));
+        let asked = (asked.clone(), asked.to_com_ptr().expect("a handler"));
+        unsafe {
+            assert_eq!(controller.setComponentHandler(asked.1.as_ptr()), kResultOk);
+        }
 
         let buffers = |n: u32| -> Vec<Vec<f32>> { (0..n).map(|_| vec![0.0; block]).collect() };
         let mut input = buffers(spec.info.audio_in);
@@ -386,6 +419,7 @@ impl Host {
             context,
             rate,
             promised,
+            asked,
         }
     }
 
@@ -541,6 +575,37 @@ impl Host {
 
     pub fn latency(&self) -> u32 {
         unsafe { self.proc.getLatencySamples() }
+    }
+
+    /// As a host does with automation it plays: the controller is
+    /// told of the value as well, on the host's own thread.
+    pub fn tell_controller(&self, id: u32, norm: f64) {
+        unsafe { self.controller.setParamNormalized(id, norm) };
+    }
+
+    /// How many times the plugin has asked to be started again for a
+    /// new latency.
+    pub fn restarts_asked(&self) -> usize {
+        let wanted = RestartFlags_::kLatencyChanged;
+        self.asked
+            .0
+            .0
+            .borrow()
+            .iter()
+            .filter(|flags| **flags & wanted != 0)
+            .count()
+    }
+
+    /// As a host does when asked: stops the plugin, starts it again,
+    /// and asks how late it now is.
+    pub fn restart(&mut self) -> u32 {
+        unsafe {
+            assert_eq!(self.proc.setProcessing(0), kResultOk);
+            assert_eq!(self.component.setActive(0), kResultOk);
+            assert_eq!(self.component.setActive(1), kResultOk);
+            assert_eq!(self.proc.setProcessing(1), kResultOk);
+            self.proc.getLatencySamples()
+        }
     }
 }
 

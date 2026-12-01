@@ -18,7 +18,7 @@ mod svf;
 mod transformer;
 mod tube;
 
-pub use bands::{BandMix, Bands, LANES, LATENCY_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ};
+pub use bands::{BandMix, Bands, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS};
 pub use correlation::Correlation;
 pub use delay::Delay;
 pub use follower::Follower;

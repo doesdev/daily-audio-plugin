@@ -265,3 +265,112 @@ fn a_host_about_to_render_is_told_how_late_the_plugin_is_then() {
     host.offline(false);
     assert_eq!(host.latency(), 0);
 }
+
+// Late by as many samples as its one setting says, as it was last
+// settled: a delay and nothing else.
+struct Follows {
+    late: usize,
+    kept: Vec<f32>,
+    at: usize,
+}
+
+impl Plugin for Follows {
+    const INFO: &'static Info = &Info {
+        name: "Follows",
+        clap_id: "dev.kit.follows",
+        vst3_processor: [0x1111_0011, 0x2222_0012, 0x3333_0013, 0x4444_0014],
+        vst3_controller: [0x5555_0015, 0x6666_0016, 0x7777_0017, 0x8888_0018],
+        audio_in: 1,
+        audio_out: 1,
+        midi_in: false,
+        midi_out: false,
+        ..*Gain::INFO
+    };
+    const PARAMS: &'static [Param] =
+        &[range(20, "late", "Late", "", (0.0, 100.0, 0.0), "").step(1.0)];
+
+    fn new() -> Self {
+        Self {
+            late: 0,
+            kept: Vec::new(),
+            at: 0,
+        }
+    }
+
+    fn settle(&mut self, settings: &[f64]) {
+        self.late = Self::latency_key(settings) as usize;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        Self::PARAMS[0].plain(settings[0]) as u32
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {
+        self.kept = vec![0.0; self.late.max(1)];
+        self.at = 0;
+    }
+
+    fn latency(&self) -> u32 {
+        self.late as u32
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let (input, output) = block.io(0);
+        for (o, i) in output.iter_mut().zip(input) {
+            match self.late {
+                0 => *o = *i,
+                _ => {
+                    *o = std::mem::replace(&mut self.kept[self.at], *i);
+                    self.at = (self.at + 1) % self.late;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_latency_that_follows_a_setting_is_asked_for_and_then_told() {
+    let ramp = vec![(1..=256).map(|i| i as f32).collect::<Vec<f32>>()];
+    let mut host = Host::load::<Follows>(48_000.0, 64);
+    assert_eq!(host.latency(), 0);
+    assert_eq!(host.restarts_asked(), 0);
+
+    // The setting is automated to 30. Until the host has started the
+    // plugin again it is no later than it said it was.
+    host.set(20, 0.3);
+    let out = host.render(&ramp, 256, 64);
+    assert_eq!(out[0], ramp[0]);
+    assert_eq!(
+        host.restarts_asked(),
+        0,
+        "nobody has told the controller yet"
+    );
+
+    // The host tells the controller of the value, on its own thread:
+    // that is when it is asked, once, to start the plugin again.
+    host.tell_controller(20, 0.3);
+    host.tell_controller(20, 0.3);
+    assert_eq!(host.restarts_asked(), 1);
+
+    // It does, and is told the new latency, which is the true one.
+    assert_eq!(host.restart(), 30);
+    let out = host.render(&ramp, 256, 64);
+    assert_eq!(out[0][30..], ramp[0][..226]);
+    host.tell_controller(20, 0.3);
+    assert_eq!(host.restarts_asked(), 1, "it has what it asked for");
+}
+
+#[test]
+fn a_saved_latency_is_there_from_the_start_and_asked_for_when_restored() {
+    let mut host = Host::load::<Follows>(48_000.0, 64);
+    host.set(20, 0.4);
+    host.block(64);
+    let saved = host.save();
+
+    // Restored into a running plugin, the host is asked to start it
+    // again, and then it is as late as it was saved.
+    let mut other = Host::load::<Follows>(48_000.0, 64);
+    assert!(other.restore(&saved));
+    assert_eq!(other.restarts_asked(), 1);
+    assert_eq!(other.restart(), 40);
+}

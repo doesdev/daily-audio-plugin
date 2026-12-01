@@ -243,6 +243,25 @@ export const STEPS = {
     `Array.from({ length: 12 }).forEach(() =>
       window.kit.receive(${JSON.stringify(sound(mid, side))})) ?? true`
   ),
+  // A mix by band, set where the page keeps its settings: borders in
+  // Hz, one fewer than the bands' mixes, which are in percent.
+  bands: (tab, [borders, mixes]) => tab.evaluate(`(() => {
+    const { store } = window.kit
+    const { params } = store.get()
+    const set = (key, plain) => {
+      const index = params.findIndex((p) => p.key === key)
+      const row = params[index]
+      const part = (plain - row.lo) / (row.hi - row.lo)
+      const value = Math.pow(part, 1 / (row.skew || 1))
+      store.receive({ type: 'local', index, value })
+    }
+    const borders = ${JSON.stringify(borders)}
+    const mixes = ${JSON.stringify(mixes)}
+    set('bands', mixes.length)
+    borders.forEach((hz, k) => set('border_' + (k + 1), hz))
+    mixes.forEach((m, k) => set('mix_' + (k + 1), m))
+    return true
+  })()`),
   // What the host would say next: a state or meters message.
   tell: (tab, [msg]) => tab.evaluate(
     `window.kit.receive(${JSON.stringify(msg)}) ?? true`

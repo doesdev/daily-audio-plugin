@@ -124,6 +124,13 @@ impl Shared {
         if let Some(slot) = self.edits.get(index) {
             slot.fetch_or(what, Ordering::AcqRel);
         }
+        // A control taken hold of and not yet let go: whoever watches
+        // knows, so the plugin is not started again mid-drag.
+        match (what & BEGIN != 0, what & END != 0) {
+            (true, false) => self.scope.hold(true),
+            (false, true) => self.scope.hold(false),
+            _ => {}
+        }
     }
 
     /// The gestures on setting `index` since last asked.

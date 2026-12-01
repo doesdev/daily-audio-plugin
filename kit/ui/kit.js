@@ -373,6 +373,95 @@ export const textFit = (wide, room, least = 0.6) =>
 
 // ---- the store: what the host last said, folded message by message
 
+// ---- a mix set band by band (docs/multiband.md)
+
+// The same numbers as kit_dsp::bands has them: the page draws and
+// keeps to what the plugin does.
+export const MOST_BANDS = 6
+export const NARROWEST_HZ = 50
+export const LOWEST_HZ = 25
+export const BAND_LATENCIES = [5, 10, 20, 40]
+const BAND_REACH = 2000
+const BAND_TOP = 20000
+const BAND_FLOOR = 20
+
+// Bands as the plugin keeps them: borders in order, no band narrower
+// than it may be, none outside what can be heard, mixes from nought
+// to one. `{ count, borders, mixes }`, borders in Hz.
+export const bandsKept = ({ count, borders, mixes }) => {
+  const n = clamp(Math.round(count), 1, MOST_BANDS)
+  const kept = borders.slice(0, n - 1).reduce((done, hz, k) => {
+    const floor = k ? done[k - 1] + NARROWEST_HZ : LOWEST_HZ
+    const room = (n - 2 - k) * NARROWEST_HZ
+    return [...done, clamp(hz, floor, Math.max(BAND_TOP - room, floor))]
+  }, [])
+  return {
+    count: n,
+    borders: kept,
+    mixes: mixes.slice(0, n).map((m) => clamp(m, 0, 1))
+  }
+}
+
+// The latency these bands need, in milliseconds: none for one band,
+// and otherwise the shortest filter that still finishes the narrowest
+// of them. The lowest band counts as twice as wide as its border is
+// high. As BandMix::latency_ms, case for case.
+export const bandLatency = (bands) => {
+  const { count, borders } = bandsKept(bands)
+  if (count < 2) return 0
+  const narrowest = borders.reduce(
+    (least, hz, k) => (k ? Math.min(least, hz - borders[k - 1]) : least),
+    2 * borders[0])
+  return BAND_LATENCIES.find((ms) => BAND_REACH / ms <= narrowest) ??
+    BAND_LATENCIES[BAND_LATENCIES.length - 1]
+}
+
+// Where along the picture a frequency is, 0 to 1, and back: octaves
+// are as wide as each other.
+export const bandT = (hz) =>
+  clamp(Math.log(hz / BAND_FLOOR) / Math.log(BAND_TOP / BAND_FLOOR), 0, 1)
+export const bandHz = (t) =>
+  BAND_FLOOR * Math.pow(BAND_TOP / BAND_FLOOR, clamp(t, 0, 1))
+
+// The band a frequency is in, counted from nought.
+export const bandOf = (bands, hz) =>
+  bands.borders.filter((border) => border <= hz).length
+
+// The band at `hz` cut in two there, each half with its mix, or null
+// where there is no room: six bands already, or a half too narrow.
+export const bandSplit = (bands, hz) => {
+  const k = bandOf(bands, hz)
+  const [below, above] = [bands.borders[k - 1] ?? 0, bands.borders[k] ?? BAND_TOP + NARROWEST_HZ]
+  const fits = hz - below >= (k ? NARROWEST_HZ : LOWEST_HZ) &&
+    above - hz >= NARROWEST_HZ
+  if (bands.count >= MOST_BANDS || !fits) return null
+  return {
+    count: bands.count + 1,
+    borders: [...bands.borders.slice(0, k), Math.round(hz), ...bands.borders.slice(k)],
+    mixes: [...bands.mixes.slice(0, k + 1), ...bands.mixes.slice(k)]
+  }
+}
+
+// Border `k` taken away: the bands either side become one, with the
+// mix of the lower.
+export const bandMerge = (bands, k) => ({
+  count: bands.count - 1,
+  borders: bands.borders.filter((_, i) => i !== k),
+  mixes: bands.mixes.filter((_, i) => i !== k + 1)
+})
+
+// The mix at a frequency as the filter makes it: each border is
+// crossed over as many Hz as a filter `ms` long needs, the same count
+// of Hz wherever it is, so wide down low and a hair up high.
+export const bandCurve = (bands, hz, ms) => {
+  const wide = 0.85 * BAND_REACH / Math.max(ms, BAND_LATENCIES[0])
+  return bands.borders.reduce((mix, border, k) => {
+    const t = clamp((hz - border) / wide + 0.5, 0, 1)
+    const over = t * t * (3 - 2 * t)
+    return mix + (bands.mixes[k + 1] - bands.mixes[k]) * over
+  }, bands.mixes[0])
+}
+
 // ---- the stereo picture: how alike the left and the right are
 
 // The left and the right of what is heard, from the sound as the host
@@ -885,6 +974,8 @@ export const ICONS = {
   // A square on its corner with the middle drawn through it: the
   // picture of left against right that the Stereo sheet opens on.
   stereo: 'M10 3.5 16.5 10 10 16.500 3.500 10ZM10 7v6',
+  // Three bars of unlike height: the Mix set band by band.
+  bands: 'M4.5 16V9.5M10 16V4M15.5 16v-4.5',
   lock: 'M5.5 9.5h9v6h-9zM7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5',
   link: 'M8.5 11.5l3-3M9 6.5l1.2-1.2a3 3 0 0 1 4.3 4.3L13.3 11M11 ' +
     '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9'
@@ -1197,6 +1288,8 @@ export const value = (handle, opts = {}) => {
   handle.on(show)
   show()
   adjustable(scrub, handle, el, opts.ui)
+  // The Mix of a plugin that can set it by band has the way in.
+  if (handle.row.key === 'mix' && hasBands(opts.ui)) byBand(opts.ui, el)
   return el
 }
 
@@ -2840,6 +2933,351 @@ export const listen = (handle, opts = {}) => {
   // Hearing a half and seeing how the halves agree go together: with
   // the page's `ui` to read the sound from, the line is under them.
   return opts.ui ? h('div.kit-hearing', {}, el, alike(opts.ui)) : el
+}
+
+// ---- the Mix by band: the way in beside Mix, and its sheet
+
+const BORDER_KEYS = [1, 2, 3, 4, 5].map((n) => `border_${n}`)
+const BAND_KEYS = [1, 2, 3, 4, 5, 6].map((n) => `mix_${n}`)
+
+// Whether this plugin's Mix can be set by band at all.
+const hasBands = (ui) => Boolean(ui?.p.bands && ui.p.mix &&
+  [...BORDER_KEYS, ...BAND_KEYS].every((key) => ui.p[key]))
+
+// The bands as the settings have them now. One band is the plain Mix.
+const bandsNow = (ui) => {
+  const count = Math.round(ui.p.bands.plain)
+  return bandsKept({
+    count,
+    borders: BORDER_KEYS.map((key) => ui.p[key].plain),
+    mixes: count < 2
+      ? [ui.p.mix.plain / 100]
+      : BAND_KEYS.map((key) => ui.p[key].plain / 100)
+  })
+}
+
+// The settings that differ between two sets of bands, as
+// [handle, plain value] pairs. One band is written to the plain Mix.
+const bandMoves = (ui, bands) => {
+  const pairs = [
+    [ui.p.bands, bands.count],
+    ...bands.borders.map((hz, k) => [ui.p[BORDER_KEYS[k]], hz]),
+    ...(bands.count < 2
+      ? [[ui.p.mix, bands.mixes[0] * 100]]
+      : bands.mixes.map((m, k) => [ui.p[BAND_KEYS[k]], m * 100]))
+  ]
+  return pairs
+    .map(([handle, plain]) => [handle, normOf(handle.row, plain)])
+    .filter(([handle, norm]) => snap(handle.row, norm) !== handle.value)
+}
+
+// Sets the bands in one go: a split, a border taken away, One band.
+const bandsSet = (ui, bands) => {
+  const moves = bandMoves(ui, bands)
+  moves.forEach(([handle]) => handle.begin())
+  moves.forEach(([handle, norm]) => handle.move(norm))
+  moves.forEach(([handle]) => handle.end())
+}
+
+const hzText = (hz) => (hz < 1000
+  ? `${Math.round(hz)} Hz`
+  : `${Number((hz / 1000).toFixed(hz < 10000 ? 2 : 1))} kHz`)
+
+// Calls `fn` whenever any setting of the bands moves, while `el` is
+// on the page.
+const onBands = (ui, el, fn) => {
+  const keys = ['bands', 'mix', ...BORDER_KEYS, ...BAND_KEYS]
+  keys.forEach((key) => ui.p[key].on(() => { if (el.isConnected) fn() }))
+}
+
+// What the Mix control gains where the plugin's Mix can be set by
+// band: a small button beside its name that opens the sheet, and,
+// while there is more than one band, the bands themselves in place of
+// the one number, since there is no one number then.
+const byBand = (ui, el) => {
+  const open = () => togglePanel('mix', mixPanel(ui))
+  const button = h('button.kit-bands-open', {
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-pressed': 'false',
+    'aria-label': 'Mix by band',
+    onclick: open
+  }, icon('bands'))
+  const spark = h('button.kit-bands-spark', {
+    type: 'button', hidden: '', onclick: open
+  })
+  el.querySelector('.kit-title').append(tipped(button, (help) => ({
+    title: 'Mix by band',
+    text: help
+      ? 'Set how much of the effect is heard in each part of the ' +
+        'spectrum. More than one band adds latency.'
+      : ''
+  })))
+  el.querySelector('.kit-scrub').after(spark)
+  const show = () => {
+    const bands = bandsNow(ui)
+    const banded = bands.count > 1
+    el.toggleAttribute('data-banded', banded)
+    spark.hidden = !banded
+    button.setAttribute('aria-pressed', String(banded))
+    const edges = [BAND_FLOOR, ...bands.borders, BAND_TOP].map(bandT)
+    spark.replaceChildren(...bands.mixes.map((mix, k) => h('i', {
+      style: `left: ${edges[k] * 100}%; ` +
+        `width: ${(edges[k + 1] - edges[k]) * 100}%; --mix: ${mix}`
+    })))
+    spark.setAttribute('aria-label', 'Mix by band: ' +
+      bands.mixes.map((m) => `${Math.round(m * 100)}%`).join(', '))
+  }
+  onBands(ui, el, show)
+  show()
+}
+
+// The Mix sheet: the spectrum from 20 Hz to 20 kHz cut into bands,
+// each as tall as its mix. A band is dragged up and down, a border
+// left and right; a double click on a band cuts it in two there, and
+// on a border takes it away. The line across is the mix as the filter
+// makes it. What it costs in latency is said beside the name.
+const mixPanel = (ui) => () => {
+  const strip = h('div.kit-bands')
+  const curve = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  curve.setAttribute('viewBox', '0 0 1000 100')
+  curve.setAttribute('preserveAspectRatio', 'none')
+  curve.setAttribute('aria-hidden', 'true')
+  const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline')
+  curve.append(line)
+  const late = h('b.kit-bands-late')
+  const why = h('span.kit-bands-why')
+  const one = pill('One band', false, () => {
+    const bands = bandsNow(ui)
+    bandsSet(ui, { count: 1, borders: [], mixes: [bands.mixes[0]] })
+  }, '.kit-one-band')
+  let was = null
+  let news = 0
+  let held = null
+
+  const say = (title, text) => ui.hint(title, text)
+  const tell = (el, title, text) => {
+    el.addEventListener('pointerenter', () => say(title(), text))
+    el.addEventListener('focus', () => say(title(), text))
+    el.addEventListener('pointerleave', () => say())
+    el.addEventListener('blur', () => say())
+  }
+  // A drag on `el`: `start` gives what it began from, `move` is told
+  // how far it has gone in the strip's own widths and heights.
+  const drag = (el, key, handles, move) => {
+    let from = null
+    el.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      from = { x: event.clientX, y: event.clientY, bands: bandsNow(ui) }
+      el.setPointerCapture(event.pointerId)
+      held = key
+      handles().forEach((handle) => handle.begin())
+      draw()
+    })
+    el.addEventListener('pointermove', (event) => {
+      if (!from) return
+      const box = strip.getBoundingClientRect()
+      move(from.bands,
+        (event.clientX - from.x) / box.width,
+        (from.y - event.clientY) / box.height)
+    })
+    const done = () => {
+      if (!from) return
+      from = null
+      held = null
+      handles().forEach((handle) => handle.end())
+      draw()
+    }
+    el.addEventListener('pointerup', done)
+    el.addEventListener('pointercancel', done)
+  }
+  const mixHandle = (k) => (bandsNow(ui).count < 2
+    ? ui.p.mix
+    : ui.p[BAND_KEYS[k]])
+  const setMix = (k, mix) => {
+    const handle = mixHandle(k)
+    handle.move(normOf(handle.row, clamp(mix, 0, 1) * 100))
+  }
+  const setBorder = (bands, k, hz) => {
+    const floor = k ? bands.borders[k - 1] + NARROWEST_HZ : LOWEST_HZ
+    const top = (bands.borders[k + 1] ?? BAND_TOP + NARROWEST_HZ) - NARROWEST_HZ
+    const handle = ui.p[BORDER_KEYS[k]]
+    handle.move(normOf(handle.row, Math.round(clamp(hz, floor, top))))
+  }
+  const splitAt = (hz) => {
+    const next = bandSplit(bandsNow(ui), hz)
+    if (next) bandsSet(ui, next)
+    else say('Mix by band', 'No room for another band there.')
+  }
+
+  const band = (bands, k, edges) => {
+    const range = () => {
+      const now = bandsNow(ui)
+      const [lo, hi] = [now.borders[k - 1] ?? BAND_FLOOR, now.borders[k] ?? BAND_TOP]
+      return `${hzText(lo)} to ${hzText(hi)}`
+    }
+    const el = h('div.kit-band', {
+      tabindex: 0,
+      role: 'slider',
+      'data-band': k,
+      'aria-label': `Band ${k + 1}, ${range()}`,
+      'aria-valuemin': 0,
+      'aria-valuemax': 100,
+      'aria-valuenow': Math.round(bands.mixes[k] * 100),
+      'aria-valuetext': `${Math.round(bands.mixes[k] * 100)} %`,
+      style: `left: ${edges[k] * 100}%; ` +
+        `width: ${(edges[k + 1] - edges[k]) * 100}%; --mix: ${bands.mixes[k]}`
+    },
+    h('i.kit-band-fill'),
+    h('span.kit-band-said', {},
+      h('b', {}, String(Math.round(bands.mixes[k] * 100))), h('span', {}, ' %')))
+    if (held === `band-${k}`) el.dataset.held = 'true'
+    if (bands.mixes[k] < 0.35) el.dataset.low = 'true'
+    tell(el, () => `Band ${k + 1}: ${range()}`,
+      'Drag up or down for its mix. Double-click to cut it in two.')
+    drag(el, `band-${k}`, () => [mixHandle(k)],
+      (from, _dx, dy) => setMix(k, from.mixes[k] + dy))
+    el.addEventListener('dblclick', (event) => {
+      const box = strip.getBoundingClientRect()
+      splitAt(bandHz((event.clientX - box.left) / box.width))
+    })
+    el.addEventListener('keydown', (event) => {
+      const step = (event.shiftKey ? 0.1 : 0.01) *
+        ({ ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }[event.key] ?? 0)
+      if (step) {
+        event.preventDefault()
+        const handle = mixHandle(k)
+        handle.set(normOf(handle.row,
+          clamp(bandsNow(ui).mixes[k] + step, 0, 1) * 100))
+        refocus(`[data-band="${k}"]`)
+      } else if (event.key === 'Enter') {
+        event.preventDefault()
+        const now = bandsNow(ui)
+        const [lo, hi] = [now.borders[k - 1] ?? BAND_FLOOR, now.borders[k] ?? BAND_TOP]
+        splitAt(Math.sqrt(lo * hi))
+        refocus(`[data-band="${k}"]`)
+      }
+    })
+    return el
+  }
+  const border = (bands, k) => {
+    const el = h('div.kit-border', {
+      tabindex: 0,
+      role: 'slider',
+      'data-border': k,
+      'aria-label': `Border ${k + 1}`,
+      'aria-valuemin': LOWEST_HZ,
+      'aria-valuemax': BAND_TOP,
+      'aria-valuenow': Math.round(bands.borders[k]),
+      'aria-valuetext': hzText(bands.borders[k]),
+      style: `left: ${bandT(bands.borders[k]) * 100}%`
+    }, h('i.kit-border-grip'), h('span.kit-border-said', {}, hzText(bands.borders[k])))
+    if (held === `border-${k}`) el.dataset.held = 'true'
+    tell(el, () => `Border ${k + 1}: ${hzText(bandsNow(ui).borders[k])}`,
+      'Drag left or right. Double-click to take it away.')
+    drag(el, `border-${k}`, () => [ui.p[BORDER_KEYS[k]]],
+      (from, dx) => setBorder(from, k, bandHz(bandT(from.borders[k]) + dx)))
+    const away = () => {
+      bandsSet(ui, bandMerge(bandsNow(ui), k))
+      refocus(`[data-band="${Math.max(0, k)}"]`)
+    }
+    el.addEventListener('dblclick', away)
+    el.addEventListener('keydown', (event) => {
+      const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
+      if (by) {
+        event.preventDefault()
+        // A semitone a press, an octave with Shift.
+        const now = bandsNow(ui)
+        const handle = ui.p[BORDER_KEYS[k]]
+        handle.begin()
+        setBorder(now, k, now.borders[k] * Math.pow(2, by * (event.shiftKey ? 1 : 1 / 12)))
+        handle.end()
+        refocus(`[data-border="${k}"]`)
+      } else if (event.key === 'Delete' || event.key === 'Backspace') {
+        event.preventDefault()
+        away()
+      }
+    })
+    return el
+  }
+  // The picture is made afresh for every move, so what had the
+  // keyboard is given it back.
+  const refocus = (sel) => strip.querySelector(sel)?.focus()
+
+  const draw = () => {
+    const bands = bandsNow(ui)
+    const ms = bandLatency(bands)
+    const edges = [BAND_FLOOR, ...bands.borders, BAND_TOP].map(bandT)
+    const focused = strip.contains(document.activeElement)
+      ? ['band', 'border'].map((kind) =>
+          [kind, document.activeElement.dataset[kind]]).find(([, k]) => k)
+      : null
+    // While the count of bands is the same the picture is moved, not
+    // made afresh: a drag keeps its pointer, a double click lands
+    // twice on the same thing, and the keyboard stays where it was.
+    if (strip.querySelectorAll('.kit-band').length === bands.count) {
+      bands.mixes.forEach((mix, k) => {
+        const el = strip.querySelector(`[data-band="${k}"]`)
+        const [lo, hi] = [bands.borders[k - 1] ?? BAND_FLOOR, bands.borders[k] ?? BAND_TOP]
+        el.style.left = `${edges[k] * 100}%`
+        el.style.width = `${(edges[k + 1] - edges[k]) * 100}%`
+        el.style.setProperty('--mix', mix)
+        el.querySelector('b').textContent = String(Math.round(mix * 100))
+        el.toggleAttribute('data-low', mix < 0.35)
+        el.toggleAttribute('data-held', held === `band-${k}`)
+        el.setAttribute('aria-label', `Band ${k + 1}, ${hzText(lo)} to ${hzText(hi)}`)
+        el.setAttribute('aria-valuenow', Math.round(mix * 100))
+        el.setAttribute('aria-valuetext', `${Math.round(mix * 100)} %`)
+      })
+      bands.borders.forEach((hz, k) => {
+        const el = strip.querySelector(`[data-border="${k}"]`)
+        el.style.left = `${bandT(hz) * 100}%`
+        el.querySelector('.kit-border-said').textContent = hzText(hz)
+        el.toggleAttribute('data-held', held === `border-${k}`)
+        el.setAttribute('aria-valuenow', Math.round(hz))
+        el.setAttribute('aria-valuetext', hzText(hz))
+      })
+    } else {
+      strip.replaceChildren(
+        curve,
+        ...bands.mixes.map((_, k) => band(bands, k, edges)),
+        ...bands.borders.map((_, k) => border(bands, k)))
+      if (focused) refocus(`[data-${focused[0]}="${focused[1]}"]`)
+    }
+    line.setAttribute('points', Array.from({ length: 251 }, (_, i) => {
+      const mix = bandCurve(bands, bandHz(i / 250), ms || BAND_LATENCIES[0])
+      return `${i * 4},${(1 - mix) * 100}`
+    }).join(' '))
+    one.disabled = bands.count < 2
+    // The latency, and for a while after it changes, why.
+    late.textContent = ms ? `${ms} ms latency` : 'No latency'
+    if (was !== null && was !== ms && ms && was) {
+      news = Date.now() + 6000
+      why.textContent = ms > was
+        ? `Bands this narrow, this low, need ${ms} ms. It was ${was}.`
+        : `Bands this wide need only ${ms} ms. It was ${was}.`
+      setTimeout(() => { if (strip.isConnected) draw() }, 6100)
+    } else if (Date.now() >= news) {
+      why.textContent = ms
+        ? 'A mix by band adds latency. For none, keep to one band.'
+        : 'One band is the plain Mix. Double-click to cut it in two.'
+    }
+    why.title = why.textContent
+    was = ms
+  }
+  onBands(ui, strip, draw)
+  draw()
+  return [
+    h('div.kit-panel-bar', {},
+      h('b.kit-panel-title', {}, 'Mix'),
+      h('span.kit-bands-cost', { role: 'status' }, late, why),
+      one,
+      pill('Done', false, closePanel, '.kit-done')),
+    h('div.kit-bands-room', {},
+      strip,
+      h('div.kit-bands-ends', { 'aria-hidden': 'true' },
+        h('span', {}, '20 Hz'), h('span', {}, '20 kHz')))
+  ]
 }
 
 // ---- stereo: how alike the two sides are, and the sheet behind it

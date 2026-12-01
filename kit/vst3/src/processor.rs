@@ -132,6 +132,28 @@ impl<P: Plugin> Processor<P> {
     }
 
     // The last point of each queue: a block takes one value a setting.
+    // Off the audio thread: if the settings now ask for another
+    // latency than the plugin was prepared with, prepares it afresh
+    // for them. The audio thread, should it be running, finds the
+    // runner taken and gives silence for that block.
+    fn resettle(&self) {
+        let Ok(mut slot) = self.runner.lock() else {
+            return;
+        };
+        let Some(runner) = slot.as_mut() else {
+            return;
+        };
+        self.shared.snapshot(&mut runner.params);
+        // Not while a control is held: some hosts ask how late a
+        // plugin is whenever they like, and a drag is not to be cut
+        // into for it.
+        if runner.unsettled() && !self.shared.scope().is_held() {
+            runner.settle();
+            self.latency.store(runner.latency(), Ordering::Relaxed);
+            self.tail.store(runner.tail(), Ordering::Relaxed);
+        }
+    }
+
     unsafe fn read_param_changes(&self, changes: *mut IParameterChanges) {
         let Some(changes) = (unsafe { ComRef::from_raw(changes) }) else {
             return;
@@ -319,12 +341,16 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
     }
 
     unsafe fn setActive(&self, state: TBool) -> tresult {
-        // A fresh start each time the host switches it on.
-        if state != 0
-            && let Ok(mut slot) = self.runner.lock()
-            && let Some(runner) = slot.as_mut()
-        {
-            runner.reset();
+        // A fresh start each time the host switches it on, and for
+        // the settings as they are now: a host that was asked to
+        // start the plugin again for a new latency does it here.
+        if state != 0 {
+            self.resettle();
+            if let Ok(mut slot) = self.runner.lock()
+                && let Some(runner) = slot.as_mut()
+            {
+                runner.reset();
+            }
         }
         kResultOk
     }
@@ -344,6 +370,16 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         self.shared.set_all(&values);
         self.shared.set_learnt(&state::learnt(&self.spec, &bytes));
         self.shared.set_links(&state::linked(&self.spec, &bytes));
+        // A state may ask for another latency than the plugin is
+        // running with: whoever watches is told at once, not at the
+        // next block, so the controller can ask the host to start it
+        // again when it is given the same state.
+        if let Ok(mut slot) = self.runner.lock()
+            && let Some(runner) = slot.as_mut()
+        {
+            self.shared.snapshot(&mut runner.params);
+            runner.tell_latency();
+        }
         kResultOk
     }
 
@@ -466,6 +502,10 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
     }
 
     unsafe fn getLatencySamples(&self) -> u32 {
+        // A host asked to start the plugin again for a new latency
+        // may ask how late it is before it stops it, or after: either
+        // way the answer is for the settings as they are now.
+        self.resettle();
         self.latency.load(Ordering::Relaxed)
     }
 
@@ -480,6 +520,11 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         // it asks how late the plugin is.
         runner.set_rendering(setup.processMode == ProcessModes_::kOffline as i32);
         runner.watch(self.shared.scope());
+        // The settings a project was saved with may already be here.
+        self.shared.snapshot(&mut runner.params);
+        if runner.unsettled() {
+            runner.settle();
+        }
         let every = (setup.sampleRate as f32 / METERS_A_SECOND) as u32;
         self.meter_every.store(every.max(1), Ordering::Relaxed);
         self.latency.store(runner.latency(), Ordering::Relaxed);

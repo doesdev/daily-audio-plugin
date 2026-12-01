@@ -6,6 +6,38 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- New: Mix by band. `kit::band_count`, `band_border` and `band_mix`
+  are its twelve settings, `kit_dsp::BandMix::read` reads them, and a
+  plugin passes its dry and wet sound to `Bands::next` where it
+  blended them, with whatever else it has through `Bands::wait`. On
+  the page, `value(ui.p.mix, { ui })` gains a small button beside the
+  name that opens the Mix sheet: bands drawn across the spectrum,
+  each as tall as its mix, cut in two with a double click, borders
+  dragged, the latency said beside the name. No change to a plugin's
+  page. Every plugin with a Mix has it; `bands` joins `TOOLS`.
+- The suite holds any plugin with it to four things: every band at
+  nought is the dry sound, as late as the bands need and no later;
+  every band alike is the plain Mix; a band at nought is left as it
+  came and one at the whole of its mix is all effect; and it never
+  allocates while the bands are moved.
+- A panel's bar can say something in the room it has left
+  (`.kit-bands-cost`): the sentence is cut short before the bar wraps.
+- New: a plugin's latency can follow its settings. `Plugin::settle`
+  is told the settings before every `prepare`, and
+  `Plugin::latency_key` says when they would change the latency. When
+  the key changes while the plugin runs and no control is held in the
+  editor, the host is asked to start the plugin again (VST3:
+  `restartComponent(kLatencyChanged)`; CLAP: `request_restart`), and
+  it settles on the way. Until then it is as late as it last said. A
+  project saved with another latency has it from the start.
+- `kit_dsp::Bands` does its sum in pieces: a short head summed
+  directly and the rest a block at a time by transform. With four
+  bands and 20 ms it costs about 1% of a core at 48 kHz, 2.5% at
+  96 kHz and 6% at 192 kHz, where it was 4.6%, 16.6% and 58%. Its
+  length is fixed when it is made, 5, 10, 20 or 40 ms, and
+  `BandMix::latency_ms` says which the bands need. Working a new
+  filter out is spread over the next blocks, 0.1 ms a block at the
+  most. With no latency it is the plain mix, eased.
 - New: `kit_dsp::Bands` and `BandMix`, a mix set band by band
   (`docs/multiband.md`). Only the difference between wet and dry is
   filtered, by one linear-phase filter whatever the count of bands, 20

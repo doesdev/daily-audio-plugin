@@ -33,8 +33,9 @@ impl Class for Editor {
     type Interfaces = (IPlugView, IPlugViewContentScaleSupport);
 }
 
-// Page actions as host automation gestures, the value kept as well.
-fn gestures(spec: Spec, values: Values, handler: Handler) -> OnAction {
+// Page actions as host automation gestures, the value kept as well,
+// and whoever watches told while a control is held.
+fn gestures(spec: Spec, values: Values, handler: Handler, link: ScopeLink) -> OnAction {
     Rc::new(move |action| {
         let held = handler.borrow();
         let Some(host) = held.as_ref() else {
@@ -44,11 +45,13 @@ fn gestures(spec: Spec, values: Values, handler: Handler) -> OnAction {
 
         match action {
             Action::Begin(index) => {
+                crate::controller::hold(&link, true);
                 if let Some(id) = id(index) {
                     unsafe { host.beginEdit(id) };
                 }
             }
             Action::End(index) => {
+                crate::controller::hold(&link, false);
                 if let Some(id) = id(index) {
                     unsafe { host.endEdit(id) };
                 }
@@ -104,7 +107,8 @@ impl Editor {
     }
 
     fn open(&self, parent: *mut c_void) -> Option<()> {
-        let on_action = gestures(self.spec, self.values.clone(), self.handler.clone());
+        let link = self.scope.borrow().clone().unwrap_or_default();
+        let on_action = gestures(self.spec, self.values.clone(), self.handler.clone(), link);
         let panel = Panel::open(
             self.spec,
             parent,
@@ -116,7 +120,15 @@ impl Editor {
         // The sound itself, from the processor once the host has
         // connected it; until then the feed has nothing to say.
         if let Some(scope) = self.scope.borrow().clone() {
-            panel.feed(kit_webui::feed::live(self.spec, scope.clone()));
+            // Each time the page is fed is also a moment, on the
+            // host's own thread, to ask it to start the plugin again
+            // if its latency is to change.
+            let live = kit_webui::feed::live(self.spec, scope.clone());
+            let (handler, link) = (self.handler.clone(), scope.clone());
+            panel.feed(Box::new(move || {
+                crate::controller::ask_restart(&handler, &link);
+                live()
+            }));
             panel.hear(kit_webui::feed::learner(self.spec, scope));
         }
 

@@ -160,6 +160,22 @@ and the picture can tell when it is held.
   says in its `benchmark.json` under `tools` why one makes no sense
   for it (an instrument has nothing coming in to match or to mix
   with). The template does both: copy how.
+- `kit::band_count(id)` and the eleven settings after it
+  (`band_border` 1 to 5, `band_mix` 1 to 6) with `kit_dsp::Bands` are
+  the Mix set by band (`docs/multiband.md`). The plugin keeps a
+  `Bands` in place of easing its Mix: `BandMix::read` in `settle`
+  gives what it starts with and in `latency_key` how late it must
+  be; `prepare` makes `Bands::new(rate, start.latency_ms())` and
+  starts it; `process` calls `tend` once a block and `next(lane, dry,
+  wet)` where it blended, and passes whatever else it has through
+  `wait` so it is as late. Its `latency` adds `bands.delay()`. The
+  page needs nothing: the button and the sheet come with
+  `value(ui.p.mix, { ui })`.
+- A plugin's latency may follow its settings, and only this way:
+  `latency_key` says when, `settle` is told the settings before
+  `prepare`, and `process` never changes how late it is. The host is
+  asked to start the plugin again when the key changes and nothing is
+  held (`docs/multiband.md`, "Latency that follows the bands").
 - `kit::listen(id)`, `kit::balance(id)` and `kit::sides_from(id)`
   with `kit_dsp::MidSide` are how either half is heard alone, how the
   two are weighed, and how bass is kept off the sides: call

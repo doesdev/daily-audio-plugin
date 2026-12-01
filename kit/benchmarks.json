@@ -918,6 +918,67 @@
         "a_range_can_name_its_lowest_value",
         "how alike the sides are is on the glass, and its button opens Stereo"
       ]
+    },
+    {
+      "id": "mix-by-band",
+      "what": "A mix set band by band",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Kilohearts Multipass",
+          "does": "Up to five bands split with Linkwitz-Riley filters, each with a Mix between its dry band and its processed one; no latency, the phase of the whole sound turned by the split",
+          "source": "https://kilohearts.com/docs/multipass"
+        },
+        {
+          "who": "FabFilter Pro-MB",
+          "does": "Up to six bands placed freely, with a choice of minimum phase, linear phase with latency, or Dynamic Phase, which has no latency and turns the phase only while a band's gain moves",
+          "source": "https://www.fabfilter.com/help/pro-mb/using/processingmode"
+        },
+        {
+          "who": "dime[mb]",
+          "does": "Two to five bands at 24 dB an octave with a Mix each, and a linear-phase mode whose latency is told to the host",
+          "source": "https://www.pluginboutique.com/products/16943-dime-mb-"
+        }
+      ],
+      "ours": "A button beside Mix opens a sheet where up to six bands are drawn across the spectrum, each as tall as its mix. Only what the plugin changed is divided: the dry sound is never filtered, so every band at nought gives it back to the sample and every band alike is exactly the plain Mix, which no split of the whole sound can say. No turn of phase. The latency follows the bands, 5 to 40 ms, is shown in the sheet, and is none with one band. Under in two respects: there is no way with no latency, where all three leaders have one (ours was built twice and both ways left the dry sound in or notched it; docs/multiband.md), and the borders are one steepness, set by the latency, where the leaders offer slopes; next is the sum done faster above 96 kHz.",
+      "verdict": "meets",
+      "proof": [
+        "every_band_at_nought_is_the_dry_sound_to_the_sample",
+        "every_band_alike_is_the_plain_mix",
+        "each_band_holds_the_mix_it_was_given",
+        "a_sound_the_plugin_did_not_change_comes_out_as_it_went_in",
+        "the_sum_in_pieces_is_the_filter_tap_for_tap",
+        "at_every_latency_the_narrowest_band_it_allows_holds_its_mix",
+        "a_band_that_does_not_have_its_own_mix_is_caught",
+        "bands_with_no_latency_told_are_caught",
+        "the Mix can be set band by band from the button beside it",
+        "the latency of a mix by band follows its narrowest band"
+      ]
+    },
+    {
+      "id": "latency-follows-settings",
+      "what": "A latency that changes with the settings, told to the host",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q",
+          "does": "Changes its latency with the processing mode and tells the host, which lines the track up again",
+          "source": null
+        },
+        {
+          "who": "iZotope Ozone",
+          "does": "Reports a new latency when a module that needs lookahead is switched in, with a short gap as the host takes it",
+          "source": null
+        }
+      ],
+      "ours": "A plugin says which settings change its latency (Plugin::latency_key) and is told them before it is prepared (Plugin::settle). When they ask for another latency the host is asked to start the plugin again, once, and never while a control is held in the editor, so a drag is not cut into; until it has, the plugin stays as late as it last said. A project saved with another latency has it from the start. Not verified in a real host: what Cubase, Live and Reaper each do when asked is known from their documentation and not from running them here.",
+      "verdict": "meets",
+      "proof": [
+        "a_latency_that_follows_the_settings_changes_only_when_settled",
+        "a_restart_is_due_once_for_each_new_latency_and_never_mid_drag",
+        "a_latency_that_follows_a_setting_is_asked_for_and_then_told",
+        "a_saved_latency_is_there_from_the_start_and_asked_for_when_restored"
+      ]
     }
   ]
 }
