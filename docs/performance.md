@@ -24,6 +24,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Ironside | 0.35% | 0.65% |
 | Cone Rider (29 November) | 0.36% | 0.72% |
 | Lodestone (30 November) | 0.8% | 1.0% |
+| Shiver (1 December) | 1.0% | 1.7% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once

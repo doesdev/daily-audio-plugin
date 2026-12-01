@@ -1,0 +1,57 @@
+{
+  "plugin": "shiver",
+  "kind": "Valve saturation with a mechanical ring in it: a resonating amplifier",
+  "leaders": [
+    {
+      "who": "AudioThing and Hainbach Gong Amp",
+      "does": "An experimental resonating amplifier after a 1930s design with a gong behind the amplifier: convolution, physical modelling and feedback systems; Chain 1, Chain 2 and Pillow on the gong, Dynamic, Pitch, Modulation and Howl ('additional movement to the gong when overloaded'), mono, stereo and resonator mixer positions, Drive, Dry, Wet and Soft Clip, a picture of the gong, and a Case Sound thump when the gong is clicked",
+      "source": "https://www.audiothing.net/docs/AudioThing_GongAmp.pdf"
+    },
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "28 distortion styles in up to 6 bands, mid/side processing, a 50-slot modulation matrix with envelope followers, a real-time analyzer under its band display, live modulation visualization, undo, redo and A/B, interface sizes and full screen, curated factory presets",
+      "source": "https://www.fabfilter.com/products/saturn-2-multiband-distortion-saturation-plug-in"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The grid itself: the wire wound between its two rods, each half-turn bent as far as the wire is ringing now, and under it the last four seconds of how far it moved, against a line drawn where the loop would hold the ring up. Gong Amp draws a gong that does not move with the sound; Saturn draws bands over a spectrum. Neither says how near the thing is to howling, which is the setting a person most needs to see here."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with fine, wheel and arrows, a default one double-click away, typed values such as 2.8k for Pitch. Gong Amp's manual names its knobs and says nothing of typed values."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Saturn has. Gong Amp's manual names neither."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about shown at the foot of the sheet as the pointer moves, and the header's note says whether the loop holds itself up at the settings now. Saturn has interactive help hints; Gong Amp leaves it to its manual."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities. Saturn also has full screen, which the kit leaves to the host's window."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the wire turns purple while Shake, Pitch, Ring, Sway, Ping or Spread is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, and a person's are files to copy and share. Saturn and Gong Amp ship libraries. Five is enough to show what Shiver is for, not a library. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It works on left and right: each side's valve stands by its own loudspeaker, and nothing in it splits the sound into mid and side",
+    "tube": true,
+    "transformer": "Its colour is a valve's, and the ring is in the valve; there is no transformer in it",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true
+  }
+}

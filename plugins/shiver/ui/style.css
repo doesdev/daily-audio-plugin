@@ -1,0 +1,8 @@
+/* Shiver's own look, over the kit's. Seven settings sit in one row
+   rather than the kit's four: the six that make the wire ring, then
+   the way out. The gap between them is narrower than the kit's, so a
+   four figure Pitch keeps its unit beside it. */
+.kit-values {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: 10px;
+}
