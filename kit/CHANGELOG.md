@@ -6,6 +6,21 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-01
 
+- `Transformer` keeps its flux and everything worked from it in
+  doubles. In singles a low note through a core had hiss under it:
+  83 dB under a 30 Hz note at 192 kHz, and 71 dB under at the rate a
+  render at Best runs a core. It is now 130 dB under or better, and
+  costs the same.
+- `Svf` keeps its memory in doubles. With a low corner at a high rate
+  it was off by as much as 111 dB under the sound, and is now the
+  filter to what a sample can hold.
+- `Tube` reads its curve in doubles. A triode's hiss stayed where it
+  was however quiet the sound, 90 dB under a note 66 dB down; it now
+  goes down with the note.
+- New in the suite, not a check: `how_far_under_a_low_note_it_hisses`
+  prints a plugin's hiss under a 30 Hz note, playing and rendering
+  (`docs/quality.md`, "Doubles", says what was measured and what the
+  rule now is).
 - `Bands` costs about a third of what it did: 0.5% of a core at
   48 kHz and 2.7% at 192 kHz for its longest filter, where it was
   1.5% and 7.7%. The filter is summed in pieces of two sizes, the

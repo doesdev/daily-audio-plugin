@@ -983,6 +983,33 @@
         "a_latency_that_follows_a_setting_is_asked_for_and_then_told",
         "a_saved_latency_is_there_from_the_start_and_asked_for_when_restored"
       ]
+    },
+    {
+      "id": "doubles",
+      "what": "How finely the sound is worked: what is kept between samples, and what a quiet sound is added to",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter",
+          "does": "Says on its forum that it uses 64-bit processing inside its plugins where it is needed, and takes and gives 32-bit samples, which it says is enough for passing sound in and out",
+          "source": "https://prod.fabfilter.com/forum/add-comment?id=6152"
+        },
+        {
+          "who": "Steinberg Cubase, and the VST3 plugins that take its 64-bit samples",
+          "does": "Since 9.5 the host can work in 64-bit throughout and gives 64-bit samples to the VST3 plugins that say they take them; which do is up to their makers",
+          "source": "https://helpcenter.steinberg.de/hc/en-us/articles/115001716324-Cubase-9-5-64-bit-double-precision-audio-processing"
+        }
+      ],
+      "ours": "Whatever a kit block keeps between samples, and whatever a quiet sound is added to, is in doubles, playing or rendering: the transformer's flux, the filter's memory, the curve a valve is read from, the guard for bass on the sides and the transforms of the mix by band. Each was measured in singles first (a core hissed 71 dB under a 30 Hz note at the rate a render at Best runs it) and is held by a test to what a sample can hold. What is summed many at once stays in singles where that was measured to be 140 dB under or better.",
+      "verdict": "under",
+      "gap": "The host's samples are taken and given in singles, so a host working in 64-bit converts on the way in and out, which is 150 dB under the sound. A plugin's own filter is not held to doubles by the suite, and Aftersound's strings are in singles, reckoned at 117 dB under their own ring and not measured.",
+      "next": "A measure of Aftersound's strings against a twin in doubles. Taking the host's sound in doubles only if a host is found where it is heard or measured to matter.",
+      "proof": [
+        "a_low_note_through_a_core_has_no_hiss_under_it",
+        "a_low_corner_at_a_high_rate_is_still_the_filter_to_what_a_sample_holds",
+        "however_quiet_the_note_a_valve_puts_no_hiss_under_it",
+        "the_sum_in_pieces_is_the_filter_tap_for_tap"
+      ]
     }
   ]
 }

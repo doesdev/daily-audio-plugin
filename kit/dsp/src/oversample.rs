@@ -951,6 +951,40 @@ mod tests {
         }
     }
 
+    // Not a test of anything: prints how far the filters' sums in
+    // singles are from the same sums in doubles, for
+    // `docs/quality.md`.
+    // `cargo test --release -p kit-dsp what_singles_cost_the_filters -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_singles_cost_the_filters() {
+        for (name, down) in [("playing", 100.0), ("rendering", 140.0)] {
+            for stage in 0..MOST {
+                let taps = design(stage, down);
+                let sound: Vec<f32> = (0..48_000 + taps.len)
+                    .map(|i| 0.5 * (i as f32 * 0.131).sin() + 0.3 * (i as f32 * 0.0041).sin())
+                    .collect();
+                let (mut off, mut size) = (0.0f64, 0.0f64);
+                for at in 0..48_000 {
+                    let run = &sound[at..at + taps.len];
+                    let single = abreast(&taps.coef[..taps.len], run) as f64;
+                    let double: f64 = taps.coef[..taps.len]
+                        .iter()
+                        .zip(run)
+                        .map(|(a, b)| *a as f64 * *b as f64)
+                        .sum();
+                    off += (single - double).powi(2);
+                    size += double.powi(2);
+                }
+                println!(
+                    "{name}, doubling {stage}: {} taps, the sum in singles is off by {:.0} dB",
+                    taps.len,
+                    10.0 * (off / size).log10()
+                );
+            }
+        }
+    }
+
     // Not a test of anything: prints what each rate costs, for
     // `docs/performance.md`.
     // `cargo test --release -p kit-dsp what_each_rate_costs -- --ignored --nocapture`

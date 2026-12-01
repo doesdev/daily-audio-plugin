@@ -43,3 +43,28 @@ pub fn pole(ms: f32, rate: f32) -> f32 {
         false => 0.0,
     }
 }
+
+/// How loud the hiss is under a low note put through `through` at
+/// `rate`, in dB under the note. A low note at a high rate, and
+/// whatever a gentle curve adds to it, is smooth: each sample is the
+/// mean of its neighbours to 150 dB. So what is left after taking
+/// each from that mean is rounding, which is not smooth at all. This
+/// is how a block that keeps a memory in singles is found out
+/// (`docs/quality.md`, "Doubles").
+#[cfg(test)]
+pub(crate) fn hiss(rate: f32, hz: f32, level: f32, mut through: impl FnMut(f32) -> f32) -> f64 {
+    let n = (rate * 0.5) as usize;
+    let out: Vec<f64> = (0..n)
+        .map(|i| {
+            let turn = std::f64::consts::TAU * hz as f64 * i as f64 / rate as f64;
+            through((level as f64 * turn.sin()) as f32) as f64
+        })
+        .collect();
+    let rough = out[n / 2..]
+        .windows(3)
+        .map(|w| (w[1] - (w[0] + w[2]) * 0.5).powi(2))
+        .sum::<f64>()
+        / (n / 2 - 2) as f64;
+    // White noise of size s leaves 1.5 s^2 of itself here.
+    20.0 * ((rough / 1.5).sqrt() / level as f64).max(1e-12).log10()
+}

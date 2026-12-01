@@ -88,8 +88,21 @@ fn miller(stage: usize) -> Option<f32> {
 /// pentode does, and the same ceiling then bounds it.
 #[inline]
 pub fn tube_curve(x: f32, grid: f32, stage: usize) -> f32 {
+    curve(x as f64, grid as f64, stage) as f32
+}
+
+// The same in doubles, which is what a valve bends the sound in. The
+// curve is read a small sound away from where the valve rests, and a
+// triode's begins by adding the sound to one: in singles a quiet
+// sound lost its last bits to the larger number it was added to, and
+// came out with a hiss that stayed where it was however quiet the
+// sound, 155 dB under full level and so only 90 dB under a sound 66 dB
+// down (`docs/quality.md`, "Doubles").
+#[inline]
+fn curve(x: f64, grid: f64, stage: usize) -> f64 {
     let x = match cutoff(stage) {
         Some(far) => {
+            let far = far as f64;
             let up = (1.0 + x / far).max(0.0);
             far / 1.5 * (up * up.sqrt() - 1.0)
         }
@@ -124,7 +137,7 @@ pub struct Tube {
     release: f32,
     // The last sample out of the curve: where the feedback's answer
     // is looked for first.
-    last: f32,
+    last: f64,
     // The Miller effect's one pole, if this stage has one.
     top: f32,
     top_pole: Option<f32>,
@@ -241,21 +254,22 @@ impl Tube {
             feedback,
             ..
         } = self.shape;
-        let floor = tube_curve(rest, grid, stage);
+        let (a, rest, grid) = (a as f64, rest as f64, grid as f64);
+        let floor = curve(rest, grid, stage);
         if feedback <= 0.0 {
-            return tube_curve(a + rest, grid, stage) - floor;
+            return (curve(a + rest, grid, stage) - floor) as f32;
         }
-        let back = feedback * LOOP;
+        let back = (feedback * LOOP) as f64;
         let given = a * (1.0 + back) + rest;
         let mut y = self.last;
         for _ in 0..self.turns {
             let at = given - back * y;
-            let here = tube_curve(at, grid, stage);
-            let slope = (tube_curve(at + 1e-3, grid, stage) - here) * 1e3;
+            let here = curve(at, grid, stage);
+            let slope = (curve(at + 1e-3, grid, stage) - here) * 1e3;
             y -= (here - floor - y) / (-back * slope - 1.0);
         }
         self.last = y.clamp(-2.0, 2.0);
-        self.last
+        self.last as f32
     }
 
     /// One sample through the valve. `swing` is added to the bias for
@@ -558,5 +572,50 @@ mod tests {
             .map(|i| plain.next(tone(i, 0.1), 0.0))
             .collect();
         assert!(at(&dry[..2400], 2000.0) < 1e-4);
+    }
+}
+
+#[cfg(test)]
+mod floor {
+    use super::*;
+    use crate::hiss;
+
+    #[test]
+    fn however_quiet_the_note_a_valve_puts_no_hiss_under_it() {
+        // Measured where an oversampled valve runs, every way it can
+        // be wired, at rest and biased, from loud to 66 dB down. With
+        // the curve read in singles a triode's hiss stayed put as the
+        // note fell, and was 90 dB under the quietest of these.
+        let shapes = [
+            (0.0, 0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0, 0.0),
+            (0.0, 1.0, 0.0, 0.0),
+            (0.5, 0.5, 0.5, 0.5),
+        ];
+        let rate = 768_000.0;
+        for stage in [PENTODE, TRIODE, STRAPPED] {
+            for bias in [0.0, 0.3] {
+                for (glow, feedback, bloom, sag) in shapes {
+                    for level in [0.5, 0.05, 0.005, 0.0005] {
+                        let mut valve = Tube::new(rate);
+                        valve.set(TubeShape {
+                            stage,
+                            bias,
+                            glow,
+                            feedback,
+                            bloom,
+                            sag,
+                            ..TubeShape::default()
+                        });
+                        let got = hiss(rate, 30.0, level, |x| valve.next(x, 0.0));
+                        assert!(
+                            got < -135.0,
+                            "stage {stage}, bias {bias}, glow {glow}, feedback {feedback}, \
+                             bloom {bloom}, sag {sag}, level {level}: {got:.0} dB"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

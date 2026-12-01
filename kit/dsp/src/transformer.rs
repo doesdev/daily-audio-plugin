@@ -71,6 +71,13 @@ pub const PUSH: f32 = 4.0;
 /// suddenly; steel is `tanh`.
 #[inline]
 pub fn iron_curve(x: f32, push: f32, iron: f32) -> f32 {
+    curve(x as f64, push as f64, iron as f64) as f32
+}
+
+// The same in doubles, which is what the core itself is worked in
+// (`Transformer`).
+#[inline]
+fn curve(x: f64, push: f64, iron: f64) -> f64 {
     if push < 1e-4 {
         return x;
     }
@@ -86,6 +93,11 @@ pub fn iron_curve(x: f32, push: f32, iron: f32) -> f32 {
 /// away sooner and more gently.
 #[inline]
 pub fn iron_slope(x: f32, push: f32, iron: f32) -> f32 {
+    slope(x as f64, push as f64, iron as f64) as f32
+}
+
+#[inline]
+fn slope(x: f64, push: f64, iron: f64) -> f64 {
     if push < 1e-4 {
         return 1.0;
     }
@@ -102,27 +114,35 @@ pub fn iron_slope(x: f32, push: f32, iron: f32) -> f32 {
 pub struct Transformer {
     shape: IronShape,
     rate: f32,
+    // Everything the core keeps is kept in doubles. The sound is
+    // added up into flux and the bend is turned back into sound by
+    // taking each sample's from the last, and between the two a low
+    // note is a flux many times the size of the steps it is made of:
+    // in singles the rounding of the one came out as hiss under the
+    // other, 71 dB under a 30 Hz note at 768 kHz, which is where a
+    // render at its best runs a core (`docs/quality.md`, "Doubles").
+    //
     // The sound added up: the flux in the core, and how much of it
     // there has been lately.
-    flux: f32,
-    leak: f32,
-    scale: f32,
-    filled: f32,
-    filled_pole: f32,
+    flux: f64,
+    leak: f64,
+    scale: f64,
+    filled: f64,
+    filled_pole: f64,
     // Where the core's own magnetisation has got to, lagging the flux.
-    lag: f32,
+    lag: f64,
     // Where the core stood at the last sample: the flux as the core
     // felt it, steel's lag and all, and the grip's standing lean.
-    felt: f32,
-    lean: f32,
+    felt: f64,
+    lean: f64,
     // The bend at the last sample, to turn the bend back into sound,
     // and the flux at the last sample, to work it out again when the
     // core has been leaned on since.
-    bent: f32,
-    flux_was: f32,
+    bent: f64,
+    flux_was: f64,
     // What the source's resistance holds back of the lows.
-    held: f32,
-    corner: f32,
+    held: f64,
+    corner: f64,
     // The windings' resonance.
     top: Svf,
     top_mix: f32,
@@ -138,18 +158,22 @@ pub const MOST_LEAN: f32 = 1.5;
 const LAG: f32 = 0.02;
 const FELT: f32 = 0.5;
 
+// The flux leaks away below about 1.5 Hz, so a standing offset in the
+// sound cannot fill the core for good.
+fn leak(rate: f32) -> f64 {
+    (-std::f64::consts::TAU * 1.5 / rate as f64).exp()
+}
+
 impl Transformer {
     pub fn new(rate: f32) -> Self {
         let mut made = Self {
             shape: IronShape::default(),
             rate,
             flux: 0.0,
-            // The flux leaks away below about 1.5 Hz, so a standing
-            // offset in the sound cannot fill the core for good.
-            leak: (-std::f32::consts::TAU * 1.5 / rate).exp(),
+            leak: leak(rate),
             scale: 0.0,
             filled: 0.0,
-            filled_pole: pole(30.0, rate),
+            filled_pole: pole(30.0, rate) as f64,
             lag: 0.0,
             felt: 0.0,
             lean: 0.0,
@@ -190,12 +214,12 @@ impl Transformer {
             ..
         } = self.shape;
         // A full level sound at `size` hertz is a flux of one.
-        self.scale = std::f32::consts::TAU * size / self.rate;
+        self.scale = std::f64::consts::TAU * size as f64 / self.rate as f64;
         // The lows are lost where the core's reactance falls to the
         // source's resistance. A gap, which is what lets a core carry
         // a standing current, costs it inductance and raises that too.
         let lost = (source * 0.4 + grip * 0.3) * size;
-        self.corner = (std::f32::consts::TAU * lost / self.rate).min(1.0);
+        self.corner = (std::f64::consts::TAU * lost as f64 / self.rate as f64).min(1.0);
         // The resonance comes down from out of hearing to 8 kHz, and
         // the load damps it from a smooth roll to a peak of 6 dB.
         let open = self.rate * 0.45;
@@ -237,53 +261,53 @@ impl Transformer {
             // keeps count, so what is wound beside it can read how
             // full it is (`opening`). Nickel has no lag and nothing
             // grips it.
-            self.flux = self.flux * self.leak + x * self.scale;
+            self.flux = self.flux * self.leak + x as f64 * self.scale;
             (self.lag, self.felt, self.lean) = (self.flux, self.flux, 0.0);
             (self.bent, self.flux_was) = (0.0, self.flux);
             return x;
         }
+        let (given, iron, outside) = (x as f64, iron as f64, outside as f64);
         // The source and the gap hold back the lows. A core's
         // inductance rises with level before it saturates, so a loud
         // sound opens it up and the lows come through: the bloom.
         let x = match self.corner > 0.0 {
             true => {
                 let opened = self.corner / (1.0 + 2.0 * self.filled.min(1.0));
-                self.held += (x - self.held) * opened;
-                x - self.held
+                self.held += (given - self.held) * opened;
+                given - self.held
             }
-            false => x,
+            false => given,
         };
         // Sound into flux.
         self.flux = self.flux * self.leak + x * self.scale;
         let flux = self.flux;
-        let push = drive * PUSH;
+        let push = (drive * PUSH) as f64;
         self.filled += ((flux * push.max(1.0)).abs() - self.filled) * (1.0 - self.filled_pole);
         // Steel lags: its magnetisation follows the flux only once
         // the flux has moved far enough, either way.
-        let width = iron * LAG;
+        let width = iron * LAG as f64;
         self.lag = self.lag.clamp(flux - width, flux + width);
-        let felt = flux + (self.lag - flux) * iron * FELT;
+        let felt = flux + (self.lag - flux) * iron * FELT as f64;
         // Grip: the core already leans one way before the sound comes.
         // What the lean alone gives is taken off: silence stays silent.
         // A lean from outside adds to it, either way.
-        let lean = (grip * STANDING + outside) / push.max(1.0);
+        let lean = ((grip * STANDING) as f64 + outside) / push.max(1.0);
         // Where the core was leaned on since the last sample, the last
         // sample's bend is worked out again round the new lean, so the
         // lean moving is not turned into sound: only the flux moving.
         if rebase && lean != self.lean {
-            self.bent = iron_curve(self.felt + lean, push, iron)
-                - iron_curve(lean, push, iron)
-                - self.flux_was;
+            self.bent =
+                curve(self.felt + lean, push, iron) - curve(lean, push, iron) - self.flux_was;
         }
         (self.felt, self.lean, self.flux_was) = (felt, lean, flux);
-        let bent = iron_curve(felt + lean, push, iron) - iron_curve(lean, push, iron) - flux;
+        let bent = curve(felt + lean, push, iron) - curve(lean, push, iron) - flux;
         // Only the bend is turned back into sound and added, so what
         // the core leaves alone comes out exactly as it went in. The
         // more the source resists, the more of the bend is heard, but
         // only while the core still gives: a full core passes nothing
         // more, whatever feeds it, so it is never louder than its sound.
-        let give = 1.0 + 2.0 * source * iron_slope(felt + lean, push, iron);
-        let out = x + (bent - self.bent) / self.scale * give;
+        let give = 1.0 + 2.0 * source as f64 * slope(felt + lean, push, iron);
+        let out = (x + (bent - self.bent) / self.scale * give) as f32;
         self.bent = bent;
         if top <= 0.0 {
             return out;
@@ -301,14 +325,14 @@ impl Transformer {
     /// gets through.
     #[inline]
     pub fn opening(&self, push: f32) -> f32 {
-        iron_slope(self.felt + self.lean, push, self.shape.iron)
+        slope(self.felt + self.lean, push as f64, self.shape.iron as f64) as f32
     }
 
     /// How far up its curve the core stood at the last sample, on the
     /// curve's own scale, for `Need`.
     #[inline]
     pub fn reach(&self) -> f32 {
-        (self.felt.abs() + self.lean.abs()) * self.shape.drive * PUSH
+        (self.felt.abs() + self.lean.abs()) as f32 * self.shape.drive * PUSH
     }
 }
 
@@ -317,8 +341,8 @@ impl crate::Bend for Transformer {
         // The flux is counted in the same units at any rate, so what
         // it holds carries over as it is.
         self.rate = rate;
-        self.leak = (-std::f32::consts::TAU * 1.5 / rate).exp();
-        self.filled_pole = pole(30.0, rate);
+        self.leak = leak(rate);
+        self.filled_pole = pole(30.0, rate) as f64;
         self.top.retune(rate);
         self.set(self.shape);
     }
@@ -677,6 +701,45 @@ mod tests {
         for i in 0..4800 {
             let lean = (i as f32 * 0.01).sin() * MOST_LEAN;
             assert_eq!(iron.next_leaning(0.0, lean), 0.0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod floor {
+    use super::*;
+    use crate::hiss;
+
+    #[test]
+    fn a_low_note_through_a_core_has_no_hiss_under_it() {
+        // (rate, drive, source, how far under the note, in dB). The
+        // rates are where a core runs when a plugin oversamples it:
+        // the higher the rate, the larger the flux beside the steps
+        // it is made of. Nickel, so the core adds nothing rough of
+        // its own to be mistaken for hiss. With what the core keeps
+        // in singles these read -83, -71 and -77 dB.
+        let cases = [
+            (192_000.0, 0.1, 0.0, -125.0),
+            (768_000.0, 0.1, 0.0, -140.0),
+            (768_000.0, 0.3, 0.5, -130.0),
+        ];
+        for (rate, drive, source, under) in cases {
+            let mut core = Transformer::new(rate);
+            core.set(IronShape {
+                drive,
+                size: 100.0,
+                source,
+                ..IronShape::default()
+            });
+            // Loud, and 60 dB down: the hiss goes down with the note.
+            for level in [0.5, 0.0005] {
+                core.reset();
+                let got = hiss(rate, 30.0, level, |x| core.next(x));
+                assert!(
+                    got < under,
+                    "{rate} Hz, drive {drive}, source {source}, level {level}: {got:.0} dB"
+                );
+            }
         }
     }
 }

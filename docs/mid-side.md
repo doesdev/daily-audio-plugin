@@ -173,7 +173,9 @@ to it (`rendering_at_its_best_the_guard_turns_no_phase`).
 
 ## What is not done yet
 
-- Rendering in doubles throughout.
+- Taking the host's sound in doubles. What is kept between samples
+  is in doubles everywhere it was measured to matter, playing and
+  rendering (`docs/quality.md`, "Doubles").
 - A history that fades in the picture of left against right, and a
   trace of the number over time (`kit/benchmarks.json`,
   `stereo-meter`, which says where this is under the leaders).

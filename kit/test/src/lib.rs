@@ -104,6 +104,20 @@ macro_rules! suite {
             $crate::checks::the_guard_keeps_the_bass_in_the_middle::<$plugin>();
         }
 
+        // Not a check: prints how loud the hiss is under a low note,
+        // for `docs/quality.md`.
+        // `cargo test --release -p NAME how_far_under -- --ignored --nocapture`
+        #[test]
+        #[ignore]
+        fn how_far_under_a_low_note_it_hisses() {
+            for (rate, rendering) in [(48_000.0, false), (192_000.0, false), (192_000.0, true)] {
+                println!(
+                    "{rate} Hz, rendering {rendering}: {:.0} dB",
+                    $crate::checks::hiss_under_a_low_note::<$plugin>(rate, rendering)
+                );
+            }
+        }
+
         #[test]
         fn loads_in_every_format() {
             $crate::checks::loads_in_every_format::<$plugin>();

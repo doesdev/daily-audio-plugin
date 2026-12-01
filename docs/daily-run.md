@@ -84,7 +84,13 @@ npm run new -- NAME "Display Name"      # --instrument if it is played
 1. `NOVELTY.md`.
 2. The spec in `src/lib.rs`.
 3. `tests/sound.rs`: what it promises, failing.
-4. The sound, until `cargo test -p NAME` passes.
+4. The sound, until `cargo test -p NAME` passes. Whatever of its own
+   a plugin keeps between samples (a filter's memory, a sum that
+   runs on) is kept in an `f64`, and so is anything a quiet sound is
+   added to before a curve: in singles those hiss (`docs/quality.md`,
+   "Doubles"). `cargo test --release -p NAME how_far_under --
+   --ignored --nocapture` prints how loud the hiss is under a low
+   note.
 5. The editor: `ui/main.js`, `ui/style.css`, to `docs/design.md`.
    Start with the picture on the glass: the picture only this plugin has. An editor
    with no picture, or a stock one, is not finished.
