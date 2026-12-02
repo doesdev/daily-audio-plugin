@@ -174,11 +174,22 @@ export const sound = (mid, side, n = 1024, start = 0) => {
 // `more.guard` is where the plugin's guard for bass on the sides is
 // set, in Hz: a stand-in has no sound to work the pitches out from,
 // so they are made up, bass and all, and what is under the guard is
-// taken off as the plugin would have taken it.
+// taken off as the plugin would have taken it. `more.followed` is for
+// a plugin with a sidechain: with the same messages goes how loud
+// what it follows is at each pitch, made up as a drum would be, a
+// thump low down, a body over it and a little air on top.
+const drum = Array.from({ length: 48 }, (_, k) => {
+  const hz = 20 * Math.pow(1000, (k + 0.5) / 48)
+  const hump = (at, wide, top) =>
+    top * Math.exp(-Math.pow(Math.log(hz / at) / wide, 2))
+  const level = hump(62, 0.5, 1) + hump(240, 0.9, 0.35) +
+    hump(3200, 0.8, 0.2) + hump(9000, 0.5, 0.12)
+  return Math.max(-120, Math.round(20 * Math.log10(level + 1e-6) - 8))
+})
 const TICK = 1600
 const HEARD = 14400
 export const soundRun = (mid, side, from = side, more = {}) => {
-  const { seconds = 0.4, guard = 0 } = more
+  const { seconds = 0.4, guard = 0, followed = false } = more
   const count = Math.round(seconds * 30)
   const all = count * TICK + 2048
   const over = (i) => seconds > 5 && i > all * 0.7 && i < all * 0.77
@@ -216,7 +227,9 @@ export const soundRun = (mid, side, from = side, more = {}) => {
       side: cut(whole.side),
       at: end,
       alike,
-      ...(k % 3 === 2 || k === count - 1 ? { spread: spread(end) } : {})
+      ...(k % 3 === 2 || k === count - 1
+        ? { spread: spread(end), ...(followed ? { followed: drum } : {}) }
+        : {})
     }
   })
 }
@@ -307,6 +320,19 @@ export const STEPS = {
     `${JSON.stringify(soundRun(mid, side, from ?? side, more))}.forEach((msg) =>
       window.kit.receive(msg)) ?? true`
   ),
+  // A setting put at `plain`, in its own terms, where the page keeps
+  // its settings: for one with no control on the page to slide.
+  set: (tab, [key, plain]) => tab.evaluate(`(() => {
+    const { store } = window.kit
+    const { params } = store.get()
+    const index = params.findIndex((p) => p.key === ${JSON.stringify(key)})
+    const row = params[index]
+    const value = row.kind === 'list'
+      ? ${plain} / row.steps
+      : Math.pow((${plain} - row.lo) / (row.hi - row.lo), 1 / (row.skew || 1))
+    store.receive({ type: 'local', index, value })
+    return true
+  })()`),
   // The open panel given the whole window, or put back.
   widen: (tab) => tab.evaluate(
     'document.querySelector(".kit-panel .kit-widen").click() ?? true'),

@@ -1393,16 +1393,175 @@ test('either half is soloed from the glass, and one control weighs them', async 
 })
 
 test('a switch among a foot\'s pills is one pill, pressed while on', async (assert) => {
-  const pressed = `document.querySelector('${key('key')} .kit-option')
+  const pressed = `document.querySelector('${key('freeze')} .kit-option')
     .getAttribute('aria-pressed')`
-  await onGallery('tone', [], async (tab) => {
+  await onGallery('mirror', [], async (tab) => {
     assert.is(await tab.evaluate(pressed), 'false')
-    await click(tab, `${key('key')} .kit-option`)
+    await click(tab, `${key('freeze')} .kit-option`)
     const sent = await posted(tab)
 
-    assert.deepEqual([sent[1].id, sent[1].value], [28, 1])
+    assert.deepEqual([sent[1].id, sent[1].value], [16, 1])
     assert.is(await tab.evaluate(pressed), 'true')
-    assert.is(await text(tab, `${key('key')} .kit-option`), 'Sidechain')
+    assert.is(await text(tab, `${key('freeze')} .kit-option`), 'Freeze')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+const attr = (tab, sel, name) => tab.evaluate(
+  `document.querySelector(${JSON.stringify(sel)})` +
+  `.getAttribute(${JSON.stringify(name)})`)
+const panelOpen = 'document.querySelector(".kit-sheet").dataset.panel ?? null'
+
+test('the Sidechain switch has the way into its sheet set inside it', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    // One pill: its name switches the sidechain on and opens nothing.
+    assert.is(await text(tab, '.kit-follow-switch'), 'Sidechain')
+    assert.true(await has(tab, '.kit-follow > .kit-follow-open'))
+    await click(tab, '.kit-follow-switch')
+    const sent = await posted(tab)
+    assert.deepEqual([sent[1].id, sent[1].value], [28, 1])
+    assert.is(await attr(tab, '.kit-follow-switch', 'aria-pressed'), 'true')
+    assert.is(await tab.evaluate(panelOpen), null)
+
+    // The button inside it opens the sheet, switches nothing, and
+    // shows pressed while the sheet is open.
+    await click(tab, '.kit-follow-open')
+    assert.is(await tab.evaluate(panelOpen), 'follow')
+    assert.is(await attr(tab, '.kit-follow-open', 'aria-pressed'), 'true')
+    assert.is(await attr(tab, '.kit-follow-switch', 'aria-pressed'), 'true')
+    assert.is((await posted(tab)).length, sent.length)
+    assert.is(await text(tab, '.kit-follow-said'), 'Listens to every pitch')
+    await click(tab, '.kit-panel .kit-done')
+    assert.is(await tab.evaluate(panelOpen), null)
+    assert.is(await attr(tab, '.kit-follow-open', 'aria-pressed'), 'false')
+
+    // With the sheet shut it is marked while what is followed has
+    // been narrowed, and not otherwise.
+    assert.false(await has(tab, '.kit-follow[data-set]'))
+    await STEPS.set(tab, ['key_from', 200])
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+    await STEPS.set(tab, ['key_from', 20])
+    assert.false(await has(tab, '.kit-follow[data-set]'))
+    await STEPS.set(tab, ['key_of', 2])
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('either edge of what is followed is dragged on its strip', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const room = `(() => {
+    const box = document.querySelector('.kit-follow-strip .kit-strip-room')
+      .getBoundingClientRect()
+    return { x: box.left, y: box.top + box.height / 2, w: box.width }
+  })()`
+  const label = `document.querySelector(
+    '.kit-follow-strip .kit-strip-room').getAttribute('aria-label')`
+  const press = (tab, type, point, buttons = 1) =>
+    tab.send('Input.dispatchMouseEvent', {
+      type, ...point, button: 'left', buttons, clickCount: 1
+    })
+  const plain = (name) => `(() => {
+    const { params, values } = window.kit.store.get()
+    const index = params.findIndex((p) => p.key === '${name}')
+    const row = params[index]
+    return Math.round(row.lo + Math.pow(values[index], row.skew) *
+      (row.hi - row.lo))
+  })()`
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    assert.true((await tab.evaluate(label)).includes('Nothing is playing'))
+    await STEPS.sound(tab, [0.3, 0.13, 0.13, { followed: true }])
+    await tab.evaluate(frames)
+    assert.true((await tab.evaluate(label)).includes('how loud what is followed'))
+
+    const { x, y, w } = await tab.evaluate(room)
+    const at = (hz) => ({ x: x + w * Math.log10(hz / 20) / 3, y })
+    // Pressed low down it is the low edge that is taken, as one
+    // gesture, and it goes where it is dragged.
+    await press(tab, 'mouseMoved', at(100), 0)
+    await press(tab, 'mousePressed', at(100))
+    assert.is(await tab.evaluate(plain('key_from')), 100)
+    await press(tab, 'mouseMoved', at(300))
+    await press(tab, 'mouseReleased', at(300), 0)
+    assert.is(await tab.evaluate(plain('key_from')), 300)
+    const sent = (await posted(tab)).filter((m) => m.id === 71)
+    assert.is(sent[0].type, 'begin')
+    assert.is(sent[sent.length - 1].type, 'end')
+    assert.is(sent.filter((m) => m.type === 'begin').length, 1)
+
+    // Pressed high up it is the high edge, which stops an octave
+    // over the low one however far it is dragged.
+    await press(tab, 'mouseMoved', at(8000), 0)
+    await press(tab, 'mousePressed', at(8000))
+    assert.is(await tab.evaluate(plain('key_to')), 8000)
+    await press(tab, 'mouseMoved', at(50))
+    await press(tab, 'mouseReleased', at(50), 0)
+    assert.is(await tab.evaluate(plain('key_to')), 600)
+    assert.is(await tab.evaluate(plain('key_from')), 300)
+    assert.is(await text(tab, '.kit-follow-said'),
+      'Listens from 300 Hz to 600 Hz')
+    assert.true((await tab.evaluate(label)).startsWith(
+      'Listens from 300 Hz to 600 Hz'))
+  })
+})
+
+test('what is followed is heard while its pill is held, or until it is pressed again', async (assert) => {
+  const press = (tab, type, point, buttons = 1) =>
+    tab.send('Input.dispatchMouseEvent', {
+      type, ...point, button: 'left', buttons, clickCount: 1
+    })
+  const middle = (sel) => `(() => {
+    const box = document.querySelector('${sel}').getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  })()`
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  const heard = async (tab) => (await posted(tab))
+    .filter((m) => m.id === 73 && m.type === 'set').map((m) => m.value)
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    const sheet = await tab.evaluate(middle('.kit-panel-bar .kit-hear'))
+    // A press and a quick release leaves it on.
+    await press(tab, 'mouseMoved', sheet, 0)
+    await press(tab, 'mousePressed', sheet)
+    assert.deepEqual(await heard(tab), [1])
+    await press(tab, 'mouseReleased', sheet, 0)
+    assert.deepEqual(await heard(tab), [1])
+    // The pill among the listen pills on the glass is the same
+    // switch, and the rest of them stand back while it is on.
+    assert.is(await attr(tab, '.kit-listen .kit-hear', 'aria-pressed'), 'true')
+    assert.true(await has(tab, '.kit-listen[data-followed]'))
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+    // Pressed again it is off.
+    await press(tab, 'mousePressed', sheet)
+    await press(tab, 'mouseReleased', sheet, 0)
+    assert.deepEqual(await heard(tab), [1, 0])
+    // Held, it is on for as long as it is held and no longer.
+    await press(tab, 'mousePressed', sheet)
+    assert.deepEqual(await heard(tab), [1, 0, 1])
+    await wait(450)
+    await press(tab, 'mouseReleased', sheet, 0)
+    assert.deepEqual(await heard(tab), [1, 0, 1, 0])
+    assert.false(await has(tab, '.kit-listen[data-followed]'))
+  })
+})
+
+test('the Sidechain sheet fits as it sits, and given the whole window shows its edges as numbers', async (assert) => {
+  const shown = (sel) => `(() => {
+    const el = document.querySelector('${sel}')
+    return Boolean(el && el.getBoundingClientRect().height)
+  })()`
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    // As it sits: not laid over the editor, nothing cut, the strip
+    // there and the numbers not.
+    assert.false(await has(tab, '.kit-sheet[data-wide]'))
+    assert.deepEqual(await tab.evaluate(crowded), [])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    assert.true(await tab.evaluate(shown('.kit-follow-strip canvas')))
+    assert.false(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_from')}`)))
+    await STEPS.widen(tab)
+    assert.true(await has(tab, '.kit-sheet[data-wide]'))
+    assert.true(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_from')}`)))
+    assert.true(await tab.evaluate(shown(`.kit-follow-sheet ${key('key_to')}`)))
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })

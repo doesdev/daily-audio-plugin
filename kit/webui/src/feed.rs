@@ -121,6 +121,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// every third sending, some ten times a second, how much of each
 /// pitch is on the sides, worked out here from the third of a second
 /// the scope keeps. Neither is sent for a plugin with one channel out.
+/// On the same sendings, for a plugin with a sidechain, goes how loud
+/// what it follows is at each pitch.
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
     let sent = Cell::new(0usize);
@@ -128,6 +130,7 @@ pub fn signal(link: ScopeLink) -> Feed {
     // Made when first wanted: it is a third of a megabyte.
     let spread: RefCell<Option<Spread>> = RefCell::new(None);
     let long = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
+    let followed = RefCell::new((Vec::new(), Vec::new()));
     Box::new(move || {
         let link = link.borrow();
         let scope = link.as_ref()?;
@@ -141,7 +144,17 @@ pub fn signal(link: ScopeLink) -> Feed {
         let turn = sent.replace(sent.get() + 1);
         let mut long = long.borrow_mut();
         let (far, wide, shares) = &mut *long;
-        let shared = (alike.is_some() && turn.is_multiple_of(SPREAD_EVERY)).then(|| {
+        let due = turn.is_multiple_of(SPREAD_EVERY);
+        let mut followed = followed.borrow_mut();
+        let (raw, levels) = &mut *followed;
+        let heard = (due && scope.followed(LONG, raw)).then(|| {
+            spread
+                .borrow_mut()
+                .get_or_insert_with(Spread::default)
+                .levels(scope.rate(), raw, levels);
+            &levels[..]
+        });
+        let shared = (alike.is_some() && due).then(|| {
             scope.long(LONG, far, wide);
             spread.borrow_mut().get_or_insert_with(Spread::default).of(
                 scope.rate(),
@@ -160,6 +173,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             apart,
             alike,
             shared,
+            heard,
         ))
     })
 }
@@ -228,6 +242,25 @@ mod tests {
         // 1 kHz is step 27 of 48 from 20 Hz to 20 kHz.
         assert_eq!(shares[27], 1000);
         assert_eq!(shares[5], crate::spread::NOTHING);
+        // Nothing is said of what is followed by a plugin that
+        // follows nothing; one that does is told how loud it is at
+        // each pitch, on the same sendings.
+        assert!(told.get("followed").is_none());
+        let turn = std::f32::consts::TAU * 100.0 / 48_000.0;
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            (0..48_000).for_each(|i| {
+                scope.follow((i as f32 * turn).sin() * 0.5);
+                scope.push(0.0, 0.0, 0.0);
+            });
+            let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+            seen.push(told.get("followed").and_then(Value::as_array).cloned());
+        }
+        let levels = seen.iter().flatten().next().expect("said once in three");
+        assert_eq!(seen.iter().flatten().count(), 1);
+        // 100 Hz is step 11, at half of full scale.
+        assert_eq!(levels[11], -6);
+        assert_eq!(levels[30], crate::spread::SILENT);
 
         assert_eq!(feed(), None);
     }

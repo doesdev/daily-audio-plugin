@@ -9,6 +9,7 @@
 mod bands;
 mod correlation;
 mod delay;
+mod follow;
 mod follower;
 mod level_match;
 mod mid_side;
@@ -21,6 +22,7 @@ mod tube;
 pub use bands::{BandMix, Bands, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS};
 pub use correlation::Correlation;
 pub use delay::Delay;
+pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, OF_STEREO};
 pub use follower::Follower;
 pub use level_match::Match;
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};

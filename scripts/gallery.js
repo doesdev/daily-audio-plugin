@@ -78,6 +78,16 @@ export const PARAMS = [
   list(16, 'freeze', 'Freeze', ['Off', 'On'], 'Holds what is sounding'),
   list(28, 'key', 'Sidechain', ['Off', 'On'],
     'Follows the track routed to the sidechain'),
+  // What goes with a sidechain, as kit::key_of and the three after
+  // it have them.
+  list(70, 'key_of', 'Part followed', ['Stereo', 'Middle', 'Sides'],
+    'Which part of what it follows the effect listens to'),
+  range(71, 'key_from', 'Followed from', [20, 20000, 20], 'Hz',
+    'Under this the effect does not listen', { skew: 4 }),
+  range(72, 'key_to', 'Followed to', [20, 20000, 20000], 'Hz',
+    'Over this the effect does not listen', { skew: 4 }),
+  list(73, 'key_hear', 'Hear followed', ['Off', 'On'],
+    'Plays what the effect follows, in place of what it makes'),
   list(17, 'match', 'Match', ['Off', 'On'],
     'Holds the level going out to the level coming in'),
   range(18, 'balance', 'Balance', [-100, 100, 0], '%',
@@ -324,6 +334,49 @@ export const SCENES = [
       ['click', '.kit-stereo-views .kit-option:last-child'],
       ['slide', '[data-key="sides_from"] .kit-scrub', 49],
       ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['away']
+    ]
+  },
+  {
+    // The Sidechain switch on, with what it follows narrowed: the
+    // button set inside it is filled, with the sheet shut.
+    name: 'sidechain',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['set', 'key_from', 40],
+      ['set', 'key_to', 300],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
+  {
+    // Its sheet: the track routed to it, its middle, from 40 to
+    // 300 Hz, over how loud that track is at each pitch.
+    name: 'sidechain-sheet',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ['set', 'key_of', 1],
+      ['set', 'key_from', 40],
+      ['set', 'key_to', 300],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // The same given the whole window, and being heard.
+    name: 'sidechain-sheet-wide',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ['widen'],
+      ['set', 'key_from', 40],
+      ['set', 'key_to', 300],
+      ['set', 'key_hear', 1],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
       ['away']
     ]
   },

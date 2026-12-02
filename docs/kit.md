@@ -242,8 +242,31 @@ and the picture can tell when it is held.
   if the plugin has none) and `block.keyed_io(ch)` gives it beside
   the input and output. `kit::key(id)` is the one Sidechain switch,
   off by default, since a host hands over an unrouted sidechain as
-  silence: `flag(ui.p.key, { ui })` in the foot. In a test, the
-  channels past the plugin's own input are its sidechain.
+  silence. In a test, the channels past the plugin's own input are
+  its sidechain.
+- What a sidechain plugin follows goes through `kit_dsp::Follow`,
+  and no plugin filters it itself. Four settings go with `kit::key`:
+  `kit::key_of` (Stereo, Middle or Sides, for an effect each side of
+  which follows its own) or `kit::key_half` (Middle or Sides, for
+  one that follows a single sound; add `OF_MIDDLE` to its choice),
+  `kit::key_from`, `kit::key_to` and `kit::key_hear`. Once a block,
+  `follow.set(part, from, to)`. Each sample, `follow.next(left,
+  right)` of the pair that is followed, the sidechain's with the
+  switch on and the plugin's own otherwise: `left` and `right` of
+  what comes back are what each side follows, `one` is for an effect
+  that follows one sound, and `raw` goes to `block.follow(i, raw)`
+  for the sheet's picture. With `key_hear` on the plugin puts `left`
+  and `right` out in place of what it made, with no gain of its own
+  on them. In the editor it is all one call in the foot,
+  `follows(ui)`: the Sidechain switch with the button for its sheet
+  set inside it. An effect whose own sound is followed by a half its
+  settings already name (Undertow's Steer) passes `{ own: '...' }`,
+  which the sheet says in place of the parts while Input is chosen.
+  The suite's `hearing_what_is_followed_plays_it` and
+  `only_what_it_is_set_to_follow_works_it` hold every plugin with
+  `kit::key` to this, and fail one that has the switch without the
+  rest. `flag(handle, { ui })` is still there for any other switch
+  that belongs among a foot's pills.
 - Every setting can learn a MIDI controller from its menu, and what it
   learned is saved with the project. The plugin writes nothing for it.
   Every plugin takes MIDI in for this; notes still reach only one

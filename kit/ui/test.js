@@ -12,7 +12,8 @@ import {
   alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
-  bandsMean
+  bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
+  followNarrowed, followSays, followSnap
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1077,4 +1078,56 @@ test('a ring fills from the top, by how far from rest', (assert) => {
   // is drawn in the one direction so the arc never takes the long way.
   assert.is(ringArc(80, 1 / 3), 'M100.00 20.00A80 80 0 0 1 156.57 43.43')
   assert.is(ringArc(80, -1 / 3), 'M43.43 43.43A80 80 0 0 1 100.00 20.00')
+})
+
+test('an edge of what is followed stops an octave short of the other', (assert) => {
+  // The low edge dragged up toward a high one at 2 kHz.
+  assert.deepEqual(followEdges(20, 2000, 'from', 300), { from: 300, to: 2000 })
+  assert.deepEqual(followEdges(20, 2000, 'from', 5000), { from: 1000, to: 2000 })
+  // The high edge dragged down toward a low one at 400 Hz.
+  assert.deepEqual(followEdges(400, 20000, 'to', 3000), { from: 400, to: 3000 })
+  assert.deepEqual(followEdges(400, 20000, 'to', 100), { from: 400, to: 800 })
+  // Off either end of the strip an edge is at the end, which is off.
+  assert.is(followEdges(300, 3000, 'from', 2).from, FOLLOW_FROM)
+  assert.is(followEdges(300, 3000, 'to', 90000).to, FOLLOW_TO)
+})
+
+test('an edge lands on a pitch that reads, and the nearer one is taken', (assert) => {
+  const cases = [[47.3, 47], [333, 330], [1234, 1200], [19990, 20000], [3, 20]]
+  cases.forEach(([hz, want]) => assert.is(followSnap(hz), want))
+  // With both off, a press in the low half takes the low edge.
+  assert.is(followEdgeAt(20, 20000, 0.2), 'from')
+  assert.is(followEdgeAt(20, 20000, 0.8), 'to')
+  // 200 Hz is a third of the way along and 2 kHz two thirds.
+  assert.is(followEdgeAt(200, 2000, 0.45), 'from')
+  assert.is(followEdgeAt(200, 2000, 0.55), 'to')
+})
+
+test('what the edges of what is followed come to is said in words', (assert) => {
+  const cases = [
+    [20, 20000, false, 'Listens to every pitch'],
+    [40, 20000, true, 'Listens from 40 Hz up'],
+    [20, 3000, true, 'Listens up to 3 kHz'],
+    [40, 300, true, 'Listens from 40 Hz to 300 Hz'],
+    [1500, 12000, true, 'Listens from 1.5 kHz to 12 kHz']
+  ]
+  cases.forEach(([from, to, narrowed, says]) => {
+    assert.is(followSays(from, to), says)
+    assert.is(followNarrowed(from, to), narrowed)
+  })
+  // Full scale is the top of the strip, 72 dB under it the foot.
+  assert.deepEqual([0, -36, -72, -100].map(followHeight), [1, 0.5, 0, 0])
+})
+
+test('what is followed comes with the sound and stands until it comes again', (assert) => {
+  const signal = {
+    type: 'signal', rate: 48000, scale: 16384, input: [0], output: [0]
+  }
+  const none = reduce(EMPTY, signal)
+  assert.is(none.signal.followed, undefined)
+  const told = reduce(none, { ...signal, followed: [-6, -120, -40] })
+  // A step with nothing in it is nothing, not a level.
+  assert.deepEqual(told.signal.followed, [-6, null, -40])
+  const next = reduce(told, signal)
+  assert.is(next.signal.followed, told.signal.followed)
 })

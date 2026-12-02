@@ -280,6 +280,84 @@ pub const fn key(id: u32) -> Param {
         .about("Follows the track routed to the sidechain in place of its own sound")
 }
 
+/// The key of the setting that says which part of it is followed.
+pub const KEY_OF: &str = "key_of";
+/// The keys of the two edges of what is followed.
+pub const KEY_FROM: &str = "key_from";
+pub const KEY_TO: &str = "key_to";
+/// The key of the switch that plays what is followed.
+pub const KEY_HEAR: &str = "key_hear";
+
+/// With `key`, for an effect each side of which follows its own:
+/// which part of what it follows it listens to, all of it, its
+/// middle or its sides. The choices are `kit_dsp::Follow`'s, in its
+/// order. The editor's place for it, and for the three settings
+/// after it, is the Sidechain sheet (`follows` in the page).
+pub const fn key_of(id: u32) -> Param {
+    list(
+        id,
+        KEY_OF,
+        "Part followed",
+        "Input",
+        &["Stereo", "Middle", "Sides"],
+        0,
+    )
+    .about("Which part of what it follows the effect listens to")
+}
+
+/// As `key_of`, for an effect that follows one sound: the middle or
+/// the sides, which are `kit_dsp::OF_MIDDLE` and the one after it.
+pub const fn key_half(id: u32) -> Param {
+    list(
+        id,
+        KEY_OF,
+        "Part followed",
+        "Input",
+        &["Middle", "Sides"],
+        0,
+    )
+    .about("Which half of what it follows the effect listens to")
+}
+
+/// The low edge of what is followed: under it the effect hears
+/// nothing, 24 dB an octave. At its lowest it is off.
+pub const fn key_from(id: u32) -> Param {
+    range(
+        id,
+        KEY_FROM,
+        "Followed from",
+        "Input",
+        (20.0, 20_000.0, 20.0),
+        "Hz",
+    )
+    .skew(4.0)
+    .decimals(0)
+    .about("Under this the effect does not listen. The sound itself is not filtered")
+}
+
+/// The high edge of what is followed. At its highest it is off.
+pub const fn key_to(id: u32) -> Param {
+    range(
+        id,
+        KEY_TO,
+        "Followed to",
+        "Input",
+        (20.0, 20_000.0, 20_000.0),
+        "Hz",
+    )
+    .skew(4.0)
+    .decimals(0)
+    .about("Over this the effect does not listen. The sound itself is not filtered")
+}
+
+/// Plays what the effect follows in place of what it makes, for
+/// setting the three above by ear. For hearing with, like Listen:
+/// not a part of the sound.
+pub const fn key_hear(id: u32) -> Param {
+    toggle(id, KEY_HEAR, "Hear followed", "Input", false)
+        .about("Plays what the effect follows, in place of what it makes")
+}
+
 /// The two levels a plugin that bends the sound is worked by, which
 /// the editor shows as one knob of two rings (`levels` in the page):
 /// how hard the sound goes in, how loud it comes out, and whether the
@@ -721,6 +799,11 @@ mod tests {
             balance(0),
             listen(0),
             key(0),
+            key_of(0),
+            key_half(0),
+            key_from(0),
+            key_to(0),
+            key_hear(0),
             oversampling(0),
             render_quality(0),
             tube_stage(0),

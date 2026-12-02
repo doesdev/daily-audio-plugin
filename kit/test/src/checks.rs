@@ -854,6 +854,192 @@ pub fn a_half_heard_alone_is_that_half_alone<P: Plugin>() {
     );
 }
 
+// The settings of a sidechain, where the plugin has one: the switch,
+// which part is followed, the two edges and the switch that plays
+// it. A plugin with the switch and not the rest has written its own,
+// which is what the kit is for.
+fn sidechain<P: Plugin>() -> Option<[usize; 5]> {
+    let key = setting::<P>("key")?;
+    let rest = [kit::KEY_OF, kit::KEY_FROM, kit::KEY_TO, kit::KEY_HEAR].map(|name| {
+        setting::<P>(name).unwrap_or_else(|| {
+            panic!("a plugin with a sidechain takes the kit's settings for it: no `{name}`")
+        })
+    });
+    Some([key, rest[0], rest[1], rest[2], rest[3]])
+}
+
+// Bursts of a note, each coming up in 10 ms and dying away in a
+// tenth of a second, both smoothly, so there is next to nothing in
+// them but the note: something for a sidechain to be worked by,
+// whether the effect follows a wave, a level or a hit.
+fn bursts(rate: f32, n: usize, hz: f32) -> Vec<f32> {
+    let (every, up, down) = (
+        (rate * 0.25) as usize,
+        (rate * 0.01) as usize,
+        (rate * 0.1) as usize,
+    );
+    let ease = |t: f32| {
+        (t.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2)
+            .sin()
+            .powi(2)
+    };
+    (0..n)
+        .map(|i| {
+            let at = i % every;
+            let fade = match at < up {
+                true => ease(at as f32 / up as f32),
+                false => ease(1.0 - (at - up) as f32 / down as f32),
+            };
+            0.7 * fade * (std::f32::consts::TAU * hz * i as f32 / rate).sin()
+        })
+        .collect()
+}
+
+// `wide` through the plugin with `settings` and `key` routed to its
+// sidechain, twice, and what came out the second time.
+fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>> {
+    let mut runner = Runner::<P>::new(RATE, 256);
+    for &(index, plain) in settings {
+        runner.params[index] = P::PARAMS[index].normalized(plain);
+    }
+    runner.settle();
+    let mut input = wide(RATE);
+    let n = input[0].len();
+    input.extend(key.iter().map(|k| k[..n].to_vec()));
+    runner.render(&input, n, 256);
+    runner.render(&input, n, 256)
+}
+
+/// A plugin with a sidechain plays what it follows when asked to
+/// (`kit::key_hear`), and what it plays is what `kit_dsp::Follow`
+/// makes of the sidechain with the same settings, sample for sample:
+/// the part chosen, between the two edges, on both sides. So what is
+/// set by ear is what the effect is worked by, and no plugin has a
+/// filter of its own in the way.
+pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
+    let Some([key, of, from, to, hear]) = sidechain::<P>() else {
+        return;
+    };
+    if P::INFO.audio_out < 2 {
+        return;
+    }
+    let n = wide(RATE)[0].len();
+    // A sidechain with something of its own in each half.
+    let routed = [
+        signals::white(RATE, n as f32 / RATE),
+        bursts(RATE, n, 100.0),
+    ];
+    let kit::Kind::List(choices) = P::PARAMS[of].kind else {
+        panic!("`key_of` is a list");
+    };
+    for (choice, name) in choices.iter().enumerate() {
+        let part = match *name {
+            "Stereo" => kit_dsp::OF_STEREO,
+            "Middle" => kit_dsp::OF_MIDDLE,
+            "Sides" => kit_dsp::OF_SIDES,
+            other => panic!("`key_of` offers {other}"),
+        };
+        let settings = [
+            (key, 1.0),
+            (of, choice as f64),
+            (from, 300.0),
+            (to, 3000.0),
+            (hear, 1.0),
+        ];
+        let out = keyed::<P>(&settings, [&routed[0], &routed[1]]);
+        let edge = |index: usize, plain: f64| {
+            let p = &P::PARAMS[index];
+            p.plain(p.normalized(plain)) as f32
+        };
+        let mut follow = kit_dsp::Follow::new(RATE);
+        follow.set(part, edge(from, 300.0), edge(to, 3000.0));
+        let want: Vec<kit_dsp::Followed> = (0..2 * n)
+            .map(|i| follow.next(routed[0][i % n], routed[1][i % n]))
+            .collect();
+        let off = (0..n)
+            .map(|i| {
+                let w = want[n + i];
+                (out[0][i] - w.left).abs().max((out[1][i] - w.right).abs())
+            })
+            .fold(0.0f32, f32::max);
+        assert!(
+            off < 1e-6,
+            "{name}: what is played is {off} off what is followed"
+        );
+        assert!(
+            loudest(&out[0]) > 1e-3,
+            "{name}: nothing is played of what is followed"
+        );
+    }
+}
+
+/// A plugin with a sidechain is worked by the part of it that it is
+/// set to follow and by nothing else. A note routed to it changes
+/// what comes out, a low one or a high one, whichever works this
+/// effect the harder; with the edges set well away from the note it
+/// changes it a hundredth as much or less; and a sidechain all in the
+/// middle with the sides followed, or all on the sides with the
+/// middle followed, is no sidechain at all.
+pub fn only_what_it_is_set_to_follow_works_it<P: Plugin>() {
+    let Some([key, of, from, to, _]) = sidechain::<P>() else {
+        return;
+    };
+    if P::INFO.audio_out < 2 {
+        return;
+    }
+    let n = wide(RATE)[0].len();
+    let nothing = vec![0.0f32; n];
+    let kit::Kind::List(choices) = P::PARAMS[of].kind else {
+        panic!("`key_of` is a list");
+    };
+    let part = |name: &str| {
+        choices
+            .iter()
+            .position(|c| *c == name)
+            .unwrap_or_else(|| panic!("`key_of` offers {name}")) as f64
+    };
+    let far = |a: &[Vec<f32>], b: &[Vec<f32>]| worst(&a[0], &b[0]).max(worst(&a[1], &b[1]));
+    let middle = (of, part("Middle"));
+    let unrouted = keyed::<P>(&[(key, 1.0), middle], [&nothing, &nothing]);
+    // Each note, how far it moves what comes out, and the edges that
+    // leave it well outside what is followed.
+    let probes = [(100.0, (2000.0, 8000.0)), (5000.0, (20.0, 500.0))].map(|(hz, away)| {
+        let note = bursts(RATE, n, hz);
+        let open = keyed::<P>(&[(key, 1.0), middle], [&note, &note]);
+        (far(&open, &unrouted), hz, away, note)
+    });
+    let [low, high] = probes;
+    let (moved, hz, away, note) = if low.0 >= high.0 { low } else { high };
+    assert!(
+        moved > 1e-4,
+        "a note in the sidechain changes nothing: {moved}"
+    );
+    let outside = keyed::<P>(
+        &[(key, 1.0), middle, (from, away.0), (to, away.1)],
+        [&note, &note],
+    );
+    let leaked = far(&outside, &unrouted);
+    assert!(
+        leaked < moved * 0.01,
+        "following {} to {} Hz, a {hz} Hz note still moves it by {leaked}, against {moved} open",
+        away.0,
+        away.1
+    );
+    let upside: Vec<f32> = note.iter().map(|x| -x).collect();
+    let sides = keyed::<P>(&[(key, 1.0), (of, part("Sides"))], [&note, &note]);
+    assert!(
+        far(&sides, &unrouted) < 1e-7,
+        "following the sides, a sidechain all in the middle moves it by {}",
+        far(&sides, &unrouted)
+    );
+    let apart = keyed::<P>(&[(key, 1.0), middle], [&note, &upside]);
+    assert!(
+        far(&apart, &unrouted) < 1e-7,
+        "following the middle, a sidechain all on the sides moves it by {}",
+        far(&apart, &unrouted)
+    );
+}
+
 /// A plugin with the guard for bass on the sides (`kit::sides_from`)
 /// does what it says: with the guard at 200 Hz, a low tone on the left
 /// alone comes out of the sides 20 dB down or more and of the middle

@@ -206,7 +206,10 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// alike the left and the right are as the plugin measured it from
 /// every sample (`Scope::alike`), where it has two channels out, and
 /// `spread`, when it is given, how much of each step of pitch is on
-/// the sides (`spread::Spread`).
+/// the sides (`spread::Spread`). `followed`, when it is given, is how
+/// loud what a plugin with a sidechain follows is at each of the
+/// same steps, in dB (`Spread::levels`).
+#[allow(clippy::too_many_arguments)]
 pub fn signal(
     rate: f32,
     at: u64,
@@ -215,6 +218,7 @@ pub fn signal(
     apart: &[f32],
     alike: Option<f32>,
     spread: Option<&[i32]>,
+    followed: Option<&[i32]>,
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -237,6 +241,9 @@ pub fn signal(
     }
     if let Some(spread) = spread {
         told["spread"] = json!(spread);
+    }
+    if let Some(followed) = followed {
+        told["followed"] = json!(followed);
     }
     told.to_string()
 }

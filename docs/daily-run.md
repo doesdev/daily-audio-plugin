@@ -143,6 +143,9 @@ And a **sidechain** wherever what the effect follows could as well be
 another track (a follower, a detector, anything that leans, ducks or
 keys): `KEY_IN`, `kit::key` and a test that it pushes when on, is
 unheard when off, and that nothing pushes when it is on and unrouted.
+With it always go the kit's four settings for what is followed and
+`kit_dsp::Follow` (`docs/kit.md`): which part, between which pitches,
+and Hear. `benchmark.json` answers for it under `tools` as `follow`.
 
 Each rests where it changes nothing. `benchmark.json` answers for
 all three under `tools` as `mid_side`, `tube` and `transformer`:

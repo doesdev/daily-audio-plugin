@@ -81,9 +81,10 @@ export const registerProblems = (register, built, tests) => {
 
 // The tools every effect ships with where they make sense, and the
 // call in a plugin's source that gives it each.
-// The last three are for a plugin that works on mid and side, models
-// a valve, or models a transformer: one that does none of them says
-// so in a few words.
+// Some are for a plugin of a kind: one that works on mid and side,
+// models a valve or a transformer, or is worked by a sound (`follow`,
+// for one with a sidechain). A plugin that is not of the kind says so
+// in a few words.
 export const TOOLS = {
   mix: 'kit::mix(',
   match: 'kit::level_match(',
@@ -93,7 +94,8 @@ export const TOOLS = {
   quality: 'kit::oversampling(',
   levels: 'kit::level_link(',
   stereo: 'kit::sides_from(',
-  bands: 'kit::band_count('
+  bands: 'kit::band_count(',
+  follow: 'kit::key_from('
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -161,7 +163,7 @@ const RUST = [
   'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs',
   'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',
   'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
-  'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs'
+  'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs'
 ]
 
 export const allProblems = () => {

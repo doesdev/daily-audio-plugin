@@ -36,6 +36,10 @@ pub struct Scope {
     /// Half the left going out less half the right: with `output`,
     /// which is their mean, it is both sides of what is heard.
     apart: Box<[AtomicU32]>,
+    /// For a plugin with a sidechain: the one sound it follows, as it
+    /// says (`Block::follow`), and whether it has said anything.
+    followed: Box<[AtomicU32]>,
+    follows: AtomicU32,
     written: AtomicU64,
     rate: AtomicU32,
     // For a plugin whose latency follows its settings
@@ -69,6 +73,8 @@ impl Default for Scope {
             input: ring(),
             output: long(),
             apart: long(),
+            followed: long(),
+            follows: AtomicU32::new(0),
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
@@ -154,6 +160,24 @@ impl Scope {
         self.output[long].store(output.to_bits(), Ordering::Relaxed);
         self.apart[long].store(apart.to_bits(), Ordering::Relaxed);
         self.written.store(at + 1, Ordering::Release);
+    }
+
+    /// From the audio thread, before the `push` of the same sample:
+    /// what a plugin with a sidechain follows. Never allocates, locks
+    /// or waits.
+    pub fn follow(&self, raw: f32) {
+        let at = (self.written.load(Ordering::Relaxed) % LONG as u64) as usize;
+        self.followed[at].store(raw.to_bits(), Ordering::Relaxed);
+        self.follows.store(1, Ordering::Relaxed);
+    }
+
+    /// The last `n` samples of what the plugin follows, up to `LONG`,
+    /// oldest first, and whether it follows anything at all: one
+    /// without a sidechain never does. Not for the audio thread.
+    pub fn followed(&self, n: usize, into: &mut Vec<f32>) -> bool {
+        let end = self.written();
+        read(&self.followed, end, n.min(LONG).min(end as usize), into);
+        self.follows.load(Ordering::Relaxed) > 0
     }
 
     /// From the audio thread, once a block: each frame that went out
@@ -254,6 +278,20 @@ mod tests {
         let (mut input, mut output) = (Vec::new(), Vec::new());
         scope.latest(n, &mut input, &mut output);
         (input, output)
+    }
+
+    #[test]
+    fn what_is_followed_is_kept_beside_the_sample_it_came_with() {
+        let scope = Scope::default();
+        let mut seen = Vec::new();
+        scope.push(0.0, 0.0, 0.0);
+        assert!(!scope.followed(4, &mut seen), "nothing has said it follows");
+        for k in 1..=3 {
+            scope.follow(k as f32 * 0.1);
+            scope.push(0.0, 0.0, 0.0);
+        }
+        assert!(scope.followed(3, &mut seen));
+        assert_eq!(seen, [0.1, 0.2, 0.3]);
     }
 
     #[test]
