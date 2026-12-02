@@ -136,6 +136,36 @@
     }
   },
   {
+    "name": "follow",
+    "values": {
+      "key": "On",
+      "input": 0.8,
+      "level": 0.79,
+      "scar": 0.3,
+      "key_from": 40,
+      "key_to": 300,
+      "key_of": "Middle"
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-follow-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13,
+        0.13,
+        {
+          "followed": true
+        }
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
     "name": "levels",
     "values": {
       "input": 0.82,

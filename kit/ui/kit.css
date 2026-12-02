@@ -1789,6 +1789,145 @@ button { cursor: pointer; }
 
 .kit-figure .kit-value { font-variant-numeric: tabular-nums; }
 
+/* ---- the sidechain: its switch with the way into its sheet set
+   inside it, and the sheet (`follows`) */
+
+/* One pill, two buttons: the name switches it, the round button set
+   into its end opens the sheet. */
+.kit-option.kit-follow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 3px 0 0;
+}
+
+/* It is wider than a plain pill by its button, so a foot with one
+   sets its pills a little closer: the words at the end keep their
+   two lines. */
+.kit-foot:has(.kit-follow) { gap: 10px; }
+.kit-foot:has(.kit-follow) .kit-option:not(.kit-follow) { padding: 0 15px; }
+
+.kit-follow-switch {
+  align-self: stretch;
+  padding: 0 0 0 15px;
+  border: 0;
+  border-radius: calc(var(--target) / 2) 0 0 calc(var(--target) / 2);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+
+.kit-follow[data-on='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+
+/* Set in: a ring of the pill's own edge, a shade under the pill. */
+.kit-follow-open {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: calc(var(--target) - 8px);
+  height: calc(var(--target) - 8px);
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: inherit;
+  box-shadow: inset 0 1px 2px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.kit-follow-open:hover { border-color: currentColor; }
+.kit-follow-open .kit-icon { width: 16px; height: 16px; }
+
+.kit-follow[data-on='true'] .kit-follow-open {
+  border-color: color-mix(in srgb, var(--sheet) 45%, transparent);
+  background: color-mix(in srgb, var(--sheet) 14%, transparent);
+  box-shadow: none;
+}
+
+/* Filled while what is followed has been narrowed, or the sheet is
+   open: seen with the sheet shut. */
+.kit-follow[data-set] .kit-follow-open,
+.kit-follow-open[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+  box-shadow: none;
+}
+
+.kit-follow[data-on='true'][data-set] .kit-follow-open,
+.kit-follow[data-on='true'] .kit-follow-open[aria-pressed='true'] {
+  border-color: var(--sheet);
+  background: var(--sheet);
+  color: var(--ink);
+}
+
+.kit-follow-said { font-size: 13px; color: var(--soft); margin-left: 6px; }
+
+.kit-follow-sheet {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  --num: 22px;
+}
+
+.kit-follow-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 26px;
+}
+
+.kit-follow-of {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kit-follow-of .kit-title { font-size: 12px; color: var(--soft); }
+.kit-follow-of .kit-control > .kit-title { display: none; }
+
+.kit-follow-sheet .kit-option {
+  height: calc(var(--target) - 8px);
+  padding: 0 14px;
+}
+
+.kit-follow-own {
+  margin: 0;
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--soft);
+}
+
+.kit-follow-row .kit-values {
+  flex: 1 1 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+  align-items: end;
+}
+
+/* As it sits the sheet is the choices and the strip. Given the whole
+   window it has room for the two edges as numbers to type, too. */
+.kit-sheet:not([data-wide]) .kit-follow-more { display: none; }
+.kit-sheet:not([data-wide]) .kit-follow-sheet { gap: 8px; }
+
+.kit-follow-strip .kit-strip-room { height: 44px; }
+.kit-sheet[data-wide] .kit-follow-strip .kit-strip-room { height: 150px; }
+
+/* The pill that plays what is followed: while it is on, what is
+   heard is not the effect, which is news, and has a level's yellow. */
+.kit-hear[aria-pressed='true'] {
+  border-color: var(--z-yellow);
+  background: var(--z-yellow);
+  color: var(--sheet);
+}
+
+.kit-listen[data-followed] .kit-option:not(.kit-hear) { opacity: 0.45; }
+
 /* ---- the tube and the transformer windows */
 
 .kit-tone {
@@ -1891,6 +2030,12 @@ button { cursor: pointer; }
 .kit-glass .kit-option[aria-pressed='true'] {
   border-color: var(--g-ink);
   background: var(--g-ink);
+  color: var(--glass);
+}
+
+.kit-glass .kit-hear[aria-pressed='true'] {
+  border-color: #F2C94B;
+  background: #F2C94B;
   color: var(--glass);
 }
 

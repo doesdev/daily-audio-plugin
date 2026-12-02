@@ -100,6 +100,16 @@ macro_rules! suite {
         }
 
         #[test]
+        fn hearing_what_is_followed_plays_it() {
+            $crate::checks::hearing_what_is_followed_plays_it::<$plugin>();
+        }
+
+        #[test]
+        fn only_what_it_is_set_to_follow_works_it() {
+            $crate::checks::only_what_it_is_set_to_follow_works_it::<$plugin>();
+        }
+
+        #[test]
         fn the_guard_keeps_the_bass_in_the_middle() {
             $crate::checks::the_guard_keeps_the_bass_in_the_middle::<$plugin>();
         }

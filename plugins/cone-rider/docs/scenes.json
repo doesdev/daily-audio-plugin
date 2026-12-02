@@ -98,6 +98,37 @@
     }
   },
   {
+    "name": "follow",
+    "values": {
+      "key": "On",
+      "push": 6,
+      "input": 0.7,
+      "level": 0.72,
+      "travel": 0.74,
+      "reach": 0.53,
+      "key_from": 40,
+      "key_to": 300
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-follow-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13,
+        0.13,
+        {
+          "followed": true
+        }
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
     "name": "sides",
     "theme": "light",
     "values": {

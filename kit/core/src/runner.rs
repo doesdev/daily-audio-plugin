@@ -37,6 +37,7 @@ pub struct Block<'a> {
     spec: &'static [Param],
     out: &'a mut Vec<Event>,
     meters: &'a mut [f64],
+    followed: &'a mut [f32],
     /// Notes and controllers in, in order of their offsets.
     pub events: &'a [Event],
     pub transport: Transport,
@@ -71,6 +72,16 @@ impl Block<'_> {
     pub fn key(&self, ch: usize) -> Option<&[f32]> {
         let buf = self.keys.get(ch).or(self.keys.last())?;
         Some(&buf[..self.frames])
+    }
+
+    /// For a plugin with a sidechain: sample `i` of the one sound it
+    /// follows, before `kit_dsp::Follow`'s edges (`Followed::raw`),
+    /// for the editor's picture of what there is to follow.
+    #[inline]
+    pub fn follow(&mut self, i: usize, raw: f32) {
+        if let Some(slot) = self.followed.get_mut(i) {
+            *slot = raw;
+        }
     }
 
     /// Output channel `ch`, silent until written.
@@ -157,6 +168,9 @@ pub struct Runner<P: Plugin> {
     piece: Vec<Event>,
     sent: Vec<Event>,
     meters: Vec<f64>,
+    /// What a plugin with a sidechain says it follows (`Block::follow`);
+    /// empty for one without.
+    followed: Vec<f32>,
     /// The setting that is the bypass, if the plugin has one.
     bypass: Option<usize>,
     /// How much of what goes out is the sound that came in: 0 with
@@ -261,6 +275,7 @@ impl<P: Plugin> Runner<P> {
             piece: Vec::with_capacity(EVENTS),
             sent: Vec::with_capacity(EVENTS),
             meters: vec![0.0; P::METERS.len()],
+            followed: vec![0.0; if Spec::of::<P>().key_in > 0 { max } else { 0 }],
             bypass: P::PARAMS.iter().position(Param::is_bypass),
             dry: 0.0,
             fade: 1.0 / (BYPASS_FADE_SECONDS * rate).max(1.0),
@@ -377,7 +392,13 @@ impl<P: Plugin> Runner<P> {
             2 => (self.outs[0][k] - self.outs[1][k]) * 0.5,
             _ => 0.0,
         };
-        (0..n).for_each(|k| scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k)));
+        let follows = !self.followed.is_empty();
+        (0..n).for_each(|k| {
+            if follows {
+                scope.follow(self.followed[k]);
+            }
+            scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k))
+        });
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
@@ -555,6 +576,7 @@ impl<P: Plugin> Runner<P> {
             spec: P::PARAMS,
             out: &mut self.sent,
             meters: &mut self.meters,
+            followed: &mut self.followed[..],
             events: &self.piece,
             transport,
             rate: self.rate,

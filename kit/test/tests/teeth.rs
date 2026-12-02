@@ -575,3 +575,111 @@ impl Plugin for Turned {
 fn a_render_at_its_best_that_turns_the_middle_is_caught() {
     checks::rendering_at_its_best_the_guard_turns_no_phase::<Turned>();
 }
+
+// A sidechain with the kit's settings for it. `F` 1 follows what they
+// say through `kit_dsp::Follow`, as every plugin should; 0 has the
+// settings and follows the whole sidechain whatever they are set to.
+struct Keyed<const F: u8> {
+    follow: kit_dsp::Follow,
+}
+
+impl<const F: u8> Plugin for Keyed<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.keyed", 310 + F as u32);
+    const PARAMS: &'static [Param] = &[
+        kit::key(1),
+        kit::key_of(2),
+        kit::key_from(3),
+        kit::key_to(4),
+        kit::key_hear(5),
+    ];
+    const KEY_IN: u32 = 2;
+
+    fn new() -> Self {
+        Self {
+            follow: kit_dsp::Follow::new(48_000.0),
+        }
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.follow = kit_dsp::Follow::new(rate);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        match F {
+            1 => self
+                .follow
+                .set(block.choice(1), block.value(2), block.value(3)),
+            _ => self
+                .follow
+                .set(kit_dsp::OF_STEREO, kit_dsp::FOLLOW_FROM, kit_dsp::FOLLOW_TO),
+        }
+        let (keyed, hearing) = (block.on(0), block.on(4));
+        for i in 0..block.frames() {
+            let key = |ch: usize| block.key(ch).map_or(0.0, |buf| buf[i]);
+            let ins = [block.input(0)[i], block.input(1)[i]];
+            let heard = match keyed {
+                true => self.follow.next(key(0), key(1)),
+                false => self.follow.next(ins[0], ins[1]),
+            };
+            // What is followed turns the sound down, each side its own.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => [
+                    ins[0] * (1.0 - heard.left.abs().min(1.0)),
+                    ins[1] * (1.0 - heard.right.abs().min(1.0)),
+                ],
+            };
+            block.output(0)[i] = outs[0];
+            block.output(1)[i] = outs[1];
+        }
+    }
+}
+
+#[test]
+fn a_sidechain_that_follows_what_it_is_set_to_passes() {
+    checks::hearing_what_is_followed_plays_it::<Keyed<1>>();
+    checks::only_what_it_is_set_to_follow_works_it::<Keyed<1>>();
+}
+
+#[test]
+#[should_panic(expected = "still moves it by")]
+fn a_sidechain_whose_edges_do_nothing_is_caught() {
+    checks::only_what_it_is_set_to_follow_works_it::<Keyed<0>>();
+}
+
+#[test]
+#[should_panic(expected = "off what is followed")]
+fn hearing_something_other_than_what_is_followed_is_caught() {
+    checks::hearing_what_is_followed_plays_it::<Keyed<0>>();
+}
+
+// A sidechain with a switch of its own and none of the kit's settings
+// for what it follows.
+struct Unfiltered;
+
+impl Plugin for Unfiltered {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.unfiltered", 312);
+    const PARAMS: &'static [Param] = &[kit::key(1)];
+    const KEY_IN: u32 = 2;
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output.copy_from_slice(input);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "takes the kit's settings for it")]
+fn a_sidechain_without_the_kits_settings_for_it_is_caught() {
+    checks::only_what_it_is_set_to_follow_works_it::<Unfiltered>();
+}

@@ -52,6 +52,7 @@
     "quality": true,
     "levels": true,
     "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
-    "bands": true
+    "bands": true,
+    "follow": true
   }
 }

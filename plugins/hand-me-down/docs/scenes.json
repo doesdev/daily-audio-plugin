@@ -183,5 +183,34 @@
         "away"
       ]
     ]
+  },
+  {
+    "name": "follow",
+    "values": {
+      "input": 0.78,
+      "level": 0.84,
+      "key": "On",
+      "key_from": 40,
+      "key_to": 300,
+      "key_of": "Middle"
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-follow-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13,
+        0.13,
+        {
+          "followed": true
+        }
+      ],
+      [
+        "away"
+      ]
+    ]
   }
 ]

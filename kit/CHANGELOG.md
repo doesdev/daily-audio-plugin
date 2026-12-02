@@ -4,6 +4,38 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-02
+
+- A plugin with a sidechain can say what of it the effect follows:
+  all of it, its middle or its sides, and between which two pitches.
+  `kit_dsp::Follow` does it, with edges of 24 dB an octave that are
+  not there at all at the ends of the range, and touches nothing but
+  what the effect hears. Four shared settings go with `kit::key`:
+  `kit::key_of` or `kit::key_half`, `kit::key_from`, `kit::key_to`
+  and `kit::key_hear`, which plays what is followed.
+- In the editor `follows(ui)` is the Sidechain switch with a round
+  button set inside it that opens the Sidechain sheet: Input or
+  Sidechain, the part, a strip from 20 Hz to 20 kHz with how loud
+  what is followed is at each pitch and the two edges dragged on it,
+  and Hear it, by a click or for as long as it is held. The inner
+  button is filled while what is followed has been narrowed. With
+  the listen pills on the glass goes one more, Followed, which is
+  the same switch as Hear it.
+- A plugin tells the editor what it follows with `Block::follow`.
+  The scope keeps a third of a second of it (`Scope::follow`,
+  `Scope::followed`) and the editor is sent how loud it is at each
+  pitch with every third lot of sound (`Spread::levels`, `followed`
+  in the message).
+- The suite holds every plugin with `kit::key` to two more checks:
+  what Hear plays is what `Follow` makes of the sidechain, sample
+  for sample, and a note outside the edges, or in the half not
+  chosen, moves nothing. A plugin with the switch and without the
+  four settings fails them.
+- `follow` is in `TOOLS`: every plugin's `benchmark.json` says
+  `true` or why not.
+- In the scenes, `set` puts a setting at a value, and `sound` takes
+  `followed` to send a made-up drum as what is followed.
+
 ## 2026-12-01
 
 - The Stereo sheet, given the whole window, shows three more things:

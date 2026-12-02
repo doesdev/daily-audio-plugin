@@ -22,6 +22,9 @@ const FLOOR: f64 = 1e-8;
 /// What a step with nothing in it is given.
 pub const NOTHING: i32 = -1;
 
+/// What a step too quiet to draw is given by `levels`, in dB.
+pub const SILENT: i32 = -120;
+
 pub struct Spread {
     window: Vec<f32>,
     // One turn of the circle in `LONG` steps, for the transform.
@@ -90,6 +93,37 @@ impl Spread {
         }));
     }
 
+    /// How loud `sound` is at each step of pitch, in whole dB under
+    /// full scale, into `levels`: a full note alone in its step is
+    /// nought. `SILENT` where there is nothing, the step is above
+    /// what the rate can carry, or `LONG` samples have not been
+    /// heard. For the Sidechain sheet's picture of what is followed.
+    pub fn levels(&mut self, rate: f32, sound: &[f32], levels: &mut Vec<i32>) {
+        levels.clear();
+        if sound.len() < LONG || rate <= 0.0 {
+            levels.resize(BANDS, SILENT);
+            return;
+        }
+        self.power(&sound[sound.len() - LONG..]);
+        // A note's power is spread over the steps of the transform
+        // beside it, half as much again as at its peak, by the window.
+        let whole = (LONG as f64 * 0.25).powi(2) * 1.5;
+        let step = rate as f64 / LONG as f64;
+        levels.extend((0..BANDS).map(|band| {
+            let edge = |k: usize| LOWEST_HZ * SPAN.powf(k as f64 / BANDS as f64);
+            let from = (edge(band) / step).round() as usize;
+            let to = ((edge(band + 1) / step).round() as usize).max(from + 1);
+            if to > LONG / 2 {
+                return SILENT;
+            }
+            let power: f64 = (from..to)
+                .map(|k| (self.re[k] as f64).powi(2) + (self.im[k] as f64).powi(2))
+                .sum();
+            let db = 10.0 * (power / whole).max(1e-30).log10();
+            (db.round() as i32).max(SILENT)
+        }));
+    }
+
     // The windowed transform of `sound` into `re` and `im`.
     fn power(&mut self, sound: &[f32]) {
         let bits = LONG.trailing_zeros();
@@ -132,6 +166,26 @@ mod tests {
 
     fn add(a: &[f32], b: &[f32]) -> Vec<f32> {
         a.iter().zip(b).map(|(a, b)| a + b).collect()
+    }
+
+    #[test]
+    fn a_note_is_as_loud_as_it_is_in_its_own_step_and_silent_elsewhere() {
+        let mut spread = Spread::default();
+        let mut levels = Vec::new();
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            let sound = add(&tone(100.0, 0.5, rate), &tone(3000.0, 0.05, rate));
+            spread.levels(rate, &sound, &mut levels);
+            assert_eq!(levels.len(), BANDS);
+            // Half of full scale is 6 dB under, a twentieth 26.
+            assert!((levels[band(100.0)] + 6).abs() <= 1, "{rate}: {levels:?}");
+            assert!((levels[band(3000.0)] + 26).abs() <= 1, "{rate}: {levels:?}");
+            assert!(levels[band(700.0)] < -90, "{rate}: {levels:?}");
+        }
+        // Too little heard to say, and the steps a rate cannot carry.
+        spread.levels(48_000.0, &[0.5; 100], &mut levels);
+        assert!(levels.iter().all(|v| *v == SILENT));
+        spread.levels(22_050.0, &tone(100.0, 0.5, 22_050.0), &mut levels);
+        assert_eq!(levels[BANDS - 1], SILENT);
     }
 
     #[test]

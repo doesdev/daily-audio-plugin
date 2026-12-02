@@ -169,6 +169,37 @@
     }
   },
   {
+    "name": "follow",
+    "values": {
+      "key": "On",
+      "push": 80,
+      "input": 0.8,
+      "level": 0.79,
+      "lean": 0.55,
+      "swing": 0.2,
+      "key_from": 40,
+      "key_to": 300
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-follow-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13,
+        0.13,
+        {
+          "followed": true
+        }
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
     "name": "quality",
     "values": {
       "input": 0.8,

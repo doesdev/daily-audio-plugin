@@ -587,6 +587,52 @@ export const guardAt = (row, t) => (t <= 0
 export const eased = (shown, next, by = 0.35) =>
   (shown === null ? next : shown + (next - shown) * by)
 
+// ---- what an effect with a sidechain follows (kit_dsp::Follow)
+
+// The ends of what can be followed, where each edge is off, and how
+// near the two edges may come: an octave.
+export const FOLLOW_FROM = 20
+export const FOLLOW_TO = 20000
+export const FOLLOW_GAP = 2
+
+// A pitch an edge can sit on: whole hertz low down, tens and then
+// hundreds higher up, and the ends themselves.
+export const followSnap = (hz) => {
+  const step = hz < 100 ? 1 : hz < 1000 ? 10 : 100
+  return clamp(Math.round(hz / step) * step, FOLLOW_FROM, FOLLOW_TO)
+}
+
+// Which edge a press at `t` along the strip takes hold of: the one
+// nearer in pitch, and between two that are off, the nearer end.
+export const followEdgeAt = (from, to, t) =>
+  (Math.abs(t - spreadT(from)) <= Math.abs(t - spreadT(to)) ? 'from' : 'to')
+
+// The two edges with `edge` moved to `hz`: it stops an octave short
+// of the other, which stays where it is.
+export const followEdges = (from, to, edge, hz) => (edge === 'from'
+  ? { from: followSnap(Math.min(hz, to / FOLLOW_GAP)), to }
+  : { from, to: followSnap(Math.max(hz, from * FOLLOW_GAP)) })
+
+export const followNarrowed = (from, to) =>
+  from > FOLLOW_FROM || to < FOLLOW_TO
+
+const pitchText = (hz) => (hz < 1000
+  ? `${Math.round(hz)} Hz`
+  : `${Number((hz / 1000).toFixed(hz < 10000 ? 2 : 1))} kHz`)
+
+// What the edges come to, in words.
+export const followSays = (from, to) => {
+  const [low, high] = [from > FOLLOW_FROM, to < FOLLOW_TO]
+  if (low && high) return `Listens from ${pitchText(from)} to ${pitchText(to)}`
+  if (low) return `Listens from ${pitchText(from)} up`
+  if (high) return `Listens up to ${pitchText(to)}`
+  return 'Listens to every pitch'
+}
+
+// How high on the strip a level stands, from 72 dB under full scale
+// at the foot to full scale at the top.
+export const followHeight = (db) => clamp((db + 72) / 72)
+
 export const EMPTY = {
   ready: false,
   name: '',
@@ -640,7 +686,12 @@ export const reduce = (state, msg) => {
         // with some of the sound and stands until it comes again.
         ...(msg.spread
           ? { spread: msg.spread.map((v) => (v < 0 ? null : v / 1000)) }
-          : state.signal?.spread ? { spread: state.signal.spread } : {})
+          : state.signal?.spread ? { spread: state.signal.spread } : {}),
+        // How loud what a sidechain plugin follows is at each of the
+        // same steps, in dB: it comes and stands the same way.
+        ...(msg.followed
+          ? { followed: msg.followed.map((v) => (v <= -120 ? null : v)) }
+          : state.signal?.followed ? { followed: state.signal.followed } : {})
       }
     }
   }
@@ -1080,6 +1131,9 @@ export const ICONS = {
   // Three bars of unlike height: the Mix set band by band.
   bands: 'M4.5 16V9.5M10 16V4M15.5 16v-4.5',
   lock: 'M5.5 9.5h9v6h-9zM7.5 9.5V7a2.5 2.5 0 0 1 5 0v2.5',
+  // A level that rises, holds and falls: what is listened to, between
+  // two pitches.
+  follow: 'M3.5 14.5h2.500l2.500-8h3l2.500 8h2.500',
   link: 'M8.5 11.5l3-3M9 6.5l1.2-1.2a3 3 0 0 1 4.3 4.3L13.3 11M11 ' +
     '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9'
 }
@@ -3033,6 +3087,16 @@ export const levelled = (ui, ...meters) => h('div.kit-levelled', {},
 export const listen = (handle, opts = {}) => {
   const el = choice(handle, opts)
   el.classList.add('kit-listen')
+  // A plugin with a sidechain can be heard by what it follows, too:
+  // one more pill, which is the Sidechain sheet's Hear by another way.
+  const hear = opts.ui?.p.key_hear
+  if (hear) {
+    const followed = hearPill(opts.ui, hear, 'Followed')
+    el.querySelector('.kit-options').append(followed)
+    const show = () => el.toggleAttribute('data-followed', hear.value > 0.5)
+    hear.on(show)
+    show()
+  }
   // Hearing a half and seeing how the halves agree go together: with
   // the page's `ui` to read the sound from, the line is under them.
   return opts.ui ? h('div.kit-hearing', {}, el, alike(opts.ui)) : el
@@ -3931,6 +3995,267 @@ const stereoPanel = (ui) => () => {
       pill('Done', false, closePanel, '.kit-done')),
     body
   ]
+}
+
+// ---- the sidechain: its switch in the foot, with the way into its
+// sheet set inside it, and the sheet
+
+// The pill that plays what the effect follows in place of what it
+// makes. A click leaves it on; held down, it is on only while held,
+// for a quick listen.
+const HELD_MS = 350
+const hearPill = (ui, hear, name) => {
+  let press = null
+  const el = pill(name, false, (event) => {
+    // From the keyboard there is no holding: it turns over.
+    if (!event.detail) hear.set(hear.value > 0.5 ? 0 : 1)
+  }, '.kit-hear')
+  const show = () => el.setAttribute('aria-pressed', String(hear.value > 0.5))
+  el.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    press = { was: hear.value > 0.5, at: performance.now() }
+    el.setPointerCapture(event.pointerId)
+    if (!press.was) hear.set(1)
+  })
+  const release = () => {
+    if (!press) return
+    const long = performance.now() - press.at > HELD_MS
+    if (press.was || long) hear.set(0)
+    press = null
+  }
+  el.addEventListener('pointerup', release)
+  el.addEventListener('pointercancel', release)
+  hear.on(show)
+  show()
+  return tipped(el, (help) => ({
+    title: name === 'Followed' ? 'Hear what is followed' : name,
+    text: help
+      ? 'Plays what the effect follows in place of what it makes, so ' +
+        'the part and the pitches can be set by ear. Hold it for a ' +
+        'quick listen.'
+      : ''
+  }))
+}
+
+// The strip of the Sidechain sheet: every pitch from 20 Hz to 20 kHz
+// with how loud what is followed is at each drawn behind, and the two
+// edges of what the effect listens to. Either is dragged; outside
+// them the strip is dimmed, since the effect does not hear it.
+const followStrip = (ui, from, to) => {
+  const canvas = h('canvas')
+  const room = h('div.kit-strip-room', { role: 'img', 'data-drag': 'true' },
+    canvas)
+  const el = h('div.kit-stereo-strip.kit-follow-strip', {},
+    h('div.kit-strip-name.kit-follow-more', {},
+      h('span', {}, 'What is followed, by pitch'),
+      h('span', {}, 'Drag either edge')),
+    room,
+    h('div.kit-strip-ends', { 'aria-hidden': 'true' },
+      ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
+  let shown = null
+  let held = null
+  const ask = drawn(el, canvas, (ctx, w, high, ink) => {
+    const y = (v) => high - 2 - v * (high - 8)
+    const [lo, hi] = [spreadT(from.plain) * w, spreadT(to.plain) * w]
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--track')
+    stroke(ctx, [[0, high - 1], [w, high - 1]])
+    // Each run of steps with sound in them is its own shape, drawn
+    // twice: faint for all of it, and again at full strength only
+    // between the edges.
+    const runs = (shown ?? []).reduce((all, v, i) => {
+      if (v === null) return [...all, []]
+      const point = [(i + 0.5) / shown.length * w, y(v)]
+      return [...all.slice(0, -1), [...all[all.length - 1], point]]
+    }, [[]]).filter((run) => run.length)
+    const shape = (fill, line) => runs.forEach((run) => {
+      ctx.fillStyle = ctx.strokeStyle = ink('--ink')
+      ctx.globalAlpha = fill
+      ctx.beginPath()
+      ctx.moveTo(run[0][0], high - 1)
+      run.forEach(([px, py]) => ctx.lineTo(px, py))
+      ctx.lineTo(run[run.length - 1][0], high - 1)
+      ctx.closePath()
+      ctx.fill()
+      ctx.globalAlpha = line
+      ctx.lineWidth = 1.5
+      ctx.lineJoin = 'round'
+      stroke(ctx, run.length > 1
+        ? run
+        : [[run[0][0] - 2, run[0][1]], [run[0][0] + 2, run[0][1]]])
+      ctx.globalAlpha = 1
+    })
+    shape(0.06, 0.25)
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(lo, 0, hi - lo, high)
+    ctx.clip()
+    shape(0.2, 1)
+    ctx.restore()
+    // An edge that is off is not drawn: there is nothing at the end
+    // of the strip to take hold of but the end itself.
+    ;[['from', lo, from.plain > FOLLOW_FROM], ['to', hi, to.plain < FOLLOW_TO]]
+      .forEach(([name, x, on]) => {
+        if (!on && held !== name) return
+        ctx.strokeStyle = ctx.fillStyle = ink(held === name ? '--touch' : '--ink')
+        ctx.lineWidth = 1
+        stroke(ctx, [[x, 0], [x, high]])
+        ctx.beginPath()
+        ctx.roundRect(x - 3, high / 2 - 9, 6, 18, 3)
+        ctx.fill()
+      })
+  })
+  const says = () => room.setAttribute('aria-label',
+    `${followSays(from.plain, to.plain)}. ` + ((shown ?? []).some((v) => v !== null)
+      ? 'Behind it, how loud what is followed is at each pitch.'
+      : 'Nothing is playing to follow.'))
+  let last = null
+  ui.store.on((state, prev) => {
+    if (state.signal === prev.signal || !el.isConnected) return
+    const levels = state.signal?.followed ?? null
+    if (levels === last) return
+    last = levels
+    shown = levels && levels.map((v, i) => (v === null
+      ? null
+      : eased(shown?.[i] ?? null, followHeight(v), 0.4)))
+    ask()
+    says()
+  })
+  ;[from, to].forEach((edge) => edge.on(() => { says(); ask() }))
+  const handles = { from, to }
+  const move = (event) => {
+    const box = room.getBoundingClientRect()
+    const hz = spreadHz((event.clientX - box.left) / box.width)
+    const next = followEdges(from.plain, to.plain, held, hz)
+    handles[held].move(normOf(handles[held].row, next[held]))
+  }
+  room.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    const box = room.getBoundingClientRect()
+    held = followEdgeAt(from.plain, to.plain,
+      (event.clientX - box.left) / box.width)
+    room.setPointerCapture(event.pointerId)
+    handles[held].begin()
+    ui.touch(handles[held].row.key)
+    move(event)
+    ask()
+  })
+  room.addEventListener('pointermove', (event) => { if (held) move(event) })
+  const stop = () => {
+    if (!held) return
+    handles[held].end()
+    held = null
+    ui.touch(null)
+    ask()
+  }
+  room.addEventListener('pointerup', stop)
+  room.addEventListener('pointercancel', stop)
+  // Twice on it puts both edges back at the ends.
+  room.addEventListener('dblclick', () => {
+    from.set(normOf(from.row, FOLLOW_FROM))
+    to.set(normOf(to.row, FOLLOW_TO))
+  })
+  says()
+  return el
+}
+
+// The Sidechain sheet: whether the effect follows its own sound or
+// the track routed to the sidechain, which part of that, between
+// which pitches, and a way to hear it. `own` is for an effect whose
+// own sound is followed by a half its settings already name: what to
+// say in place of the parts while it follows its own.
+const followPanel = (ui, { own = '' } = {}) => () => {
+  const { key, key_of: part, key_from: from, key_to: to, key_hear: hear } = ui.p
+  const sources = ['Input', 'Sidechain'].map((name, i) =>
+    pill(name, false, () => key.set(i)))
+  const said = h('span.kit-follow-said')
+  const parts = choice(part, { ui })
+  const ownNote = h('p.kit-follow-own', {}, own)
+  const of = h('div.kit-follow-of', {},
+    h('span.kit-title', {}, 'Of it'), parts, ownNote)
+  const show = () => {
+    const keyed = key.value > 0.5
+    sources.forEach((el, i) =>
+      el.setAttribute('aria-pressed', String((i === 1) === keyed)))
+    said.textContent = followSays(from.plain, to.plain)
+    const named = Boolean(own) && !keyed
+    parts.hidden = named
+    ownNote.hidden = !named
+  }
+  ;[key, from, to].forEach((handle) => handle.on(show))
+  show()
+  const body = h('div.kit-follow-sheet', {},
+    h('div.kit-follow-row', {},
+      h('div.kit-follow-of', {},
+        h('span.kit-title', {}, 'Follows'),
+        h('div.kit-options', { role: 'group', 'aria-label': 'Follows' },
+          sources.map((el, i) => tipped(el, (help) => ({
+            title: i ? 'The sidechain' : 'Its own input',
+            text: !help
+              ? ''
+              : i
+                ? 'Worked by the track the host routes to the sidechain. ' +
+                  'With nothing routed there it hears silence.'
+                : 'Worked by the sound it is put on.'
+          }))))),
+      of,
+      h('div.kit-values.kit-follow-more', { style: '--count: 2' },
+        value(from, { ui }), value(to, { ui }))),
+    followStrip(ui, from, to))
+  return [
+    h('div.kit-panel-bar', {},
+      h('b.kit-panel-title', {}, 'Sidechain'),
+      said,
+      h('span.kit-space'),
+      hearPill(ui, hear, 'Hear it'),
+      pill('Done', false, closePanel, '.kit-done')),
+    body
+  ]
+}
+
+// The Sidechain switch of a foot, and set inside it the round button
+// that opens its sheet: one thing to look at, so it is plain at a
+// glance what the button is for. The inner button is filled while
+// what is followed has been narrowed, by pitch or to one part, or is
+// being heard, so that is seen with the sheet shut. For any plugin
+// with `kit::key` and the four settings that go with it.
+export const follows = (ui, opts = {}) => {
+  const { key, key_of: part, key_from: from, key_to: to, key_hear: hear } = ui.p
+  const flip = h('button.kit-follow-switch', {
+    type: 'button',
+    onclick: () => key.set(key.value > 0.5 ? 0 : 1)
+  }, key.row.title)
+  const open = h('button.kit-follow-open', {
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-pressed': 'false',
+    'aria-label': 'What it follows',
+    onclick: () => togglePanel('follow', followPanel(ui, opts))
+  }, icon('follow'))
+  const el = h('div.kit-option.kit-follow', {}, flip, tipped(open, (help) => ({
+    title: 'What it follows',
+    text: help
+      ? 'Which part of the sidechain or the input the effect listens ' +
+        'to, between which pitches, and a way to hear it. ' +
+        `Now: ${followSays(from.plain, to.plain).toLowerCase()}.`
+      : followSays(from.plain, to.plain)
+  })))
+  const show = () => {
+    const keyed = key.value > 0.5
+    flip.setAttribute('aria-pressed', String(keyed))
+    el.dataset.on = String(keyed)
+    const set = followNarrowed(from.plain, to.plain) ||
+      part.value !== part.row.default || hear.value > 0.5
+    el.toggleAttribute('data-set', set)
+  }
+  ;[key, part, from, to, hear].forEach((handle) => handle.on(show))
+  show()
+  window.addEventListener('kit-panel', () => {
+    if (!el.isConnected) return
+    const now = document.querySelector('.kit-sheet')?.dataset.panel
+    open.setAttribute('aria-pressed', String(now === 'follow'))
+  })
+  return shell(key, 'flag', opts, el)
 }
 
 // ---- the tube and the transformer: a window each, the same in every

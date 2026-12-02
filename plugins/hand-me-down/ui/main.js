@@ -5,9 +5,8 @@
 // sides, so a body handed into one half alone shows in that half.
 
 import {
-  mount, glass, header, stage, readouts, meter, picture, sheet, values,
-  value, choice, menu, foot, h, column, listen, flag,
-  mixOf
+  mount, glass, header, stage, readouts, meter, picture, sheet, values, value,
+  choice, menu, foot, h, column, listen, mixOf, follows
 } from './kit/kit.js'
 import {
   RESTING, bodyAt, fall, heightOf, heirs, hitWeight, startsIn
@@ -219,5 +218,5 @@ mount((ui) => [
       value(ui.p.balance, { ui, bipolar: true }),
       value(ui.p.output, { ui, bipolar: true })),
     foot(ui, menu(ui.p.back, { ui }), choice(ui.p.into, { ui }),
-      flag(ui.p.key, { ui })))
+      follows(ui)))
 ], { presets: PRESETS })

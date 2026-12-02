@@ -143,6 +143,31 @@ nothing writes the memory and the core stays as it was.
 
 ![The sidechain writing the memory, leaning down](images/sidechain.png)
 
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what the hits are heard in. The
+button is filled whenever something there has been changed, so that
+is seen with the sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of that
+  sound is listened to: all of it in **Stereo**, each side following its own, or its **Middle** or its **Sides** alone.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them the effect
+  hears less the further out, by 24 dB an octave, and that part of
+  the strip is dimmed. Double-click the strip to put both back. Given the whole
+  window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Lodestone makes, for setting the rest by ear. Click it to leave
+  it on, or hold it for a quick listen.
+
+None of this filters the sound itself or makes it late: it changes
+only what the effect follows. With Input chosen the same goes for this track's own sound: following up to 200 Hz, only its low hits magnetise the core.
+
+![The Sidechain sheet: the sidechain's low end, from 40 to 300 Hz](images/follow.png)
+
 ### The transformer window
 
 **Transformer**, at the foot of the sheet, opens a window on the core.
