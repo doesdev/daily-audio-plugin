@@ -25,7 +25,9 @@ core that what follows plays through and wipes. The run of
 2026-12-01 took the tube-inspired shimmer lever and one of the
 things this list had as not built, microphony, and made Shiver: a
 valve's grid wire shaken by the plugin's own loudspeaker, its ring
-moving the valve's gain.
+moving the valve's gain. The run of 2026-12-02 dropped a reverse
+echo (below) and made Grit Iron on the transformer lever: the
+core's own Barkhausen crackle, counted from its flux.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
@@ -128,3 +130,4 @@ what kinds of idea they rated: it is the best guide to the next one.
 | Pan a mono line by its own detected pitch, like a piano's spread | Melda's modulators have a pitch mode that can drive pan; frequency panners exist | https://www.meldaproduction.com/tutorials/modulators-pitch-mode |
 | Mid and side wound on one core with both windings carrying their sound into one flux | Mid plus side is left and mid less side is right, so it comes to one core on each of left and right, which every stereo transformer emulation does. Made instead as a saturable reactor, one winding steering what the other gets through (Ironside) | plugins/ironside/NOVELTY.md |
 | A delay moved by the sound's own low end, the whole sound bending with its bass | Logic's Phase Distortion moves a delay by a low-passed copy of its own input, Kilohearts' Phase Distortion lets a signal move its own phase, and EffeTune's Doppler Distortion models each channel's own cone. Made instead with one half riding a cone the other fills (Cone Rider) | plugins/cone-rider/NOVELTY.md |
+| A reverse echo that plays each note backwards once the next note starts, the note's whole length, so the reversed hit lands about where the next would | US 6,479,740 (Schwartz and Hohl, 2000, lapsed) reverses a series of notes, each played back after the end of the note is detected; Mirror, Skew, Reverser and RP-Reverse reverse fixed or tempo-set chunks | https://patents.google.com/patent/US6479740 |
