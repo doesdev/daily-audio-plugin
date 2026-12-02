@@ -1,0 +1,366 @@
+# Grit Iron
+
+Grit Iron is a transformer whose core crackles. Iron is magnetised in
+small regions, and the walls between them do not slide smoothly as
+the sound moves through the core: they stick on flaws in the metal,
+then break free all at once and stick again. Each break is a click.
+That is Barkhausen noise, far too quiet to hear in a real
+transformer. Grit Iron turns it up.
+
+The clicks follow the core's flux, which is the sound added up over
+time, so it is the low end that makes them. A bass line crackles and
+a hi-hat as loud hardly does. After each turn of the bass's swing
+the walls hold until the flux has come back far enough to pull them
+free, so each swing starts clean and crackles as it crosses, in time
+with the note. A swing too small to free them makes no grit at all,
+and where the core is full the clicks thin out again.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Grit Iron on something with a low end: a bass, a drum bus, a
+synth pad, a whole mix. At its defaults the louder bass notes
+crackle and the quiet ones do not. Raise **Crackle** for more grit,
+lower **Pinning** to let quieter swings crackle too, and set
+**Grain** and **Tone** for what the grit sounds like. **Grit alone**
+plays the crackle by itself, which is the quickest way to hear what
+is making it.
+
+### The picture
+
+The dark glass shows the core's loop as a staircase.
+
+The dashed curve in the middle is the curve the core bends on: steep
+in the middle and flat at both ends, where the core is full. Either
+side of it is the loop that **Pinning** makes. The domain walls stand
+still until the flux has pulled them that far, so as the flux rises
+the core follows the curve set to the right, and as it falls the
+curve set to the left. The wider Pinning, the wider the loop.
+
+Over it, in ink, is the sound's own flux walked along the loop: one
+and a half swings of a low note as loud as **In**, or while sound
+plays, the last moments of the sound itself. Where the walls are
+pinned the walk runs flat across the loop; where they break free it
+climbs or falls in steps, and each step is a click. Under it, how
+many breaks that stretch took, or that the walls stayed pinned.
+
+![Too quiet to free the walls: pinned, no breaks](images/pinned.png)
+
+![Coarse grain: one big step, in the light theme](images/coarse.png)
+
+On the right is the grit lately: how loud the sound came in, dashed,
+and the grit it made, in columns, up to **Now**.
+
+At the left of the glass, **In** and **Out** are the levels before
+and after: each number is the peak, and the segments under it break
+at -24, -12, -6, -3 and 0 dB. The last segment lights if the level
+clips, and stays lit until you click it.
+
+The glass is also a control: drag it across for Pinning and up for
+Crackle. Double-click it to put both back.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it.
+
+![Pinning being dragged: the loop and its walk turn purple](images/held.png)
+
+![Grain being dragged, in the light theme](images/held-light.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one. The foot of the sheet says what
+the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it. With a number selected you can also start typing
+digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside
+the name is the preset that is loaded. Press it to open the presets:
+point at one to hear it, press it to keep it, and **Save as new**
+keeps your own, as a file under
+`%APPDATA%\doesdev\Grit Iron\Presets`. Grit Iron comes with five:
+Grit on the bass, Only the loud swings, Few big pops, Fine fizz on
+steel and The kick crackles it.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
+and **A B** flips between two sets of settings. The stacked bars step
+through three densities, the split disc switches theme, the two
+sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Grit
+
+**Crackle** is how loud the grit is, from 0 to 100%. At 0% Grit Iron
+is a plain transformer, exactly. The grit is added to what the core
+makes, so it is under the Mix with the rest of the effect.
+
+**Pinning** is how far the flux must come back after it turns before
+the walls break free, from 0 to 1 on the core's own scale, where a
+full level note at the core's **Size** swings it one either way at
+Drive 25%. Each swing of a note starts clean for that long and
+crackles after. A note whose whole swing is less than twice Pinning
+never crackles, however long it plays. Low, and nearly everything
+with a low end crackles; high, and only the loudest swings do. At 0
+every bit of flux crackles, and the grit follows the low end
+closely.
+
+**Grain** is many fine clicks or a few big ones, from 0 to 100%, at
+the same loudness. At 0% about four thousand avalanches are let go
+for each unit the walls travel, and the grit is a fine fizz; at 100%
+about a dozen, and it is a handful of pops. Their sizes are spread
+the way avalanches in iron are: many small, a few large.
+
+**Tone** is where the clicks are heard, from 500 Hz to 12 kHz: low
+thuds to a fine fizz. The clicks are heard through a band round it.
+
+**Grit alone**, at the foot of the sheet, plays the crackle by itself
+in place of the core, for setting the grit by ear. Mix still blends
+it with the sound that came in.
+
+![The grit alone](images/alone.png)
+
+Each side has its own core and its own walls, so the two sides
+crackle apart: a sound in the middle makes grit that is wide.
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the flux to another
+track. Route that track to Grit Iron's sidechain input in your host
+(the second input, named Sidechain), then switch it on. That track's
+low end now pulls the walls, and this track's own sound only passes
+through the core. So a kick on another channel can make the vocal's
+core crackle on each beat. The sidechain itself is never heard. With
+it on and nothing routed, nothing crackles. The picture still walks
+this track's own flux: the page is not sent the sidechain.
+
+![The sidechain making the core crackle](images/sidechain.png)
+
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what pulls the walls. The button is filled
+whenever something there has been changed, so that is seen with the
+sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of
+  that sound is counted: all of it in **Stereo**, each side its own,
+  or its **Middle** or its **Sides** alone.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them less is counted
+  the further out, by 24 dB an octave, and that part of the strip is
+  dimmed. Double-click the strip to put both back. Given the whole
+  window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Grit Iron makes, for setting the rest by ear. Click
+  it to leave it on, or hold it for a quick listen.
+
+None of this filters the sound itself or makes it late: it changes
+only what pulls the walls. With Input chosen the same goes for this
+track's own sound: following from 40 Hz up, a sub that would fill the
+core no longer crackles it.
+
+![The Sidechain sheet: the sidechain's middle, from 40 to 300 Hz](images/follow.png)
+
+### The transformer window
+
+**Transformer**, at the foot of the sheet, opens a window on the core.
+Every plugin of ours with a transformer has this same window. A dot
+on the button means something in there has been moved, **At rest**
+puts it all back, and **Done** closes the window. In Grit Iron the core is
+also what crackles, so each setting here changes the grit as well as
+the tone.
+
+![The transformer window, set as an O-12 kind](images/transformer.png)
+
+**Character** sets the whole window in one step, after a kind of
+transformer: a T14 microphone output, an O-12 ouncer, a gapped LO1166
+output, a clean nickel input or a big steel output. They are places
+to start from, not copies of a part.
+
+**Drive** is how hard the sound is pushed into the core, from 0 to
+100%, and is also on the sheet. Grit Iron starts it at 50%, so the
+core bends as it crackles. The more Drive, the further the sound
+swings along the core's curve: the more of it gets past **Pinning**,
+and the more crackle, as well as more of the core's own thickening.
+
+**Size** is how much iron there is: the note at which a full level
+fills the core, from 20 Hz to 1 kHz. The lower the note, the further
+it swings the core, and the more it crackles: a bass crackles far
+more than a high part at the same level. Raise Size to let the low
+mids crackle too.
+
+**Iron** is what the core is made of, from nickel at 0% to steel at
+100%. Nickel holds straight until a sudden knee, so it crackles
+evenly right up to the top of a loud swing and then stops. Steel
+bends sooner and more gently, so its crackle thins out earlier as
+the swing climbs.
+
+**Source** is how much what feeds the core resists, from 0 to 100%:
+more of the core's bend is heard, and less bass until the sound is
+loud.
+
+**Grip** is a standing current in a gapped core, from 0 to 100%: the
+core leans one way before the sound comes, which adds even harmonics
+of its own and gives up some bass. It changes the tone; the crackle
+is counted from the sound's own flux.
+
+**Top** brings the windings' resonance down into hearing, from 0 to
+100%, and **Ring** is how little the load damps it, from 0 to 100%:
+a smooth roll at the top, or a peak with an edge.
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the effect in the low mids and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands left or right to move it, and double-click a
+border to take it away. With the keyboard, the arrow keys set a band
+or move a border, Enter cuts a band in two and Delete takes a border
+away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not
+step at a border, it crosses it, and the crossing is the same width
+in Hz wherever the border is: wide to look at in the bass and a hair
+in the treble.
+
+Only what Grit Iron changed is divided into bands. The sound that came
+in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside
+its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
+Wide bands high up need little, and a narrow band low down needs the
+most, because telling 90 Hz from 190 Hz takes a longer look at the
+sound than telling 2 kHz from 5 kHz. The sheet says when a move
+changes it. Your host is told the new figure when you let go, and
+keeps the track in time; expect a short gap in the sound as it does.
+There is no way of doing this with no latency that leaves the dry
+sound untouched, so there is none here: for no latency, keep to one
+band.
+
+While Mix is set by band the Mix number on the main sheet is replaced
+by the bands themselves. Press them, or the button, to open the sheet
+again.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with four bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends what Grit Iron makes with the sound that came in, from
+0 to 100%.
+
+**Input** and **Output** are the two rings of the knob on the glass,
+under "Level". The inner ring is Input: the level of the sound as it
+comes in, before anything else, from -24 to +24 dB. The more of it,
+the further the sound swings the core and the more it crackles. A
+sidechain is left as it comes. The outer ring is Output: the level
+after everything else, from -24 to +24 dB. Each ring fills from the
+top, to the right for more and to the left for less. The number in
+the middle is Input's, and Output's while you are on the outer ring.
+
+![Input up and Output down by the same](images/levels.png)
+
+**Link levels** is the round button at the foot of the knob, and it
+starts on. With it on the whole knob is one control: drag it up and
+Input rises while Output falls by the same amount, so you hear the
+core work harder and not simply more level. Turn it off and each
+ring is its own: drag on the inner ring for Input, on the outer for
+Output. The wheel, the arrow keys, Shift for fine moves and a right
+click all work on a ring as they do on a number. The link is the
+editor's: automation of Input from your host moves Input alone.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, so you
+hear what the core and its grit do and are not fooled by their
+being louder. It works before Output, and moves over a few tenths of
+a second, so it never pumps.
+
+### Quality
+
+The core bends the sound, and bending makes a little above the top
+of hearing that would fold back down as tones that were never
+played. Grit Iron runs the core at a higher rate inside where there
+is room for it. Two settings say how, in Settings (the button with
+two sliders), under the line that says they are Grit Iron's own.
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
+4, 8 or 16 times. Leave it at Auto: it follows how far up the core
+each side is driven, and spends only what would be heard. The grit
+itself is made at the plain rate: clicks are not a bend, and nothing
+of them folds back.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with finer filters. **As playing** uses the Oversampling
+setting, and the rest are a rate by hand.
+
+**Keep as default** makes the two, as they stand, where every new
+Grit Iron starts, and sets every Grit Iron open in the project to
+match: **For Grit Iron**. **For every DAP plugin** does the same for
+all of ours that have these settings.
+
+Grit Iron comes out a little late for this: 39 samples while playing
+and 65 when rendering. It tells your host, which lines the other
+tracks up with it.
+
+### Left and right
+
+Each side has its own core, its own walls and its own grit. A sound
+panned hard left crackles the left alone. Grit Iron never splits the
+sound into middle and side.
+
+## Troubleshooting
+
+**Nothing crackles.** The sound's swing is inside Pinning: lower
+**Pinning**, raise **Drive** or Input, or lower nothing and raise
+**Size** if the part has little low end. Turn on **Grit alone** to
+hear whatever grit there is. With Sidechain on, check that a track is
+routed to it.
+
+**It crackles on everything.** Raise **Pinning** so only the louder
+swings crackle, or lower Drive.
+
+**The grit is too loud on the peaks.** Lower **Grain**: the same
+loudness spread over many small clicks has lower peaks than a few
+big ones.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**, and tick the ones to link. The transformer
+window's settings link with the same settings in any other DAP
+plugin with a transformer.

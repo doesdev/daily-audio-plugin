@@ -1,0 +1,58 @@
+{
+  "plugin": "grit-iron",
+  "kind": "Transformer saturation with grit in it: a core and its noise",
+  "leaders": [
+    {
+      "who": "Kazrog True Iron",
+      "does": "Transformer saturation with six voicings (108X, 4001B, V178, 111C, 1166, O-12): Crush with a x2, Strength, Morph, DNA, Mix and Out Gain, two preset slots per instance with copy between A and B, tooltips that can be shown or hidden, a window resized from its corner, nested preset folders",
+      "source": "https://m.barryrudolph.com/recall/manuals/kazrog_true_iron.pdf"
+    },
+    {
+      "who": "XLN Audio RC-20 Retro Color",
+      "does": "Lo-fi modules in a row (Noise, Wobble, Distort, Digital, Space, Magnetic, and Echo in version 2) each with one big knob and a Magnitude over all; the Noise module has crackle, cassette and VHS noise and more, Follow to make its level follow the input's, Duck to push it down under peaks, Tone and pre or post routing; version 2 adds full undo history, snapshot comparisons, loudness match and more than 250 presets",
+      "source": "https://assets.xlnaudio.com/documents/rc-20-retro-color_manual.pdf"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The core's loop as a staircase: the curve the core bends on, the band either side that Pinning holds the walls in, and the sound's own flux walked along it, stepping where the walls break free, so a person sees which swings crackle and which do not. True Iron and RC-20 have no picture of what they do."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with fine, wheel and arrows, a default one double-click away, typed values such as 4k for Tone. True Iron's manual names a finer Mix and no typed values; RC-20's names neither."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as RC-20 2 has, and True Iron's two slots."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about shown at the foot of the sheet as the pointer moves, as True Iron's tooltips do; RC-20 leaves it to its manual."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities, as True Iron's corner resize does."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the staircase turns purple while Pinning, Grain or Crackle is held, and the curve while the core's Drive or Iron is."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, and a person's are files to copy and share. RC-20 ships more than 250. Five is enough to show what Grit Iron is for, not a library. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It works on left and right: each side has its own core and its own crackle, and nothing in it splits the sound into mid and side",
+    "tube": "Its colour and its grit are a transformer's; there is no valve in it",
+    "transformer": true,
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true
+  }
+}
