@@ -8,8 +8,8 @@
 // columns, how far the wire has really moved, up to now.
 
 import {
-  mount, glass, header, stage, levelled, meter, picture, sheet, values,
-  value, foot, h, flag, TRAIL
+  mount, glass, header, stage, levelled, meter, picture, sheet, values, value,
+  foot, h, TRAIL, follows
 } from './kit/kit.js'
 import { fallen, loopGain, said } from './grid.js'
 
@@ -264,5 +264,5 @@ mount((ui) => [
       value(ui.p.ping, { ui }),
       value(ui.p.spread, { ui }),
       value(ui.p.mix, { ui })),
-    foot(ui, flag(ui.p.key, { ui })))
+    foot(ui, follows(ui)))
 ], { presets: PRESETS })

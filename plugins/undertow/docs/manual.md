@@ -151,6 +151,31 @@ so the ticks are drawn both sides.
 
 ![The sidechain doing the pushing](images/sidechain.png)
 
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down the bass that pushes. The
+button is filled whenever something there has been changed, so that
+is seen with the sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of that
+  sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them the effect
+  hears less the further out, by 24 dB an octave, and that part of
+  the strip is dimmed. Double-click the strip to put both back. Given the whole
+  window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Undertow makes, for setting the rest by ear. Click it to leave
+  it on, or hold it for a quick listen. The same switch is the Followed pill beside Both, Mid and Side on the glass.
+
+None of this filters the sound itself or makes it late: it changes
+only what the effect follows. Of this track's own sound the half is the one Steer names, so with Input chosen the sheet says so in place of the parts, and the two edges still apply. They come before Follow, which goes on taking the low end of whatever is left.
+
+![The Sidechain sheet: the sidechain's low end, from 40 to 300 Hz](images/follow.png)
+
 ### Valve
 
 **Drive** is how hard the carried half goes into the curve, from 0 to

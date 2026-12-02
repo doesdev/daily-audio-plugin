@@ -10,7 +10,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Delay, FLOOR, MOST, Match, MidSide, Oversampled, Smooth, Svf, pole,
+    BandMix, Bands, Bend, Delay, FLOOR, Follow, MOST, Match, MidSide, OF_MIDDLE, Oversampled,
+    Smooth, Svf, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -32,6 +33,10 @@ pub const OUTPUT: usize = 14;
 pub const LEVEL_LINK: usize = 15;
 pub const GUARD: usize = 16;
 pub const BANDS: usize = 17;
+pub const KEY_OF: usize = 29;
+pub const KEY_FROM: usize = 30;
+pub const KEY_TO: usize = 31;
+pub const KEY_HEAR: usize = 32;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -281,6 +286,7 @@ pub struct ConeRider {
     ride_mid: Smooth,
     throw: Smooth,
     matcher: Match,
+    follow: Follow,
     halves: MidSide,
     rendering: bool,
     cone: Cone,
@@ -366,6 +372,10 @@ impl Plugin for ConeRider {
         kit::band_mix(30, 4),
         kit::band_mix(31, 5),
         kit::band_mix(32, 6),
+        kit::key_half(33),
+        kit::key_from(34),
+        kit::key_to(35),
+        kit::key_hear(36),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -395,6 +405,7 @@ impl Plugin for ConeRider {
             ride_mid: Smooth::new(0.0, EASE_MS, rate),
             throw: Smooth::new(0.0, EASE_MS, rate),
             matcher: Match::new(rate),
+            follow: Follow::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
             cone: Cone::new(rate),
@@ -445,6 +456,7 @@ impl Plugin for ConeRider {
         self.ride_mid = Smooth::new(0.0, EASE_MS, rate);
         self.throw = Smooth::new(at(THROW) * 0.01 / SOUND, EASE_MS, rate);
         self.matcher = Match::new(rate);
+        self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
         self.halves.straighten(self.guard_start);
         self.cone = Cone::new(rate);
@@ -461,6 +473,7 @@ impl Plugin for ConeRider {
 
     fn reset(&mut self) {
         self.bands.reset();
+        self.follow.reset();
         self.halves.reset();
         self.cone.reset();
         self.sides.reset(|_| ());
@@ -491,6 +504,13 @@ impl Plugin for ConeRider {
         // The guard for bass on the sides is set and left: once a block.
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
+        // What pushes the cone is set and left: once a block.
+        self.follow.set(
+            OF_MIDDLE + block.choice(KEY_OF),
+            block.value(KEY_FROM),
+            block.value(KEY_TO),
+        );
+        let hearing = block.on(KEY_HEAR);
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
@@ -522,11 +542,17 @@ impl Plugin for ConeRider {
             // What fills the cone: the middle, or with the sidechain on
             // the middle of the track routed there, and then nothing
             // of this sound's own.
-            let pusher = match keyed {
-                true => (key_sample(block, 0, i) + key_sample(block, 1, i)) * 0.5 * gain_in,
-                false => mid,
+            // Of either it can be the sides in place of the middle,
+            // and only between two pitches.
+            let heard = match keyed {
+                true => self.follow.next(
+                    key_sample(block, 0, i) * gain_in,
+                    key_sample(block, 1, i) * gain_in,
+                ),
+                false => self.follow.next(left, right),
             };
-            at = self.cone.next(pusher, push);
+            block.follow(i, heard.raw);
+            at = self.cone.next(heard.one, push);
             self.reach = (self.reach - self.reach_fall).max(at.abs());
             let ahead = at * throw;
 
@@ -576,6 +602,12 @@ impl Plugin for ConeRider {
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => outs,
+            };
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }

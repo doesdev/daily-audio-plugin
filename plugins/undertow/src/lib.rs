@@ -6,8 +6,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Match, MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS,
-    Smooth, Svf, Tube, TubeShape,
+    BandMix, Bands, Delay, Follow, Match, MidSide, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
+    RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -35,6 +35,10 @@ pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
 pub const GUARD: usize = 22;
 pub const BANDS: usize = 23;
+pub const KEY_OF: usize = 35;
+pub const KEY_FROM: usize = 36;
+pub const KEY_TO: usize = 37;
+pub const KEY_HEAR: usize = 38;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -84,6 +88,7 @@ pub struct Undertow {
     // its best does it with no turn of phase; nought where not.
     guard_start: f32,
     matcher: Match,
+    follow: Follow,
     // The valve itself, as the tube window sets it, and which of the
     // middle and the sides is heard.
     // It runs at whatever rate keeps what it adds from folding back
@@ -181,6 +186,10 @@ impl Plugin for Undertow {
         kit::band_mix(36, 4),
         kit::band_mix(37, 5),
         kit::band_mix(38, 6),
+        kit::key_half(39),
+        kit::key_from(40),
+        kit::key_to(41),
+        kit::key_hear(42),
     ];
 
     // A sidechain: another track can do the pushing.
@@ -210,6 +219,7 @@ impl Plugin for Undertow {
             band_start: BandMix::plain(1.0),
             guard_start: 0.0,
             matcher: Match::new(rate),
+            follow: Follow::new(rate),
             tube: Oversampled::new(rate, false, Tube::new(rate)),
             need: Need::new(rate),
             rendering: false,
@@ -257,6 +267,7 @@ impl Plugin for Undertow {
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
+        self.follow = Follow::new(rate);
         self.tube = Oversampled::new(rate, self.rendering, Tube::new(rate));
         self.need = Need::new(rate);
         let late = self.tube.delay() + 1;
@@ -271,6 +282,7 @@ impl Plugin for Undertow {
 
     fn reset(&mut self) {
         self.bands.reset();
+        self.follow.reset();
         self.halves.reset();
         self.low.reset();
         self.lean = 0.0;
@@ -294,6 +306,17 @@ impl Plugin for Undertow {
         // The guard for bass on the sides is set and left: once a block.
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
+        // What pushes is set and left: once a block. Of this sound's
+        // own it is the half that Steer names, which is the effect;
+        // of a sidechain it is the half that is asked for. Either is
+        // followed only between the two pitches.
+        let part = match keyed {
+            true => OF_MIDDLE + block.choice(KEY_OF),
+            false => OF_MIDDLE,
+        };
+        self.follow
+            .set(part, block.value(KEY_FROM), block.value(KEY_TO));
+        let hearing = block.on(KEY_HEAR);
         // The valve is refined once a block: these are set and left,
         // not ridden.
         let quality = quality(
@@ -340,10 +363,14 @@ impl Plugin for Undertow {
             // What does the pushing: the other half of this sound, or
             // with the sidechain on, the middle of the track routed
             // there, and then nothing of this sound's own.
-            let pusher = match keyed {
-                true => (key_sample(block, 0, i) + key_sample(block, 1, i)) * 0.5,
-                false => passed,
+            let heard = match keyed {
+                true => self
+                    .follow
+                    .next(key_sample(block, 0, i), key_sample(block, 1, i)),
+                false => self.follow.next(passed, passed),
             };
+            block.follow(i, heard.raw);
+            let pusher = heard.one;
 
             // The bias is the leaning half's own low wave, not an
             // envelope of it: up and down push opposite ways.
@@ -396,6 +423,12 @@ impl Plugin for Undertow {
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => outs,
+            };
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }

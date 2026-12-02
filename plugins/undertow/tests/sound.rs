@@ -569,3 +569,37 @@ fn it_puts_nothing_on_a_half_that_was_silent() {
     nothing_is_put_on_a_half_that_was_silent::<Undertow>(&leaning(0.0), Half::Side);
     nothing_is_put_on_a_half_that_was_silent::<Undertow>(&leaning(1.0), Half::Mid);
 }
+
+#[test]
+fn of_its_own_sound_the_half_that_pushes_is_steers_whatever_a_sidechain_would_follow() {
+    // Bass in the middle pushing the sides: asked to follow the sides
+    // of a sidechain, with the sidechain off, it is still the middle
+    // that pushes. The half is the effect, and Steer names it.
+    let (_, tone, bass) = tone_and_bass();
+    let input = stereo(&bass, &tone);
+    let lean = [(PUSH, 100.0), (MIX, 100.0)];
+    let plain = settled(&mut with(&lean), &input);
+    let sides = [lean.as_slice(), &[(undertow::KEY_OF, 1.0)]].concat();
+    let asked = settled(&mut with(&sides), &input);
+    assert_eq!(worst(&plain.1, &asked.1), 0.0);
+}
+
+#[test]
+fn only_the_bass_between_the_edges_pushes_and_the_sound_is_not_filtered() {
+    // The same, following from 1 kHz up: the bass no longer pushes,
+    // so the sides come out as they do with no bass at all, and the
+    // bass itself is still in the middle, as loud as it went in.
+    let (nothing, tone, bass) = tone_and_bass();
+    let lean = [(PUSH, 100.0), (MIX, 100.0)];
+    let above = [lean.as_slice(), &[(undertow::KEY_FROM, 1000.0)]].concat();
+    let cut = settled(&mut with(&above), &stereo(&bass, &tone));
+    let pushed = settled(&mut with(&lean), &stereo(&bass, &tone));
+    let alone = settled(&mut with(&lean), &stereo(&nothing, &tone));
+    assert!(worst(&pushed.1, &alone.1) > 1e-3, "the bass pushes at rest");
+    assert!(
+        worst(&cut.1, &alone.1) < worst(&pushed.1, &alone.1) * 0.01,
+        "cut off from the bass the sides still lean: {}",
+        worst(&cut.1, &alone.1)
+    );
+    assert!(worst(&cut.0, &bass) < 1e-4, "the middle is not filtered");
+}

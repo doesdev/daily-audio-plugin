@@ -9,7 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follower, IronShape, Match, Need, Oversampled, Smooth, Transformer,
+    BandMix, Bands, Delay, Follow, Follower, IronShape, Match, Need, Oversampled, Smooth,
+    Transformer,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -34,6 +35,10 @@ pub const RENDER: usize = 17;
 pub const GAIN_IN: usize = 18;
 pub const LEVEL_LINK: usize = 19;
 pub const BANDS: usize = 20;
+pub const KEY_OF: usize = 32;
+pub const KEY_FROM: usize = 33;
+pub const KEY_TO: usize = 34;
+pub const KEY_HEAR: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -239,6 +244,7 @@ pub struct Lodestone {
     cores: [Oversampled<Transformer>; 2],
     needs: [Need; 2],
     memories: [Memory; 2],
+    follow: Follow,
     waiting: [Delay; 2],
 }
 
@@ -318,6 +324,10 @@ impl Plugin for Lodestone {
         kit::band_mix(32, 4),
         kit::band_mix(33, 5),
         kit::band_mix(34, 6),
+        kit::key_of(35),
+        kit::key_from(36),
+        kit::key_to(37),
+        kit::key_hear(38),
     ];
 
     // A sidechain: another track's hits can magnetise the core.
@@ -347,6 +357,7 @@ impl Plugin for Lodestone {
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Transformer::new(rate))),
             needs: [Need::new(rate); 2],
             memories: [Memory::new(rate); 2],
+            follow: Follow::new(rate),
             waiting: std::array::from_fn(|_| Delay::new(1)),
         }
     }
@@ -383,6 +394,7 @@ impl Plugin for Lodestone {
             std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Transformer::new(rate)));
         self.needs = [Need::new(rate); 2];
         self.memories = [Memory::new(rate); 2];
+        self.follow = Follow::new(rate);
         let late = self.cores[0].delay() + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));
     }
@@ -394,6 +406,7 @@ impl Plugin for Lodestone {
             .for_each(|c| c.reset(Transformer::reset));
         self.needs.iter_mut().for_each(Need::reset);
         self.memories.iter_mut().for_each(Memory::reset);
+        self.follow.reset();
         self.waiting.iter_mut().for_each(Delay::reset);
     }
 
@@ -404,6 +417,13 @@ impl Plugin for Lodestone {
         let gain_in = db_to_gain(block.value(GAIN_IN));
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
+        // What the hits are heard in is set and left: once a block.
+        self.follow.set(
+            block.choice(KEY_OF),
+            block.value(KEY_FROM),
+            block.value(KEY_TO),
+        );
+        let hearing = block.on(KEY_HEAR);
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
@@ -447,15 +467,21 @@ impl Plugin for Lodestone {
             let ins = [sample(block, 0, i) * gain_in, sample(block, 1, i) * gain_in];
             let mut outs = [0.0f32; 2];
             let mut made = 0.0;
+            // The hits are this side's own, or with the sidechain on
+            // the routed track's same side, and then none of this
+            // sound's own: the part of either that is asked for, and
+            // between the pitches asked for. Either way this sound
+            // wipes.
+            let heard = match keyed {
+                true => self
+                    .follow
+                    .next(key_sample(block, 0, i), key_sample(block, 1, i)),
+                false => self.follow.next(ins[0], ins[1]),
+            };
+            block.follow(i, heard.raw);
             for ch in 0..2 {
                 let x = ins[ch];
-                // The hits are this side's own, or with the sidechain
-                // on the routed track's same side, and then none of
-                // this sound's own. Either way this sound wipes.
-                let hitter = match keyed {
-                    true => key_sample(block, ch, i),
-                    false => x,
-                };
+                let hitter = [heard.left, heard.right][ch];
                 let lean = self.memories[ch].next(hitter, x, &rule);
                 let core = &mut self.cores[ch];
                 let rate = match quality.rate {
@@ -478,8 +504,14 @@ impl Plugin for Lodestone {
             // What it is matched to waits as long as the Mix is late.
             let came = self.bands.wait(0, came);
             let output = output * self.matcher.next(came, made, matching);
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => [outs[0] * output, outs[1] * output],
+            };
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
-                block.output(ch)[i] = *value * output;
+                block.output(ch)[i] = *value;
             }
         }
         let mut loudest = 0.0f32;

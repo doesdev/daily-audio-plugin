@@ -150,6 +150,31 @@ valve.
 
 ![The sidechain shaking the wire](images/sidechain.png)
 
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what shakes the wire. The
+button is filled whenever something there has been changed, so that
+is seen with the sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of that
+  sound is listened to: all of it in **Stereo**, each side following its own, or its **Middle** or its **Sides** alone.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them the effect
+  hears less the further out, by 24 dB an octave, and that part of
+  the strip is dimmed. Double-click the strip to put both back. Given the whole
+  window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Shiver makes, for setting the rest by ear. Click it to leave
+  it on, or hold it for a quick listen.
+
+None of this filters the sound itself or makes it late: it changes
+only what the effect follows. With Input chosen the same goes for the loudspeaker's own sound on its way back to the wire.
+
+![The Sidechain sheet: the sidechain's low end, from 40 to 300 Hz](images/follow.png)
+
 ### The tube window
 
 **Tube**, at the foot of the sheet, opens a window on the valve

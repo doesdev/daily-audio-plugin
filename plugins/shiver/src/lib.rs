@@ -8,8 +8,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf,
-    Tube, TubeShape,
+    BandMix, Bands, Delay, Follow, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS,
+    Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -36,6 +36,10 @@ pub const RENDER: usize = 19;
 pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
 pub const BANDS: usize = 22;
+pub const KEY_OF: usize = 34;
+pub const KEY_FROM: usize = 35;
+pub const KEY_TO: usize = 36;
+pub const KEY_HEAR: usize = 37;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -198,6 +202,7 @@ pub struct Shiver {
     sway: Smooth,
     ping: Smooth,
     matcher: Match,
+    follow: Follow,
     rendering: bool,
     // One valve and one wire a side. Each valve runs at whatever rate
     // keeps what it adds from folding back, and comes out late by a
@@ -286,6 +291,10 @@ impl Plugin for Shiver {
         kit::band_mix(31, 4),
         kit::band_mix(32, 5),
         kit::band_mix(33, 6),
+        kit::key_of(37),
+        kit::key_from(38),
+        kit::key_to(39),
+        kit::key_hear(40),
     ];
 
     // A sidechain: another track can shake the wire.
@@ -314,6 +323,7 @@ impl Plugin for Shiver {
             sway: Smooth::new(0.0, EASE_MS, rate),
             ping: Smooth::new(0.0, EASE_MS, rate),
             matcher: Match::new(rate),
+            follow: Follow::new(rate),
             rendering: false,
             valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
             needs: [Need::new(rate); 2],
@@ -361,6 +371,7 @@ impl Plugin for Shiver {
         self.sway = Smooth::new(at(SWAY) / 100.0, EASE_MS, rate);
         self.ping = Smooth::new(at(PING) / 100.0, EASE_MS, rate);
         self.matcher = Match::new(rate);
+        self.follow = Follow::new(rate);
         self.valves =
             std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Tube::new(rate)));
         self.needs = [Need::new(rate); 2];
@@ -377,6 +388,7 @@ impl Plugin for Shiver {
 
     fn reset(&mut self) {
         self.bands.reset();
+        self.follow.reset();
         self.valves.iter_mut().for_each(|v| v.reset(Tube::reset));
         self.needs.iter_mut().for_each(Need::reset);
         self.wires.iter_mut().for_each(Wire::reset);
@@ -399,6 +411,13 @@ impl Plugin for Shiver {
         let spread = block.value(SPREAD) / 100.0;
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
+        // What shakes the wires is set and left: once a block.
+        self.follow.set(
+            block.choice(KEY_OF),
+            block.value(KEY_FROM),
+            block.value(KEY_TO),
+        );
+        let hearing = block.on(KEY_HEAR);
         // The valve is refined once a block: these are set and left,
         // not ridden.
         let quality = quality(
@@ -456,15 +475,24 @@ impl Plugin for Shiver {
             let gain_in = self.gain_in.next(gain_in);
             let mut outs = [0.0f32; 2];
             let mut made = 0.0;
+            // What shakes the wire: this side's own loudspeaker, or
+            // with the sidechain on, the routed track's same side,
+            // and then none of this sound's own. Of either it can be
+            // the middle or the sides alone, and only between two
+            // pitches.
+            let heard = match keyed {
+                true => self
+                    .follow
+                    .next(key_sample(block, 0, i), key_sample(block, 1, i)),
+                false => self.follow.next(
+                    self.speakers[0].read(across[0]),
+                    self.speakers[1].read(across[1]),
+                ),
+            };
+            block.follow(i, heard.raw);
             for ch in 0..2 {
                 let x = sample(block, ch, i) * gain_in;
-                // What shakes the wire: this side's own loudspeaker,
-                // or with the sidechain on, the routed track's same
-                // side, and then none of this sound's own.
-                let shaker = match keyed {
-                    true => key_sample(block, ch, i),
-                    false => self.speakers[ch].read(across[ch]),
-                };
+                let shaker = [heard.left, heard.right][ch];
                 let wire = self.wires[ch].next(shaker * shake);
                 moved[ch] = moved[ch].max(travel(wire).abs());
                 let valve = &mut self.valves[ch];
@@ -497,8 +525,14 @@ impl Plugin for Shiver {
             // to waits as long as the Mix is late.
             let came = self.bands.wait(0, came);
             let output = output * self.matcher.next(came, made, matching);
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => [outs[0] * output, outs[1] * output],
+            };
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
-                block.output(ch)[i] = *value * output;
+                block.output(ch)[i] = *value;
             }
         }
         let mut loudest = 0.0f32;

@@ -9,8 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Delay, IronShape, Match, MidSide, Need, Oversampled, Smooth, Transformer,
-    pole,
+    BandMix, Bands, Bend, Delay, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE, Oversampled,
+    Smooth, Transformer, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -38,6 +38,10 @@ pub const GAIN_IN: usize = 20;
 pub const LEVEL_LINK: usize = 21;
 pub const GUARD: usize = 22;
 pub const BANDS: usize = 23;
+pub const KEY_OF: usize = 35;
+pub const KEY_FROM: usize = 36;
+pub const KEY_TO: usize = 37;
+pub const KEY_HEAR: usize = 38;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -128,6 +132,7 @@ pub struct Ironside {
     output: Smooth,
     gain_in: Smooth,
     matcher: Match,
+    follow: Follow,
     halves: MidSide,
     rendering: bool,
     // The middle's own core, heard, and the same core again read by
@@ -225,6 +230,10 @@ impl Plugin for Ironside {
         kit::band_mix(35, 4),
         kit::band_mix(36, 5),
         kit::band_mix(37, 6),
+        kit::key_half(38),
+        kit::key_from(39),
+        kit::key_to(40),
+        kit::key_hear(41),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -251,6 +260,7 @@ impl Plugin for Ironside {
             output: Smooth::new(1.0, EASE_MS, rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
+            follow: Follow::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
             heard: Oversampled::new(rate, false, Transformer::new(rate)),
@@ -298,6 +308,7 @@ impl Plugin for Ironside {
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
+        self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
         self.halves.straighten(self.guard_start);
         self.heard = Oversampled::new(rate, self.rendering, Transformer::new(rate));
@@ -313,6 +324,7 @@ impl Plugin for Ironside {
 
     fn reset(&mut self) {
         self.bands.reset();
+        self.follow.reset();
         self.halves.reset();
         self.heard.reset(Transformer::reset);
         self.core.reset();
@@ -338,6 +350,13 @@ impl Plugin for Ironside {
         // The guard for bass on the sides is set and left: once a block.
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
+        // What fills the core is set and left: once a block.
+        self.follow.set(
+            OF_MIDDLE + block.choice(KEY_OF),
+            block.value(KEY_FROM),
+            block.value(KEY_TO),
+        );
+        let hearing = block.on(KEY_HEAR);
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
@@ -380,12 +399,16 @@ impl Plugin for Ironside {
             let (mid, side) = kit_dsp::encode(left, right);
             // What fills the core: the middle, or with the sidechain on
             // the middle of the track routed there, and then nothing
-            // of this sound's own.
-            let filler = match keyed {
-                true => (key_sample(block, 0, i) + key_sample(block, 1, i)) * 0.5,
-                false => mid,
+            // of this sound's own. Of either it can be the sides in
+            // place of the middle, and only between two pitches.
+            let heard = match keyed {
+                true => self
+                    .follow
+                    .next(key_sample(block, 0, i), key_sample(block, 1, i)),
+                false => self.follow.next(left, right),
             };
-            self.core.next(filler);
+            block.follow(i, heard.raw);
+            self.core.next(heard.one);
             let open = self.core.opening(push);
             self.open = open.min(self.open + (1.0 - self.open) * back);
             self.full = (self.full - self.full_fall).max(1.0 - self.open);
@@ -432,6 +455,12 @@ impl Plugin for Ironside {
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => outs,
+            };
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }

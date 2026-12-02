@@ -52,6 +52,7 @@
     "quality": true,
     "levels": true,
     "stereo": true,
-    "bands": true
+    "bands": true,
+    "follow": true
   }
 }

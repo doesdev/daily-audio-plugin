@@ -99,6 +99,31 @@ drawn from its travel meter, which moves more slowly than a bass.
 
 ![The sidechain moving the cone](images/sidechain.png)
 
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what pushes the cone. The
+button is filled whenever something there has been changed, so that
+is seen with the sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of that
+  sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them the effect
+  hears less the further out, by 24 dB an octave, and that part of
+  the strip is dimmed. Double-click the strip to put both back. Given the whole
+  window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Cone Rider makes, for setting the rest by ear. Click it to leave
+  it on, or hold it for a quick listen. The same switch is the Followed pill beside Both, Mid and Side on the glass.
+
+None of this filters the sound itself or makes it late: it changes
+only what the effect follows. With Input chosen the same goes for this track's own sound: Sides pushes the cone from its sides in place of its middle.
+
+![The Sidechain sheet: the sidechain's low end, from 40 to 300 Hz](images/follow.png)
+
 ### Mid and side
 
 **Listen** is the three buttons on the glass above the meters.

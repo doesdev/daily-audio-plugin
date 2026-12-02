@@ -1,5 +1,19 @@
 # Shiver: what changed
 
+## 0.2.0 (2026-12-02)
+
+- The Sidechain switch has a round button set inside it that opens a
+  Sidechain sheet. There you choose which part of the sidechain, or
+  of the input, shakes the wire (all of it, its middle or its sides), and between
+  which two pitches, by dragging the edges of a strip that shows how
+  loud that sound is at each pitch. The sound itself is not filtered
+  and nothing is made late.
+- Hear it plays what is followed, by a click or for as long as it is
+  held, so the rest can be set by ear.
+- Four new settings for a host to automate: Part followed, Followed
+  from, Followed to and Hear followed. Projects saved before open as
+  they were.
+
 ## 0.1.2 (2026-12-01)
 
 - A host that works in doubles (64-bit) is given its sound back in

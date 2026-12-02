@@ -8,8 +8,8 @@
 // core has really kept over the last few seconds, up to now.
 
 import {
-  mount, glass, header, stage, levelled, meter, picture, sheet, values,
-  value, foot, h, flag, ironCurve
+  mount, glass, header, stage, levelled, meter, picture, sheet, values, value,
+  foot, h, ironCurve, follows
 } from './kit/kit.js'
 import { MOST_SCAR, STORY, leanOf, story } from './core.js'
 
@@ -278,5 +278,5 @@ mount((ui) => [
       value(ui.p.hold, { ui }),
       value(ui.p.iron_drive, { ui }),
       value(ui.p.mix, { ui })),
-    foot(ui, flag(ui.p.key, { ui })))
+    foot(ui, follows(ui)))
 ], { presets: PRESETS })

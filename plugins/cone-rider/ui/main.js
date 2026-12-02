@@ -7,8 +7,8 @@
 // of its travel. What a bass bends the sides by is said above that.
 
 import {
-  mount, glass, header, stage, meter, picture, sheet, values, value,
-  choice, foot, h, column, listen, flag, levelled
+  mount, glass, header, stage, meter, picture, sheet, values, value, choice,
+  foot, h, column, listen, levelled, follows
 } from './kit/kit.js'
 import { MOST_THROW, centsAt, qOf, reachAt, travel } from './cone.js'
 
@@ -279,5 +279,5 @@ mount((ui) => [
       value(ui.p.damping, { ui }),
       value(ui.p.mix, { ui }),
       value(ui.p.balance, { ui, bipolar: true })),
-    foot(ui, choice(ui.p.rides, { ui }), flag(ui.p.key, { ui })))
+    foot(ui, choice(ui.p.rides, { ui }), follows(ui)))
 ], { presets: PRESETS })

@@ -1,5 +1,19 @@
 # Hand-Me-Down: what changed
 
+## 0.4.0 (2026-12-02)
+
+- The Sidechain switch has a round button set inside it that opens a
+  Sidechain sheet. There you choose which part of the sidechain, or
+  of the input, says where notes start (all of it, its middle or its sides), and between
+  which two pitches, by dragging the edges of a strip that shows how
+  loud that sound is at each pitch. The sound itself is not filtered
+  and nothing is made late.
+- Hear it plays what is followed, by a click or for as long as it is
+  held, so the rest can be set by ear. With Both, Mid and Side on the glass there is now Followed, which is the same switch.
+- Four new settings for a host to automate: Part followed, Followed
+  from, Followed to and Hear followed. Projects saved before open as
+  they were.
+
 ## 0.3.3 (2026-12-01)
 
 - The Stereo sheet has more to show when it is given the whole

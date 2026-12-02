@@ -4,8 +4,8 @@
 // it. Dashed is where they would sit at rest; solid is where they are.
 
 import {
-  mount, glass, header, stage, meter, picture, sheet, values,
-  value, choice, foot, h, column, listen, tubeCurve, flag, levelled
+  mount, glass, header, stage, meter, picture, sheet, values, value, choice,
+  foot, h, column, listen, tubeCurve, levelled, follows
 } from './kit/kit.js'
 
 // As src/lib.rs has it.
@@ -180,5 +180,7 @@ mount((ui) => [
       value(ui.p.drive, { ui }),
       value(ui.p.mix, { ui }),
       value(ui.p.balance, { ui, bipolar: true })),
-    foot(ui, choice(ui.p.steer, { ui }), flag(ui.p.key, { ui })))
+    foot(ui, choice(ui.p.steer, { ui }), follows(ui, {
+      own: 'Of its own sound it follows the half that Steer names.'
+    })))
 ], { presets: PRESETS })

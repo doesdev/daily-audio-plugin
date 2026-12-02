@@ -9,7 +9,7 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
-use kit_dsp::{BandMix, Bands, Follower, Match, MidSide, Smooth};
+use kit_dsp::{BandMix, Bands, Follow, Follower, Match, MidSide, Smooth};
 
 // Indexes into PARAMS, for `Block`.
 pub const THRESHOLD: usize = 0;
@@ -29,6 +29,10 @@ pub const LISTEN: usize = 13;
 pub const KEY: usize = 14;
 pub const GUARD: usize = 15;
 pub const BANDS: usize = 16;
+pub const KEY_OF: usize = 28;
+pub const KEY_FROM: usize = 29;
+pub const KEY_TO: usize = 30;
+pub const KEY_HEAR: usize = 31;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -98,6 +102,7 @@ pub struct HandMeDown {
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
+    follow: Follow,
     halves: MidSide,
     output: Smooth,
 }
@@ -205,6 +210,10 @@ impl Plugin for HandMeDown {
         kit::band_mix(29, 4),
         kit::band_mix(30, 5),
         kit::band_mix(31, 6),
+        kit::key_of(32),
+        kit::key_from(33),
+        kit::key_to(34),
+        kit::key_hear(35),
     ];
 
     // A sidechain: another track can say where the notes start.
@@ -245,6 +254,7 @@ impl Plugin for HandMeDown {
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(48_000.0),
+            follow: Follow::new(48_000.0),
             halves: MidSide::new(48_000.0),
             output: Smooth::new(1.0, EASE_MS, 48_000.0),
         };
@@ -283,6 +293,7 @@ impl Plugin for HandMeDown {
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
+        self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.reset();
@@ -290,6 +301,7 @@ impl Plugin for HandMeDown {
 
     fn reset(&mut self) {
         self.bands.reset();
+        self.follow.reset();
         self.halves.reset();
         // The memory is not cleared: that is megabytes, and a host may
         // reset on the audio thread. With no note remembered nothing
@@ -324,6 +336,13 @@ impl Plugin for HandMeDown {
         // The guard for bass on the sides is set and left: once a block.
         self.halves.guard(block.value(GUARD));
         let keyed = block.on(KEY);
+        // Where notes are looked for is set and left: once a block.
+        self.follow.set(
+            block.choice(KEY_OF),
+            block.value(KEY_FROM),
+            block.value(KEY_TO),
+        );
+        let hearing = block.on(KEY_HEAR);
         let cross = CROSS_MS * 0.001 * self.rate;
         let end_fade = END_MS * 0.001 * self.rate;
         let room = self.ring[0].len() as u64;
@@ -340,10 +359,16 @@ impl Plugin for HandMeDown {
 
             // Where notes start: a jump over the sound's own recent
             // level, or with the sidechain on, the other track's.
-            let level = match keyed {
-                true => (key_sample(block, 0, i).abs() + key_sample(block, 1, i).abs()) * 0.5,
-                false => (left.abs() + right.abs()) * 0.5,
+            // Of either it can be the middle or the sides alone, and
+            // only between two pitches.
+            let heard = match keyed {
+                true => self
+                    .follow
+                    .next(key_sample(block, 0, i), key_sample(block, 1, i)),
+                false => self.follow.next(left, right),
             };
+            block.follow(i, heard.raw);
+            let level = (heard.left.abs() + heard.right.abs()) * 0.5;
             let (fast, slow) = (self.fast.next(level), self.slow.next(level));
             self.since = self.since.saturating_add(1);
             if self.since >= gap && fast > FLOOR && fast > slow * threshold {
@@ -408,6 +433,12 @@ impl Plugin for HandMeDown {
             let (mid, side) = self.halves.weigh(mid, side, balance, listen);
             let (out_l, out_r) = kit_dsp::decode(mid, side);
             let outs = [out_l * output, out_r * output];
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [heard.left, heard.right],
+                false => outs,
+            };
             for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = *value;
             }
