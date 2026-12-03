@@ -17,6 +17,19 @@ is in that plugin's own `CHANGELOG.md`.
   alone, for a plugin to mix and to twist. `docs/reverb.md` has the
   reading it was built from, the measures it is held to and where it
   is under the best.
+- Every editor opens a fifth larger: 984 pixels wide where it was
+  820. It was a little small on an ordinary screen, and the first
+  thing done with one was to drag it larger. Nothing in it moves;
+  the page is scaled to its window as before (`kit::opens_at`). The
+  kit does not keep a window's size itself, so a host that does not
+  remember it will open old projects at the new size too.
+- Icons sit in the middle of their buttons. The chain on a link
+  button was 2.7 pixels to the right, the Mix by band button's bars
+  3.5 and the Stereo button's 2, pushed over by the browser's own
+  padding; and six drawings (power, the tick, type, reset, paste and
+  the Sidechain sheet's) were up to a pixel high or low in their
+  box. A test now holds every icon to the middle of its box and of
+  its button.
 
 ## 2026-12-02
 

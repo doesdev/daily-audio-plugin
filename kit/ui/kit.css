@@ -1148,6 +1148,7 @@ button { cursor: pointer; }
   height: var(--target);
   display: grid;
   place-items: center;
+  padding: 0;
   border: 1px solid var(--edge);
   border-radius: 50%;
   background: transparent;
@@ -1388,6 +1389,7 @@ button { cursor: pointer; }
   flex: none;
   display: grid;
   place-items: center;
+  padding: 0;
   width: 20px;
   height: 20px;
   margin: -4px 0;
@@ -1617,6 +1619,7 @@ button { cursor: pointer; }
   flex: none;
   display: grid;
   place-items: center;
+  padding: 0;
   width: 26px;
   height: 26px;
   border: 1px solid var(--g-edge);
@@ -1829,6 +1832,7 @@ button { cursor: pointer; }
   flex: none;
   display: grid;
   place-items: center;
+  padding: 0;
   width: calc(var(--target) - 8px);
   height: calc(var(--target) - 8px);
   border: 1px solid var(--edge);

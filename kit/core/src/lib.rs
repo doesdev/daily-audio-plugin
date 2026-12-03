@@ -34,7 +34,7 @@ pub use param::{
     mix, output_level, oversampling, quality, range, render_quality, sides_from, toggle, tube_bias,
     tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
-pub use plugin::{Asset, Category, Info, Plugin, Role, Spec};
+pub use plugin::{Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};
 pub use scope::{LONG, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};
