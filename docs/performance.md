@@ -165,6 +165,41 @@ Two things were measured on the way:
   putting the difference right afterwards took the filters at 16
   times from 1.8% to 1.0%.
 
+## The reverb, and what a room costs
+
+Measured on 3 December 2026, when Stillroom put the kit's room in a
+plugin for the first time, on the same two-core Xeon:
+
+| | 48 kHz | 96 kHz |
+| --- | --- | --- |
+| The room as built | 3.8 to 4.5% | 9.7% |
+| The room at half the rate above 64 kHz | 4.0 to 4.5% | 4.4% |
+| Setting it (`Reverb::set`) | 10 to 22 microseconds | the same |
+| A reset, as built | | 0.26 to 0.30 ms |
+| A reset, marking the lines empty | microseconds | microseconds |
+
+At 96 kHz the room alone took a tenth of a core, the whole of the
+suite's budget, so above 64 kHz it now runs at half the host's rate
+between the oversampler's half-band filters (`docs/reverb.md` has
+what that does and does not change). Of its cost at 48 kHz, the
+lines' loss filters (64 second order filters in doubles a sample)
+are about a third, the four wandering lines a fifth, and the
+diffuser and the loop's own reading and mixing the rest.
+
+The kit's pitch reading (`kit_dsp::Pitch`) costs in proportion to
+the square of the lowest note it listens for: at 80 Hz one reading
+took 72 microseconds here, 43% of a buffer of 16 at 96 kHz on its
+own, and at 100 Hz 35. It falls once every 5 ms, so its share of a
+core is small (about 1.8%), but it is the slowest single block a
+plugin that follows pitch has. Stillroom listens from 100 Hz for
+that, and sets its room half way between two readings, so the two
+costs never fall in the same small block.
+
+Next for the room: the velvet feedback matrix `docs/reverb.md`
+names, to halve it. For the pitch reading: spreading one reading's
+sums over the samples of the 5 ms before it, so no one block carries
+all of it.
+
 ## Where vectors will pay, and what comes next
 
 Vector instructions do many of the same thing at once. Two kinds of

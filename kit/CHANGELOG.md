@@ -6,6 +6,27 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-03
 
+- A reverb asked for a fall it cannot give no longer goes silent with
+  NaN or grows without end. Its top falling in a twentieth of a
+  second beside a longer middle, in a large room, made a line's
+  filters not a number; it now falls as near as it can, and a line
+  that could gain is turned down until it cannot. Found by
+  clap-validator on Stillroom's first Windows run.
+- Every plugin is held to a new check, `settings_at_their_ends_stay_finite`:
+  every setting at one end or the other, the ends changed every
+  block, as clap-validator's parameter fuzzing does, and every sample
+  out must be a number. "Everything up" and "everything down" alone
+  never put Stillroom's breaking mix of ends together.
+- The reverb costs no more at 96 kHz than at 48. Above 64 kHz the
+  room runs at half the host's rate (a quarter above 128 kHz),
+  between the oversampler's half-band filters: its time at each
+  pitch and its level are as they were, and it starts under a
+  millisecond and a half later. At 96 kHz it had taken a tenth of a
+  core, a plugin's whole budget, on its own.
+- Resetting a reverb no longer clears its memory: the lines are
+  marked empty, which takes microseconds where clearing a large room
+  took a third of a millisecond at 96 kHz, a dropout at small
+  buffers. After a reset the room rings exactly as a new one.
 - The reverb's decay is set at five pitches where it was three: 63,
   250, 1,000, 4,000 and 16,000 Hz, with a smooth line between them.
   `Room::decay` is five times now and `split` is gone, since the

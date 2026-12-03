@@ -58,6 +58,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 |-------|---------------|
 | `spec_is_sound` | A reused id or key, a default out of range, text that does not read back |
 | `output_is_finite` | NaN, infinity or a peak over 16, at any settings, on silence, a voice, noise or an impulse |
+| `settings_at_their_ends_stay_finite` | Any sample not a number with every setting at one end or the other, the ends changed every block, as clap-validator fuzzes them |
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
@@ -408,8 +409,11 @@ right)` each sample, which gives the room alone: the plugin mixes it
 with the sound and adds any delay before it. `decay` is seconds to
 fall 60 dB at each of `DECAY_AT`: 63, 250, 1,000, 4,000 and 16,000
 Hz. A change of size glides. Setting
-it costs about 22 microseconds, so a plugin may move the decay with
-another sound, block by block. `docs/reverb.md` says why it is built
+it costs 10 to 22 microseconds, so a plugin may move the decay with
+another sound every few milliseconds; set it only when it has moved,
+on a count of samples and not of blocks. Above 64 kHz the room runs
+at half the host's rate inside (`docs/reverb.md`), and a reset only
+marks it empty, so it fits a small buffer. `docs/reverb.md` says why it is built
 as it is, what it is measured by and where it is under the best.
 
 ### Too large for a daily run

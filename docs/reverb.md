@@ -68,10 +68,32 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | The two sides | Alike by less than 0.1, and within a dB of each other |
 | Frozen | Within 0.2 dB after half a minute, a loud sound put in meanwhile |
 | A change of size | A glide with no click |
+| At 88.2, 96 and 192 kHz | The time asked at each pitch within a twentieth, the level of the plain rate within a dB, under a millisecond and a half later, nothing left over 34 kHz |
+| A reset | Under 40 microseconds, and a click after it rings as in a new room |
+| A room that cannot be met (the top in a twentieth of a second beside a minute, the largest size) | Every line's loss a number, and the room never grows |
 
-It costs about 3% of one core at 48 kHz, and a change of its
-settings about 22 microseconds, so a plugin may move the decay every
-block.
+It costs about 4% of one core at 48 kHz on the daily run's machine,
+and a change of its settings 10 to 22 microseconds, so a plugin may
+move the decay every few milliseconds.
+
+**Above 64 kHz it runs at half the host's rate** (a quarter above
+128 kHz), between two of the oversampler's half-band filters, the
+same ones `docs/quality.md` describes. Run at the host's own 96 kHz
+the room's work was twice what it is at 48, about a tenth of a core,
+which is the whole of a plugin's budget; and nothing a room adds
+over 24 kHz is heard. Its pass band ends at 0.417 of the room's own
+rate, 20 kHz at 96 kHz and 18.4 kHz at 88.2, with 80 dB under from
+the far side of the half. The filters make the room start up to a
+millisecond and a half later, which is heard as a touch more
+pre-delay. Found when Stillroom, the first plugin on the room, went
+over the budget at 96 kHz.
+
+**A reset marks the lines empty and does not clear them.** A host may
+reset a plugin on the audio thread, and clearing a large room's
+memory took a third of a millisecond at 96 kHz, longer than a buffer
+of 16 lasts (`docs/performance.md`, "dropouts at small buffers").
+Each line counts what has been written since, and anything older
+reads as nought.
 
 ## Where it is under
 
@@ -84,8 +106,13 @@ block.
   a third of a second at the top beside two seconds lower down, a
   line would have to lose 60 dB in one pass at one pitch and little
   at the next, which second order filters cannot do. The nearest
-  try is kept, and it is not near. A plugin should make the room
-  smaller as the times get shorter.
+  try is kept, and it is not near. Until 3 December the nearest try
+  could be not a number at all, or could lose nothing between the
+  five pitches and grow; now a try that is not a number is never
+  kept, and a line whose filters could add up to a gain is turned
+  down until they cannot (a shelf or a bell never gives more than
+  the larger of its own gain and nothing). A plugin should make the
+  room smaller as the times get shorter.
 - **Density comes from the diffuser alone.** A velvet or scattering
   feedback matrix gives the same density with half the lines and
   less than half the work. Ours spends sixteen lines and 3% of a

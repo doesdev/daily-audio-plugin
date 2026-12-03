@@ -30,6 +30,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn settings_at_their_ends_stay_finite() {
+            $crate::checks::settings_at_their_ends_stay_finite::<$plugin>();
+        }
+
+        #[test]
         fn sounds_at_its_defaults() {
             $crate::checks::sounds_at_its_defaults::<$plugin>();
         }
