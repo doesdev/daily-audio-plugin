@@ -1,0 +1,58 @@
+{
+  "plugin": "stillroom",
+  "kind": "An algorithmic reverb whose decay is steered by what it hears",
+  "leaders": [
+    {
+      "who": "FabFilter Pro-R 2",
+      "does": "A large display with the Decay Rate EQ (up to six bands drawn over pitch) and a Post EQ, a spectrum analyser over them by default whose curves fall away with the reverb time, a Space knob that shows the decay in seconds, Decay Rate from 25% to 400%, ducking and an auto gate that follow the input, freeze, values typed as 1k or A4 or 50%, Shift for fine and a click to reset, Undo, Redo, A/B and Copy in the top bar, a window in three sizes or dragged larger, and a preset browser with tags, favourites and search, its factory presets in folders by room size",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffpror2-manual.pdf"
+    },
+    {
+      "who": "ValhallaRoom",
+      "does": "A flat editor of sliders and knobs (Mix, Predelay, Decay and High Cut among them) with no live picture, a strip at the foot that gives a short explanation of the control under the pointer, and a preset menu to browse, load and save, with the state copied and pasted through the clipboard",
+      "source": "https://valhalladsp.com/?p=695"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The note's path over the last four seconds with the room's length standing behind it as columns, so a held note is seen to grow its room and a run to keep it small, and the band Steady allows drawn round the note while it is held. Pro-R 2 draws its decay over pitch and a spectrum; it shows nothing of why the room is as long as it is, since in Pro-R 2 it never changes by itself. ValhallaRoom has no picture."
+    },
+    "precision": {
+      "verdict": "under",
+      "note": "Every setting is a kit value: drag with Shift for fine, wheel and arrows, a default one double-click away, typed values with k. Pro-R 2 also takes a note name for a pitch, which the kit does not; nothing in Stillroom is set by pitch, so it is missed less here than it would be. Next: note names in the kit's typed values."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Pro-R 2's top bar has; ValhallaRoom has neither. The kit forgets them when the editor closes, which Pro-R 2's manual does not say either way."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about shown at the foot of the sheet as the pointer moves, as ValhallaRoom's strip does; Pro-R 2 names the control and its value on hover."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities, as Pro-R 2's sizes and dragged edges do."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: ink on the glass, the columns with gaps between, purple only for what the held setting shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own that show what it is for (a voice, a lead line, a pad on a sidechain), and a person's own are files to copy. Pro-R 2 ships a library in folders by room size. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "The room works on left and right as a stereo room does; nothing in it treats the middle and the sides apart",
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: a room adds no harmonics to fold back, so there is nothing to oversample",
+    "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a room is driven harder by a louder input",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true
+  }
+}

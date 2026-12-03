@@ -27,7 +27,10 @@ things this list had as not built, microphony, and made Shiver: a
 valve's grid wire shaken by the plugin's own loudspeaker, its ring
 moving the valve's gain. The run of 2026-12-02 dropped a reverse
 echo (below) and made Grit Iron on the transformer lever: the
-core's own Barkhausen crackle, counted from its flux.
+core's own Barkhausen crackle, counted from its flux. The run of
+2026-12-03 took the first direction again, on the kit's new room and
+pitch reading, and made Stillroom: a reverb whose decay follows how
+still the pitch is.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
@@ -39,6 +42,11 @@ to build as written:
 - An instrument with no oscillator in the usual sense: sound from a
   small rule run very fast.
 - Two simple processes cross-coupled, each steering the other.
+
+Left for a later run, from Stillroom's search: the same stillness
+steering something other than a room (a delay's feedback, a valve's
+bias, a chorus's depth), and a room whose decay at each of its five
+pitches follows the note being held. Neither has been searched.
 
 ## What the listener reaches for
 

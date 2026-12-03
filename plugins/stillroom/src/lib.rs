@@ -1,0 +1,580 @@
+//! Stillroom: a reverb whose decay follows whether the note is
+//! standing still. The pitch of what is played is read as it plays;
+//! while one note holds its pitch the room grows from the Moving
+//! decay toward the Held one, and the moment the pitch moves it
+//! shortens again. A held note blooms and a run stays clear.
+
+use kit::level::{db_to_gain, peak, to_fraction};
+use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
+use kit_dsp::{
+    BandMix, Bands, Delay, Follow, Match, OF_MIDDLE, Pitch, PitchRead, Reverb, Room, Smooth,
+};
+
+// Indexes into PARAMS, for `Block`.
+pub const MOVING: usize = 0;
+pub const HELD: usize = 1;
+pub const SETTLE: usize = 2;
+pub const LET_GO: usize = 3;
+pub const STEADY: usize = 4;
+pub const RESTS: usize = 5;
+pub const SIZE: usize = 6;
+pub const DARK: usize = 7;
+pub const WANDER: usize = 8;
+pub const PREDELAY: usize = 9;
+pub const MIX: usize = 10;
+pub const OUTPUT: usize = 11;
+pub const BYPASS: usize = 12;
+pub const MATCH: usize = 13;
+pub const KEY: usize = 14;
+pub const BANDS: usize = 15;
+pub const KEY_OF: usize = 27;
+pub const KEY_FROM: usize = 28;
+pub const KEY_TO: usize = 29;
+pub const KEY_HEAR: usize = 30;
+// Indexes into METERS.
+pub const INPUT: usize = 0;
+pub const LEVEL: usize = 1;
+pub const STILL: usize = 2;
+pub const NOTE: usize = 3;
+pub const ROOM: usize = 4;
+
+// What a rest does, In rests' choices.
+pub const KEEP: usize = 0;
+pub const AS_HELD: usize = 1;
+pub const AS_MOVING: usize = 2;
+
+/// The decays a person can set, shortest and longest, in seconds.
+pub const SHORTEST: f32 = 0.2;
+pub const LONGEST: f32 = 60.0;
+
+/// The notes listened for: from G2, near the bottom of a baritone,
+/// to the top of a soprano. A reading costs in proportion to the
+/// square of the longest period, and at 80 Hz one reading took 72
+/// microseconds, 43% of a buffer of 16 at 96 kHz on its own; at 100
+/// it is about a third less. A note under G2 is read as no note, so
+/// it keeps the room as it was (or as In rests says).
+pub const LOWEST_HZ: f32 = 100.0;
+pub const HIGHEST_HZ: f32 = 1200.0;
+
+/// The Note meter's scale: a pitch as a fraction from `LOWEST_HZ` to
+/// `HIGHEST_HZ`, evenly in octaves.
+pub fn note_fraction(hz: f32) -> f32 {
+    ((hz / LOWEST_HZ).log2() / (HIGHEST_HZ / LOWEST_HZ).log2()).clamp(0.0, 1.0)
+}
+
+/// The Room meter's scale: a decay as a fraction from `SHORTEST` to
+/// `LONGEST`, evenly in a log.
+pub fn room_fraction(seconds: f32) -> f32 {
+    ((seconds / SHORTEST).ln() / (LONGEST / SHORTEST).ln()).clamp(0.0, 1.0)
+}
+
+// How often the room may be set again: as often as the pitch is read,
+// which is every 128 samples at the rate the reading is made, about
+// 24 kHz (`kit_dsp::Pitch`), and half way between two readings, so
+// the two costs never fall in one small block. Counted in samples,
+// not blocks, so the size of a block is not heard. Setting the room
+// costs about ten microseconds and a reading a few tens, so it is
+// only set when its decay has moved by more than `NUDGE` since: a
+// step that small is not heard.
+const READ_EVERY: usize = 128;
+const READ_HZ: f32 = 24_000.0;
+const NUDGE: f32 = 0.01;
+
+// How many of the host's samples apart the readings fall.
+fn every(rate: f32) -> usize {
+    READ_EVERY * (rate / READ_HZ).round().max(1.0) as usize
+}
+
+// How fast a moved setting is followed, in ms.
+const EASE_MS: f32 = 20.0;
+
+// How slowly the note a held pitch is measured against drifts with
+// it, in seconds: slower than any vibrato, so vibrato is measured
+// against its middle, and quick enough that a slow glide inside
+// Steady stays held.
+const DRIFT_SECS: f64 = 0.4;
+
+// A reading less sure than this is no note.
+const SURE: f32 = 0.5;
+
+/// How much louder a held room is than a moving one, as a power of
+/// the ratio of their decays. A room's tail carries energy in
+/// proportion to its decay, so with nothing done a minute's room
+/// would be nearly 20 dB over a short one; the sound going in is
+/// turned down so that only this much of the length is heard as
+/// loudness: about 4 dB from the shortest room to the longest.
+pub const BLOOM: f32 = 0.2;
+
+/// The decay at stillness `still`, 0 (moving) to 1 (held), between
+/// `moving` and `held` seconds: evenly in a log, so each part of
+/// the way is the same ratio longer.
+pub fn decay_at(moving: f32, held: f32, still: f32) -> f32 {
+    let (moving, held) = (moving.max(SHORTEST), held.max(SHORTEST));
+    moving * (held / moving).powf(still.clamp(0.0, 1.0))
+}
+
+/// The decay at each of the room's five pitches, for a decay of
+/// `seconds` in the middle and Dark `dark`, 0 to 1: the top two are
+/// shorter the darker it is, the bass a little longer, as in a hall.
+pub fn tilt(seconds: f32, dark: f32) -> [f32; 5] {
+    let top = 1.0 - 0.8 * dark.clamp(0.0, 1.0);
+    let lows = 1.0 + 0.15 * dark.clamp(0.0, 1.0);
+    let at: [f32; 5] = [lows, lows.sqrt(), 1.0, top.sqrt(), top];
+    at.map(|k| seconds * k)
+}
+
+/// The gain on what goes into a room of `seconds` (see `BLOOM`),
+/// against a room of one second.
+pub fn feed(seconds: f32) -> f32 {
+    seconds.max(SHORTEST).powf(BLOOM - 1.0).sqrt()
+}
+
+/// How still the pitch is, from 0 (it has just moved) to 1 (it has
+/// held for Settle or longer), worked out from the readings of
+/// `Pitch` one sample at a time.
+#[derive(Debug, Clone, Copy)]
+pub struct Stillness {
+    rate: f64,
+    // The pitch the readings are measured against, in cents, and how
+    // long the readings have stayed within Steady of it.
+    middle: Option<f64>,
+    held_secs: f64,
+    still: f64,
+    // As set.
+    settle_secs: f64,
+    fall: f64,
+    steady: f64,
+    rests: usize,
+    drift: f64,
+}
+
+impl Stillness {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            rate: rate as f64,
+            middle: None,
+            held_secs: 0.0,
+            still: 0.0,
+            settle_secs: 0.6,
+            fall: 0.0,
+            steady: 50.0,
+            rests: KEEP,
+            drift: 1.0 - (-1.0 / (DRIFT_SECS * rate as f64)).exp(),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        (self.middle, self.held_secs, self.still) = (None, 0.0, 0.0);
+    }
+
+    /// Settle and Let go in milliseconds, Steady in cents, and what a
+    /// rest does (`KEEP`, `AS_HELD` or `AS_MOVING`).
+    pub fn set(&mut self, settle_ms: f32, let_go_ms: f32, steady_cents: f32, rests: usize) {
+        self.settle_secs = (settle_ms as f64 * 0.001).max(0.001);
+        // Let go is the time to fall most of the way: three time
+        // constants, as Settle is the whole way.
+        let tau = (let_go_ms as f64 * 0.001 / 3.0).max(1e-4);
+        self.fall = 1.0 - (-1.0 / (tau * self.rate)).exp();
+        self.steady = steady_cents.max(0.0) as f64;
+        self.rests = rests;
+    }
+
+    pub fn get(&self) -> f32 {
+        self.still as f32
+    }
+
+    /// One sample, with the latest reading: the stillness now.
+    #[inline]
+    pub fn next(&mut self, read: Option<PitchRead>) -> f32 {
+        let dt = 1.0 / self.rate;
+        match read.filter(|r| r.sure >= SURE && r.hz > 0.0) {
+            Some(read) => {
+                let cents = 1200.0 * (read.hz as f64 / 440.0).log2();
+                match self.middle {
+                    Some(middle) if (cents - middle).abs() <= self.steady => {
+                        self.middle = Some(middle + (cents - middle) * self.drift);
+                        self.held_secs += dt;
+                    }
+                    // A new note, or the first: it has held for no
+                    // time yet.
+                    _ => (self.middle, self.held_secs) = (Some(cents), 0.0),
+                }
+            }
+            None => match self.rests {
+                AS_HELD => self.held_secs += dt,
+                AS_MOVING => (self.middle, self.held_secs) = (None, 0.0),
+                _ => return self.still as f32,
+            },
+        }
+        // The room grows as the note holds, along a straight line to
+        // one over Settle, and falls toward that line over Let go
+        // when the note moves, so a new note shortens the room
+        // quickly but not with a jump.
+        let want = (self.held_secs / self.settle_secs).min(1.0);
+        self.still = match want >= self.still {
+            true => want,
+            false => self.still + (want - self.still) * self.fall,
+        };
+        self.still as f32
+    }
+}
+
+pub struct Stillroom {
+    rate: f32,
+    // The Mix, plain or by band, and what it was last settled to.
+    bands: Bands,
+    band_start: BandMix,
+    matcher: Match,
+    output: Smooth,
+    feed: Smooth,
+    follow: Follow,
+    pitch: Pitch,
+    stillness: Stillness,
+    reverb: Reverb,
+    predelay: [Delay; 2],
+    // Samples since the plugin was started or reset, counted round
+    // the readings' spacing.
+    since: usize,
+    every: usize,
+    // The latest reading, for the Note meter.
+    reading: Option<PitchRead>,
+    // The room as last set: its decay, and its size, Dark and Wander,
+    // or none, to have it set on the next sample.
+    decay: f32,
+    shape: Option<(f32, f32, f32)>,
+    tail_secs: f32,
+}
+
+impl Plugin for Stillroom {
+    const CATEGORY: kit::Category = kit::Category::Reverb;
+    const INFO: &'static Info = &Info {
+        name: "Stillroom",
+        vendor: kit::VENDOR,
+        url: "https://github.com/doesdev/daily-audio-plugin",
+        description: "A reverb whose room grows while the note holds still",
+        version: env!("CARGO_PKG_VERSION"),
+        // Fixed for good: hosts save projects by these three.
+        clap_id: "dev.doesdev.stillroom",
+        vst3_processor: [0xBAAF_54CB, 0x43F7_9B71, 0x4F7F_9134, 0x61FD_C61F],
+        vst3_controller: [0xBE43_6BD1, 0xA92E_05C3, 0xD4BC_24A5, 0x6D85_E7C2],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        // Taller than most: the sheet has tabs, and the picture needs
+        // the height to show a room growing.
+        size: (820, 620),
+        min_size: (615, 465),
+    };
+
+    // The ids are fixed for good too. A new setting takes the next id
+    // and goes wherever it reads best; none is ever reused.
+    const PARAMS: &'static [Param] = &[
+        range(0, "moving", "Moving", "Room", (0.2, 10.0, 0.8), "s")
+            .skew(2.0)
+            .decimals(2)
+            .about("How long the room rings while the pitch is moving: a run, a slide, a new note"),
+        range(1, "held", "Held", "Room", (0.5, 60.0, 10.0), "s")
+            .skew(2.0)
+            .decimals(1)
+            .about("How long the room rings once a note has held still for Settle"),
+        range(
+            2,
+            "settle",
+            "Settle",
+            "Stillness",
+            (50.0, 4000.0, 700.0),
+            "ms",
+        )
+        .skew(2.5)
+        .decimals(0)
+        .about("How long a note must hold before the room has grown all the way to Held"),
+        range(
+            3,
+            "let_go",
+            "Let go",
+            "Stillness",
+            (10.0, 1000.0, 120.0),
+            "ms",
+        )
+        .skew(2.5)
+        .decimals(0)
+        .about("How quickly the room shortens again once the pitch moves"),
+        range(4, "steady", "Steady", "Stillness", (5.0, 300.0, 60.0), "ct")
+            .skew(2.0)
+            .decimals(1)
+            .about("How far the pitch may waver, as vibrato does, and still count as held"),
+        list(
+            5,
+            "rests",
+            "In rests",
+            "Stillness",
+            &["Keep", "Held", "Moving"],
+            KEEP,
+        )
+        .about("What a rest does to the room: keeps it as it was, lets it grow, or shortens it"),
+        range(6, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
+            .decimals(0)
+            .about("How big the room is: how far apart its echoes fall"),
+        range(7, "dark", "Dark", "Room", (0.0, 100.0, 40.0), "%")
+            .decimals(0)
+            .about("How much sooner the top dies away than the middle"),
+        range(8, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
+            .decimals(0)
+            .about("How far the room's echoes drift, so no pitch rings on in a long tail"),
+        range(9, "predelay", "Pre-delay", "Room", (0.0, 200.0, 20.0), "ms")
+            .decimals(0)
+            .about("How long after the sound the room begins"),
+        // All room by default, as a reverb on a send is; the presets
+        // set it as one on the track itself would be.
+        kit::mix(10),
+        kit::output_level(11),
+        kit::bypass(12),
+        kit::level_match(13),
+        kit::key(14),
+        kit::band_count(15),
+        kit::band_border(16, 1),
+        kit::band_border(17, 2),
+        kit::band_border(18, 3),
+        kit::band_border(19, 4),
+        kit::band_border(20, 5),
+        kit::band_mix(21, 1),
+        kit::band_mix(22, 2),
+        kit::band_mix(23, 3),
+        kit::band_mix(24, 4),
+        kit::band_mix(25, 5),
+        kit::band_mix(26, 6),
+        kit::key_half(27),
+        kit::key_from(28),
+        kit::key_to(29),
+        kit::key_hear(30),
+    ];
+
+    // A sidechain: another track's notes can be the ones listened to.
+    const KEY_IN: u32 = 2;
+    const METERS: &'static [Param] = &[
+        meter(31, "input", "In"),
+        meter(32, "level", "Out"),
+        meter(33, "still", "Still").fraction(),
+        meter(34, "note", "Note").fraction(),
+        meter(35, "room", "Room").fraction(),
+    ];
+
+    const ASSETS: &'static [Asset] = &[
+        ("/main.js", "text/javascript", include_str!("../ui/main.js")),
+        ("/style.css", "text/css", include_str!("../ui/style.css")),
+        (
+            "/still.js",
+            "text/javascript",
+            include_str!("../ui/still.js"),
+        ),
+    ];
+
+    fn new() -> Self {
+        let rate = 48_000.0;
+        Self {
+            rate,
+            bands: Bands::new(rate, 0),
+            band_start: BandMix::plain(1.0),
+            matcher: Match::new(rate),
+            output: Smooth::new(1.0, EASE_MS, rate),
+            feed: Smooth::new(1.0, EASE_MS, rate),
+            follow: Follow::new(rate),
+            pitch: Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
+            stillness: Stillness::new(rate),
+            reverb: Reverb::new(rate),
+            predelay: std::array::from_fn(|_| Delay::new(1)),
+            since: 0,
+            every: every(rate),
+            reading: None,
+            decay: 0.8,
+            shape: None,
+            tail_secs: 15.0,
+        }
+    }
+
+    fn latency(&self) -> u32 {
+        self.bands.delay() as u32
+    }
+
+    // Long enough for the longest the room can be at these settings
+    // to fall 60 dB, after the pre-delay.
+    fn tail(&self) -> u32 {
+        (self.tail_secs * self.rate) as u32
+    }
+
+    // The Mix by band is late by what its bands need, and only as
+    // they stood when the plugin was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.band_start = BandMix::read(at, MIX, BANDS);
+        let longest = at(MOVING).max(at(HELD)) * tilt(1.0, at(DARK))[0];
+        self.tail_secs = longest + at(PREDELAY) * 0.001;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        BandMix::read(at, MIX, BANDS).latency_ms()
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        let at = |index: usize| Self::PARAMS[index].default as f32;
+        self.rate = rate;
+        self.bands = Bands::new(rate, self.band_start.latency_ms());
+        self.bands.start(self.band_start);
+        self.matcher = Match::new(rate);
+        self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
+        self.feed = Smooth::new(feed(at(MOVING)), EASE_MS, rate);
+        self.follow = Follow::new(rate);
+        self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
+        self.stillness = Stillness::new(rate);
+        self.reverb = Reverb::new(rate);
+        let most = (0.2 * rate) as usize + 2;
+        self.predelay = std::array::from_fn(|_| Delay::new(most));
+        self.since = 0;
+        self.every = every(rate);
+        self.reading = None;
+        self.decay = at(MOVING);
+        self.shape = None;
+    }
+
+    fn reset(&mut self) {
+        self.bands.reset();
+        self.follow.reset();
+        self.pitch.reset();
+        self.stillness.reset();
+        self.reverb.reset();
+        self.predelay.iter_mut().for_each(Delay::reset);
+        self.since = 0;
+        self.reading = None;
+        self.shape = None;
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        self.bands
+            .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
+        let output = db_to_gain(block.value(OUTPUT));
+        let matching = block.choice(MATCH) == 1;
+        let keyed = block.on(KEY);
+        let hearing = block.on(KEY_HEAR);
+        // What is listened to is set and left: once a block.
+        self.follow.set(
+            OF_MIDDLE + block.choice(KEY_OF),
+            block.value(KEY_FROM),
+            block.value(KEY_TO),
+        );
+        self.stillness.set(
+            block.value(SETTLE),
+            block.value(LET_GO),
+            block.value(STEADY),
+            block.choice(RESTS),
+        );
+        let (moving, held) = (block.value(MOVING), block.value(HELD));
+        let dark = block.value(DARK) / 100.0;
+        let size = block.value(SIZE) / 100.0;
+        let wander = block.value(WANDER) / 100.0;
+        let predelay = (block.value(PREDELAY) * 0.001 * self.rate).max(1.0);
+
+        let mut heard = 0.0f32;
+        for ch in 0..block.inputs() {
+            heard = heard.max(peak(block.input(ch)));
+        }
+        for i in 0..block.frames() {
+            let output = self.output.next(output);
+            let ins = [sample(block, 0, i), sample(block, 1, i)];
+            let came = ins[0] * ins[0] + ins[1] * ins[1];
+            // The notes listened to are this sound's own, or with the
+            // sidechain on the routed track's, and then none of this
+            // sound's: the half asked for, between the pitches asked
+            // for.
+            let listened = match keyed {
+                true => self
+                    .follow
+                    .next(key_sample(block, 0, i), key_sample(block, 1, i)),
+                false => self.follow.next(ins[0], ins[1]),
+            };
+            block.follow(i, listened.raw);
+            self.reading = self.pitch.next(listened.one);
+            let still = self.stillness.next(self.reading);
+            // The room is set again on a count of samples, half way
+            // between two readings.
+            let decay = decay_at(moving, held, still);
+            let shape = Some((size, dark, wander));
+            let moved = (decay / self.decay - 1.0).abs() > NUDGE || shape != self.shape;
+            if self.since == self.every / 2 && moved {
+                (self.decay, self.shape) = (decay, shape);
+                self.reverb.set(&Room {
+                    size,
+                    decay: tilt(self.decay, dark),
+                    wander,
+                    frozen: false,
+                });
+            }
+            self.since = (self.since + 1) % self.every;
+            let feed = self.feed.next(feed(self.decay));
+            let mut sent = [0.0f32; 2];
+            for ch in 0..2 {
+                let line = &mut self.predelay[ch];
+                line.write(ins[ch] * feed);
+                sent[ch] = line.read(predelay);
+            }
+            let (left, right) = self.reverb.next(sent[0], sent[1]);
+            let wet = [left, right];
+            let mut outs = [0.0f32; 2];
+            let mut made = 0.0;
+            for ch in 0..2 {
+                // The Mix, plain or by band: by band it is late by
+                // what the bands need.
+                outs[ch] = self.bands.next(ch, ins[ch], wet[ch]);
+                made += outs[ch] * outs[ch];
+            }
+            // Matched to what came in before the output trim, which is
+            // then the person's own to set on top. What it is matched
+            // to waits as long as the Mix is late.
+            let came = self.bands.wait(0, came);
+            let output = output * self.matcher.next(came, made, matching);
+            // Hearing what is followed is for setting it by ear: it
+            // is played as it is, in place of what was made.
+            let outs = match hearing {
+                true => [listened.left, listened.right],
+                false => [outs[0] * output, outs[1] * output],
+            };
+            for (ch, value) in outs.iter().enumerate().take(block.outputs()) {
+                block.output(ch)[i] = *value;
+            }
+        }
+        let mut loudest = 0.0f32;
+        for ch in 0..block.outputs() {
+            loudest = loudest.max(peak(block.output(ch)));
+        }
+        block.meter(INPUT, to_fraction(heard));
+        block.meter(LEVEL, to_fraction(loudest));
+        block.meter(STILL, self.stillness.get() as f64);
+        block.meter(
+            NOTE,
+            self.reading
+                .filter(|r| r.sure >= SURE)
+                .map_or(0.0, |r| note_fraction(r.hz) as f64),
+        );
+        block.meter(ROOM, room_fraction(self.decay) as f64);
+    }
+}
+
+// Sample `i` of sidechain channel `ch`: silence if nothing is routed.
+// A mono sidechain answers for both sides.
+#[inline]
+fn key_sample(block: &Block, ch: usize, i: usize) -> f32 {
+    block
+        .key(ch)
+        .map_or(0.0, |buf| buf.get(i).copied().unwrap_or(0.0))
+}
+
+// Sample `i` of input `ch`; a mono input answers for both sides.
+fn sample(block: &Block, ch: usize, i: usize) -> f32 {
+    let ch = ch.min(block.inputs().saturating_sub(1));
+    block.input(ch).get(i).copied().unwrap_or(0.0)
+}
+
+kit_vst3::export!(Stillroom);
+kit_clap::export!(Stillroom);
