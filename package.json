@@ -8,6 +8,7 @@
     "docs": "node scripts/docs.js",
     "bundle": "node scripts/bundle.js",
     "release": "node scripts/release.js",
+    "setup": "node scripts/setup.js",
     "gallery": "node scripts/gallery.js"
   },
   "devDependencies": {

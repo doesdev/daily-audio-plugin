@@ -70,6 +70,7 @@ export const STEPS = [
   ['scripts', node('scripts/test.js')],
   ['licences', node('scripts/licences.test.js')],
   ['every licence allows shipping', node('scripts/licences.js')],
+  ['the setup reads what the release packs', node('scripts/setup.test.js')],
   ['the page', node('kit/ui/test.js')],
   ['the rest of the page, on the gallery', node('kit/ui/gallery.test.js')],
   ['each plugin\'s own page', pages],

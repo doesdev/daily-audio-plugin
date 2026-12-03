@@ -24,6 +24,8 @@ repo, built on one kit, and released from here.
   - `test/` (`kit-test`): the checks every plugin is held to.
 - `plugins/`: one folder a plugin. `template/` is the one new plugins
   are copied from; it is not released.
+- `setup/` (`dap-setup`): one file that installs, updates and removes
+  every plugin (`docs/setup.md`). Its window is not built yet.
 - `scripts/`: making a plugin, its screenshots and manual, the check,
   bundling and releasing.
 - `ideas/`: what might be made, and a ledger of what was.

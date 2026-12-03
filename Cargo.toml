@@ -1,5 +1,5 @@
 [workspace]
-members = ["kit/core", "kit/dsp", "kit/webui", "kit/vst3", "kit/clap", "kit/test", "plugins/*"]
+members = ["kit/core", "kit/dsp", "kit/webui", "kit/vst3", "kit/clap", "kit/test", "plugins/*", "setup"]
 exclude = ["kit/ui"]
 resolver = "3"
 

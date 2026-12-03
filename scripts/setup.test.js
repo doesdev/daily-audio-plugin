@@ -1,0 +1,89 @@
+import test from 'mvt'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ROOT } from './lib/plugins.js'
+import { aboutOf, packOf } from './setup.js'
+
+const setup = (args) => execFileSync(
+  process.env.CARGO || 'cargo',
+  ['run', '-q', '-p', 'dap-setup', '--', ...args],
+  { cwd: ROOT, encoding: 'utf8' }
+).trim().split('\n')
+
+test('a plugin\'s one line is its README\'s first sentence', (assert) => {
+  const readme = [
+    '# Stillroom', '',
+    '![The editor](docs/shots/editor.png)', '',
+    'A reverb whose room grows while the note\nholds still. It listens.',
+    '', 'More.'
+  ].join('\n')
+  assert.is(
+    aboutOf(readme),
+    'A reverb whose room grows while the note holds still.'
+  )
+  assert.is(aboutOf('# Only a heading'), '')
+  assert.is(aboutOf('No full stop here'), 'No full stop here')
+})
+
+test('the setup reads a pack this script wrote, and installs from it', (
+  assert
+) => {
+  const dir = mkdtempSync(join(tmpdir(), 'dap-setup-test-'))
+  const libraries = [
+    Buffer.alloc(40000, 7),
+    Buffer.from(Array.from({ length: 30000 }, (_, i) => (i * 31) % 251))
+  ]
+  const file = join(dir, 'plugins.dappack')
+  writeFileSync(file, packOf([
+    {
+      id: 'stillroom',
+      name: 'Stillroom',
+      about: 'A reverb.',
+      version: '0.1.3',
+      library: libraries[0]
+    },
+    {
+      id: 'hand-me-down',
+      name: 'Hand Me Down',
+      about: 'A body.',
+      version: '0.4.1',
+      library: libraries[1]
+    }
+  ], '2026-12-03'))
+
+  assert.deepEqual(setup(['--carries', '--pack', file]), [
+    'Made 2026-12-03',
+    'Stillroom 0.1.3 (stillroom)',
+    'Hand Me Down 0.4.1 (hand-me-down)'
+  ])
+
+  const local = join(dir, 'local')
+  const at = ['--pack', file, '--local', local]
+  assert.deepEqual(setup(['--plan', ...at]), [
+    'Stillroom: will install 0.1.3',
+    'Hand Me Down: will install 0.4.1',
+    'Install 2'
+  ])
+  assert.deepEqual(setup(['--install', '--only', 'hand-me-down', ...at]), [
+    'Hand Me Down: installed 0.4.1'
+  ])
+  const common = join(local, 'Programs', 'Common')
+  const vst3 = join(
+    common, 'VST3', 'Hand Me Down.vst3', 'Contents', 'x86_64-win',
+    'Hand Me Down.vst3'
+  )
+  assert.truthy(readFileSync(vst3).equals(libraries[1]))
+  assert.truthy(
+    readFileSync(join(common, 'CLAP', 'Hand Me Down.clap'))
+      .equals(libraries[1])
+  )
+  assert.deepEqual(setup(['--plan', ...at]), [
+    'Stillroom: will install 0.1.3',
+    'Hand Me Down: up to date at 0.4.1',
+    'Install 1'
+  ])
+  assert.deepEqual(setup(['--remove-all', ...at]), ['Hand Me Down: removed'])
+  rmSync(dir, { recursive: true, force: true })
+})
