@@ -12,6 +12,10 @@ is in that plugin's own `CHANGELOG.md`.
   a different loop and will not sound the same to the sample: its
   times, density, colour and evenness measure the same or better,
   and it has not been heard yet.
+- A reverb no longer stops a plugin run at 1 kHz, which
+  clap-validator tries: the decay pitches had exactly the room they
+  needed there and rounding left a hair less. Found on Windows CI
+  before it was merged; now a test.
 - Decay points can be as close as half an octave, where an octave
   was the closest. Ten half an octave apart are each met within a
   fiftieth.

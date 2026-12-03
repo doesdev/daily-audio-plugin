@@ -347,7 +347,12 @@ fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
             _ => hz[k - 1] * APART,
         };
         let over = (decay.count - 1 - k) as i32;
-        hz[k] = asked.clamp(floor, top / APART.powi(over));
+        // At a rate too low to hold them all, or by a hair of
+        // rounding, the room left over can come out under the floor:
+        // the floor wins, and `clamp` is never asked for the
+        // impossible, which it answers by stopping the plugin.
+        let ceiling = (top / APART.powi(over)).max(floor);
+        hz[k] = asked.clamp(floor, ceiling);
     }
     hz
 }
@@ -1998,6 +2003,34 @@ mod tests {
                 let mean = falls.iter().sum::<f64>() / 60.0;
                 let spread = (falls.iter().map(|f| (f - mean).powi(2)).sum::<f64>() / 60.0).sqrt();
                 assert!(spread < 1.25, "size {size}, wander {wander}: {spread} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn at_any_rate_a_host_may_try_the_room_is_set_and_rings() {
+        // clap-validator runs a plugin at 1 kHz and at 768 kHz. At
+        // 1 kHz the five pitches have exactly the room they need,
+        // and a hair of rounding once left less: found on
+        // Stillroom's Windows run on 3 December.
+        for rate in [1000.0, 2000.0, 8000.0, 11_025.0, 384_000.0, 768_000.0] {
+            for size in [0.25, 2.0] {
+                let mut reverb = Reverb::new(rate);
+                for decay in [
+                    Decay::default(),
+                    Decay::at(&[(31.5, 2.0); MOST]),
+                    Decay::at(&[(20_000.0, 2.0); MOST]),
+                ] {
+                    reverb.set(&Room {
+                        size,
+                        decay,
+                        ..Room::default()
+                    });
+                    for i in 0..2000 {
+                        let (l, r) = reverb.next(if i == 0 { 1.0 } else { 0.0 }, 0.0);
+                        assert!(l.is_finite() && r.is_finite(), "{rate}, size {size}");
+                    }
+                }
             }
         }
     }
