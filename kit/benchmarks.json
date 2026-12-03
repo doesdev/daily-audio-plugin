@@ -1115,10 +1115,10 @@
           "source": "https://acris.aalto.fi/ws/portalfiles/portal/52251303/DAFx2020_paper_23.pdf"
         }
       ],
-      "ours": "kit_dsp::Reverb: a sixteen channel diffuser with no feedback (four steps of unlike delays, a shuffle and a Hadamard mix) into a loop of sixteen delay lines through a Householder mix, with all the decay in one filter a line, in proportion to its length. Room sets the size, the seconds to fall 60 dB at five pitches two octaves apart, how far four of the lines wander, and freeze. The time asked is met at the five pitches within a fiftieth and runs smoothly between them; the room is smooth from a tenth of a second on; no third of an octave outlasts the rest by 3 dB; the sides are unlike; frozen it holds within 0.2 dB for half a minute. About 4% of a core at 48 kHz on the daily run's machine, and no more at 88.2, 96 or 192 kHz, where the room runs at a half or a quarter of the host's rate between the oversampler's half-band filters and sounds the same (the time at each pitch, the level, and under a millisecond and a half later). A reset marks the lines empty and takes microseconds. docs/reverb.md has the reasons and the reading, and a demo renders it to be heard.",
+      "ours": "kit_dsp::Reverb: a sixteen channel diffuser with no feedback (four steps of unlike delays, a shuffle and a Hadamard mix) into a loop of sixteen delay lines through a Householder mix, with all the decay in one filter a line, in proportion to its length. Room sets the size, the seconds to fall 60 dB at five pitches, where those five are (two octaves apart from 63 Hz unless moved, anywhere an octave or more apart), how far four of the lines wander, and freeze. The time asked is met at the five pitches within a fiftieth, moved or not, and runs smoothly between them; the room is smooth from a tenth of a second on; no third of an octave outlasts the rest by 3 dB; the sides are unlike; frozen it holds within 0.2 dB for half a minute, and within half a dB for a minute with the lines wandering, which are read through an allpass that loses nothing. About 1.4% of a core at 48 kHz on the daily run's machine, the sixteen lines kept as one in memory, and no more at 88.2, 96 or 192 kHz, where the room runs at a half or a quarter of the host's rate between the oversampler's half-band filters and sounds the same (the time at each pitch, the level, and under a millisecond and a half later). A reset marks the lines empty and takes microseconds. docs/reverb.md has the reasons and the reading, and a demo renders it to be heard.",
       "verdict": "under",
-      "gap": "Decay by pitch at five fixed points where Pro-R 2 has six bands that move and the accurate designs ten an octave apart. A fall much shorter than the room's lines are long, beside a long one, cannot be met. Twice the lines and the work of a velvet-noise network. Nothing tuned by ear or training, no shaped early reflections, distance, styles, ducking or gate. No person has listened to it.",
-      "next": "A person listens to the demos. Then a velvet feedback matrix to halve the cost, decay bands that move, and a mix that turns slowly beside the wandering lines.",
+      "gap": "Decay by pitch at five points that move, their widths following from where they are, where Pro-R 2 has six bands each with its own width and the accurate designs ten an octave apart. A fall much shorter than the room's lines are long, beside a long one, cannot be met. Twice the lines of a velvet-noise network. The wander did not even out the fall of narrow bands by the one measure tried, so a turning mix waits on an ear. Nothing tuned by ear or training, no shaped early reflections, distance, styles, ducking or gate. No person has listened to it.",
+      "next": "A person listens to the demos, and says whether the wander wants a turning mix beside it. Then more decay bands with widths of their own, and a velvet feedback matrix for the same density from fewer lines.",
       "proof": [
         "every_line_falls_at_the_rate_asked_at_the_five_pitches",
         "between_the_five_the_time_runs_smoothly_from_one_to_the_next",
@@ -1127,6 +1127,10 @@
         "the_room_is_smooth_within_a_tenth_of_a_second_and_stays_so",
         "no_pitch_outlasts_the_rest",
         "frozen_the_room_loses_nothing_and_takes_nothing_in",
+        "frozen_with_the_lines_wandering_the_room_still_loses_nothing",
+        "the_five_pitches_can_be_moved_and_every_line_still_falls_as_asked",
+        "moved_pitches_leave_no_pitch_between_them_outside_its_neighbours",
+        "pitches_put_too_close_or_out_of_order_are_moved_apart",
         "above_64_khz_the_room_runs_at_half_the_rate_and_sounds_the_same",
         "a_reset_is_quick_and_what_was_in_the_room_is_gone",
         "a_room_asked_for_what_it_cannot_give_is_still_a_room"

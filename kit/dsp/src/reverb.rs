@@ -64,9 +64,14 @@ pub struct Room {
     /// The room's size, `SIZE.0` to `SIZE.1`: every delay in it is
     /// this many times its length at one.
     pub size: f32,
-    /// Seconds to fall 60 dB at each of `DECAY_AT`, lowest first,
-    /// and between them a smooth line through the five. Neighbours
-    /// more than about four to one apart are met less closely.
+    /// The five pitches the decay is set at, in Hz, lowest first:
+    /// `DECAY_AT` unless moved. Each is kept an octave or more over
+    /// the one before, the lowest at 20 Hz or over and the highest
+    /// under what the rate can carry.
+    pub at: [f32; BANDS],
+    /// Seconds to fall 60 dB at each of `at`, lowest first, and
+    /// between them a smooth line through the five. Neighbours more
+    /// than about four to one apart are met less closely.
     pub decay: [f32; BANDS],
     /// How far the wandering lines wander, 0 to 1.
     pub wander: f32,
@@ -79,6 +84,7 @@ impl Default for Room {
     fn default() -> Self {
         Self {
             size: 1.0,
+            at: DECAY_AT,
             decay: [2.4, 2.2, 2.0, 1.5, 0.8],
             wander: 0.5,
             frozen: false,
@@ -86,62 +92,84 @@ impl Default for Room {
     }
 }
 
-// A delay line whose length can glide and be read between samples.
+// Sixteen delay lines whose lengths can glide and be read between
+// samples, kept as one: a sample of each side by side, so a write is
+// sixteen neighbours and not sixteen places, which is most of what a
+// room costs.
 #[derive(Debug, Clone)]
-struct Line {
+struct Bank {
     buf: Vec<f32>,
+    // How many samples of each line there is room for, less one.
+    mask: usize,
     at: usize,
-    // How many samples have been written since the line was last
+    // How many samples have been written since the bank was last
     // cleared: anything further back reads as nought. Clearing marks
-    // the line empty instead of emptying it, which for a room's
-    // seconds of memory would take longer than a small buffer lasts.
+    // it empty instead of emptying it, which for a room's seconds of
+    // memory would take longer than a small buffer lasts.
     fresh: usize,
-    len: f32,
-    want: f32,
+    len: [f32; N],
+    want: [f32; N],
+    // The lengths as whole numbers, for when they are at rest.
+    whole: [usize; N],
+    // Whether any length is on its way to where it is wanted.
+    moving: bool,
 }
 
-impl Line {
+impl Bank {
     fn new(longest: usize) -> Self {
+        let room = longest.next_power_of_two().max(8);
         Self {
-            buf: vec![0.0; longest.next_power_of_two().max(8)],
+            buf: vec![0.0; room * N],
+            mask: room - 1,
             at: 0,
             fresh: 0,
-            len: 1.0,
-            want: 1.0,
+            len: [1.0; N],
+            want: [1.0; N],
+            whole: [1; N],
+            moving: false,
         }
     }
 
     fn clear(&mut self) {
         self.fresh = 0;
         self.len = self.want;
+        self.whole = self.want.map(|want| want as usize);
+        self.moving = false;
     }
 
-    // The sample written `back` writes before the last, or nought if
-    // that was before the line was cleared.
+    // Where each line is wanted from here on.
+    fn ask(&mut self, want: [f32; N]) {
+        self.want = want;
+        self.moving = self.len != self.want;
+        self.whole = self.want.map(|want| want as usize);
+    }
+
+    // The sample of line `i` written `back` writes before the last,
+    // or nought if that was before the bank was cleared.
     #[inline]
-    fn tap(&self, back: usize) -> f32 {
+    fn tap(&self, i: usize, back: usize) -> f32 {
         match back < self.fresh {
-            true => self.buf[(self.at + self.buf.len() - back) & (self.buf.len() - 1)],
+            true => self.buf[((self.at + self.mask + 1 - back) & self.mask) * N + i],
             false => 0.0,
         }
     }
 
-    // What went in `back` samples ago. On a whole number it is that
-    // sample as it was; between two, a curve through four.
+    // What went into line `i` `back` samples ago. On a whole number
+    // it is that sample as it was; between two, a curve through four.
     #[inline]
-    fn read(&self, back: f32) -> f32 {
+    fn read(&self, i: usize, back: f32) -> f32 {
         let whole = back as usize;
         let part = back - whole as f32;
         if part == 0.0 {
-            return self.tap(whole);
+            return self.tap(i, whole);
         }
         // A curve through the sample before `whole` and the three
         // from it on.
         let (y0, y1, y2, y3) = (
-            self.tap(whole.saturating_sub(1)),
-            self.tap(whole),
-            self.tap(whole + 1),
-            self.tap(whole + 2),
+            self.tap(i, whole.saturating_sub(1)),
+            self.tap(i, whole),
+            self.tap(i, whole + 1),
+            self.tap(i, whole + 2),
         );
         let c1 = 0.5 * (y2 - y0);
         let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
@@ -149,23 +177,43 @@ impl Line {
         ((c3 * part + c2) * part + c1) * part + y1
     }
 
-    // The length a step nearer to where it is wanted; once it is
-    // there it is exactly there, and reads are whole again.
+    // Every length a step nearer to where it is wanted; once one is
+    // there it is exactly there, and its reads are whole again. With
+    // none on its way there is nothing to do, which is nearly always.
     #[inline]
-    fn glide(&mut self) -> f32 {
-        let gap = self.want - self.len;
-        self.len = match gap.abs() < 0.01 {
-            true => self.want,
-            false => self.len + gap * GLIDE,
-        };
-        self.len
+    fn glide(&mut self) {
+        if !self.moving {
+            return;
+        }
+        let mut moving = false;
+        for (len, want) in self.len.iter_mut().zip(self.want) {
+            let gap = want - *len;
+            *len = match gap.abs() < 0.01 {
+                true => want,
+                false => *len + gap * GLIDE,
+            };
+            moving |= *len != want;
+        }
+        self.moving = moving;
+    }
+
+    // What went into every line its own length ago, less `less`
+    // samples. With the lengths at rest and the bank full, which is
+    // nearly always, that is sixteen plain loads.
+    #[inline]
+    fn read_all(&self, less: usize) -> [f32; N] {
+        if self.moving || self.fresh <= self.mask {
+            return std::array::from_fn(|i| self.read(i, self.len[i] - less as f32));
+        }
+        let from = self.at + self.mask + 1 + less;
+        std::array::from_fn(|i| self.buf[((from - self.whole[i]) & self.mask) * N + i])
     }
 
     #[inline]
-    fn write(&mut self, x: f32) {
-        self.at = (self.at + 1) & (self.buf.len() - 1);
-        self.buf[self.at] = x;
-        self.fresh = (self.fresh + 1).min(self.buf.len());
+    fn write(&mut self, x: &[f32; N]) {
+        self.at = (self.at + 1) & self.mask;
+        self.buf[self.at * N..self.at * N + N].copy_from_slice(x);
+        self.fresh = (self.fresh + 1).min(self.mask + 1);
     }
 }
 
@@ -173,7 +221,63 @@ impl Line {
 // filters for the bands either side of it, a shelf at each end and a
 // bell at each of the two between. Second order, memory in doubles.
 const FILTERS: usize = BANDS - 1;
-const BELL_Q: f64 = 0.667;
+// The lowest a pitch is put, and the highest as a share of the rate.
+const LOWEST_HZ: f64 = 20.0;
+const HIGHEST_OF_RATE: f64 = 0.4;
+
+// The five pitches as asked, put where they can be met: each a number,
+// an octave or more over the one before, the lowest at `LOWEST_HZ` or
+// over and the highest under what the rate can carry. Each is given
+// room for those over it, so the five always fit.
+fn placed(at: [f32; BANDS], rate: f32) -> [f64; BANDS] {
+    let top = rate as f64 * HIGHEST_OF_RATE;
+    let mut hz = [0.0; BANDS];
+    for k in 0..BANDS {
+        let asked = match at[k].is_finite() {
+            true => at[k] as f64,
+            false => DECAY_AT[k] as f64,
+        };
+        let floor = match k {
+            0 => LOWEST_HZ,
+            _ => hz[k - 1] * 2.0,
+        };
+        let over = (BANDS - 1 - k) as i32;
+        hz[k] = asked.clamp(floor, top / 2f64.powi(over));
+    }
+    hz
+}
+
+// Where a room's five pitches are, as its filters need them: each as
+// an angle, the two shelves' corners, and how sharp the two bells are.
+#[derive(Debug, Clone, Copy)]
+struct Places {
+    turns: [f64; BANDS],
+    corners: (f64, f64),
+    sharp: [f64; 2],
+}
+
+impl Places {
+    fn new(hz: &[f64; BANDS], rate: f32) -> Self {
+        let turn = |hz: f64| 2.0 * PI * hz / rate as f64;
+        // A bell is as wide as half the way between its neighbours,
+        // so that neighbours meet halfway; two octaves, with the five
+        // where they are by default.
+        let sharp = |k: usize| {
+            let wide = 2f64.powf((hz[k + 1] / hz[k - 1]).log2() * 0.5);
+            wide.sqrt() / (wide - 1.0)
+        };
+        Self {
+            turns: hz.map(turn),
+            // A shelf's corner is halfway, as a ratio, to the next
+            // pitch in.
+            corners: (
+                turn((hz[0] * hz[1]).sqrt()),
+                turn((hz[3] * hz[4]).sqrt()).min(2.6),
+            ),
+            sharp: [sharp(1), sharp(3)],
+        }
+    }
+}
 // How many times a line's five gains are tried and put right.
 const TRIES: usize = 6;
 // How near the five pitches are to be before the trying stops, as a
@@ -208,12 +312,12 @@ fn shelf(gain: f64, turn: f64, high: bool) -> [f64; 5] {
     [b0 / a0, odd * b1 / a0, b2 / a0, odd * a1 / a0, a2 / a0]
 }
 
-// A bell of `gain` at `turn`, two octaves wide: as wide as the bands
-// are apart, so that neighbours meet halfway.
-fn bell(gain: f64, turn: f64) -> [f64; 5] {
+// A bell of `gain` at `turn`, as sharp as `sharp` (its pitch over its
+// width).
+fn bell(gain: f64, turn: f64, sharp: f64) -> [f64; 5] {
     let a = gain.sqrt();
     let (sin, cos) = turn.sin_cos();
-    let alpha = sin / (2.0 * BELL_Q);
+    let alpha = sin / (2.0 * sharp);
     let a0 = 1.0 + alpha / a;
     [
         (1.0 + alpha * a) / a0,
@@ -234,15 +338,14 @@ fn filter_db(c: &[f64; 5], turn: f64) -> f64 {
 }
 
 // The four filters for these gains in dB: the low shelf, the two
-// bells and the high shelf. A shelf's corner is an octave in from
-// its band, halfway to the next.
-fn filters(db: &[f64; BANDS], turns: &[f64; BANDS]) -> [[f64; 5]; FILTERS] {
+// bells and the high shelf.
+fn filters(db: &[f64; BANDS], at: &Places) -> [[f64; 5]; FILTERS] {
     let ratio = |db: f64| 10f64.powf(db / 20.0);
     [
-        shelf(ratio(db[0]), turns[0] * 2.0, false),
-        bell(ratio(db[1]), turns[1]),
-        bell(ratio(db[3]), turns[3]),
-        shelf(ratio(db[4]), (turns[4] * 0.5).min(2.6), true),
+        shelf(ratio(db[0]), at.corners.0, false),
+        bell(ratio(db[1]), at.turns[1], at.sharp[0]),
+        bell(ratio(db[3]), at.turns[3], at.sharp[1]),
+        shelf(ratio(db[4]), at.corners.1, true),
     ]
 }
 
@@ -252,17 +355,17 @@ fn filters(db: &[f64; BANDS], turns: &[f64; BANDS]) -> [[f64; 5]; FILTERS] {
 // gain, which is the same at every pitch.
 type Shares = [[f64; BANDS]; BANDS];
 
-fn shares(turns: &[f64; BANDS]) -> Shares {
+fn shares(at: &Places) -> Shares {
     let mut out = [[0.0; BANDS]; BANDS];
     for band in 0..BANDS {
         let mut probe = [0.0; BANDS];
         probe[band] = -1.0;
-        let made = filters(&probe, turns);
+        let made = filters(&probe, at);
         for (pitch, row) in out.iter_mut().enumerate() {
             row[band] = match band {
                 2 => 1.0,
-                0 | 1 => -filter_db(&made[band], turns[pitch]),
-                _ => -filter_db(&made[band - 1], turns[pitch]),
+                0 | 1 => -filter_db(&made[band], at.turns[pitch]),
+                _ => -filter_db(&made[band - 1], at.turns[pitch]),
             };
         }
     }
@@ -312,9 +415,9 @@ impl Loss {
 
     // The middle band's gain is the line's own; the outer four are
     // asked for what they give over it.
-    fn put(&mut self, db: &[f64; BANDS], turns: &[f64; BANDS]) {
+    fn put(&mut self, db: &[f64; BANDS], at: &Places) {
         self.gain = 10f64.powf(db[2] / 20.0);
-        self.filters = filters(db, turns);
+        self.filters = filters(db, at);
     }
 
     // The line's loss each time round, to be `want` dB at the five
@@ -323,7 +426,7 @@ impl Loss {
     // line's is, so the five gains are found by trying: each try
     // measures what share of its gain each filter really gives at
     // each pitch, as it stands, and solves again with those.
-    fn set(&mut self, want: [f64; BANDS], turns: &[f64; BANDS], small: &Shares) {
+    fn set(&mut self, want: [f64; BANDS], at: &Places, small: &Shares) {
         let mut db = solve(small, want);
         // The nearest try so far, and how near: a room that asks a
         // line for more than its filters can give (a fall much
@@ -331,13 +434,13 @@ impl Loss {
         // met, and the tries then wander. The nearest is kept.
         let mut best = (f64::MAX, db);
         for _ in 0..TRIES {
-            self.put(&db, turns);
+            self.put(&db, at);
             let mut shares = *small;
             let mut worst = 0.0f64;
             for (pitch, row) in shares.iter_mut().enumerate() {
                 let mut given = db[2];
                 for (filter, band) in [0, 1, 3, 4].into_iter().enumerate() {
-                    let gives = filter_db(&self.filters[filter], turns[pitch]);
+                    let gives = filter_db(&self.filters[filter], at.turns[pitch]);
                     given += gives;
                     // A small gain is in proportion, and dividing by
                     // one says nothing. A filter asked for more than it
@@ -374,7 +477,7 @@ impl Loss {
             true => best.1,
             false => [want[2]; BANDS],
         };
-        self.put(&db, turns);
+        self.put(&db, at);
         // The nearest try meets the five pitches as nearly as it can,
         // but between them it may lose less than any pitch asked, or
         // nothing, and a line that loses nothing rings for ever and
@@ -389,7 +492,7 @@ impl Loss {
         let boosts: f64 = [0, 1, 3, 4].iter().map(|&band| db[band].max(0.0)).sum();
         if db[2] + boosts >= 0.0 {
             db[2] -= db[2] + boosts - least;
-            self.put(&db, turns);
+            self.put(&db, at);
         }
     }
 
@@ -445,7 +548,7 @@ impl Scatter {
 }
 
 struct Step {
-    lines: Vec<Line>,
+    lines: Bank,
     // Each channel's delay at a size of one, in samples.
     secs: [f32; N],
     from: [usize; N],
@@ -468,12 +571,14 @@ pub struct Reverb {
     given: [[f32; 1 << MOST_HALVINGS]; 2],
     at: usize,
     steps: Vec<Step>,
-    lines: Vec<Line>,
+    lines: Bank,
     secs: [f32; N],
     losses: [Loss; N],
     // Where each wandering line is in its wander, and its pace.
     turn: [f32; WANDERERS],
     pace: [f32; WANDERERS],
+    // What each wandering line's allpass last gave.
+    passed: [f32; WANDERERS],
     wander: f32,
     frozen: bool,
     set: Option<Room>,
@@ -507,7 +612,7 @@ impl Reverb {
                     from.swap(i, (scatter.next() * (i + 1) as f32) as usize);
                 }
                 Step {
-                    lines: (0..N).map(|_| Line::new(room(*longest))).collect(),
+                    lines: Bank::new(room(*longest)),
                     secs,
                     from,
                     turned: std::array::from_fn(|_| match scatter.next() < 0.5 {
@@ -533,11 +638,12 @@ impl Reverb {
             given: [[0.0; 1 << MOST_HALVINGS]; 2],
             at: 0,
             steps,
-            lines: (0..N).map(|_| Line::new(room(LOOP_SECS.1))).collect(),
+            lines: Bank::new(room(LOOP_SECS.1)),
             secs,
             losses: [Loss::default(); N],
             turn: std::array::from_fn(|i| i as f32 / WANDERERS as f32),
             pace: std::array::from_fn(|i| WANDER_HZ * 1.37f32.powi(i as i32) / rate),
+            passed: [0.0; WANDERERS],
             wander: 0.0,
             frozen: false,
             set: None,
@@ -551,6 +657,7 @@ impl Reverb {
     /// in the lines is marked as gone, not cleared.
     pub fn reset(&mut self) {
         self.turn = std::array::from_fn(|i| i as f32 / WANDERERS as f32);
+        self.passed = [0.0; WANDERERS];
         self.down = [[Half::new(); MOST_HALVINGS]; 2];
         self.up = [[Half::new(); MOST_HALVINGS]; 2];
         self.gathered = [[0.0; 1 << MOST_HALVINGS]; 2];
@@ -558,9 +665,9 @@ impl Reverb {
         self.at = 0;
         self.steps
             .iter_mut()
-            .flat_map(|step| &mut step.lines)
-            .chain(&mut self.lines)
-            .for_each(Line::clear);
+            .map(|step| &mut step.lines)
+            .chain([&mut self.lines])
+            .for_each(Bank::clear);
         self.losses
             .iter_mut()
             .for_each(|loss| loss.z = [[0.0; 2]; FILTERS]);
@@ -574,27 +681,25 @@ impl Reverb {
         self.set = Some(*room);
         let size = room.size.clamp(SIZE.0, SIZE.1);
         for step in &mut self.steps {
-            for (line, secs) in step.lines.iter_mut().zip(step.secs) {
-                line.want = (secs * size * self.rate).round().max(1.0);
-            }
+            let rate = self.rate;
+            step.lines
+                .ask(step.secs.map(|secs| (secs * size * rate).round().max(1.0)));
         }
         (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
-        // The five pitches as angles; the top one is kept under what
-        // the rate can carry.
-        let turns: [f64; BANDS] = std::array::from_fn(|k| {
-            2.0 * PI * (DECAY_AT[k] as f64).min(self.rate as f64 * 0.4) / self.rate as f64
-        });
-        let shares = shares(&turns);
-        for (i, line) in self.lines.iter_mut().enumerate() {
-            line.want = (self.secs[i] * size * self.rate).round().max(4.0);
+        let at = Places::new(&placed(room.at, self.rate), self.rate);
+        let shares = shares(&at);
+        let rate = self.rate;
+        self.lines
+            .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
+        for i in 0..N {
             // A line loses, each time round, 60 dB times the share
             // its length is of the time asked: so every line falls
             // at the one rate.
-            let secs = (line.want / self.rate) as f64;
+            let secs = (self.lines.want[i] / self.rate) as f64;
             let want = room
                 .decay
                 .map(|decay| -60.0 * secs / (decay as f64).max(0.05));
-            self.losses[i].set(want, &turns, &shares);
+            self.losses[i].set(want, &at, &shares);
         }
     }
 
@@ -641,32 +746,49 @@ impl Reverb {
         };
         let mut x: [f32; N] = std::array::from_fn(|i| if i % 2 == 0 { left } else { right });
         for step in &mut self.steps {
-            let mut y = [0.0f32; N];
-            for (i, line) in step.lines.iter_mut().enumerate() {
-                line.write(x[i]);
-                let back = line.glide();
-                y[i] = line.read(back);
-            }
+            step.lines.write(&x);
+            step.lines.glide();
+            let y = step.lines.read_all(0);
             x = std::array::from_fn(|i| y[step.from[i]] * step.turned[i]);
             hadamard(&mut x);
         }
         // Round the loop: what each line gave a length ago, less its
         // loss, mixed, and back in with the diffused sound.
-        let mut back: [f32; N] = [0.0; N];
-        for (i, line) in self.lines.iter_mut().enumerate() {
-            let mut len = line.glide();
-            if i % (N / WANDERERS) == 0 && self.wander > 0.0 {
-                let k = i / (N / WANDERERS);
+        self.lines.glide();
+        let mut back = self.lines.read_all(1);
+        if self.wander > 0.0 {
+            // The wandering lines are read a little further back, by
+            // an amount that swings slowly. The swing is two arcs for
+            // a sine: near enough for a wander, and no sine to work
+            // out four times a sample. Between two samples the line
+            // is read through an allpass, which delays by a part of
+            // a sample and loses nothing at any pitch: a curve drawn
+            // through the samples dulls the top a little each time
+            // round, which over a long tail is a faster fall up there
+            // than was asked, and a frozen room that fades.
+            let reach = self.wander * WANDER_MS * 0.001 * self.rate;
+            for k in 0..WANDERERS {
+                let i = k * (N / WANDERERS);
                 self.turn[k] += self.pace[k];
                 self.turn[k] -= self.turn[k].floor();
-                let swing = (self.turn[k] * std::f32::consts::TAU).sin();
-                len += (1.0 + swing) * self.wander * WANDER_MS * 0.001 * self.rate;
+                let x = 2.0 * self.turn[k] - 1.0;
+                let swing = -4.0 * x * (1.0 - x.abs());
+                let back_by = self.lines.len[i] - 1.0 + (1.0 + swing) * reach;
+                // A whole number of samples and a part from a half to
+                // one and a half, where the allpass is at its best.
+                let whole = (back_by - 0.5) as usize;
+                let part = back_by - whole as f32;
+                let eta = (1.0 - part) / (1.0 + part);
+                let (newer, older) = (self.lines.tap(i, whole), self.lines.tap(i, whole + 1));
+                let out = eta * (newer - self.passed[k]) + older;
+                self.passed[k] = out;
+                back[i] = out;
             }
-            let heard = line.read(len - 1.0);
-            back[i] = match self.frozen {
-                true => heard,
-                false => self.losses[i].next(heard),
-            };
+        }
+        if !self.frozen {
+            for (heard, loss) in back.iter_mut().zip(&mut self.losses) {
+                *heard = loss.next(*heard);
+            }
         }
         let (mut out_l, mut out_r) = (0.0, 0.0);
         for (i, v) in back.iter().enumerate() {
@@ -677,9 +799,8 @@ impl Reverb {
             }
         }
         householder(&mut back);
-        for (i, line) in self.lines.iter_mut().enumerate() {
-            line.write(x[i] + back[i]);
-        }
+        let fed: [f32; N] = std::array::from_fn(|i| x[i] + back[i]);
+        self.lines.write(&fed);
         // What comes out is the loop's lines, half to each side. The
         // diffused sound reaches them at once, so the room starts as
         // the diffuser's spread and carries on as the loop.
@@ -834,8 +955,8 @@ mod tests {
                     // above 64 kHz is a half or a quarter of the
                     // host's.
                     let own = reverb.rate;
-                    for (line, loss) in reverb.lines.iter().zip(&reverb.losses) {
-                        let secs = (line.want / own) as f64;
+                    for (want, loss) in reverb.lines.want.iter().zip(&reverb.losses) {
+                        let secs = (want / own) as f64;
                         for (hz, want) in DECAY_AT.iter().zip(decay) {
                             let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
                             assert!(
@@ -860,8 +981,8 @@ mod tests {
                 decay,
                 ..Room::default()
             });
-            let (line, loss) = (&reverb.lines[8], &reverb.losses[8]);
-            let secs = (line.want / RATE) as f64;
+            let loss = &reverb.losses[8];
+            let secs = (reverb.lines.want[8] / RATE) as f64;
             for band in 0..BANDS - 1 {
                 let (lo, hi) = (
                     decay[band].min(decay[band + 1]),
@@ -898,9 +1019,10 @@ mod tests {
                 let hz = 30.0 * 600f64.powf(step as f64 / 60.0);
                 let rates: Vec<f64> = reverb
                     .lines
+                    .want
                     .iter()
                     .zip(&reverb.losses)
-                    .map(|(line, loss)| loss.db_of(turn(hz, RATE)) / line.want as f64)
+                    .map(|(want, loss)| loss.db_of(turn(hz, RATE)) / *want as f64)
                     .collect();
                 let (least, most) = rates
                     .iter()
@@ -1271,5 +1393,166 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn the_five_pitches_can_be_moved_and_every_line_still_falls_as_asked() {
+        // Each row: where the five are put, and the times asked there.
+        let cases: [([f32; BANDS], [f32; BANDS]); 5] = [
+            (
+                [40.0, 160.0, 640.0, 2500.0, 10_000.0],
+                [2.4, 2.2, 2.0, 1.5, 0.8],
+            ),
+            (
+                [100.0, 400.0, 1500.0, 5000.0, 12_000.0],
+                [3.0, 2.0, 2.5, 1.2, 0.6],
+            ),
+            // Unevenly apart: close at the bottom, wide at the top.
+            (
+                [80.0, 200.0, 800.0, 3000.0, 12_000.0],
+                [1.2, 1.6, 2.0, 1.4, 0.7],
+            ),
+            // As close as they go, an octave each.
+            (
+                [250.0, 500.0, 1000.0, 2000.0, 4000.0],
+                [2.0, 1.8, 1.6, 1.4, 1.2],
+            ),
+            (
+                [30.0, 300.0, 600.0, 6000.0, 12_000.0],
+                [4.0, 3.0, 2.5, 1.5, 1.0],
+            ),
+        ];
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for (at, decay) in cases {
+                for size in [0.25, 1.0] {
+                    let mut reverb = Reverb::new(rate);
+                    reverb.set(&Room {
+                        at,
+                        decay,
+                        size,
+                        ..Room::default()
+                    });
+                    let own = reverb.rate;
+                    for (want, loss) in reverb.lines.want.iter().zip(&reverb.losses) {
+                        let secs = (want / own) as f64;
+                        for (hz, want) in at.iter().zip(decay) {
+                            let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
+                            assert!(
+                                (got / want as f64 - 1.0).abs() < 0.02,
+                                "{rate}, {at:?}, size {size}: {got} s at {hz} Hz for {want}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn moved_pitches_leave_no_pitch_between_them_outside_its_neighbours() {
+        // With the five moved, the time between two of them is still
+        // between their two times, give or take a twentieth.
+        let at: [f32; BANDS] = [80.0, 200.0, 800.0, 3000.0, 12_000.0];
+        let decay: [f32; BANDS] = [1.2, 1.6, 2.0, 1.4, 0.7];
+        let mut reverb = Reverb::new(RATE);
+        reverb.set(&Room {
+            at,
+            decay,
+            ..Room::default()
+        });
+        for (want, loss) in reverb.lines.want.iter().zip(&reverb.losses) {
+            let secs = (want / RATE) as f64;
+            for k in 0..BANDS - 1 {
+                let (low, high) = (decay[k].min(decay[k + 1]), decay[k].max(decay[k + 1]));
+                for step in 1..8 {
+                    let hz: f32 = at[k] * (at[k + 1] / at[k]).powf(step as f32 / 8.0);
+                    let got = -60.0 * secs / loss.db_of(turn(hz as f64, RATE));
+                    assert!(
+                        got > low as f64 * 0.95 && got < high as f64 * 1.05,
+                        "{got} s at {hz} Hz, between {low} and {high}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pitches_put_too_close_or_out_of_order_are_moved_apart() {
+        for rate in [44_100.0f32, 48_000.0, 32_000.5] {
+            let cases: [[f32; BANDS]; 4] = [
+                [1000.0, 500.0, 250.0, 125.0, 63.0],
+                [1000.0; BANDS],
+                [5.0, 6.0, 40_000.0, 50_000.0, f32::NAN],
+                [f32::NAN, f32::INFINITY, -3.0, 0.0, 1.0],
+            ];
+            for at in cases {
+                let hz = placed(at, rate);
+                assert!(hz[0] >= 20.0 && hz[BANDS - 1] <= rate as f64 * 0.4 + 1e-6);
+                for k in 1..BANDS {
+                    assert!(hz[k] >= hz[k - 1] * 2.0 - 1e-9, "{at:?} at {rate}: {hz:?}");
+                }
+                // And the room so set is a room: it rings and dies.
+                let (l, _) = rung(
+                    rate,
+                    &Room {
+                        at,
+                        ..Room::default()
+                    },
+                    6.0,
+                );
+                let n = (rate * 0.5) as usize;
+                let power = |part: &[f32]| part.iter().map(|x| (x * x) as f64).sum::<f64>();
+                let (first, last) = (power(&l[..n]), power(&l[l.len() - n..]));
+                assert!(
+                    first > 1e-6 && last < first * 1e-4,
+                    "{at:?}: {first} {last}"
+                );
+            }
+            // The five as they are by default are left where they are
+            // wherever the rate can carry them.
+            if rate >= 44_100.0 {
+                let hz = placed(DECAY_AT, rate);
+                for (got, want) in hz.iter().zip(DECAY_AT) {
+                    assert_eq!(*got, want as f64);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn frozen_with_the_lines_wandering_the_room_still_loses_nothing() {
+        // A line read between two samples along a drawn curve loses a
+        // little of its top each time round, and a frozen room that
+        // wanders fades. Read through an allpass it does not.
+        let mut reverb = Reverb::new(RATE);
+        let mut room = Room {
+            wander: 1.0,
+            ..Room::default()
+        };
+        reverb.set(&room);
+        let mut scatter = Scatter(7);
+        for _ in 0..(RATE * 0.5) as usize {
+            let x = scatter.next() - 0.5;
+            reverb.next(x, -x);
+        }
+        room.frozen = true;
+        reverb.set(&room);
+        let mut power = |secs: f32| {
+            (0..(RATE * secs) as usize)
+                .map(|_| {
+                    let (l, r) = reverb.next(0.0, 0.0);
+                    (l * l + r * r) as f64
+                })
+                .sum::<f64>()
+                / (RATE * secs) as f64
+        };
+        let first = power(4.0);
+        let _ = power(52.0);
+        let last = power(4.0);
+        let change = 10.0 * (last / first).log10();
+        assert!(
+            first > 1e-6 && change.abs() < 0.5,
+            "{change} dB after a minute"
+        );
     }
 }

@@ -174,6 +174,8 @@ plugin for the first time, on the same two-core Xeon:
 | --- | --- | --- |
 | The room as built | 3.8 to 4.5% | 9.7% |
 | The room at half the rate above 64 kHz | 4.0 to 4.5% | 4.4% |
+| The room with its sixteen lines kept as one | 1.4% | 1.6% |
+| The same with nothing wandering | 1.2% | 1.4% |
 | Setting it (`Reverb::set`) | 10 to 22 microseconds | the same |
 | A reset, as built | | 0.26 to 0.30 ms |
 | A reset, marking the lines empty | microseconds | microseconds |
@@ -181,10 +183,21 @@ plugin for the first time, on the same two-core Xeon:
 At 96 kHz the room alone took a tenth of a core, the whole of the
 suite's budget, so above 64 kHz it now runs at half the host's rate
 between the oversampler's half-band filters (`docs/reverb.md` has
-what that does and does not change). Of its cost at 48 kHz, the
+what that does and does not change). Of its cost at 48 kHz then, the
 lines' loss filters (64 second order filters in doubles a sample)
 are about a third, the four wandering lines a fifth, and the
 diffuser and the loop's own reading and mixing the rest.
+
+That last share was the one to go after. Each of the eighty delay
+lines (sixteen in each of four diffuser steps, sixteen in the loop)
+had memory of its own and was read between two samples along a
+curve whether or not its length was a whole number, which it nearly
+always is. Kept as one block of memory a step, a sample of each line
+side by side, and read whole where whole, the same room in a release
+build went from 4.0% to 1.4% at 48 kHz (best of seven runs of four
+seconds, taken twice, old and new by turns). No measure of the sound
+moved, and the wandering lines, read through an allpass now, hold
+their top better than before (`docs/reverb.md`).
 
 The kit's pitch reading (`kit_dsp::Pitch`) costs in proportion to
 the square of the lowest note it listens for: at 80 Hz one reading
@@ -195,8 +208,9 @@ plugin that follows pitch has. Stillroom listens from 100 Hz for
 that, and sets its room half way between two readings, so the two
 costs never fall in the same small block.
 
-Next for the room: the velvet feedback matrix `docs/reverb.md`
-names, to halve it. For the pitch reading: spreading one reading's
+The room is no longer the cost to chase: the velvet feedback matrix
+`docs/reverb.md` names was wanted to halve it, and it is under half
+already. For the pitch reading: spreading one reading's
 sums over the samples of the 5 ms before it, so no one block carries
 all of it.
 

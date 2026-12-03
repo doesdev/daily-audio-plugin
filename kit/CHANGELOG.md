@@ -6,6 +6,19 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-03
 
+- The reverb costs a third of what it did: 1.4% of a core at 48 kHz
+  where it was 4.0%. Its sixteen lines are kept side by side in
+  memory and a line whose length is a whole number of samples is
+  read as one. Nothing about its sound is changed by that.
+- A reverb's top no longer fades faster than asked when its lines
+  wander. The wandering lines are read through an allpass, which
+  loses nothing; read along a curve, as they were, a frozen room
+  that wandered lost 3.8 dB in a minute and a long tail dulled. A
+  plugin with long tails and the wander up will sound a little
+  brighter late in the tail, as it was asked to.
+- The five pitches a reverb's decay is set at can be moved:
+  `Room::at`, `DECAY_AT` by default, anywhere from 20 Hz an octave or
+  more apart. `Room` has a new field, so write `..Room::default()`.
 - A reverb asked for a fall it cannot give no longer goes silent with
   NaN or grows without end. Its top falling in a twentieth of a
   second beside a longer middle, in a large room, made a line's
