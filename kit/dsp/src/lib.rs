@@ -31,7 +31,7 @@ pub use level_match::Match;
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
 pub use oversample::{Bend, FLOOR, MOST, Need, Oversampled, dot};
 pub use pitch::{Pitch, PitchRead};
-pub use reverb::{Reverb, Room};
+pub use reverb::{Decay, Point, Reverb, Room};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use svf::{Svf, SvfOut};

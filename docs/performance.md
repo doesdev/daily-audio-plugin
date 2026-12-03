@@ -176,6 +176,10 @@ plugin for the first time, on the same two-core Xeon:
 | The room at half the rate above 64 kHz | 4.0 to 4.5% | 4.4% |
 | The room with its sixteen lines kept as one | 1.4% | 1.6% |
 | The same with nothing wandering | 1.2% | 1.4% |
+| With any number of decay points allowed: five | 1.5% | 1.7% |
+| Six points | 1.6% | 1.8% |
+| Ten points | 2.2% | 2.5% |
+| Setting ten points | about 0.1 ms | the same |
 | Setting it (`Reverb::set`) | 10 to 22 microseconds | the same |
 | A reset, as built | | 0.26 to 0.30 ms |
 | A reset, marking the lines empty | microseconds | microseconds |

@@ -38,18 +38,23 @@ the decay is in one filter on each line, and its loss in decibels is
 in proportion to that line's length, so every line dies away at the
 same rate (Jot's rule). That is what lets the time be set in seconds.
 
-**Decay by pitch, at five points that can be moved.** 63, 250,
-1,000, 4,000 and 16,000 Hz, two octaves apart, unless a plugin puts
-them elsewhere (`Room::at`), with a smooth line through the five.
-Each is kept an octave or more over the one before, from 20 Hz to
-what the rate can carry; asked for closer, or out of order, they are
-moved apart. Each line's filter is a gain, a shelf at each end and a
-bell at each of the two between. A shelf's corner is halfway to the
-next pitch in, and a bell is as wide as half the way between its
-neighbours, so the filters follow the pitches wherever they are put.
-The five gains are found by trying: each try
-measures what every filter really gives at every one of the five
-pitches and solves again, since a filter reaches into its neighbours
+**Decay by pitch, drawn at one to ten points.** Five by default,
+at 63, 250, 1,000, 4,000 and 16,000 Hz, two octaves apart; a plugin
+may put its own (`Decay::at`, `Decay::of`), up to ten, which an
+octave apart from 31.5 Hz is the graphic equaliser the accurate
+designs put on each line. A smooth line runs through them all. Each
+is kept an octave or more over the one before, from 20 Hz to what
+the rate can carry; asked for closer, or out of order, they are
+moved apart. Each line's filter is a gain, which is the middle
+point's, a shelf for the lowest point and one for the highest, and a
+bell for each of the others. A shelf's corner is halfway to the
+next point in. A bell is as wide as half the way between its
+neighbours, so that neighbours meet halfway, unless the point is
+given a width of its own, a quarter of an octave to four: that is
+how a plugin draws a narrow dip at one pitch, or a broad one. The
+gains are found by trying: each try
+measures what every filter really gives at every one of the
+points and solves again, since a filter reaches into its neighbours
 and, once its gain is large, not in proportion.
 
 **Lines that wander.** Four of the sixteen change length slowly, each
@@ -90,14 +95,19 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | The two sides | Alike by less than 0.1, and within a dB of each other |
 | Frozen | Within 0.2 dB after half a minute, a loud sound put in meanwhile; with the lines wandering their furthest, within half a dB after a minute |
 | The five pitches moved (five placings, an octave to more than three apart) | The time asked at each, within a fiftieth, and between two of them between their two times give or take a twentieth |
+| Ten points an octave apart from 31.5 Hz, three shapes, at 44.1, 48 and 96 kHz | The time asked at every point, within a fiftieth, on every line |
+| Any number of points from one to ten | The same; one point is one time at every pitch |
+| A point with a width of its own, half an octave to four | The points still met within a fiftieth, and the narrower it is the less of it is left half an octave away |
 | Pitches asked for too close, out of order or not numbers | Moved an octave apart, in order, inside 20 Hz and what the rate carries; the room rings and dies |
 | A change of size | A glide with no click |
 | At 88.2, 96 and 192 kHz | The time asked at each pitch within a twentieth, the level of the plain rate within a dB, under a millisecond and a half later, nothing left over 34 kHz |
 | A reset | Under 40 microseconds, and a click after it rings as in a new room |
 | A room that cannot be met (the top in a twentieth of a second beside a minute, the largest size) | Every line's loss a number, and the room never grows |
 
-It costs about 1.4% of one core at 48 kHz on the daily run's machine
-(4% until the lines were kept as one),
+It costs about 1.5% of one core at 48 kHz on the daily run's machine
+with five points and 2.2% with ten (4% until the lines were kept as
+one; five points cost 1.4% before any other number could be asked
+for, and the tenth of a percent is the price of counting them),
 and a change of its settings 10 to 22 microseconds, so a plugin may
 move the decay every few milliseconds.
 
@@ -122,11 +132,15 @@ reads as nought.
 
 ## Where it is under
 
-- **Decay by pitch is five points.** Pro-R 2 draws it with six
-  bands that can be put anywhere, each with its own width, and the
-  accurate designs use a graphic equaliser of ten, an octave apart,
-  on each line. Ours can be put anywhere an octave or more apart,
-  but there are five, and their widths follow from where they are.
+- **Decay by pitch stops an octave apart.** Ten points, each bell
+  with a width of its own, is more than Pro-R 2's six bands and as
+  many as the accurate designs' ten. But two points cannot be put
+  closer than an octave, where Pro-R 2's bands go anywhere and can
+  be notches or shelves in the middle; the lowest and highest points
+  are always shelves and the middle one has no width. And the
+  accurate designs add a second, finer stage to get under 1% between
+  the points as well as at them; ours is held between points only
+  to "between its neighbours' times".
 - **A fall much shorter than the room is long cannot be met.** A
   large room's lines are a third of a second long. Asked to fall in
   a third of a second at the top beside two seconds lower down, a
@@ -157,17 +171,18 @@ reads as nought.
 - **No early reflections of a shaped room,** no distance, no plate
   or vintage style, no ducking or gate. Those are a plugin's to add,
   and several are what a plugin's own twist would be.
-- **Not heard by a person yet.** Every figure above is a measure.
-  The demos are there to be listened to.
+- **Heard by one person, once.** The owner listened to the first
+  demos (a hall, a small bright room, a long dark one, a hall with
+  nothing wandering; hits and a sung phrase) on 3 December and had
+  no notes. A room drawn at ten points has not been heard.
 
 ## What is next, in order
 
-1. A person listens to it: `cargo run -p kit-test --example
-   kit-demo -- OUT_DIR` renders hits and a sung phrase in four rooms.
-   Whether the wander wants a slowly turning mix beside it is asked
-   of that ear, not of a number (see "Where it is under").
-2. More decay bands than five, each with a width of its own, so a
-   plugin can draw the decay as Pro-R 2 does.
+1. A person listens to the drawn room: `cargo run -p kit-test
+   --example kit-demo -- OUT_DIR` now renders one with ten points and
+   two narrow dips, beside the four that were heard and passed.
+2. Points closer than an octave, and a second finer stage so the
+   line between ten points is held as closely as the points are.
 3. A velvet or scattering feedback matrix, for the same density from
    fewer lines. A diffuser half as wide was tried and left out: it
    saved a seventh and a large room was no longer smooth by a fifth
@@ -175,7 +190,10 @@ reads as nought.
 
 Done since this list was first written: the cost, by keeping the
 lines as one (4.0% to 1.4%, more than the half the velvet matrix was
-wanted for), and decay bands that can be moved.
+wanted for), decay bands that can be moved, and up to ten of them
+with widths of their own. A person has listened to the demos and had
+no notes, so the turning mix is not wanted on the ear's account
+either.
 
 ## Read for this
 

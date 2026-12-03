@@ -6,7 +6,7 @@
 //! an even mix, then the room alone. Each pitch file is the sung
 //! phrase as it is and then moved.
 
-use kit_dsp::{Reverb, Room, Shift};
+use kit_dsp::{Decay, Reverb, Room, Shift};
 use kit_test::{signals, wav};
 use std::path::PathBuf;
 
@@ -35,7 +35,11 @@ fn in_room(sound: &[f32], room: &Room) -> Vec<Vec<f32>> {
     let mut reverb = Reverb::new(RATE);
     reverb.set(room);
     reverb.reset();
-    let longest = room.decay.iter().fold(0.0f32, |a, b| a.max(*b));
+    let longest = room
+        .decay
+        .points()
+        .iter()
+        .fold(0.0f32, |a, point| a.max(point.secs));
     let tail = (RATE * (longest + 0.5)) as usize;
     let gap = (RATE * 0.5) as usize;
     let wet: (Vec<f32>, Vec<f32>) = sound
@@ -75,7 +79,7 @@ fn main() -> std::io::Result<()> {
             "small-bright",
             Room {
                 size: 0.4,
-                decay: [0.5, 0.6, 0.6, 0.6, 0.5],
+                decay: [0.5, 0.6, 0.6, 0.6, 0.5].into(),
                 ..Room::default()
             },
         ),
@@ -83,7 +87,27 @@ fn main() -> std::io::Result<()> {
             "long-dark",
             Room {
                 size: 1.5,
-                decay: [5.0, 4.0, 3.0, 1.2, 0.5],
+                decay: [5.0, 4.0, 3.0, 1.2, 0.5].into(),
+                ..Room::default()
+            },
+        ),
+        (
+            // Ten points an octave apart: a long, even room with the
+            // boom round 125 Hz and the ring round 2 kHz taken out.
+            "drawn",
+            Room {
+                decay: Decay::at(&[
+                    (31.5, 2.6),
+                    (63.0, 2.6),
+                    (125.0, 1.2),
+                    (250.0, 2.6),
+                    (500.0, 2.6),
+                    (1000.0, 2.6),
+                    (2000.0, 1.3),
+                    (4000.0, 2.4),
+                    (8000.0, 1.8),
+                    (16_000.0, 1.0),
+                ]),
                 ..Room::default()
             },
         ),
