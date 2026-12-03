@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-03
 
+- The reverb's decay is set at five pitches where it was three: 63,
+  250, 1,000, 4,000 and 16,000 Hz, with a smooth line between them.
+  `Room::decay` is five times now and `split` is gone, since the
+  pitches are fixed.
+- The kit's blocks can be listened to. `cargo run -p kit-test
+  --example kit-demo -- OUT_DIR` renders hits and a sung phrase in
+  four rooms, and the phrase moved in pitch three ways.
 - The kit can follow pitch. `kit_dsp::Pitch` reads what note a voice
   or an instrument is on about every 5 ms, as hertz and how sure it
   is, or nothing for silence and noise. It is the plain method with

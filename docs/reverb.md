@@ -38,11 +38,13 @@ the decay is in one filter on each line, and its loss in decibels is
 in proportion to that line's length, so every line dies away at the
 same rate (Jot's rule). That is what lets the time be set in seconds.
 
-**Decay by pitch, at three points.** Low, middle and high, with two
-splits. Each line's filter is a gain and two second order shelves,
-and the three gains are found by trying until the loss at three
-pitches is what was asked, since a shelf still gives a little at the
-others' pitches.
+**Decay by pitch, at five points.** 63, 250, 1,000, 4,000 and
+16,000 Hz, two octaves apart, with a smooth line through the five.
+Each line's filter is a gain, a shelf at each end and a bell at each
+of the two between, and the five gains are found by trying: each try
+measures what every filter really gives at every one of the five
+pitches and solves again, since a filter reaches into its neighbours
+and, once its gain is large, not in proportion.
 
 **Lines that wander.** Four of the sixteen change length slowly, each
 at its own pace, by well under a millisecond. Dattorro did this to
@@ -57,8 +59,9 @@ In `kit/dsp/src/reverb.rs`, each a test:
 
 | Measure | What is held |
 |---|---|
-| Each line's loss at the three pitches | The time asked, within a hundredth, at 44.1 to 192 kHz and every size |
-| The lines against each other between those pitches | Within a fiftieth for an ordinary room, a tenth when the times are four to one apart |
+| Each line's loss at the five pitches | The time asked, within a fiftieth, at 44.1 to 192 kHz |
+| The time between two of the five | Between their two times, give or take a tenth: no bump or dip of the filters' own |
+| The lines against each other between the five | Within a twentieth for a hall, a twelfth for rooms with very unlike times |
 | Decay time of what comes out (Schroeder's way) | Within a twentieth when one time is asked for every pitch |
 | Echo density (Abel and Huang) | Over 0.7, which is heard as smooth, from a tenth of a second on at an ordinary size |
 | Colour late against colour early, by third of an octave | No band more than 3 dB from the rest |
@@ -72,10 +75,17 @@ block.
 
 ## Where it is under
 
-- **Decay by pitch is three points.** Pro-R 2 draws it with six
-  bands, and the accurate designs use a graphic equaliser of ten on
-  each line. Ours is exact at three pitches and within a tenth
-  between them for unlike times.
+- **Decay by pitch is five points.** Pro-R 2 draws it with six
+  bands that can be put anywhere, and the accurate designs use a
+  graphic equaliser of ten, an octave apart, on each line. Ours are
+  fixed two octaves apart.
+- **A fall much shorter than the room is long cannot be met.** A
+  large room's lines are a third of a second long. Asked to fall in
+  a third of a second at the top beside two seconds lower down, a
+  line would have to lose 60 dB in one pass at one pitch and little
+  at the next, which second order filters cannot do. The nearest
+  try is kept, and it is not near. A plugin should make the room
+  smaller as the times get shorter.
 - **Density comes from the diffuser alone.** A velvet or scattering
   feedback matrix gives the same density with half the lines and
   less than half the work. Ours spends sixteen lines and 3% of a
@@ -87,12 +97,16 @@ block.
   or vintage style, no ducking or gate. Those are a plugin's to add,
   and several are what a plugin's own twist would be.
 - **Not heard by a person yet.** Every figure above is a measure.
+  The demos are there to be listened to.
 
 ## What is next, in order
 
-1. A person listens to it.
-2. Decay by pitch at more points, with the accurate equaliser.
-3. A velvet feedback matrix, to halve the cost.
+1. A person listens to it: `cargo run -p kit-test --example
+   kit-demo -- OUT_DIR` renders hits and a sung phrase in four rooms.
+2. A velvet feedback matrix, to halve the cost. A diffuser half as
+   wide was tried and left out: it saved a seventh and a large room
+   was no longer smooth by a fifth of a second.
+3. Decay bands that can be moved, and more of them.
 4. A mix that turns slowly (a time-varying matrix) beside the
    wandering lines.
 
