@@ -403,15 +403,21 @@ the plugin's, and Wispidi is where those are worked out (see
 
 ### Reverberation
 
-`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, at, decay,
+`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, decay,
 wander, frozen })` as often as once a block, and `reverb.next(left,
 right)` each sample, which gives the room alone: the plugin mixes it
 with the sound and adds any delay before it. `decay` is seconds to
-fall 60 dB at each of the five pitches in `at`, which are
-`DECAY_AT` (63, 250, 1,000, 4,000 and 16,000 Hz) unless the plugin
-moves them: anywhere from 20 Hz up, an octave or more apart. Write
-`..Room::default()` for what a plugin does not set, so a new
-setting does not break it. A change of size glides. Setting
+fall 60 dB by pitch, a `Decay`. Five times with `.into()` are the
+times at `DECAY_AT` (63, 250, 1,000, 4,000 and 16,000 Hz), which is
+all most rooms want. `Decay::at(&[(hz, secs), ..])` draws it at one
+to ten points of the plugin's own, anywhere from 20 Hz up and an
+octave or more apart, and `Decay::of(&[Point { hz, secs, wide }])`
+gives a point a width of its own in octaves, for a narrow dip or a
+broad one. Every point is met within a fiftieth; a point more than
+five costs about a fortieth of a percent of a core each (ten: 2.2%
+against 1.5%), and setting ten takes about 0.1 ms against 0.02, so
+a plugin that moves ten every few milliseconds should count that. A
+change of size glides. Setting
 it costs 10 to 22 microseconds, so a plugin may move the decay with
 another sound every few milliseconds; set it only when it has moved,
 on a count of samples and not of blocks. Above 64 kHz the room runs

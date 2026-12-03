@@ -506,10 +506,9 @@ impl Plugin for Stillroom {
                 (self.decay, self.shape) = (decay, shape);
                 self.reverb.set(&Room {
                     size,
-                    decay: tilt(self.decay, dark),
+                    decay: tilt(self.decay, dark).into(),
                     wander,
                     frozen: false,
-                    ..Room::default()
                 });
             }
             self.since = (self.since + 1) % self.every;

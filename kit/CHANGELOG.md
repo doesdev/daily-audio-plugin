@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-03
 
+- A reverb's decay can be drawn at up to ten pitches, each with a
+  width of its own: `Decay::at(&[(hz, secs), ..])` and
+  `Decay::of(&[Point { hz, secs, wide }])`. Ten an octave apart are
+  each met within a fiftieth. `Room::decay` is a `Decay` now, and
+  `Room::at`, added this morning, is gone into it: five times as
+  before are `[..].into()`, and sound the same to the sample. Five
+  points cost 1.5% of a core where they cost 1.4%; ten cost 2.2%.
 - The reverb costs a third of what it did: 1.4% of a core at 48 kHz
   where it was 4.0%. Its sixteen lines are kept side by side in
   memory and a line whose length is a whole number of samples is
