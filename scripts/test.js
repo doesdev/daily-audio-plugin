@@ -258,6 +258,7 @@ test('release notes say what it is, what is new and how to install', (assert) =>
   assert.contains(made, '# Tape Bloom\n\nA delay that blooms.')
   assert.contains(made, '## What is new about it\n\nIt blooms.')
   assert.contains(made, 'Unzip `tape-bloom-0.1.0.zip`')
+  assert.contains(made, 'releases/download/setup/dap-setup.exe')
   assert.doesNotContain(notes('T', readme, null, 'z'), 'What is new')
   // What the version changed is quoted, ahead of what the plugin is
   // about, and left out where there is nothing to quote.

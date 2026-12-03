@@ -8,7 +8,7 @@ import { aboutOf, packOf } from './setup.js'
 
 const setup = (args) => execFileSync(
   process.env.CARGO || 'cargo',
-  ['run', '-q', '-p', 'dap-setup', '--', ...args],
+  ['run', '-q', '-p', 'dap-setup', '--bin', 'dap-setup-cli', '--', ...args],
   { cwd: ROOT, encoding: 'utf8' }
 ).trim().split('\n')
 

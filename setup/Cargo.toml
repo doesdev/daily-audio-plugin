@@ -7,11 +7,23 @@ authors.workspace = true
 publish.workspace = true
 description = "One file that installs, updates and removes every Daily Audio Plugin"
 
+[lib]
+name = "dap_setup"
+path = "src/lib.rs"
+
 [[bin]]
 name = "dap-setup"
-path = "src/main.rs"
+path = "src/bin/dap-setup.rs"
+
+[[bin]]
+name = "dap-setup-cli"
+path = "src/bin/dap-setup-cli.rs"
 
 [dependencies]
 miniz_oxide = "0.8"
 serde_json = "1"
 sha2 = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+wry = "0.57"
+windows-link = "0.2"

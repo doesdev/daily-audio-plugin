@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Audio Plugin Setup</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<main id="choose">
+  <header>
+    <div>
+      <h1>Daily Audio Plugin</h1>
+      <p id="made" class="soft"></p>
+    </div>
+    <div class="links">
+      <button type="button" id="all" class="link">Tick all</button>
+      <button type="button" id="none" class="link">Untick all</button>
+    </div>
+  </header>
+  <section id="rows" class="sheet list" aria-label="Plugins"></section>
+  <footer class="sheet">
+    <label class="system">
+      <input type="checkbox" id="system">
+      <span>
+        <strong>Also put the VST3s where every host looks</strong>
+        <span class="soft">C:\Program Files\Common Files\VST3. Windows
+        will ask for an administrator once. Without this, everything
+        goes in your own account's plugin folders and nothing
+        asks.</span>
+      </span>
+    </label>
+    <div class="actions">
+      <p class="soft">Close any host that has these plugins open first.
+      Your presets and projects are not touched.</p>
+      <div>
+        <button type="button" id="cancel" class="plain">Cancel</button>
+        <button type="button" id="go" class="go" disabled>Nothing to do</button>
+      </div>
+    </div>
+  </footer>
+</main>
+<main id="done" hidden>
+  <header>
+    <div>
+      <h1 id="title" tabindex="-1"></h1>
+      <p class="soft">Rescan plugins in your host if it does not do so
+      itself.</p>
+    </div>
+  </header>
+  <section class="sheet list">
+    <div id="outcomes"></div>
+    <p id="where" class="soft where"></p>
+  </section>
+  <footer class="sheet">
+    <div class="actions end">
+      <div>
+        <button type="button" id="folder" class="plain">Open the plugin folder</button>
+        <button type="button" id="close" class="go">Close</button>
+      </div>
+    </div>
+  </footer>
+</main>
+<script type="module" src="setup.js"></script>
+</body>
+</html>

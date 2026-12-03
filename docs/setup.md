@@ -5,8 +5,8 @@ Daily Audio Plugin. Modelled on wispidi's installer, which is the
 owner's and came first: per user, no admin, one file that carries
 what it installs.
 
-This says what is decided, what is built, and where it is under what
-the leaders ship.
+This says what is decided, what is built, how it is checked, and
+where it is under what the leaders ship.
 
 ## What is decided (3 December 2026)
 
@@ -28,17 +28,13 @@ the leaders ship.
 
 ## What is built
 
-The part underneath the window, driven from a terminal and by the
-checks:
+**The window** (`setup/ui`, shown by `setup/src/window.rs`): the
+page as designed on the canvas, in the system webview in a window of
+its own. The page only draws: every word in the list and on the
+button is written by the setup (`setup/src/view.rs`), and every click
+is handed to `setup/src/session.rs`, which is tested with no window.
 
-```text
-dap-setup --carries                 when it was made and what is inside
-dap-setup --plan [--only a,b]       what a run would do, then the button's words
-dap-setup --install [--only a,b]    install or update those, or all
-dap-setup --remove-all              take every plugin out
-  --pack FILE     read plugins from FILE, not from inside
-  --local DIR     use DIR in place of %LOCALAPPDATA%
-```
+**Underneath:**
 
 - **The pack** (`setup/src/pack.rs`, written by `scripts/setup.js`):
   each plugin's library, deflated, with its name, version, one line
@@ -56,30 +52,63 @@ dap-setup --remove-all              take every plugin out
   and updated; a record with no files is not believed. One plugin
   failing does not stop the others, and what was there before is
   still there.
-- `npm run setup -- build` builds every plugin, packs them, builds
-  the setup carrying the pack, and asks the built setup what it
-  carries before writing its SHA256SUMS.
-- On Windows in CI, the built setup installs all nine into a folder
-  of its own, the installed Stillroom is run through clap-validator,
-  and everything is removed again.
+- **What is ticked when it opens.** Everything, on a machine with
+  none of them. Otherwise only what is there, so opening the setup to
+  update never installs a plugin nobody asked for.
+- **The Common Files tick.** The setup starts itself again as an
+  administrator for that copy alone (`--system`), which makes Common
+  Files hold the VST3 of exactly what the user has. It notes having
+  done so, keeps the copy in step on every later run, and takes out
+  only what it carries. An administrator refused is said on the last
+  screen, and the plugins are installed all the same.
+- **Installed apps and the Start menu.** While anything is
+  installed the setup keeps a copy of itself beside its record and
+  is listed in both; Modify opens the window, Uninstall opens it with
+  nothing ticked, so the button already says "Remove 9". With nothing
+  left it unlists itself and removes its own folder.
+- **The release.** `npm run release -- publish` rebuilds the setup
+  whenever any plugin was released (and the first time there is
+  none), and replaces the one release tagged `setup`, so
+  `releases/download/setup/dap-setup.exe` is always the latest. Each
+  plugin's notes point at it.
 
-## What is not built yet
+Two programs are built from the one crate: `dap-setup.exe`, with no
+console, which is what is released, and `dap-setup-cli.exe`, the same
+with a console, for a terminal and the checks:
 
-In the order it will be:
+```text
+--carries                 when it was made and what is inside
+--plan [--only a,b]       what a run would do, then the button's words
+--install [--only a,b]    install or update those, or all
+--remove-all              take every plugin out
+--state [--ticked a,b]    what the window is told, as JSON
+--system [--off]          make Common Files match this user's VST3s, or clear it
+  --pack FILE     read plugins from FILE, not from inside
+  --local DIR     use DIR in place of %LOCALAPPDATA%
+  --common DIR    use DIR in place of %CommonProgramFiles%
+```
 
-1. **The window.** Designed on the canvas; waits on the owner's yes.
-2. **The Common Files tick**, which starts the setup again elevated
-   for that copy alone, as wispidi does.
-3. **An entry in Installed apps and the Start menu** that opens the
-   same window, which is also how a plugin is removed later.
-4. **The rolling release**, and a line in each plugin's release
-   notes pointing at it.
+## How it is checked
 
-Until the window is there nothing is published: a setup that only
-works from a terminal is not a setup.
+- Everywhere: the pack, the plan, the install, the Common Files
+  mirror and a whole sitting at the window (with a stand-in for the
+  machine) are Rust tests. The page is driven in a headless browser
+  over a stand-in for the setup, fed what the real setup says
+  (`setup/ui/test.js`; `--shots DIR` writes its pictures, both
+  themes).
+- On Windows, in CI: the built setup opens its real window, the page
+  draws its list and says so (`--self-test`); it installs all nine
+  into a folder of its own and the installed Stillroom goes through
+  clap-validator; it raises itself as an administrator and fills and
+  clears the real Common Files; it lists and unlists itself in
+  Installed apps and the Start menu; and it removes everything.
 
 ## Not verified
 
+- **By a person.** Nobody has yet double-clicked it, read it on a
+  real screen, or clicked a tick. CI proves the window opens and the
+  page draws; it does not prove it looks right at a screen's scale or
+  that the administrator prompt reads well.
 - **A file in use.** A host with a plugin open holds its file, and
   the install asks to open each file for writing before it changes
   anything, so that plugin is refused whole. That is how Windows
@@ -89,12 +118,14 @@ works from a terminal is not a setup.
   the per user VST3 folder "mainly intended for development";
   wispidi's notes say Cubase scanning it is unconfirmed. That is what
   the Common Files tick is for.
+- **A machine without WebView2.** The setup says so in a message box
+  and points at `dap-setup --install`. Not tried.
 
 ## Against the leaders
 
 | | Native Access, Plugin Alliance's Installation Manager, FabFilter's installers | Ours |
 |---|---|---|
-| Pick what to install | Yes | Yes, when the window is built |
+| Pick what to install | Yes | Yes |
 | Update in place | Yes | Yes |
 | Remove | Yes (not all of them) | Yes |
 | Knows when there is something new | Yes: they check online | Under: a new setup must be downloaded |
