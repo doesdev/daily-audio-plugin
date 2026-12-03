@@ -17,6 +17,10 @@ is in that plugin's own `CHANGELOG.md`.
   alone, for a plugin to mix and to twist. `docs/reverb.md` has the
   reading it was built from, the measures it is held to and where it
   is under the best.
+- The kit can move pitch. `kit_dsp::Shift` makes one voice or
+  instrument higher or lower as it plays, up to an octave either
+  way, and leaves its character where it was. It takes a ratio and
+  nothing else, for a plugin to decide what the ratio should be.
 - Every editor opens a fifth larger: 984 pixels wide where it was
   820. It was a little small on an ordinary screen, and the first
   thing done with one was to drag it larger. Nothing in it moves;

@@ -16,6 +16,7 @@ mod mid_side;
 mod oversample;
 mod pitch;
 mod reverb;
+mod shift;
 mod smooth;
 mod svf;
 mod transformer;
@@ -31,6 +32,7 @@ pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, m
 pub use oversample::{Bend, FLOOR, MOST, Need, Oversampled, dot};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{Reverb, Room};
+pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use svf::{Svf, SvfOut};
 pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_slope};

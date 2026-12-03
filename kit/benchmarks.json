@@ -1127,6 +1127,38 @@
         "no_pitch_outlasts_the_rest",
         "frozen_the_room_loses_nothing_and_takes_nothing_in"
       ]
+    },
+    {
+      "id": "pitch-move",
+      "what": "Moving the pitch of one voice or instrument as it plays, with its character left where it was",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Antares Auto-Tune",
+          "does": "Corrects a voice's pitch as it comes in with a few milliseconds of delay, with a formant control and a throat model to keep or change its character",
+          "source": null
+        },
+        {
+          "who": "Celemony Melodyne",
+          "does": "Moves each note of a recording in pitch, time and formant after the fact, with the whole take to read, for one voice or for many at once",
+          "source": null
+        },
+        {
+          "who": "Soundtoys Little AlterBoy",
+          "does": "A voice moved an octave either way as it plays, with a separate formant shift and a robot mode",
+          "source": null
+        }
+      ],
+      "ours": "kit_dsp::Shift follows the note with the kit's own follower and lays grains two periods long, each cut on its pulse, closer together or further apart: a ratio from an octave down to an octave up. Within ten cents of the ratio asked at every rate; the throat's bump stays where it was; asked for no change, or with no note to follow, it is the sound again to 60 dB, a fixed delay on; a gliding ratio makes no click.",
+      "verdict": "under",
+      "gap": "The plain method. It takes a ratio and has no formant control of its own, no choice of grain or texture, and one voice only. The delay is two of the longest period (29 ms for a lowest note of 70 Hz), where a leader corrects in a few. A sound read between samples is drawn straight between them, which dulls the very top a little. The pulse is the strongest moment of each period, which a breathy voice may not have. No person has listened to it.",
+      "next": "A person listens. What a plugin needs past this (a shorter delay, a formant control, notes and scales to pull to) it builds on top, where it is that plugin's own.",
+      "proof": [
+        "a_note_comes_out_at_the_ratio_asked_at_every_rate",
+        "asked_for_no_change_it_is_the_sound_again_a_little_later",
+        "the_throat_stays_where_it_was_while_the_note_moves",
+        "a_ratio_that_glides_is_followed_without_a_click"
+      ]
     }
   ]
 }
