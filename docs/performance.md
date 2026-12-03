@@ -179,6 +179,8 @@ plugin for the first time, on the same two-core Xeon:
 | With any number of decay points allowed: five | 1.5% | 1.7% |
 | Six points | 1.6% | 1.8% |
 | Ten points | 2.2% | 2.5% |
+| Eight lines and a mix that scatters, five points | 0.9% | 1.1% |
+| The same with ten points | 1.35% | 1.5% |
 | Setting ten points | about 0.1 ms | the same |
 | Setting it (`Reverb::set`) | 10 to 22 microseconds | the same |
 | A reset, as built | | 0.26 to 0.30 ms |
@@ -202,6 +204,16 @@ build went from 4.0% to 1.4% at 48 kHz (best of seven runs of four
 seconds, taken twice, old and new by turns). No measure of the sound
 moved, and the wandering lines, read through an allpass now, hold
 their top better than before (`docs/reverb.md`).
+
+Then the loop itself: sixteen lines through a plain mix became eight
+through a mix that scatters (one more step of unlike delays and a
+Hadamard mix inside the loop), with a diffuser of five steps of
+eight in place of four of sixteen. Half the loss filters, which
+were the largest share left, and 0.9% where it was 1.5%. It was
+kept because the measures of evenness came out the same or better
+(`docs/reverb.md`, "What it is measured by"), not because it was
+cheaper: a plain loop of eight with no scattering step was cheaper
+still, 0.8%, and its slowest narrow band stood 4.5 dB out.
 
 The kit's pitch reading (`kit_dsp::Pitch`) costs in proportion to
 the square of the lowest note it listens for: at 80 Hz one reading
