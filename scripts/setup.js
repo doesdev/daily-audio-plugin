@@ -1,0 +1,138 @@
+// The setup: one file that installs every plugin (docs/setup.md).
+//
+//   npm run setup -- pack     build every plugin that ships and write
+//                             them as one pack, target/setup/plugins.dappack
+//   npm run setup -- build    `pack`, then build dap-setup carrying it,
+//                             into target/dist/setup with its SHA256SUMS
+//
+// The pack's form is in setup/src/pack.rs, which reads it.
+
+import { execFileSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import {
+  cpSync, existsSync, mkdirSync, readFileSync, writeFileSync
+} from 'node:fs'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { deflateRawSync } from 'node:zlib'
+import { bundle } from './bundle.js'
+import {
+  ROOT, manifest, pluginDir, plugins, ships, versionOf
+} from './lib/plugins.js'
+
+const MAGIC = Buffer.from('DAPPACK1')
+const EXE = process.platform === 'win32' ? 'dap-setup.exe' : 'dap-setup'
+
+// One line on what a plugin is: its README's first sentence that is
+// not a heading or a picture.
+export const aboutOf = (readme) => {
+  const first = readme.split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter((block) => block && !/^[#!]/.test(block))[0] ?? ''
+  const flat = first.replace(/\s+/g, ' ')
+  return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat
+}
+
+// The pack for these plugins: [{ id, name, about, version, library }],
+// `library` a Buffer.
+export const packOf = (entries, made) => {
+  const packed = entries.map(({ library }) => deflateRawSync(library, {
+    level: 9
+  }))
+  const index = Buffer.from(JSON.stringify({
+    made,
+    plugins: entries.map(({ id, name, about, version, library }, i) => ({
+      id,
+      name,
+      about,
+      version,
+      len: library.length,
+      packed: packed[i].length,
+      sha256: createHash('sha256').update(library).digest('hex')
+    }))
+  }))
+  const length = Buffer.alloc(4)
+  length.writeUInt32LE(index.length)
+  return Buffer.concat([MAGIC, length, index, ...packed])
+}
+
+// Every plugin that ships, newest first by folder date is not known
+// here, so by name: the window sorts as it likes.
+const shipping = () => plugins().filter((name) => ships(manifest(name)))
+
+const today = () => new Date().toISOString().slice(0, 10)
+
+export const pack = () => {
+  const entries = shipping().map((id) => {
+    const { out, name, paths } = bundle(id)
+    return {
+      id,
+      name,
+      about: aboutOf(readFileSync(join(pluginDir(id), 'README.md'), 'utf8')),
+      version: versionOf(manifest(id)),
+      library: readFileSync(join(out, paths.clap))
+    }
+  })
+  const dir = join(ROOT, 'target', 'setup')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, 'plugins.dappack')
+  const made = today()
+  writeFileSync(file, packOf(entries, made))
+  return { file, entries, made }
+}
+
+export const build = () => {
+  const { file, entries, made } = pack()
+  // Its own target folder, so carrying never leaks into an everyday
+  // build of the same crate.
+  const target = join(ROOT, 'target', 'setup')
+  execFileSync(
+    process.env.CARGO || 'cargo',
+    ['build', '--release', '-p', 'dap-setup', '--target-dir', target],
+    { cwd: ROOT, stdio: 'inherit', env: { ...process.env, DAP_CARRY: file } }
+  )
+  const built = join(target, 'release', EXE)
+  if (!existsSync(built)) throw new Error(`${built} was not built`)
+  const out = join(ROOT, 'target', 'dist', 'setup')
+  mkdirSync(out, { recursive: true })
+  const exe = join(out, EXE)
+  cpSync(built, exe)
+  // The built setup is asked what it carries: a release that carries
+  // nothing, or not what was packed, stops here.
+  const carries = execFileSync(exe, ['--carries'], { encoding: 'utf8' })
+    .trim().split('\n')
+  const want = [
+    `Made ${made}`,
+    ...entries.map((e) => `${e.name} ${e.version} (${e.id})`)
+  ]
+  if (carries.join('\n') !== want.join('\n')) {
+    throw new Error(`the setup carries\n${carries.join('\n')}\nnot\n${want.join('\n')}`)
+  }
+  const sum = createHash('sha256').update(readFileSync(exe)).digest('hex')
+  writeFileSync(join(out, 'SHA256SUMS'), `${sum}  ${EXE}\n`)
+  return { exe, carries }
+}
+
+const main = ([command]) => {
+  try {
+    if (command === 'pack') {
+      const { file, entries } = pack()
+      console.log(`setup: ${entries.length} plugins in ${file}`)
+      return 0
+    }
+    if (command === 'build') {
+      const { exe, carries } = build()
+      console.log(`setup: ${exe} carries\n  ${carries.join('\n  ')}`)
+      return 0
+    }
+    console.error('setup: npm run setup -- pack | build')
+    return 2
+  } catch (ex) {
+    console.error(`setup: ${ex.message}`)
+    return 1
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  process.exitCode = main(process.argv.slice(2))
+}

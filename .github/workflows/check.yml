@@ -113,6 +113,27 @@ jobs:
             }
           }
           if ($failed) { exit 1 }
+      # The setup is built carrying every plugin, installs them into a
+      # folder of its own, and what it installed is validated as a
+      # plugin: the file a person would get, not the one cargo built.
+      - name: The setup installs what it carries
+        shell: pwsh
+        run: |
+          $clap = (Get-ChildItem tools -Recurse -Filter clap-validator.exe | Select-Object -First 1).FullName
+          npm run setup -- build
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $setup = "target/dist/setup/dap-setup.exe"
+          $local = Join-Path $env:RUNNER_TEMP "dap-local"
+          & $setup --install --local $local
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $installed = Get-ChildItem (Join-Path $local "Programs/Common/CLAP") -Filter *.clap
+          if ($installed.Count -lt 9) { Write-Error "only $($installed.Count) plugins were installed"; exit 1 }
+          & $clap validate --only-failed (Join-Path $local "Programs/Common/CLAP/Stillroom.clap")
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $setup --plan --local $local
+          & $setup --remove-all --local $local
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if (Get-ChildItem (Join-Path $local "Programs/Common/CLAP") -Filter *.clap) { Write-Error "plugins were left behind"; exit 1 }
 
   merge:
     needs: [check, validate]
