@@ -402,11 +402,12 @@ the plugin's, and Wispidi is where those are worked out (see
 
 ### Reverberation
 
-`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, decay, split,
+`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, decay,
 wander, frozen })` as often as once a block, and `reverb.next(left,
 right)` each sample, which gives the room alone: the plugin mixes it
 with the sound and adds any delay before it. `decay` is seconds to
-fall 60 dB, low, middle and high. A change of size glides. Setting
+fall 60 dB at each of `DECAY_AT`: 63, 250, 1,000, 4,000 and 16,000
+Hz. A change of size glides. Setting
 it costs about 22 microseconds, so a plugin may move the decay with
 another sound, block by block. `docs/reverb.md` says why it is built
 as it is, what it is measured by and where it is under the best.
