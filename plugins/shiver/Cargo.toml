@@ -1,6 +1,6 @@
 [package]
 name = "shiver"
-version = "0.2.0"
+version = "0.2.1"
 description = "A valve whose grid wire is shaken by its own loudspeaker"
 edition.workspace = true
 license.workspace = true

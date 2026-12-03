@@ -1,6 +1,6 @@
 [package]
 name = "grit-iron"
-version = "0.1.0"
+version = "0.1.1"
 description = "A transformer whose core crackles with the swing of the bass"
 edition.workspace = true
 license.workspace = true
