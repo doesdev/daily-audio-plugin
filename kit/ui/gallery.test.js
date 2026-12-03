@@ -5,7 +5,7 @@
 
 import test from 'mvt'
 import {
-  EMPTY, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
+  EMPTY, ICONS, ICON_DOWN, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
   presetMoves, presetValues, recorded, redone, reduce, tagFor, undone
 } from './kit.js'
@@ -1821,4 +1821,53 @@ test('the DAP mark heads every editor, with the name centred under it', async (a
       'document.querySelector(".kit-mark").getAttribute("aria-label")'), 'DAP')
     assert.deepEqual(await tab.evaluate(spills), [])
   })
+})
+
+test('every icon is drawn in the middle of its box, and sits in the middle of its button', async (assert) => {
+  // The drawing of each, measured as the page draws it, stroke and
+  // all: its middle is the middle of the 20 by 20 box it is drawn in.
+  const drawn = `(() => {
+    const NS = 'http://www.w3.org/2000/svg'
+    const svg = document.createElementNS(NS, 'svg')
+    svg.setAttribute('viewBox', '0 0 20 20')
+    svg.setAttribute('class', 'kit-icon')
+    document.body.append(svg)
+    const off = Object.entries(${JSON.stringify(ICONS)}).filter(([, d]) => d)
+      .map(([name, d]) => {
+        const [group, path] = ['g', 'path'].map((tag) =>
+          document.createElementNS(NS, tag))
+        path.setAttribute('d', d)
+        const down = ${JSON.stringify(ICON_DOWN)}[name]
+        if (down) path.setAttribute('transform', 'translate(0 ' + down + ')')
+        group.append(path)
+        svg.replaceChildren(group)
+        const box = group.getBBox()
+        return [name, box.x + box.width / 2 - 10, box.y + box.height / 2 - 10]
+      })
+      .filter(([, x, y]) => Math.abs(x) > 0.3 || Math.abs(y) > 0.3)
+      .map(([name, x, y]) => name + ' ' + x.toFixed(2) + ' ' + y.toFixed(2))
+    svg.remove()
+    return off
+  })()`
+  // And in each button that is an icon and nothing else, the icon's
+  // middle is the button's, to half a pixel.
+  const sat = `[...document.querySelectorAll('button')].filter((el) =>
+    el.children.length === 1 && el.firstElementChild.matches('.kit-icon') &&
+    !el.textContent.trim() && el.getBoundingClientRect().width)
+    .map((el) => {
+      const [b, i] = [el, el.firstElementChild].map((x) => x.getBoundingClientRect())
+      return [el.className, (i.left + i.right - b.left - b.right) / 2,
+        (i.top + i.bottom - b.top - b.bottom) / 2]
+    })
+    .filter(([, x, y]) => Math.abs(x) > 0.5 || Math.abs(y) > 0.5)
+    .map(([name, x, y]) => name + ' ' + x.toFixed(2) + ' ' + y.toFixed(2))`
+  await onGallery('tone', [], async (tab) => {
+    assert.deepEqual(await tab.evaluate(drawn), [])
+    assert.deepEqual(await tab.evaluate(sat), [])
+  })
+  for (const page of ['main', 'levels', 'groups', 'pairs', 'lists', 'mirror']) {
+    await onGallery(page, [], async (tab) => {
+      assert.deepEqual(await tab.evaluate(sat), [], page)
+    })
+  }
 })

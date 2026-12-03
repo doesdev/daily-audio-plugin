@@ -1138,9 +1138,19 @@ export const ICONS = {
     '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9'
 }
 
+// How far down each drawing is moved so that its middle is the
+// middle of its box: a few were drawn a little high or low, and an
+// icon that is off in its box is off in every button it is put in.
+export const ICON_DOWN = {
+  power: 0.61, chosen: -0.35, type: 1, reset: 0.77, paste: 0.75, follow: -0.5
+}
+
 export const icon = (name) => h('svg.kit-icon', {
   viewBox: '0 0 20 20', 'aria-hidden': 'true'
-}, h('path', { d: ICONS[name] }))
+}, h('path', {
+  d: ICONS[name],
+  ...(ICON_DOWN[name] ? { transform: `translate(0 ${ICON_DOWN[name]})` } : {})
+}))
 
 // The page's own hint for a control: what it is and what it does.
 // The one tooltip: the house's own, never the browser's. A short name

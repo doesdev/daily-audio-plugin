@@ -121,9 +121,23 @@ pub struct Info {
     /// Whether it takes notes in and sends MIDI out.
     pub midi_in: bool,
     pub midi_out: bool,
-    /// The editor's logical size, and the smallest it may be made.
+    /// The size the editor is laid out for, and the smallest it may
+    /// be made. It opens larger than this: see `opens_at`.
     pub size: (u32, u32),
     pub min_size: (u32, u32),
+}
+
+/// How much larger than it is laid out for an editor first opens. At
+/// its laid out size it read as a little small on an ordinary screen,
+/// and the first thing done with it was to drag it larger.
+pub const OPENS_AT: f32 = 1.2;
+
+/// The size a host is first asked for: the laid out size made
+/// `OPENS_AT` times larger. The page is scaled to whatever it is
+/// given, so nothing in it moves; it is all a fifth bigger.
+pub fn opens_at(size: (u32, u32)) -> (u32, u32) {
+    let larger = |v: u32| (v as f32 * OPENS_AT).round() as u32;
+    (larger(size.0), larger(size.1))
 }
 
 /// A file of the editor's page: its path from the root, its MIME type
@@ -305,5 +319,16 @@ impl Spec {
             out.push("an instrument that takes no notes".into());
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_editor_opens_a_fifth_larger_than_it_is_laid_out_for() {
+        assert_eq!(opens_at((820, 500)), (984, 600));
+        assert_eq!(opens_at((820, 536)), (984, 643));
     }
 }

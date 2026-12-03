@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "aftersound"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "kit",
  "kit-clap",
@@ -181,7 +181,7 @@ dependencies = [
 
 [[package]]
 name = "cone-rider"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -671,7 +671,7 @@ dependencies = [
 
 [[package]]
 name = "grit-iron"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -735,7 +735,7 @@ dependencies = [
 
 [[package]]
 name = "hand-me-down"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -900,7 +900,7 @@ dependencies = [
 
 [[package]]
 name = "ironside"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1061,7 +1061,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1627,7 +1627,7 @@ dependencies = [
 
 [[package]]
 name = "shiver"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1792,7 +1792,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "template"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1974,7 +1974,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undertow"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "kit",
  "kit-clap",
