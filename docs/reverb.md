@@ -70,6 +70,7 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | A change of size | A glide with no click |
 | At 88.2, 96 and 192 kHz | The time asked at each pitch within a twentieth, the level of the plain rate within a dB, under a millisecond and a half later, nothing left over 34 kHz |
 | A reset | Under 40 microseconds, and a click after it rings as in a new room |
+| A room that cannot be met (the top in a twentieth of a second beside a minute, the largest size) | Every line's loss a number, and the room never grows |
 
 It costs about 4% of one core at 48 kHz on the daily run's machine,
 and a change of its settings 10 to 22 microseconds, so a plugin may
@@ -105,8 +106,13 @@ reads as nought.
   a third of a second at the top beside two seconds lower down, a
   line would have to lose 60 dB in one pass at one pitch and little
   at the next, which second order filters cannot do. The nearest
-  try is kept, and it is not near. A plugin should make the room
-  smaller as the times get shorter.
+  try is kept, and it is not near. Until 3 December the nearest try
+  could be not a number at all, or could lose nothing between the
+  five pitches and grow; now a try that is not a number is never
+  kept, and a line whose filters could add up to a gain is turned
+  down until they cannot (a shelf or a bell never gives more than
+  the larger of its own gain and nothing). A plugin should make the
+  room smaller as the times get shorter.
 - **Density comes from the diffuser alone.** A velvet or scattering
   feedback matrix gives the same density with half the lines and
   less than half the work. Ours spends sixteen lines and 3% of a

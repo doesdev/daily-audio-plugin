@@ -127,6 +127,55 @@ pub fn output_is_finite<P: Plugin>() {
     }
 }
 
+/// With every setting at one end of its range or the other, and the
+/// ends changed every block, every sample out is a number. How loud
+/// is left to `output_is_finite`: ends such as Input and Output both
+/// at +24 dB, unlinked, are loud by right. It is what clap-validator's parameter fuzzing does
+/// (`param-fuzz-bounds`), and a mix of ends that no one setting
+/// alone reaches is where a plugin's sums meet what they cannot do:
+/// Stillroom's room went NaN from its first sample with its Size at
+/// the top, its Dark at the top and its Moving at the bottom, which
+/// "everything up" and "everything down" above never put together.
+pub fn settings_at_their_ends_stay_finite<P: Plugin>() {
+    let channels = (P::INFO.audio_in + P::KEY_IN) as usize;
+    let mut wild = signals::noise(23);
+    // A xorshift for which end each setting is at, seeded, so a
+    // failure is found again on the next run.
+    let mut seed = 0x2545_F491_4F6C_DD1Du64;
+    let mut coin = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed & 1 == 1
+    };
+    let block = 512;
+    for round in 0..12 {
+        let mut runner = Runner::<P>::new(RATE, block);
+        for turn in 0..40 {
+            let ends: Vec<f64> = P::PARAMS
+                .iter()
+                .map(|_| if coin() { 1.0 } else { 0.0 })
+                .collect();
+            runner.params.copy_from_slice(&ends);
+            let input: Vec<Vec<f32>> = (0..channels)
+                .map(|_| (0..block).map(|_| wild()).collect())
+                .collect();
+            let out = runner.render(&input, block, block);
+            let bad = out.iter().flatten().find(|s| !s.is_finite());
+            let at: Vec<String> = P::PARAMS
+                .iter()
+                .zip(&ends)
+                .map(|(p, end)| format!("{} {}", p.key, if *end > 0.5 { "top" } else { "bottom" }))
+                .collect();
+            assert!(
+                bad.is_none(),
+                "round {round}, turn {turn}: {bad:?} out with {}",
+                at.join(", ")
+            );
+        }
+    }
+}
+
 /// At its defaults it does something: an effect given a voice, or an
 /// instrument played a phrase, is heard.
 pub fn sounds_at_its_defaults<P: Plugin>() {

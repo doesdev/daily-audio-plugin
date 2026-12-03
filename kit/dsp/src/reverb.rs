@@ -340,14 +340,23 @@ impl Loss {
                     let gives = filter_db(&self.filters[filter], turns[pitch]);
                     given += gives;
                     // A small gain is in proportion, and dividing by
-                    // one says nothing.
-                    if db[band].abs() > 3.0 {
+                    // one says nothing. A filter asked for more than it
+                    // can give may give nothing at all at a pitch (minus
+                    // infinity in dB), which says nothing either.
+                    if db[band].abs() > 3.0 && gives.is_finite() {
                         row[band] = gives / db[band];
                     }
                 }
-                worst = worst.max((given / want[pitch] - 1.0).abs());
+                // A try that is not a number anywhere is as far off as
+                // can be: `max` alone would pass over it, and keep it
+                // as the nearest.
+                let off = (given / want[pitch] - 1.0).abs();
+                worst = match off.is_finite() {
+                    true => worst.max(off),
+                    false => f64::INFINITY,
+                };
             }
-            if worst < best.0 {
+            if worst < best.0 && db.iter().all(|d| d.is_finite()) {
                 best = (worst, db);
             }
             // Near enough: an ordinary room is there in a try or two.
@@ -359,7 +368,29 @@ impl Loss {
             let next = solve(&shares, want);
             (0..BANDS).for_each(|k| db[k] = 0.5 * (db[k] + next[k]));
         }
-        self.put(&best.1, turns);
+        // If no try came out a number, the line falls as asked in the
+        // middle at every pitch: a room, if not the one asked for.
+        let mut db = match best.0.is_finite() {
+            true => best.1,
+            false => [want[2]; BANDS],
+        };
+        self.put(&db, turns);
+        // The nearest try meets the five pitches as nearly as it can,
+        // but between them it may lose less than any pitch asked, or
+        // nothing, and a line that loses nothing rings for ever and
+        // one that gains grows without end. A shelf or a bell never
+        // gives more than the larger of its own gain and nothing, so
+        // the line as a whole never gives more than its middle gain
+        // and every filter's boost together. Where that could come to
+        // nothing or more, the whole line is turned down until it
+        // comes to the least loss asked; where it cannot, the try is
+        // left as it is, which is every room that can be met.
+        let least = want.iter().fold(f64::MIN, |a, b| a.max(*b));
+        let boosts: f64 = [0, 1, 3, 4].iter().map(|&band| db[band].max(0.0)).sum();
+        if db[2] + boosts >= 0.0 {
+            db[2] -= db[2] + boosts - least;
+            self.put(&db, turns);
+        }
     }
 
     #[inline]
@@ -1190,6 +1221,54 @@ mod tests {
                     (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
                     "{rate}: sample {i}, {a:?} against a new room's {b:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_asked_for_what_it_cannot_give_is_still_a_room() {
+        // The far corners: the largest and smallest rooms, the top
+        // asked to fall in a twentieth of a second beside the bass in
+        // a minute, and the other way about. What cannot be met is
+        // met as nearly as it can be, and every line's loss, and all
+        // that comes out, is a number that does not grow.
+        let corners = [
+            [0.23, 0.21, 0.2, 0.09, 0.04],
+            [60.0, 30.0, 10.0, 0.5, 0.05],
+            [0.05, 0.5, 10.0, 30.0, 60.0],
+            [0.05; BANDS],
+            [60.0; BANDS],
+            [60.0, 0.05, 60.0, 0.05, 60.0],
+        ];
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for decay in corners {
+                for size in [SIZE.0, 1.0, SIZE.1] {
+                    let mut reverb = Reverb::new(rate);
+                    reverb.set(&Room {
+                        size,
+                        decay,
+                        ..Room::default()
+                    });
+                    for loss in &reverb.losses {
+                        let all = std::iter::once(loss.gain)
+                            .chain(loss.filters.iter().flatten().copied());
+                        assert!(
+                            all.into_iter().all(f64::is_finite),
+                            "{rate}, size {size}, {decay:?}: a loss that is not a number"
+                        );
+                    }
+                    let mut scatter = Scatter(11);
+                    let mut loudest = 0.0f32;
+                    for _ in 0..(rate * 2.0) as usize {
+                        let x = scatter.next() - 0.5;
+                        let (l, r) = reverb.next(x, -x);
+                        loudest = loudest.max(l.abs()).max(r.abs());
+                    }
+                    assert!(
+                        loudest.is_finite() && loudest < 40.0,
+                        "{rate}, size {size}, {decay:?}: {loudest}"
+                    );
+                }
             }
         }
     }

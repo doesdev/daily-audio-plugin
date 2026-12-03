@@ -1128,7 +1128,8 @@
         "no_pitch_outlasts_the_rest",
         "frozen_the_room_loses_nothing_and_takes_nothing_in",
         "above_64_khz_the_room_runs_at_half_the_rate_and_sounds_the_same",
-        "a_reset_is_quick_and_what_was_in_the_room_is_gone"
+        "a_reset_is_quick_and_what_was_in_the_room_is_gone",
+        "a_room_asked_for_what_it_cannot_give_is_still_a_room"
       ]
     },
     {
