@@ -361,8 +361,23 @@ settings that show what is new about it.
   from the page: `docs/design.md` lists them.
 - State beyond the settings: A/B and undo are forgotten when the
   editor closes.
-- Sidechain inputs, more than one bus, mono-only or surround layouts.
+- More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
   Linux; the editor is Windows only.
 
 Each is a kit change with its own tests when a plugin first needs it.
+
+### Too large for a daily run
+
+These are built in a session with the owner, not by a daily run on
+its own (`docs/daily-run.md`, "When the day does not work out"). An
+idea that needs one waits for it.
+
+- Reverberation: a diffuser and a feedback delay network with a decay
+  time that can be set by pitch, good enough that a plugin's twist is
+  heard and not the network.
+- Following pitch: what note a voice or an instrument is on, as it
+  plays.
+- Moving pitch: shifting a sound's pitch as it plays while its
+  character stays.
+

@@ -34,10 +34,20 @@ Look at the last check run on main and at yesterday's pull request.
 The run happens on Linux; the editor only builds on Windows, in CI.
 So yesterday's Windows result is the first thing today's run learns.
 
-- Main is red: fix that and nothing else today. Open a pull request
-  with the `daily` label for the fix, add a ledger line, and stop.
-- Yesterday's pull request is red or unmerged: fix it on its branch.
-  If that takes the day, that was the day.
+- Main is red: fix that first, in a pull request of its own with the
+  `daily` label and a ledger line. When it is merged and main is
+  green, go on to the day's plugin.
+- Yesterday's pull request is red or unmerged: fix it on its branch
+  and see it merged, then go on to the day's plugin.
+
+A repair is not the day. Every run so far that found something to
+fix has fixed it and shipped a plugin as well, and that is the
+standing order: the fix goes in first, in its own commit or its own
+pull request, and the day's plugin follows it. The same holds for
+anything a run finds wrong on the way, in the kit or in a plugin
+already shipped: fix it, with a test and a changelog line, and carry
+on. Only a repair that takes the whole run stands in for the plugin,
+and then the ledger says so in as many words.
 
 ## 3. Choose the idea
 
@@ -249,5 +259,14 @@ label, and write the ledger line with what went wrong and what would
 fix it. A day with an honest "not today" is worth more than a plugin
 that should not have shipped.
 
-If the same thing in the kit got in the way twice, the next run is a
-kit day: fix it, with tests, and make no plugin.
+If the same thing in the kit got in the way twice, the next run fixes
+it first, with tests and in its own commit, and then makes the plugin
+it was in the way of.
+
+An idea is not put off because the kit lacks a tool it needs. The run
+builds the tool, in its own commit with its register entry and its
+tests, looks the line-up over ("When the kit grows"), and then builds
+the plugin on it. The exception is a tool too large to do well in a
+day beside a plugin: `docs/kit.md` lists those under what the kit
+cannot do yet, and they are built in a session with the owner, not by
+a daily run on its own. An idea that needs one waits for it.
