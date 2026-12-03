@@ -387,15 +387,25 @@ measured. Its code is closed and none of it goes in the kit; once the
 plugins live in their own private repo, a daily run may draw on it
 there for a plugin that calls for one of them.
 
+### Reverberation
+
+`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, decay, split,
+wander, frozen })` as often as once a block, and `reverb.next(left,
+right)` each sample, which gives the room alone: the plugin mixes it
+with the sound and adds any delay before it. `decay` is seconds to
+fall 60 dB, low, middle and high. A change of size glides. Setting
+it costs about 22 microseconds, so a plugin may move the decay with
+another sound, block by block. `docs/reverb.md` says why it is built
+as it is, what it is measured by and where it is under the best.
+
 ### Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
 its own (`docs/daily-run.md`, "When the day does not work out"). An
 idea that needs one waits for it.
 
-- Reverberation: a diffuser and a feedback delay network with a decay
-  time that can be set by pitch, good enough that a plugin's twist is
-  heard and not the network.
+- Reverberation, past the base the kit now has (`kit_dsp::Reverb`,
+  below).
 - Following pitch, past the base the kit now has (`kit_dsp::Pitch`,
   below).
 - Moving pitch: shifting a sound's pitch as it plays while its

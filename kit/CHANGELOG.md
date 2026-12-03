@@ -11,6 +11,12 @@ is in that plugin's own `CHANGELOG.md`.
   is, or nothing for silence and noise. It is the plain method with
   no settings, a base for a plugin to build on; `docs/kit.md` says
   what it leaves out and where that will come from.
+- The kit has a reverb. `kit_dsp::Reverb` is a room's tail with its
+  size, the seconds it takes to die away low, middle and high, lines
+  that wander so no pitch rings on, and freeze. It gives the room
+  alone, for a plugin to mix and to twist. `docs/reverb.md` has the
+  reading it was built from, the measures it is held to and where it
+  is under the best.
 
 ## 2026-12-02
 
