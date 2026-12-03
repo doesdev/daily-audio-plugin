@@ -1141,7 +1141,7 @@ export const ICONS = {
 // How far down each drawing is moved so that its middle is the
 // middle of its box: a few were drawn a little high or low, and an
 // icon that is off in its box is off in every button it is put in.
-export const ICON_DOWN = {
+const ICON_DOWN = {
   power: 0.61, chosen: -0.35, type: 1, reset: 0.77, paste: 0.75, follow: -0.5
 }
 
