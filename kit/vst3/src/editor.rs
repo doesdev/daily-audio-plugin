@@ -88,7 +88,7 @@ impl Editor {
         values: Values,
         handler: Handler,
     ) -> Option<(ComWrapper<Self>, ComPtr<IPlugView>)> {
-        let (w, h) = spec.info.size;
+        let (w, h) = kit::opens_at(spec.info.size);
         let editor = ComWrapper::new(Self {
             spec,
             values,

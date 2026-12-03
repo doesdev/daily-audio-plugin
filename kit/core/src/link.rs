@@ -40,6 +40,16 @@ const TICK: Duration = Duration::from_millis(8);
 // How long something asked of a peer is said again before it is
 // given up.
 const ASKED_FOR: Duration = Duration::from_secs(5);
+// How long a move is told again for, each time this instance says it
+// is here: twice more, in case the first telling was lost.
+const TOLD_FOR: Duration = Duration::from_millis(2500);
+
+// Whether a move is told again: it was put at `put` this long ago, and
+// the setting is at `now` and in `group`. Only while it is fresh,
+// still linked, and still where it was put.
+fn tells_again(put: f64, now: Option<f64>, group: u64, age: Duration) -> bool {
+    age <= TOLD_FOR && group != 0 && now.is_some_and(|now| (now - put).abs() < 1e-9)
+}
 
 /// Another instance, as it last described itself.
 #[derive(Debug, Clone, PartialEq)]
@@ -321,6 +331,9 @@ struct Station {
     // Each setting as it was last seen or sent, so a move is noticed
     // and one that came from a peer is not sent back.
     last: Vec<f64>,
+    // Each linked setting this instance moved a moment ago, where it
+    // was put and when: told again until `TOLD_FOR` is up.
+    moved: Vec<Option<(f64, Instant)>>,
     seen: Vec<(u64, Instant)>,
     // What the editor asked of a peer and has not yet seen done.
     asked: Vec<(u64, Said, Instant)>,
@@ -464,6 +477,28 @@ impl Station {
             self.last[index] = norm;
             let group = links.group(index);
             if !moved || group == 0 {
+                continue;
+            }
+            self.send_value(&peers, index, group, norm);
+            self.moved[index] = Some((norm, Instant::now()));
+        }
+    }
+
+    // Tells the group again of each linked setting moved a moment
+    // ago, if it is still where it was put. A move is told once as it
+    // happens, and a datagram can be lost even on one machine when it
+    // is busy: without this the others would stay where they were
+    // until the next move. One that has since been moved again, here
+    // or from a peer, is not where it was put and is left alone.
+    fn tell_again(&mut self, shared: &Shared, links: &Links) {
+        let peers = links.peers();
+        for index in 0..self.moved.len().min(LINKABLE) {
+            let Some((norm, at)) = self.moved[index] else {
+                continue;
+            };
+            let group = links.group(index);
+            if !tells_again(norm, shared.value(index), group, at.elapsed()) {
+                self.moved[index] = None;
                 continue;
             }
             self.send_value(&peers, index, group, norm);
@@ -655,6 +690,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
         .store(fresh(Arc::as_ptr(shared) as usize), Ordering::Relaxed);
     let mut station = Station {
         last: shared.values(),
+        moved: vec![None; shared.values().len()],
         spec,
         shared: weak,
         socket,
@@ -681,6 +717,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                 station.announce(links);
                 station.forget(links);
                 station.ask_again(&shared, links);
+                station.tell_again(&shared, links);
                 station.broadcast(links, true);
             }
             // Waits up to a tick for the first, then takes what is
@@ -903,6 +940,30 @@ mod tests {
         a.set(1, 0.0);
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!(b.value(0), Some(1.0));
+    }
+
+    #[test]
+    fn a_move_is_told_again_only_while_fresh_linked_and_where_it_was_put() {
+        let ms = Duration::from_millis;
+        // (where it was put, where it is, its group, how long ago)
+        let cases = [
+            (0.5, Some(0.5), 7, ms(1000), true),
+            (0.5, Some(0.5), 7, ms(2000), true),
+            // Told for long enough.
+            (0.5, Some(0.5), 7, ms(3000), false),
+            // Moved since, here or by a peer: that move is the news.
+            (0.5, Some(0.6), 7, ms(1000), false),
+            // Unlinked since.
+            (0.5, Some(0.5), 0, ms(1000), false),
+            (0.5, None, 7, ms(1000), false),
+        ];
+        for (put, now, group, age, want) in cases {
+            assert_eq!(
+                tells_again(put, now, group, age),
+                want,
+                "{now:?} {group} {age:?}"
+            );
+        }
     }
 
     #[test]

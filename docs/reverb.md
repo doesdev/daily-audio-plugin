@@ -1,0 +1,128 @@
+# Reverberation
+
+Why `kit_dsp::Reverb` is built the way it is, what it is measured by,
+and where it is under the best. Read 3 December 2026; the papers and
+pages are listed at the end.
+
+## What the best is
+
+Two kinds of leader, and they are good at different things.
+
+The published research (Aalto, Erlangen, CCRMA) has turned the
+feedback delay network from a craft into something that can be
+measured: how fast a room turns from echoes into a smooth wash, how
+closely its decay time can be set at each pitch, and how to keep any
+one pitch from ringing on. A decay time 5% off is about what an ear
+can tell, and that is the figure the accurate designs aim under.
+
+The products people pay for (FabFilter Pro-R 2, the Valhalla line,
+Relab, LiquidSonics) add what makes a reverb usable in a mix: decay
+time drawn as a curve over pitch, an equaliser after the room, a
+sense of distance, ducking under the dry sound, a gate, freeze, and
+styles that are deliberately not clean (a plate, an old digital box).
+
+## How ours is built
+
+Sixteen channels wide, in two parts.
+
+**A diffuser with no feedback.** Four steps; in each, every channel
+is delayed by a different amount, the channels are shuffled with
+some turned over, and a Hadamard mix spreads each echo over all
+sixteen. One echo in is 65,536 out. The older way, a row of allpass
+filters, builds density by feedback and rings like metal when it is
+turned up; this has no feedback to ring.
+
+**A loop that loses nothing but what it is told to.** Sixteen delay
+lines of unlike lengths, fed back through a Householder mix. All of
+the decay is in one filter on each line, and its loss in decibels is
+in proportion to that line's length, so every line dies away at the
+same rate (Jot's rule). That is what lets the time be set in seconds.
+
+**Decay by pitch, at three points.** Low, middle and high, with two
+splits. Each line's filter is a gain and two second order shelves,
+and the three gains are found by trying until the loss at three
+pitches is what was asked, since a shelf still gives a little at the
+others' pitches.
+
+**Lines that wander.** Four of the sixteen change length slowly, each
+at its own pace, by well under a millisecond. Dattorro did this to
+stop a tail ringing, and the mix carries the wander to every line.
+
+**Freeze.** The loop's filters are stepped round and nothing is let
+in.
+
+## What it is measured by
+
+In `kit/dsp/src/reverb.rs`, each a test:
+
+| Measure | What is held |
+|---|---|
+| Each line's loss at the three pitches | The time asked, within a hundredth, at 44.1 to 192 kHz and every size |
+| The lines against each other between those pitches | Within a fiftieth for an ordinary room, a tenth when the times are four to one apart |
+| Decay time of what comes out (Schroeder's way) | Within a twentieth when one time is asked for every pitch |
+| Echo density (Abel and Huang) | Over 0.7, which is heard as smooth, from a tenth of a second on at an ordinary size |
+| Colour late against colour early, by third of an octave | No band more than 3 dB from the rest |
+| The two sides | Alike by less than 0.1, and within a dB of each other |
+| Frozen | Within 0.2 dB after half a minute, a loud sound put in meanwhile |
+| A change of size | A glide with no click |
+
+It costs about 3% of one core at 48 kHz, and a change of its
+settings about 22 microseconds, so a plugin may move the decay every
+block.
+
+## Where it is under
+
+- **Decay by pitch is three points.** Pro-R 2 draws it with six
+  bands, and the accurate designs use a graphic equaliser of ten on
+  each line. Ours is exact at three pitches and within a tenth
+  between them for unlike times.
+- **Density comes from the diffuser alone.** A velvet or scattering
+  feedback matrix gives the same density with half the lines and
+  less than half the work. Ours spends sixteen lines and 3% of a
+  core.
+- **Nothing is tuned by ear or by training.** The lengths are
+  scattered by rule. The research now trains small networks to be
+  colourless; ours is checked for colour, not optimised for it.
+- **No early reflections of a shaped room,** no distance, no plate
+  or vintage style, no ducking or gate. Those are a plugin's to add,
+  and several are what a plugin's own twist would be.
+- **Not heard by a person yet.** Every figure above is a measure.
+
+## What is next, in order
+
+1. A person listens to it.
+2. Decay by pitch at more points, with the accurate equaliser.
+3. A velvet feedback matrix, to halve the cost.
+4. A mix that turns slowly (a time-varying matrix) beside the
+   wandering lines.
+
+## Read for this
+
+- Geraint Luff, "Let's Write A Reverb", Signalsmith Audio, 2021:
+  <https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb>
+- Schlecht and Habets, "Scattering in Feedback Delay Networks":
+  <https://arxiv.org/pdf/1912.08888>
+- Schlecht and Habets, "Accurate Reverberation Time Control in
+  Feedback Delay Networks", DAFx 2017:
+  <https://dafx.de/paper-archive/details/u4PbCcuhw94HZf0EWOML-g>
+- Prawda, Schlecht and Välimäki, "Improved Reverberation Time
+  Control for Feedback Delay Networks", DAFx 2019:
+  <https://dafx.de/paper-archive/details/JbPmKKJc3yrN_fd36-MBoQ>
+- Välimäki, Prawda and Schlecht, "Two-Stage Attenuation Filter for
+  Artificial Reverberation", 2024:
+  <https://cris.fau.de/publications/320208579>
+- Dal Santo, Prawda, Schlecht and Välimäki, "Optimizing tiny
+  colorless feedback delay networks", 2025:
+  <https://arxiv.org/abs/2402.11216v4>
+- Fagerström, Alary, Schlecht and Välimäki, "Velvet-Noise Feedback
+  Delay Network", DAFx 2020:
+  <https://acris.aalto.fi/ws/portalfiles/portal/52251303/DAFx2020_paper_23.pdf>
+- Abel and Huang, "A Simple, Robust Measure of Reverberation Echo
+  Density", AES 2006: <https://aes.org/publications/elibrary-page/?id=13819>
+- Sean Costello, "Reverbs: Diffusion, allpass delays, and metallic
+  artifacts", Valhalla DSP, 2011:
+  <https://valhalladsp.com/2011/01/21/reverbs-diffusion-allpass-delays-and-metallic-artifacts/>
+- Valley Audio, Plateau, on Dattorro's 1997 plate and why its lines
+  are modulated: <https://valleyaudio.github.io/rack/plateau>
+- FabFilter Pro-R 2 help:
+  <https://www.fabfilter.com/help/pro-r/intro/fabfilterpror>

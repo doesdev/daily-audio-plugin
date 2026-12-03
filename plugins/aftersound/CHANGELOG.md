@@ -1,5 +1,15 @@
 # Aftersound: what changed
 
+## 0.3.3 (2026-12-03)
+
+- The window opens a fifth larger than before, 984 pixels wide where
+  it was 820. It can still be dragged to any size.
+- Icons sit in the middle of their buttons: the chain on the link
+  button and the bars on the Mix by band button were a few pixels to
+  the right, and a few others a pixel high or low.
+- A setting linked to another instance catches up if the message
+  that it moved was lost, which could happen on a busy machine.
+
 ## 0.3.2 (2026-12-01)
 
 - The strings are worked more finely. Measured, their rounding was

@@ -5,7 +5,7 @@
 
 import test from 'mvt'
 import {
-  EMPTY, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
+  EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
   presetMoves, presetValues, recorded, redone, reduce, tagFor, undone
 } from './kit.js'
@@ -1821,4 +1821,45 @@ test('the DAP mark heads every editor, with the name centred under it', async (a
       'document.querySelector(".kit-mark").getAttribute("aria-label")'), 'DAP')
     assert.deepEqual(await tab.evaluate(spills), [])
   })
+})
+
+test('every icon is drawn in the middle of its box, and sits in the middle of its button', async (assert) => {
+  // The drawing of each, measured as the page draws it, stroke and
+  // all: its middle is the middle of the 20 by 20 box it is drawn in.
+  const drawn = `import('./kit/kit.js').then(({ icon }) => {
+    const names = ${JSON.stringify(Object.keys(ICONS).filter((k) => ICONS[k]))}
+    return names.map((name) => {
+      const svg = icon(name)
+      document.body.append(svg)
+      // The svg's own box is 20 by 20 on the page: where the drawing
+      // falls in it is measured as it is drawn there.
+      const [out, box] = [svg, svg.firstElementChild]
+        .map((el) => el.getBoundingClientRect())
+      svg.remove()
+      return [name, (box.left + box.right - out.left - out.right) / 2,
+        (box.top + box.bottom - out.top - out.bottom) / 2]
+    }).filter(([, x, y]) => Math.abs(x) > 0.3 || Math.abs(y) > 0.3)
+      .map(([name, x, y]) => name + ' ' + x.toFixed(2) + ' ' + y.toFixed(2))
+  })`
+  // And in each button that is an icon and nothing else, the icon's
+  // middle is the button's, to half a pixel.
+  const sat = `[...document.querySelectorAll('button')].filter((el) =>
+    el.children.length === 1 && el.firstElementChild.matches('.kit-icon') &&
+    !el.textContent.trim() && el.getBoundingClientRect().width)
+    .map((el) => {
+      const [b, i] = [el, el.firstElementChild].map((x) => x.getBoundingClientRect())
+      return [el.className, (i.left + i.right - b.left - b.right) / 2,
+        (i.top + i.bottom - b.top - b.bottom) / 2]
+    })
+    .filter(([, x, y]) => Math.abs(x) > 0.5 || Math.abs(y) > 0.5)
+    .map(([name, x, y]) => name + ' ' + x.toFixed(2) + ' ' + y.toFixed(2))`
+  await onGallery('tone', [], async (tab) => {
+    assert.deepEqual(await tab.evaluate(drawn), [])
+    assert.deepEqual(await tab.evaluate(sat), [])
+  })
+  for (const page of ['main', 'levels', 'groups', 'pairs', 'lists', 'mirror']) {
+    await onGallery(page, [], async (tab) => {
+      assert.deepEqual(await tab.evaluate(sat), [], page)
+    })
+  }
 })

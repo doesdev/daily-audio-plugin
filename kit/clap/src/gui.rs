@@ -90,7 +90,7 @@ unsafe extern "C" fn create(
 
     *core.gui.borrow_mut() = Some(Gui {
         panel: None,
-        size: core.spec.info.size,
+        size: kit::opens_at(core.spec.info.size),
         scale: 1.0,
     });
     true

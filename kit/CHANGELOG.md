@@ -11,6 +11,35 @@ is in that plugin's own `CHANGELOG.md`.
   is, or nothing for silence and noise. It is the plain method with
   no settings, a base for a plugin to build on; `docs/kit.md` says
   what it leaves out and where that will come from.
+- The kit has a reverb. `kit_dsp::Reverb` is a room's tail with its
+  size, the seconds it takes to die away low, middle and high, lines
+  that wander so no pitch rings on, and freeze. It gives the room
+  alone, for a plugin to mix and to twist. `docs/reverb.md` has the
+  reading it was built from, the measures it is held to and where it
+  is under the best.
+- The kit can move pitch. `kit_dsp::Shift` makes one voice or
+  instrument higher or lower as it plays, up to an octave either
+  way, and leaves its character where it was. It takes a ratio and
+  nothing else, for a plugin to decide what the ratio should be.
+- Every editor opens a fifth larger: 984 pixels wide where it was
+  820. It was a little small on an ordinary screen, and the first
+  thing done with one was to drag it larger. Nothing in it moves;
+  the page is scaled to its window as before (`kit::opens_at`). The
+  kit does not keep a window's size itself, so a host that does not
+  remember it will open old projects at the new size too.
+- Icons sit in the middle of their buttons. The chain on a link
+  button was 2.7 pixels to the right, the Mix by band button's bars
+  3.5 and the Stereo button's 2, pushed over by the browser's own
+  padding; and six drawings (power, the tick, type, reset, paste and
+  the Sidechain sheet's) were up to a pixel high or low in their
+  box. A test now holds every icon to the middle of its box and of
+  its button.
+- A linked setting catches up if the first telling of a move is
+  lost. A move was told to the others once, as it happened, and on a
+  busy machine that one message can go missing, which left them
+  where they were until the next move. It is now told twice more
+  over the next two seconds, unless it has been moved again since.
+  Found when the check on Windows failed once on exactly this.
 
 ## 2026-12-02
 
