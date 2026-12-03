@@ -411,11 +411,11 @@ fall 60 dB by pitch, a `Decay`. Five times with `.into()` are the
 times at `DECAY_AT` (63, 250, 1,000, 4,000 and 16,000 Hz), which is
 all most rooms want. `Decay::at(&[(hz, secs), ..])` draws it at one
 to ten points of the plugin's own, anywhere from 20 Hz up and an
-octave or more apart, and `Decay::of(&[Point { hz, secs, wide }])`
+half an octave or more apart, and `Decay::of(&[Point { hz, secs, wide }])`
 gives a point a width of its own in octaves, for a narrow dip or a
 broad one. Every point is met within a fiftieth; a point more than
-five costs about a fortieth of a percent of a core each (ten: 2.2%
-against 1.5%), and setting ten takes about 0.1 ms against 0.02, so
+five costs about a tenth of a percent of a core each (ten: 1.35%
+against 0.9%), and setting ten takes about 0.1 ms against 0.02, so
 a plugin that moves ten every few milliseconds should count that. A
 change of size glides. Setting
 it costs 10 to 22 microseconds, so a plugin may move the decay with

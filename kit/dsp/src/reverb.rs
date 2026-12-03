@@ -2,18 +2,22 @@
 //! base good enough that a plugin's own twist is what is heard, and
 //! not the network (`docs/reverb.md` is why it is built this way).
 //!
-//! Two parts, sixteen channels wide throughout:
+//! Two parts, eight channels wide throughout:
 //!
-//! - A diffuser: four steps, each a different delay on every channel,
+//! - A diffuser: five steps, each a different delay on every channel,
 //!   a shuffle with some channels turned over, and a Hadamard mix
-//!   that spreads every echo over all sixteen. One echo in is 65,536
+//!   that spreads every echo over all eight. One echo in is 32,768
 //!   out, with no feedback and so no ring of its own, which a row of
 //!   allpass filters has.
-//! - A loop: sixteen delay lines of unlike lengths fed back through a
-//!   Householder mix, which loses nothing. All the decay is in one
-//!   filter on each line, whose loss in decibels is in proportion to
-//!   that line's length, so every line dies away at the same rate
-//!   and the time to fall 60 dB can be set, by pitch, in seconds.
+//! - A loop: eight delay lines of unlike lengths fed back through a
+//!   mix that scatters, which loses nothing: a Householder mix, then
+//!   one more step like the diffuser's, a different delay on every
+//!   channel and a Hadamard mix. With that step in it the loop is as
+//!   even as one of sixteen lines and a plain mix, for under two
+//!   thirds of the work. All the decay is in one filter on each
+//!   line, whose loss in decibels is in proportion to the time once
+//!   round, so every line dies away at the same rate and the time to
+//!   fall 60 dB can be set, by pitch, in seconds.
 //!
 //! A few of the loop's lines can wander in length, slowly and each at
 //! its own pace, which keeps any one pitch from standing out in a
@@ -28,14 +32,21 @@ use crate::oversample::{Half, PLAYING_DB, Taps, design};
 use std::f64::consts::PI;
 
 /// How many channels the diffuser and the loop are wide.
-const N: usize = 16;
-const STEPS: usize = 4;
+const N: usize = 8;
+const STEPS: usize = 5;
 // The longest delay of each diffuser step at a size of one, in
 // seconds: each twice the last, so the echoes of one step fall
 // between those of the next.
-const STEP_SECS: [f32; STEPS] = [0.012, 0.024, 0.048, 0.096];
+const STEP_SECS: [f32; STEPS] = [0.006, 0.012, 0.024, 0.048, 0.096];
+// The longest delay of the step inside the loop. Long enough that
+// the loop with it holds most of the echoes a second that sixteen
+// lines did, and short enough against the lines that every way round
+// the loop still takes near enough the same time: at a quarter
+// longer the room as heard fell a twentieth slower in the bass than
+// it was asked to, and at twice this a tenth.
+const SCATTER_SECS: f32 = 0.08;
 // The loop's lines at a size of one, shortest and longest.
-const LOOP_SECS: (f32, f32) = (0.070, 0.160);
+const LOOP_SECS: (f32, f32) = (0.058, 0.120);
 /// The smallest and largest room.
 pub const SIZE: (f32, f32) = (0.25, 2.0);
 /// How many pitches the decay is set at unless a plugin says
@@ -56,8 +67,8 @@ pub struct Point {
     /// Seconds to fall 60 dB there.
     pub secs: f32,
     /// How wide the point reaches, in octaves, `WIDE.0` to `WIDE.1`;
-    /// nought for as wide as half the way between its neighbours,
-    /// so that neighbours meet halfway. The lowest and highest
+    /// nought for a little over half the way between its
+    /// neighbours, so that neighbours meet and overlap a little. The lowest and highest
     /// points reach to the ends whatever is put here, and the middle
     /// one is the time everything else is measured from, so it has
     /// no width either.
@@ -65,8 +76,8 @@ pub struct Point {
 }
 
 /// A room's decay by pitch: one to `MOST` points, lowest first, and
-/// between them a smooth line through them all. Each is kept an
-/// octave or more over the one before, the lowest at 20 Hz or over
+/// between them a smooth line through them all. Each is kept half
+/// an octave or more over the one before, the lowest at 20 Hz or over
 /// and the highest under what the rate can carry. Neighbours whose
 /// times are more than about four to one apart are met less closely.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -170,9 +181,9 @@ impl Default for Room {
     }
 }
 
-// Sixteen delay lines whose lengths can glide and be read between
+// Eight delay lines whose lengths can glide and be read between
 // samples, kept as one: a sample of each side by side, so a write is
-// sixteen neighbours and not sixteen places, which is most of what a
+// eight neighbours and not eight places, which is most of what a
 // room costs.
 #[derive(Debug, Clone)]
 struct Bank {
@@ -277,7 +288,7 @@ impl Bank {
 
     // What went into every line its own length ago, less `less`
     // samples. With the lengths at rest and the bank full, which is
-    // nearly always, that is sixteen plain loads.
+    // nearly always, that is eight plain loads.
     #[inline]
     fn read_all(&self, less: usize) -> [f32; N] {
         if self.moving || self.fresh <= self.mask {
@@ -306,10 +317,21 @@ const TRIES: usize = 6;
 const NEAR: f64 = 0.003;
 // The lowest a pitch is put, and the highest as a share of the rate.
 const LOWEST_HZ: f64 = 20.0;
+// How close two points may be: half an octave. Ten a third of an
+// octave apart are met in a room of ordinary size and not in the
+// largest, so a third is not offered.
+const APART: f64 = std::f64::consts::SQRT_2;
+// How far a bell reaches, against half the way between its
+// neighbours, when it is given no width of its own. At one, the
+// fall between two points strays up to a sixth from a straight line
+// between them; a quarter wider it strays a third less, and wider
+// still the points pull on each other so hard that a room whose
+// times go up and down from point to point cannot be met.
+const REACH: f64 = 1.25;
 const HIGHEST_OF_RATE: f64 = 0.4;
 
-// A decay's pitches, put where they can be met: each a number, an
-// octave or more over the one before, the lowest at `LOWEST_HZ` or
+// A decay's pitches, put where they can be met: each a number, half
+// an octave or more over the one before, the lowest at `LOWEST_HZ` or
 // over and the highest under what the rate can carry. Each is given
 // room for those over it, so they always fit.
 fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
@@ -322,10 +344,10 @@ fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
         };
         let floor = match k {
             0 => LOWEST_HZ,
-            _ => hz[k - 1] * 2.0,
+            _ => hz[k - 1] * APART,
         };
         let over = (decay.count - 1 - k) as i32;
-        hz[k] = asked.clamp(floor, top / 2f64.powi(over));
+        hz[k] = asked.clamp(floor, top / APART.powi(over));
     }
     hz
 }
@@ -351,13 +373,12 @@ impl Places {
             if k == 0 || k + 1 >= count {
                 return 1.0;
             }
-            // A bell is as wide as it is told to be, or as half the
-            // way between its neighbours: two octaves, with five
-            // points where they are by default.
+            // A bell is as wide as it is told to be, or a little
+            // over half the way between its neighbours (`REACH`).
             let own = decay.points[k].wide;
             let octaves = match own.is_finite() && own > 0.0 {
                 true => own.clamp(WIDE.0, WIDE.1) as f64,
-                false => (hz[k + 1] / hz[k - 1]).log2() * 0.5,
+                false => (hz[k + 1] / hz[k - 1]).log2() * 0.5 * REACH,
             };
             let wide = 2f64.powf(octaves);
             wide.sqrt() / (wide - 1.0)
@@ -672,7 +693,9 @@ fn hadamard(x: &mut [f32; N]) {
         }
         span *= 2;
     }
-    x.iter_mut().for_each(|v| *v *= 0.25);
+    // One over the root of the width, so nothing is gained or lost.
+    x.iter_mut()
+        .for_each(|v| *v *= std::f32::consts::FRAC_1_SQRT_2 * 0.5);
 }
 
 // A mix that sends each channel mostly back to itself and a little
@@ -718,6 +741,8 @@ pub struct Reverb {
     given: [[f32; 1 << MOST_HALVINGS]; 2],
     at: usize,
     steps: Vec<Step>,
+    // The step inside the loop.
+    scatter: Step,
     lines: Bank,
     secs: [f32; N],
     losses: [Loss; N],
@@ -741,34 +766,32 @@ impl Reverb {
         }
         let mut scatter = Scatter(0x5eed_1234);
         let room = |secs: f32| (secs * SIZE.1 * rate) as usize + 8;
-        let steps = STEP_SECS
-            .iter()
-            .map(|longest| {
-                // Each channel's delay falls in its own sixteenth of
-                // the step, so none are bunched, and which channel
-                // gets which is scattered.
-                let mut order: [usize; N] = std::array::from_fn(|i| i);
-                for i in (1..N).rev() {
-                    order.swap(i, (scatter.next() * (i + 1) as f32) as usize);
-                }
-                let secs = std::array::from_fn(|i| {
-                    longest * (order[i] as f32 + scatter.next()) / N as f32
-                });
-                let mut from: [usize; N] = std::array::from_fn(|i| i);
-                for i in (1..N).rev() {
-                    from.swap(i, (scatter.next() * (i + 1) as f32) as usize);
-                }
-                Step {
-                    lines: Bank::new(room(*longest)),
-                    secs,
-                    from,
-                    turned: std::array::from_fn(|_| match scatter.next() < 0.5 {
-                        true => -1.0,
-                        false => 1.0,
-                    }),
-                }
-            })
-            .collect();
+        let mut step = |longest: &f32| {
+            // Each channel's delay falls in its own eighth of
+            // the step, so none are bunched, and which channel
+            // gets which is scattered.
+            let mut order: [usize; N] = std::array::from_fn(|i| i);
+            for i in (1..N).rev() {
+                order.swap(i, (scatter.next() * (i + 1) as f32) as usize);
+            }
+            let secs =
+                std::array::from_fn(|i| longest * (order[i] as f32 + scatter.next()) / N as f32);
+            let mut from: [usize; N] = std::array::from_fn(|i| i);
+            for i in (1..N).rev() {
+                from.swap(i, (scatter.next() * (i + 1) as f32) as usize);
+            }
+            Step {
+                lines: Bank::new(room(*longest)),
+                secs,
+                from,
+                turned: std::array::from_fn(|_| match scatter.next() < 0.5 {
+                    true => -1.0,
+                    false => 1.0,
+                }),
+            }
+        };
+        let steps = STEP_SECS.iter().map(&mut step).collect();
+        let within = step(&SCATTER_SECS);
         // The loop's lines step evenly, as a ratio, from the shortest
         // to the longest, each nudged so no two are a simple ratio.
         let secs = std::array::from_fn(|i| {
@@ -785,6 +808,7 @@ impl Reverb {
             given: [[0.0; 1 << MOST_HALVINGS]; 2],
             at: 0,
             steps,
+            scatter: within,
             lines: Bank::new(room(LOOP_SECS.1)),
             secs,
             losses: [Loss::default(); N],
@@ -812,6 +836,7 @@ impl Reverb {
         self.at = 0;
         self.steps
             .iter_mut()
+            .chain([&mut self.scatter])
             .map(|step| &mut step.lines)
             .chain([&mut self.lines])
             .for_each(Bank::clear);
@@ -827,7 +852,7 @@ impl Reverb {
         }
         self.set = Some(*room);
         let size = room.size.clamp(SIZE.0, SIZE.1);
-        for step in &mut self.steps {
+        for step in self.steps.iter_mut().chain([&mut self.scatter]) {
             let rate = self.rate;
             step.lines
                 .ask(step.secs.map(|secs| (secs * size * rate).round().max(1.0)));
@@ -840,15 +865,24 @@ impl Reverb {
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
         for i in 0..N {
             // A line loses, each time round, 60 dB times the share
-            // its length is of the time asked: so every line falls
-            // at the one rate.
-            let secs = (self.lines.want[i] / self.rate) as f64;
+            // the time once round is of the time asked: so every
+            // line falls at the one rate.
+            let secs = (self.rounds()[i] / self.rate) as f64;
             let want = room
                 .decay
                 .points
                 .map(|point| -60.0 * secs / (point.secs as f64).max(0.05));
             self.losses[i].set(&want, &at, &shares);
         }
+    }
+
+    // How many samples once round the loop is by each line: the line
+    // itself and the step that scatters, which is a different delay
+    // on each channel and is taken at its middle, since what goes
+    // round goes by every channel of it in turn.
+    fn rounds(&self) -> [f32; N] {
+        let scatter = self.scatter.lines.want.iter().sum::<f32>() / N as f32;
+        self.lines.want.map(|line| line + scatter)
     }
 
     /// One sample of the sound in; one of the room out, and nothing
@@ -946,7 +980,15 @@ impl Reverb {
                 _ => out_r += v * sign,
             }
         }
+        // The mix that scatters: each channel mostly back to itself,
+        // then one step like the diffuser's, so what goes round is
+        // spread in time as well as across the lines.
         householder(&mut back);
+        self.scatter.lines.write(&back);
+        self.scatter.lines.glide();
+        let y = self.scatter.lines.read_all(0);
+        back = std::array::from_fn(|i| y[self.scatter.from[i]] * self.scatter.turned[i]);
+        hadamard(&mut back);
         let fed: [f32; N] = std::array::from_fn(|i| x[i] + back[i]);
         self.lines.write(&fed);
         // What comes out is the loop's lines, half to each side. The
@@ -1077,7 +1119,7 @@ mod tests {
     }
 
     // The time every line of a room set to `points` gives at `hz`,
-    // the least and the most of the sixteen.
+    // the least and the most of the eight.
     fn times(rate: f32, size: f32, points: &[Point], hz: f32) -> (f64, f64) {
         let mut reverb = Reverb::new(rate);
         reverb.set(&Room {
@@ -1087,8 +1129,7 @@ mod tests {
         });
         let own = reverb.rate;
         reverb
-            .lines
-            .want
+            .rounds()
             .iter()
             .zip(&reverb.losses)
             .map(|(want, loss)| -60.0 * (want / own) as f64 / loss.db_of(turn(hz as f64, own)))
@@ -1134,7 +1175,7 @@ mod tests {
                     // above 64 kHz is a half or a quarter of the
                     // host's.
                     let own = reverb.rate;
-                    for (want, loss) in reverb.lines.want.iter().zip(&reverb.losses) {
+                    for (want, loss) in reverb.rounds().iter().zip(&reverb.losses) {
                         let secs = (want / own) as f64;
                         for (hz, want) in DECAY_AT.iter().zip(decay) {
                             let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
@@ -1160,8 +1201,8 @@ mod tests {
                 decay: decay.into(),
                 ..Room::default()
             });
-            let loss = &reverb.losses[8];
-            let secs = (reverb.lines.want[8] / RATE) as f64;
+            let loss = &reverb.losses[N / 2];
+            let secs = (reverb.rounds()[N / 2] / RATE) as f64;
             for band in 0..BANDS - 1 {
                 let (lo, hi) = (
                     decay[band].min(decay[band + 1]),
@@ -1183,7 +1224,7 @@ mod tests {
     fn between_the_five_every_line_still_falls_at_one_rate() {
         // What makes a room ring is one line holding a pitch longer
         // than the rest. At every pitch from 30 Hz to 18 kHz the
-        // fastest and the slowest of the sixteen are within a
+        // fastest and the slowest of the eight are within a
         // twentieth of each other, about what an ear can tell, for a
         // hall or one time for all, and within a twelfth for rooms
         // whose times are as unlike as these others.
@@ -1197,8 +1238,7 @@ mod tests {
             for step in 0..=60 {
                 let hz = 30.0 * 600f64.powf(step as f64 / 60.0);
                 let rates: Vec<f64> = reverb
-                    .lines
-                    .want
+                    .rounds()
                     .iter()
                     .zip(&reverb.losses)
                     .map(|(want, loss)| loss.db_of(turn(hz, RATE)) / *want as f64)
@@ -1611,7 +1651,7 @@ mod tests {
                         ..Room::default()
                     });
                     let own = reverb.rate;
-                    for (want, loss) in reverb.lines.want.iter().zip(&reverb.losses) {
+                    for (want, loss) in reverb.rounds().iter().zip(&reverb.losses) {
                         let secs = (want / own) as f64;
                         for (hz, want) in at.iter().zip(decay) {
                             let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
@@ -1637,7 +1677,7 @@ mod tests {
             decay: Decay::at(&both(at, decay)),
             ..Room::default()
         });
-        for (want, loss) in reverb.lines.want.iter().zip(&reverb.losses) {
+        for (want, loss) in reverb.rounds().iter().zip(&reverb.losses) {
             let secs = (want / RATE) as f64;
             for k in 0..BANDS - 1 {
                 let (low, high) = (decay[k].min(decay[k + 1]), decay[k].max(decay[k + 1]));
@@ -1666,7 +1706,10 @@ mod tests {
                 let hz = placed(&Decay::at(&both(at, [2.0; BANDS])), rate);
                 assert!(hz[0] >= 20.0 && hz[BANDS - 1] <= rate as f64 * 0.4 + 1e-6);
                 for k in 1..BANDS {
-                    assert!(hz[k] >= hz[k - 1] * 2.0 - 1e-9, "{at:?} at {rate}: {hz:?}");
+                    assert!(
+                        hz[k] >= hz[k - 1] * APART - 1e-9,
+                        "{at:?} at {rate}: {hz:?}"
+                    );
                 }
                 // And the room so set is a room: it rings and dies.
                 let (l, _) = rung(
@@ -1833,10 +1876,129 @@ mod tests {
             last > 1.6,
             "half an octave wide, half an octave off: {last} s"
         );
-        // No width given is the width its neighbours set: from 63 Hz
-        // to 1 kHz is a hair under four octaves, so a hair under two.
+        // No width given is the width its neighbours set: 63 Hz to
+        // 1 kHz is a hair under four octaves, half of that is two,
+        // and a quarter over that is what the bell is given.
         let (follows, _) = times(RATE, 1.0, &with(0.0), beside);
-        let (two, _) = times(RATE, 1.0, &with(2.0), beside);
-        assert!((follows - two).abs() < 0.005, "{follows} and {two}");
+        let set = (1000f32 / 63.0).log2() * 0.5 * REACH as f32;
+        let (same, _) = times(RATE, 1.0, &with(set), beside);
+        assert!((follows - same).abs() < 1e-4, "{follows} and {same}");
+    }
+
+    const SHAPES: [[f32; MOST]; 3] = [
+        [2.6, 2.5, 2.4, 2.3, 2.2, 2.0, 1.8, 1.5, 1.1, 0.8],
+        [2.0, 2.4, 1.8, 2.2, 1.7, 2.1, 1.6, 1.9, 1.4, 1.2],
+        [1.0, 1.2, 1.5, 2.0, 2.6, 3.0, 2.4, 1.8, 1.2, 0.9],
+    ];
+
+    #[test]
+    fn points_half_an_octave_apart_are_each_met_by_every_line() {
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for shape in SHAPES {
+                let points: [Point; MOST] =
+                    std::array::from_fn(|k| point(200.0 * 2f32.powf(k as f32 / 2.0), shape[k]));
+                for size in [0.25, 1.0, 2.0] {
+                    for at in points {
+                        let (least, most) = times(rate, size, &points, at.hz);
+                        let want = at.secs as f64;
+                        assert!(
+                            (least / want - 1.0).abs() < 0.02 && (most / want - 1.0).abs() < 0.02,
+                            "{rate}, size {size}, {shape:?}: {least} to {most} s at {} Hz",
+                            at.hz
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn between_two_points_the_fall_keeps_near_a_straight_line() {
+        // The rate of fall (one over the time) between two points,
+        // against a straight line over pitch from one to the other:
+        // the furthest any line strays, as a share. The closer the
+        // points are drawn, the nearer the line is kept.
+        let strays = |points: &[Point]| {
+            let mut worst = 0.0f64;
+            for pair in points.windows(2) {
+                for step in 1..16 {
+                    let along = step as f64 / 16.0;
+                    let hz =
+                        pair[0].hz as f64 * (pair[1].hz as f64 / pair[0].hz as f64).powf(along);
+                    let want =
+                        1.0 / ((1.0 - along) / pair[0].secs as f64 + along / pair[1].secs as f64);
+                    let (least, most) = times(RATE, 1.0, points, hz as f32);
+                    worst = worst
+                        .max((least / want - 1.0).abs())
+                        .max((most / want - 1.0).abs());
+                }
+            }
+            worst
+        };
+        for shape in SHAPES {
+            let octaves: [Point; MOST] =
+                std::array::from_fn(|k| point(31.5 * 2f32.powi(k as i32), shape[k]));
+            let halves: [Point; MOST] =
+                std::array::from_fn(|k| point(200.0 * 2f32.powf(k as f32 / 2.0), shape[k]));
+            let (wide, close) = (strays(&octaves), strays(&halves));
+            assert!(wide < 0.12, "{shape:?}, an octave apart: {wide}");
+            assert!(close < 0.065, "{shape:?}, half an octave apart: {close}");
+        }
+        let hall: [Point; BANDS] =
+            std::array::from_fn(|k| point(DECAY_AT[k], [2.4, 2.2, 2.0, 1.5, 0.8][k]));
+        let five = strays(&hall);
+        assert!(five < 0.10, "the hall at five points: {five}");
+    }
+
+    #[test]
+    fn narrow_bands_of_a_long_tail_fall_alike() {
+        // A flat four second room, rung, and heard through sixty
+        // narrow bands from 200 Hz to 8 kHz: how far each falls from
+        // one half second to another a second and a half on. A loop
+        // that rings has bands that fall less than the rest. The
+        // spread of the sixty (one standard deviation) is under
+        // 1.25 dB at every size, still or wandering, which is where
+        // a loop of sixteen lines and a plain mix was (0.54 to 1.24).
+        for size in [0.25, 0.5, 1.0, 2.0] {
+            for wander in [0.0, 0.5] {
+                let (left, _) = rung(
+                    RATE,
+                    &Room {
+                        size,
+                        wander,
+                        decay: [4.0; BANDS].into(),
+                        ..Room::default()
+                    },
+                    2.5,
+                );
+                let falls: Vec<f64> = (0..60)
+                    .map(|band| {
+                        let hz = 200.0 * 40f64.powf(band as f64 / 59.0);
+                        let turn = std::f64::consts::TAU * hz / RATE as f64;
+                        let alpha = turn.sin() / 60.0;
+                        let (b0, a1, a2) = (
+                            alpha / (1.0 + alpha),
+                            -2.0 * turn.cos() / (1.0 + alpha),
+                            (1.0 - alpha) / (1.0 + alpha),
+                        );
+                        let (mut z, mut early, mut late) = ([0.0f64; 2], 0.0f64, 0.0f64);
+                        for (i, x) in left.iter().enumerate() {
+                            let y = b0 * *x as f64 + z[0];
+                            z[0] = -a1 * y + z[1];
+                            z[1] = -b0 * *x as f64 - a2 * y;
+                            match i as f32 / RATE {
+                                t if (0.5..1.0).contains(&t) => early += y * y,
+                                t if (2.0..2.5).contains(&t) => late += y * y,
+                                _ => {}
+                            }
+                        }
+                        10.0 * (early / late).log10()
+                    })
+                    .collect();
+                let mean = falls.iter().sum::<f64>() / 60.0;
+                let spread = (falls.iter().map(|f| (f - mean).powi(2)).sum::<f64>() / 60.0).sqrt();
+                assert!(spread < 1.25, "size {size}, wander {wander}: {spread} dB");
+            }
+        }
     }
 }

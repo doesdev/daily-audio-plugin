@@ -6,6 +6,19 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-03
 
+- The reverb's loop is eight lines through a mix that scatters,
+  where it was sixteen through a plain mix, and costs 0.9% of a core
+  where it cost 1.5% (1.35% with ten decay points, from 2.2%). It is
+  a different loop and will not sound the same to the sample: its
+  times, density, colour and evenness measure the same or better,
+  and it has not been heard yet.
+- Decay points can be as close as half an octave, where an octave
+  was the closest. Ten half an octave apart are each met within a
+  fiftieth.
+- Between two decay points the fall keeps nearer a straight line:
+  each point reaches a quarter further toward its neighbours. Rooms
+  set at five points change between their points by up to 2% in time
+  for a hall and 7% for a long dark room, at the points not at all.
 - A reverb's decay can be drawn at up to ten pitches, each with a
   width of its own: `Decay::at(&[(hz, secs), ..])` and
   `Decay::of(&[Point { hz, secs, wide }])`. Ten an octave apart are
