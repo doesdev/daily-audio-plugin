@@ -1,5 +1,11 @@
 # Stillroom: what changed
 
+## 0.1.2 (2026-12-03)
+
+- Nothing to hear or see: rebuilt on the kit's reverb now that its
+  decay can be drawn at up to ten pitches. Stillroom still sets it
+  at five, and its room is the same to the sample.
+
 ## 0.1.1 (2026-12-03)
 
 - Long held tails keep their top: with Wander up, the room lost a
