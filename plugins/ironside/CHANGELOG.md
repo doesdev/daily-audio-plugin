@@ -7,6 +7,8 @@
 - Icons sit in the middle of their buttons: the chain on the link
   button and the bars on the Mix by band button were a few pixels to
   the right, and a few others a pixel high or low.
+- A setting linked to another instance catches up if the message
+  that it moved was lost, which could happen on a busy machine.
 
 ## 0.5.0 (2026-12-02)
 

@@ -34,6 +34,12 @@ is in that plugin's own `CHANGELOG.md`.
   the Sidechain sheet's) were up to a pixel high or low in their
   box. A test now holds every icon to the middle of its box and of
   its button.
+- A linked setting catches up if the first telling of a move is
+  lost. A move was told to the others once, as it happened, and on a
+  busy machine that one message can go missing, which left them
+  where they were until the next move. It is now told twice more
+  over the next two seconds, unless it has been moved again since.
+  Found when the check on Windows failed once on exactly this.
 
 ## 2026-12-02
 
