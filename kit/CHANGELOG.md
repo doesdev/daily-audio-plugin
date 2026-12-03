@@ -6,6 +6,16 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-03
 
+- The reverb costs no more at 96 kHz than at 48. Above 64 kHz the
+  room runs at half the host's rate (a quarter above 128 kHz),
+  between the oversampler's half-band filters: its time at each
+  pitch and its level are as they were, and it starts under a
+  millisecond and a half later. At 96 kHz it had taken a tenth of a
+  core, a plugin's whole budget, on its own.
+- Resetting a reverb no longer clears its memory: the lines are
+  marked empty, which takes microseconds where clearing a large room
+  took a third of a millisecond at 96 kHz, a dropout at small
+  buffers. After a reset the room rings exactly as a new one.
 - The reverb's decay is set at five pitches where it was three: 63,
   250, 1,000, 4,000 and 16,000 Hz, with a smooth line between them.
   `Room::decay` is five times now and `split` is gone, since the

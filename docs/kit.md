@@ -408,8 +408,11 @@ right)` each sample, which gives the room alone: the plugin mixes it
 with the sound and adds any delay before it. `decay` is seconds to
 fall 60 dB at each of `DECAY_AT`: 63, 250, 1,000, 4,000 and 16,000
 Hz. A change of size glides. Setting
-it costs about 22 microseconds, so a plugin may move the decay with
-another sound, block by block. `docs/reverb.md` says why it is built
+it costs 10 to 22 microseconds, so a plugin may move the decay with
+another sound every few milliseconds; set it only when it has moved,
+on a count of samples and not of blocks. Above 64 kHz the room runs
+at half the host's rate inside (`docs/reverb.md`), and a reset only
+marks it empty, so it fits a small buffer. `docs/reverb.md` says why it is built
 as it is, what it is measured by and where it is under the best.
 
 ### Too large for a daily run

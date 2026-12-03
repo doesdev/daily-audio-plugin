@@ -51,7 +51,7 @@ pub const FLOOR: f32 = 1e-5;
 const EDGE: f64 = 0.417;
 /// How far down the filters hold what they stop: when playing, and
 /// when rendering.
-const PLAYING_DB: f64 = 80.0;
+pub(crate) const PLAYING_DB: f64 = 80.0;
 const RENDERING_DB: f64 = 130.0;
 
 // The longest run of taps that are not nought, rounded up to eight.
@@ -71,7 +71,7 @@ pub trait Bend: Copy {
 // One half-band filter's taps: those either side of the middle, the
 // newest sample's last, with noughts in front to make up eights.
 #[derive(Clone, Copy)]
-struct Taps {
+pub(crate) struct Taps {
     coef: [f32; TAPS],
     len: usize,
     // The middle tap is this many low-rate samples back.
@@ -90,7 +90,7 @@ fn bessel(x: f64) -> f64 {
 // A Kaiser-windowed half-band for the stage that doubles from `stage`
 // doublings up: steep for the first, where the band's edge is close,
 // and short after it, where there is room.
-fn design(stage: usize, down_db: f64) -> Taps {
+pub(crate) fn design(stage: usize, down_db: f64) -> Taps {
     let width = ((1 << stage) as f64 - 2.0 * EDGE) / (2 << stage) as f64;
     let wanted = (down_db - 7.95) / (14.36 * width) + 1.0;
     let m = (((wanted - 3.0) / 4.0).ceil().max(1.0) as usize).min((TAPS - 2) / 2);
@@ -176,7 +176,7 @@ impl Kept {
 
 // One doubling: the way up and the way back down.
 #[derive(Clone, Copy)]
-struct Half {
+pub(crate) struct Half {
     up: Kept,
     even: Kept,
     odd: [f32; ODD],
@@ -188,7 +188,7 @@ struct Half {
 }
 
 impl Half {
-    const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         Self {
             up: Kept::new(),
             even: Kept::new(),
@@ -201,14 +201,14 @@ impl Half {
 
     // One sample in, the two that stand for it at twice the rate.
     #[inline]
-    fn rise(&mut self, taps: &Taps, x: f32) -> (f32, f32) {
+    pub(crate) fn rise(&mut self, taps: &Taps, x: f32) -> (f32, f32) {
         let sum = self.up.sum(x, taps);
         (2.0 * sum, self.up.back(taps.m, taps.len))
     }
 
     // Two samples in at twice the rate, one out.
     #[inline]
-    fn fall(&mut self, taps: &Taps, first: f32, second: f32) -> f32 {
+    pub(crate) fn fall(&mut self, taps: &Taps, first: f32, second: f32) -> f32 {
         let sum = self.even.sum(first, taps);
         self.odd[self.odd_at] = second;
         let middle = self.odd[(self.odd_at + ODD - taps.m - 1) % ODD];

@@ -24,6 +24,7 @@
 //! doubles (`docs/quality.md`, "Doubles"). Nothing allocates after
 //! `new`.
 
+use crate::oversample::{Half, PLAYING_DB, Taps, design};
 use std::f64::consts::PI;
 
 /// How many channels the diffuser and the loop are wide.
@@ -41,6 +42,13 @@ pub const SIZE: (f32, f32) = (0.25, 2.0);
 /// from the bottom of the bass to the top of hearing.
 pub const BANDS: usize = 5;
 pub const DECAY_AT: [f32; BANDS] = [63.0, 250.0, 1000.0, 4000.0, 16_000.0];
+// Above this rate a room runs at half the host's rate, or at a
+// quarter above twice it, between two of the oversampler's half-band
+// filters: nothing a room adds over 24 kHz is heard, and run at the
+// host's own 96 kHz its work was twice what it is at 48, which is a
+// tenth of a core.
+const HIGHEST_OWN_RATE: f32 = 64_000.0;
+const MOST_HALVINGS: usize = 2;
 // A line's length moves this share of the way to where it is wanted
 // each sample: a change of size is a glide and not a click.
 const GLIDE: f32 = 0.0005;
@@ -83,6 +91,11 @@ impl Default for Room {
 struct Line {
     buf: Vec<f32>,
     at: usize,
+    // How many samples have been written since the line was last
+    // cleared: anything further back reads as nought. Clearing marks
+    // the line empty instead of emptying it, which for a room's
+    // seconds of memory would take longer than a small buffer lasts.
+    fresh: usize,
     len: f32,
     want: f32,
 }
@@ -92,31 +105,44 @@ impl Line {
         Self {
             buf: vec![0.0; longest.next_power_of_two().max(8)],
             at: 0,
+            fresh: 0,
             len: 1.0,
             want: 1.0,
         }
     }
 
     fn clear(&mut self) {
-        self.buf.fill(0.0);
+        self.fresh = 0;
         self.len = self.want;
+    }
+
+    // The sample written `back` writes before the last, or nought if
+    // that was before the line was cleared.
+    #[inline]
+    fn tap(&self, back: usize) -> f32 {
+        match back < self.fresh {
+            true => self.buf[(self.at + self.buf.len() - back) & (self.buf.len() - 1)],
+            false => 0.0,
+        }
     }
 
     // What went in `back` samples ago. On a whole number it is that
     // sample as it was; between two, a curve through four.
     #[inline]
     fn read(&self, back: f32) -> f32 {
-        let mask = self.buf.len() - 1;
         let whole = back as usize;
         let part = back - whole as f32;
-        let tap = |k: usize| self.buf[(self.at + self.buf.len() - whole - k) & mask];
         if part == 0.0 {
-            return tap(0);
+            return self.tap(whole);
         }
         // A curve through the sample before `whole` and the three
         // from it on.
-        let before = self.buf[(self.at + self.buf.len() + 1 - whole) & mask];
-        let (y0, y1, y2, y3) = (before, tap(0), tap(1), tap(2));
+        let (y0, y1, y2, y3) = (
+            self.tap(whole.saturating_sub(1)),
+            self.tap(whole),
+            self.tap(whole + 1),
+            self.tap(whole + 2),
+        );
         let c1 = 0.5 * (y2 - y0);
         let c2 = y0 - 2.5 * y1 + 2.0 * y2 - 0.5 * y3;
         let c3 = 0.5 * (y3 - y0) + 1.5 * (y1 - y2);
@@ -139,6 +165,7 @@ impl Line {
     fn write(&mut self, x: f32) {
         self.at = (self.at + 1) & (self.buf.len() - 1);
         self.buf[self.at] = x;
+        self.fresh = (self.fresh + 1).min(self.buf.len());
     }
 }
 
@@ -395,7 +422,20 @@ struct Step {
 }
 
 pub struct Reverb {
+    // The rate the room itself runs at: the host's, or a half or a
+    // quarter of it (`HIGHEST_OWN_RATE`).
     rate: f32,
+    halvings: usize,
+    taps: [Taps; MOST_HALVINGS],
+    // For each side, a half-band for each halving on the way down to
+    // the room's rate and on the way back up, the host's samples
+    // gathered until there are enough for one of the room's, and
+    // the room's last brought back up, given out one at a time.
+    down: [[Half; MOST_HALVINGS]; 2],
+    up: [[Half; MOST_HALVINGS]; 2],
+    gathered: [[f32; 1 << MOST_HALVINGS]; 2],
+    given: [[f32; 1 << MOST_HALVINGS]; 2],
+    at: usize,
     steps: Vec<Step>,
     lines: Vec<Line>,
     secs: [f32; N],
@@ -409,7 +449,13 @@ pub struct Reverb {
 }
 
 impl Reverb {
-    pub fn new(rate: f32) -> Self {
+    pub fn new(host_rate: f32) -> Self {
+        let mut halvings = 0;
+        let mut rate = host_rate;
+        while rate > HIGHEST_OWN_RATE && halvings < MOST_HALVINGS {
+            rate *= 0.5;
+            halvings += 1;
+        }
         let mut scatter = Scatter(0x5eed_1234);
         let room = |secs: f32| (secs * SIZE.1 * rate) as usize + 8;
         let steps = STEP_SECS
@@ -448,6 +494,13 @@ impl Reverb {
         });
         let mut reverb = Self {
             rate,
+            halvings,
+            taps: std::array::from_fn(|stage| design(stage, PLAYING_DB)),
+            down: [[Half::new(); MOST_HALVINGS]; 2],
+            up: [[Half::new(); MOST_HALVINGS]; 2],
+            gathered: [[0.0; 1 << MOST_HALVINGS]; 2],
+            given: [[0.0; 1 << MOST_HALVINGS]; 2],
+            at: 0,
             steps,
             lines: (0..N).map(|_| Line::new(room(LOOP_SECS.1))).collect(),
             secs,
@@ -463,8 +516,15 @@ impl Reverb {
         reverb
     }
 
-    /// Silence, with every length where it is wanted.
+    /// Silence, with every length where it is wanted. Quick: what is
+    /// in the lines is marked as gone, not cleared.
     pub fn reset(&mut self) {
+        self.turn = std::array::from_fn(|i| i as f32 / WANDERERS as f32);
+        self.down = [[Half::new(); MOST_HALVINGS]; 2];
+        self.up = [[Half::new(); MOST_HALVINGS]; 2];
+        self.gathered = [[0.0; 1 << MOST_HALVINGS]; 2];
+        self.given = [[0.0; 1 << MOST_HALVINGS]; 2];
+        self.at = 0;
         self.steps
             .iter_mut()
             .flat_map(|step| &mut step.lines)
@@ -511,6 +571,38 @@ impl Reverb {
     /// of the sound itself.
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        if self.halvings == 0 {
+            return self.room(left, right);
+        }
+        let n = 1 << self.halvings;
+        let at = self.at;
+        self.gathered[0][at] = left;
+        self.gathered[1][at] = right;
+        let out = (self.given[0][at], self.given[1][at]);
+        self.at += 1;
+        if self.at == n {
+            self.at = 0;
+            let (taps, halvings) = (&self.taps, self.halvings);
+            let [l, r] = std::array::from_fn(|ch| {
+                fall(&mut self.down[ch], taps, halvings, &self.gathered[ch])
+            });
+            let (l, r) = self.room(l, r);
+            for (ch, y) in [l, r].into_iter().enumerate() {
+                rise(
+                    &mut self.up[ch],
+                    &self.taps,
+                    self.halvings,
+                    y,
+                    &mut self.given[ch],
+                );
+            }
+        }
+        out
+    }
+
+    // One sample of the room at its own rate.
+    #[inline]
+    fn room(&mut self, left: f32, right: f32) -> (f32, f32) {
         // The sound goes into every channel, left and right by turns.
         let (left, right) = match self.frozen {
             true => (0.0, 0.0),
@@ -562,6 +654,45 @@ impl Reverb {
         // the diffuser's spread and carries on as the loop.
         let level = (2.0 / N as f32).sqrt();
         (out_l * level, out_r * level)
+    }
+}
+
+// The host's samples down to one at the room's rate: a half-band a
+// halving, the one nearest the host's rate first.
+#[inline]
+fn fall(
+    halves: &mut [Half; MOST_HALVINGS],
+    taps: &[Taps; MOST_HALVINGS],
+    halvings: usize,
+    x: &[f32],
+) -> f32 {
+    match halvings {
+        1 => halves[0].fall(&taps[0], x[0], x[1]),
+        _ => {
+            let a = halves[1].fall(&taps[1], x[0], x[1]);
+            let b = halves[1].fall(&taps[1], x[2], x[3]);
+            halves[0].fall(&taps[0], a, b)
+        }
+    }
+}
+
+// One of the room's samples back up to as many as it stands for at
+// the host's rate.
+#[inline]
+fn rise(
+    halves: &mut [Half; MOST_HALVINGS],
+    taps: &[Taps; MOST_HALVINGS],
+    halvings: usize,
+    y: f32,
+    into: &mut [f32; 1 << MOST_HALVINGS],
+) {
+    let (a, b) = halves[0].rise(&taps[0], y);
+    match halvings {
+        1 => (into[0], into[1]) = (a, b),
+        _ => {
+            (into[0], into[1]) = halves[1].rise(&taps[1], a);
+            (into[2], into[3]) = halves[1].rise(&taps[1], b);
+        }
     }
 }
 
@@ -668,10 +799,14 @@ mod tests {
                         size,
                         ..Room::default()
                     });
+                    // The lines run at the room's own rate, which
+                    // above 64 kHz is a half or a quarter of the
+                    // host's.
+                    let own = reverb.rate;
                     for (line, loss) in reverb.lines.iter().zip(&reverb.losses) {
-                        let secs = (line.want / rate) as f64;
+                        let secs = (line.want / own) as f64;
                         for (hz, want) in DECAY_AT.iter().zip(decay) {
-                            let got = -60.0 * secs / loss.db_of(turn(*hz as f64, rate));
+                            let got = -60.0 * secs / loss.db_of(turn(*hz as f64, own));
                             assert!(
                                 (got / want as f64 - 1.0).abs() < 0.02,
                                 "{rate}, {decay:?}, size {size}: {got} s at {hz} Hz"
@@ -941,5 +1076,121 @@ mod tests {
             loudest = loudest.max(l.abs()).max(r.abs());
         }
         assert!(loudest.is_finite() && loudest < 40.0, "{loudest}");
+    }
+
+    #[test]
+    fn above_64_khz_the_room_runs_at_half_the_rate_and_sounds_the_same() {
+        // Measured from what comes out, as above: at 88.2 and 96 kHz
+        // (a half) and 192 kHz (a quarter) the room falls in the time
+        // asked at each pitch, its level is that at the rate it runs
+        // at within a decibel, it starts at most a millisecond and a
+        // half later than it does there (the filters' own delay, heard
+        // as a touch more pre-delay), and next to nothing comes out
+        // over 34 kHz.
+        let room = Room {
+            decay: ROOMS[1],
+            wander: 0.0,
+            ..Room::default()
+        };
+        // How much of the room is round 1 kHz. A click has as much
+        // there at any rate once counted per second; a click at a
+        // high rate carries more over 24 kHz as well, which the room
+        // does not.
+        let level =
+            |x: &[f32], rate: f32| (band(x, rate, 1000.0).iter().sum::<f64>() * rate as f64).sqrt();
+        // When the first twentieth of its energy has come out.
+        let onset = |x: &[f32], rate: f32| {
+            let all: f32 = x.iter().map(|s| s * s).sum();
+            let mut so_far = 0.0;
+            x.iter()
+                .position(|s| {
+                    so_far += s * s;
+                    so_far > all * 0.05
+                })
+                .unwrap_or(0) as f32
+                / rate
+        };
+        for (rate, own) in [
+            (88_200.0, 44_100.0),
+            (96_000.0, 48_000.0),
+            (192_000.0, 48_000.0),
+        ] {
+            let (plain, _) = rung(own, &room, 1.6);
+            let plain_level = level(&plain, own);
+            let (left, right) = rung(rate, &room, 1.6);
+            for (hz, want) in DECAY_AT.iter().zip(room.decay).take(4) {
+                let got = (t60(&band(&left, rate, *hz), rate)
+                    + t60(&band(&right, rate, *hz), rate))
+                    / 2.0;
+                assert!(
+                    (got / want - 1.0).abs() < 0.05,
+                    "{rate}: {got} s at {hz} Hz, asked {want}"
+                );
+            }
+            let db = 20.0 * (level(&left, rate) / plain_level).log10();
+            assert!(db.abs() < 1.0, "{rate}: {db} dB from {own}");
+            let late = onset(&left, rate) - onset(&plain, own);
+            assert!(
+                (0.0..0.0015).contains(&late),
+                "{rate}: starts {late} s later"
+            );
+            // Over 34 kHz, through eight high-passes: what is left of
+            // the click's own top, which the room never carries.
+            let mut highs = [crate::Svf::new(rate); 8];
+            highs.iter_mut().for_each(|f| f.set(34_000.0, 0.707));
+            let high: f64 = left
+                .iter()
+                .map(|x| (highs.iter_mut().fold(*x, |x, f| f.next(x).high) as f64).powi(2))
+                .sum();
+            let all: f64 = left.iter().map(|s| (*s as f64).powi(2)).sum();
+            let over = 10.0 * (high / all).log10();
+            assert!(over < -60.0, "{rate}: {over} dB over 34 kHz");
+        }
+    }
+
+    #[test]
+    fn a_reset_is_quick_and_what_was_in_the_room_is_gone() {
+        // A reset marks the lines empty and does not clear them, so
+        // it takes microseconds where clearing a large room took a
+        // third of a millisecond at 96 kHz, longer than a small
+        // buffer lasts. After it the room is silent, and a click
+        // rings exactly as in a new room.
+        for rate in [48_000.0, 96_000.0] {
+            let room = Room {
+                size: 2.0,
+                ..Room::default()
+            };
+            let mut used = Reverb::new(rate);
+            used.set(&room);
+            let mut scatter = Scatter(7);
+            for _ in 0..(rate * 3.0) as usize {
+                let x = scatter.next() - 0.5;
+                used.next(x, -x);
+            }
+            let mut took: Vec<std::time::Duration> = (0..9)
+                .map(|_| {
+                    let at = std::time::Instant::now();
+                    used.reset();
+                    at.elapsed()
+                })
+                .collect();
+            took.sort();
+            assert!(
+                took[4] < std::time::Duration::from_micros(40),
+                "{rate}: a reset took {:?}",
+                took[4]
+            );
+            let mut fresh = Reverb::new(rate);
+            fresh.set(&room);
+            fresh.reset();
+            for i in 0..(rate * 2.0) as usize {
+                let x = if i == 1000 { 1.0 } else { 0.0 };
+                let (a, b) = (used.next(x, x), fresh.next(x, x));
+                assert!(
+                    (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+                    "{rate}: sample {i}, {a:?} against a new room's {b:?}"
+                );
+            }
+        }
     }
 }
