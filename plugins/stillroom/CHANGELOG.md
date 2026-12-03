@@ -1,5 +1,14 @@
 # Stillroom: what changed
 
+## 0.1.1 (2026-12-03)
+
+- Long held tails keep their top: with Wander up, the room lost a
+  little brightness every time round that was not asked for, which
+  over a long tail adds up (3.8 dB in a minute, measured on the
+  kit's room held still). It now falls at the top as Dark sets it
+  and no faster.
+- The room inside takes about a third of the processor it did.
+
 ## 0.1.0 (2026-12-03)
 
 - First release: a reverb whose room grows while the note holds

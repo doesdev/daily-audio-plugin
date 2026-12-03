@@ -1,6 +1,6 @@
 [package]
 name = "stillroom"
-version = "0.1.0"
+version = "0.1.1"
 description = "Drive, tone and mix: the plugin every new one starts as"
 edition.workspace = true
 license.workspace = true
