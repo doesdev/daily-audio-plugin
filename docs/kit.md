@@ -367,6 +367,26 @@ settings that show what is new about it.
 
 Each is a kit change with its own tests when a plugin first needs it.
 
+### Following pitch
+
+`kit_dsp::Pitch::new(rate, lowest_hz, highest_hz)` and then
+`pitch.next(x)` each sample give the latest reading, `PitchRead { hz,
+sure }`, or `None` while there is no note. It is plain YIN on the
+sound brought down to about 24 kHz, read about every 5 ms, and it is
+a base on purpose: steady and honest, with no settings. `late()` is
+how much of a note must have sounded before it is read, two of the
+longest period, so ask for no lower a lowest note than the plugin
+needs.
+
+What it leaves out is left for the plugin that needs it: hearing a
+note the instant it starts, telling a string's octave from its
+fundamental, finding hits, holding a note through a crack in the
+voice, and turning readings into notes in a scale. Wispidi, the
+line's voice to MIDI plugin, has each of these worked out and
+measured. Its code is closed and none of it goes in the kit; once the
+plugins live in their own private repo, a daily run may draw on it
+there for a plugin that calls for one of them.
+
 ### Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
@@ -376,8 +396,8 @@ idea that needs one waits for it.
 - Reverberation: a diffuser and a feedback delay network with a decay
   time that can be set by pitch, good enough that a plugin's twist is
   heard and not the network.
-- Following pitch: what note a voice or an instrument is on, as it
-  plays.
+- Following pitch, past the base the kit now has (`kit_dsp::Pitch`,
+  below).
 - Moving pitch: shifting a sound's pitch as it plays while its
   character stays.
 
