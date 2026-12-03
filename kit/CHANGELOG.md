@@ -4,6 +4,14 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-03
+
+- The kit can follow pitch. `kit_dsp::Pitch` reads what note a voice
+  or an instrument is on about every 5 ms, as hertz and how sure it
+  is, or nothing for silence and noise. It is the plain method with
+  no settings, a base for a plugin to build on; `docs/kit.md` says
+  what it leaves out and where that will come from.
+
 ## 2026-12-02
 
 - A plugin with a sidechain can say what of it the effect follows:

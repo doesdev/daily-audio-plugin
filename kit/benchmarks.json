@@ -1061,6 +1061,38 @@
         "in_doubles_what_a_plugin_changes_is_as_fine_as_it_is_in_singles",
         "a_host_working_in_doubles_gets_its_sound_back_in_doubles"
       ]
+    },
+    {
+      "id": "pitch-follow",
+      "what": "Following the pitch of a voice or an instrument as it plays",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Celemony Melodyne",
+          "does": "Finds the notes of a recording, their pitch and its drift, after the fact and with the whole take to read, for one voice or many at once",
+          "source": null
+        },
+        {
+          "who": "Antares Auto-Tune",
+          "does": "Follows a single voice's pitch as it comes in, closely enough to correct it with a few milliseconds of delay",
+          "source": null
+        },
+        {
+          "who": "pYIN and CREPE (published methods)",
+          "does": "YIN with a second pass that weighs each reading against its neighbours, and a trained network that reads pitch from the wave, both steadier than plain YIN on a breathy or noisy voice",
+          "source": null
+        }
+      ],
+      "ours": "kit_dsp::Pitch brings the sound down to about 24 kHz and reads it by plain YIN about every 5 ms: the pitch in hertz and how sure the reading is, or nothing for silence and noise. Within five cents on a note at every rate, never an octave off on a held voice, a glide followed as it moves, nothing allocated after it is made, about 1.5% of a core at 48 kHz.",
+      "verdict": "under",
+      "gap": "The plain method with one fixed set of choices. A note is read only once two of the longest period have sounded (29 ms for a lowest note of 70 Hz), where a leader hears a note's start sooner; a string whose octave outweighs its fundamental can read an octave high; one reading is not weighed against the last; there is one voice, not several; and nothing turns readings into notes.",
+      "next": "A plugin that needs more builds it on top of the reading, where it is that plugin's own. The kit's part is to stay a steady base: weighing a reading against its neighbours is the first thing it would take, if two plugins come to need it.",
+      "proof": [
+        "a_note_is_read_within_five_cents_at_every_rate",
+        "a_voice_is_never_read_an_octave_off_while_it_holds",
+        "silence_noise_and_a_whisper_of_a_note_are_no_note",
+        "a_glide_is_followed_as_it_moves"
+      ]
     }
   ]
 }
