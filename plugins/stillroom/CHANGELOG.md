@@ -1,5 +1,12 @@
 # Stillroom: what changed
 
+## 0.1.3 (2026-12-03)
+
+- The room is built a new way inside and takes about six tenths of
+  the processor it did. Its times and its smoothness measure the
+  same; it will not sound identical, and settings and projects are
+  untouched.
+
 ## 0.1.2 (2026-12-03)
 
 - Nothing to hear or see: rebuilt on the kit's reverb now that its
