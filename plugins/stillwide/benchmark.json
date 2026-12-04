@@ -1,0 +1,63 @@
+{
+  "plugin": "stillwide",
+  "kind": "A stereo widener, whose width is steered by what it hears",
+  "leaders": [
+    {
+      "who": "Softube Widener",
+      "does": "Five widening algorithms (Classic, Frequency Spread, Rotation, Ambience and Reflections) with an Amount for each, an output Width that gains the side, a goniometer and a correlation meter on the left, and input and output metering and levels; its manual has no word on A/B, undo, presets or resizing, and nothing in it responds to the dynamics or the notes",
+      "source": "https://softube.com/user-manuals/widener"
+    },
+    {
+      "who": "Dynawide",
+      "does": "Width set per band, with Width Limit buttons as safety nets and mono compatibility kept, a live spectrum at the top of a resizable window, A/B with copy and paste, undo and redo, and a large library of factory presets; the width is a setting per band and nothing on its page moves it with the sound",
+      "source": "https://www.pluginboutique.com/products/12557-Dynawide"
+    },
+    {
+      "who": "Polyverse Wider",
+      "does": "Free; widens a mono sound by up to 200% while staying in phase with itself in mono, with a button to hear mono and the lows kept out of the effect",
+      "source": "https://polyversemusic.com/products/wider"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The note's path over the last four seconds, and either side of it the width it was given, drawn as a fan of columns opening above and below a centre line: a held note is seen to open out and a run to stay narrow, and the band Steady allows is drawn round the note while it is held. Softube Widener's goniometer and Dynawide's spectrum show how wide the sound is now; neither shows why, since in neither does the width move by itself. The kit's Stereo sheet adds the goniometer and the correlation line on top."
+    },
+    "precision": {
+      "verdict": "under",
+      "note": "Every setting is a kit value: drag with Shift for fine, wheel and arrows, a default one double-click away, typed values. No note names for a pitch, which nothing here is set by. Next: note names in the kit's typed values."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Dynawide lists; Softube's manual does not say. The kit forgets them when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about shown at the foot of the sheet as the pointer moves. Softube Widener explains itself in its manual's tips, not in the plugin."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities, as Dynawide's resizable window does."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: ink on the glass, columns with gaps between, purple only for what the held setting shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own that show what it is for (a lead vocal, a solo line, a pad opened by a singer on the sidechain). Dynawide ships a large library. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: the sides are made by all-passes, which add no harmonics to fold back, so there is nothing to oversample",
+    "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a widener is driven harder by a louder input",
+    "stereo": true,
+    "bands": true,
+    "follow": true
+  }
+}

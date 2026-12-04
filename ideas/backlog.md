@@ -30,7 +30,9 @@ echo (below) and made Grit Iron on the transformer lever: the
 core's own Barkhausen crackle, counted from its flux. The run of
 2026-12-03 took the first direction again, on the kit's new room and
 pitch reading, and made Stillroom: a reverb whose decay follows how
-still the pitch is.
+still the pitch is. The run of 2026-12-04 took the stillness to the
+mid and side lever and made Stillwide: width that opens while the
+note holds.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
@@ -44,9 +46,12 @@ to build as written:
 - Two simple processes cross-coupled, each steering the other.
 
 Left for a later run, from Stillroom's search: the same stillness
-steering something other than a room (a delay's feedback, a valve's
-bias, a chorus's depth), and a room whose decay at each of its five
-pitches follows the note being held. Neither has been searched.
+steering something other than a room or a width (a valve's bias, a
+chorus's depth), and a room whose decay at each of its five pitches
+follows the note being held. Neither has been searched. The width
+was made (Stillwide); a delay's feedback was dropped (below). The
+stillness is in the kit now (`kit_dsp::Stillness`), so the next one
+costs less.
 
 ## What the listener reaches for
 
@@ -139,3 +144,4 @@ what kinds of idea they rated: it is the best guide to the next one.
 | Mid and side wound on one core with both windings carrying their sound into one flux | Mid plus side is left and mid less side is right, so it comes to one core on each of left and right, which every stereo transformer emulation does. Made instead as a saturable reactor, one winding steering what the other gets through (Ironside) | plugins/ironside/NOVELTY.md |
 | A delay moved by the sound's own low end, the whole sound bending with its bass | Logic's Phase Distortion moves a delay by a low-passed copy of its own input, Kilohearts' Phase Distortion lets a signal move its own phase, and EffeTune's Doppler Distortion models each channel's own cone. Made instead with one half riding a cone the other fills (Cone Rider) | plugins/cone-rider/NOVELTY.md |
 | A reverse echo that plays each note backwards once the next note starts, the note's whole length, so the reversed hit lands about where the next would | US 6,479,740 (Schwartz and Hohl, 2000, lapsed) reverses a series of notes, each played back after the end of the note is detected; Mirror, Skew, Reverser and RP-Reverse reverse fixed or tempo-set chunks | https://patents.google.com/patent/US6479740 |
+| A delay whose feedback builds while a note holds its pitch and drops when the pitch moves, so held notes ring on in echoes and runs get one | Blue Cat AcouFiend brings in its simulated feedback as soon as it detects a sustained note, and its Pitch sensitivity makes it disappear when a note is bent: the same trigger on a sustain effect. Made instead as a width (Stillwide), which nothing found steers by the notes | https://www.bluecataudio.com/Doc/Product_AcouFiend/ |

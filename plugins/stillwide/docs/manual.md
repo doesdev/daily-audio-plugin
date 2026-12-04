@@ -1,0 +1,356 @@
+# Stillwide
+
+Stillwide is a widener that opens out while the note holds still. It
+listens to the pitch of what is played or sung, and while one note
+holds its pitch the sound spreads out to the sides, from narrow
+toward wide. The moment the pitch moves (a run, a new note, a slide)
+it closes back toward the middle. So a held note blooms out across
+the speakers and a fast line stays focused in the centre, from one
+take, without automation. The width is made from the middle and put
+on the sides alone, so on one speaker, or summed to mono, you hear
+the sound exactly as it came in.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Stillwide on a voice, a lead line, a solo instrument: one note
+at a time is what it listens to. It works on a mono track as well as
+a stereo one; a mono sound is made wide.
+
+Sing or play a run and then hold a note. The run stays as narrow as
+**Moving**; the held note opens out toward **Held** over **Settle**,
+and the next note closes it again over **Let go**. **Steady** is how
+far the pitch may waver and still count as held. Listen on two
+speakers or headphones: the width is the effect.
+
+### The picture
+
+The dark glass shows the last four seconds.
+
+The dashed line in the upper part is the note: it climbs and falls
+with the pitch, and has gaps where there is no note. Under it, in
+columns either side of a dashed centre line, is the width it was
+given: each column opens above and below the centre as far as the
+sides were opened at that moment, from nothing at the centre to
+100% at the edges. The centre line is the middle of the sound, which
+is what one speaker plays and which nothing here touches. Two pairs
+of rules cross the glass at **Moving** and **Held**, with their
+values at the right. While a run plays the columns stay near Moving;
+while a note holds they open toward Held, and a new note closes them
+again. Round a note that has held half way, two thin lines show the
+band **Steady** lets it waver in. At the top left is how wide it is
+now.
+
+With no sound playing, the glass draws the same for a phrase made up
+to show what the settings do: a run up a scale, a held note with
+vibrato coming in, and a rest. Change a setting and the phrase is
+worked out again.
+
+![Settle long and Let go slow: the width takes three seconds to open](images/settle.png)
+
+At the left of the glass, **In** and **Out** are the levels before
+and after: each number is the peak, and the segments under it break
+at -24, -12, -6, -3 and 0 dB. The last segment lights if the level
+clips, and stays lit until you click it.
+
+The glass is also a control: drag it across for Settle and up for
+Held. Double-click it to put both back.
+
+### Setting things
+
+The settings are on two tabs. **Stillness** has how the width
+follows the note, and the Mix; **Width** has how the sides are made,
+the balance of the two halves, the guard for bass and the Output.
+Each tab's small chart shows where its settings stand.
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it.
+
+![Held being dragged: its rules and the width turn purple](images/held.png)
+
+![Steady being dragged, in the light theme: the band round the held note](images/steady.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one. The foot of the sheet says what
+the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it. With a number selected you can also start typing
+digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside
+the name is the preset that is loaded. Press it to open the presets:
+point at one to hear it, press it to keep it, and **Save as new**
+keeps your own, as a file under
+`%APPDATA%\doesdev\Stillwide\Presets`. Stillwide comes with five:
+Lead vocal: long notes open out; Solo line: tight runs, wide holds;
+Slow bloom, smeared wide; Always a little wide, more when held; and A
+pad opens with the singer.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
+and **A B** flips between two sets of settings. The stacked bars step
+through three densities, the split disc switches theme, the two
+sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Stillness
+
+**Moving** is how wide it is while the pitch is moving, from 0 to
+100%. At 0% a run, a slide or a run of new notes stays as narrow as
+it came in.
+
+**Held** is how wide it opens once a note has held still for
+Settle, from 0 to 100%. At 100% the sides it makes are as loud as
+the middle they are made from. Between Moving and Held the width
+goes in a straight line. Held may be narrower than Moving, and then
+a held note closes in instead.
+
+**Settle** is how long a note must hold before it has opened all
+the way to Held, from 50 ms to 4 seconds. It opens steadily over
+that time. A note shorter than Settle gets part of the way.
+
+**Let go** is how quickly it closes toward Moving once the pitch
+moves, from 10 ms to 1 second: in that time it falls most of the way
+back toward where a new note starts. Short, and a new note snaps it
+narrow; long, and a held note's width carries on a while into the
+next.
+
+**Steady** is how far the pitch may waver and still count as held,
+from 5 to 300 cents (a hundred cents is a semitone). The note is
+measured against its own middle, which drifts slowly with it, so
+vibrato within Steady counts as held and so does a slow glide.
+Narrow, and a singer's vibrato counts as moving; wide, and small
+steps between notes count as held.
+
+**In rests**, at the foot of the sheet, is what a rest does to the
+width, and what anything with no clear pitch does (noise, a breath,
+a drum): **Keep** leaves it as it was, so a held note's last moment
+stays wide through the rest after it; **Held** lets it go on opening,
+so rests open out too; **Moving** closes it, so it is wide only while
+a note is sounding.
+
+![In rests set to Held, Moving at 20%: the width goes on opening after the note](images/rests.png)
+
+Stillwide listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a
+baritone's lowest notes to a soprano's highest. A note under G2 is
+taken for no note, so it does what In rests says. It listens to one
+note at a time; a chord is heard as whichever note is clearest, or
+as no note. It hears pitch alone: a note struck again on the same
+pitch counts as held.
+
+### Width
+
+![The Width tab](images/width.png)
+
+**Spread** is how far apart the echoes that make the sides fall,
+from 2 to 40 ms. The sides are the middle sent through four
+all-pass stages one after another, the first Spread long and the
+others shorter: every pitch of the middle comes out at its own
+level, but in a different order in time, so the ear hears it apart
+from the middle. Short Spread is a close shimmer, long a wide smear
+with a sense of space. Either way, the sides come out opposite on
+the two speakers and cancel in mono.
+
+**Balance** weighs the two halves, from -100 to 100%. Below 0% the
+sides are turned down, to nothing at -100%; above, the middle is.
+Neither is ever turned up.
+
+**Output** is the level after everything else, from -24 to +12 dB.
+It stops at +12 dB where some DAP plugins go to +24: the sides
+Stillwide makes add to the peak of a sound in the middle, as much as
+three and a half times on full-scale noise at its widest, and a
+widener has no need of more make-up on top of that.
+
+### Mid and side
+
+**Listen** is the first three buttons on the glass above the meters.
+**Both**, **Mid** and **Side** choose what you hear: everything, the
+middle alone, or the sides alone. **Mid** is what one speaker plays,
+and is the sound as it came in; **Side** is the width alone, which is
+the quickest way to hear what Spread does. The fourth, **Followed**,
+plays what the width listens to: it is **Hear it** on the Sidechain
+sheet by another name. They are for listening while you work and come in without a
+click. Set it back to Both before you print, since it is a setting
+like any other and your host saves it.
+
+![Listening to the sides alone, in the light theme](images/solo.png)
+
+### Stereo
+
+Under the Listen buttons a line shows how alike the left and the
+right are, from -1 at its left end to +1 at its right, with the
+number beside it, measured over the last third of a second. At +1
+both sides carry the same sound. Near 0 they
+have little in common, which is a wide sound. Below 0 the two sides
+are working against each other: the dot and the number turn red, and
+what you hear will thin out or vanish on a single speaker. The line
+shows nothing while nothing plays, and it is only read.
+
+The round button before the line opens the Stereo sheet. Its picture
+draws left against right, turned so that a sound in the middle stands
+upright and a sound on the sides alone lies flat. It is drawn to fill
+the square however quiet the sound is, so it shows a shape and not a
+level. It remembers the last second: what is playing now is bright,
+and behind it, fainter the older, is where the sound has just been.
+Beside it are **Alike**, the same number as on the glass, and
+the peak levels of the **Middle** and the **Sides**. **Mono** plays
+the middle alone, which is exactly what one speaker would play. It is
+the Mid button on the glass by another name, and like it is saved
+with the project.
+
+The small button beside Done gives the sheet the whole window, and
+with the room it shows three more things. Under the picture, **Dots**
+and **Fan** choose how it is drawn: every sample a dot, which shows
+the shape of the sound, or a ray for each direction, as long as the
+sound reaches that way, which is quicker to read. **Alike, the last
+ten seconds** draws the number against time, newest at the right,
+and fills in red wherever it went under 0, so a moment out of phase
+is still there to see after it has passed. **On the sides, by pitch**
+shows how much of the sound is on the sides from 20 Hz to 20 kHz:
+nothing at the bottom, all of it at the top. The line on it is
+**Sides from**. Press or drag anywhere along the strip to put it
+there, under the bass you can see on the sides.
+
+**Sides from**, on the Width tab and in the Stereo sheet, keeps bass
+in the middle. Below the frequency you set,
+up to 300 Hz, the sides are taken away and the middle is left at its
+full level, so a low end that has wandered to one side comes back to
+the centre, where a club system or a cutting lathe needs it. At its
+lowest it reads Off and does nothing at all. It works on what comes
+out, after everything else. With it on, Mix at 0% no longer gives
+back the dry sound sample for sample: the middle is turned in phase
+to stay in step with the filtered sides, which is not heard on its
+own.
+
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the listening to
+another track. Route that track to Stillwide's sidechain input in
+your host (the second input, named Sidechain), then switch it on.
+That track's notes now set how wide this one is, and this track's
+own notes are not listened to. So a singer's held notes can open
+out a pad. The sidechain itself is never heard. With it on and
+nothing routed, no note is heard, and the width does what In rests
+says.
+
+![The sidechain's notes set the width](images/sidechain.png)
+
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what is listened to. The button is filled
+whenever something there has been changed, so that is seen with the
+sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which half of
+  that sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them less is heard
+  the further out, by 24 dB an octave. Narrowing it is a way to
+  listen to one part of a sound: a lead over a bass, say. Double-click
+  the strip to put both back.
+- **Hear it** (**Hear followed** in a host) plays what is listened to
+  in place of what Stillwide makes, for setting the rest by ear.
+
+None of this filters the sound that is widened.
+
+![The Sidechain sheet, listening from 100 Hz to 2 kHz](images/follow.png)
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the width in the middle and upper range and
+less of it in the bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands left or right to move it, and double-click a
+border to take it away. With the keyboard, the arrow keys set a band
+or move a border, Enter cuts a band in two and Delete takes a border
+away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not
+step at a border, it crosses it.
+
+Only the widened sound is divided into bands. The sound that came in is never
+filtered, so with every band at 0% you get it back exactly, and with
+every band at the same mix you get exactly the plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside
+its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
+Your host is told the new figure when you let go, and keeps the
+track in time; expect a short gap in the sound as it does. For no
+latency, keep to one band.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with three bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends the widened sound with the sound that came in, from
+0 to 100%. Since the middle is the same in both, it is a second way
+to set how wide it goes: at 50% every width is half as wide. It
+starts at 100%.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, so a
+wider sound is heard as wider and not simply as louder. Opening the
+sides adds to how loud it is (about 3 dB at 100% on a mono sound), so
+with Match on the whole is turned down as it opens, the middle with
+it, and mono is then a little quieter while a note is held. It works
+before Output, and moves over a few tenths of a second, so it never
+pumps.
+
+## Troubleshooting
+
+**It never opens out.** The note is not holding still enough: widen
+**Steady**, or shorten **Settle**. A note under G2, or a chord, may
+not be heard as a note at all. With Sidechain on, check that a track
+is routed to it.
+
+**It opens on everything.** Narrow **Steady**, lengthen **Settle**,
+or set **In rests** to Moving if it is the rests that open it.
+
+**A held note's width is cut short by the next note.** Lengthen
+**Let go**.
+
+**The sound changes colour on one speaker.** On either speaker alone
+the made sides add to and take from the middle by pitch, which is
+how this kind of width is made. Summed to mono they cancel exactly.
+A longer **Spread** spreads that colour finer.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**, and tick the ones to link. Settle, Let go,
+Steady and In rests mean the same in Stillwide as in Stillroom, so a
+voice's room and width can follow the note together.

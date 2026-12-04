@@ -112,6 +112,7 @@ Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
 | Hand-Me-Down | Nothing apart: both halves are cut and joined alike | |
 | Aftersound | An instrument: it makes its two halves | |
 | Lodestone | Nothing apart: left and right alike, each its own core and its own memory | |
+| Stillwide | Adds to the sides the middle smeared through four all-passes, as much as how still the note's pitch is says; the middle is left as it came | Yes. Nothing is filtered or delayed on either half: a new sound is put on one. Its test that the middle is left as it was holds to 100 dB |
 
 All five effects pass both checks.
 
