@@ -211,15 +211,15 @@ sound gets loud where the band is listening, and comes back.
   low shelf to what is under its pitch and a high shelf to what is
   over. **Listen** points it at another pitch instead.
 
-A dynamic band is not made anew every sample, which would cost as
-much as twelve bands, and it is not the cheap form either (the
+A dynamic band is not made anew every sample, which costs half a
+percent of a core a band, and it is not the cheap form either (the
 sound plus some of a band pass of it), whose curve is a different
 shape from the band that was set and lopsided between lift and
 cut. It is made at seventeen gains across its range, with the same
 fitting as any band, and run as whichever two it is between, mixed.
 Held anywhere in its range it is within 0.06 dB of the same band
-set to that gain outright, at every pitch; with a range of 12 dB,
-within a hundredth. So what is drawn at the gain it has moved to
+set to that gain outright, at every pitch, and nearer for a
+narrower range. So what is drawn at the gain it has moved to
 (`Eq::moved_db` says how far) is what is heard, and it adds no
 latency.
 
