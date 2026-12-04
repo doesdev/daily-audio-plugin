@@ -1095,6 +1095,29 @@
       ]
     },
     {
+      "id": "pitch-stillness",
+      "what": "Telling a held note from a moving one as it plays, to steer an effect by it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Blue Cat Audio AcouFiend",
+          "does": "Brings in its simulated feedback as soon as it detects that a sustained note or chord is played, with a Pitch sensitivity that makes the feedback disappear when a note is bent (higher) or follow the notes through slides (lower), an Attack sensitivity for plucks, a Threshold of level under which it goes, and Fade In and Fade Out times",
+          "source": "https://www.bluecataudio.com/Doc/Product_AcouFiend/"
+        }
+      ],
+      "ours": "kit_dsp::Stillness reads kit_dsp::Pitch's readings into a stillness from 0 to 1: it grows along a straight line over Settle while the pitch stays within Steady cents of a middle that drifts slower than any vibrato, falls over Let go when it moves, with no step, and does as In rests says through a rest (keep, count as held, count as moving). Settle, Let go and Steady are times and cents a person sets, where AcouFiend's sensitivities are unitless.",
+      "verdict": "under",
+      "gap": "It hears pitch alone: a note struck again at the same pitch counts as held, where AcouFiend has an Attack sensitivity for plucks; and it hears one voice, so a chord is read by whichever note YIN finds.",
+      "next": "An onset reading that lets a new hit at the same pitch start the count again, when a plugin on it is played on a plucked or struck instrument and a person says the held count is wrong there.",
+      "proof": [
+        "a_held_note_grows_still_over_settle_and_a_new_note_lets_go",
+        "letting_go_falls_with_no_step",
+        "a_rest_keeps_counts_as_held_or_counts_as_moving_as_asked",
+        "vibrato_inside_steady_is_held_and_wider_vibrato_is_moving",
+        "an_unsure_reading_is_no_note"
+      ]
+    },
+    {
       "id": "reverb",
       "what": "Reverberation: a room's tail, with its decay set in seconds by pitch",
       "covers": [],

@@ -164,7 +164,7 @@ const RUST = [
   'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',
   'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs', 'kit/dsp/src/pitch.rs', 'kit/dsp/src/reverb.rs', 'kit/dsp/src/shift.rs',
-  'kit/dsp/src/loudness.rs'
+  'kit/dsp/src/loudness.rs', 'kit/dsp/src/stillness.rs'
 ]
 
 export const allProblems = () => {

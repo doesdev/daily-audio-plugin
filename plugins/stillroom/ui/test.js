@@ -4,8 +4,9 @@
 
 import test from 'mvt'
 import {
-  decayAt, hzOfNote, modelPhrase, noteFraction, roomFraction, stillness
+  decayAt, hzOfNote, modelPhrase, noteFraction, roomFraction
 } from './still.js'
+import { stillness } from '../../../kit/ui/kit.js'
 
 const RATE = 48000
 const near = (a, b, by) => Math.abs(a - b) < by
@@ -73,7 +74,7 @@ test('the phrase drawn at rest keeps the run short and grows the held note',
     const settings = {
       moving: 0.8, held: 12, settle: 700, letGo: 120, steady: 60, rests: 0
     }
-    const phrase = modelPhrase(settings)
+    const phrase = modelPhrase(settings, stillness)
     const at = (t) => phrase[Math.round(t / 0.01)]
     assert.true(at(0.9).decay < 1.2, `in the run: ${at(0.9).decay}`)
     assert.true(at(3.4).decay > 11.9, `held: ${at(3.4).decay}`)

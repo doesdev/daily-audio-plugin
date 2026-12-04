@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, control, choice, foot, follows, h
+  value, control, choice, foot, follows, h, stillness
 } from './kit/kit.js'
 import {
   PHRASE_SECS, hzOfNote, modelPhrase, roomFraction
@@ -56,7 +56,7 @@ const history = (ui, pen) => {
   }
   return {
     live: false,
-    points: modelPhrase(settingsOf(ui)).map((p) => ({
+    points: modelPhrase(settingsOf(ui), stillness).map((p) => ({
       hz: p.hz,
       decay: p.decay,
       still: p.still,

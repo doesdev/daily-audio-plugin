@@ -1,0 +1,68 @@
+[
+  {
+    "name": "editor",
+    "values": { "input": 0.7, "level": 0.72, "still": 1, "note": 0.5,
+      "width": 0.7 }
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": { "input": 0.7, "level": 0.72, "still": 1, "note": 0.5,
+      "width": 0.7 }
+  },
+  {
+    "name": "held",
+    "values": { "input": 0.7, "level": 0.72 },
+    "steps": [["press", "[data-key=\"held\"] .kit-scrub", 30]]
+  },
+  {
+    "name": "steady",
+    "theme": "light",
+    "values": { "input": 0.7, "level": 0.72, "steady": 120 },
+    "steps": [["press", "[data-key=\"steady\"] .kit-scrub", 20]]
+  },
+  {
+    "name": "settle",
+    "values": { "input": 0.7, "level": 0.72, "settle": 2500, "let_go": 600 },
+    "steps": [["press", "[data-key=\"settle\"] .kit-scrub", 10]]
+  },
+  {
+    "name": "rests",
+    "theme": "light",
+    "values": { "input": 0.7, "level": 0.72, "rests": "Held",
+      "moving": 20, "settle": 3000 }
+  },
+  {
+    "name": "width",
+    "values": { "input": 0.7, "level": 0.72, "spread": 24, "sides_from": 150 },
+    "steps": [["click", { "sel": ".kit-tab", "text": "Width" }], ["away"]]
+  },
+  {
+    "name": "solo",
+    "theme": "light",
+    "values": { "input": 0.7, "level": 0.72, "listen": "Side" }
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": { "input": 0.7, "level": 0.72 },
+    "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]]
+  },
+  {
+    "name": "sidechain",
+    "values": { "input": 0.7, "level": 0.72, "key": "On" }
+  },
+  {
+    "name": "follow",
+    "values": { "input": 0.7, "level": 0.72, "key": "On", "key_from": 100,
+      "key_to": 2000 },
+    "steps": [["click", ".kit-follow-open"],
+      ["sound", 0.3, 0.13, 0.13, { "followed": true }], ["away"]]
+  },
+  {
+    "name": "mix-bands",
+    "values": { "input": 0.7, "level": 0.72 },
+    "steps": [["click", ".kit-bands-open"],
+      ["bands", [300, 4000], [40, 100, 60]], ["away"]]
+  }
+]

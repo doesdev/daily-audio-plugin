@@ -7,7 +7,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, OF_MIDDLE, Pitch, PitchRead, Reverb, Room, Smooth,
+    BandMix, Bands, Delay, Follow, Match, OF_MIDDLE, Pitch, PitchRead, REST_HELD, REST_KEEP,
+    REST_MOVING, Reverb, Room, STILL_SURE, Smooth,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -38,10 +39,12 @@ pub const STILL: usize = 2;
 pub const NOTE: usize = 3;
 pub const ROOM: usize = 4;
 
-// What a rest does, In rests' choices.
-pub const KEEP: usize = 0;
-pub const AS_HELD: usize = 1;
-pub const AS_MOVING: usize = 2;
+// What a rest does, In rests' choices: the kit's, which reads how
+// still the pitch is.
+pub const KEEP: usize = REST_KEEP;
+pub const AS_HELD: usize = REST_HELD;
+pub const AS_MOVING: usize = REST_MOVING;
+pub use kit_dsp::Stillness;
 
 /// The decays a person can set, shortest and longest, in seconds.
 pub const SHORTEST: f32 = 0.2;
@@ -88,14 +91,8 @@ fn every(rate: f32) -> usize {
 // How fast a moved setting is followed, in ms.
 const EASE_MS: f32 = 20.0;
 
-// How slowly the note a held pitch is measured against drifts with
-// it, in seconds: slower than any vibrato, so vibrato is measured
-// against its middle, and quick enough that a slow glide inside
-// Steady stays held.
-const DRIFT_SECS: f64 = 0.4;
-
 // A reading less sure than this is no note.
-const SURE: f32 = 0.5;
+const SURE: f32 = STILL_SURE;
 
 /// How much louder a held room is than a moving one, as a power of
 /// the ratio of their decays. A room's tail carries energy in
@@ -127,96 +124,6 @@ pub fn tilt(seconds: f32, dark: f32) -> [f32; 5] {
 /// against a room of one second.
 pub fn feed(seconds: f32) -> f32 {
     seconds.max(SHORTEST).powf(BLOOM - 1.0).sqrt()
-}
-
-/// How still the pitch is, from 0 (it has just moved) to 1 (it has
-/// held for Settle or longer), worked out from the readings of
-/// `Pitch` one sample at a time.
-#[derive(Debug, Clone, Copy)]
-pub struct Stillness {
-    rate: f64,
-    // The pitch the readings are measured against, in cents, and how
-    // long the readings have stayed within Steady of it.
-    middle: Option<f64>,
-    held_secs: f64,
-    still: f64,
-    // As set.
-    settle_secs: f64,
-    fall: f64,
-    steady: f64,
-    rests: usize,
-    drift: f64,
-}
-
-impl Stillness {
-    pub fn new(rate: f32) -> Self {
-        Self {
-            rate: rate as f64,
-            middle: None,
-            held_secs: 0.0,
-            still: 0.0,
-            settle_secs: 0.6,
-            fall: 0.0,
-            steady: 50.0,
-            rests: KEEP,
-            drift: 1.0 - (-1.0 / (DRIFT_SECS * rate as f64)).exp(),
-        }
-    }
-
-    pub fn reset(&mut self) {
-        (self.middle, self.held_secs, self.still) = (None, 0.0, 0.0);
-    }
-
-    /// Settle and Let go in milliseconds, Steady in cents, and what a
-    /// rest does (`KEEP`, `AS_HELD` or `AS_MOVING`).
-    pub fn set(&mut self, settle_ms: f32, let_go_ms: f32, steady_cents: f32, rests: usize) {
-        self.settle_secs = (settle_ms as f64 * 0.001).max(0.001);
-        // Let go is the time to fall most of the way: three time
-        // constants, as Settle is the whole way.
-        let tau = (let_go_ms as f64 * 0.001 / 3.0).max(1e-4);
-        self.fall = 1.0 - (-1.0 / (tau * self.rate)).exp();
-        self.steady = steady_cents.max(0.0) as f64;
-        self.rests = rests;
-    }
-
-    pub fn get(&self) -> f32 {
-        self.still as f32
-    }
-
-    /// One sample, with the latest reading: the stillness now.
-    #[inline]
-    pub fn next(&mut self, read: Option<PitchRead>) -> f32 {
-        let dt = 1.0 / self.rate;
-        match read.filter(|r| r.sure >= SURE && r.hz > 0.0) {
-            Some(read) => {
-                let cents = 1200.0 * (read.hz as f64 / 440.0).log2();
-                match self.middle {
-                    Some(middle) if (cents - middle).abs() <= self.steady => {
-                        self.middle = Some(middle + (cents - middle) * self.drift);
-                        self.held_secs += dt;
-                    }
-                    // A new note, or the first: it has held for no
-                    // time yet.
-                    _ => (self.middle, self.held_secs) = (Some(cents), 0.0),
-                }
-            }
-            None => match self.rests {
-                AS_HELD => self.held_secs += dt,
-                AS_MOVING => (self.middle, self.held_secs) = (None, 0.0),
-                _ => return self.still as f32,
-            },
-        }
-        // The room grows as the note holds, along a straight line to
-        // one over Settle, and falls toward that line over Let go
-        // when the note moves, so a new note shortens the room
-        // quickly but not with a jump.
-        let want = (self.held_secs / self.settle_secs).min(1.0);
-        self.still = match want >= self.still {
-            true => want,
-            false => self.still + (want - self.still) * self.fall,
-        };
-        self.still as f32
-    }
 }
 
 pub struct Stillroom {

@@ -19,6 +19,7 @@ mod pitch;
 mod reverb;
 mod shift;
 mod smooth;
+mod stillness;
 mod svf;
 mod transformer;
 mod tube;
@@ -36,6 +37,7 @@ pub use pitch::{Pitch, PitchRead};
 pub use reverb::{Decay, Point, Reverb, Room};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
+pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
 pub use svf::{Svf, SvfOut};
 pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_slope};
 pub use tube::{

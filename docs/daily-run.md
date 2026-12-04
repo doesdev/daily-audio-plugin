@@ -205,6 +205,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Shiver | yes | yes | no | yes | no | yes | yes | no | yes |
 | Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes |
 | Stillroom | yes | yes | no | no | no | no | no | no | yes |
+| Stillwide | yes | yes | yes | no | no | no | no | yes | yes |
 | Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes |
 | Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes |
 | Kit Sides | no | no | yes | no | no | no | no | yes | no |

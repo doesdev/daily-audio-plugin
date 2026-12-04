@@ -1,5 +1,11 @@
 # Stillroom: what changed
 
+## 0.1.4 (2026-12-04)
+
+- Nothing to hear or see: how still the pitch is is now read by the
+  kit, where a second plugin shares it. The room follows a held note
+  exactly as it did.
+
 ## 0.1.3 (2026-12-03)
 
 - The room is built a new way inside and takes about six tenths of
