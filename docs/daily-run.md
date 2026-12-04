@@ -208,16 +208,18 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes |
 | Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes |
 | Kit Sides | no | no | yes | no | no | no | no | yes | no |
+| Kit Meters | no | no | no | no | no | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 
 ## The kit's pieces, given away
 
-Three plugins are not daily plugins and a run does not make more
-like them unasked: Kit Valve, Kit Iron and Kit Sides. Each is one
+Four plugins are not daily plugins and a run does not make more
+like them unasked: Kit Valve, Kit Iron, Kit Sides and Kit Meters. Each is one
 piece of the kit with nothing before it and nothing after
-(`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`), and
+(`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`,
+`kit_dsp::Loudness`), and
 each is free and stays free: the owner's decision of 3 December 2026
 is that the kit's pieces that make sense alone always are. They
 claim nothing new, and their `NOVELTY.md` says so in its first
@@ -226,11 +228,10 @@ sample, so a change to the kit's valve is a change to Kit Valve: it
 gets a version and a changelog line like any plugin the change
 reaches.
 
-A meter was meant to be the fourth and is not built. A meter worth
-giving away measures loudness (LUFS, to BS.1770) and true peak, and
-the kit measures neither: its meters are peaks. That is a kit tool
-of its own (`docs/kit.md`, "Too large for a daily run"), and Kit
-Meters waits for it.
+Kit Meters is the fourth: `kit_dsp::Loudness` with a face. A meter
+worth giving away measures loudness and true peak, which the kit did
+not, so the loudness meter was built first, in the kit, to BS.1770
+and against the EBU's test signals (`docs/kit.md`, "Loudness").
 
 ## The benchmark comes first
 
