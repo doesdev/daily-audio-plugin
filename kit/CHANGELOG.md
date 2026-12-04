@@ -6,6 +6,27 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Eq::linear_dynamic(rate, ms, slots)`: in linear phase,
+  bands that follow the level can be linear too, each with a long
+  filter of its own for what it adds as it moves; and since the
+  sound is late, they can hear it ahead (`EqDynamic::ahead_ms`) and
+  have moved before it arrives. Near the band set outright where
+  its gain has got to: 0.14 dB at a range of 6, 0.59 at 12. About
+  1% of a core a band at 85 ms.
+- A high cut put high keeps its corner: one section more, fitted to
+  what its sections together are out by there. At 96 dB an octave
+  and 14 kHz at 44.1 kHz it was 1.45 dB out in its first 20 dB and
+  is 0.34; from 8 to 18 kHz, half a dB at worst.
+- The long filter (`Bands`) sums its largest pieces a little every
+  block and not in three goes, by a transform that can be stopped
+  and picked up anywhere. Linear phase in the equaliser now fits a
+  16 sample buffer to 680 ms at 48 kHz and 340 ms at 96 kHz: the
+  slowest 16 samples at 170 ms fell from 33% of their time to 12%,
+  and at 96 kHz and 85 ms from 78% to 28%. A filter too long to
+  hand over in one go is given a part at a time (`reshape_open`,
+  `reshape_fill`, `reshape_close`). No latency the Mix by band
+  offers has a piece large enough to be summed this way, so no
+  plugin's sound or timing changes.
 - `kit_dsp::Eq::linear(rate, ms)`: the equaliser in linear phase,
   `latency()` samples late. Its curve is the analog one (within
   0.001 dB from 150 Hz up with 85 ms), bands on the left, right,
