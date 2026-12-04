@@ -1,0 +1,63 @@
+{
+  "plugin": "kit-valve",
+  "kind": "Valve saturation, free",
+  "leaders": [
+    {
+      "who": "Klanghelm IVGI",
+      "does": "Free. Drive, an asymmetry mix and a response control that tilts where it saturates, with VU meters; the lightweight of Klanghelm's paid SDRR",
+      "source": "https://create.routenote.com/blog/the-6-best-free-saturation-plugins/"
+    },
+    {
+      "who": "Softube Saturation Knob",
+      "does": "Free. One knob for the amount and three modes: Neutral, Keep High and Keep Low, which leave part of the spectrum unprocessed",
+      "source": "https://www.gearnews.com/best-saturation-plugins-studio/"
+    },
+    {
+      "who": "Soundtoys Decapitator",
+      "does": "Paid, and what the kind is judged by: five analog styles, one big Drive, a Punish switch, a mix and tone",
+      "source": "https://www.musicradar.com/news/best-saturation-plugins"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "meets",
+      "note": "The valve's curve with the sound's swing on it and where it rests, dragged for Input and Bias. The free leaders show VU meters or nothing; Saturn 2 shows bands and a spectrum, which one valve has no use for."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; IVGI and Saturation Knob have none of the first three."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; help adds ranges."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look and a curve. It reads as a tool, where Decapitator reads as a box to turn up. Nobody has listened to it beside IVGI, whose sound has years of ears behind it."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Five of its own and the kit's valve characters in the tube window; a person's are files they can copy and share."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike and never splits them into mid and side",
+    "tube": true,
+    "transformer": "It is the kit's valve alone; Kit Iron is the transformer alone",
+    "quality": true,
+    "levels": true,
+    "stereo": "It treats left and right alike and never splits them into mid and side",
+    "bands": true,
+    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}
