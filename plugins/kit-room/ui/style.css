@@ -2,7 +2,24 @@
    rather than the kit's four: the five times in order of pitch, then
    the room's size and wander, then the way out. The gap between them
    is narrower than the kit's. */
-.kit-values {
+.room-values {
   grid-template-columns: repeat(9, minmax(0, 1fr));
   column-gap: 8px;
 }
+
+/* The way into the two equalisers, on the glass over the picture. */
+.room-eq-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.room-eq-title, .room-eq-note { color: var(--g-soft); }
+.room-eq-note { margin-left: auto; font-size: 12px; }
+.room-eq {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 10px;
+}
+/* Putting an equaliser away is the last thing in the foot. */
+.room-done { order: 3; flex: none; }

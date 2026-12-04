@@ -26,7 +26,7 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "How long each pitch rings, as a line with five dots dragged where they stand, which no free leader draws. Under Pro-R 2: its bands can be added, moved across and widened, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points anywhere, and the picture should let them be added and moved."
+      "note": "How long each pitch rings, as a line with five dots dragged where they stand, which no free leader draws. Under Pro-R 2: its bands can be added, moved across and widened, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points anywhere, and the picture should let them be added and moved. The two equalisers have the kit's picture each: the curve, a dot a band, the sound behind as columns, with the gaps `kit/benchmarks.json` gives for it."
     },
     "precision": {
       "verdict": "meets",
@@ -46,7 +46,7 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and one room. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has no predelay, no early reflections to set and no filter in or out, which every leader has; those go into the kit's reverb first. Nobody has set it beside the free leaders by ear."
+      "note": "The house look and one room. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has no predelay and no early reflections to set, which every leader has; those go into the kit's reverb first. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. Nobody has set it beside the free leaders by ear."
     },
     "presets": {
       "verdict": "under",
@@ -63,6 +63,7 @@
     "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a room is driven harder by a louder input",
     "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
     "bands": true,
-    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+    "follow": "It is worked by its settings alone: nothing in it follows a sound",
+    "eq": true
   }
 }

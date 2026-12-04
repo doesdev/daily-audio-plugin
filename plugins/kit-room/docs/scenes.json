@@ -1,10 +1,12 @@
 [
-  { "name": "editor", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 } },
-  { "name": "light", "theme": "light", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 } },
-  { "name": "held", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 }, "steps": [["press", "[data-key=\"decay_4k\"] .kit-scrub", 3]] },
-  { "name": "dark", "theme": "light", "values": { "size": 160, "decay_63": 5, "decay_250": 4, "decay_1k": 3, "decay_4k": 1.2, "decay_16k": 0.5, "input": 0.7, "level": 0.74, "tail": 0.8 } },
-  { "name": "small", "values": { "size": 40, "decay_63": 0.5, "decay_250": 0.6, "decay_1k": 0.6, "decay_4k": 0.6, "decay_16k": 0.5, "input": 0.8, "level": 0.78, "tail": 0.5 } },
-  { "name": "frozen", "values": { "freeze": "On", "input": 0.1, "level": 0.7, "tail": 0.75 } },
-  { "name": "dense", "theme": "light", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 }, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]] },
-  { "name": "mix-bands", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 }, "steps": [["click", ".kit-bands-open"], ["bands", [200, 4000], [0, 60, 30]], ["away"]] }
+  {"name": "editor", "values": {"input": 0.8, "level": 0.78, "tail": 0.7}},
+  {"name": "light", "theme": "light", "values": {"input": 0.8, "level": 0.78, "tail": 0.7}},
+  {"name": "held", "values": {"input": 0.8, "level": 0.78, "tail": 0.7}, "steps": [["press", "[data-key=\"decay_4k\"] .kit-scrub", 3]]},
+  {"name": "dark", "theme": "light", "values": {"size": 160, "decay_63": 5, "decay_250": 4, "decay_1k": 3, "decay_4k": 1.2, "decay_16k": 0.5, "input": 0.7, "level": 0.74, "tail": 0.8}},
+  {"name": "small", "values": {"size": 40, "decay_63": 0.5, "decay_250": 0.6, "decay_1k": 0.6, "decay_4k": 0.6, "decay_16k": 0.5, "input": 0.8, "level": 0.78, "tail": 0.5}},
+  {"name": "frozen", "values": {"freeze": "On", "input": 0.1, "level": 0.7, "tail": 0.75}},
+  {"name": "dense", "theme": "light", "values": {"input": 0.8, "level": 0.78, "tail": 0.7}, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]]},
+  {"name": "mix-bands", "values": {"input": 0.8, "level": 0.78, "tail": 0.7}, "steps": [["click", ".kit-bands-open"], ["bands", [200, 4000], [0, 60, 30]], ["away"]]},
+  {"name": "eq-after", "values": {"input": 0.8, "level": 0.78, "tail": 0.7, "post1_on": "On", "post1_shape": "Low cut", "post1_hz": 160, "post1_slope": "24 dB/oct", "post2_on": "On", "post2_hz": 420, "post2_gain": -3, "post2_q": 1.1, "post3_on": "On", "post3_shape": "High shelf", "post3_hz": 7000, "post3_gain": -5}, "steps": [["click", {"sel": ".room-eq", "text": "After the room"}], ["sound", 0.3, 0.13], ["away"]]},
+  {"name": "eq-before", "theme": "light", "values": {"input": 0.8, "level": 0.78, "tail": 0.7, "pre1_on": "On", "pre1_shape": "Low cut", "pre1_hz": 220, "pre1_slope": "12 dB/oct", "pre2_on": "On", "pre2_shape": "High cut", "pre2_hz": 9000, "pre2_slope": "12 dB/oct"}, "steps": [["click", {"sel": ".room-eq", "text": "Before the room"}], ["sound", 0.3, 0.13], ["away"]]}
 ]

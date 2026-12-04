@@ -3,11 +3,17 @@
 //! that room with nothing in front of it and nothing after, so it can
 //! be had on its own, and free. Its settings are the room's own: how
 //! big it is, how long it rings at each of five pitches, how far its
-//! lines wander, and a freeze.
+//! lines wander, and a freeze. And since a room is judged as much by
+//! what is let into it and what is let out, the kit's equaliser
+//! stands either side of it: eight bands before the room and eight
+//! after, each the whole of `kit_dsp::Eq` but linear phase.
 
 use kit::level::{db_to_gain, peak, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, meter, range, toggle};
-use kit_dsp::{BandMix, Bands, Match, Reverb, Room, Smooth};
+use kit::{
+    Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Plugin, Role, eq_moves,
+    joined, meter, range, toggle,
+};
+use kit_dsp::{BandMix, Bands, Eq, EqBand, Match, Reverb, Room, Smooth};
 
 // Indexes into PARAMS, for `Block`.
 pub const SIZE: usize = 0;
@@ -24,10 +30,20 @@ pub const OUTPUT: usize = 9;
 pub const BYPASS: usize = 10;
 pub const MATCH: usize = 11;
 pub const BANDS: usize = 12;
+/// How many bands each equaliser has.
+pub const EQ_EACH: usize = 8;
+/// The first setting of the equaliser before the room, and of the
+/// one after it: each is `EQ_EACH` bands of `EQ_BAND_SETTINGS`.
+pub const PRE: usize = OWN.len();
+pub const POST: usize = PRE + EQ_EACH * EQ_BAND_SETTINGS;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
 pub const TAIL: usize = 2;
+/// The first of the meters of how far each band has moved, before
+/// the room and after it.
+pub const MOVED_BEFORE: usize = 3;
+pub const MOVED_AFTER: usize = MOVED_BEFORE + EQ_EACH;
 
 // How fast a moved setting is followed, in ms.
 const EASE_MS: f32 = 20.0;
@@ -49,9 +65,78 @@ const fn decay(
         .about(about)
 }
 
+// The ids are fixed for good. A new setting takes the next id and
+// goes wherever it reads best; none is ever reused.
+const OWN: [Param; 24] = [
+    range(0, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
+        .decimals(0)
+        .about("How big the room is: bigger, and its echoes are further apart and slower to gather"),
+    decay(1, "decay_63", "63 Hz", 2.6, "How long the deep bass rings: seconds to fall 60 dB at 63 Hz"),
+    decay(2, "decay_250", "250 Hz", 2.2, "How long the low middle rings: seconds to fall 60 dB at 250 Hz"),
+    decay(3, "decay_1k", "1 kHz", 2.0, "How long the middle rings: seconds to fall 60 dB at 1 kHz"),
+    decay(4, "decay_4k", "4 kHz", 1.6, "How long the presence rings: seconds to fall 60 dB at 4 kHz"),
+    decay(5, "decay_16k", "16 kHz", 0.8, "How long the very top rings: seconds to fall 60 dB at 16 kHz. Short is a dark room"),
+    range(6, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
+        .decimals(0)
+        .about("How far the room's lines drift in length, slowly, which keeps a long tail from ringing at any one pitch"),
+    toggle(7, "freeze", "Freeze", "Room", false)
+        .about("Holds what is in the room for as long as it is on: nothing dies away and nothing new goes in"),
+    kit::mix(8),
+    kit::output_level(9),
+    // Ids 10 to 12 are the meters'.
+    kit::bypass(13),
+    kit::level_match(14),
+    kit::band_count(15),
+    kit::band_border(16, 1),
+    kit::band_border(17, 2),
+    kit::band_border(18, 3),
+    kit::band_border(19, 4),
+    kit::band_border(20, 5),
+    kit::band_mix(21, 1),
+    kit::band_mix(22, 2),
+    kit::band_mix(23, 3),
+    kit::band_mix(24, 4),
+    kit::band_mix(25, 5),
+    kit::band_mix(26, 6),
+];
+
+const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
+// The equaliser before the room has ids from 100 and the one after
+// from 300, twenty a band.
+static ALL: [Param; 24 + 2 * EQ_SETTINGS] = joined(
+    OWN,
+    joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
+        kit::eq_bands(EqSet::Before, 100),
+        kit::eq_bands(EqSet::After, 300),
+    ),
+);
+
+const LEVELS: [Param; 3] = [
+    meter(10, "level", "Out"),
+    meter(11, "input", "In"),
+    meter(12, "tail", "Tail"),
+];
+const MOVES: [Param; 2 * EQ_EACH] = joined(
+    eq_moves::<EQ_EACH>(EqSet::Before, 500),
+    eq_moves::<EQ_EACH>(EqSet::After, 520),
+);
+static METERS: [Param; 3 + 2 * EQ_EACH] = joined(LEVELS, MOVES);
+
+// The bands of the equaliser whose settings start at `first`, each in
+// its own terms as `at` gives them.
+fn bands(at: impl Fn(usize) -> f32, first: usize) -> [EqBand; EQ_EACH] {
+    std::array::from_fn(|n| EqBand::read(&at, first + n * EQ_BAND_SETTINGS, 0.0))
+}
+
 pub struct KitRoom {
     rate: f32,
     reverb: Reverb,
+    // What is let into the room and what is let out of it.
+    before: Eq,
+    after: Eq,
+    // The bands as they stood when the plugin was last started, so
+    // that they are there from the first sample and not eased to.
+    start: [[EqBand; EQ_EACH]; 2],
     // What the room was last set to: it is set again only when a
     // setting has moved.
     set: Option<Room>,
@@ -83,50 +168,15 @@ impl Plugin for KitRoom {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (820, 560),
-        min_size: (615, 420),
+        size: (860, 620),
+        min_size: (645, 465),
     };
 
-    // The ids are fixed for good too. A new setting takes the next id
-    // and goes wherever it reads best; none is ever reused.
-    const PARAMS: &'static [Param] = &[
-        range(0, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
-            .decimals(0)
-            .about("How big the room is: bigger, and its echoes are further apart and slower to gather"),
-        decay(1, "decay_63", "63 Hz", 2.6, "How long the deep bass rings: seconds to fall 60 dB at 63 Hz"),
-        decay(2, "decay_250", "250 Hz", 2.2, "How long the low middle rings: seconds to fall 60 dB at 250 Hz"),
-        decay(3, "decay_1k", "1 kHz", 2.0, "How long the middle rings: seconds to fall 60 dB at 1 kHz"),
-        decay(4, "decay_4k", "4 kHz", 1.6, "How long the presence rings: seconds to fall 60 dB at 4 kHz"),
-        decay(5, "decay_16k", "16 kHz", 0.8, "How long the very top rings: seconds to fall 60 dB at 16 kHz. Short is a dark room"),
-        range(6, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
-            .decimals(0)
-            .about("How far the room's lines drift in length, slowly, which keeps a long tail from ringing at any one pitch"),
-        toggle(7, "freeze", "Freeze", "Room", false)
-            .about("Holds what is in the room for as long as it is on: nothing dies away and nothing new goes in"),
-        kit::mix(8),
-        kit::output_level(9),
-        // Ids 10 to 12 are the meters'.
-        kit::bypass(13),
-        kit::level_match(14),
-        kit::band_count(15),
-        kit::band_border(16, 1),
-        kit::band_border(17, 2),
-        kit::band_border(18, 3),
-        kit::band_border(19, 4),
-        kit::band_border(20, 5),
-        kit::band_mix(21, 1),
-        kit::band_mix(22, 2),
-        kit::band_mix(23, 3),
-        kit::band_mix(24, 4),
-        kit::band_mix(25, 5),
-        kit::band_mix(26, 6),
-    ];
+    // Its own settings, then the equaliser before the room and the
+    // one after it.
+    const PARAMS: &'static [Param] = &ALL;
 
-    const METERS: &'static [Param] = &[
-        meter(10, "level", "Out"),
-        meter(11, "input", "In"),
-        meter(12, "tail", "Tail"),
-    ];
+    const METERS: &'static [Param] = &METERS;
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
@@ -138,6 +188,9 @@ impl Plugin for KitRoom {
         Self {
             rate,
             reverb: Reverb::new(rate),
+            before: Eq::new(rate),
+            after: Eq::new(rate),
+            start: [[EqBand::default(); EQ_EACH]; 2],
             set: None,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
@@ -163,6 +216,7 @@ impl Plugin for KitRoom {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         self.tail_secs = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
+        self.start = [PRE, POST].map(|first| bands(at, first));
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -174,6 +228,17 @@ impl Plugin for KitRoom {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.reverb = Reverb::new(rate);
+        self.before = Eq::new(rate);
+        self.after = Eq::new(rate);
+        for (eq, start) in [&mut self.before, &mut self.after]
+            .into_iter()
+            .zip(&self.start)
+        {
+            for (n, band) in start.iter().enumerate() {
+                eq.set(n, band);
+            }
+            eq.settle();
+        }
         self.set = None;
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
@@ -184,6 +249,8 @@ impl Plugin for KitRoom {
 
     fn reset(&mut self) {
         self.reverb.reset();
+        self.before.reset();
+        self.after.reset();
         self.bands.reset();
         self.tail = 0.0;
     }
@@ -207,6 +274,14 @@ impl Plugin for KitRoom {
             self.set = Some(room);
         }
 
+        // The equalisers are set once a block too: a band that has not
+        // moved costs a comparison.
+        for (eq, first) in [(&mut self.before, PRE), (&mut self.after, POST)] {
+            for (n, band) in bands(|i| block.value(i), first).iter().enumerate() {
+                eq.set(n, band);
+            }
+        }
+
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
             heard = heard.max(peak(block.input(ch)));
@@ -215,7 +290,12 @@ impl Plugin for KitRoom {
         for i in 0..block.frames() {
             let at = |ch: usize| block.input(ch).get(i).copied().unwrap_or(0.0);
             let ins = [at(0), at(1)];
-            let (left, right) = self.reverb.next(ins[0], ins[1]);
+            // Only what goes into the room is equalised before it,
+            // and only what comes out of it after: the sound itself,
+            // in the Mix, is as it came.
+            let (left, right) = self.before.next(ins[0], ins[1]);
+            let (left, right) = self.reverb.next(left, right);
+            let (left, right) = self.after.next(left, right);
             rings = rings.max(left.abs()).max(right.abs());
             let wet = [left, right];
             let mut outs = [0.0f32; 2];
@@ -244,6 +324,12 @@ impl Plugin for KitRoom {
         block.meter(LEVEL, to_fraction(loudest));
         // The room alone, before the Mix: what is ringing in it.
         block.meter(TAIL, to_fraction(rings));
+        for (eq, first) in [(&self.before, MOVED_BEFORE), (&self.after, MOVED_AFTER)] {
+            for n in 0..EQ_EACH {
+                let moved = eq.moved_db(n) / (2.0 * EQ_MOVED_DB);
+                block.meter(first + n, 0.5 + moved as f64);
+            }
+        }
     }
 }
 

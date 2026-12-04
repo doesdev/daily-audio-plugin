@@ -75,7 +75,11 @@ Against Supermassive, TAL-Reverb-4, Dragonfly and Pro-R 2, by
   and TAL has a sound people know by ear.
 - Presets: six of its own. Far fewer than any of the four ship.
 
-It is also under all four in having no predelay, no early
-reflections of its own to set, and no filter on the way in or out.
-Those belong in the kit's reverb first, and are what comes next for
-it.
+It is also under all four in having no predelay and no early
+reflections of its own to set. Those belong in the kit's reverb
+first, and are what comes next for it. Where it is over them is what
+stands either side of the room: the kit's equaliser, eight bands
+before and eight after, each of any shape, on any part of the stereo
+sound, and able to follow the level, where the four have a cut or two
+or a small fixed equaliser. That is the kit's piece too
+(`docs/eq.md`), and nothing of this plugin's own.
