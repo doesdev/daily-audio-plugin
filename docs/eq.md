@@ -14,14 +14,15 @@ dozen more, and the papers they are built on.
 
 ## What is in it now, and what is not
 
-This first piece is the sound: the bands, their fitting, their
-easing, and the curve. It has no face yet and no plugin uses it.
-Next, in order: the editor's sheet for it (drawn on the design
-canvas first), the cuts and the full equaliser before and after the
-room in Kit Room, bands that follow the sound's level (dynamic
-bands), linear phase, and then Kit EQ, the equaliser alone and free.
-Kit EQ waits for dynamic bands because the free leaders (TDR Nova,
-ZL Equalizer 2) have them.
+This is the sound: the bands, their fitting, their easing, and the
+curve. It has no face yet and no plugin uses it. The owner's order
+of 4 December is to drive the kit's equaliser through its stages
+before any plugin takes it: first the top put right (done, below),
+then bands that follow the sound's level (dynamic bands), then
+linear phase. After those come the editor's sheet for it (drawn on
+the design canvas first), the cuts and the full equaliser before and
+after the room in Kit Room, and Kit EQ, the equaliser alone and
+free.
 
 It becomes a tool in `scripts/benchmarks.js`'s `TOOLS` when it has
 settings a plugin can take and a sheet on the page; then the whole
@@ -57,6 +58,37 @@ the usual way is already exact to the sixth place and the fitted
 way is taking small differences of large numbers, so the lowest
 sections are made the usual way.
 
+### Putting the top right
+
+A fitted section is right at the bottom, at its own pitch and nearly
+everywhere, and a little out toward half the rate: no second order
+section can follow an analog curve all the way there, and the best
+any one can do on the widest, tallest bell is about 0.3 dB. The
+first version of this stopped there, 1.2 dB out at worst.
+
+What a band is out by is smooth, and much the same shape for every
+band: a lean at the very top. So what all the bands on one part of
+the sound are out by together is put right by one more second order
+section after them. It is found by least squares at twelve pitches
+up to 20 kHz, level at the bottom, done a few times over with each
+pass weighing by the last (Sanathanan and Koerner's way), with a
+small pull toward doing nothing that is made stronger only if the
+lightest gives no usable section. It costs one section however many
+bands there are, is eased like any band, and is worked out again at
+most every 64 samples while bands are moving.
+
+Two fits were changed so that what is left is that one smooth lean
+and nothing else. A bell above 350 Hz is fitted at the bottom, at
+its peak and an octave under its peak, where Vicanek's is fitted at
+its peak alone and leaves a bell near the top out on its lower side
+too. A high cut section is fitted at the bottom, at its corner and
+half as high again, on its slope, and a 6 dB low cut to how it rises
+from the bottom and at its corner.
+
+Putting the top right for the whole equaliser at once, with one
+section, is the kit's own way; nothing published was found that
+does it.
+
 ### How near
 
 The furthest a band strays from its analog self, in dB, at any
@@ -68,39 +100,44 @@ At 44.1 kHz:
 
 | | to 1 kHz | to 5 kHz | to 10 kHz | to 16 kHz |
 |---|---|---|---|---|
-| Bell | 0.30 | 1.19 | 1.19 | 1.05 |
-| Shelf, 12 dB | 0.00 | 0.04 | 0.27 | 0.50 |
-| Shelf and tilt, 6 dB | 0.04 | 0.37 | 0.52 | 1.04 |
-| High cut | 0.97 | 1.88 | 3.51 | 5.74 |
-| Low cut | 0.01 | 0.15 | 0.68 | 2.51 |
-| Band pass | 1.45 | 1.45 | 1.44 | 1.25 |
-| Notch | 0.05 | 0.99 | 2.84 | 5.90 |
+| Bell | 0.02 | 0.05 | 0.06 | 0.24 |
+| Shelf, 12 dB | 0.00 | 0.02 | 0.13 | 0.24 |
+| Shelf and tilt, 6 dB | 0.02 | 0.09 | 0.27 | 0.36 |
+| High cut | 0.74 | 1.29 | 1.99 | 1.38 |
+| Low cut | 0.00 | 0.01 | 0.06 | 0.30 |
+| Band pass | 1.15 | 1.42 | 0.62 | 0.97 |
+| Notch | 0.00 | 0.03 | 0.25 | 0.95 |
 
-At 96 kHz no shape strays more than 0.51 dB (the high cut) and a
-bell no more than 0.04; at 192 kHz a bell is exact to the second
-place.
+Before the top was put right the same table read 1.19 for a bell,
+0.50 for a shelf, 5.74 for a high cut, 2.51 for a low cut and 5.90
+for a notch.
 
-What the worst figures are, so they are not read as more or less
-than they are:
+At 48 kHz a bell is within 0.10 dB wherever it is put. At 96 kHz a
+bell is within 0.01, and nothing strays more than 0.35 (the high
+cut); at 192 kHz everything is within 0.09.
 
-- The bell's 1.19 dB is the widest, tallest bell there is (Q 0.3,
-  18 dB) put between 3 and 7 kHz, and the error is at 20 kHz, where
-  its skirt is still several dB up. A bell of 6 dB at Q 1.4 or
-  narrower is within 0.1 dB to 5 kHz and 0.35 to 10 kHz. One second
-  order section cannot do better than about 0.3 dB on the worst
-  bell whatever is done to it; the published fit used here gets
-  0.8 to 1.2.
-- The high cut's and the band pass's are far down their slopes,
-  between 20 and 40 dB under, where a fitted section falls a little
-  differently from an analog one. The steepest cuts add eight such
-  sections up. Near the corner they are right.
-- The notch's are wide notches (Q 0.3) near the top.
+Eight bells, shelves and tilts thrown anywhere at 44.1 kHz, forty
+times over, are together within 0.10 dB of their analog selves added
+up, at every pitch to 20 kHz.
+
+What the figures left over a quarter of a dB are:
+
+- The high cut's and the band pass's are far down their slopes. A
+  cut of 96 dB an octave falls 1 dB in a hundredth of an octave, so
+  a curve a hair to one side reads as dB. Counted only where the
+  analog cut is above 20 dB down, a high cut is within 0.11 dB put
+  anywhere to 10 kHz, and 0.95 put at 16 kHz at the steepest; a
+  band pass within 0.10 to 10 kHz.
+- The notch's is a wide notch (Q 0.3) put above 10 kHz.
 
 FabFilter says its zero latency mode is "nearly perfect, except for
 a small deviation above 18 kHz" for a 15 kHz bell; neither it nor
-Kirchhoff-EQ publishes a figure. On the bells people use this is in
-that class. On the worst ones it is not, and what would close it is
-written under "Where it is under".
+Kirchhoff-EQ publishes a figure. A 15 kHz bell here, 12 dB up at
+Q 1, is within a tenth of a dB all the way to 20 kHz at 44.1 kHz,
+with no latency and while it can be moved every sample; ZL Equalizer 2's matched structures come with a warning not
+to automate them. So on bells, shelves and the low cut this is at
+least level with what the leaders say of themselves, and it is the
+only one of them that says how near in numbers.
 
 ## A band can be moved every sample
 
@@ -168,11 +205,14 @@ On the daily run's machine, at 48 kHz, both sides:
 
 | | of a core |
 |---|---|
-| One bell | 0.04% |
-| Eight bells | 0.26% |
-| Twenty-four bells | 0.80% |
-| Two 24 dB cuts, two shelves, two bells | 0.23% |
-| One bell set anew every sample | 0.80% |
+| One bell | 0.10% |
+| Eight bells | 0.35% |
+| Twenty-four bells | 0.98% |
+| Two 24 dB cuts, two shelves, two bells | 0.31% |
+| One bell set anew every sample | 1.09% |
+
+About 0.05% of that is there whenever any band is on: the section
+that puts the top right, and looking at whether it is wanted.
 
 Making a bell's sections takes about 110 ns, and a 96 dB cut's
 about 400 ns, so a band set once a block costs nothing that can be
@@ -184,12 +224,10 @@ bands should ease its own settings and set less often.
 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
-- **Accuracy at the top at 44.1 and 48 kHz**: the table above. What
-  closes it is fitting poles and zeros together (a second order
-  section can reach about 0.3 dB on the worst bell and 0.02 on a
-  shelf), or running the bands at twice the rate, where everything
-  is within 0.5 dB and bells within 0.04. Kirchhoff-EQ offers the
-  second as a switch.
+- **Steep cuts near the top at 44.1 and 48 kHz**: a high cut put
+  above 10 kHz is out by up to 1 dB in its first 20 dB at the
+  steepest. Bells, shelves and cuts lower down are no longer under
+  on this count.
 - **Phase**: only the phase a filter has anyway. No linear phase,
   and none that matches an analog equaliser's phase (Pro-Q's
   Natural Phase, Kirchhoff's Analog).
