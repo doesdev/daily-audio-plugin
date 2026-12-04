@@ -388,6 +388,19 @@ measured. Its code is closed and none of it goes in the kit; once the
 plugins live in their own private repo, a daily run may draw on it
 there for a plugin that calls for one of them.
 
+### How still the pitch is
+
+`kit_dsp::Stillness::new(rate)`, `set(settle_ms, let_go_ms,
+steady_cents, rests)` once a block, and `next(reading)` each sample
+with the latest of `Pitch` give how still the pitch is, from 0 (it
+has just moved) to 1 (one note has held for Settle). Vibrato and a
+slow drift inside Steady count as held; a new note falls toward 0
+over Let go, with no step. In rests is `REST_KEEP`, `REST_HELD` or
+`REST_MOVING`. A plugin that has it gives its settings the keys
+`settle`, `let_go`, `steady` and `rests`, so two linked plugins mean
+the same by them. It hears pitch alone: a note struck again on the
+same pitch counts as held.
+
 ### Moving pitch
 
 `kit_dsp::Shift::new(rate, lowest_hz, highest_hz)` and then

@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Stillness`: how still the pitch is, from 0 to 1, read
+  from `kit_dsp::Pitch`: it grows while one note holds (vibrato
+  inside Steady counts) and falls when the pitch moves. It was
+  Stillroom's own and came to the kit when Stillwide wanted the same
+  reading. Stillroom is the same to the sample on it.
 - `kit_dsp::Loudness`: loudness as a broadcaster measures it
   (BS.1770 and EBU R 128). Momentary, short term and integrated in
   LUFS, loudness range and true peak, of a left and a right, at any
