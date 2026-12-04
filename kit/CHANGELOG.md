@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Eq::linear(rate, ms)`: the equaliser in linear phase,
+  `latency()` samples late. Its curve is the analog one (within
+  0.001 dB from 150 Hz up with 85 ms), bands on the left, right,
+  middle and sides in any mixture share the one latency, and a
+  change is worked out a little a sample and crossed to, never
+  stepped. 0.71% of a core at 40 ms with bands on both sides. Long
+  lengths are not yet fit for 16 sample buffers. Bands that follow
+  the level still run as filters, after it.
+- `Bands::shape_now` puts a filter of the caller's own in use whole,
+  for before the sound starts; the long filter can now be copied.
+  No plugin's sound changes.
 - `kit_dsp::Eq` has bands that follow the level. A bell, a shelf or
   a tilt given an `EqDynamic` moves its gain by up to a range as
   the sound passes a threshold where the band listens, over a reach

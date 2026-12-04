@@ -239,6 +239,11 @@ all of it.
 Making a bell's sections is about 110 ns, so a band set once a block
 is free; one set anew every sample is 1.09% a band, nearly all of it
 the making. A band that follows the level is 0.36%, and eight of them 2.8%.
+In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever
+the bands, twice that with a band on the middle or sides, and about
+3% more while a change is worked out; the slowest 16 samples are
+within budget at 40 and 85 ms at 48 kHz and not yet at longer
+lengths or at 96 kHz from 85 ms (`docs/eq.md`, "Linear phase").
 Running a whole block through one band before the next
 was tried and was no quicker, so there is one way in, a sample at a
 time. `docs/eq.md` has the table.

@@ -19,7 +19,7 @@ curve. It has no face yet and no plugin uses it. The owner's order
 of 4 December is to drive the kit's equaliser through its stages
 before any plugin takes it: first the top put right (done, below),
 then bands that follow the sound's level (done, below), then
-linear phase. After those come the editor's sheet for it (drawn on
+linear phase (done, below). After those come the editor's sheet for it (drawn on
 the design canvas first), the cuts and the full equaliser before and
 after the room in Kit Room, and Kit EQ, the equaliser alone and
 free.
@@ -237,6 +237,84 @@ One dynamic bell costs 0.36% of a core at 48 kHz, against 0.10% for
 one that stays put: the listening, a logarithm a sample, and the
 mixing.
 
+## Linear phase
+
+`Eq::linear(rate, ms)` is the equaliser with every pitch equally
+late: `ms` thousandths of a second, which `latency()` gives in
+samples for the host. Nothing is smeared in time, a little of every
+sound arrives before it, and it is not better than the ordinary
+way, only different: for mastering, and for anything laid in
+parallel with itself.
+
+The bands are not run as filters there. What they come to at every
+pitch is worked out as a level, from their analog curves, and
+turned into one long filter that is the same forwards and
+backwards, which the kit's long-filter engine (`Bands`, the one the
+Mix by band uses) sums in pieces. Three things come of that.
+
+**The curve is the analog one.** Nothing is squeezed toward the top
+and there is nothing to put right. At 44.1 kHz, five bands put up to
+16 kHz are within 0.001 dB of their analog selves at every pitch
+from 150 Hz to 20 kHz with 85 ms, and tones come out as loud as
+`response` says to a hundredth of a dB.
+
+**Bands on every part share one latency.** What any bands do to a
+left and a right is, at each pitch, four numbers: how much of the
+left comes out on the left, of the right on the left, of the left on
+the right and of the right on the right. Each band changes those
+four in its turn, whichever part it is on, so four long filters hold
+all the bands there are in any mixture. The usual way is a pass for
+left and right and another for middle and sides, and FabFilter's
+manual says that using both doubles the latency. Here it does not.
+Most of the time the two sides are alike and nothing crosses, so
+the four are kept as what both sides have of themselves, what each
+has of the other, and what the right has over the left of each:
+then one long filter runs for both sides, a second only while a
+band is on the middle or sides, and the last two only while one is
+on the left or right alone.
+
+**A change never steps.** Working the filters out takes far longer
+than a sample has, so it is done a little a sample: the levels a few
+pitches at a time, the transform a few steps at a time, then the
+engine is handed the filter and crosses to it over 20 ms. The sound
+follows a change by 40 to 200 ms more than its latency, by length.
+
+A filter that is the same both ways cannot tell pitches apart that
+are closer than it is long, so the length is a choice between
+latency and how low a narrow band is right. A bell 12 dB up at Q 4,
+by how far it strays from analog at its worst pitch, in dB:
+
+| Length | 60 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz |
+|---|---|---|---|---|---|
+| 20 ms | 8.9 | 5.3 | 2.8 | 1.2 | 0.41 |
+| 40 ms | 4.3 | 2.8 | 1.2 | 0.41 | 0.11 |
+| 85 ms | 2.6 | 1.1 | 0.37 | 0.10 | 0.03 |
+| 170 ms | 1.2 | 0.37 | 0.10 | 0.03 | 0.01 |
+| 340 ms | 0.39 | 0.10 | 0.03 | 0.01 | 0.00 |
+
+Wider bands are right far lower. Pro-Q 4's lengths run from 70 ms
+to 1.5 s at 44.1 kHz, so its longest tells low pitches apart four
+times better than 340 ms does; any length can be asked for here,
+and what it costs past 340 ms has not been measured.
+
+Bands that follow the level, and all passes, cannot be levels in a
+long filter. They run as filters after it, as they always do, with
+the key made to wait as long as the sound.
+
+What it costs at 48 kHz with bands on both sides: 0.71% of a core at
+40 ms, 0.75% at 85, 0.99% at 170 and 1.03% at 340, however many
+bands; about twice that while a band is on the middle or sides, or
+on the left or right alone, and three times with both. While a
+change is being worked out it is about 3% more.
+
+It is not yet fit for the smallest buffers at every length. The
+slowest 16 samples take 9% of their own time at 40 ms and 10% at
+85 ms at 48 kHz, but 33% at 170 ms (53% with a change) and 36% at
+340 ms; and at 96 kHz 21% at 40 ms and 78% or more from 85 ms up.
+That is the long-filter engine transforming its largest pieces in
+one go, which nothing before this asked it to do at these lengths.
+Its own transform wants doing in steps, as the one here is.
+
 ## Doubles
 
 Everything a band keeps and every number it is made of is a double.
@@ -285,9 +363,13 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
   above 10 kHz is out by up to 1 dB in its first 20 dB at the
   steepest. Bells, shelves and cuts lower down are no longer under
   on this count.
-- **Phase**: only the phase a filter has anyway. No linear phase,
-  and none that matches an analog equaliser's phase (Pro-Q's
-  Natural Phase, Kirchhoff's Analog).
+- **Phase**: linear phase to 340 ms measured, where Pro-Q 4 goes to
+  1.5 s and so is right lower down for narrow bands; not fit for
+  16 sample buffers at 170 ms and over at 48 kHz, or at 85 ms and
+  over at 96 kHz; bands that follow the level stay as filters in
+  it, where Pro-Q 4's are linear too. And no phase that matches an
+  analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog),
+  and none mixed between the two.
 - **Dynamic bands**: bells, shelves and tilts only, where Pro-Q 4
   also does it in linear phase. No look ahead, since that would be
   latency. One threshold a band, moving either over it or under it,

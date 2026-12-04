@@ -466,7 +466,9 @@ A bell, a shelf or a tilt with `dynamic: Some(EqDynamic { .. })`
 follows the level where it listens (threshold, range, reach, attack,
 release, below, relative, keyed, listen); `next_keyed` takes the key
 and `moved_db(index)` is how far a band's gain has moved, for a
-meter. It adds no latency. The curves are fitted to keep their analog
+meter. It adds no latency. `Eq::linear(rate, ms)` is the same
+equaliser in linear phase, `latency()` samples late: set and run the
+same way, with bands on any mixture of parts at the one latency. The curves are fitted to keep their analog
 shape to the top of hearing, and `docs/eq.md` has how near, why,
 what it costs and where it is under the best. It has no settings a
 plugin can take and no sheet on the page yet.

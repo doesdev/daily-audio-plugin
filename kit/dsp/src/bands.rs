@@ -64,7 +64,7 @@ pub const LATENCIES_MS: [u32; 4] = [5, 10, 20, 40];
 // over `ms`: at 20 ms a band 100 Hz wide reaches 98.6% of its mix.
 const REACH: f32 = 2000.0;
 // The Kaiser window's shape for 80 dB.
-const BETA: f64 = 7.857;
+pub(crate) const BETA: f64 = 7.857;
 // The fade from one filter to the next.
 const FADE_MS: f32 = 20.0;
 // How much of a filter is cut in one go of the working-out: this many
@@ -203,6 +203,7 @@ enum Cross {
 
 // A transform of one size, its turns worked out once and laid out in
 // the order they are used, so each pass reads them side by side.
+#[derive(Clone)]
 struct Fft {
     size: usize,
     cos: Vec<Bin>,
@@ -279,6 +280,7 @@ impl Fft {
 // the even samples go in as the real parts and the odd as the
 // imaginary, and the two are told apart after. Half the work of
 // transforming them as they stand.
+#[derive(Clone)]
 struct Real {
     size: usize,
     fft: Fft,
@@ -347,6 +349,7 @@ impl Real {
 // to do their sum in: it is done in three goes, on blocks of the
 // smallest size `stride` apart, so no one block pays for a long
 // transform and no two sizes fall due together.
+#[derive(Clone)]
 struct Tier {
     size: usize,
     from: usize,
@@ -358,6 +361,7 @@ struct Tier {
 // A filter, cut up for the sum: its first `block` taps as they are,
 // newest sample's tap last, and for each size of piece every piece as
 // its transform, the lower half and the middle of it.
+#[derive(Clone)]
 struct Taps {
     head: Vec<f32>,
     re: Vec<Vec<Bin>>,
@@ -377,6 +381,7 @@ impl Taps {
 
 // What one size of piece adds, for one of the two filters: to each
 // sample of the block being played, and of the block to come.
+#[derive(Clone)]
 struct Sum {
     tail: Vec<f32>,
     coming: Vec<f32>,
@@ -394,6 +399,7 @@ enum Step {
 }
 
 // One signal's memory for one size of piece.
+#[derive(Clone)]
 struct Reach {
     // The block before and the block being filled.
     blocks: Vec<f32>,
@@ -413,6 +419,7 @@ struct Reach {
 }
 
 // One signal's memory.
+#[derive(Clone)]
 struct Lane {
     // The dry sound and the difference, to be read as late as the
     // filter is.
@@ -428,6 +435,7 @@ struct Lane {
     reach: Vec<Reach>,
 }
 
+#[derive(Clone)]
 pub struct Bands {
     rate: f32,
     // The latency, in samples: half the filter's length. Nought is no
@@ -580,6 +588,16 @@ impl Bands {
         self.doing = self.made;
         self.job = Job::Cut(0);
         true
+    }
+
+    /// Another filter for one made by `shaped`, in use at once and
+    /// whole: for before the sound starts. Whatever was being
+    /// crossed to is dropped. Never allocates, and is not for the
+    /// middle of a sound, where it would step.
+    pub fn shape_now(&mut self, tap: impl Fn(usize) -> f64) {
+        self.fill_work(tap);
+        self.cut_whole(self.cur);
+        (self.job, self.cross) = (Job::Idle, Cross::Rest);
     }
 
     /// Carries on with a filter `reshape` began. Once a block.
@@ -1118,7 +1136,7 @@ fn cut_piece(
 
 // The modified Bessel function of the first kind, order nought, for
 // the window.
-fn bessel(x: f64) -> f64 {
+pub(crate) fn bessel(x: f64) -> f64 {
     let mut term = 1.0;
     let mut sum = 1.0;
     for k in 1..40 {
@@ -1457,6 +1475,18 @@ mod tests {
             }
         }
         assert_eq!(last, 0.25);
+    }
+
+    #[test]
+    fn a_filter_given_whole_is_in_use_at_once() {
+        let mut bands = Bands::shaped(RATE, 5, |_| 0.0);
+        bands.shape_now(|n| if n == 0 { 0.5 } else { 0.0 });
+        let late = bands.delay();
+        let out: Vec<f32> = (0..late + 4)
+            .map(|i| bands.next(0, 0.0, if i == 0 { 1.0 } else { 0.0 }))
+            .collect();
+        assert!((out[late] - 0.5).abs() < 1e-6, "{}", out[late]);
+        assert!(out[..late].iter().all(|x| x.abs() < 1e-6));
     }
 
     #[test]
