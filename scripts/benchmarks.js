@@ -95,7 +95,8 @@ export const TOOLS = {
   levels: 'kit::level_link(',
   stereo: 'kit::sides_from(',
   bands: 'kit::band_count(',
-  follow: 'kit::key_from('
+  follow: 'kit::key_from(',
+  eq: 'kit::eq_bands('
 }
 
 // A plugin says of each tool either `true`, and then its source has

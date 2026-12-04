@@ -53,6 +53,7 @@
     "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a room is driven harder by a louder input",
     "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
     "bands": true,
-    "follow": true
+    "follow": true,
+    "eq": "Not yet, and it would make sense here as it does in Kit Room: what goes into its room and what comes out of it shaped by the kit's bands. That is the next change to this plugin; until then its two filters shape only what its pitch reader hears"
   }
 }

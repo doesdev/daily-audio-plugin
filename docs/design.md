@@ -69,7 +69,16 @@ panel, a value's menu, help, and the notice for empty and error
 states. `npm run gallery` draws them all, in both themes, into
 `docs/images/kit/`.
 
-Drawn and agreed but not built: the visual equaliser, gain reduction
+The visual equaliser is built (`equaliser` in the kit's page) from
+boards of its own, `design/canvas/eq`, which took the agreed board
+further: up to 24 bands chosen on the glass, by two arrows or from a
+list; the part a band works on as one selector with a picture; a
+second view for a band that follows the level; and a pill on the
+header for phase. Where the built one departs from its boards: a
+pitch reads in Hz as every other number of the kit does, and the
+switches in its foot are the kit's pills.
+
+Drawn and agreed but not built: gain reduction
 over time and the stereo fan, which the kit can now feed (the sound
 itself reaches the page, with a spectrum) and which wait for the
 first plugin that needs them; the keyboard, which needs notes from

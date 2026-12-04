@@ -53,6 +53,7 @@
     "levels": true,
     "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
     "bands": true,
-    "follow": true
+    "follow": true,
+    "eq": "It makes harmonics and noise in a core; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one"
   }
 }

@@ -53,6 +53,7 @@
     "levels": "An instrument has nothing coming in to set the level of; its Output is its one level",
     "stereo": true,
     "bands": "It is an instrument: there is no sound coming in for a Mix to blend it with, so there is no Mix to set by band",
-    "follow": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of"
+    "follow": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of",
+    "eq": "An instrument: its tone is the string's own, set where the string is set. An equaliser after it is another plugin in the chain, and the kit's is one alone"
   }
 }

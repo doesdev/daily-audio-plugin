@@ -1,0 +1,519 @@
+//! The settings of the kit's equaliser, for a plugin that takes it:
+//! sixteen for each band, in the order `kit_dsp::EqBand::read` reads
+//! them, and four for the whole of it. A plugin may have more than
+//! one equaliser (a reverb has one before its room and one after),
+//! so each is one of three sets, told apart by its keys.
+
+use crate::param::{Param, list, meter, range, toggle};
+
+/// How many settings one band is.
+pub const EQ_BAND_SETTINGS: usize = 16;
+/// How many ids one band keeps for itself: more than it has
+/// settings, so a band can gain one without any id moving.
+pub const EQ_BAND_IDS: u32 = 20;
+/// The most bands an equaliser can have.
+pub const EQ_BANDS: usize = 24;
+
+// Which setting of a band is which, counted from its first.
+pub const EQ_ON: usize = 0;
+pub const EQ_SHAPE: usize = 1;
+pub const EQ_HZ: usize = 2;
+pub const EQ_GAIN: usize = 3;
+pub const EQ_Q: usize = 4;
+pub const EQ_SLOPE: usize = 5;
+pub const EQ_PLACE: usize = 6;
+pub const EQ_FOLLOWS: usize = 7;
+pub const EQ_THRESHOLD: usize = 8;
+pub const EQ_RANGE: usize = 9;
+pub const EQ_REACH: usize = 10;
+pub const EQ_ATTACK: usize = 11;
+pub const EQ_RELEASE: usize = 12;
+pub const EQ_BELOW: usize = 13;
+pub const EQ_RELATIVE: usize = 14;
+pub const EQ_KEYED: usize = 15;
+
+/// Which equaliser of a plugin a setting belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqSet {
+    /// The plugin's one equaliser: keys `eq1_hz` and on.
+    Main,
+    /// One before what the plugin does: keys `pre1_hz` and on.
+    Before,
+    /// One after it: keys `post1_hz` and on.
+    After,
+}
+
+type Names = (
+    [&'static str; EQ_BAND_SETTINGS],
+    [&'static str; EQ_BAND_SETTINGS],
+);
+
+macro_rules! band_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$((
+            [
+                concat!($set, $n, "_on"),
+                concat!($set, $n, "_shape"),
+                concat!($set, $n, "_hz"),
+                concat!($set, $n, "_gain"),
+                concat!($set, $n, "_q"),
+                concat!($set, $n, "_slope"),
+                concat!($set, $n, "_place"),
+                concat!($set, $n, "_follows"),
+                concat!($set, $n, "_threshold"),
+                concat!($set, $n, "_range"),
+                concat!($set, $n, "_reach"),
+                concat!($set, $n, "_attack"),
+                concat!($set, $n, "_release"),
+                concat!($set, $n, "_below"),
+                concat!($set, $n, "_relative"),
+                concat!($set, $n, "_keyed"),
+            ],
+            [
+                concat!($said, $n),
+                concat!($said, $n, " shape"),
+                concat!($said, $n, " frequency"),
+                concat!($said, $n, " gain"),
+                concat!($said, $n, " width"),
+                concat!($said, $n, " slope"),
+                concat!($said, $n, " part"),
+                concat!($said, $n, " follows level"),
+                concat!($said, $n, " threshold"),
+                concat!($said, $n, " range"),
+                concat!($said, $n, " reach"),
+                concat!($said, $n, " attack"),
+                concat!($said, $n, " release"),
+                concat!($said, $n, " over or under"),
+                concat!($said, $n, " against the whole sound"),
+                concat!($said, $n, " key"),
+            ],
+        )),*]
+    };
+}
+
+macro_rules! all_bands {
+    ($set:literal, $said:literal) => {
+        band_names!(
+            $set,
+            $said,
+            [
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
+                24
+            ]
+        )
+    };
+}
+
+const MAIN: [Names; EQ_BANDS] = all_bands!("eq", "Band ");
+const BEFORE: [Names; EQ_BANDS] = all_bands!("pre", "Before, band ");
+const AFTER: [Names; EQ_BANDS] = all_bands!("post", "After, band ");
+
+const MOVED: [[&str; EQ_BANDS]; 3] = [
+    [
+        "eq1_moved",
+        "eq2_moved",
+        "eq3_moved",
+        "eq4_moved",
+        "eq5_moved",
+        "eq6_moved",
+        "eq7_moved",
+        "eq8_moved",
+        "eq9_moved",
+        "eq10_moved",
+        "eq11_moved",
+        "eq12_moved",
+        "eq13_moved",
+        "eq14_moved",
+        "eq15_moved",
+        "eq16_moved",
+        "eq17_moved",
+        "eq18_moved",
+        "eq19_moved",
+        "eq20_moved",
+        "eq21_moved",
+        "eq22_moved",
+        "eq23_moved",
+        "eq24_moved",
+    ],
+    [
+        "pre1_moved",
+        "pre2_moved",
+        "pre3_moved",
+        "pre4_moved",
+        "pre5_moved",
+        "pre6_moved",
+        "pre7_moved",
+        "pre8_moved",
+        "pre9_moved",
+        "pre10_moved",
+        "pre11_moved",
+        "pre12_moved",
+        "pre13_moved",
+        "pre14_moved",
+        "pre15_moved",
+        "pre16_moved",
+        "pre17_moved",
+        "pre18_moved",
+        "pre19_moved",
+        "pre20_moved",
+        "pre21_moved",
+        "pre22_moved",
+        "pre23_moved",
+        "pre24_moved",
+    ],
+    [
+        "post1_moved",
+        "post2_moved",
+        "post3_moved",
+        "post4_moved",
+        "post5_moved",
+        "post6_moved",
+        "post7_moved",
+        "post8_moved",
+        "post9_moved",
+        "post10_moved",
+        "post11_moved",
+        "post12_moved",
+        "post13_moved",
+        "post14_moved",
+        "post15_moved",
+        "post16_moved",
+        "post17_moved",
+        "post18_moved",
+        "post19_moved",
+        "post20_moved",
+        "post21_moved",
+        "post22_moved",
+        "post23_moved",
+        "post24_moved",
+    ],
+];
+
+/// What a band can be, in the order `kit_dsp::EqShape` has them.
+pub const EQ_SHAPES: [&str; 9] = [
+    "Bell",
+    "Low shelf",
+    "High shelf",
+    "Low cut",
+    "High cut",
+    "Notch",
+    "Band pass",
+    "Tilt",
+    "All pass",
+];
+
+/// How steep a cut or a shelf is: 6 to 96 dB an octave in sixes. A
+/// shelf or a tilt keeps to the first two.
+pub const EQ_SLOPES: [&str; 16] = [
+    "6 dB/oct",
+    "12 dB/oct",
+    "18 dB/oct",
+    "24 dB/oct",
+    "30 dB/oct",
+    "36 dB/oct",
+    "42 dB/oct",
+    "48 dB/oct",
+    "54 dB/oct",
+    "60 dB/oct",
+    "66 dB/oct",
+    "72 dB/oct",
+    "78 dB/oct",
+    "84 dB/oct",
+    "90 dB/oct",
+    "96 dB/oct",
+];
+
+/// The part of the sound a band works on, in the order
+/// `kit_dsp::EqPlace` has them.
+pub const EQ_PLACES: [&str; 5] = ["Both", "Left", "Right", "Mid", "Side"];
+
+const OVER_UNDER: [&str; 2] = ["Over", "Under"];
+
+/// The lengths a linear phase equaliser can be, in ms: what it is
+/// late by, and what `eq_length` chooses between.
+pub const EQ_LENGTHS_MS: [u32; 5] = [40, 85, 170, 340, 680];
+const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
+/// How many bands that follow the level can be linear too, by what
+/// `eq_linear_bands` is set to.
+pub const EQ_LINEAR_BANDS: [usize; 3] = [0, 2, 4];
+const LINEAR_BANDS: [&str; 3] = ["As filters", "Two linear", "Four linear"];
+/// How far ahead a linear band that follows the level can hear, in
+/// ms, by what `eq_ahead` is set to.
+pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
+const AHEAD: [&str; 4] = ["Nothing", "5 ms", "10 ms", "20 ms"];
+const PHASES: [&str; 2] = ["As filters", "Linear"];
+
+/// The keys of the four settings of the whole equaliser.
+pub const EQ_PHASE: &str = "eq_phase";
+pub const EQ_LENGTH: &str = "eq_length";
+pub const EQ_LINEAR: &str = "eq_linear_bands";
+pub const EQ_AHEAD: &str = "eq_ahead";
+
+const fn names(set: EqSet, n: usize) -> &'static Names {
+    match set {
+        EqSet::Main => &MAIN[n - 1],
+        EqSet::Before => &BEFORE[n - 1],
+        EqSet::After => &AFTER[n - 1],
+    }
+}
+
+const fn group(set: EqSet) -> &'static str {
+    match set {
+        EqSet::Main => "Equaliser",
+        EqSet::Before => "Equaliser before",
+        EqSet::After => "Equaliser after",
+    }
+}
+
+/// One setting of band `n` (from 1) of an equaliser: `field` is
+/// which, `EQ_ON` to `EQ_KEYED`. `first_id` is the id the
+/// equaliser's first setting has; each band keeps `EQ_BAND_IDS` from
+/// there. A band starts off: an equaliser with nothing set does
+/// nothing.
+pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param {
+    let id = first_id + (n as u32 - 1) * EQ_BAND_IDS + field as u32;
+    let (keys, titles) = names(set, n);
+    let (key, title, group) = (keys[field], titles[field], group(set));
+    match field {
+        EQ_ON => toggle(id, key, title, group, false)
+            .short("Band")
+            .about("Whether this band is there at all"),
+        EQ_SHAPE => list(id, key, title, group, &EQ_SHAPES, 0)
+            .short("Shape")
+            .about("What the band does: lifts or cuts round a pitch, to one side of it, or takes a side away"),
+        EQ_HZ => range(id, key, title, group, (10.0, 30_000.0, 1000.0), "Hz")
+            .skew(4.0)
+            .step(1.0)
+            .decimals(0)
+            .short("Frequency")
+            .about("The pitch the band is at"),
+        EQ_GAIN => range(id, key, title, group, (-30.0, 30.0, 0.0), "dB")
+            .step(0.1)
+            .decimals(1)
+            .short("Gain")
+            .about("How far the band lifts or cuts"),
+        EQ_Q => range(id, key, title, group, (0.1, 40.0, 0.71), "Q")
+            .skew(3.0)
+            .step(0.01)
+            .decimals(2)
+            .short("Width")
+            .about("How narrow the band is: higher is narrower. On a cut, how much it rings at its corner, flat at 0.71"),
+        EQ_SLOPE => list(id, key, title, group, &EQ_SLOPES, 1)
+            .short("Slope")
+            .about("How steeply a cut falls, in dB an octave. A shelf or a tilt is 6 or 12"),
+        EQ_PLACE => list(id, key, title, group, &EQ_PLACES, 0)
+            .short("Part")
+            .about("The part of the sound the band works on: both sides alike, one side, what they share or what differs between them"),
+        EQ_FOLLOWS => toggle(id, key, title, group, false)
+            .short("Follows level")
+            .about("The band's gain moves with how loud the sound is where it listens"),
+        EQ_THRESHOLD => range(id, key, title, group, (-80.0, 12.0, -30.0), "dB")
+            .step(0.1)
+            .decimals(1)
+            .short("Threshold")
+            .about("The level where the gain starts to move"),
+        EQ_RANGE => range(id, key, title, group, (-30.0, 30.0, -6.0), "dB")
+            .step(0.1)
+            .decimals(1)
+            .short("Range")
+            .about("How far the gain moves at most, and which way"),
+        EQ_REACH => range(id, key, title, group, (1.0, 40.0, 12.0), "dB")
+            .step(0.1)
+            .decimals(1)
+            .short("Reach")
+            .about("How far past the threshold the level is when the gain has moved all of its range: small is sudden, large is gentle"),
+        EQ_ATTACK => range(id, key, title, group, (0.1, 500.0, 10.0), "ms")
+            .skew(3.0)
+            .step(0.1)
+            .decimals(1)
+            .short("Attack")
+            .about("How fast the gain moves away"),
+        EQ_RELEASE => range(id, key, title, group, (1.0, 5000.0, 150.0), "ms")
+            .skew(3.0)
+            .step(1.0)
+            .decimals(0)
+            .short("Release")
+            .about("How fast the gain comes back"),
+        EQ_BELOW => list(id, key, title, group, &OVER_UNDER, 0)
+            .short("Moves when")
+            .about("The gain moves as the level goes over the threshold, or as it falls under it"),
+        EQ_RELATIVE => toggle(id, key, title, group, false)
+            .short("Against the whole sound")
+            .about("The level is taken against the whole sound's, so a loud take and a quiet one are treated alike"),
+        EQ_KEYED => toggle(id, key, title, group, false)
+            .short("Key")
+            .about("Listens to the sidechain and not to the sound itself"),
+        _ => panic!("a band has sixteen settings"),
+    }
+}
+
+/// Every setting of the first `N / EQ_BAND_SETTINGS` bands of an
+/// equaliser, band by band: what a plugin's `PARAMS` has for it, in
+/// the order `kit_dsp::EqBand::read` wants.
+pub const fn eq_bands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N.is_multiple_of(EQ_BAND_SETTINGS) && N <= EQ_BANDS * EQ_BAND_SETTINGS);
+    let mut out = [eq_band(set, first_id, 1, 0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_band(
+            set,
+            first_id,
+            i / EQ_BAND_SETTINGS + 1,
+            i % EQ_BAND_SETTINGS,
+        );
+        i += 1;
+    }
+    out
+}
+
+/// How far band `n` (from 1) has moved from where it was set, for a
+/// band that follows the level: a meter, half way when it has not
+/// moved, the whole of `EQ_MOVED_DB` either way at its ends.
+pub const fn eq_moved(set: EqSet, id: u32, n: usize) -> Param {
+    meter(id, MOVED[set as usize][n - 1], "Moved").fraction()
+}
+
+/// How many dB a band has moved when its meter is at either end.
+pub const EQ_MOVED_DB: f32 = 30.0;
+
+/// One meter for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_moves<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_moved(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_moved(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// Two lists of settings as one, for a plugin's `PARAMS`: its own,
+/// then an equaliser's. `N` is the two lengths together.
+pub const fn joined<const A: usize, const B: usize, const N: usize>(
+    a: [Param; A],
+    b: [Param; B],
+) -> [Param; N] {
+    assert!(A + B == N && N > 0);
+    let mut out = [if A > 0 { a[0] } else { b[0] }; N];
+    let mut i = 0;
+    while i < N {
+        out[i] = if i < A { a[i] } else { b[i - A] };
+        i += 1;
+    }
+    out
+}
+
+/// As filters or in linear phase. Linear, every pitch is equally
+/// late and the curve is exactly as drawn to the top, at the price
+/// of latency (`docs/eq.md`).
+pub const fn eq_phase(id: u32) -> Param {
+    list(id, EQ_PHASE, "Phase", "Equaliser", &PHASES, 0)
+        .about("As filters there is no latency. Linear, every pitch is equally late and the curve is exactly as drawn to the top")
+}
+
+/// How long the linear phase equaliser is, which is what it is late
+/// by: longer is right further down.
+pub const fn eq_length(id: u32) -> Param {
+    list(id, EQ_LENGTH, "Linear length", "Equaliser", &LENGTHS, 1)
+        .short("Length")
+        .about("How late linear phase is. Longer, and narrow bands are right further down")
+}
+
+/// How many of the bands that follow the level are linear too.
+pub const fn eq_linear_bands(id: u32) -> Param {
+    list(id, EQ_LINEAR, "Linear bands that follow", "Equaliser", &LINEAR_BANDS, 0)
+        .short("Bands that follow the level")
+        .about("In linear phase, how many of the bands that follow the level are linear too, lowest first. The rest run as filters after")
+}
+
+/// How far ahead of the sound a linear band that follows the level
+/// hears.
+pub const fn eq_ahead(id: u32) -> Param {
+    list(id, EQ_AHEAD, "Hears ahead", "Equaliser", &AHEAD, 0)
+        .short("They hear ahead by")
+        .about("How far ahead of the sound a linear band that follows the level listens, so its gain has moved by the time the sound arrives. No latency is added")
+}
+
+/// The latency of an equaliser by its two settings, each as a list's
+/// index: nothing as filters, the length in linear phase.
+pub const fn eq_latency_ms(phase: usize, length: usize) -> u32 {
+    match phase {
+        0 => 0,
+        _ => EQ_LENGTHS_MS[if length < 5 { length } else { 4 }],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    static EIGHT: [Param; 8 * EQ_BAND_SETTINGS] = eq_bands(EqSet::After, 300);
+
+    #[test]
+    fn every_band_of_every_set_has_keys_and_ids_of_its_own() {
+        for set in [EqSet::Main, EqSet::Before, EqSet::After] {
+            let all: [Param; EQ_BANDS * EQ_BAND_SETTINGS] = eq_bands(set, 100);
+            for (i, p) in all.iter().enumerate() {
+                assert!(all[..i].iter().all(|q| q.id != p.id && q.key != p.key));
+                assert!(!p.about.is_empty() && !p.title.is_empty(), "{}", p.key);
+            }
+        }
+        let main: [Param; EQ_BAND_SETTINGS] = eq_bands(EqSet::Main, 0);
+        let before: [Param; EQ_BAND_SETTINGS] = eq_bands(EqSet::Before, 0);
+        assert!(main.iter().zip(&before).all(|(a, b)| a.key != b.key));
+    }
+
+    #[test]
+    fn a_band_keeps_room_among_its_ids_for_a_setting_it_has_not_got_yet() {
+        assert_eq!(EIGHT[0].id, 300);
+        assert_eq!(EIGHT[EQ_BAND_SETTINGS - 1].id, 315);
+        assert_eq!(EIGHT[EQ_BAND_SETTINGS].id, 320);
+        assert_eq!(EIGHT[EQ_BAND_SETTINGS + EQ_HZ].key, "post2_hz");
+        assert_eq!(
+            EIGHT[EQ_BAND_SETTINGS + EQ_HZ].title,
+            "After, band 2 frequency"
+        );
+        assert_eq!(EIGHT[EQ_BAND_SETTINGS + EQ_HZ].short, "Frequency");
+    }
+
+    #[test]
+    fn a_band_starts_off_and_every_default_is_a_value_it_holds_exactly() {
+        for p in EIGHT {
+            // To the last bit: a host is told the default, and then
+            // told the value, and the two must be one number.
+            assert_eq!(p.plain(p.default_norm()), p.default, "{}", p.key);
+        }
+        assert_eq!(EIGHT[EQ_ON].default, 0.0);
+        assert_eq!(EIGHT[EQ_FOLLOWS].default, 0.0);
+    }
+
+    #[test]
+    fn two_lists_of_settings_join_in_order() {
+        let own = [crate::mix(1), crate::bypass(2)];
+        let all: [Param; 2 + 8 * EQ_BAND_SETTINGS] = joined(own, EIGHT);
+        assert_eq!(all[0].key, "mix");
+        assert_eq!(all[2].key, "post1_on");
+        assert_eq!(all[all.len() - 1].key, "post8_keyed");
+    }
+
+    #[test]
+    fn a_band_has_a_meter_of_how_far_it_has_moved() {
+        let moves: [Param; 8] = eq_moves(EqSet::Before, 900);
+        assert_eq!(moves[7].key, "pre8_moved");
+        assert_eq!(moves[7].id, 907);
+        assert!(
+            moves
+                .iter()
+                .all(|p| p.read_only() && matches!(p.kind, crate::Kind::Fraction))
+        );
+    }
+
+    #[test]
+    fn linear_phase_is_late_by_its_length_and_filters_by_nothing() {
+        assert_eq!(eq_latency_ms(0, 3), 0);
+        assert_eq!(eq_latency_ms(1, 1), 85);
+        assert_eq!(eq_latency_ms(1, 9), 680);
+    }
+}

@@ -82,7 +82,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     levels: none,
     stereo: none,
     bands: none,
-    follow: none
+    follow: none,
+    eq: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -111,7 +112,8 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
     levels: 'No',
     stereo: 'No',
     bands: 'No',
-    follow: 'No'
+    follow: 'No',
+    eq: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -157,6 +159,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
       stereo: no,
       bands: no,
       follow: no,
+      eq: no,
       ...tools
     }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
@@ -196,18 +199,22 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
     'echo: tools.levels must be true, or say why it makes no sense here',
     'echo: tools.stereo must be true, or say why it makes no sense here',
     'echo: tools.bands must be true, or say why it makes no sense here',
-    'echo: tools.follow must be true, or say why it makes no sense here'
+    'echo: tools.follow must be true, or say why it makes no sense here',
+    'echo: tools.eq must be true, or say why it makes no sense here'
   ])
   assert.deepEqual(
-    said({ ...older, quality: no, levels: no, stereo: no, bands: no, follow: no },
-      ''), [])
+    said({
+      ...older, quality: no, levels: no, stereo: no, bands: no, follow: no,
+      eq: no
+    }, ''), [])
   assert.deepEqual(
     said({
       ...older, quality: true, levels: true, stereo: true, bands: true,
-      follow: true
+      follow: true, eq: true
     },
     'kit::oversampling(21), kit::level_link(24), kit::sides_from(26), ' +
-      'kit::band_count(27), kit::key_from(40),'), [])
+      'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),'),
+  [])
   // And saying yes is not having it.
   assert.true(said({
     ...older, quality: no, levels: true, stereo: no, bands: no, follow: no

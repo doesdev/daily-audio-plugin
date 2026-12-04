@@ -12,7 +12,7 @@ use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComPtr, ComWrapper, Interface};
 
-const QUEUES: usize = 64;
+const QUEUES: usize = 1024;
 
 // One parameter's change for a block: an id and a single point.
 #[derive(Default)]

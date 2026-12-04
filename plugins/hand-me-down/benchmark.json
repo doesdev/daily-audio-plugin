@@ -58,6 +58,7 @@
     "levels": "It works the same at any level: its threshold is a rise in level, not a level, so pushing the sound in harder changes nothing but how loud it is",
     "stereo": true,
     "bands": true,
-    "follow": true
+    "follow": true,
+    "eq": "It splits a sound into its hits and what rings after; the tone of either is an equaliser's work, and the kit's is a plugin of its own beside this one"
   }
 }

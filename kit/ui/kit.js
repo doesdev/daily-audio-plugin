@@ -587,6 +587,205 @@ export const guardAt = (row, t) => (t <= 0
 export const eased = (shown, next, by = 0.35) =>
   (shown === null ? next : shown + (next - shown) * by)
 
+// ---- the equaliser: its curve as the page draws it. A band is
+// `{ on, shape, hz, gain, q, slope, place, follows, range }`, each in
+// its own terms: `shape` and `place` as their place in the lists
+// below, `slope` in dB an octave. The curve is the analog one, as
+// `kit_dsp::Eq` is fitted to it (`docs/eq.md`), so what is drawn is
+// what is heard.
+
+export const EQ_SHAPES = [
+  'Bell', 'Low shelf', 'High shelf', 'Low cut', 'High cut', 'Notch',
+  'Band pass', 'Tilt', 'All pass'
+]
+export const EQ_PLACES = ['Both', 'Left', 'Right', 'Mid', 'Side']
+// What each part is, for the list the part is chosen from.
+export const EQ_PLACE_NOTES = [
+  'left and right alike', 'the left alone', 'the right alone',
+  'what the two sides share', 'what differs between them'
+]
+// The settings of one band, in the order the kit lists them.
+export const EQ_FIELDS = [
+  'on', 'shape', 'hz', 'gain', 'q', 'slope', 'place', 'follows', 'threshold',
+  'range', 'reach', 'attack', 'release', 'below', 'relative', 'keyed'
+]
+// The pitches the picture runs between.
+export const EQ_FROM = 20
+export const EQ_TO = 20000
+const EQ_FLAT = Math.SQRT1_2
+const [BELL, LOW_SHELF, HIGH_SHELF, LOW_CUT, HIGH_CUT, NOTCH, BAND_PASS, TILT] =
+  [0, 1, 2, 3, 4, 5, 6, 7]
+
+const isCut = (shape) => shape === LOW_CUT || shape === HIGH_CUT
+const isShelf = (shape) =>
+  shape === LOW_SHELF || shape === HIGH_SHELF || shape === TILT
+
+// Whether a shape has a gain to set.
+export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
+
+// The numbers a band of this shape is set by, in the order the sheet
+// shows them: a bell has a gain and a width, a shelf a gain and a
+// slope, a cut a slope and how much it rings, and the rest a width.
+export const eqShows = (shape) => {
+  if (isCut(shape)) return ['hz', 'slope', 'ring']
+  if (isShelf(shape)) return ['hz', 'gain', 'slope']
+  return shape === BELL ? ['hz', 'gain', 'q'] : ['hz', 'q']
+}
+
+// The slope a band of this shape really has: a cut any of the
+// sixteen, a shelf or a tilt 6 or 12, and the rest what they are.
+export const eqSlope = (shape, slope) => {
+  const sixes = Math.max(1, Math.round(slope / 6)) * 6
+  if (isCut(shape)) return Math.min(96, sixes)
+  return isShelf(shape) ? Math.min(12, sixes) : 12
+}
+
+// The power of a second order top or bottom, (1, s, s squared), at
+// `x` times its own pitch.
+const eqPower2 = (x) => ([a, b, c]) => (a - c * x * x) ** 2 + (b * x) ** 2
+
+const butterworth = (order, pair) =>
+  1 / (2 * Math.sin((2 * pair + 1) * Math.PI / (2 * order)))
+
+// A cut of `order`: pairs of poles, the sharpest scaled by `q`, and
+// one pole alone when the order is odd.
+const cutPower = (low, order, q, x) => {
+  const power = eqPower2(x)
+  const pairs = Array.from({ length: Math.floor(order / 2) }, (_, pair) =>
+    (low ? x ** 4 : 1) / power([1, 1 / (pair
+      ? butterworth(order, pair)
+      : butterworth(order, 0) * q / EQ_FLAT), 1]))
+  const odd = order % 2 ? (low ? x * x : 1) / (1 + x * x) : 1
+  return pairs.reduce((all, one) => all * one, odd)
+}
+
+// What one band does at a pitch, as a ratio of powers.
+const eqPower = (band, hz) => {
+  const x = hz / band.hz
+  const q = clamp(band.q, 0.1, 40)
+  const root = 10 ** (clamp(band.gain, -30, 30) / 40)
+  const power = eqPower2(x)
+  const slope = eqSlope(band.shape, band.slope)
+  const tilt = band.shape === TILT ? root * root : 1
+  const steep = Math.sqrt(root) / EQ_FLAT
+  switch (band.shape) {
+    case BELL:
+      return power([1, root / q, 1]) / power([1, 1 / (root * q), 1])
+    case HIGH_SHELF:
+    case TILT:
+      return (slope === 12
+        ? root ** 2 * power([1, steep, root]) / power([root, steep, 1])
+        : (1 + (root * x) ** 2) / (1 + (x / root) ** 2)) / tilt
+    case LOW_SHELF:
+      return slope === 12
+        ? root ** 2 * power([root, steep, 1]) / power([1, steep, root])
+        : (root ** 2 + x * x) / (1 / root ** 2 + x * x)
+    case LOW_CUT:
+    case HIGH_CUT:
+      return cutPower(band.shape === LOW_CUT, slope / 6, q, x)
+    case NOTCH:
+      return power([1, 0, 1]) / power([1, 1 / q, 1])
+    case BAND_PASS:
+      return (x / q) ** 2 / power([1, 1 / q, 1])
+    default:
+      return 1
+  }
+}
+
+// What one band does at a pitch, in dB. A band that is off does
+// nothing.
+export const eqDb = (band, hz) => (band.on
+  ? 10 * Math.log10(Math.max(1e-30, eqPower(band, hz)))
+  : 0)
+
+// What every band does together at a pitch.
+export const eqCurve = (bands, hz) =>
+  bands.reduce((all, band) => all + eqDb(band, hz), 0)
+
+// Where a pitch stands across the picture, 0 to 1, and back.
+export const eqAcross = (hz) =>
+  Math.log(hz / EQ_FROM) / Math.log(EQ_TO / EQ_FROM)
+export const eqHz = (across) =>
+  EQ_FROM * (EQ_TO / EQ_FROM) ** clamp(across, 0, 1)
+
+// How many dB the picture shows either side of nothing: 21, with
+// lines at 12, until a band is set or can move past 18; then 33.
+export const eqSpan = (bands) => (bands.some((band) => band.on &&
+  eqHasGain(band.shape) && Math.max(Math.abs(band.gain),
+  Math.abs(band.gain + (band.follows ? band.range : 0))) > 18)
+  ? 33
+  : 21)
+
+// How far up the picture a gain stands, 0 to 1, and back.
+export const eqUp = (db, span) => 0.5 + db / (2 * span)
+export const eqGain = (up, span) => (up - 0.5) * 2 * span
+
+// Where a band's dot stands, across and up: at its pitch and its
+// gain, or for a shape with no gain at its corner, 3 dB down for a
+// cut and on the line for the rest.
+export const eqSpot = (band, span) => [
+  eqAcross(band.hz),
+  eqUp(eqHasGain(band.shape) ? band.gain : (isCut(band.shape) ? -3 : 0), span)
+]
+
+// The bands that are on, lowest first: the order they are counted
+// and listed in.
+export const eqOrder = (bands) => bands
+  .map((band, index) => [band, index])
+  .filter(([band]) => band.on)
+  .sort(([a, i], [b, j]) => a.hz - b.hz || i - j)
+  .map(([, index]) => index)
+
+// The first band that is not in use, or -1 when every one is.
+export const eqFree = (bands) => bands.findIndex((band) => !band.on)
+
+// What a band added at a place on the picture is: a bell there, but
+// at the very bottom a low cut and at the very top a high cut, since
+// that is what is wanted there nine times in ten.
+export const eqNew = (hz, db) => {
+  const shape = hz < 40 ? LOW_CUT : (hz > 16000 ? HIGH_CUT : BELL)
+  return {
+    shape,
+    hz: Math.round(hz),
+    gain: shape === BELL ? Math.round(db * 10) / 10 : 0
+  }
+}
+
+// The band whose dot is nearest a place, within `reach` pixels of
+// it, or -1. `size` is the picture's width and height.
+export const eqNearest = (bands, span, [x, y], [width, height], reach = 18) =>
+  bands
+    .map((band, index) => {
+      const [across, up] = eqSpot(band, span)
+      const far = Math.hypot(across * width - x, (1 - up) * height - y)
+      return [band.on ? far : Infinity, index]
+    })
+    .filter(([far]) => far <= reach)
+    .reduce((best, one) => (one[0] < best[0] ? one : best), [Infinity, -1])[1]
+
+// A pitch and a gain as they are said.
+export const eqSaysHz = (hz) => (hz < 1000
+  ? `${Math.round(hz)} Hz`
+  : `${Number((hz / 1000).toFixed(hz < 10000 ? 1 : 0))} kHz`)
+export const eqSaysDb = (db) => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
+
+// What the list of bands says of one beside its pitch.
+export const eqSays = (band) => {
+  if (band.follows && eqHasGain(band.shape)) return 'follows level'
+  if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
+  return isCut(band.shape)
+    ? `${eqSlope(band.shape, band.slope)} dB/oct`
+    : EQ_SHAPES[band.shape].toLowerCase()
+}
+
+// How far a band has moved, in dB, from its meter: half way is not at
+// all, and either end is 30 dB.
+export const eqMoved = (level) => (clamp(level ?? 0.5) - 0.5) * 60
+
+// What the phase pill says: how the equaliser runs and what it costs.
+export const eqPhaseSays = (linear, ms) =>
+  (linear ? `Linear, ${ms} ms` : 'As filters')
+
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
 
 // The ends of what can be followed, where each edge is off, and how
@@ -1163,6 +1362,12 @@ export const ICONS = {
   help: 'M7.4 7.6a2.7 2.7 0 1 1 3.9 2.4c-.8.5-1.3 1-1.3 2M10 14.6v.2',
   power: 'M10 3.5v6M6.2 5.8a5.5 5.5 0 1 0 7.6 0',
   chevron: 'M6 8l4 4 4-4',
+  prev: 'M12.5 5 7.5 10l5 5',
+  next: 'M7.5 5l5 5-5 5',
+  plus: 'M10 4.5v11M4.5 10h11',
+  bin: 'M5 6.5h10M8 6.5V5h4v1.500M6.500 6.500l.6 9h5.800l.6-9',
+  // A line that swings once: the phase of the equaliser.
+  wave: 'M3 10h4c1.500 0 2-5 3-5s2 10 3 10 1.500-5 3-5h1',
   match: 'M5 8h10M5 12h10',
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
@@ -1533,7 +1738,7 @@ export const flag = (handle, opts = {}) => {
   const button = h('button.kit-option', {
     type: 'button',
     onclick: () => handle.set(handle.value > 0.5 ? 0 : 1)
-  }, handle.row.title)
+  }, opts.title ?? handle.row.title)
   const show = () => button.setAttribute('aria-pressed', handle.value > 0.5)
   handle.on(show)
   show()
@@ -1567,7 +1772,10 @@ export const menu = (handle, opts = {}) => {
     event.preventDefault()
     handle.set(clamp(at() + by[event.key], 0, last) / last)
   })
-  const show = () => { said.textContent = choices[at()] }
+  // `opts.says` turns a choice into what is shown for it, where its
+  // name alone would not do: a number with its unit, say.
+  const show = () => said.replaceChildren(
+    ...(opts.says?.(choices[at()]) ?? [choices[at()]]))
   handle.on(show)
   show()
   return shell(handle, 'menu', opts,
@@ -1900,6 +2108,7 @@ export const header = (ui, opts = {}) => {
       })),
       note),
     presetPill(ui),
+    opts.extra,
     h('div.kit-tools', {}, tools(ui)))
 }
 
@@ -4665,3 +4874,689 @@ const toneButtons = (ui) => Object.keys(TONES)
         'that has one.' : ''
     }))
   })
+
+// ---- the equaliser (kit_dsp::Eq): its picture, its row and its
+// numbers, built from the boards in design/canvas/eq. A plugin with
+// the kit's bands (`kit::eq_bands`) calls `equaliser` once and puts
+// what it gets back where its page wants them.
+
+const svg = (box, ...children) => h('svg.kit-icon.kit-eq-drawn', {
+  viewBox: box, 'aria-hidden': 'true'
+}, children)
+
+// The part a band works on, as a picture: two discs for left and
+// right, filled where the band works, and two rings crossed for what
+// the sides share (the middle of the crossing) and what differs
+// between them (the two outsides).
+const PART_LENS = 'M14 4.26A7 7 0 0 1 14 15.74A7 7 0 0 1 14 4.26Z'
+const PART_RINGS = 'M3 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0Z' +
+  'M11 10a7 7 0 1 0 14 0a7 7 0 1 0-14 0Z'
+const partIcon = (place) => {
+  const disc = (cx, r, on) => h('circle', {
+    cx, cy: 10, r, 'data-on': String(on)
+  })
+  return svg('0 0 28 20', place < 3
+    ? [disc(8, 5.5, place !== 2), disc(20, 5.5, place !== 1)]
+    : [
+        h('path', {
+          d: place === 3 ? PART_LENS : PART_RINGS,
+          'data-on': 'true',
+          'fill-rule': 'evenodd'
+        }),
+        disc(10, 7, false), disc(18, 7, false)
+      ])
+}
+
+// A band's shape as one line.
+const SHAPE_LINES = [
+  'M2 14C8 14 9 5 14 5S20 14 26 14', 'M2 6H9C14 6 14 14 19 14H26',
+  'M2 14H9C14 14 14 6 19 6H26', 'M2 16C8 16 9 6 14 6H26',
+  'M2 6H14C19 6 20 16 26 16', 'M2 6H10C13 6 13 16 14 16S15 6 18 6H26',
+  'M2 16C9 16 10 5 14 5S19 16 26 16', 'M2 15L26 5', 'M2 10H26'
+]
+const shapeIcon = (shape) =>
+  svg('0 0 28 20', h('path', { d: SHAPE_LINES[shape] }))
+
+// Something floated over the page beside what opened it: above it
+// where there is room, else under. A press elsewhere or Escape puts
+// it away. Returns how to put it away.
+const floated = (el, anchor, opts = {}) => {
+  const app = document.getElementById('app')
+  const close = () => {
+    el.remove()
+    window.removeEventListener('pointerdown', away, true)
+    window.removeEventListener('keydown', escape, true)
+    anchor.setAttribute('aria-expanded', 'false')
+    opts.closed?.()
+  }
+  const away = (event) => {
+    if (!el.contains(event.target) && !anchor.contains(event.target)) close()
+  }
+  const escape = (event) => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    close()
+    anchor.focus()
+  }
+  app.append(el)
+  const zoom = Number(app.style.zoom) || 1
+  const page = app.getBoundingClientRect()
+  const box = anchor.getBoundingClientRect()
+  const [left, top, bottom] = [
+    (opts.right
+      ? box.right - page.left - el.offsetWidth * zoom
+      : box.left - page.left) / zoom,
+    (box.top - page.top) / zoom, (box.bottom - page.top) / zoom
+  ]
+  const above = top - el.offsetHeight - 6
+  const under = Math.min(bottom + 6, app.clientHeight - el.offsetHeight - 8)
+  el.style.left = `${clamp(left, 8, app.clientWidth - el.offsetWidth - 8)}px`
+  el.style.top = `${opts.under || above < 8 ? under : above}px`
+  anchor.setAttribute('aria-expanded', 'true')
+  window.addEventListener('pointerdown', away, true)
+  window.addEventListener('keydown', escape, true)
+  return close
+}
+
+// A list to choose one of, floated: each row is `{ cells, chosen,
+// run }`, and the arrows walk it.
+const chooseFrom = (anchor, label, rows, opts = {}) => {
+  let close = () => {}
+  const buttons = rows.filter(Boolean).map(({ cells, chosen, run, dashed }) =>
+    h(`button${dashed ? '.kit-eq-add' : ''}`, {
+      type: 'button',
+      role: 'option',
+      'aria-selected': String(Boolean(chosen)),
+      onclick: () => { close(); run() }
+    }, cells))
+  const list = h('div.kit-pop.kit-eq-list', {
+    role: 'listbox', 'aria-label': label
+  }, buttons)
+  list.addEventListener('keydown', (event) => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[event.key]
+    if (!by) return
+    event.preventDefault()
+    const at = buttons.indexOf(document.activeElement)
+    buttons[clamp(at + by, 0, buttons.length - 1)].focus()
+  })
+  close = floated(list, anchor, opts)
+  ;(buttons.find((b) => b.getAttribute('aria-selected') === 'true') ??
+    buttons[0])?.focus()
+  return close
+}
+
+// A pill that opens a list or a panel: what it says, and a chevron.
+const opener = (kind, label, onclick) => h(`button.kit-eq-select${kind}`, {
+  type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false',
+  'aria-label': label, onclick
+})
+
+const roundButton = (name, label, onclick) => {
+  const button = h('button.kit-eq-round', {
+    type: 'button', 'aria-label': label, onclick
+  }, icon(name))
+  return tipped(button, () => ({ title: label, text: '' }))
+}
+
+// How many of a plugin's settings are bands of the equaliser `set`.
+const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
+  .filter((n) => ui.p[`${set}${n + 1}_on`]).length
+
+// The equaliser of a plugin: `opts.set` is which (`eq`, `pre` or
+// `post`), `opts.key` whether the plugin has a sidechain for a band
+// to listen to, and `opts.label` what the picture is called. Returns
+// its parts, for the page to place: `picture` for the glass, `row`,
+// `values` and `foot` for the sheet (the last inside the kit's
+// `foot`), and `phase`, the pill for the header, where the plugin has
+// the settings for it. `pick(n)` chooses a band and `picked()` says
+// which is chosen.
+export const equaliser = (ui, opts = {}) => {
+  const set = opts.set ?? 'eq'
+  const count = eqCount(ui, set)
+  const at = (n, field) => ui.p[`${set}${n + 1}_${field}`]
+  const read = (n) => {
+    const plain = (field) => at(n, field).plain
+    return {
+      on: plain('on') === 1,
+      shape: plain('shape'),
+      hz: plain('hz'),
+      gain: plain('gain'),
+      q: plain('q'),
+      slope: (plain('slope') + 1) * 6,
+      place: plain('place'),
+      follows: plain('follows') === 1,
+      range: plain('range')
+    }
+  }
+  const all = () => Array.from({ length: count }, (_, n) => read(n))
+  let picked = eqOrder(all())[0] ?? -1
+  let view = 'band'
+  const watchers = new Set()
+  const tell = () => {
+    watchers.forEach((fn) => fn())
+    window.dispatchEvent(new Event('kit-touch'))
+  }
+  const pick = (n) => {
+    if (n === picked) return
+    picked = n
+    if (n < 0 || !read(n).follows) view = 'band'
+    tell()
+  }
+  const { session, store } = ui
+
+  // One setting of whichever band is chosen: what a control reads and
+  // moves, so the sheet's numbers are built once and follow the
+  // choice.
+  const chosen = (field) => {
+    const real = () => at(Math.max(picked, 0), field)
+    return {
+      get index () { return real().index },
+      get row () { return real().row },
+      get value () { return real().value },
+      get text () { return real().text },
+      get plain () { return real().plain },
+      begin: () => real().begin(),
+      move: (value) => real().move(value),
+      end: () => real().end(),
+      set: (value) => real().set(value),
+      on: (fn) => {
+        watchers.add(fn)
+        return store.on((s, prev) => {
+          const i = real().index
+          if (s.values[i] !== prev.values[i] || s.texts[i] !== prev.texts[i]) {
+            fn()
+          }
+        })
+      }
+    }
+  }
+
+  // Several settings moved as one step to undo.
+  const putAll = (n, moves) => {
+    const batch = Object.entries(moves).map(([field, plain]) => {
+      const handle = at(n, field)
+      const after = normOf(handle.row, plain)
+      const before = handle.value
+      session.put(handle.index, after)
+      return { index: handle.index, before, after }
+    }).filter((move) => move.before !== move.after)
+    session.record({ batch })
+  }
+  const add = (hz = 1000, db = 0) => {
+    const n = eqFree(all())
+    if (n < 0) return
+    putAll(n, {
+      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, follows: 0, on: 1
+    })
+    pick(n)
+  }
+  const remove = (n = picked) => {
+    if (n < 0) return
+    const order = eqOrder(all())
+    const where = order.indexOf(n)
+    putAll(n, { on: 0 })
+    picked = order[where + 1] ?? order[where - 1] ?? -1
+    view = 'band'
+    tell()
+  }
+  const step = (by) => {
+    const order = eqOrder(all())
+    if (!order.length) return
+    const to = order.indexOf(picked) + by
+    pick(order[(to + order.length) % order.length])
+  }
+
+  // ---- the picture
+  const columns = []
+  const heldBand = (touched) => {
+    const found = touched?.match(new RegExp(`^${set}(\\d+)_`))
+    return found ? Number(found[1]) - 1 : -1
+  }
+  const draw = (pen) => {
+    const { ctx, width, height } = pen
+    const bands = all()
+    const span = eqSpan(bands)
+    const moved = bands.map((band, n) => (band.on && band.follows
+      ? eqMoved(ui.m[`${set}${n + 1}_moved`]?.value)
+      : 0))
+    const now = bands.map((band, n) =>
+      ({ ...band, gain: band.gain + moved[n] }))
+    const x = (hz) => eqAcross(hz) * width
+    const y = (db) => clamp((1 - eqUp(db, span)) * height, -6, height + 6)
+    const font = window.getComputedStyle(document.body).fontFamily
+    const style = window.getComputedStyle(pic)
+    const token = (name) => style.getPropertyValue(name).trim()
+    const line = (db, opts2 = {}) => {
+      ctx.beginPath()
+      Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
+        .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+          .call(ctx, px, y(db(eqHz(px / width)))))
+      if (opts2.fill) {
+        ctx.lineTo(width, y(0))
+        ctx.lineTo(0, y(0))
+        ctx.closePath()
+        ctx.fill()
+      } else ctx.stroke()
+    }
+    ctx.lineJoin = 'round'
+    ctx.lineCap = 'round'
+
+    // The sound itself, as dim columns with gaps.
+    const heard = pen.signal?.output?.length
+      ? spectrum(pen.signal.output)
+      : null
+    const wide = 14
+    const n = Math.floor(width / wide)
+    ctx.fillStyle = pen.ink
+    ctx.globalAlpha = 0.14
+    Array.from({ length: n }, (_, i) => i).forEach((i) => {
+      const per = heard ? pen.signal.rate / (heard.length * 2) : 1
+      const [lo, hi] = [eqHz(i / n) / per, eqHz((i + 1) / n) / per]
+      const some = heard
+        ? heard.slice(Math.floor(lo),
+          Math.max(Math.floor(lo) + 1, Math.ceil(hi)))
+        : []
+      const level = some.length ? clamp((Math.max(...some) + 96) / 96) : 0
+      columns[i] = Math.max(level, (columns[i] ?? 0) - 0.03)
+      const tall = columns[i] * height * 0.8
+      if (tall > 1) ctx.fillRect(i * wide + 1, height - tall, wide - 5, tall)
+    })
+    ctx.globalAlpha = 1
+
+    // The lines: nothing, and a step either side; three pitches.
+    const stepDb = span > 21 ? 24 : 12
+    ctx.font = `11px ${font}`
+    ctx.lineWidth = 1
+    ;[stepDb, 0, -stepDb].forEach((db) => {
+      const py = Math.round(y(db)) + 0.5
+      ctx.strokeStyle = db ? pen.line : token('--g-track')
+      ctx.beginPath()
+      ctx.moveTo(0, py)
+      ctx.lineTo(width, py)
+      ctx.stroke()
+      ctx.fillStyle = pen.soft
+      ctx.fillText(db ? `${db > 0 ? '+' : ''}${db}` : '0 dB', 6, py - 5)
+    })
+    ;[100, 1000, 10000].forEach((hz) => {
+      const px = Math.round(x(hz)) + 0.5
+      ctx.strokeStyle = token('--g-track')
+      ctx.beginPath()
+      ctx.moveTo(px, height - 8)
+      ctx.lineTo(px, height)
+      ctx.stroke()
+      ctx.fillStyle = pen.soft
+      ctx.fillText(eqSaysHz(hz), px + 5, height - 3)
+    })
+
+    const held = heldBand(pen.touched)
+    const band = bands[picked]
+    const shown = picked >= 0 && band?.on
+    const others = (hz) => eqCurve(now, hz) - eqDb(now[picked], hz)
+    if (shown && held === picked) {
+      // Purple for what is being touched: the band's own shape.
+      ctx.fillStyle = pen.accent
+      ctx.globalAlpha = 0.22
+      line((hz) => eqDb(band, hz), { fill: true })
+      ctx.globalAlpha = 1
+    } else if (shown && band.follows && eqHasGain(band.shape)) {
+      // A band that follows the level: faint where it was set, dotted
+      // where it goes at most. The curve itself is where it is now.
+      ctx.strokeStyle = pen.soft
+      ctx.lineWidth = 1.5
+      line((hz) => others(hz) + eqDb(band, hz))
+      ctx.setLineDash([2, 6])
+      line((hz) => others(hz) +
+        eqDb({ ...band, gain: band.gain + band.range }, hz))
+      ctx.setLineDash([])
+    } else if (shown) {
+      ctx.strokeStyle = pen.soft
+      ctx.lineWidth = 1.5
+      ctx.setLineDash([2, 6])
+      line((hz) => eqDb(band, hz))
+      ctx.setLineDash([])
+    }
+
+    // What every band does together, as it is now.
+    ctx.strokeStyle = pen.ink
+    ctx.lineWidth = 2
+    line((hz) => eqCurve(now, hz))
+
+    // The bands: a dot each, the chosen one larger and ringed.
+    bands.forEach((one, i) => {
+      if (!one.on) return
+      const [across, up] = eqSpot(now[i], span)
+      const [px, py] = [across * width, (1 - up) * height]
+      const on = i === picked
+      if (on && moved[i]) {
+        // How far it has moved, as a stem from where it was set.
+        ctx.strokeStyle = pen.ink
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.moveTo(px, (1 - eqSpot(one, span)[1]) * height)
+        ctx.lineTo(px, py)
+        ctx.stroke()
+      }
+      ctx.fillStyle = on && held === i ? pen.accent : pen.ink
+      ctx.strokeStyle = token('--glass')
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.arc(px, py, on ? 9 : 6, 0, Math.PI * 2)
+      ctx.fill()
+      ctx.stroke()
+      if (on && held !== i) {
+        ctx.strokeStyle = pen.ink
+        ctx.lineWidth = 1.5
+        ctx.beginPath()
+        ctx.arc(px, py, 13, 0, Math.PI * 2)
+        ctx.stroke()
+      }
+    })
+
+    // What the chosen band is, in a pill over it.
+    if (!shown) return
+    const order = eqOrder(bands)
+    const isHeld = held === picked
+    const down = Math.abs(moved[picked]) >= 0.05
+    const said = isHeld
+      ? [eqSaysHz(band.hz), eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
+          .filter(Boolean).join('  ')
+      : (down
+          ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
+            `${moved[picked] < 0 ? 'down' : 'up'} now`
+          : `Band ${order.indexOf(picked) + 1}`)
+    ctx.font = `600 12px ${font}`
+    const pill = ctx.measureText(said).width + 26
+    const mid = clamp(x(band.hz), pill / 2 + 4, width - pill / 2 - 4)
+    ctx.fillStyle = isHeld ? pen.accent : token('--g-pill')
+    ctx.beginPath()
+    ctx.roundRect(mid - pill / 2, 6, pill, 24, 12)
+    ctx.fill()
+    ctx.fillStyle = isHeld ? token('--glass') : pen.ink
+    ctx.fillText(said, mid - (pill - 26) / 2, 22)
+  }
+  const pic = picture(ui, draw, {
+    label: opts.label ?? 'The equaliser: the sound as columns, the curve ' +
+      'over it, and a dot for each band. Drag a dot to move its band, ' +
+      'double-click the glass to add one there'
+  })
+  pic.classList.add('kit-eq-picture')
+  pic.dataset.drag = 'true'
+
+  // Where the pointer is on the picture, in its own pixels whatever
+  // the editor is scaled to, and its size.
+  const where = (event) => {
+    const box = pic.getBoundingClientRect()
+    const scale = pic.clientWidth / box.width
+    return [
+      [(event.clientX - box.left) * scale, (event.clientY - box.top) * scale],
+      [pic.clientWidth, pic.clientHeight]
+    ]
+  }
+  const under = (event) => {
+    const bands = all()
+    return eqNearest(bands, eqSpan(bands), ...where(event))
+  }
+  let drag = null
+  pic.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    const n = under(event)
+    if (n < 0) return
+    pick(n)
+    const band = read(n)
+    const handles = [at(n, 'hz'), eqHasGain(band.shape) ? at(n, 'gain') : null]
+    const moving = handles.filter(Boolean)
+    const [[px, py], [width, height]] = where(event)
+    drag = {
+      n, handles, moving, px, py, width, height, band,
+      span: eqSpan(all()),
+      before: moving.map((handle) => handle.value)
+    }
+    pic.setPointerCapture(event.pointerId)
+    moving.forEach((handle) => post({ type: 'begin', id: handle.row.id }))
+    ui.touch(at(n, 'hz').row.key)
+  })
+  pic.addEventListener('pointermove', (event) => {
+    if (!drag) return
+    const [[px, py]] = where(event)
+    // Shift is a tenth of the speed; Ctrl keeps the pitch.
+    const by = event.shiftKey || prefs.fine === 'Always' ? 0.1 : 1
+    const [hz, gain] = drag.handles
+    const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
+    if (!event.ctrlKey && !event.metaKey) {
+      hz.move(normOf(hz.row, eqHz(across)))
+    }
+    gain?.move(normOf(gain.row, clamp(drag.band.gain +
+      (drag.py - py) / drag.height * 2 * drag.span * by, -30, 30)))
+  })
+  const drop = () => {
+    if (!drag) return
+    const { moving, before } = drag
+    drag = null
+    moving.forEach((handle) => post({ type: 'end', id: handle.row.id }))
+    session.record({
+      batch: moving.map((handle, i) => ({
+        index: handle.index, before: before[i], after: handle.value
+      })).filter((move) => move.before !== move.after)
+    })
+    ui.touch(null)
+  }
+  pic.addEventListener('pointerup', drop)
+  pic.addEventListener('pointercancel', drop)
+  // A double-click on a dot puts its gain back to nothing; on the
+  // glass it adds a band there.
+  pic.addEventListener('dblclick', (event) => {
+    const n = under(event)
+    const [[px, py], [width, height]] = where(event)
+    if (n >= 0) {
+      if (eqHasGain(read(n).shape)) at(n, 'gain').set(at(n, 'gain').row.default)
+      return
+    }
+    add(eqHz(px / width), eqGain(1 - py / height, eqSpan(all())))
+  })
+  pic.addEventListener('wheel', (event) => {
+    const n = under(event)
+    if (n < 0) return
+    event.preventDefault()
+    const q = at(n, 'q')
+    q.set(normOf(q.row, clamp(q.plain * (event.deltaY < 0 ? 1.12 : 1 / 1.12),
+      0.1, 40)))
+  }, { passive: false })
+  pic.addEventListener('contextmenu', (event) => {
+    const n = under(event)
+    if (n < 0) return
+    event.preventDefault()
+    pick(n)
+    const shape = at(n, 'shape')
+    popup([
+      ...EQ_SHAPES.map((name, i) => [
+        name, i === shape.plain ? 'chosen' : 'blank', '',
+        () => shape.set(i / (EQ_SHAPES.length - 1))
+      ]),
+      ['Take this band away', 'close', '', () => remove(n)]
+    ], [event.clientX, event.clientY])
+  })
+
+  // ---- the row: which band, and the part it works on
+  const bandSaid = h('span')
+  const bandPill = opener('', 'Choose a band', () => {
+    const bands = all()
+    chooseFrom(bandPill, 'The bands', [
+      ...eqOrder(bands).map((n, i) => ({
+        chosen: n === picked,
+        run: () => pick(n),
+        cells: [
+          h('span.kit-eq-n', {}, String(i + 1)), shapeIcon(bands[n].shape),
+          h('span.kit-eq-hz', {}, eqSaysHz(bands[n].hz)),
+          h('span.kit-eq-says', {}, eqSays(bands[n])),
+          partIcon(bands[n].place)
+        ]
+      })),
+      eqFree(bands) >= 0 && {
+        dashed: true,
+        run: () => add(),
+        cells: [icon('plus'), h('span', {}, 'Add a band')]
+      }
+    ])
+  })
+  bandPill.append(bandSaid, icon('chevron'))
+  const place = chosen('place')
+  const partSaid = h('span.kit-eq-part')
+  const partPill = opener('', 'The part of the sound this band works on', () =>
+    chooseFrom(partPill, 'The part of the sound this band works on',
+      EQ_PLACES.map((name, i) => ({
+        chosen: i === place.plain,
+        run: () => place.set(i / (EQ_PLACES.length - 1)),
+        cells: [
+          partIcon(i), h('span.kit-eq-hz', {}, name),
+          h('span.kit-eq-says', {}, EQ_PLACE_NOTES[i])
+        ]
+      })), { right: true }))
+  partPill.append(partSaid, icon('chevron'))
+  hinted(partPill, ui, place, false)
+  const tabs = ['Band', 'Level'].map((name) => h('button.kit-option', {
+    type: 'button',
+    onclick: () => { view = name.toLowerCase(); tell() }
+  }, name))
+  const tabGroup = h('div.kit-options', {
+    role: 'group', 'aria-label': 'What is shown for this band'
+  }, tabs)
+  const adder = roundButton('plus', 'Add a band', () => add())
+  const remover = roundButton('bin', 'Take this band away', () => remove())
+  const before = roundButton('prev', 'The band before', () => step(-1))
+  const after = roundButton('next', 'The band after', () => step(1))
+  const row = h('div.kit-eq-row', {},
+    before, bandPill, after, adder, remover,
+    h('span.kit-eq-gap'), tabGroup, partPill)
+
+  // ---- the numbers: the band's own, and how it follows the level
+  const follows = chosen('follows')
+  const made = {
+    hz: value(chosen('hz'), { ui }),
+    gain: value(chosen('gain'), { ui, bipolar: true }),
+    q: value(chosen('q'), { ui }),
+    ring: value(chosen('q'), { ui, title: 'Ring' }),
+    slope: menu(chosen('slope'), {
+      ui,
+      says: (text) => {
+        const [number, unit] = parts(text)
+        return [number, h('span.kit-unit', {}, ` ${unit}`)]
+      }
+    }),
+    shape: menu(chosen('shape'), { ui })
+  }
+  const level = ['threshold', 'range', 'reach', 'attack', 'release']
+    .map((field) => value(chosen(field), { ui, bipolar: field === 'range' }))
+  const empty = h('p.kit-eq-empty', {},
+    'No bands yet. Double-click the glass to add one where you click, ' +
+    'or press the plus.')
+  const values = h('div.kit-values.kit-eq-values')
+  const footLevel = h('span.kit-eq-foot-level', {},
+    choice(chosen('below'), { ui }),
+    flag(chosen('relative'), { ui, title: 'Against the whole sound' }),
+    opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null)
+  const follow = flag(follows, { ui, title: 'Follows level' })
+  const foot = h('span.kit-eq-foot', {}, footLevel, follow)
+
+  const show = () => {
+    const bands = all()
+    const order = eqOrder(bands)
+    if (picked >= 0 && !bands[picked]?.on) picked = order[0] ?? -1
+    const none = picked < 0
+    const band = none ? null : bands[picked]
+    const canFollow = !none && eqHasGain(band.shape)
+    if (!canFollow || !band.follows) view = 'band'
+    bandSaid.textContent = none
+      ? 'No bands'
+      : `Band ${order.indexOf(picked) + 1} of ${order.length}`
+    partSaid.replaceChildren(...(none
+      ? []
+      : [partIcon(band.place), EQ_PLACES[band.place]]))
+    ;[before, after].forEach((b) => { b.disabled = order.length < 2 })
+    bandPill.disabled = !order.length && eqFree(bands) < 0
+    remover.disabled = none
+    adder.disabled = eqFree(bands) < 0
+    partPill.hidden = none
+    tabGroup.hidden = !(canFollow && band.follows)
+    tabs.forEach((tab) => tab.setAttribute('aria-pressed',
+      String(tab.textContent.toLowerCase() === view)))
+    values.dataset.view = none ? 'none' : view
+    values.replaceChildren(...(none
+      ? [empty]
+      : (view === 'level'
+          ? level
+          : [...eqShows(band.shape).map((field) => made[field]), made.shape])))
+    footLevel.hidden = view !== 'level'
+    follow.hidden = !canFollow
+  }
+  watchers.add(show)
+  // A band switched on or off, reshaped or set to follow from anywhere
+  // (the host, undo, a preset) is shown too.
+  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows']
+  store.on((state, prev) => {
+    if (state.values === prev.values) return
+    const moved = Array.from({ length: count }, (_, n) => n).some((n) =>
+      WATCHED.some((field) => {
+        const i = at(n, field).index
+        return state.values[i] !== prev.values[i]
+      }))
+    if (!moved) return
+    const was = view
+    show()
+    // Set to follow the level, a band shows how.
+    const band = picked >= 0 ? read(picked) : null
+    const i = picked >= 0 ? at(picked, 'follows').index : -1
+    if (band?.follows && prev.values[i] !== state.values[i] && was === 'band') {
+      view = 'level'
+      show()
+    }
+  })
+  show()
+
+  return {
+    picture: pic,
+    row,
+    values,
+    foot,
+    phase: ui.p.eq_phase ? eqPhase(ui) : null,
+    pick,
+    picked: () => picked
+  }
+}
+
+// The pill on the header that says how the equaliser runs and what
+// it costs, and opens the panel where that is chosen.
+const eqPhase = (ui) => {
+  const [phase, length] = [ui.p.eq_phase, ui.p.eq_length]
+  const said = h('span')
+  const rows = [phase, length, ui.p.eq_linear_bands, ui.p.eq_ahead]
+    .filter(Boolean)
+  const groups = rows.map((handle) => h('div.kit-eq-group', {},
+    h('span.kit-title', {}, handle.row.short),
+    choice(handle, { ui }),
+    h('p.kit-eq-note', {}, handle.row.about)))
+  const panel = h('div.kit-pop.kit-eq-panel', {
+    role: 'dialog', 'aria-label': 'Phase and latency'
+  }, groups)
+  let close = null
+  const pill = opener('.kit-eq-phase', 'Phase and latency', () => {
+    if (close) return close()
+    close = floated(panel, pill, {
+      right: true, under: true, closed: () => { close = null }
+    })
+    panel.querySelector('button')?.focus()
+  })
+  pill.setAttribute('aria-haspopup', 'dialog')
+  pill.append(icon('wave'), said, icon('chevron'))
+  const show = () => {
+    const linear = phase.plain === 1
+    const ms = parseInt(length?.text ?? '0', 10)
+    said.textContent = eqPhaseSays(linear, ms)
+    groups.slice(1).forEach((group) => { group.dataset.off = String(!linear) })
+  }
+  rows.forEach((handle) => handle.on(show))
+  show()
+  return tipped(pill, (help) => ({
+    title: 'Phase and latency',
+    text: help ? phase.row.about : ''
+  }))
+}

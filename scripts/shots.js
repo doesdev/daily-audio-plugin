@@ -273,6 +273,30 @@ export const STEPS = {
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y })
   },
+  // Press at a share of an element's box, across and down, move by
+  // `dx` and `dy` pixels, and keep hold: for a picture whose parts are
+  // told apart by where the press lands.
+  pressAt: async (tab, [spec, [fx, fy], dx = 0, dy = 0]) => {
+    const box = await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      return { x: r.left, y: r.top, w: r.width, h: r.height }
+    })()`)
+    const point = { x: box.x + fx * box.w, y: box.y + fy * box.h }
+    await mouse(tab, 'mouseMoved', point, 'none')
+    await mouse(tab, 'mousePressed', point)
+    await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y + dy })
+  },
+  // The same, and let go.
+  clickAt: async (tab, [spec, [fx, fy]]) => {
+    const box = await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      return { x: r.left, y: r.top, w: r.width, h: r.height }
+    })()`)
+    const point = { x: box.x + fx * box.w, y: box.y + fy * box.h }
+    await mouse(tab, 'mouseMoved', point, 'none')
+    await mouse(tab, 'mousePressed', point)
+    await mouse(tab, 'mouseReleased', point)
+  },
   // Lets a moment pass: for what only shows after one.
   wait: (tab, [ms]) => new Promise((resolve) => setTimeout(resolve, ms)),
   // A right-click: what opens a control's menu.

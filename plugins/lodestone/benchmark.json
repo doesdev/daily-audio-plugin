@@ -53,6 +53,7 @@
     "levels": true,
     "stereo": "It treats left and right alike and has no middle or sides to hear apart, so there are no listen pills for the line to sit under and no sides for a guard to keep bass off",
     "bands": true,
-    "follow": true
+    "follow": true,
+    "eq": "It makes harmonics; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one"
   }
 }
