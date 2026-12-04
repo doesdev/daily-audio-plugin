@@ -180,6 +180,8 @@ impl BandMix {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Job {
     Idle,
+    // A filter of the caller's own is being given, a part at a time.
+    Given,
     // The low-pass of this border is next to be added.
     Border(usize),
     // The filter is whole; this piece of it is next to be cut, counted
@@ -235,6 +237,69 @@ impl Fft {
             cos,
             sin,
             swaps,
+        }
+    }
+
+    // How many steps the whole of it is, for `part`: the swaps,
+    // the first two passes as one, and every pass after.
+    fn steps(&self) -> usize {
+        let passes = (self.size.trailing_zeros() as usize).saturating_sub(2);
+        self.swaps.len() + self.size / 4 + passes * (self.size / 2)
+    }
+
+    // Steps `from` to `to` of the same transform as `run`, so that a
+    // long one can be done a part at a time and no one block of
+    // sound pays for the whole of it. Every step from nought to
+    // `steps()`, in order, is `run`, to the last bit.
+    fn part(&self, re: &mut [Bin], im: &mut [Bin], back: bool, from: usize, to: usize) {
+        let (swaps, quads, pass) = (self.swaps.len(), self.size / 4, self.size / 2);
+        let sign: Bin = if back { 1.0 } else { -1.0 };
+        let mut i = from;
+        while i < to {
+            if i < swaps {
+                let end = to.min(swaps);
+                for &(a, b) in &self.swaps[i..end] {
+                    re.swap(a as usize, b as usize);
+                    im.swap(a as usize, b as usize);
+                }
+                i = end;
+            } else if i < swaps + quads {
+                let end = to.min(swaps + quads);
+                for q in i - swaps..end - swaps {
+                    let (re, im) = (&mut re[4 * q..4 * q + 4], &mut im[4 * q..4 * q + 4]);
+                    let (ar, ai, br, bi) =
+                        (re[0] + re[1], im[0] + im[1], re[0] - re[1], im[0] - im[1]);
+                    let (cr, ci, dr, di) =
+                        (re[2] + re[3], im[2] + im[3], re[2] - re[3], im[2] - im[3]);
+                    let (xr, xi) = (-di * sign, dr * sign);
+                    (re[0], im[0], re[2], im[2]) = (ar + cr, ai + ci, ar - cr, ai - ci);
+                    (re[1], im[1], re[3], im[3]) = (br + xr, bi + xi, br - xr, bi - xi);
+                }
+                i = end;
+            } else {
+                let at = i - swaps - quads;
+                let half = 4usize << (at / pass);
+                let (cos, sin) = (
+                    &self.cos[half - 1..2 * half - 1],
+                    &self.sin[half - 1..2 * half - 1],
+                );
+                let mut within = at % pass;
+                let until = (within + (to - i)).min(pass);
+                i += until - within;
+                while within < until {
+                    let base = (within / half) * 2 * half;
+                    let first = within % half;
+                    let last = (first + (until - within)).min(half);
+                    for k in first..last {
+                        let (a, b) = (base + k, base + half + k);
+                        let sin = sin[k] * sign;
+                        let (x, y) = (re[b] * cos[k] - im[b] * sin, re[b] * sin + im[b] * cos[k]);
+                        (re[b], im[b]) = (re[a] - x, im[a] - y);
+                        (re[a], im[a]) = (re[a] + x, im[a] + y);
+                    }
+                    within += last - first;
+                }
+            }
         }
     }
 
@@ -302,43 +367,65 @@ impl Real {
     // In: sample `2n` at `re[n]` and `2n + 1` at `im[n]`. Out: the
     // lower half of the transform and its middle, `size + 1` of them.
     fn forth(&self, re: &mut [Bin], im: &mut [Bin]) {
-        let size = self.size;
         self.fft.run(re, im, false);
-        (re[size], im[size]) = (re[0] - im[0], 0.0);
-        (re[0], im[0]) = (re[0] + im[0], 0.0);
-        for k in 1..size / 2 {
-            let j = size - k;
-            let (a, b, c, d) = (re[k], im[k], re[j], im[j]);
-            // The even samples' transform, and the odd's turned to
-            // where they stand.
-            let (er, ei) = ((a + c) * 0.5, (b - d) * 0.5);
-            let (or, oi) = ((b + d) * 0.5, (c - a) * 0.5);
-            let (cos, sin) = (self.cos[k], self.sin[k]);
-            let (xr, xi) = (or * cos + oi * sin, oi * cos - or * sin);
-            (re[k], im[k]) = (er + xr, ei + xi);
-            (re[j], im[j]) = (er - xr, xi - ei);
+        self.untangle(re, im, 0, self.size / 2 + 1);
+    }
+
+    // What follows the transform on the way forth: the even samples'
+    // transform and the odd's told apart, pair `from` to pair `to`
+    // of `size / 2 + 1`. Each pair is its own, so they can be done a
+    // few at a time.
+    fn untangle(&self, re: &mut [Bin], im: &mut [Bin], from: usize, to: usize) {
+        let size = self.size;
+        for k in from..to {
+            if k == 0 {
+                (re[size], im[size]) = (re[0] - im[0], 0.0);
+                (re[0], im[0]) = (re[0] + im[0], 0.0);
+            } else if k == size / 2 {
+                im[k] = -im[k];
+            } else {
+                let j = size - k;
+                let (a, b, c, d) = (re[k], im[k], re[j], im[j]);
+                // The even samples' transform, and the odd's turned
+                // to where they stand.
+                let (er, ei) = ((a + c) * 0.5, (b - d) * 0.5);
+                let (or, oi) = ((b + d) * 0.5, (c - a) * 0.5);
+                let (cos, sin) = (self.cos[k], self.sin[k]);
+                let (xr, xi) = (or * cos + oi * sin, oi * cos - or * sin);
+                (re[k], im[k]) = (er + xr, ei + xi);
+                (re[j], im[j]) = (er - xr, xi - ei);
+            }
         }
-        im[size / 2] = -im[size / 2];
     }
 
     // The way home, unscaled: `size` times the samples, laid out as
     // they went in.
     fn back(&self, re: &mut [Bin], im: &mut [Bin]) {
-        let size = self.size;
-        let (first, last) = (re[0], re[size]);
-        (re[0], im[0]) = ((first + last) * 0.5, (first - last) * 0.5);
-        for k in 1..size / 2 {
-            let j = size - k;
-            let (p, q, r, s) = (re[k], im[k], re[j], im[j]);
-            let (er, ei) = ((p + r) * 0.5, (q - s) * 0.5);
-            let (u, v) = ((p - r) * 0.5, (q + s) * 0.5);
-            let (cos, sin) = (self.cos[k], self.sin[k]);
-            let (or, oi) = (u * cos - v * sin, u * sin + v * cos);
-            (re[k], im[k]) = (er - oi, ei + or);
-            (re[j], im[j]) = (er + oi, or - ei);
-        }
-        im[size / 2] = -im[size / 2];
+        self.tangle(re, im, 0, self.size / 2 + 1);
         self.fft.run(re, im, true);
+    }
+
+    // What comes before the transform on the way home, pair `from`
+    // to pair `to` of `size / 2 + 1`.
+    fn tangle(&self, re: &mut [Bin], im: &mut [Bin], from: usize, to: usize) {
+        let size = self.size;
+        for k in from..to {
+            if k == 0 {
+                let (first, last) = (re[0], re[size]);
+                (re[0], im[0]) = ((first + last) * 0.5, (first - last) * 0.5);
+            } else if k == size / 2 {
+                im[k] = -im[k];
+            } else {
+                let j = size - k;
+                let (p, q, r, s) = (re[k], im[k], re[j], im[j]);
+                let (er, ei) = ((p + r) * 0.5, (q - s) * 0.5);
+                let (u, v) = ((p - r) * 0.5, (q + s) * 0.5);
+                let (cos, sin) = (self.cos[k], self.sin[k]);
+                let (or, oi) = (u * cos - v * sin, u * sin + v * cos);
+                (re[k], im[k]) = (er - oi, ei + or);
+                (re[j], im[j]) = (er + oi, or - ei);
+            }
+        }
     }
 }
 
@@ -356,7 +443,42 @@ struct Tier {
     pieces: usize,
     stride: usize,
     fft: Real,
+    // How much of a sum is done each block of the smallest size, for
+    // a size too large to be done in three goes: nought for the
+    // sizes that are.
+    quota: usize,
 }
+
+// Pieces over this size have their sums done a little every block
+// of the smallest size and not in three goes: a transform this long
+// in one go is a tenth of a millisecond, which is most of a small
+// buffer. No latency the Mix by band offers has a piece so large,
+// so nothing that shipped before this is summed any differently.
+const THREE_GOES: usize = 1024;
+
+// How many steps a spread sum is, both filters wanted, by kind: its
+// transform forth, the telling apart, the keeping; then for each
+// filter the clearing, the weighing, the way home and the handing
+// over.
+fn spread_len(tier: &Tier, kind: usize) -> usize {
+    let (size, bins) = (tier.size, tier.size + 1);
+    match kind {
+        0 | 6 => tier.fft.fft.steps(),
+        1 | 5 => size / 2 + 1,
+        2 | 3 => bins,
+        4 => tier.pieces * bins,
+        _ => size / 2,
+    }
+}
+
+// The kind of step `phase` is, and which filter it is for.
+fn spread_kind(phase: usize) -> (usize, usize) {
+    match phase {
+        0..=2 => (phase, 0),
+        _ => (3 + (phase - 3) % 5, (phase - 3) / 5),
+    }
+}
+const SPREAD_END: usize = 13;
 
 // A filter, cut up for the sum: its first `block` taps as they are,
 // newest sample's tap last, and for each size of piece every piece as
@@ -416,6 +538,9 @@ struct Reach {
     // Which of the two filters this sum is being done for.
     wants: [bool; 2],
     turns: usize,
+    // Where a sum that is spread has got to: which step, and how far
+    // into it.
+    at: (usize, usize),
 }
 
 // One signal's memory.
@@ -458,6 +583,8 @@ pub struct Bands {
     to_flat: Option<f32>,
     fade_by: f32,
     cut_at_once: usize,
+    // Where the cutting of a piece too large for one go has got to.
+    cut_at: (usize, usize),
     // What is in use (or, while crossing, what is crossed to) was
     // made for this, and this is being worked out.
     made: BandMix,
@@ -517,6 +644,7 @@ impl Bands {
             step: Step::Rest,
             wants: [false; 2],
             turns: 0,
+            at: (SPREAD_END, 0),
         };
         let lane = || Lane {
             dry: vec![0.0; half.max(1)],
@@ -542,6 +670,7 @@ impl Bands {
             to_flat: None,
             fade_by: 1.0 / (FADE_MS * 0.001 * rate),
             cut_at_once: CUT_AT_ONCE * 2 * (rate / 750.0) as usize,
+            cut_at: (0, 0),
             made: plain,
             job: Job::Idle,
             doing: plain,
@@ -586,7 +715,7 @@ impl Bands {
         }
         self.fill_work(tap);
         self.doing = self.made;
-        self.job = Job::Cut(0);
+        (self.job, self.cut_at) = (Job::Cut(0), (0, 0));
         true
     }
 
@@ -598,6 +727,36 @@ impl Bands {
         self.fill_work(tap);
         self.cut_whole(self.cur);
         (self.job, self.cross) = (Job::Idle, Cross::Rest);
+    }
+
+    /// The same as `reshape` for a filter too long to hand over in
+    /// one go: `reshape_open`, then `reshape_fill` with every tap
+    /// from the middle out, in as many parts as wanted, then
+    /// `reshape_close`. False from `reshape_open` is "ask again".
+    pub fn reshape_open(&mut self) -> bool {
+        if self.job != Job::Idle || self.cross != Cross::Rest {
+            return false;
+        }
+        self.job = Job::Given;
+        true
+    }
+
+    /// Taps `from` on, counted from the filter's middle.
+    pub fn reshape_fill(&mut self, from: usize, taps: &[f64]) {
+        let half = self.half;
+        for (n, value) in taps.iter().enumerate().map(|(i, v)| (from + i, *v)) {
+            if n <= half {
+                self.work[half - n] = value;
+                self.work[half + n] = value;
+            }
+        }
+    }
+
+    pub fn reshape_close(&mut self) {
+        if self.job == Job::Given {
+            self.doing = self.made;
+            (self.job, self.cut_at) = (Job::Cut(0), (0, 0));
+        }
     }
 
     /// Carries on with a filter `reshape` began. Once a block.
@@ -651,6 +810,7 @@ impl Bands {
                 reach.seen_im.fill(0.0);
                 reach.fill = 0;
                 reach.step = Step::Rest;
+                reach.at = (SPREAD_END, 0);
                 for sum in &mut reach.sums {
                     sum.tail.fill(0.0);
                     sum.coming.fill(0.0);
@@ -751,7 +911,7 @@ impl Bands {
     fn work_on(&mut self) {
         let to = self.doing;
         match self.job {
-            Job::Idle => {}
+            Job::Idle | Job::Given => {}
             Job::Border(from) => {
                 // The next border with a step in mix across it.
                 let next = (from..to.count - 1).find(|k| to.mixes[*k] != to.mixes[k + 1]);
@@ -775,6 +935,25 @@ impl Bands {
                 let mut cut = 0;
                 'tiers: for (n, tier) in self.tiers.iter().enumerate() {
                     for piece in 0..tier.pieces {
+                        if at >= from && tier.quota > 0 {
+                            // A piece too large to cut in one go is
+                            // cut a part at a time, alone in its go.
+                            if cut > 0 {
+                                break 'tiers;
+                            }
+                            let whole = cut_part(
+                                &self.work,
+                                &mut self.taps[into],
+                                (n, tier, piece),
+                                (&mut self.re, &mut self.im),
+                                &mut self.cut_at,
+                                CUT_PART,
+                            );
+                            if whole {
+                                done = at + 1;
+                            }
+                            break 'tiers;
+                        }
                         if at >= from {
                             if cut >= self.cut_at_once {
                                 break 'tiers;
@@ -795,7 +974,7 @@ impl Bands {
                 let all: usize = self.tiers.iter().map(|tier| tier.pieces).sum();
                 self.job = match done.max(from) >= all {
                     true => self.cross_to(to),
-                    false => Job::Cut(done),
+                    false => Job::Cut(done.max(from)),
                 };
             }
         }
@@ -907,6 +1086,12 @@ impl Bands {
         it.fill += 1;
         if it.fill == block {
             self.turn(lane);
+        } else if it.fill == (1 + 2 * lane) * block / 4 {
+            // The large pieces' sums are done away from the end of
+            // a block, where the small ones' are, and each signal's
+            // at its own time: a quarter of the way through for the
+            // first and three quarters for the second.
+            self.spread_on(lane);
         }
         out
     }
@@ -941,6 +1126,11 @@ impl Bands {
                 continue;
             }
             full = reach.fill == tier.size;
+            if full && tier.quota > 0 {
+                // Never left undone: it is done by three quarters of
+                // the way, and this is for the case that cannot be.
+                spread(reach, tier, &self.taps, n, usize::MAX);
+            }
             if full {
                 // What was summed for the block now beginning is
                 // ready, and the block now full is next to be summed.
@@ -952,6 +1142,10 @@ impl Bands {
                 reach.step = Step::Forth;
                 reach.wants = wants;
                 reach.turns = 0;
+                reach.at = (0, 0);
+            }
+            if tier.quota > 0 {
+                continue;
             }
             if reach.step == Step::Rest {
                 continue;
@@ -995,6 +1189,16 @@ impl Bands {
         }
     }
 
+    // A block's worth more of the sums that are spread.
+    fn spread_on(&mut self, lane: usize) {
+        let reaches = self.lanes[lane].reach.iter_mut();
+        for (n, (tier, reach)) in self.tiers.iter().zip(reaches).enumerate() {
+            if tier.quota > 0 {
+                spread(reach, tier, &self.taps, n, tier.quota);
+            }
+        }
+    }
+
     // Adds to `work`, oldest tap first, the low-pass of the border at
     // `hz`, weighed by the step in mix across it. With the top band's
     // mix at the middle, the borders' low-passes are the whole filter.
@@ -1028,13 +1232,23 @@ fn tiers(block: usize, len: usize) -> Vec<Tier> {
     loop {
         let larger = size * GROW;
         let until = len.min(2 * larger);
-        tiers.push(Tier {
+        let mut tier = Tier {
             size,
             from,
             pieces: until.saturating_sub(from).div_ceil(size).max(1),
             stride,
             fft: Real::new(size),
-        });
+            quota: 0,
+        };
+        if size > THREE_GOES {
+            // All of it within three quarters of the blocks there
+            // are before it is wanted.
+            let all: usize = (0..SPREAD_END)
+                .map(|phase| spread_len(&tier, spread_kind(phase).0))
+                .sum();
+            tier.quota = all.div_ceil((3 * (size / block) / 4).max(1));
+        }
+        tiers.push(tier);
         if until >= len {
             return tiers;
         }
@@ -1061,6 +1275,86 @@ fn forth(reach: &mut Reach, tier: &Tier) {
     let at = reach.seen_at * bins;
     reach.seen_re[at..at + bins].copy_from_slice(&reach.re[..bins]);
     reach.seen_im[at..at + bins].copy_from_slice(&reach.im[..bins]);
+}
+
+// As much as `most` steps more of a sum that is spread: the same
+// sums as `forth`, `weigh` and `back` do in three goes, in the same
+// order, a little at a time. True once it is all done.
+fn spread(reach: &mut Reach, tier: &Tier, taps: &[Taps; 2], n: usize, most: usize) -> bool {
+    let (size, bins, pieces) = (tier.size, tier.size + 1, tier.pieces);
+    let mut left = most;
+    loop {
+        let (phase, pos) = reach.at;
+        if phase >= SPREAD_END {
+            return true;
+        }
+        let (kind, which) = spread_kind(phase);
+        let len = match phase < 3 || reach.wants[which] {
+            true => spread_len(tier, kind),
+            false => 0,
+        };
+        if pos >= len {
+            reach.at = (phase + 1, 0);
+            continue;
+        }
+        if left == 0 {
+            return false;
+        }
+        let to = pos + left.min(len - pos);
+        let sum = &mut reach.sums[which];
+        match kind {
+            0 => tier
+                .fft
+                .fft
+                .part(&mut reach.re, &mut reach.im, false, pos, to),
+            1 => tier.fft.untangle(&mut reach.re, &mut reach.im, pos, to),
+            2 => {
+                if pos == 0 {
+                    reach.seen_at = (reach.seen_at + 1) % pieces;
+                }
+                let at = reach.seen_at * bins;
+                reach.seen_re[at + pos..at + to].copy_from_slice(&reach.re[pos..to]);
+                reach.seen_im[at + pos..at + to].copy_from_slice(&reach.im[pos..to]);
+            }
+            3 => {
+                sum.re[pos..to].fill(0.0);
+                sum.im[pos..to].fill(0.0);
+            }
+            4 => {
+                let mut i = pos;
+                while i < to {
+                    let (piece, first) = (i / bins, i % bins);
+                    let last = (first + (to - i)).min(bins);
+                    let seen = ((reach.seen_at + pieces - piece) % pieces) * bins;
+                    let at = piece * bins;
+                    let (gr, gi) = (
+                        &taps[which].re[n][at..at + bins],
+                        &taps[which].im[n][at..at + bins],
+                    );
+                    let (xr, xi) = (
+                        &reach.seen_re[seen..seen + bins],
+                        &reach.seen_im[seen..seen + bins],
+                    );
+                    for k in first..last {
+                        sum.re[k] += gr[k] * xr[k] - gi[k] * xi[k];
+                        sum.im[k] += gr[k] * xi[k] + gi[k] * xr[k];
+                    }
+                    i += last - first;
+                }
+            }
+            5 => tier.fft.tangle(&mut sum.re, &mut sum.im, pos, to),
+            6 => tier.fft.fft.part(&mut sum.re, &mut sum.im, true, pos, to),
+            _ => {
+                let (half, scale) = (size / 2, 1.0 / size as Bin);
+                for j in pos..to {
+                    sum.coming[2 * j] = (sum.re[half + j] * scale) as f32;
+                    sum.coming[2 * j + 1] = (sum.im[half + j] * scale) as f32;
+                }
+            }
+        }
+        left -= to - pos;
+        reach.at = (phase, to);
+    }
 }
 
 // Every piece of one filter times the block it reaches, added up.
@@ -1097,6 +1391,69 @@ fn back(sum: &mut Sum, tier: &Tier, now: bool) {
     let pairs = sum.re[half..tier.size].iter().zip(&sum.im[half..tier.size]);
     for (to, (even, odd)) in into.chunks_exact_mut(2).zip(pairs) {
         (to[0], to[1]) = ((*even * scale) as f32, (*odd * scale) as f32);
+    }
+}
+
+// How many steps of cutting a large piece are done in one go.
+const CUT_PART: usize = 4096;
+
+// As much as `most` steps more of cutting one piece too large to cut
+// in one go: the same as `cut_piece`, a part at a time. True once
+// the piece is cut.
+fn cut_part(
+    work: &[f64],
+    into: &mut Taps,
+    (n, tier, piece): (usize, &Tier, usize),
+    (re, im): (&mut [Bin], &mut [Bin]),
+    at: &mut (usize, usize),
+    most: usize,
+) -> bool {
+    let (size, bins) = (tier.size, tier.size + 1);
+    let tap = |i: usize| {
+        work.get(tier.from + piece * size + i)
+            .copied()
+            .unwrap_or(0.0) as Bin
+    };
+    let mut left = most;
+    loop {
+        let (phase, pos) = *at;
+        let len = match phase {
+            0 => size,
+            1 => tier.fft.fft.steps(),
+            2 => size / 2 + 1,
+            3 => bins,
+            _ => {
+                *at = (0, 0);
+                return true;
+            }
+        };
+        if pos >= len {
+            *at = (phase + 1, 0);
+            continue;
+        }
+        if left == 0 {
+            return false;
+        }
+        let to = pos + left.min(len - pos);
+        match phase {
+            0 => {
+                for i in pos..to {
+                    (re[i], im[i]) = match i < size / 2 {
+                        true => (tap(2 * i), tap(2 * i + 1)),
+                        false => (0.0, 0.0),
+                    };
+                }
+            }
+            1 => tier.fft.fft.part(re, im, false, pos, to),
+            2 => tier.fft.untangle(re, im, pos, to),
+            _ => {
+                let start = piece * bins;
+                into.re[n][start + pos..start + to].copy_from_slice(&re[pos..to]);
+                into.im[n][start + pos..start + to].copy_from_slice(&im[pos..to]);
+            }
+        }
+        left -= to - pos;
+        *at = (phase, to);
     }
 }
 
@@ -1371,6 +1728,114 @@ mod tests {
                 assert!(
                     out[taps.len()..].iter().all(|x| x.abs() < 2e-8),
                     "{rate} Hz, {ms} ms: it rings on"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_transform_done_a_part_at_a_time_is_the_transform_to_the_last_bit() {
+        for size in [64usize, 512, 4096] {
+            let fft = Fft::new(size);
+            let wave = |i: usize| (((i * 7919) % 1013) as Bin / 506.5) - 1.0;
+            for back in [false, true] {
+                let (mut re, mut im): (Vec<Bin>, Vec<Bin>) = (
+                    (0..size).map(wave).collect(),
+                    (0..size).map(|i| wave(i + 17)).collect(),
+                );
+                let (mut pr, mut pi) = (re.clone(), im.clone());
+                fft.run(&mut re, &mut im, back);
+                // In ragged parts, some of them nothing.
+                let mut at = 0;
+                let mut step = 1;
+                while at < fft.steps() {
+                    let to = (at + step).min(fft.steps());
+                    fft.part(&mut pr, &mut pi, back, at, to);
+                    fft.part(&mut pr, &mut pi, back, to, to);
+                    at = to;
+                    step = (step * 5 + 3) % 977 + 1;
+                }
+                assert!(re == pr && im == pi, "{size}, back {back}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_filter_too_long_for_three_goes_is_summed_a_little_a_block_and_tap_for_tap() {
+        // 170 and 340 ms have pieces of 4096, which are not summed
+        // in three goes but a little every 64 samples. One sample
+        // in: what comes out is the filter, to what a sample holds;
+        // and a filter crossed to, cut a part at a time, likewise.
+        for (rate, ms) in [(RATE, 170), (RATE, 340), (96_000.0, 170)] {
+            let shape =
+                |n: usize| 0.3 / (1.0 + 0.01 * n as f64) * if n % 3 == 0 { 1.0 } else { -0.5 };
+            let mut bands = Bands::shaped(rate, ms, shape);
+            assert!(bands.tiers.iter().any(|tier| tier.quota > 0), "{ms} ms");
+            let check = |bands: &mut Bands, shape: &dyn Fn(usize) -> f64, said: &str| {
+                let half = bands.delay();
+                for _ in 0..37 {
+                    bands.next(0, 0.0, 0.0);
+                }
+                let out: Vec<f32> = (0..2 * half + 200)
+                    .map(|i| bands.next(0, 0.0, if i == 0 { 1.0 } else { 0.0 }))
+                    .collect();
+                for (n, got) in out.iter().enumerate().take(2 * half + 1) {
+                    let want = shape(n.abs_diff(half));
+                    assert!(
+                        (*got as f64 - want).abs() < 2e-8,
+                        "{rate} Hz, {ms} ms, {said}, tap {n}: {got} for {want}"
+                    );
+                }
+                assert!(
+                    out[2 * half + 1..].iter().all(|x| x.abs() < 2e-8),
+                    "{said}: rings on"
+                );
+            };
+            check(&mut bands, &shape, "as made");
+            let other = |n: usize| {
+                if n < 2000 {
+                    0.001 * (n % 7) as f64
+                } else {
+                    0.0
+                }
+            };
+            assert!(bands.reshape(other));
+            for _ in 0..4000 {
+                bands.shape_on();
+                for _ in 0..64 {
+                    bands.next(0, 0.0, 0.0);
+                }
+            }
+            check(&mut bands, &other, "crossed to");
+            // And handed over a part at a time.
+            let third: Vec<f64> = (0..=bands.delay()).map(|n| shape(n) * 0.5).collect();
+            assert!(bands.reshape_open());
+            assert!(!bands.reshape(other), "it is busy");
+            for (i, part) in third.chunks(1000).enumerate() {
+                bands.reshape_fill(1000 * i, part);
+            }
+            bands.reshape_close();
+            for _ in 0..4000 {
+                bands.shape_on();
+                for _ in 0..64 {
+                    bands.next(0, 0.0, 0.0);
+                }
+            }
+            check(&mut bands, &|n| shape(n) * 0.5, "given in parts");
+        }
+    }
+
+    #[test]
+    fn no_latency_the_mix_offers_is_summed_any_differently() {
+        // The pieces of every latency the Mix by band has, at every
+        // rate, are small enough for three goes: so nothing that
+        // shipped before the long filters is touched by them.
+        for rate in [44_100.0, 48_000.0, 88_200.0, 96_000.0, 176_400.0, 192_000.0] {
+            for ms in LATENCIES_MS {
+                let bands = Bands::new(rate, ms);
+                assert!(
+                    bands.tiers.iter().all(|tier| tier.quota == 0),
+                    "{rate}, {ms}"
                 );
             }
         }

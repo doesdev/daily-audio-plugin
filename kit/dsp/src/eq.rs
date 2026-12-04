@@ -2534,9 +2534,9 @@ mod tests {
         // up at Q 4, by how far it strays from analog at its worst
         // pitch, for each length and where the bell is put. These
         // are what `docs/eq.md` gives for choosing a length.
-        let lengths = [20u32, 40, 85, 170, 340];
+        let lengths = [20u32, 40, 85, 170, 340, 680];
         // The lowest such a bell is right within half a dB.
-        let lowest = [1000.0f32, 500.0, 250.0, 125.0, 60.0];
+        let lowest = [1000.0f32, 500.0, 250.0, 125.0, 60.0, 30.0];
         for (ms, least) in lengths.into_iter().zip(lowest) {
             let mut line = Vec::new();
             for hz in [30.0f32, 60.0, 125.0, 250.0, 500.0, 1000.0] {

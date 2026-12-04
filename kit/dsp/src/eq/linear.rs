@@ -123,8 +123,8 @@ enum Job {
     Lay(usize, usize),
     Turn(usize),
     Take(usize, usize),
-    // Handing one of the four to its engine.
-    Give(usize),
+    // Handing one of the four to its engine, from this tap on.
+    Give(usize, usize),
 }
 
 #[derive(Clone)]
@@ -381,29 +381,43 @@ impl Linear {
                 }
                 self.job = match (to == self.half + 1, which) {
                     (false, _) => Job::Take(which, to),
-                    (true, 3) => Job::Give(0),
+                    (true, 3) => Job::Give(0, 0),
                     (true, _) => Job::Lay(which + 1, 0),
                 };
             }
-            Job::Give(which) => {
-                let taps = &self.taps[which];
-                if !self.awake[which] || self.engines[which].reshape(|n| taps[n]) {
-                    // One given nothing runs on until what it had
-                    // has been crossed from and has rung out.
-                    let nothing = match which {
-                        0 => false,
-                        1 => !self.crossed,
-                        _ => !self.sided,
-                    };
-                    if nothing && self.awake[which] && self.until[which] == 0 {
-                        self.until[which] =
-                            2 * self.half + self.rate as usize / 10 + 4 * self.block;
-                    }
-                    self.job = match which {
-                        3 => Job::Idle,
-                        _ => Job::Give(which + 1),
-                    };
+            Job::Give(which, from) => {
+                let nothing = match which {
+                    0 => false,
+                    1 => !self.crossed,
+                    _ => !self.sided,
+                };
+                let next = match which {
+                    3 => Job::Idle,
+                    _ => Job::Give(which + 1, 0),
+                };
+                if !self.awake[which] {
+                    self.job = next;
+                    return;
                 }
+                if from == 0 && !self.engines[which].reshape_open() {
+                    // Still crossing to the last: asked again.
+                    return;
+                }
+                let to = from
+                    .saturating_add(most.saturating_mul(MOVES))
+                    .min(self.half + 1);
+                self.engines[which].reshape_fill(from, &self.taps[which][from..to]);
+                if to <= self.half {
+                    self.job = Job::Give(which, to);
+                    return;
+                }
+                self.engines[which].reshape_close();
+                // One given nothing runs on until what it had has
+                // been crossed from and has rung out.
+                if nothing && self.until[which] == 0 {
+                    self.until[which] = 2 * self.half + self.rate as usize / 10 + 4 * self.block;
+                }
+                self.job = next;
             }
         }
     }
@@ -411,7 +425,7 @@ impl Linear {
     // Does all of the work there is, now, and puts the filters in
     // use whole: for before the sound starts.
     pub(super) fn settle(&mut self) {
-        while self.job != Job::Idle && !matches!(self.job, Job::Give(_)) {
+        while self.job != Job::Idle && !matches!(self.job, Job::Give(..)) {
             self.work(usize::MAX);
         }
         self.job = Job::Idle;

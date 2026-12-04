@@ -291,29 +291,43 @@ by how far it strays from analog at its worst pitch, in dB:
 | 85 ms | 2.6 | 1.1 | 0.37 | 0.10 | 0.03 |
 | 170 ms | 1.2 | 0.37 | 0.10 | 0.03 | 0.01 |
 | 340 ms | 0.39 | 0.10 | 0.03 | 0.01 | 0.00 |
+| 680 ms | 0.11 | 0.03 | 0.01 | 0.00 | 0.00 |
 
-Wider bands are right far lower. Pro-Q 4's lengths run from 70 ms
-to 1.5 s at 44.1 kHz, so its longest tells low pitches apart four
-times better than 340 ms does; any length can be asked for here,
-and what it costs past 340 ms has not been measured.
+Wider bands are right far lower: at 680 ms that bell is within
+0.39 dB put at 30 Hz. Pro-Q 4's lengths run from 70 ms to 1.5 s at
+44.1 kHz; any length can be asked for here, and 1.5 s works and is
+right lower still, but is over the small-buffer ceiling.
 
 Bands that follow the level, and all passes, cannot be levels in a
 long filter. They run as filters after it, as they always do, with
 the key made to wait as long as the sound.
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at
-40 ms, 0.75% at 85, 0.99% at 170 and 1.03% at 340, however many
-bands; about twice that while a band is on the middle or sides, or
+40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680,
+however many bands; about twice that while a band is on the middle or sides, or
 on the left or right alone, and three times with both. While a
 change is being worked out it is about 3% more.
 
-It is not yet fit for the smallest buffers at every length. The
-slowest 16 samples take 9% of their own time at 40 ms and 10% at
-85 ms at 48 kHz, but 33% at 170 ms (53% with a change) and 36% at
-340 ms; and at 96 kHz 21% at 40 ms and 78% or more from 85 ms up.
-That is the long-filter engine transforming its largest pieces in
-one go, which nothing before this asked it to do at these lengths.
-Its own transform wants doing in steps, as the one here is.
+It fits the smallest buffers. The slowest 16 samples take 8% of
+their own time at 40 ms, 12% at 170 ms, 14% at 340 ms and 19% at
+680 ms at 48 kHz (a few more with a change being worked out), and at
+96 kHz 22% at 40 ms and 36% at 340 ms, against the kit's ceiling of
+a half. Before the long-filter engine's largest pieces were summed
+a little every block (below) those were 33% at 170 ms at 48 kHz and
+78% and over from 85 ms at 96 kHz. Past that it is over: 45% at
+1.5 s at 48 kHz, and 70% and more from 680 ms at 96 kHz.
+
+The long-filter engine sums a filter in pieces of several sizes, and
+did each large piece's sum in three goes: its transform, the
+weighing, and the way home. A transform of a 4096 sample piece in
+one go is a tenth of a millisecond, most of a small buffer. Pieces
+over 1024 are now summed a few thousand steps every 64 samples, by a
+transform that can be stopped and picked up anywhere and is the same
+transform to the last bit; each of the two signals does its share at
+its own moment in a block, away from where the small pieces do
+theirs; and a new filter is handed over and cut up a part at a time
+as well. No latency the Mix by band offers has a piece so large, so
+nothing that shipped is summed any differently.
 
 ## Doubles
 
@@ -363,11 +377,10 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
   above 10 kHz is out by up to 1 dB in its first 20 dB at the
   steepest. Bells, shelves and cuts lower down are no longer under
   on this count.
-- **Phase**: linear phase to 340 ms measured, where Pro-Q 4 goes to
-  1.5 s and so is right lower down for narrow bands; not fit for
-  16 sample buffers at 170 ms and over at 48 kHz, or at 85 ms and
-  over at 96 kHz; bands that follow the level stay as filters in
-  it, where Pro-Q 4's are linear too. And no phase that matches an
+- **Phase**: linear phase fits the smallest buffers to 680 ms at
+  48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s; bands
+  that follow the level stay as filters in it, where Pro-Q 4's are
+  linear too. And no phase that matches an
   analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog),
   and none mixed between the two.
 - **Dynamic bands**: bells, shelves and tilts only, where Pro-Q 4

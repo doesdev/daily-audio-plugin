@@ -6,6 +6,16 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- The long filter (`Bands`) sums its largest pieces a little every
+  block and not in three goes, by a transform that can be stopped
+  and picked up anywhere. Linear phase in the equaliser now fits a
+  16 sample buffer to 680 ms at 48 kHz and 340 ms at 96 kHz: the
+  slowest 16 samples at 170 ms fell from 33% of their time to 12%,
+  and at 96 kHz and 85 ms from 78% to 28%. A filter too long to
+  hand over in one go is given a part at a time (`reshape_open`,
+  `reshape_fill`, `reshape_close`). No latency the Mix by band
+  offers has a piece large enough to be summed this way, so no
+  plugin's sound or timing changes.
 - `kit_dsp::Eq::linear(rate, ms)`: the equaliser in linear phase,
   `latency()` samples late. Its curve is the analog one (within
   0.001 dB from 150 Hz up with 85 ms), bands on the left, right,
