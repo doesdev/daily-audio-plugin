@@ -1,0 +1,19 @@
+# Kit Room
+
+The kit's reverb, alone: the room every Daily Audio Plugin that puts
+a sound in a room is built on, with nothing before it and nothing
+after. Free, and it stays free.
+
+![The editor](docs/images/editor.png)
+
+- `src/lib.rs`: the spec and the sound, which is `kit_dsp::Reverb`
+  and nothing of its own.
+- `ui/main.js`, `ui/style.css`: the editor: how long each pitch
+  rings, as a line with five dots to drag.
+- `tests/suite.rs`: the checks every plugin is held to.
+- `tests/sound.rs`: what this plugin itself promises, the first of
+  which is that it is the kit's reverb sample for sample.
+- `docs/manual.md`, `docs/scenes.json`, `docs/images/`: the manual and
+  the scenes its pictures are taken from.
+- `examples/demo.rs`: renders WAV demos to listen to.
+- `NOVELTY.md`: why this one is not new, and says so.

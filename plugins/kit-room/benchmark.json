@@ -1,0 +1,68 @@
+{
+  "plugin": "kit-room",
+  "kind": "Algorithmic reverb, free",
+  "leaders": [
+    {
+      "who": "Valhalla Supermassive",
+      "does": "Free, and the free reverb most lists put first: many feedback delay network modes for massive reverbs and delays, feedback, density and modulation, a freeze-like infinite feedback, and no setting of the time by pitch",
+      "source": "https://output.com/blog/best-reverb-plugins"
+    },
+    {
+      "who": "TAL-Reverb-4",
+      "does": "Free. A plate with an eighties cast and a small set of controls, quick to set, with a sound people know by ear",
+      "source": "https://blog.landr.com/best-reverb-plugins"
+    },
+    {
+      "who": "Dragonfly Reverb",
+      "does": "Free and open. Hall, room, plate and early reflections as four plugins, built on the Freeverb3 algorithms, with many settings each",
+      "source": "https://bedroomproducersblog.com/free-vst-plugins/reverb/"
+    },
+    {
+      "who": "FabFilter Pro-R 2",
+      "does": "Paid, and what setting decay by pitch is judged by: the Decay Rate EQ, up to six bands drawn over pitch, with a spectrum behind it that falls as the room does, predelay, ducking, freeze",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffpror2-manual.pdf"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "How long each pitch rings, as a line with five dots dragged where they stand, which no free leader draws. Under Pro-R 2: its bands can be added, moved across and widened, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points anywhere, and the picture should let them be added and moved."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift. The times are seconds and the room meets them at each pitch, which a test holds it to."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; help adds ranges."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look and one room. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has no predelay, no early reflections to set and no filter in or out, which every leader has; those go into the kit's reverb first. Nobody has set it beside the free leaders by ear."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own; a person's are files they can copy and share. Every leader ships many more."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "The room works on left and right as a stereo room does; nothing in it treats the middle and the sides apart",
+    "tube": "It is the kit's reverb alone; Kit Valve is the valve alone",
+    "transformer": "It is the kit's reverb alone; Kit Iron is the transformer alone",
+    "quality": "It bends nothing: a room adds no harmonics to fold back, so there is nothing to oversample",
+    "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a room is driven harder by a louder input",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}

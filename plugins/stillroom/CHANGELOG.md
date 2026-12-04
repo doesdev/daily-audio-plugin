@@ -1,5 +1,13 @@
 # Stillroom: what changed
 
+## 0.1.5 (2026-12-04)
+
+- The room cannot be knocked over. Settings thrown from one extreme
+  to another while the room was ringing could, in the kit's reverb,
+  make a bang or silence it for good; that is fixed in the kit.
+  Stillroom's own settings never reached that far apart, and it
+  sounds as it did.
+
 ## 0.1.4 (2026-12-04)
 
 - Nothing to hear or see: how still the pitch is is now read by the

@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Reverb` keeps its footing when it is thrown about. A
+  room full of sound, set in one move from one extreme shape to
+  another (a tenth of a second beside thirty, in the largest room,
+  then the reverse), could put out a bang hundreds of times louder
+  than anything that went in, or something that was not a number,
+  and never recover. Kit Room found it: its five times are five
+  settings a host may throw anywhere at once. Now no one filter of a
+  line is asked for more than 60 dB either way, a line's filters
+  forget what they held when they are set far from what they were,
+  and a line that does lose its footing gives silence once rather
+  than passing it round. A room set within reason, or moved by
+  hand, sounds as it did.
 - `kit_dsp::Stillness`: how still the pitch is, from 0 to 1, read
   from `kit_dsp::Pitch`: it grows while one note holds (vibrato
   inside Steady counts) and falls when the pitch moves. It was
