@@ -1,0 +1,58 @@
+{
+  "plugin": "kit-sides",
+  "kind": "Mid and side utility, free",
+  "leaders": [
+    {
+      "who": "Voxengo MSED",
+      "does": "Free. Mid-side encoder and decoder with an inline mode: gain, pan and mute for each half, 180 degree phase flips, channel swap, a vectorscope and correlation and balance meters",
+      "source": "https://voxengo.com/product/msed/features"
+    },
+    {
+      "who": "iZotope Ozone Imager",
+      "does": "Free. Narrows or widens with simple controls, a Stereoize mode that turns mono into stereo, and three vectorscope meters with correlation",
+      "source": "https://www.pluginboutique.com/product/2-Effects/27-Stereo-Width/5997-Ozone-Imager-2?a_aid=5d08a894507cb"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "A bar for each half, soft as it came in and solid as it goes out, over four seconds of both: clearer than MSED's meters on what Balance is doing. But the cloud of dots both leaders put on the face is a sheet away here."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as MSED has."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; help adds ranges."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; a utility wants no more."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Four of its own; there is little to preset. A person's are files they can copy and share."
+    }
+  },
+  "tools": {
+    "mix": "It changes only the level of each half, so there is nothing made to blend with what came in",
+    "match": "Balance only turns a half down, and how much quieter that is is the point of hearing it; Output makes it up",
+    "mid_side": true,
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It bends nothing, so there is nothing to oversample",
+    "levels": "It bends nothing, so pushing it harder changes nothing: it has an Output alone",
+    "stereo": true,
+    "bands": "It has no Mix to set by band",
+    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}

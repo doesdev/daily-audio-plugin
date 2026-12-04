@@ -1,0 +1,58 @@
+{
+  "plugin": "kit-iron",
+  "kind": "Transformer saturation, free",
+  "leaders": [
+    {
+      "who": "Kazrog True Iron",
+      "does": "Paid. Six classic line transformers by name (UTC, Western Electric, Haufe, Marinair and others), with strength, input impedance, a Crush control and wet/dry",
+      "source": "https://www.kvraudio.com/forum/viewtopic.php?p=7321972"
+    },
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "Paid. A transformer mode among many saturation styles, in bands with modulation; found subtle beside True Iron by its users",
+      "source": "https://www.kvraudio.com/forum/viewtopic.php?p=8900640"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "meets",
+      "note": "The core's curve with how full the sound has it and where it rests, dragged for Drive and Iron. True Iron shows knobs; Saturn 2 shows bands and a spectrum."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; help adds ranges."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "True Iron's six are measured from transformers people know by name and want. Kit Iron's core is a model set by hand with levers that ask you to know what a core is, and nobody has compared the two by ear."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Five of its own and the kit's transformer characters in its window; a person's are files they can copy and share."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike and never splits them into mid and side",
+    "tube": "It is the kit's transformer alone; Kit Valve is the valve alone",
+    "transformer": true,
+    "quality": true,
+    "levels": true,
+    "stereo": "It treats left and right alike and never splits them into mid and side",
+    "bands": true,
+    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}

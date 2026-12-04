@@ -438,3 +438,8 @@ idea that needs one waits for it.
 - Moving pitch, past the base the kit now has (`kit_dsp::Shift`,
   above).
 
+**A loudness meter.** Loudness to BS.1770 (momentary, short term
+and integrated with its gates), loudness range and true peak, held
+to the EBU's test signals. The kit's meters are peaks. Kit Meters,
+the fourth of the kit's pieces to be given away
+(`docs/daily-run.md`), waits for this.

@@ -1,0 +1,8 @@
+/* Kit Iron's own look, over the kit's. Eight settings sit in one row
+   rather than the kit's four: the seven that shape the transformer,
+   then the way out. The gap between them is narrower than the
+   kit's. */
+.kit-values {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: 8px;
+}

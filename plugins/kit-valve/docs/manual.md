@@ -1,0 +1,273 @@
+# Kit Valve
+
+Kit Valve is a valve stage on its own. It is the valve every Daily
+Audio Plugin with a valve in it is built on (Undertow's, Shiver's),
+with nothing put in front of it and nothing after: the same curve,
+the same seven settings, the same oversampling. It is free, and it
+stays free.
+
+Push a sound into it and the sound is bent the way a valve bends it:
+rounded at the top first, then at the bottom, with harmonics added
+that were not there. Gently, that is warmth and a little weight.
+Hard, it is grit.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Kit Valve on a track and turn up **Input**, the inner ring of
+the knob on the left. That is how hard the sound is pushed into the
+valve, and it is the main control: the harder the push, the more the
+valve does. With the link under the knob on, Output comes down as
+Input goes up, so you hear the change in tone and not just a change
+in level.
+
+Then choose how the valve is wired with **Triode**, **Strapped** or
+**Pentode** at the foot, and shape it with the six numbers above.
+
+### The picture
+
+The dark glass shows the valve's curve. Along the bottom is what goes
+in, up the side what comes out. The dashed line is a plain wire,
+which gives back what it is given. The curve is the valve: where it
+leaves the dashed line, the sound is being bent.
+
+The dot is where the valve rests with nothing coming in. The heavy
+stretch of the curve is how far the sound is swinging along it now,
+and **Swing** under it says how far that is, as a share of the way to
+the picture's edge. A sound that stays on the straight part near the
+dot comes out as it went in. One that swings out to where the curve
+flattens is being rounded off.
+
+![Pushed 12 dB into a pentode with the grid conducting](images/pushed.png)
+
+Drag the picture across for Input and up for Bias.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it.
+
+![Grid being dragged: the top of the curve gives out sooner](images/held.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one. The foot of the sheet says what
+the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it. With a number selected you can also start typing
+digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside
+the name is the preset that is loaded. Press it to open the presets:
+point at one to hear it, press it to keep it, and **Save as new**
+keeps your own, as a file under
+`%APPDATA%\doesdev\Kit Valve\Presets`. Kit Valve comes with five: A
+little warm, Open pentode, Starved, Held straight, and Pushed and
+blooming.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
+and **A B** flips between two sets of settings. The stacked bars step
+through three densities, the split disc switches theme, the two
+sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### The valve
+
+**Stage** is how the valve is wired. A **Triode** has a lopsided
+curve: it rounds one half of a wave before the other, which adds even
+harmonics, the octave above a note first. A **Pentode** bends both
+halves alike and adds odd harmonics, which is a harder, brighter
+sound. **Strapped** is a pentode wired as a triode, between the two.
+Kit Valve opens on a triode.
+
+**Bias**, from -100 to 100%, is where on its curve the valve rests.
+At 0% it rests in the middle of the straight part. Off centre it
+rests nearer one bend, so one half of every wave is rounded sooner
+than the other: more even harmonics, and at the far ends a starved,
+sputtering sound. It opens at 25%.
+
+![Bias pulled down: the valve rests near the bottom of its curve](images/starved.png)
+
+**Grid**, from 0 to 100%, is how suddenly the top half of a wave
+gives out, as a valve's grid starts to conduct when it is driven past
+its cathode. At 0% the top rounds over slowly. Higher, it stops
+short. It opens at 30%.
+
+**Bloom**, from 0 to 100%, is how far a loud sound pushes the valve
+off its rest, and how slowly it comes back. A hit shifts where the
+valve sits for a moment, so what follows the hit is bent differently
+from the hit itself. It opens at 10%.
+
+**Feedback**, from 0 to 100%, is how much the stage holds itself
+straight by feeding some of what comes out back to its start. More
+is cleaner at low levels and then a harder knee when it does give.
+
+**Sag**, from 0 to 100%, is how far a held loud sound eases back as
+the valve's supply droops under the load.
+
+**Glow**, from 0 to 100%, is how high the harmonics it adds sit: the
+sheen of the top end.
+
+Feedback, Sag and Glow rest at 0%, where they do nothing.
+
+### The tube window
+
+**Tube**, at the foot, opens the same valve in its own window, as
+every Daily Audio Plugin with a valve has it: the curve drawn larger,
+the seven settings, and a list of characters, each a valve of a known
+kind set up for you. Choosing a character sets the seven; they are
+the same seven as on the main sheet, so either place moves both.
+
+![The tube window, with a character chosen](images/tube.png)
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the effect in the low mids and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands left or right to move it, and double-click a
+border to take it away. With the keyboard, the arrow keys set a band
+or move a border, Enter cuts a band in two and Delete takes a border
+away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not
+step at a border, it crosses it, and the crossing is the same width
+in Hz wherever the border is: wide to look at in the bass and a hair
+in the treble.
+
+Only what Kit Valve changed is divided into bands. The sound that came
+in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside
+its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
+Wide bands high up need little, and a narrow band low down needs the
+most, because telling 90 Hz from 190 Hz takes a longer look at the
+sound than telling 2 kHz from 5 kHz. The sheet says when a move
+changes it. Your host is told the new figure when you let go, and
+keeps the track in time; expect a short gap in the sound as it does.
+There is no way of doing this with no latency that leaves the dry
+sound untouched, so there is none here: for no latency, keep to one
+band.
+
+While Mix is set by band the Mix number on the main sheet is replaced
+by the bands themselves. Press them, or the button, to open the sheet
+again.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with four bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends what the valve makes with the sound that came in,
+from 0 to 100%.
+
+The knob at the left of the glass is two rings, with their numbers
+under "Level". The inner ring is **Input**: how hard the sound is
+pushed into the valve, from -24 to +24 dB. The outer ring is
+**Output**: the level after everything else, from -24 to +24 dB. Each
+ring fills from the top, the way the number goes. Drag in the middle
+for the inner ring and nearer the edge for the outer.
+
+![Input dragged up: with the link on, Output comes down to meet it](images/levels.png)
+
+The button under the knob is the **link** (**Link levels** in a host's list). On, moving one ring moves
+the other the opposite way by the same amount, so pushing the valve
+harder does not make the track louder. Off, each ring is its own. The
+link is the editor's: automation of Input from the host does not move
+Output.
+
+The two meters beside the knob are the level coming **In** and the
+level going **Out**.
+
+**Match**, beside the bypass at the top, holds what goes out at the
+loudness of what came in, so you hear what the valve does to the tone
+and are not fooled by its being louder. It follows slowly, over about
+a second, so it never pumps. Output is still yours on top of it.
+
+### Quality
+
+A valve adds harmonics, and the ones above half the sample rate would
+fold back down as tones that were never played. Kit Valve runs its
+valve at a higher rate inside to keep them out. How much higher is
+set in the settings (the button with two sliders).
+
+![The settings, with Oversampling and When rendering](images/quality.png)
+
+**Oversampling** is what you hear while playing. **Auto**, where it
+rests, uses what the sound needs at that moment: nothing for a quiet
+sound that is not being bent, more as it is pushed. **Off**, **2x**,
+**4x**, **8x** and **16x** fix it.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with the finest of everything else, **As playing** is whatever
+Oversampling says, and the rest fix it.
+
+Kit Valve comes out a little late for this: 39 samples
+while playing and 65 when rendering. It tells your host,
+which lines the other tracks up with it.
+
+### Left and right
+
+Each side has its own valve, set the same. Kit Valve never splits
+the sound into middle and sides.
+
+## Troubleshooting
+
+**Nothing changes.** The sound is not reaching the bends of the
+curve. Watch Swing under the picture, and turn Input up until the
+heavy stretch reaches where the curve leaves the dashed line.
+
+**It got much louder, or quieter.** Turn the link under the knob on,
+or turn Match on.
+
+**It sputters and cuts out.** Bias is far from the middle, so the
+valve rests near where it stops conducting. Bring Bias toward 0%.
+
+**The top end is harsh.** Lower Grid and Glow, choose Triode, or set
+the Mix by band so the top is left as it came.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 6 dB is 6 dB everywhere, and a value past another's range
+stops at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project. Each instance is listed by the
+track it is on and then its plugin, as in "Drum Bus, Undertow". Where
+a host does not tell a plugin its track, or two would read alike,
+they are numbered in the order they were added.
