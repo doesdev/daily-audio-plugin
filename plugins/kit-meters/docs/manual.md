@@ -1,0 +1,153 @@
+# Kit Meters
+
+Kit Meters tells you how loud a sound is, the way broadcasters and
+streaming services measure it. It listens and changes nothing: what
+goes in comes out, to the bit.
+
+A peak meter says how high the samples reach, which is not how loud
+a thing sounds. Loudness is measured in LUFS: the sound is weighted
+the way an ear weights it, less for deep bass and a little more for
+the top, and averaged. It is the number a streaming service turns
+your track down by, and the number a broadcaster will send a
+programme back for.
+
+It is free, and it stays free.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Kit Meters last on your mix bus, after everything else. Set
+**Target** to where you are aiming: -14 LUFS for most streaming, -23
+for broadcast in Europe, -24 in America. Play the whole track from
+the start. When it ends, **Integrated** is the track's loudness, and
+the words beside it say how far over or under the target that is.
+
+Flip **Restart** before each pass, so the count begins where the
+track does.
+
+### The picture
+
+The dark glass is the meter. Three bars, each with its figure in
+LUFS:
+
+- **Momentary** is the last 400 thousandths of a second: how loud it
+  is right now.
+- **Short term** is the last three seconds: how loud this passage
+  is.
+- **Integrated** is everything since the count began, with the quiet
+  stretches left out so that a pause, or silence before the first
+  note, does not pull the figure down. This is the one a target is
+  met by, and it is drawn brightest.
+
+The dashed line down all three is the Target. Beside Integrated the
+words say **on target** within half a unit, or how far **over** or
+**under**.
+
+![Aiming for -18, and a little under](images/held.png)
+
+Under the bars, **Range** is how far the loudness moved between the
+quiet passages and the loud ones, in loudness units (LU): a few for
+a dense pop mix, ten or more for something with real quiet in it.
+**True peak** is the highest the wave has reached, including between
+the samples, where a converter will follow it even though no sample
+is there. Over -1 dB it says **too high**: that much room is what
+streaming services ask for, because their encoders overshoot.
+
+![Too loud and too high](images/hot.png)
+
+Before any sound has come in, each says **Nothing yet**.
+
+![Before any sound](images/empty.png)
+
+On the left, **Peak** is the ordinary sample peak of what is coming
+in.
+
+### Setting things
+
+Drag the Target number, or the line under it, left and right, or
+drag the picture across. Hold Shift for fine moves, use the mouse
+wheel or the arrow keys for single steps, and double-click the line
+to put it back to its default. Double-click the number to type one.
+Right-click it for its menu: type a value, return to the default,
+copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it.
+
+Beside the name is the preset that is loaded. Press it to open the
+presets, and **Save as new** keeps your own, as a file under
+`%APPDATA%\doesdev\Kit Meters\Presets`. Kit Meters comes with four
+targets: Streaming, Broadcast in Europe, Broadcast in America and
+Podcast.
+
+At the top right, the arrows undo and redo, and **A B** flips
+between two sets of settings. The stacked bars step through three
+densities, the split disc switches theme, the two sliders open the
+settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+## The settings
+
+**Target**, from -36 to -6 LUFS in whole units, is the loudness you
+are aiming for. It changes nothing but where the line is drawn and
+what Integrated is told against. It opens at -14.
+
+**Restart** starts Integrated, Range and True peak again from now.
+It is a switch, and it is the flip that counts: on to off restarts
+just as off to on does. A host can automate it, so an automation
+point at the start of the track restarts the count every time you
+play from there. The count also starts again whenever the host
+resets the plugin.
+
+Kit Meters has no bypass, no Mix and no levels of its own: it
+changes nothing, so there is nothing to switch off, blend or trim.
+It adds no latency.
+
+## How it measures
+
+To ITU-R BS.1770 and EBU R 128, the standards the figures are named
+in, for a left and a right. Integrated uses both of the standard's
+gates. Range is to EBU Tech 3342. True peak fills the wave in at
+four points to a sample. It is tested against the EBU's own test
+signals: a tone at -23 reads -23.0, quiet either side of a programme
+does not move its figure, and a wave whose top falls between samples
+is found. Not every one of the EBU's cases is tried, and it measures
+stereo only.
+
+## Troubleshooting
+
+**Integrated does not match another meter.** Check that both began
+at the same moment: flip Restart and play from the same place. Two
+meters started a few seconds apart on a track with a quiet intro
+will differ.
+
+**Integrated barely moves.** That is what it is for: it is the
+average of everything so far. Watch Short term for the passage and
+Momentary for the moment.
+
+**It says Nothing yet while sound plays.** Nothing is reaching it:
+check it is on the track you are listening to. Sound under -70 LUFS
+counts as nothing.
+
+**True peak is higher than my peak meter.** It should be, by up to a
+few dB: it finds what is between the samples.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 6 dB is 6 dB everywhere, and a value past another's range
+stops at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project. Each instance is listed by the
+track it is on and then its plugin, as in "Drum Bus, Undertow". Where
+a host does not tell a plugin its track, or two would read alike,
+they are numbered in the order they were added.

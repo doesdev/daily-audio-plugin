@@ -1174,6 +1174,41 @@
         "the_throat_stays_where_it_was_while_the_note_moves",
         "a_ratio_that_glides_is_followed_without_a_click"
       ]
+    },
+    {
+      "id": "loudness",
+      "what": "Measuring how loud a sound is, as a broadcaster does",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Youlean Loudness Meter 2",
+          "does": "Free. LUFS momentary, short term and integrated, loudness range, PLR and true peak, with a loudness history graph, a distribution graph and streaming presets, in mono, stereo and 5.1",
+          "source": "https://www.pro-tools-expert.com/production-expert-1/free-plugin-youlean-loudness-meter-2"
+        },
+        {
+          "who": "iZotope Insight 2",
+          "does": "Paid. A suite: loudness, spectrum, stereo field and mix diagnostics for music and post",
+          "source": "https://blog.dubspot.com/fr/plugins/best/metering"
+        },
+        {
+          "who": "Voxengo SPAN",
+          "does": "Free. A spectrum analyser with EBU R128 and K-system level metering, true peak and correlation",
+          "source": "https://blog.dubspot.com/es/plugins/compare/voxengo-span-vs-youlean-loudness-meter-2"
+        }
+      ],
+      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 within a tenth of a unit, case 15's true peak within its tolerance, and Tech 3342 cases 1 to 3 within one unit. Nothing allocates after it is made.",
+      "verdict": "under",
+      "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The true peak's filter is twelve taps a point, inside the EBU's tolerance on its test tone and not the forty-eight tap filter the standard draws. Only the nine EBU cases above are tried, of twenty-three and six.",
+      "next": "The rest of the EBU's cases as tests, then 5.1 when a plugin wants it.",
+      "proof": [
+        "a_tone_on_both_sides_reads_its_own_level",
+        "quiet_stretches_are_gated_out_of_the_integrated_figure",
+        "the_range_is_how_far_the_loudness_moved",
+        "the_true_peak_is_found_between_the_samples",
+        "silence_is_silent_and_a_reset_forgets",
+        "one_side_alone_reads_three_under_both",
+        "deep_bass_counts_for_less_and_the_top_for_more"
+      ]
     }
   ]
 }

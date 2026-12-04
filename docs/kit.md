@@ -425,7 +425,19 @@ at half the host's rate inside (`docs/reverb.md`), and a reset only
 marks it empty, so it fits a small buffer. `docs/reverb.md` says why it is built
 as it is, what it is measured by and where it is under the best.
 
-### Too large for a daily run
+### Loudness
+
+`kit_dsp::Loudness::new(rate)`, then `next(left, right)` a sample.
+`momentary()`, `short_term()` and `integrated()` are in LUFS
+(`kit_dsp::SILENT` for nothing), `range()` in loudness units and
+`true_peak()` in dB against full scale; `reset()` starts the
+integrated figure, the range and the true peak again. It is BS.1770
+with both gates, EBU Tech 3342's range, and a true peak found by
+filling the wave in four to one, and its tests are the EBU's own
+signals. It listens and changes nothing, so a plugin that meters with
+it adds no latency. Stereo only.
+
+## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
 its own (`docs/daily-run.md`, "When the day does not work out"). An
@@ -437,9 +449,3 @@ idea that needs one waits for it.
   above).
 - Moving pitch, past the base the kit now has (`kit_dsp::Shift`,
   above).
-
-**A loudness meter.** Loudness to BS.1770 (momentary, short term
-and integrated with its gates), loudness range and true peak, held
-to the EBU's test signals. The kit's meters are peaks. Kit Meters,
-the fourth of the kit's pieces to be given away
-(`docs/daily-run.md`), waits for this.

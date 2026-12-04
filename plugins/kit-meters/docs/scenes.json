@@ -1,0 +1,97 @@
+[
+ {
+  "name": "editor",
+  "values": {
+   "input": 0.8,
+   "level": 0.8,
+   "momentary": 0.768,
+   "short": 0.752,
+   "integrated": 0.744,
+   "range": 0.21,
+   "true_peak": 0.8848
+  }
+ },
+ {
+  "name": "light",
+  "theme": "light",
+  "values": {
+   "input": 0.8,
+   "level": 0.8,
+   "momentary": 0.768,
+   "short": 0.752,
+   "integrated": 0.744,
+   "range": 0.21,
+   "true_peak": 0.8848
+  }
+ },
+ {
+  "name": "empty",
+  "values": {
+   "input": 0,
+   "level": 0,
+   "momentary": 0,
+   "short": 0,
+   "integrated": 0,
+   "range": 0,
+   "true_peak": 0
+  }
+ },
+ {
+  "name": "held",
+  "values": {
+   "input": 0.8,
+   "level": 0.8,
+   "momentary": 0.768,
+   "short": 0.752,
+   "integrated": 0.6813,
+   "range": 0.21,
+   "true_peak": 0.8848
+  },
+  "steps": [
+   [
+    "press",
+    "[data-key=\"target\"] .kit-scrub",
+    -23
+   ]
+  ]
+ },
+ {
+  "name": "hot",
+  "theme": "light",
+  "values": {
+   "input": 0.8,
+   "level": 0.8,
+   "momentary": 0.852,
+   "short": 0.8347,
+   "integrated": 0.816,
+   "range": 0.21,
+   "true_peak": 0.9152
+  }
+ },
+ {
+  "name": "dense",
+  "theme": "light",
+  "values": {
+   "input": 0.8,
+   "level": 0.8,
+   "momentary": 0.768,
+   "short": 0.752,
+   "integrated": 0.744,
+   "range": 0.21,
+   "true_peak": 0.8848
+  },
+  "steps": [
+   [
+    "click",
+    ".kit-density"
+   ],
+   [
+    "click",
+    ".kit-density"
+   ],
+   [
+    "away"
+   ]
+  ]
+ }
+]

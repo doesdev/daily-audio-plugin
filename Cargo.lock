@@ -1030,6 +1030,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-meters"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+]
+
+[[package]]
 name = "kit-sides"
 version = "0.1.0"
 dependencies = [
