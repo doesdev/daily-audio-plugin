@@ -1,0 +1,215 @@
+/* The setup's window: the kit's look (docs/design.md) on a list.
+   Mostly one tone; purple only on what is being touched, which here
+   is the ticks and the one button; red only for what will be taken
+   away or was not done. */
+
+:root {
+  --font: 'Bricolage Grotesque', 'Segoe UI Variable Text', 'Segoe UI',
+    system-ui, sans-serif;
+  --ground: #D9D9DE;
+  --sheet: #F6F6F8;
+  --ink: #151518;
+  --soft: #4A4A55;
+  --line: #E6E6EA;
+  --edge: #C9C9D0;
+  --touch: #6142D6;
+  --on-touch: #FFFFFF;
+  --idle: #8D8D99;
+  --alarm: #A8322C;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0B0B0D;
+    --sheet: #28282D;
+    --ink: #F4F4F6;
+    --soft: #B4B4BE;
+    --line: #36363D;
+    --edge: #4A4A53;
+    --touch: #B3A1FF;
+    --on-touch: #151518;
+    --idle: #5C5C66;
+    --alarm: #FF8A84;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.35;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+main {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+main[hidden] { display: none; }
+
+header {
+  padding: 22px 28px 16px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+h1 {
+  margin: 0 0 2px;
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  outline: none;
+}
+
+p { margin: 0; }
+
+.soft { color: var(--soft); font-size: 13.5px; font-weight: 400; }
+
+.links { display: flex; gap: 14px; flex-shrink: 0; }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+
+button:focus-visible, input:focus-visible {
+  outline: 2px solid var(--touch);
+  outline-offset: 2px;
+}
+
+.link {
+  background: none;
+  border: 0;
+  padding: 6px 2px;
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+.sheet {
+  margin: 0 16px;
+  background: var(--sheet);
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  border-radius: 14px 14px 0 0;
+  padding: 6px 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 44px;
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+label.row, label.system { cursor: pointer; }
+
+input[type=checkbox] {
+  accent-color: var(--touch);
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.what { flex: 1 1 0; min-width: 0; }
+
+.name { font-size: 16px; font-weight: 650; }
+
+.about {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.state { flex-shrink: 0; text-align: right; }
+
+.version {
+  font-size: 14px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.will { font-size: 13px; color: var(--soft); }
+
+.will.acts { color: var(--ink); }
+
+.alarm, .will.alarm { color: var(--alarm); }
+
+.why { max-width: 470px; margin-top: 3px; }
+
+footer {
+  border-top: 1px solid var(--edge);
+  padding: 14px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.system {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  min-height: 44px;
+}
+
+.system input { margin-top: 2px; }
+
+.system strong { display: block; font-weight: 500; }
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.actions.end { justify-content: flex-end; }
+
+.actions > p { max-width: 380px; }
+
+.actions > div { display: flex; gap: 10px; flex-shrink: 0; }
+
+.plain, .go {
+  height: 44px;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.plain {
+  background: none;
+  border: 1px solid var(--edge);
+  padding: 0 18px;
+}
+
+.go {
+  background: var(--touch);
+  color: var(--on-touch);
+  border: 0;
+  padding: 0 22px;
+  font-weight: 650;
+}
+
+.go:disabled {
+  background: var(--idle);
+  color: var(--sheet);
+  cursor: default;
+}
+
+.where { padding: 14px 20px; overflow-wrap: anywhere; }

@@ -3,7 +3,8 @@
 //   npm run setup -- pack     build every plugin that ships and write
 //                             them as one pack, target/setup/plugins.dappack
 //   npm run setup -- build    `pack`, then build dap-setup carrying it,
-//                             into target/dist/setup with its SHA256SUMS
+//                             into target/dist/setup with its SHA256SUMS,
+//                             and dap-setup-cli beside it for the checks
 //
 // The pack's form is in setup/src/pack.rs, which reads it.
 
@@ -21,7 +22,10 @@ import {
 } from './lib/plugins.js'
 
 const MAGIC = Buffer.from('DAPPACK1')
-const EXE = process.platform === 'win32' ? 'dap-setup.exe' : 'dap-setup'
+const EXT = process.platform === 'win32' ? '.exe' : ''
+// The setup a person runs, and the same with a console for checks.
+const EXE = `dap-setup${EXT}`
+const CLI = `dap-setup-cli${EXT}`
 
 // One line on what a plugin is: its README's first sentence that is
 // not a heading or a picture.
@@ -91,15 +95,17 @@ export const build = () => {
     ['build', '--release', '-p', 'dap-setup', '--target-dir', target],
     { cwd: ROOT, stdio: 'inherit', env: { ...process.env, DAP_CARRY: file } }
   )
-  const built = join(target, 'release', EXE)
-  if (!existsSync(built)) throw new Error(`${built} was not built`)
   const out = join(ROOT, 'target', 'dist', 'setup')
   mkdirSync(out, { recursive: true })
-  const exe = join(out, EXE)
-  cpSync(built, exe)
+  const [exe, cli] = [EXE, CLI].map((name) => {
+    const built = join(target, 'release', name)
+    if (!existsSync(built)) throw new Error(`${built} was not built`)
+    cpSync(built, join(out, name))
+    return join(out, name)
+  })
   // The built setup is asked what it carries: a release that carries
   // nothing, or not what was packed, stops here.
-  const carries = execFileSync(exe, ['--carries'], { encoding: 'utf8' })
+  const carries = execFileSync(cli, ['--carries'], { encoding: 'utf8' })
     .trim().split('\n')
   const want = [
     `Made ${made}`,
@@ -110,7 +116,7 @@ export const build = () => {
   }
   const sum = createHash('sha256').update(readFileSync(exe)).digest('hex')
   writeFileSync(join(out, 'SHA256SUMS'), `${sum}  ${EXE}\n`)
-  return { exe, carries }
+  return { exe, cli, carries }
 }
 
 const main = ([command]) => {

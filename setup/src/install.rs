@@ -22,8 +22,9 @@ const RECORD: &str = "installed.json";
 pub struct Layout {
     /// This user's VST3 folder.
     pub vst3: PathBuf,
-    /// This user's CLAP folder.
-    pub clap: PathBuf,
+    /// This user's CLAP folder. Common Files takes VST3s only, so
+    /// there it is nothing.
+    pub clap: Option<PathBuf>,
     /// The setup's own folder: its copy of itself and its record.
     pub home: PathBuf,
 }
@@ -34,7 +35,7 @@ impl Layout {
         let programs = local.join("Programs");
         Self {
             vst3: programs.join("Common").join("VST3"),
-            clap: programs.join("Common").join("CLAP"),
+            clap: Some(programs.join("Common").join("CLAP")),
             home: programs.join("Daily Audio Plugin"),
         }
     }
@@ -43,8 +44,35 @@ impl Layout {
         self.vst3.join(format!("{name}.vst3"))
     }
 
-    fn clap_of(&self, name: &str) -> PathBuf {
-        self.clap.join(format!("{name}.clap"))
+    /// Where every host looks, given `%CommonProgramFiles%`: VST3s
+    /// only, and no record of its own. The user's record notes that
+    /// it was used.
+    pub fn system(common: &Path) -> Self {
+        Self {
+            vst3: common.join("VST3"),
+            clap: None,
+            home: common.join("VST3"),
+        }
+    }
+
+    fn clap_of(&self, name: &str) -> Option<PathBuf> {
+        self.clap
+            .as_ref()
+            .map(|clap| clap.join(format!("{name}.clap")))
+    }
+
+    // The files a plugin is, in this layout: the library inside its
+    // VST3 bundle, and its CLAP where there is one.
+    fn files_of(&self, name: &str) -> Vec<PathBuf> {
+        let inner = self
+            .vst3_of(name)
+            .join("Contents")
+            .join(ARCH)
+            .join(format!("{name}.vst3"));
+        [Some(inner), self.clap_of(name)]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 }
 
@@ -68,7 +96,10 @@ pub fn installed(layout: &Layout, carried: &[Carried]) -> BTreeMap<String, Strin
     let mut found = recorded(layout);
     // The record is only believed where the files bear it out.
     for plugin in carried {
-        let there = layout.vst3_of(&plugin.name).exists() || layout.clap_of(&plugin.name).exists();
+        let there = layout.vst3_of(&plugin.name).exists()
+            || layout
+                .clap_of(&plugin.name)
+                .is_some_and(|clap| clap.exists());
         match (there, found.contains_key(&plugin.id)) {
             (true, false) => {
                 found.insert(plugin.id.clone(), String::new());
@@ -96,13 +127,39 @@ fn recorded(layout: &Layout) -> BTreeMap<String, String> {
         .unwrap_or_default()
 }
 
-fn record(layout: &Layout, plugins: &BTreeMap<String, String>) -> io::Result<()> {
+fn whole_record(layout: &Layout) -> Value {
+    fs::read(layout.home.join(RECORD))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .filter(Value::is_object)
+        .unwrap_or_else(|| json!({}))
+}
+
+fn write_record(layout: &Layout, whole: &Value) -> io::Result<()> {
     fs::create_dir_all(&layout.home)?;
-    let text = json!({ "plugins": plugins }).to_string();
     // Written beside and moved over, so a record is never half there.
     let beside = layout.home.join(format!("{RECORD}.new"));
-    fs::write(&beside, text)?;
+    fs::write(&beside, whole.to_string())?;
     fs::rename(beside, layout.home.join(RECORD))
+}
+
+fn record(layout: &Layout, plugins: &BTreeMap<String, String>) -> io::Result<()> {
+    let mut whole = whole_record(layout);
+    whole["plugins"] = json!(plugins);
+    write_record(layout, &whole)
+}
+
+/// Whether this setup has put the VST3s in Common Files as well: it
+/// only ever takes out of there what it noted putting in.
+pub fn system_noted(layout: &Layout) -> bool {
+    whole_record(layout)["system"].as_bool().unwrap_or(false)
+}
+
+/// Notes whether the VST3s are in Common Files as well.
+pub fn note_system(layout: &Layout, there: bool) -> io::Result<()> {
+    let mut whole = whole_record(layout);
+    whole["system"] = json!(there);
+    write_record(layout, &whole)
 }
 
 // A file that a host has open cannot be opened to write. Asking first
@@ -119,45 +176,68 @@ fn busy(name: &str, file: &Path) -> String {
 }
 
 fn put(layout: &Layout, plugin: &Carried, library: &[u8]) -> Result<(), String> {
-    let bundle = layout.vst3_of(&plugin.name);
-    let inner = bundle
-        .join("Contents")
-        .join(ARCH)
-        .join(format!("{}.vst3", plugin.name));
-    let clap = layout.clap_of(&plugin.name);
-    for file in [&inner, &clap] {
-        if in_use(file) {
-            return Err(busy(&plugin.name, file));
-        }
+    let files = layout.files_of(&plugin.name);
+    if let Some(held) = files.iter().find(|file| in_use(file)) {
+        return Err(busy(&plugin.name, held));
     }
-    let write = |file: &Path| -> io::Result<()> {
-        fs::create_dir_all(file.parent().unwrap_or(file))?;
-        fs::write(file, library)
-    };
-    write(&inner)
-        .and_then(|()| write(&clap))
+    files
+        .iter()
+        .try_for_each(|file| {
+            fs::create_dir_all(file.parent().unwrap_or(file))?;
+            fs::write(file, library)
+        })
         .map_err(|e| format!("{} could not be written: {e}", plugin.name))
 }
 
 fn take(layout: &Layout, plugin: &Carried) -> Result<(), String> {
-    let bundle = layout.vst3_of(&plugin.name);
-    let inner = bundle
-        .join("Contents")
-        .join(ARCH)
-        .join(format!("{}.vst3", plugin.name));
-    let clap = layout.clap_of(&plugin.name);
-    for file in [&inner, &clap] {
-        if in_use(file) {
-            return Err(busy(&plugin.name, file));
-        }
+    if let Some(held) = layout
+        .files_of(&plugin.name)
+        .iter()
+        .find(|file| in_use(file))
+    {
+        return Err(busy(&plugin.name, held));
     }
     let gone = |result: io::Result<()>| match result {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     };
-    gone(fs::remove_dir_all(&bundle))
-        .and_then(|()| gone(fs::remove_file(&clap)))
+    gone(fs::remove_dir_all(layout.vst3_of(&plugin.name)))
+        .and_then(|()| match layout.clap_of(&plugin.name) {
+            Some(clap) => gone(fs::remove_file(clap)),
+            None => Ok(()),
+        })
         .map_err(|e| format!("{} could not be removed: {e}", plugin.name))
+}
+
+/// Makes Common Files hold the VST3 of exactly the plugins this user
+/// has (`on`), or none of the ones this setup carries (not `on`).
+/// What the setup does not carry is not its to touch. Run elevated.
+pub fn mirror(
+    pack: &Pack,
+    has: &BTreeMap<String, String>,
+    system: &Layout,
+    on: bool,
+) -> Result<(), String> {
+    let failed: Vec<String> = pack
+        .plugins
+        .iter()
+        .filter_map(|plugin| {
+            let wanted = on && has.contains_key(&plugin.id);
+            let done = match (wanted, system.vst3_of(&plugin.name).exists()) {
+                (true, _) => pack
+                    .library(plugin)
+                    .map_err(|broken| broken.0)
+                    .and_then(|library| put(system, plugin, &library)),
+                (false, true) => take(system, plugin),
+                (false, false) => Ok(()),
+            };
+            done.err()
+        })
+        .collect();
+    match failed.is_empty() {
+        true => Ok(()),
+        false => Err(failed.join(" ")),
+    }
 }
 
 /// Does each step, one plugin at a time, and writes down what is
@@ -244,7 +324,16 @@ mod tests {
     fn a_user_s_layout_is_the_folders_hosts_look_in() {
         let layout = Layout::user(Path::new("C:/Users/you/AppData/Local"));
         assert!(layout.vst3.ends_with("Programs/Common/VST3"));
-        assert!(layout.clap.ends_with("Programs/Common/CLAP"));
+        assert!(
+            layout
+                .clap
+                .as_ref()
+                .unwrap()
+                .ends_with("Programs/Common/CLAP")
+        );
+        let system = Layout::system(Path::new("C:/Program Files/Common Files"));
+        assert!(system.vst3.ends_with("Common Files/VST3"));
+        assert_eq!(system.clap, None);
         assert!(layout.home.ends_with("Programs/Daily Audio Plugin"));
     }
 
@@ -260,7 +349,7 @@ mod tests {
         assert_eq!(outcomes, [("hand-me-down".to_string(), Outcome::Installed)]);
         assert_eq!(fs::read(inner(&layout, "Hand Me Down")).unwrap(), library);
         assert_eq!(
-            fs::read(layout.clap.join("Hand Me Down.clap")).unwrap(),
+            fs::read(layout.clap.as_ref().unwrap().join("Hand Me Down.clap")).unwrap(),
             library
         );
         let now = installed(&layout, &pack.plugins);
@@ -303,7 +392,7 @@ mod tests {
         );
         assert_eq!(fs::read(inner(&layout, "Alpha")).unwrap(), b"new alpha");
         assert!(!layout.vst3.join("Beta.vst3").exists());
-        assert!(!layout.clap.join("Beta.clap").exists());
+        assert!(!layout.clap.as_ref().unwrap().join("Beta.clap").exists());
         let now = installed(&layout, &new.plugins);
         assert_eq!(now.len(), 1);
         assert_eq!(now["a"], "0.1.1");
@@ -318,8 +407,9 @@ mod tests {
             ("b", "Beta", "0.2.0", b"beta"),
         ]);
         let pack = Pack::read(&bytes).unwrap();
-        fs::create_dir_all(&layout.clap).unwrap();
-        fs::write(layout.clap.join("Alpha.clap"), b"a build").unwrap();
+        let clap = layout.clap.clone().unwrap();
+        fs::create_dir_all(&clap).unwrap();
+        fs::write(clap.join("Alpha.clap"), b"a build").unwrap();
         record(&layout, &[("b".to_string(), "0.2.0".to_string())].into()).unwrap();
         let now = installed(&layout, &pack.plugins);
         assert_eq!(now.get("a").map(String::as_str), Some(""));
@@ -352,5 +442,48 @@ mod tests {
         assert_eq!(outcomes[1].1, Outcome::Installed);
         assert_eq!(fs::read(inner(&layout, "Alpha")).unwrap(), b"old alpha");
         assert_eq!(installed(&layout, &new.plugins)["a"], "0.1.0");
+    }
+
+    #[test]
+    fn common_files_is_made_to_hold_what_the_user_has_and_cleared_again() {
+        let scratch = Scratch::new("mirror");
+        let system = Layout::system(&scratch.0);
+        let bytes = made_of(&[
+            ("a", "Alpha", "0.1.0", b"alpha"),
+            ("b", "Beta", "0.2.0", b"beta"),
+            ("c", "Gamma", "0.3.0", b"gamma"),
+        ]);
+        let pack = Pack::read(&bytes).unwrap();
+        // Something of someone else's is already there, and stays.
+        fs::create_dir_all(system.vst3.join("Other.vst3")).unwrap();
+        let has: BTreeMap<String, String> = [("a", "0.1.0"), ("b", "0.2.0")]
+            .map(|(id, v)| (id.to_string(), v.to_string()))
+            .into();
+        mirror(&pack, &has, &system, true).unwrap();
+        assert_eq!(fs::read(inner(&system, "Alpha")).unwrap(), b"alpha");
+        assert!(inner(&system, "Beta").exists());
+        assert!(!system.vst3.join("Gamma.vst3").exists());
+        // The user drops one: the mirror drops it too.
+        let has: BTreeMap<String, String> = [("a".to_string(), "0.1.0".to_string())].into();
+        mirror(&pack, &has, &system, true).unwrap();
+        assert!(!system.vst3.join("Beta.vst3").exists());
+        // Turned off: everything this setup carries goes, nothing else.
+        mirror(&pack, &has, &system, false).unwrap();
+        assert!(!system.vst3.join("Alpha.vst3").exists());
+        assert!(system.vst3.join("Other.vst3").exists());
+    }
+
+    #[test]
+    fn the_note_of_common_files_lives_beside_the_plugins_and_survives_them() {
+        let scratch = Scratch::new("note");
+        let layout = Layout::user(&scratch.0);
+        assert!(!system_noted(&layout));
+        note_system(&layout, true).unwrap();
+        record(&layout, &[("a".to_string(), "0.1.0".to_string())].into()).unwrap();
+        assert!(system_noted(&layout));
+        assert_eq!(recorded(&layout)["a"], "0.1.0");
+        note_system(&layout, false).unwrap();
+        assert!(!system_noted(&layout));
+        assert_eq!(recorded(&layout)["a"], "0.1.0");
     }
 }

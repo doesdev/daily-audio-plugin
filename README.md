@@ -9,6 +9,14 @@ DAP: a new audio plugin every day, each doing something no plugin found
 does yet. VST3 and CLAP, Windows 11 x64. Every plugin is in this one
 repo, built on one kit, and released from here.
 
+## Install
+
+[Download the setup](https://github.com/doesdev/daily-audio-plugin/releases/download/setup/dap-setup.exe),
+run it, tick the plugins you want and press the button. Run a newer
+one to update. It installs for your account only and asks for
+nothing, unless you tick the box that also puts the VST3s where every
+host looks. Each plugin also has a zip of its own under Releases.
+
 ## Layout
 
 - `kit/`: what every plugin is made of.
@@ -25,7 +33,7 @@ repo, built on one kit, and released from here.
 - `plugins/`: one folder a plugin. `template/` is the one new plugins
   are copied from; it is not released.
 - `setup/` (`dap-setup`): one file that installs, updates and removes
-  every plugin (`docs/setup.md`). Its window is not built yet.
+  every plugin (`docs/setup.md`).
 - `scripts/`: making a plugin, its screenshots and manual, the check,
   bundling and releasing.
 - `ideas/`: what might be made, and a ledger of what was.

@@ -1,31 +1,40 @@
 //! `dap-setup`: one file that installs, updates and removes every
 //! Daily Audio Plugin for this user (`docs/setup.md`).
 //!
-//! Double-clicked it will open a window with a tick for each plugin;
-//! that window is designed and not yet built. Until it is, this is
-//! the part underneath, which the release's checks drive from a
-//! terminal:
+//! Double-clicked, `dap-setup.exe` opens a window with a tick for
+//! each plugin. With arguments it is driven from a terminal, which is
+//! how the release's checks use `dap-setup-cli`, the same thing with
+//! a console:
 //!
 //! ```text
-//! dap-setup --carries                 when it was made and what is inside
-//! dap-setup --plan [--only a,b]       what a run would do
-//! dap-setup --install [--only a,b]    do it: ticked are --only's, or all
-//! dap-setup --remove-all              take every plugin out
+//! --carries                 when it was made and what is inside
+//! --plan [--only a,b]       what a run would do, then the button's words
+//! --install [--only a,b]    install or update those, or all
+//! --remove-all              take every plugin out
+//! --state [--ticked a,b]    what the window is told, as JSON
+//! --system [--off]        make Common Files match this user's VST3s, or clear it
 //!   --pack FILE     read plugins from FILE, not from inside
 //!   --local DIR     use DIR in place of %LOCALAPPDATA%
+//!   --common DIR    use DIR in place of %CommonProgramFiles%
 //! ```
 
-mod install;
-mod pack;
-mod plan;
+pub mod install;
+pub mod pack;
+pub mod plan;
+pub mod session;
+pub mod view;
+#[cfg(windows)]
+pub mod window;
+#[cfg(windows)]
+pub mod windows;
 
 use install::{Layout, Outcome};
 use pack::Pack;
 use plan::{Step, Will};
 use std::path::PathBuf;
-use std::process::ExitCode;
 
-static CARRIED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carry.bin"));
+/// The plugins this build carries; empty unless a release built it.
+pub static CARRIED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/carry.bin"));
 
 fn value(args: &[String], flag: &str) -> Option<String> {
     args.iter()
@@ -50,7 +59,8 @@ fn line(pack: &Pack, step: &Step) -> String {
     }
 }
 
-fn run(args: &[String]) -> Result<Vec<String>, String> {
+/// The setup driven by arguments: what it prints, or why it stopped.
+pub fn run(args: &[String]) -> Result<Vec<String>, String> {
     let from_file = value(args, "--pack")
         .map(|file| std::fs::read(&file).map_err(|e| format!("{file}: {e}")))
         .transpose()?;
@@ -95,6 +105,42 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
             _ => step,
         })
         .collect();
+    // What the elevated copy of the setup runs, and nothing else:
+    // Common Files made to match what this user has, or cleared.
+    if has("--system") {
+        let common = value(args, "--common")
+            .or_else(|| std::env::var("CommonProgramFiles").ok())
+            .map(PathBuf::from)
+            .ok_or("there is no Common Files folder on this machine")?;
+        install::mirror(&pack, &now, &Layout::system(&common), !has("--off"))?;
+        return Ok(Vec::new());
+    }
+    // For the checks, on Windows: the two things only a real machine
+    // can do, done without the window. `--settle` lists or unlists
+    // the setup by whether any plugin is installed; `--raise` makes
+    // the Common Files copy the way the window does, by starting the
+    // setup again as an administrator.
+    #[cfg(windows)]
+    {
+        if has("--settle") {
+            windows::settle(&layout, &pack.made, !now.is_empty());
+            return Ok(Vec::new());
+        }
+        if has("--raise") {
+            windows::system(&local, !has("--off"))?;
+            return Ok(Vec::new());
+        }
+    }
+    if has("--state") {
+        let ticked = match value(args, "--ticked") {
+            Some(ids) => ids.split(',').map(str::to_string).collect(),
+            None => view::ticked_at_first(&pack, &now),
+        };
+        let system = install::system_noted(&layout);
+        return Ok(vec![
+            view::state(&pack, &now, &ticked, system, &layout).to_string(),
+        ]);
+    }
     if has("--plan") {
         // Each plugin's line, then what the button would say.
         return Ok(steps
@@ -104,9 +150,7 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
             .collect());
     }
     if !has("--install") && !has("--remove-all") {
-        return Err(
-            "the window is not built yet: use --carries, --plan, --install or --remove-all".into(),
-        );
+        return Err("use --carries, --plan, --state, --install or --remove-all".into());
     }
     let outcomes = install::apply(&pack, &steps, &layout);
     let failed: Vec<&String> = outcomes
@@ -136,18 +180,4 @@ fn run(args: &[String]) -> Result<Vec<String>, String> {
             Some(format!("{}: {said}", plugin.name))
         })
         .collect())
-}
-
-fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
-        Ok(lines) => {
-            lines.iter().for_each(|line| println!("{line}"));
-            ExitCode::SUCCESS
-        }
-        Err(why) => {
-            eprintln!("dap-setup: {why}");
-            ExitCode::FAILURE
-        }
-    }
 }

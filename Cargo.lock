@@ -271,6 +271,8 @@ dependencies = [
  "miniz_oxide",
  "serde_json",
  "sha2",
+ "windows-link",
+ "wry",
 ]
 
 [[package]]

@@ -22,6 +22,7 @@ import {
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { bundle } from './bundle.js'
+import { build as buildSetup } from './setup.js'
 import { changes } from './changelog.js'
 import { buildPdf, checkDocs, sectionsOf } from './docs.js'
 import {
@@ -35,6 +36,11 @@ export const zipName = (plugin, version, platform = process.platform) => {
   const os = { win32: 'windows', darwin: 'macos' }[platform] ?? platform
   return `${plugin}-${version}-${os}-x64.zip`
 }
+
+// Where the setup is always found: its release is replaced, not added to.
+export const SETUP_TAG = 'setup'
+export const SETUP_URL = 'https://github.com/doesdev/daily-audio-plugin/' +
+  `releases/download/${SETUP_TAG}/dap-setup.exe`
 
 // What the release says: what the plugin is, what is new about it,
 // and how to install it.
@@ -56,7 +62,11 @@ export const notes = (name, readme, novelty, zip, changed = '') => {
     '',
     '## Install',
     '',
-    `Unzip \`${zip}\`. Copy \`${name}.vst3\` (the whole folder) to`,
+    `The easy way is [the setup](${SETUP_URL}): one file that`,
+    'installs, updates and removes every Daily Audio Plugin, with a',
+    'tick for each.',
+    '',
+    `Or by hand. Unzip \`${zip}\`. Copy \`${name}.vst3\` (the whole folder) to`,
     '`C:\\Program Files\\Common Files\\VST3`, or `' + name + '.clap` to',
     '`C:\\Program Files\\Common Files\\CLAP`, then rescan in your host.',
     'The manual is the PDF in the zip. Windows 11, x64.',
@@ -143,6 +153,35 @@ export const dist = async (plugin) => {
   return { out, file, tag: tagOf(plugin, version), name, version }
 }
 
+// What the setup's release says. `carries` is what the built setup
+// said it has inside: the day it was made, then a plugin a line.
+export const setupNotes = ([made, ...plugins], sums) => [
+  '# Daily Audio Plugin Setup',
+  '',
+  'One file that installs, updates and removes every Daily Audio',
+  'Plugin. Run `dap-setup.exe`, tick what you want and press the',
+  'button. Run a newer one to update; open Daily Audio Plugin from',
+  'Installed apps or the Start menu to change or remove anything.',
+  '',
+  'Everything goes in your own account\'s plugin folders and nothing',
+  'asks for an administrator, unless you tick the box that also puts',
+  'the VST3s in `C:\\Program Files\\Common Files\\VST3`, where every host',
+  'looks. Windows 11, x64.',
+  '',
+  'The setup is not code signed, so Windows may say it "protected',
+  'your PC": choose More info, then Run anyway, only for a file from',
+  'this page. Its SHA-256:',
+  '',
+  '```',
+  sums.trim(),
+  '```',
+  '',
+  `## What it carries (${made.toLowerCase()})`,
+  '',
+  ...plugins.map((line) => `- ${line.replace(/ \([^)]*\)$/, '')}`),
+  ''
+].join('\n')
+
 const waiting = () => {
   const names = plugins()
   const manifests = Object.fromEntries(names.map((n) => [n, manifest(n)]))
@@ -164,6 +203,29 @@ const publish = async () => {
     const made = await dist(name)
     execFileSync('gh', releaseArgs(made), { cwd: ROOT, stdio: 'inherit' })
     console.log(`release: published ${made.tag}`)
+  }
+  // The setup carries the latest of everything, so it is made again
+  // whenever anything was released, and the first time it is missing.
+  if (process.platform === 'win32' && (todo.length || !tags().includes(SETUP_TAG))) {
+    const { exe, carries } = buildSetup()
+    const out = join(exe, '..')
+    writeFileSync(join(out, 'NOTES.md'), setupNotes(
+      carries, readFileSync(join(out, 'SHA256SUMS'), 'utf8')
+    ))
+    try {
+      execFileSync(
+        'gh', ['release', 'delete', SETUP_TAG, '--yes', '--cleanup-tag'],
+        { cwd: ROOT, stdio: 'ignore' }
+      )
+    } catch { /* there was none to replace */ }
+    execFileSync('gh', [
+      'release', 'create', SETUP_TAG, exe, join(out, 'SHA256SUMS'),
+      '--title', 'Daily Audio Plugin Setup',
+      '--notes-file', join(out, 'NOTES.md'),
+      '--target', 'main',
+      '--latest=false'
+    ], { cwd: ROOT, stdio: 'inherit' })
+    console.log('release: published the setup')
   }
   return 0
 }

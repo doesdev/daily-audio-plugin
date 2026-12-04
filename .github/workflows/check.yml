@@ -116,24 +116,77 @@ jobs:
       # The setup is built carrying every plugin, installs them into a
       # folder of its own, and what it installed is validated as a
       # plugin: the file a person would get, not the one cargo built.
-      - name: The setup installs what it carries
+      # Then its window is opened for real, and the page says what it
+      # drew.
+      - name: The setup installs what it carries, and its window opens
         shell: pwsh
         run: |
           $clap = (Get-ChildItem tools -Recurse -Filter clap-validator.exe | Select-Object -First 1).FullName
           npm run setup -- build
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          $setup = "target/dist/setup/dap-setup.exe"
+          $cli = "target/dist/setup/dap-setup-cli.exe"
+          $setup = (Resolve-Path "target/dist/setup/dap-setup.exe").Path
           $local = Join-Path $env:RUNNER_TEMP "dap-local"
-          & $setup --install --local $local
+          $common = Join-Path $env:RUNNER_TEMP "dap-common"
+
+          # The window, on a machine with nothing installed.
+          $shown = Join-Path $env:RUNNER_TEMP "dap-shown.json"
+          $run = Start-Process -FilePath $setup -ArgumentList "--self-test `"$shown`" --local `"$local`"" -Wait -PassThru
+          if ($run.ExitCode -ne 0 -or -not (Test-Path $shown)) { Write-Error "the window did not open and draw its list"; exit 1 }
+          $page = (Get-Content $shown -Raw | ConvertFrom-Json) | ConvertFrom-Json
+          $page | ConvertTo-Json
+          if ($page.rows.Count -lt 9) { Write-Error "the window listed $($page.rows.Count) plugins"; exit 1 }
+          if ($page.button -notmatch '^Install \d+$') { Write-Error "the button said '$($page.button)'"; exit 1 }
+
+          & $cli --install --local $local
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $installed = Get-ChildItem (Join-Path $local "Programs/Common/CLAP") -Filter *.clap
           if ($installed.Count -lt 9) { Write-Error "only $($installed.Count) plugins were installed"; exit 1 }
           & $clap validate --only-failed (Join-Path $local "Programs/Common/CLAP/Stillroom.clap")
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          & $setup --plan --local $local
-          & $setup --remove-all --local $local
+
+          # The windowless setup does the Common Files copy when it is
+          # started as an administrator would start it.
+          $run = Start-Process -FilePath $setup -ArgumentList "--system --local `"$local`" --common `"$common`"" -Wait -PassThru
+          if ($run.ExitCode -ne 0) { Write-Error "the Common Files copy failed"; exit 1 }
+          if ((Get-ChildItem (Join-Path $common "VST3") -Filter *.vst3).Count -lt 9) { Write-Error "Common Files was not filled"; exit 1 }
+          $run = Start-Process -FilePath $setup -ArgumentList "--system --off --local `"$local`" --common `"$common`"" -Wait -PassThru
+          if (Get-ChildItem (Join-Path $common "VST3") -Filter *.vst3) { Write-Error "Common Files was not cleared"; exit 1 }
+
+          # Raised the way the window raises it, into the real Common
+          # Files: a runner's administrator is not asked.
+          & $cli --raise --local $local
+          if ($LASTEXITCODE -ne 0) { Write-Error "the setup could not raise itself"; exit 1 }
+          $real = Join-Path $env:CommonProgramFiles "VST3"
+          if (-not (Test-Path (Join-Path $real "Stillroom.vst3"))) { Write-Error "the raised setup did not fill Common Files"; exit 1 }
+          & $cli --raise --off --local $local
+          if (Test-Path (Join-Path $real "Stillroom.vst3")) { Write-Error "the raised setup did not clear Common Files"; exit 1 }
+
+          # Listed in Installed apps and the Start menu while anything
+          # is installed.
+          & $cli --settle --local $local
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DailyAudioPlugin"
+          $entry = Get-ItemProperty $key
+          if ($entry.DisplayName -ne "Daily Audio Plugin") { Write-Error "not listed in Installed apps"; exit 1 }
+          if ($entry.UninstallString -notmatch 'dap-setup\.exe" --uninstall$') { Write-Error "uninstalls with '$($entry.UninstallString)'"; exit 1 }
+          if (-not (Test-Path (Join-Path $local "Programs/Daily Audio Plugin/dap-setup.exe"))) { Write-Error "the setup kept no copy of itself"; exit 1 }
+          $link = Join-Path $env:APPDATA "Microsoft/Windows/Start Menu/Programs/Daily Audio Plugin.lnk"
+          if (-not (Test-Path $link)) { Write-Error "no Start menu shortcut"; exit 1 }
+
+          # The window again, now that everything is installed.
+          Remove-Item $shown
+          $run = Start-Process -FilePath $setup -ArgumentList "--self-test `"$shown`" --local `"$local`"" -Wait -PassThru
+          $page = (Get-Content $shown -Raw | ConvertFrom-Json) | ConvertFrom-Json
+          if ($page.button -ne 'Nothing to do') { Write-Error "with everything installed the button said '$($page.button)'"; exit 1 }
+
+          & $cli --remove-all --local $local
           if ($LASTEXITCODE -ne 0) { exit 1 }
           if (Get-ChildItem (Join-Path $local "Programs/Common/CLAP") -Filter *.clap) { Write-Error "plugins were left behind"; exit 1 }
+          # With nothing installed the setup unlists itself and goes.
+          & $cli --settle --local $local
+          if (Test-Path $key) { Write-Error "still listed in Installed apps"; exit 1 }
+          if (Test-Path $link) { Write-Error "the Start menu shortcut was left"; exit 1 }
+          if (Test-Path (Join-Path $local "Programs/Daily Audio Plugin")) { Write-Error "the setup's own folder was left"; exit 1 }
 
   merge:
     needs: [check, validate]
