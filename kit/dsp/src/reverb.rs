@@ -317,6 +317,12 @@ const TRIES: usize = 6;
 const NEAR: f64 = 0.003;
 // The lowest a pitch is put, and the highest as a share of the rate.
 const LOWEST_HZ: f64 = 20.0;
+// The most any one filter of a line is asked to cut or lift, in dB.
+// A room that wants more (a tenth of a second beside thirty, in the
+// largest room) is not met there, and it was never going to be: but a
+// filter lifting two hundred dB, set while the line is full of sound,
+// turns what it remembers into something that is not a number.
+const MOST_DB: f64 = 60.0;
 // How close two points may be: half an octave. Ten a third of an
 // octave apart are met in a room of ordinary size and not in the
 // largest, so a third is not offered.
@@ -479,7 +485,8 @@ fn filter_db(c: &[f64; 5], turn: f64) -> f64 {
 // the middle: a low shelf for the lowest, a high shelf for the
 // highest and a bell for each between.
 fn filters(db: &[f64; MOST], at: &Places) -> [[f64; 5]; FILTERS] {
-    let ratio = |db: f64| 10f64.powf(db / 20.0);
+    // No filter is asked for more than `MOST_DB` either way.
+    let ratio = |db: f64| 10f64.powf(db.clamp(-MOST_DB, MOST_DB) / 20.0);
     let mut out = [[1.0, 0.0, 0.0, 0.0, 0.0]; FILTERS];
     for k in (0..at.count).filter(|k| *k != at.middle) {
         out[at.slot(k)] = match k {
@@ -561,7 +568,19 @@ impl Loss {
     // asked for what they give over it.
     fn put(&mut self, db: &[f64; MOST], at: &Places) {
         self.gain = 10f64.powf(db[at.middle] / 20.0);
-        self.filters = filters(db, at);
+        let new = filters(db, at);
+        // What the filters remember was shaped by what they were,
+        // and each by the ones before it. Set far from that (four
+        // times either way is 12 dB) while the line is full of
+        // sound, what they remember would come out as a bang many
+        // times the size of anything that went in. They forget, all
+        // of them: a small step in the tail in place of a bang. A
+        // setting that glides never moves a filter so far at once.
+        let far = |(old, new): (&[f64; 5], &[f64; 5])| !(0.25..=4.0).contains(&(new[0] / old[0]));
+        if self.filters.iter().zip(&new).any(far) {
+            self.z = [[0.0; 2]; FILTERS];
+        }
+        self.filters = new;
         // With a point more or fewer every filter is another's, and
         // what one remembers is nothing to the next.
         if self.used != at.count - 1 {
@@ -661,7 +680,14 @@ impl Loss {
                 .zip(&mut self.z)
                 .fold(x, |x, (c, z)| step(c, z, x)),
         };
-        y as f32
+        // A line never hands on what is not a number, or is beyond
+        // any sound: it forgets and gives silence, once, where
+        // otherwise the whole room would be lost for good.
+        if y.abs() < 1e6 {
+            return y as f32;
+        }
+        self.z = [[0.0; 2]; FILTERS];
+        0.0
     }
 }
 
@@ -2032,6 +2058,47 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_room_thrown_between_its_extremes_while_it_rings_stays_a_number() {
+        // Found by Kit Room, whose five times are five settings a host
+        // may throw anywhere at once: a room full of sound, set from
+        // one impossible shape to another, once put out something
+        // that was not a number. Every corner of size and time, one
+        // after another, with noise going in throughout.
+        let mut scatter = Scatter(11);
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            let mut reverb = Reverb::new(rate);
+            let mut loudest = 0.0f32;
+            for turn in 0..96u32 {
+                let end = |bit: u32| {
+                    if (turn * 37 + turn / 3) >> bit & 1 == 1 {
+                        30.0
+                    } else {
+                        0.1
+                    }
+                };
+                reverb.set(&Room {
+                    size: if turn % 3 == 0 { 2.0 } else { 0.25 },
+                    decay: [end(0), end(1), end(2), end(3), end(4)].into(),
+                    wander: (turn % 2) as f32,
+                    frozen: turn % 7 == 6,
+                });
+                for _ in 0..2400 {
+                    let x = scatter.next() * 2.0 - 1.0;
+                    let (l, r) = reverb.next(x, -x);
+                    assert!(
+                        l.is_finite() && r.is_finite(),
+                        "{rate} Hz, turn {turn}: not a number"
+                    );
+                    loudest = loudest.max(l.abs()).max(r.abs());
+                }
+            }
+            // And never louder than a room can be: what goes in is
+            // spread over the lines, and no line gains.
+            assert!(loudest < 32.0, "{rate} Hz: as loud as {loudest}");
         }
     }
 }
