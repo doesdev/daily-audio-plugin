@@ -462,7 +462,11 @@ block: a move is eased, and a band asked for what it already is
 costs nothing. `settle()` ends every move at once, for before the
 sound starts. `response(hz, part)` is the curve, in dB and radians,
 and is the sound to a hundredth of a dB; `eq_band_db` is one band's.
-It adds no latency. The curves are fitted to keep their analog
+A bell, a shelf or a tilt with `dynamic: Some(EqDynamic { .. })`
+follows the level where it listens (threshold, range, reach, attack,
+release, below, relative, keyed, listen); `next_keyed` takes the key
+and `moved_db(index)` is how far a band's gain has moved, for a
+meter. It adds no latency. The curves are fitted to keep their analog
 shape to the top of hearing, and `docs/eq.md` has how near, why,
 what it costs and where it is under the best. It has no settings a
 plugin can take and no sheet on the page yet.

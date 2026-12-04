@@ -18,7 +18,7 @@ This is the sound: the bands, their fitting, their easing, and the
 curve. It has no face yet and no plugin uses it. The owner's order
 of 4 December is to drive the kit's equaliser through its stages
 before any plugin takes it: first the top put right (done, below),
-then bands that follow the sound's level (dynamic bands), then
+then bands that follow the sound's level (done, below), then
 linear phase. After those come the editor's sheet for it (drawn on
 the design canvas first), the cuts and the full equaliser before and
 after the room in Kit Room, and Kit EQ, the equaliser alone and
@@ -180,6 +180,63 @@ What was measured:
 - Every corner of every setting at rates from 1 kHz to 768 kHz is a
   filter.
 
+## Bands that follow the level
+
+A bell, a shelf or a tilt can be dynamic (`EqBand::dynamic`, an
+`EqDynamic`): its gain moves away from where it was set as the
+sound gets loud where the band is listening, and comes back.
+
+- **Threshold** is the level where it starts to move, in dB against
+  full scale, a steady tone reading its peak. **Range** is how far
+  the gain moves at most and which way: down turns the band down as
+  the sound gets louder, up turns it up. **Reach** is how many dB
+  past the threshold the level is when all of the range has been
+  moved, and the gain is eased into and out of that stretch, so
+  there is no corner at either end. There is no ratio to work out:
+  the three numbers are what happens.
+- **Attack** and **release** are how fast it moves away and comes
+  back, in ms.
+- **Below** turns it round: the gain moves as the level falls under
+  the threshold. That is bringing up what is quiet, or closing down
+  what has died away.
+- **Relative** takes the level against the whole sound's (over
+  50 ms), so 0 dB is a band as loud as everything together. The
+  band then does the same to a loud take and a quiet one, and to
+  the chorus and the verse, which a fixed threshold never does.
+- **Keyed** listens to a second sound given to `next_keyed`: the
+  kick ducking the bass's bottom, and nothing else of it.
+- It listens to its own part of the spectrum: a bell round its
+  pitch, as wide as itself, through two filters in a row so that a
+  loud sound far from the band is 12 dB an octave down and not 6; a
+  low shelf to what is under its pitch and a high shelf to what is
+  over. **Listen** points it at another pitch instead.
+
+A dynamic band is not made anew every sample, which would cost as
+much as twelve bands, and it is not the cheap form either (the
+sound plus some of a band pass of it), whose curve is a different
+shape from the band that was set and lopsided between lift and
+cut. It is made at seventeen gains across its range, with the same
+fitting as any band, and run as whichever two it is between, mixed.
+Held anywhere in its range it is within 0.06 dB of the same band
+set to that gain outright, at every pitch; with a range of 12 dB,
+within a hundredth. So what is drawn at the gain it has moved to
+(`Eq::moved_db` says how far) is what is heard, and it adds no
+latency.
+
+What was measured: a tone 20 dB under the threshold is left alone,
+one half way up the reach is turned down half the range and one
+well over all of it, each within 0.3 dB. A bell at 3 kHz is not
+moved by a tone at 100 Hz 3 dB under full scale. The gain is 63% of
+the way in the attack time and back in the release time, each
+within a half and twice, from 2 ms to 800. A relative band moves
+the same, within 0.2 dB, for a take turned down 30 dB. A band
+working 12 dB with a 1 ms attack on a 100 Hz note that swells four
+times a second leaves the top of the spectrum 88 dB down.
+
+One dynamic bell costs 0.36% of a core at 48 kHz, against 0.10% for
+one that stays put: the listening, a logarithm a sample, and the
+mixing.
+
 ## Doubles
 
 Everything a band keeps and every number it is made of is a double.
@@ -231,8 +288,15 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **Phase**: only the phase a filter has anyway. No linear phase,
   and none that matches an analog equaliser's phase (Pro-Q's
   Natural Phase, Kirchhoff's Analog).
-- **Dynamic bands**, and Pro-Q 4's bands that work on single
-  pitches inside a band: none yet.
+- **Dynamic bands**: bells, shelves and tilts only, where Pro-Q 4
+  also does it in linear phase. No look ahead, since that would be
+  latency. One threshold a band, moving either over it or under it,
+  where Kirchhoff-EQ has both at once. No learning a threshold from
+  the sound. The section that puts the top right is worked out for
+  the band as set, not as moved, so a band moved far near the top
+  is out there by what that section would have changed, a few
+  tenths of a dB at most. And nothing like Pro-Q 4's bands that
+  work on single pitches inside a band.
 - **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6
   or 12, with no width of their own. The leaders have any slope,
   to a brick wall, on every shape.
