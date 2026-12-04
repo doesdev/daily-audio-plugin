@@ -210,17 +210,19 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes |
 | Kit Sides | no | no | yes | no | no | no | no | yes | no |
 | Kit Meters | no | no | no | no | no | no | no | no | no |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes |
 | Template | yes | yes | no | no | no | no | no | no | yes |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 
 ## The kit's pieces, given away
 
-Four plugins are not daily plugins and a run does not make more
-like them unasked: Kit Valve, Kit Iron, Kit Sides and Kit Meters. Each is one
+Five plugins are not daily plugins and a run does not make more
+like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters and
+Kit Room. Each is one
 piece of the kit with nothing before it and nothing after
 (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`,
-`kit_dsp::Loudness`), and
+`kit_dsp::Loudness`, `kit_dsp::Reverb`), and
 each is free and stays free: the owner's decision of 3 December 2026
 is that the kit's pieces that make sense alone always are. They
 claim nothing new, and their `NOVELTY.md` says so in its first
@@ -233,6 +235,12 @@ Kit Meters is the fourth: `kit_dsp::Loudness` with a face. A meter
 worth giving away measures loudness and true peak, which the kit did
 not, so the loudness meter was built first, in the kit, to BS.1770
 and against the EBU's test signals (`docs/kit.md`, "Loudness").
+
+Kit Room is the fifth, asked for by the owner on 4 December 2026:
+`kit_dsp::Reverb` with its own settings and no more. What a reverb
+alone lacks beside the free leaders (predelay, early reflections, a
+filter in and out) goes into the kit's reverb first and reaches Kit
+Room from there.
 
 ## The benchmark comes first
 

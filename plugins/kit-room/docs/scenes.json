@@ -1,0 +1,10 @@
+[
+  { "name": "editor", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 } },
+  { "name": "light", "theme": "light", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 } },
+  { "name": "held", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 }, "steps": [["press", "[data-key=\"decay_4k\"] .kit-scrub", 3]] },
+  { "name": "dark", "theme": "light", "values": { "size": 160, "decay_63": 5, "decay_250": 4, "decay_1k": 3, "decay_4k": 1.2, "decay_16k": 0.5, "input": 0.7, "level": 0.74, "tail": 0.8 } },
+  { "name": "small", "values": { "size": 40, "decay_63": 0.5, "decay_250": 0.6, "decay_1k": 0.6, "decay_4k": 0.6, "decay_16k": 0.5, "input": 0.8, "level": 0.78, "tail": 0.5 } },
+  { "name": "frozen", "values": { "freeze": "On", "input": 0.1, "level": 0.7, "tail": 0.75 } },
+  { "name": "dense", "theme": "light", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 }, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]] },
+  { "name": "mix-bands", "values": { "input": 0.8, "level": 0.78, "tail": 0.7 }, "steps": [["click", ".kit-bands-open"], ["bands", [200, 4000], [0, 60, 30]], ["away"]] }
+]
