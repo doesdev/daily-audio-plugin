@@ -245,6 +245,9 @@ the bands, twice that with a band on the middle or sides, and about
 within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that
 the long filter's largest pieces are summed a little every block
 (`docs/eq.md`, "Linear phase").
+A band that follows the level in linear phase costs as much again:
+1.0% at 85 ms. Making a steep high cut put high takes 6 microseconds,
+against half of one lower down.
 Running a whole block through one band before the next
 was tried and was no quicker, so there is one way in, a sample at a
 time. `docs/eq.md` has the table.

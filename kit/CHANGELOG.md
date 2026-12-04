@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Eq::linear_dynamic(rate, ms, slots)`: in linear phase,
+  bands that follow the level can be linear too, each with a long
+  filter of its own for what it adds as it moves; and since the
+  sound is late, they can hear it ahead (`EqDynamic::ahead_ms`) and
+  have moved before it arrives. Near the band set outright where
+  its gain has got to: 0.14 dB at a range of 6, 0.59 at 12. About
+  1% of a core a band at 85 ms.
+- A high cut put high keeps its corner: one section more, fitted to
+  what its sections together are out by there. At 96 dB an octave
+  and 14 kHz at 44.1 kHz it was 1.45 dB out in its first 20 dB and
+  is 0.34; from 8 to 18 kHz, half a dB at worst.
 - The long filter (`Bands`) sums its largest pieces a little every
   block and not in three goes, by a transform that can be stopped
   and picked up anywhere. Linear phase in the equaliser now fits a

@@ -85,6 +85,17 @@ too. A high cut section is fitted at the bottom, at its corner and
 half as high again, on its slope, and a 6 dB low cut to how it rises
 from the bottom and at its corner.
 
+A high cut put high has a section more of its own. Its sharpest
+sections ring at the corner, and near half the rate their fits are
+out there in a way that is nothing like a lean: at 96 dB an octave
+and 14 kHz, 1.45 dB in the first 20 dB of the cut. So what all its
+sections together are out by round the corner is fitted, by the same
+least squares, with one more section, which is kept only if it
+brings the cut nearer at twice as many pitches as it was fitted at.
+That is 0.34 dB at 14 kHz, and half a dB at worst from 8 to 18 kHz.
+Making such a cut takes 6 microseconds where a cut lower down takes
+half of one.
+
 Putting the top right for the whole equaliser at once, with one
 section, is the kit's own way; nothing published was found that
 does it.
@@ -103,7 +114,7 @@ At 44.1 kHz:
 | Bell | 0.02 | 0.05 | 0.06 | 0.24 |
 | Shelf, 12 dB | 0.00 | 0.02 | 0.13 | 0.24 |
 | Shelf and tilt, 6 dB | 0.02 | 0.09 | 0.27 | 0.36 |
-| High cut | 0.74 | 1.29 | 1.99 | 1.38 |
+| High cut | 0.74 | 1.29 | 1.99 | 0.84 |
 | Low cut | 0.00 | 0.01 | 0.06 | 0.30 |
 | Band pass | 1.15 | 1.42 | 0.62 | 0.97 |
 | Notch | 0.00 | 0.03 | 0.25 | 0.95 |
@@ -125,9 +136,9 @@ What the figures left over a quarter of a dB are:
 - The high cut's and the band pass's are far down their slopes. A
   cut of 96 dB an octave falls 1 dB in a hundredth of an octave, so
   a curve a hair to one side reads as dB. Counted only where the
-  analog cut is above 20 dB down, a high cut is within 0.11 dB put
-  anywhere to 10 kHz, and 0.95 put at 16 kHz at the steepest; a
-  band pass within 0.10 to 10 kHz.
+  analog cut is above 20 dB down, a high cut put anywhere from 8 to
+  18 kHz is within 0.20 dB at 24 dB an octave, 0.28 at 48 and 0.50
+  at 96; a band pass within 0.10 to 10 kHz.
 - The notch's is a wide notch (Q 0.3) put above 10 kHz.
 
 FabFilter says its zero latency mode is "nearly perfect, except for
@@ -298,9 +309,40 @@ Wider bands are right far lower: at 680 ms that bell is within
 44.1 kHz; any length can be asked for here, and 1.5 s works and is
 right lower still, but is over the small-buffer ceiling.
 
-Bands that follow the level, and all passes, cannot be levels in a
-long filter. They run as filters after it, as they always do, with
-the key made to wait as long as the sound.
+A band that only turns phase has no level to give, and runs as a
+filter after the long ones.
+
+**Bands that follow the level can be linear too.** Such a band's
+level moves, so it cannot be part of the one long filter. But what
+it adds as it moves can be: everything with the band at the end of
+its range, less everything with it as set, is one more long filter,
+and the sound through that, turned up and down as the band's gain
+moves, is the band moving, in linear phase and no later than the
+rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such
+filters. A band on both sides can have one if no band is on a part
+alone (what it adds is then one filter for both sides), and a band
+on the middle or the sides if none is on the left or right alone;
+the lowest bands get them and the rest run as filters after, as do
+all of them with no slots.
+
+Since the sound is late already, such a band can hear it early:
+**ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A
+band told to hear 20 ms ahead with a 5 ms attack has turned down 10
+of its 12 dB as a tone's first sample comes out, where one hearing
+nothing ahead has not begun. That costs no latency that was not
+there, which no equaliser that is not late can say.
+
+One filter turned up and down is not exactly the band made at each
+gain: it is right at the band's own pitch and at both ends of its
+range, and a little out on its sides between. Against the band set
+outright at the gain it has moved to: 0.14 dB for a range of 6 dB,
+0.59 for 12 and 2.2 for 24. Two bands moving at once where they
+overlap are out by a little more, since each is worked out as if the
+other stood still. A second filter half way along the range would
+quarter those, for another slot's cost.
+
+Each such band costs about what the whole of the rest does: at
+48 kHz 1.0% of a core at 85 ms and 1.5% at 340 ms.
 
 What it costs at 48 kHz with bands on both sides: 0.71% of a core at
 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680,
@@ -373,19 +415,19 @@ bands should ease its own settings and set less often.
 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
-- **Steep cuts near the top at 44.1 and 48 kHz**: a high cut put
-  above 10 kHz is out by up to 1 dB in its first 20 dB at the
-  steepest. Bells, shelves and cuts lower down are no longer under
-  on this count.
+- **The steepest cut at the very top**: a 96 dB an octave high cut
+  is within half a dB in its first 20 dB put up to 18 kHz at
+  44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer
+  under on this count.
 - **Phase**: linear phase fits the smallest buffers to 680 ms at
-  48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s; bands
-  that follow the level stay as filters in it, where Pro-Q 4's are
-  linear too. And no phase that matches an
+  48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands
+  that follow the level are linear in it only with a long filter
+  each, only where the parts allow, and half a dB out on their
+  sides at a range of 12. And no phase that matches an
   analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog),
   and none mixed between the two.
-- **Dynamic bands**: bells, shelves and tilts only, where Pro-Q 4
-  also does it in linear phase. No look ahead, since that would be
-  latency. One threshold a band, moving either over it or under it,
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead
+  only in linear phase, where it is free. One threshold a band, moving either over it or under it,
   where Kirchhoff-EQ has both at once. No learning a threshold from
   the sound. The section that puts the top right is worked out for
   the band as set, not as moved, so a band moved far near the top

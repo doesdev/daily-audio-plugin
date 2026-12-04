@@ -25,8 +25,19 @@
 //! time, then the transform a few steps at a time, then the long
 //! filter is handed over and crossed to. The sound follows a change
 //! about a tenth of a second behind, and never steps.
+//!
+//! A band that follows the level cannot be a level in a long filter,
+//! since its level moves. But what it adds as it moves can be: the
+//! difference between everything with the band at the end of its
+//! range and everything with it as set is one more long filter, and
+//! the sound through that, turned up and down as the band's gain
+//! moves, is the band moving, in linear phase and no later than the
+//! rest. A few such filters are kept for the bands that want them.
+//! And since the sound is late already, such a band can be let hear
+//! it early and move before it arrives, which no filter that is
+//! not late can do.
 
-use super::{EqBand, MOST_EQ_BANDS, Place, Shape, analog_power, swings};
+use super::{EqBand, MOST_EQ_BANDS, Place, Shape, Swing, analog_power, swings};
 use crate::bands::{BETA, Bands, bessel};
 use std::f64::consts::PI;
 
@@ -117,14 +128,24 @@ enum Job {
     Idle,
     // The levels, from this pitch on.
     Levels(usize),
-    // Laying one of the four out for its transform, from this
+    // Laying one of the filters out for its transform, from this
     // pitch on; the transform; and taking the filter from it, from
     // this tap on.
     Lay(usize, usize),
     Turn(usize),
     Take(usize, usize),
-    // Handing one of the four to its engine, from this tap on.
+    // Handing one of the filters to its engine, from this tap on.
     Give(usize, usize),
+}
+
+// A long filter kept for a band that follows the level: which band
+// has it, the band as its filter is being made for, and the band's
+// listening.
+#[derive(Clone)]
+struct Slot {
+    index: Option<usize>,
+    band: EqBand,
+    swing: Swing,
 }
 
 #[derive(Clone)]
@@ -132,20 +153,20 @@ pub(super) struct Linear {
     rate: f64,
     half: usize,
     n: usize,
-    // Four long filters. What the bands come to at each pitch is
-    // four numbers: left to left, right to left, left to right and
-    // right to right. Most of the time the two sides are alike and
-    // nothing crosses, so they are kept as: what both sides have of
-    // themselves; what each has of the other; and what the right
-    // has over the left of each. Then the first runs both sides
-    // and is all there is, the second runs only if a band is on
-    // the middle or sides, and the last two only if one is on the
-    // left or right alone.
-    engines: [Bands; 4],
+    // Four long filters, then one for each slot. What the bands
+    // come to at each pitch is four numbers: left to left, right to
+    // left, left to right and right to right. Most of the time the
+    // two sides are alike and nothing crosses, so they are kept as:
+    // what both sides have of themselves; what each has of the
+    // other; and what the right has over the left of each. Then the
+    // first runs both sides and is all there is, the second runs
+    // only if a band is on the middle or sides, and the last two
+    // only if one is on the left or right alone.
+    engines: Vec<Bands>,
     // Which of them are running, and how many samples one that is
     // now nothing still has to run before it can stop.
-    awake: [bool; 4],
-    until: [usize; 4],
+    awake: Vec<bool>,
+    until: Vec<usize>,
     // How often the engines are told to carry on, and the count.
     block: usize,
     tick: usize,
@@ -155,8 +176,8 @@ pub(super) struct Linear {
     // What each of the four is at each pitch, from nothing to half
     // the rate.
     levels: [Vec<f64>; 4],
-    // The four filters as last worked out, from the middle out.
-    taps: [Vec<f64>; 4],
+    // The filters as last worked out, from the middle out.
+    taps: Vec<Vec<f64>>,
     window: Vec<f64>,
     job: Job,
     pub(super) stale: bool,
@@ -167,6 +188,12 @@ pub(super) struct Linear {
     // alike, and without the second nothing crosses.
     sided: bool,
     crossed: bool,
+    slots: Vec<Slot>,
+    // The sound and the key as they came in, kept as long as the
+    // sound is late: a band listens to them as late as the sound
+    // comes out, or a little earlier.
+    ring: Vec<[f32; 4]>,
+    ring_at: usize,
 }
 
 impl std::fmt::Debug for Linear {
@@ -176,38 +203,34 @@ impl std::fmt::Debug for Linear {
 }
 
 impl Linear {
-    // Allocates: everything it will ever want.
-    pub(super) fn new(rate: f64, ms: u32) -> Self {
+    // Allocates: everything it will ever want, with a long filter
+    // more for each of `slots` bands that follow the level.
+    pub(super) fn new(rate: f64, ms: u32, slots: usize) -> Self {
         let wire = |n: usize| if n == 0 { 1.0 } else { 0.0 };
-        let engines = [
-            Bands::shaped(rate as f32, ms, wire),
-            Bands::shaped(rate as f32, ms, |_| 0.0),
-            Bands::shaped(rate as f32, ms, |_| 0.0),
-            Bands::shaped(rate as f32, ms, |_| 0.0),
-        ];
+        let mut engines = vec![Bands::shaped(rate as f32, ms, wire)];
+        engines.extend((0..3 + slots).map(|_| Bands::shaped(rate as f32, ms, |_| 0.0)));
         let half = engines[0].delay();
         // As many pitches as the filter has taps, or the next
         // round number over.
         let n = (2 * half.max(1)).next_power_of_two().max(64);
-        let tapped = |on: bool| {
-            let mut taps = vec![0.0; half + 1];
-            taps[0] = if on { 1.0 } else { 0.0 };
-            taps
-        };
+        let mut taps = vec![vec![0.0; half + 1]; 4 + slots];
+        taps[0][0] = 1.0;
+        let mut awake = vec![false; 4 + slots];
+        awake[0] = true;
         Self {
             rate,
             half,
             n,
             engines,
-            awake: [true, false, false, false],
-            until: [0; 4],
+            awake,
+            until: vec![0; 4 + slots],
             block: ((rate / 1500.0) as usize).next_power_of_two().max(64),
             tick: 0,
             fft: Staged::new(n),
             re: vec![0.0; n],
             im: vec![0.0; n],
             levels: std::array::from_fn(|_| vec![0.0; n / 2 + 1]),
-            taps: [tapped(true), tapped(false), tapped(false), tapped(false)],
+            taps,
             window: (0..=half)
                 .map(|i| {
                     let x = i as f64 / half.max(1) as f64;
@@ -220,6 +243,16 @@ impl Linear {
             count: 0,
             sided: false,
             crossed: false,
+            slots: vec![
+                Slot {
+                    index: None,
+                    band: EqBand::default(),
+                    swing: Swing::new(),
+                };
+                slots
+            ],
+            ring: vec![[0.0; 4]; half + 1],
+            ring_at: 0,
         }
     }
 
@@ -229,6 +262,23 @@ impl Linear {
 
     pub(super) fn reset(&mut self) {
         self.engines.iter_mut().for_each(Bands::reset);
+        self.ring.iter_mut().for_each(|kept| *kept = [0.0; 4]);
+        for slot in &mut self.slots {
+            slot.swing.forget();
+        }
+    }
+
+    // Holds a slot's band at `depth` of its range, and says whether
+    // band `index` has a slot: for tests.
+    #[cfg(test)]
+    pub(super) fn pin(&mut self, index: usize, depth: f64) -> bool {
+        match self.slot_of(index) {
+            Some(slot) => {
+                self.slots[slot].swing.pin(depth);
+                true
+            }
+            None => false,
+        }
     }
 
     #[cfg(test)]
@@ -240,18 +290,90 @@ impl Linear {
         self.job == Job::Idle
     }
 
-    // Whether a band is done here, as a level, or left to run as a
-    // filter after: one that follows the level has to be a filter,
-    // and one that only turns phase has no level to give.
-    pub(super) fn takes(band: &EqBand) -> bool {
-        band.on && !swings(band) && band.shape != Shape::AllPass
+    // The slot band `index` has, if it has one.
+    fn slot_of(&self, index: usize) -> Option<usize> {
+        self.slots.iter().position(|slot| slot.index == Some(index))
+    }
+
+    // Whether band `index` is done here, as a level, or left to run
+    // as a filter after. One that only turns phase has no level to
+    // give, and one that follows the level is done here only if it
+    // has a slot.
+    pub(super) fn takes(&self, index: usize, band: &EqBand) -> bool {
+        band.on && band.shape != Shape::AllPass && (!swings(band) || self.slot_of(index).is_some())
+    }
+
+    // Gives the slots to the bands that follow the level and can be
+    // done here, lowest first; a band that has one keeps it. A band
+    // on both sides can be if no band at all is on a part alone,
+    // since what it adds is then one filter for both sides; one on
+    // the middle or the sides can be if none is on the left or
+    // right alone. The rest run as filters after.
+    pub(super) fn assign(&mut self, bands: impl Iterator<Item = (usize, EqBand)> + Clone) {
+        let on = || {
+            bands
+                .clone()
+                .filter(|(_, b)| b.on && b.shape != Shape::AllPass)
+        };
+        let sided = on().any(|(_, b)| matches!(b.place, Place::Left | Place::Right));
+        let crossed = on().any(|(_, b)| matches!(b.place, Place::Mid | Place::Side));
+        let can = |band: &EqBand| {
+            swings(band)
+                && !sided
+                && match band.place {
+                    Place::Stereo => !crossed,
+                    _ => true,
+                }
+        };
+        for slot in &mut self.slots {
+            let kept = slot
+                .index
+                .and_then(|index| on().find(|(i, band)| *i == index && can(band)));
+            match kept {
+                Some((_, band)) => slot.swing.tune(&band, self.rate),
+                None => slot.index = None,
+            }
+        }
+        for (index, band) in on().filter(|(_, band)| can(band)) {
+            if self.slot_of(index).is_some() {
+                continue;
+            }
+            let Some(free) = self.slots.iter().position(|slot| slot.index.is_none()) else {
+                break;
+            };
+            let slot = &mut self.slots[free];
+            slot.index = Some(index);
+            slot.swing.forget();
+            slot.swing.tune(&band, self.rate);
+            // An engine that had stopped starts from nothing.
+            if !self.awake[4 + free] {
+                self.engines[4 + free].reset();
+                self.awake[4 + free] = true;
+            }
+            self.until[4 + free] = 0;
+        }
+    }
+
+    // How far band `index`'s gain has moved, in dB, if it is done
+    // here.
+    pub(super) fn moved_db(&self, index: usize) -> Option<f32> {
+        self.slot_of(index).map(|slot| {
+            let swing = &self.slots[slot].swing;
+            (swing.depth() * swing.range()) as f32
+        })
     }
 
     // Starts on filters for these bands, in their order.
-    pub(super) fn begin(&mut self, bands: impl Iterator<Item = EqBand>) {
+    pub(super) fn begin(&mut self, bands: impl Iterator<Item = (usize, EqBand)>) {
         self.count = 0;
         (self.sided, self.crossed) = (false, false);
-        for band in bands.filter(Self::takes).take(MOST_EQ_BANDS) {
+        for (index, band) in bands {
+            if !self.takes(index, &band) || self.count == MOST_EQ_BANDS {
+                continue;
+            }
+            if let Some(slot) = self.slot_of(index) {
+                self.slots[slot].band = band.held(self.rate);
+            }
             self.doing[self.count] = band.held(self.rate);
             self.count += 1;
             self.sided |= matches!(band.place, Place::Left | Place::Right);
@@ -270,6 +392,19 @@ impl Linear {
             }
         }
         (self.stale, self.job) = (false, Job::Levels(0));
+    }
+
+    // Whether one of the filters is nothing just now: with nothing
+    // on the middle or sides alone nothing crosses, with nothing on
+    // one side alone the right has nothing over the left, and a
+    // slot no band has adds nothing.
+    fn nothing(&self, which: usize) -> bool {
+        match which {
+            0 => false,
+            1 => !self.crossed,
+            2 | 3 => !self.sided,
+            _ => self.slots[which - 4].index.is_none(),
+        }
     }
 
     // What the bands being done come to at one pitch.
@@ -301,9 +436,32 @@ impl Linear {
         m
     }
 
+    // What a slot's filter is at pitch `bin`: everything on the
+    // band's part, times what the band at the end of its range is
+    // over the band as set, less one.
+    fn slot_level(&self, slot: usize, bin: usize) -> f64 {
+        let band = &self.slots[slot].band;
+        let hz = bin as f64 * self.rate / self.n as f64;
+        let range = band.dynamic.map_or(0.0, |d| d.range_db);
+        let moved = EqBand {
+            gain_db: band.gain_db + range,
+            ..*band
+        }
+        .held(self.rate);
+        let set = analog_power(band, hz).max(1e-30);
+        let over = (analog_power(&moved, hz).max(0.0) / set).sqrt() - 1.0;
+        let part = match band.place {
+            Place::Mid => self.levels[0][bin] + self.levels[1][bin],
+            Place::Side => self.levels[0][bin] - self.levels[1][bin],
+            _ => self.levels[0][bin],
+        };
+        part * over
+    }
+
     // A little more of the work, if there is any: `most` is how
     // many times the usual sample's worth.
     fn work(&mut self, most: usize) {
+        let last = self.engines.len() - 1;
         match self.job {
             Job::Idle => {}
             Job::Levels(from) => {
@@ -320,24 +478,18 @@ impl Linear {
                 };
             }
             Job::Lay(which, from) => {
-                // With nothing on the middle or sides alone nothing
-                // crosses, and with nothing on one side alone the
-                // right has nothing over the left: those are nothing
-                // and are not worked out.
-                let nothing = match which {
-                    0 => false,
-                    1 => !self.crossed,
-                    _ => !self.sided,
-                };
-                if nothing {
+                // Those that are nothing are not worked out.
+                if self.nothing(which) {
                     self.job = Job::Take(which, 0);
                     return;
                 }
-                // The same either side of nothing, so what comes
-                // back is a filter the same both ways.
-                let to = from
-                    .saturating_add(most.saturating_mul(MOVES))
-                    .min(self.n / 2 + 1);
+                // A slot's levels are worked out as they are laid,
+                // two bands' worth a pitch; the four's are there.
+                let each = match which < 4 {
+                    true => most.saturating_mul(MOVES),
+                    false => most.saturating_mul(BAND_PITCHES / 2),
+                };
+                let to = from.saturating_add(each).min(self.n / 2 + 1);
                 for i in from..to {
                     // Left to left; right to left; left to right
                     // over that; right to right over the first.
@@ -345,8 +497,11 @@ impl Linear {
                         0 => self.levels[0][i],
                         1 => self.levels[1][i],
                         2 => self.levels[2][i] - self.levels[1][i],
-                        _ => self.levels[3][i] - self.levels[0][i],
+                        3 => self.levels[3][i] - self.levels[0][i],
+                        _ => self.slot_level(which - 4, i),
                     };
+                    // The same either side of nothing, so what
+                    // comes back is a filter the same both ways.
                     self.re[i] = level;
                     self.re[(self.n - i) % self.n] = level;
                     self.im[i] = 0.0;
@@ -372,28 +527,23 @@ impl Linear {
                     .saturating_add(most.saturating_mul(MOVES))
                     .min(self.half + 1);
                 let scale = 1.0 / self.n as f64;
+                let nothing = self.nothing(which);
                 for i in from..to {
-                    self.taps[which][i] = match which {
-                        1 if !self.crossed => 0.0,
-                        2 | 3 if !self.sided => 0.0,
-                        _ => self.re[i] * scale * self.window[i],
+                    self.taps[which][i] = match nothing {
+                        true => 0.0,
+                        false => self.re[i] * scale * self.window[i],
                     };
                 }
-                self.job = match (to == self.half + 1, which) {
+                self.job = match (to == self.half + 1, which == last) {
                     (false, _) => Job::Take(which, to),
-                    (true, 3) => Job::Give(0, 0),
-                    (true, _) => Job::Lay(which + 1, 0),
+                    (true, true) => Job::Give(0, 0),
+                    (true, false) => Job::Lay(which + 1, 0),
                 };
             }
             Job::Give(which, from) => {
-                let nothing = match which {
-                    0 => false,
-                    1 => !self.crossed,
-                    _ => !self.sided,
-                };
-                let next = match which {
-                    3 => Job::Idle,
-                    _ => Job::Give(which + 1, 0),
+                let next = match which == last {
+                    true => Job::Idle,
+                    false => Job::Give(which + 1, 0),
                 };
                 if !self.awake[which] {
                     self.job = next;
@@ -414,7 +564,7 @@ impl Linear {
                 self.engines[which].reshape_close();
                 // One given nothing runs on until what it had has
                 // been crossed from and has rung out.
-                if nothing && self.until[which] == 0 {
+                if self.nothing(which) && self.until[which] == 0 {
                     self.until[which] = 2 * self.half + self.rate as usize / 10 + 4 * self.block;
                 }
                 self.job = next;
@@ -429,77 +579,144 @@ impl Linear {
             self.work(usize::MAX);
         }
         self.job = Job::Idle;
-        for (engine, taps) in self.engines.iter_mut().zip(&self.taps) {
+        for (which, (engine, taps)) in self.engines.iter_mut().zip(&self.taps).enumerate() {
             engine.shape_now(|n| taps[n]);
+            self.until[which] = 0;
         }
-        self.awake = [true, self.crossed, self.sided, self.sided];
-        self.until = [0; 4];
+        for which in 0..self.awake.len() {
+            self.awake[which] = !self.nothing(which);
+        }
     }
 
-    /// One sample in, one out, `latency()` late.
+    /// One sample in, one out, `latency()` late. `key` is what a
+    /// keyed band listens to, and `whole` how loud the whole sound
+    /// and the whole key are, in dB. With the sound comes the key
+    /// as late as the sound, for the bands that run as filters
+    /// after.
     #[inline]
-    pub(super) fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+    pub(super) fn next(
+        &mut self,
+        (left, right): (f32, f32),
+        key: (f32, f32),
+        whole: [f64; 2],
+    ) -> ((f32, f32), (f32, f32)) {
         self.work(1);
         self.tick += 1;
         if self.tick >= self.block {
             self.tick = 0;
-            self.engines.iter_mut().for_each(Bands::shape_on);
+            for (engine, awake) in self.engines.iter_mut().zip(&self.awake) {
+                if *awake {
+                    engine.shape_on();
+                }
+            }
         }
-        for which in 1..4 {
+        for which in 1..self.until.len() {
             if self.until[which] > 0 {
                 self.until[which] -= 1;
                 self.awake[which] = self.until[which] > 0;
             }
         }
-        let [own, other, across, more] = &mut self.engines;
+        let room = self.ring.len();
+        self.ring[self.ring_at] = [left, right, key.0, key.1];
+        let (four, slotted) = self.engines.split_at_mut(4);
+        let (own, rest) = four.split_first_mut().expect("four");
         let (mut l, mut r) = (own.next(0, 0.0, left), own.next(1, 0.0, right));
         if self.awake[1] {
-            l += other.next(0, 0.0, right);
-            r += other.next(1, 0.0, left);
+            l += rest[0].next(0, 0.0, right);
+            r += rest[0].next(1, 0.0, left);
         }
         if self.awake[2] {
-            r += across.next(0, 0.0, left);
+            r += rest[1].next(0, 0.0, left);
         }
         if self.awake[3] {
-            r += more.next(0, 0.0, right);
+            r += rest[2].next(0, 0.0, right);
         }
-        (l, r)
-    }
-
-    // Something else made as late as the sound is: a key.
-    #[inline]
-    pub(super) fn wait(&mut self, slot: usize, x: f32) -> f32 {
-        self.engines[0].wait(slot, x)
+        let (mid, side) = (0.5 * (left + right), 0.5 * (left - right));
+        for (n, (slot, engine)) in self.slots.iter_mut().zip(slotted).enumerate() {
+            if !self.awake[4 + n] {
+                continue;
+            }
+            // Listening first: as late as the sound comes out, less
+            // however far ahead the band is told to hear.
+            if slot.index.is_some() {
+                let back = self.half.saturating_sub(slot.swing.ahead(self.rate));
+                let [hl, hr, kl, kr] = self.ring[(self.ring_at + room - back) % room];
+                let keyed = slot.swing.keyed();
+                let heard = match keyed {
+                    true => (kl as f64, kr as f64),
+                    false => (hl as f64, hr as f64),
+                };
+                slot.swing
+                    .listen(slot.band.place, heard, whole[keyed as usize]);
+            }
+            let by = slot.swing.share() as f32;
+            match slot.band.place {
+                Place::Mid => {
+                    let add = by * engine.next(0, 0.0, mid);
+                    (l, r) = (l + add, r + add);
+                }
+                Place::Side => {
+                    let add = by * engine.next(0, 0.0, side);
+                    (l, r) = (l + add, r - add);
+                }
+                _ => {
+                    l += by * engine.next(0, 0.0, left);
+                    r += by * engine.next(1, 0.0, right);
+                }
+            }
+        }
+        let [_, _, kl, kr] = self.ring[(self.ring_at + room - self.half) % room];
+        self.ring_at = (self.ring_at + 1) % room;
+        ((l, r), (kl, kr))
     }
 
     // What the four numbers are at `hz`, from the filters as last
     // worked out.
     fn at(&self, hz: f64) -> [f64; 4] {
-        let turn = 2.0 * PI * hz / self.rate;
-        let kept: [f64; 4] = std::array::from_fn(|k| {
-            let taps = &self.taps[k];
-            taps[0]
-                + 2.0
-                    * taps[1..]
-                        .iter()
-                        .enumerate()
-                        .map(|(i, t)| t * (turn * (i + 1) as f64).cos())
-                        .sum::<f64>()
-        });
+        let kept: [f64; 4] = std::array::from_fn(|k| self.filter_at(k, hz));
         [kept[0], kept[1], kept[1] + kept[2], kept[0] + kept[3]]
+    }
+
+    // What one of the filters as last worked out is at `hz`.
+    fn filter_at(&self, which: usize, hz: f64) -> f64 {
+        let turn = 2.0 * PI * hz / self.rate;
+        let taps = &self.taps[which];
+        taps[0]
+            + 2.0
+                * taps[1..]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| t * (turn * (i + 1) as f64).cos())
+                    .sum::<f64>()
     }
 
     // What they do to one part of the sound at `hz`, as a ratio:
     // the middle is both sides alike going in, the sides both sides
-    // opposite, and a side is that side alone.
-    pub(super) fn response(&self, hz: f64, part: Place) -> f64 {
+    // opposite, and a side is that side alone. `moved` counts the
+    // bands that follow the level where their gain is now; without
+    // it, where they were set.
+    pub(super) fn response(&self, hz: f64, part: Place, moved: bool) -> f64 {
         let [a, b, c, d] = self.at(hz);
-        match part {
+        let set = match part {
             Place::Stereo | Place::Left => a,
             Place::Right => d,
             Place::Mid => 0.5 * (a + b + c + d),
             Place::Side => 0.5 * (a - b - c + d),
+        };
+        if !moved {
+            return set;
         }
+        let slots = self.slots.iter().enumerate().filter(|(_, slot)| {
+            slot.index.is_some()
+                && match slot.band.place {
+                    Place::Mid => matches!(part, Place::Mid),
+                    Place::Side => matches!(part, Place::Side),
+                    _ => true,
+                }
+        });
+        set + slots
+            .map(|(n, slot)| slot.swing.share() * self.filter_at(4 + n, hz))
+            .sum::<f64>()
     }
 }
 
