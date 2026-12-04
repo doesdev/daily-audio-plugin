@@ -1,0 +1,58 @@
+{
+  "plugin": "kit-meters",
+  "kind": "Loudness meter, free",
+  "leaders": [
+    {
+      "who": "Youlean Loudness Meter 2",
+      "does": "Free with a Pro upgrade. LUFS momentary, short term and integrated, loudness range, PLR and true peak, a true peak and loudness history graph, a loudness distribution graph, streaming presets, mono, stereo and 5.1",
+      "source": "https://www.pro-tools-expert.com/production-expert-1/free-plugin-youlean-loudness-meter-2"
+    },
+    {
+      "who": "Voxengo SPAN",
+      "does": "Free. A real-time spectrum analyser with EBU R128 and K-system metering, RMS, true peak and correlation",
+      "source": "https://blog.dubspot.com/es/plugins/compare/voxengo-span-vs-youlean-loudness-meter-2"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "Three bars with the target down them, and words for how far off Integrated is: quick to read. But no history of loudness over the track, which is what Youlean is opened for, and no spectrum as SPAN has."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "The target is a kit value; readings are to a tenth of a unit, held to nine of the EBU's test cases."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, for the one setting there is."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Each figure is named in full on the face and explained in the manual; the setting says what it does at the foot."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; a meter wants no more."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Four targets. Youlean ships a preset for every streaming service and broadcast standard."
+    }
+  },
+  "tools": {
+    "mix": "It changes nothing in the sound, so there is nothing to blend",
+    "match": "It changes nothing in the sound, so there is no level to hold",
+    "mid_side": "It measures the whole of a left and a right, as the standard does",
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It bends nothing, so there is nothing to oversample; its true peak fills the wave in itself",
+    "levels": "It changes nothing in the sound, so it has no level of its own to set",
+    "stereo": "It measures the whole of a left and a right, as the standard does; Kit Sides shows the two halves",
+    "bands": "It has no Mix to set by band",
+    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}
