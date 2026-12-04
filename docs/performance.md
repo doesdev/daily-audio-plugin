@@ -233,10 +233,11 @@ all of it.
 
 ## The equaliser
 
-`kit_dsp::Eq` costs 0.04% of a core for a bell on both sides at
-48 kHz, 0.26% for eight and 0.80% for twenty-four, all in doubles.
+`kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at
+48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles;
+0.05% of each is the one section that puts the top right.
 Making a bell's sections is about 110 ns, so a band set once a block
-is free; one set anew every sample is 0.80% a band, nearly all of it
+is free; one set anew every sample is 1.09% a band, nearly all of it
 the making. Running a whole block through one band before the next
 was tried and was no quicker, so there is one way in, a sample at a
 time. `docs/eq.md` has the table.

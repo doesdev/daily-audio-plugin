@@ -30,7 +30,7 @@ pub use correlation::Correlation;
 pub use delay::Delay;
 pub use eq::{
     EQ_GAIN, EQ_Q, EQ_Q_FLAT, Eq, EqBand, MOST_EQ_BANDS, Place as EqPlace, SLOPE_STEP, STEEPEST,
-    Shape as EqShape, eq_band_db,
+    Shape as EqShape, eq_analog_db, eq_band_db,
 };
 pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, OF_STEREO};
 pub use follower::Follower;

@@ -55,6 +55,10 @@ const EASE_OUT: f64 = 12.0;
 // working with differences of numbers a million times larger than
 // what is left. So low sections are made the usual way.
 const LOW: f64 = 0.003;
+// Over this many radians a sample (350 Hz at 44.1 kHz) a bell is
+// fitted on its lower side; under it, at its peak alone. Both are
+// exact there.
+const SKIRT: f64 = 0.05;
 const TINY: f64 = crate::TINY as f64;
 
 /// What a band does to the pitches round where it is put.
@@ -231,15 +235,40 @@ fn numerator(power: [f64; 3]) -> [f64; 3] {
 
 // ---- each shape, fitted
 
-// A bell `lift` times up (1 or more) at `w`, as narrow as `q`: right
-// at the bottom, right at its peak, and level there.
+// A bell `lift` times up (1 or more) at `w`, as narrow as `q`. Low
+// down it is right at the bottom, right at its peak, and level
+// there (Vicanek's). Higher it is right at the bottom, at its peak
+// and half way down its lower side instead: that leaves it out only
+// toward the very top, in the one smooth way the mending section
+// after the bands puts right, where the other leaves a bell near the
+// top out on its lower side as well.
 fn bell(w: f64, lift: f64, q: f64) -> Fitted {
     let a = poles(w, q * lift.sqrt());
     let (p, pa) = (phi(w), powers(a));
     let up = lift * lift;
+    let b0 = pa[0];
+    if w > SKIRT {
+        let half = phi(0.5 * w);
+        // The analog bell's power half an octave... an octave under
+        // its peak: (1 - x^2)^2 + (x r / q)^2 over the same with
+        // 1 / r for r, at x of a half.
+        let (r, x) = (lift.sqrt(), 0.5f64);
+        let power = |d: f64| (1.0 - x * x).powi(2) + (x * d / q).powi(2);
+        let asked = power(r) / power(1.0 / r);
+        let (at_peak, at_half) = (
+            dot(pa, p) * up - b0 * p[0],
+            dot(pa, half) * asked - b0 * half[0],
+        );
+        let det = p[1] * half[2] - p[2] * half[1];
+        let b1 = (at_peak * half[2] - p[2] * at_half) / det;
+        let b2 = (p[1] * at_half - at_peak * half[1]) / det;
+        return Fitted {
+            b: numerator([b0, b1, b2]),
+            a,
+        };
+    }
     let r1 = dot(pa, p) * up;
     let r2 = (-pa[0] + pa[1] + 4.0 * (p[0] - p[1]) * pa[2]) * up;
-    let b0 = pa[0];
     let b2 = (r1 - r2 * p[1] - b0) / (4.0 * p[1] * p[1]);
     let b1 = r2 + b0 + 4.0 * (p[1] - p[0]) * b2;
     Fitted {
@@ -248,16 +277,21 @@ fn bell(w: f64, lift: f64, q: f64) -> Fitted {
     }
 }
 
-// A high cut section: right at the bottom, at its corner and at
-// the top.
+// A high cut section: right at the bottom, at its corner and half
+// as high again, which is on its slope. Fitting the very top
+// instead leaves the slope out, and a steep cut is eight of these.
 fn high_cut(w: f64, q: f64) -> Fitted {
     let a = poles(w, q);
     let (p, pa) = (phi(w), powers(a));
-    let x = PI / w;
-    let top = pa[1] / ((1.0 - x * x).powi(2) + (x / q).powi(2));
-    let b2 = (dot(pa, p) * q * q - pa[0] * p[0] - top * p[1]) / p[2];
+    let x = 1.5f64.min(0.95 * PI / w);
+    let third = phi(x * w);
+    let on_slope = dot(pa, third) / ((1.0 - x * x).powi(2) + (x / q).powi(2)) - pa[0] * third[0];
+    let at_corner = dot(pa, p) * q * q - pa[0] * p[0];
+    let det = p[1] * third[2] - p[2] * third[1];
+    let b1 = (at_corner * third[2] - p[2] * on_slope) / det;
+    let b2 = (p[1] * on_slope - at_corner * third[1]) / det;
     Fitted {
-        b: numerator([pa[0], top, b2]),
+        b: numerator([pa[0], b1, b2]),
         a,
     }
 }
@@ -342,6 +376,22 @@ fn first(w: f64, power_at: impl Fn(f64) -> f64) -> Fitted {
     let a0 = 0.5 * (1.0 + ra);
     Fitted {
         b: [0.5 * (rb0 + rb1) / a0, 0.5 * (rb0 - rb1) / a0, 0.0],
+        a: [0.5 * (1.0 - ra) / a0, 0.0],
+    }
+}
+
+// A 6 dB an octave low cut: nothing at the bottom, rising from it
+// as its analog self does, and right at its corner. The top is left
+// to the mending section, which a fit at the top instead would leave
+// nothing for and be out lower down.
+fn low_cut_6(w: f64) -> Fitted {
+    let p = phi(w);
+    let rise = 4.0 / (w * w);
+    let a1 = ((2.0 * rise * p[1] - p[0]) / p[1]).max(1e-12);
+    let (ra, rb) = (a1.sqrt(), rise.sqrt());
+    let a0 = 0.5 * (1.0 + ra);
+    Fitted {
+        b: [0.5 * rb / a0, -0.5 * rb / a0, 0.0],
         a: [0.5 * (1.0 - ra) / a0, 0.0],
     }
 }
@@ -476,7 +526,7 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
             }
             if order % 2 == 1 {
                 out[pairs] = match low {
-                    true => first(w, |x| x * x / (1.0 + x * x)),
+                    true => low_cut_6(w),
                     false => first(w, |x| 1.0 / (1.0 + x * x)),
                 }
                 .svf();
@@ -505,6 +555,188 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
         }
     };
     (out, count)
+}
+
+// What an analog circuit of the band's kind does at `hz`, in dB:
+// what every band is fitted to and held against.
+fn analog_db(band: &EqBand, hz: f64) -> f64 {
+    let x = hz / band.hz as f64;
+    let q = band.q as f64;
+    let root = 10f64.powf(band.gain_db as f64 / 40.0);
+    // Powers of second order tops and bottoms, as (1, s, s^2).
+    let power = |c: [f64; 3]| (c[0] - c[2] * x * x).powi(2) + (c[1] * x).powi(2);
+    let flat = EQ_Q_FLAT as f64;
+    let ratio = match band.shape {
+        Shape::Bell => power([1.0, root / q, 1.0]) / power([1.0, 1.0 / (root * q), 1.0]),
+        Shape::HighShelf | Shape::Tilt if band.slope == 12 => {
+            root.powi(2) * power([1.0, root.sqrt() / flat, root])
+                / power([root, root.sqrt() / flat, 1.0])
+                / if band.shape == Shape::Tilt {
+                    root * root
+                } else {
+                    1.0
+                }
+        }
+        Shape::HighShelf | Shape::Tilt => {
+            (1.0 + (root * x).powi(2))
+                / (1.0 + (x / root).powi(2))
+                / if band.shape == Shape::Tilt {
+                    root * root
+                } else {
+                    1.0
+                }
+        }
+        Shape::LowShelf if band.slope == 12 => {
+            root.powi(2) * power([root, root.sqrt() / flat, 1.0])
+                / power([1.0, root.sqrt() / flat, root])
+        }
+        Shape::LowShelf => (root.powi(2) + x * x) / (1.0 / root.powi(2) + x * x),
+        Shape::LowCut | Shape::HighCut => {
+            let order = (band.slope / SLOPE_STEP) as usize;
+            let low = band.shape == Shape::LowCut;
+            let mut all = 1.0;
+            for pair in 0..order / 2 {
+                let q = match pair {
+                    0 => butterworth(order, 0) * q / flat,
+                    _ => butterworth(order, pair),
+                };
+                let top = if low { x.powi(4) } else { 1.0 };
+                all *= top / power([1.0, 1.0 / q, 1.0]);
+            }
+            if order % 2 == 1 {
+                all *= if low { x * x } else { 1.0 } / (1.0 + x * x);
+            }
+            all
+        }
+        Shape::Notch => power([1.0, 0.0, 1.0]) / power([1.0, 1.0 / q, 1.0]),
+        Shape::BandPass => (x / q).powi(2) / power([1.0, 1.0 / q, 1.0]),
+        Shape::AllPass => 1.0,
+    };
+    10.0 * ratio.max(1e-30).log10()
+}
+
+/// What an analog equaliser's band of this kind does at `hz`, in dB:
+/// the curve that was asked for.
+pub fn eq_analog_db(band: &EqBand, rate: f32, hz: f32) -> f32 {
+    match band.on {
+        true => analog_db(&band.held(rate as f64), hz as f64) as f32,
+        false => 0.0,
+    }
+}
+
+// How far a band, fitted, still is from its analog self at each of
+// the pitches the top is put right at, in dB. Where the analog
+// curve is far down (a cut's slope) the difference is not counted:
+// nobody hears it, and putting it right would bend what is heard.
+fn short(band: &EqBand, rate: f64, at: &[f64; MENDS]) -> [f64; MENDS] {
+    if !band.on || band.shape == Shape::AllPass {
+        return [0.0; MENDS];
+    }
+    let band = band.held(rate);
+    let (made, count) = sections(&band, rate);
+    at.map(|w| {
+        let analog = analog_db(&band, w * rate / (2.0 * PI));
+        let fitted: f64 = made[..count]
+            .iter()
+            .map(|c| 20.0 * section_at(c, w).0.max(1e-12).log10())
+            .sum();
+        ((analog - fitted) * ((analog + 40.0) / 20.0).clamp(0.0, 1.0)).clamp(-6.0, 6.0)
+    })
+}
+
+// The second order section that is level at the bottom and as near
+// as can be to `db` up at each of the pitches the top is put right
+// at. Its power is (p0 + b1 p1 + b2 p2) over (p0 + a1 p1 + a2 p2),
+// which is a straight sum in the four unknowns once both sides are
+// multiplied through, so they are found by least squares; and since
+// multiplying through weighs each pitch by what is not yet known,
+// it is done a few times, each weighing by the last (Sanathanan and
+// Koerner's way). A pitch at half the rate, guessed from the last
+// two, keeps the fit from running wild above hearing, and a small
+// pull toward doing nothing keeps it tame: the lightest pull that
+// gives a section that is one is the one kept.
+fn mending(db: [f64; MENDS], at: &[f64; MENDS]) -> Option<Coefs> {
+    if db.iter().all(|d| d.abs() < 0.002) {
+        return None;
+    }
+    let mut p = [[0.0, 1.0, 0.0]; MENDS + 1];
+    let mut want = [0.0; MENDS + 1];
+    for k in 0..MENDS {
+        (p[k], want[k]) = (phi(at[k]), 10f64.powf(db[k] / 10.0));
+    }
+    let beyond = db[MENDS - 1] + 0.5 * (db[MENDS - 1] - db[MENDS - 2]);
+    want[MENDS] = 10f64.powf(beyond / 10.0);
+    [1e-4, 1e-3, 1e-2]
+        .into_iter()
+        .find_map(|pull| mended(&p, &want, pull))
+}
+
+fn mended(p: &[[f64; 3]; MENDS + 1], want: &[f64; MENDS + 1], pull: f64) -> Option<Coefs> {
+    // Both top and bottom have to be the power of something at
+    // every pitch, not only where they were fitted.
+    let sound = |c: [f64; 3]| {
+        c.iter().all(|v| v.is_finite())
+            && (0..=32).all(|i| {
+                let p1 = i as f64 / 32.0;
+                let power = c[0] * (1.0 - p1) + c[1] * p1 + c[2] * 4.0 * p1 * (1.0 - p1);
+                (0.01..50.0).contains(&power)
+            })
+    };
+    let mut bottom = [1.0, 1.0, 0.0];
+    let mut best = None;
+    for _ in 0..5 {
+        let mut m = [[0.0; 5]; 4];
+        for k in 0..=MENDS {
+            let heed = if k == MENDS { 0.5 } else { 1.0 } / (want[k] * dot(bottom, p[k]));
+            let row = [p[k][1], p[k][2], -want[k] * p[k][1], -want[k] * p[k][2]].map(|v| v * heed);
+            let to = (want[k] - 1.0) * p[k][0] * heed;
+            for i in 0..4 {
+                (0..4).for_each(|j| m[i][j] += row[i] * row[j]);
+                m[i][4] += row[i] * to;
+            }
+        }
+        let tame = pull * (m[0][0] + m[1][1] + m[2][2] + m[3][3]) / 4.0;
+        for (i, rest) in [1.0, 0.0, 1.0, 0.0].into_iter().enumerate() {
+            m[i][i] += tame;
+            m[i][4] += tame * rest;
+        }
+        let Some(x) = solved(m) else { break };
+        let (top, under) = ([1.0, x[0], x[1]], [1.0, x[2], x[3]]);
+        if !sound(top) || !sound(under) {
+            break;
+        }
+        (bottom, best) = (under, Some((top, under)));
+    }
+    best.map(|(top, under)| {
+        let (b, a) = (numerator(top), numerator(under));
+        Fitted {
+            b: b.map(|v| v / a[0]),
+            a: [a[1] / a[0], a[2] / a[0]],
+        }
+        .svf()
+    })
+}
+
+// Four sums in four unknowns, by elimination.
+fn solved(mut m: [[f64; 5]; 4]) -> Option<[f64; 4]> {
+    for col in 0..4 {
+        let pivot = (col..4)
+            .max_by(|a, b| m[*a][col].abs().total_cmp(&m[*b][col].abs()))
+            .unwrap_or(col);
+        m.swap(col, pivot);
+        let lead = m[col][col];
+        if lead.abs() < 1e-300 {
+            return None;
+        }
+        for row in 0..4 {
+            if row != col {
+                let by = m[row][col] / lead;
+                let from = m[col];
+                (col..5).for_each(|k| m[row][k] -= by * from[k]);
+            }
+        }
+    }
+    Some(std::array::from_fn(|k| m[k][4] / m[k][k]))
 }
 
 // What one section does at `w` radians a sample: how much, as a
@@ -598,6 +830,11 @@ struct Lane {
     count: usize,
     // Samples of the move still to go.
     left: u32,
+    // How far the band as asked is from its analog self at the two
+    // pitches near the top, in dB.
+    short: [f64; MENDS],
+    // Whether that has yet to be worked out for the band as asked.
+    stale: bool,
 }
 
 impl Lane {
@@ -627,6 +864,8 @@ impl Lane {
             live: 0,
             count: 0,
             left: 0,
+            short: [0.0; MENDS],
+            stale: false,
         }
     }
 
@@ -635,8 +874,12 @@ impl Lane {
     // that is going is eased to a wire and then dropped. So a band
     // turned on or off, or changed in kind or slope, glides.
     fn aim(&mut self, band: &EqBand, rate: f64, over: u32) {
-        let over = over.max(1);
         let (made, count) = sections(band, rate);
+        self.aim_at(&made, count, over);
+    }
+
+    fn aim_at(&mut self, made: &[Coefs; SECTIONS], count: usize, over: u32) {
+        let over = over.max(1);
         for (i, section) in self.sections.iter_mut().enumerate() {
             let staying = i < count;
             if !staying && i >= self.live {
@@ -734,7 +977,35 @@ pub struct Eq {
     lanes: [Lane; MOST_EQ_BANDS],
     // One past the last lane that is doing anything.
     top: usize,
+    // What puts the top right, one for each part of the sound: a
+    // single first order section each, after the bands.
+    mends: [Lane; PARTS.len()],
+    // The pitches it is put right at, in radians a sample.
+    at: [f64; MENDS],
+    // Whether a band has been set since the top was last put right,
+    // and how many samples ago that was.
+    stale: bool,
+    since: u32,
 }
+
+const PARTS: [Place; 5] = [
+    Place::Stereo,
+    Place::Left,
+    Place::Right,
+    Place::Mid,
+    Place::Side,
+];
+// The pitches the top is put right at: the top of hearing, and
+// these shares of the way to it.
+const TOP_HZ: f64 = 20_000.0;
+const MENDS: usize = 12;
+const UNDER_TOP: [f64; MENDS] = [
+    0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.78, 0.86, 0.93, 1.0,
+];
+// The top is put right again at most this often, in samples: a band
+// set every sample would otherwise have it worked out every sample,
+// which costs more than the band, and it is eased to in any case.
+const MEND_EVERY: u32 = 64;
 
 impl Eq {
     pub fn new(rate: f32) -> Self {
@@ -745,12 +1016,19 @@ impl Eq {
             over: ((EASE_OUT * EASE_MS * 0.001 * rate) as u32).max(1),
             lanes: [Lane::new(); MOST_EQ_BANDS],
             top: 0,
+            mends: PARTS.map(|place| Lane {
+                place,
+                ..Lane::new()
+            }),
+            stale: false,
+            since: MEND_EVERY,
+            at: UNDER_TOP.map(|share| 2.0 * PI * share * TOP_HZ.min(0.45 * rate) / rate),
         }
     }
 
     /// Forgets the sound that was in it. The bands stay as set.
     pub fn reset(&mut self) {
-        for lane in &mut self.lanes {
+        for lane in self.lanes.iter_mut().chain(&mut self.mends) {
             for section in &mut lane.sections {
                 (section.held, section.cold) = ([[0.0; 2]; 2], [true; 2]);
             }
@@ -768,6 +1046,7 @@ impl Eq {
             return;
         }
         lane.asked = *band;
+        lane.stale = true;
         let off = EqBand {
             on: false,
             ..lane.running
@@ -788,12 +1067,65 @@ impl Eq {
             lane.aim(band, self.rate, self.over);
         }
         self.top = self.top.max(index + 1);
+        self.stale = true;
+    }
+
+    // Puts the top right for the bands as they are now asked. A
+    // fitted band is right at the bottom, at its own pitch and
+    // nearly everywhere, and a little out toward half the rate,
+    // where no second order section can follow an analog curve.
+    // What it is out by is smooth and much the same shape for every
+    // band, so what all the bands on one part of the sound are out
+    // by together is put right by one more section after them.
+    fn mend(&mut self) {
+        (self.stale, self.since) = (false, 0);
+        for lane in &mut self.lanes[..self.top] {
+            if lane.stale {
+                lane.stale = false;
+                lane.short = short(&lane.asked, self.rate, &self.at);
+            }
+        }
+        for mend in &mut self.mends {
+            let mut all = [0.0; MENDS];
+            for lane in &self.lanes[..self.top] {
+                if lane.asked.on && lane.asked.place == mend.place {
+                    (0..MENDS).for_each(|k| all[k] += lane.short[k]);
+                }
+            }
+            if all == mend.short {
+                continue;
+            }
+            mend.short = all;
+            let mut made = [THROUGH; SECTIONS];
+            let count = match mending(all, &self.at) {
+                Some(section) => {
+                    made[0] = section;
+                    1
+                }
+                None => 0,
+            };
+            mend.aim_at(&made, count, self.over);
+        }
+    }
+
+    // What puts the top right for one part of the sound with the
+    // bands as asked, worked out afresh: for the curve.
+    fn mend_of(&self, part: Place) -> Option<Coefs> {
+        let mut all = [0.0; MENDS];
+        for lane in &self.lanes[..self.top] {
+            if lane.asked.on && lane.asked.place == part {
+                let short = short(&lane.asked, self.rate, &self.at);
+                (0..MENDS).for_each(|k| all[k] += short[k]);
+            }
+        }
+        mending(all, &self.at)
     }
 
     /// Ends every move now: the bands are exactly as asked. For when
     /// the sound has not started, so a render begins as it goes on.
     pub fn settle(&mut self) {
-        for lane in &mut self.lanes[..self.top] {
+        self.mend();
+        for lane in self.lanes[..self.top].iter_mut().chain(&mut self.mends) {
             while lane.left > 0 {
                 lane.left = 1;
                 lane.ease(self.rate, 1.0, 1);
@@ -805,7 +1137,19 @@ impl Eq {
     #[inline]
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
         let (mut l, mut r) = (left as f64, right as f64);
+        self.since = self.since.saturating_add(1);
+        if self.stale && self.since >= MEND_EVERY {
+            self.mend();
+        }
         for lane in &mut self.lanes[..self.top] {
+            if lane.left > 0 {
+                lane.ease(self.rate, self.by, self.over);
+            }
+            if lane.live > 0 {
+                (l, r) = lane.next(l, r);
+            }
+        }
+        for lane in &mut self.mends {
             if lane.left > 0 {
                 lane.ease(self.rate, self.by, self.over);
             }
@@ -836,6 +1180,16 @@ impl Eq {
                 turn += by;
             }
         }
+        for place in [Place::Stereo, part] {
+            if let Some(section) = self.mend_of(place) {
+                let (size, by) = section_at(&section, w);
+                db += 20.0 * size.max(1e-12).log10();
+                turn += by;
+            }
+            if part == Place::Stereo {
+                break;
+            }
+        }
         (db as f32, turn as f32)
     }
 }
@@ -858,76 +1212,20 @@ mod tests {
         }
     }
 
-    // What an analog circuit of the same kind does at `hz`, in dB:
-    // what every band is held against.
-    fn analog_db(band: &EqBand, hz: f64) -> f64 {
-        let x = hz / band.hz as f64;
-        let q = band.q as f64;
-        let root = 10f64.powf(band.gain_db as f64 / 40.0);
-        // Powers of second order tops and bottoms, as (1, s, s^2).
-        let power = |c: [f64; 3]| (c[0] - c[2] * x * x).powi(2) + (c[1] * x).powi(2);
-        let flat = EQ_Q_FLAT as f64;
-        let ratio = match band.shape {
-            Shape::Bell => power([1.0, root / q, 1.0]) / power([1.0, 1.0 / (root * q), 1.0]),
-            Shape::HighShelf | Shape::Tilt if band.slope == 12 => {
-                root.powi(2) * power([1.0, root.sqrt() / flat, root])
-                    / power([root, root.sqrt() / flat, 1.0])
-                    / if band.shape == Shape::Tilt {
-                        root * root
-                    } else {
-                        1.0
-                    }
-            }
-            Shape::HighShelf | Shape::Tilt => {
-                (1.0 + (root * x).powi(2))
-                    / (1.0 + (x / root).powi(2))
-                    / if band.shape == Shape::Tilt {
-                        root * root
-                    } else {
-                        1.0
-                    }
-            }
-            Shape::LowShelf if band.slope == 12 => {
-                root.powi(2) * power([root, root.sqrt() / flat, 1.0])
-                    / power([1.0, root.sqrt() / flat, root])
-            }
-            Shape::LowShelf => (root.powi(2) + x * x) / (1.0 / root.powi(2) + x * x),
-            Shape::LowCut | Shape::HighCut => {
-                let order = (band.slope / 6) as usize;
-                let low = band.shape == Shape::LowCut;
-                let mut all = 1.0;
-                for pair in 0..order / 2 {
-                    let q = match pair {
-                        0 => butterworth(order, 0) * q / flat,
-                        _ => butterworth(order, pair),
-                    };
-                    let top = if low { x.powi(4) } else { 1.0 };
-                    all *= top / power([1.0, 1.0 / q, 1.0]);
-                }
-                if order % 2 == 1 {
-                    all *= if low { x * x } else { 1.0 } / (1.0 + x * x);
-                }
-                all
-            }
-            Shape::Notch => power([1.0, 0.0, 1.0]) / power([1.0, 1.0 / q, 1.0]),
-            Shape::BandPass => (x / q).powi(2) / power([1.0, 1.0 / q, 1.0]),
-            Shape::AllPass => 1.0,
-        };
-        10.0 * ratio.max(1e-30).log10()
-    }
-
     // The furthest a band strays from its analog self, in dB, at any
     // pitch up to 20 kHz where the analog one is above 40 dB down:
     // further down than that the two differ by more and nobody can
     // hear either.
     fn strays(band: &EqBand, rate: f32) -> f64 {
+        let mut eq = Eq::new(rate);
+        eq.set(0, band);
         (0..600)
             .map(|i| 10.0 * 2000f64.powf(i as f64 / 599.0))
             .filter(|hz| analog_db(band, *hz) > -40.0)
             // A notch is nothing at one pitch: a hair either side of
             // it the two are far apart in dB and alike to the ear.
             .filter(|hz| band.shape != Shape::Notch || (hz / band.hz as f64).log2().abs() > 0.05)
-            .map(|hz| (eq_band_db(band, rate, hz as f32) as f64 - analog_db(band, hz)).abs())
+            .map(|hz| (eq.response(hz as f32, Place::Left).0 as f64 - analog_db(band, hz)).abs())
             .fold(0.0, f64::max)
     }
 
@@ -986,8 +1284,8 @@ mod tests {
     fn a_bell_keeps_its_shape_to_the_top_of_hearing_where_the_usual_one_is_squeezed() {
         // A bell at 10 kHz, 12 dB up, at 44.1 kHz. The usual one is
         // narrower than asked on its upper side, and by 16 kHz it is
-        // dB short. The fitted one is within 1 dB, all of it at
-        // the very top.
+        // dB short. The fitted one, with the top put right, is
+        // within a tenth of a dB all the way to 20 kHz.
         let b = band(Shape::Bell, 10_000.0, 12.0, 1.0, 12);
         let rate = 44_100.0;
         let usual = (0..200)
@@ -997,7 +1295,7 @@ mod tests {
         let fitted = strays(&b, rate as f32);
         println!("EQ bell at 10k: usual {usual:.2} dB, fitted {fitted:.2} dB");
         assert!(usual > 3.5, "the usual bell strays {usual} dB");
-        assert!(fitted < 0.9, "the fitted bell strays {fitted} dB");
+        assert!(fitted < 0.1, "the fitted bell strays {fitted} dB");
     }
 
     #[test]
@@ -1005,11 +1303,11 @@ mod tests {
         // The furthest any setting strays, in dB, by where the band
         // is put: under 1 kHz, to 5 kHz, to 10 kHz, and to 16 kHz;
         // over 18 dB of gain either way, widths from Q 0.3 to 10 and
-        // every slope. These are what was measured, with a little
-        // room (`docs/eq.md` has the table and what it means):
-        // nobody publishes theirs. The worst of them are the widest,
-        // tallest bells and the steepest cuts near the top at 44.1
-        // and 48 kHz.
+        // every slope, with the top put right. These are what was
+        // measured, with a little room (`docs/eq.md` has the table
+        // and what it means): nobody publishes theirs. What is left
+        // over a quarter of a dB is far down the slopes of cuts and
+        // band passes, and bands put above 10 kHz.
         let edges = [1000.0f32, 5000.0, 10_000.0, 16_000.0];
         let pitches = [
             20.0f32, 30.0, 100.0, 300.0, 1000.0, 2000.0, 3000.0, 5000.0, 7000.0, 10_000.0,
@@ -1019,33 +1317,39 @@ mod tests {
         // ranges at 44.1 and 48 kHz, then at 96 kHz and over, where
         // half the rate is far above anything heard.
         let kinds: [(&str, Shape, u32, [f64; 4], f64); 9] = [
-            ("bell", Shape::Bell, 12, [0.35, 1.25, 1.25, 1.1], 0.05),
+            ("bell", Shape::Bell, 12, [0.03, 0.08, 0.09, 0.27], 0.02),
             (
                 "high shelf 12",
                 Shape::HighShelf,
                 12,
-                [0.02, 0.06, 0.3, 0.55],
-                0.08,
+                [0.01, 0.03, 0.15, 0.27],
+                0.06,
             ),
             (
                 "low shelf 12",
                 Shape::LowShelf,
                 12,
-                [0.02, 0.06, 0.3, 0.55],
-                0.08,
+                [0.01, 0.03, 0.15, 0.27],
+                0.06,
             ),
             (
                 "high shelf 6",
                 Shape::HighShelf,
                 6,
-                [0.06, 0.4, 0.6, 1.1],
-                0.25,
+                [0.03, 0.11, 0.3, 0.4],
+                0.18,
             ),
-            ("tilt 6", Shape::Tilt, 6, [0.06, 0.4, 0.6, 1.1], 0.25),
-            ("high cut", Shape::HighCut, 0, [1.0, 2.0, 3.6, 5.9], 0.55),
-            ("low cut", Shape::LowCut, 0, [0.03, 0.2, 0.75, 2.6], 0.36),
-            ("band pass", Shape::BandPass, 12, [1.5, 1.5, 1.5, 1.3], 0.33),
-            ("notch", Shape::Notch, 12, [0.08, 1.05, 2.9, 6.0], 0.33),
+            ("tilt 6", Shape::Tilt, 6, [0.03, 0.11, 0.3, 0.4], 0.18),
+            ("high cut", Shape::HighCut, 0, [0.8, 1.4, 2.1, 1.5], 0.38),
+            ("low cut", Shape::LowCut, 0, [0.01, 0.02, 0.08, 0.33], 0.03),
+            (
+                "band pass",
+                Shape::BandPass,
+                12,
+                [1.2, 1.5, 0.7, 1.05],
+                0.33,
+            ),
+            ("notch", Shape::Notch, 12, [0.01, 0.05, 0.28, 1.0], 0.06),
         ];
         let mut failed = Vec::new();
         for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
@@ -1090,6 +1394,54 @@ mod tests {
             }
         }
         assert!(failed.is_empty(), "{failed:#?}");
+    }
+
+    #[test]
+    fn many_bands_together_are_as_near_as_one() {
+        // The top is put right for all the bands on a part at once,
+        // by one section. Eight bells, shelves and tilts thrown
+        // anywhere at 44.1 kHz, forty times: together they are within
+        // 0.15 dB of their analog selves added up at every pitch to
+        // 20 kHz, and nine times in ten within a tenth.
+        let mut dice = Dice(404);
+        let shapes = [
+            Shape::Bell,
+            Shape::Bell,
+            Shape::Bell,
+            Shape::HighShelf,
+            Shape::LowShelf,
+            Shape::Tilt,
+        ];
+        let mut all = Vec::new();
+        for _ in 0..40 {
+            let mut eq = Eq::new(44_100.0);
+            let bands: Vec<EqBand> = (0..8)
+                .map(|_| EqBand {
+                    on: true,
+                    shape: shapes[(dice.next() * 6.0) as usize % 6],
+                    hz: 40.0 * 400f32.powf(dice.next()),
+                    gain_db: 24.0 * dice.next() - 12.0,
+                    q: 0.4 * 20f32.powf(dice.next()),
+                    slope: 12,
+                    place: Place::Stereo,
+                })
+                .collect();
+            bands.iter().enumerate().for_each(|(i, b)| eq.set(i, b));
+            let off = (0..300)
+                .map(|i| 20.0 * 1000f64.powf(i as f64 / 299.0))
+                .map(|hz| {
+                    let asked: f64 = bands.iter().map(|b| analog_db(b, hz)).sum();
+                    (eq.response(hz as f32, Place::Left).0 as f64 - asked).abs()
+                })
+                .fold(0.0, f64::max);
+            all.push(off);
+        }
+        all.sort_by(f64::total_cmp);
+        println!(
+            "EQ eight bands: worst {:.2} dB, nine in ten {:.2}",
+            all[39], all[35]
+        );
+        assert!(all[39] < 0.15 && all[35] < 0.1, "{all:.2?}");
     }
 
     #[test]

@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Eq` keeps its analog shape at the top. What every band
+  on a part of the sound is still out by toward half the rate is
+  put right by one more section after them, found by least squares
+  and eased like a band. At 44.1 kHz the worst bell there is was
+  1.19 dB out and is now 0.06 put anywhere to 10 kHz and 0.24 to
+  16 kHz; a 12 dB shelf 0.50 and now 0.24; a 6 dB low cut 2.51 and
+  now 0.30; a notch 5.90 and now 0.95. Eight bands together are
+  within 0.10 dB. Bells above 350 Hz and high cuts are fitted at
+  different points to leave only what that section can put right.
+  It costs 0.05% of a core whenever a band is on.
+  `eq_analog_db` is the curve a band was asked for. No plugin uses
+  the equaliser yet, so none changes.
 - `kit_dsp::Eq`: an equaliser. Up to 24 bands, each a bell, a low
   or high shelf (6 or 12 dB an octave), a low or high cut (6 to 96),
   a notch, a band pass, a tilt or an all pass, on both sides or on
