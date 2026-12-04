@@ -231,6 +231,16 @@ already. For the pitch reading: spreading one reading's
 sums over the samples of the 5 ms before it, so no one block carries
 all of it.
 
+## The equaliser
+
+`kit_dsp::Eq` costs 0.04% of a core for a bell on both sides at
+48 kHz, 0.26% for eight and 0.80% for twenty-four, all in doubles.
+Making a bell's sections is about 110 ns, so a band set once a block
+is free; one set anew every sample is 0.80% a band, nearly all of it
+the making. Running a whole block through one band before the next
+was tried and was no quicker, so there is one way in, a sample at a
+time. `docs/eq.md` has the table.
+
 ## Where vectors will pay, and what comes next
 
 Vector instructions do many of the same thing at once. Two kinds of

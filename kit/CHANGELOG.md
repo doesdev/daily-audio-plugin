@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Eq`: an equaliser. Up to 24 bands, each a bell, a low
+  or high shelf (6 or 12 dB an octave), a low or high cut (6 to 96),
+  a notch, a band pass, a tilt or an all pass, on both sides or on
+  the left, right, middle or sides. Its curves are fitted to keep
+  their analog shape to the top of hearing where the usual way
+  squeezes them (a 10 kHz bell at 44.1 kHz is 0.8 dB off at worst
+  where the usual one is 3.8), a cut undoes a lift exactly, a band
+  can be set every sample and is eased so that it never clicks, and
+  `response` is the curve to a hundredth of a dB of the sound. All
+  in doubles; 0.04% of a core a bell. No plugin uses it yet and it
+  has no face: `docs/eq.md` has what it measures, where it is under
+  Pro-Q 4 and Kirchhoff-EQ, and what comes next.
 - `kit_dsp::Reverb` keeps its footing when it is thrown about. A
   room full of sound, set in one move from one extreme shape to
   another (a tenth of a second beside thirty, in the largest room,

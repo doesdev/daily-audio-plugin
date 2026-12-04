@@ -1233,6 +1233,50 @@
         "one_side_alone_reads_three_under_both",
         "deep_bass_counts_for_less_and_the_top_for_more"
       ]
+    },
+    {
+      "id": "eq",
+      "what": "Equalising: bands of bell, shelf, cut, notch and tilt, drawn as one curve",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-Q 4",
+          "does": "Up to 24 bands of bell, notch, shelves, cuts, band pass, tilt, flat tilt and all pass at any slope from 0 to 96 dB an octave and a brick wall on cuts; zero latency, natural phase and linear phase modes, its zero latency mode matching the analog magnitude 'nearly perfect, except for a small deviation above 18 kHz'; dynamic bands and spectral dynamics; mid, side, left and right per band; an analyser with collisions and spectrum grab; auto gain; EQ match",
+          "source": "https://www.fabfilter.com/help/pro-q/using/processingmode"
+        },
+        {
+          "who": "Three-Body Technology Kirchhoff-EQ",
+          "does": "32 bands of 15 shapes at continuous slopes, a 'robust Nyquist-matched transform' on every shape, 64 bit throughout with a 117 bit option, switchable 2x oversampling, zero latency, analog, mixed and linear phase, dynamic bands with two thresholds and relative detection, and 32 curves of old units as their linear parts",
+          "source": "https://www.threebodytech.com/en/products/kirchhoffeq"
+        },
+        {
+          "who": "ZL Equalizer 2",
+          "does": "Free and open. Up to 24 bands of 11 shapes at 6 to 96 dB an octave, six filter structures including matched and zero phase (with a warning not to automate the matched ones), dynamic bands with a sidechain filter, stereo, left, right, mid and side per band, an analyser, and three kinds of gain compensation",
+          "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+        },
+        {
+          "who": "TDR Nova",
+          "does": "Free. Four bands and two cuts, each band dynamic with an external sidechain, a spectrum, and gain compensation",
+          "source": "https://bedroomproducersblog.com/free-vst-plugins/dynamic-eq/"
+        }
+      ],
+      "ours": "kit_dsp::Eq: up to 24 bands, each a bell, a low or high shelf (6 or 12 dB an octave), a low or high cut (6 to 96 in sixes, Butterworth, its Q the ring at the corner), a notch, a band pass, a tilt or an all pass, on both sides or the left, right, middle or sides. Every section is fitted to its analog curve (Vicanek's matched designs: sampled poles and a solved numerator; first order sections with pole and zero both solved) and run as the kit's state variable filter in doubles, so it can be set every sample; a move is eased through two 3 ms smoothers, and a band thrown over an octave or changed in kind, slope or side is eased out and in. A cut is the lift turned over and undoes it exactly. A 10 kHz bell, 12 dB up at 44.1 kHz, is within 0.84 dB of analog where the usual one is 3.82 off; over every setting the worst at 44.1 kHz is 1.19 dB for a bell, 0.50 for a 12 dB shelf and 5.74 for the steepest cut far down its slope, and at 96 kHz 0.04 for a bell and 0.51 at most. A 20 Hz bell at 192 kHz is exact to 140 dB. Four bands thrown anywhere every 50 ms leave the top of the spectrum about 60 dB down where uneased throws put it at full scale. The curve from response() is the sound to a hundredth of a dB. 0.04% of a core a bell at 48 kHz, 0.80% for twenty-four. docs/eq.md has the table and the reasons.",
+      "verdict": "under",
+      "gap": "At 44.1 and 48 kHz the widest, tallest bells stray up to 1.2 dB at the very top and the steepest cuts several dB far down their slopes, where Pro-Q 4 claims a small deviation above 18 kHz; neither leader publishes a figure. No linear phase and no phase matched to analog. No dynamic bands, which the free TDR Nova and ZL Equalizer 2 have, and no spectral dynamics. Slopes in steps of 6 dB with no brick wall, shelves with no width of their own, no flat tilt, flat topped bell or gain-following width, no models of old units. No analyser, auto gain or EQ match, since it has no face yet. Stereo only. No plugin uses it yet.",
+      "next": "Its sheet on the page, designed on the canvas first; then cuts and the equaliser before and after the room in Kit Room; then dynamic bands and linear phase, and Kit EQ alone once it has dynamic bands. For the top at 44.1 kHz: poles and zeros fitted together, or the bands run at twice the rate.",
+      "proof": [
+        "with_no_band_on_the_sound_is_untouched",
+        "a_bell_keeps_its_shape_to_the_top_of_hearing_where_the_usual_one_is_squeezed",
+        "every_shape_keeps_near_its_analog_self_at_every_pitch",
+        "a_cut_is_exactly_what_undoes_the_lift",
+        "a_cut_falls_as_steeply_as_it_is_asked",
+        "the_curve_drawn_is_the_sound",
+        "a_low_bell_at_a_high_rate_is_exact",
+        "a_band_on_one_part_leaves_the_other_alone",
+        "a_band_thrown_about_while_a_low_note_sounds_never_clicks",
+        "a_band_swept_every_sample_stays_a_filter",
+        "at_any_rate_and_any_setting_a_band_is_a_filter"
+      ]
     }
   ]
 }

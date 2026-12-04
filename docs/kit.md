@@ -450,6 +450,23 @@ filling the wave in four to one, and its tests are the EBU's own
 signals. It listens and changes nothing, so a plugin that meters with
 it adds no latency. Stereo only.
 
+### Equalising
+
+`kit_dsp::Eq::new(rate)`, then `set(index, &EqBand { .. })` for any
+of up to 24 bands (`MOST_EQ_BANDS`) and `next(left, right)` a
+sample. A band has a shape (`EqShape`: bell, low and high shelf, low
+and high cut, notch, band pass, tilt, all pass), a pitch, a gain, a
+Q, a slope in dB an octave and a place (`EqPlace`: both sides, left,
+right, middle or sides). `set` can be called every sample or once a
+block: a move is eased, and a band asked for what it already is
+costs nothing. `settle()` ends every move at once, for before the
+sound starts. `response(hz, part)` is the curve, in dB and radians,
+and is the sound to a hundredth of a dB; `eq_band_db` is one band's.
+It adds no latency. The curves are fitted to keep their analog
+shape to the top of hearing, and `docs/eq.md` has how near, why,
+what it costs and where it is under the best. It has no settings a
+plugin can take and no sheet on the page yet.
+
 ## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
