@@ -1767,8 +1767,9 @@ mod tests {
         // in: what comes out is the filter, to what a sample holds;
         // and a filter crossed to, cut a part at a time, likewise.
         for (rate, ms) in [(RATE, 170), (RATE, 340), (96_000.0, 170)] {
-            let shape =
-                |n: usize| 0.3 / (1.0 + 0.01 * n as f64) * if n % 3 == 0 { 1.0 } else { -0.5 };
+            let shape = |n: usize| {
+                0.3 / (1.0 + 0.01 * n as f64) * if n.is_multiple_of(3) { 1.0 } else { -0.5 }
+            };
             let mut bands = Bands::shaped(rate, ms, shape);
             assert!(bands.tiers.iter().any(|tier| tier.quota > 0), "{ms} ms");
             let check = |bands: &mut Bands, shape: &dyn Fn(usize) -> f64, said: &str| {
