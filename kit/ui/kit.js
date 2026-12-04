@@ -1080,6 +1080,53 @@ export const mount = (build, opts = {}) => {
   return store
 }
 
+// ---- how still the pitch is (kit_dsp::Stillness)
+
+// The same sums as kit_dsp::Stillness, for a page that draws what a
+// phrase would do at the settings before any sound plays. A test on
+// each side holds them to the same numbers: change one and change the
+// other. A reading less sure than STILL_SURE is no note, and the note
+// a held pitch is measured against drifts over STILL_DRIFT_SECS.
+export const STILL_SURE = 0.5
+export const STILL_DRIFT_SECS = 0.4
+
+// `next(hz, dt, sure)` with a reading in hertz (or null for no note)
+// and the step in seconds gives the stillness after it, 0 to 1.
+// Settle and Let go in milliseconds, Steady in cents, and what a rest
+// does: 0 keeps it, 1 counts as held, 2 as moving.
+export const stillness = ({ settle, letGo, steady, rests }) => {
+  const settleSecs = Math.max(settle * 0.001, 0.001)
+  const tau = Math.max(letGo * 0.001 / 3, 1e-4)
+  let middle = null
+  let heldSecs = 0
+  let still = 0
+  const next = (hz, dt, sure = 1) => {
+    if (hz > 0 && sure >= STILL_SURE) {
+      const cents = 1200 * Math.log2(hz / 440)
+      if (middle !== null && Math.abs(cents - middle) <= steady) {
+        middle += (cents - middle) * (1 - Math.exp(-dt / STILL_DRIFT_SECS))
+        heldSecs += dt
+      } else {
+        middle = cents
+        heldSecs = 0
+      }
+    } else if (rests === 1) {
+      heldSecs += dt
+    } else if (rests === 2) {
+      middle = null
+      heldSecs = 0
+    } else {
+      return still
+    }
+    const want = Math.min(heldSecs / settleSecs, 1)
+    still = want >= still
+      ? want
+      : still + (want - still) * (1 - Math.exp(-dt / tau))
+    return still
+  }
+  return { next, middle: () => middle }
+}
+
 // ---- the DOM
 
 const SVG = 'http://www.w3.org/2000/svg'

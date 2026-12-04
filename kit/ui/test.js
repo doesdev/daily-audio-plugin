@@ -13,7 +13,7 @@ import {
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
-  followNarrowed, followSays, followSnap
+  followNarrowed, followSays, followSnap, stillness
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1131,3 +1131,35 @@ test('what is followed comes with the sound and stands until it comes again', (a
   const next = reduce(told, signal)
   assert.is(next.signal.followed, told.signal.followed)
 })
+
+// The same numbers as kit_dsp::Stillness's tests.
+const holdStill = (model, hz, seconds, rate = 48000) => {
+  let still = 0
+  for (let i = 0; i < Math.round(seconds * rate); i++) {
+    still = model.next(hz, 1 / rate, 0.9)
+  }
+  return still
+}
+
+test('a held note grows still over settle and a new note lets go',
+  (assert) => {
+    const s = stillness({ settle: 500, letGo: 100, steady: 50, rests: 0 })
+    const half = holdStill(s, 220, 0.25)
+    assert.true(Math.abs(half - 0.5) < 0.02, `half way: ${half}`)
+    const full = holdStill(s, 221, 0.3)
+    assert.true(full > 0.999, `past Settle: ${full}`)
+    const gone = holdStill(s, 247, 0.1)
+    assert.true(gone < 0.25, `a new note: ${gone}`)
+  })
+
+test('a rest keeps, counts as held or counts as moving as asked',
+  (assert) => {
+    const cases = [[0, 0.5, 0.5], [1, 0.5, 1], [2, 0, 0.05]]
+    cases.forEach(([rests, low, high]) => {
+      const s = stillness({ settle: 1000, letGo: 100, steady: 50, rests })
+      holdStill(s, 220, 0.5)
+      const after = holdStill(s, null, 0.6)
+      assert.true(after >= low - 0.02 && after <= high + 0.02,
+        `${rests}: ${after}`)
+    })
+  })
