@@ -4,6 +4,15 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-04
+
+- `kit_dsp::Loudness`: loudness as a broadcaster measures it
+  (BS.1770 and EBU R 128). Momentary, short term and integrated in
+  LUFS, loudness range and true peak, of a left and a right, at any
+  sample rate. It reads nine of the EBU's own test signals right.
+  No plugin that shipped is changed by it; Kit Meters is built on
+  it.
+
 ## 2026-12-03
 
 - The reverb's loop is eight lines through a mix that scatters,
