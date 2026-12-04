@@ -6,6 +6,16 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-04
 
+- `kit_dsp::Eq` has bands that follow the level. A bell, a shelf or
+  a tilt given an `EqDynamic` moves its gain by up to a range as
+  the sound passes a threshold where the band listens, over a reach
+  in dB, with an attack and a release; it can move for what falls
+  under the threshold instead, take the level against the whole
+  sound's so that it treats a loud take and a quiet one alike,
+  listen to a key (`next_keyed`) or to another pitch. Wherever its
+  gain has moved to it is within 0.06 dB of the same band set there
+  outright, with no latency; `moved_db` says how far. 0.36% of a
+  core a band. A band without an `EqDynamic` is as it was.
 - `kit_dsp::Eq` keeps its analog shape at the top. What every band
   on a part of the sound is still out by toward half the rate is
   put right by one more section after them, found by least squares

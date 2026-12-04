@@ -238,7 +238,8 @@ all of it.
 0.05% of each is the one section that puts the top right.
 Making a bell's sections is about 110 ns, so a band set once a block
 is free; one set anew every sample is 1.09% a band, nearly all of it
-the making. Running a whole block through one band before the next
+the making. A band that follows the level is 0.36%, and eight of them 2.8%.
+Running a whole block through one band before the next
 was tried and was no quicker, so there is one way in, a sample at a
 time. `docs/eq.md` has the table.
 
