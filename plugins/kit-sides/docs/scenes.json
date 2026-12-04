@@ -1,0 +1,111 @@
+[
+ {
+  "name": "editor",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.55
+  }
+ },
+ {
+  "name": "light",
+  "theme": "light",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.55
+  }
+ },
+ {
+  "name": "mid",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.55,
+   "listen": "Mid"
+  }
+ },
+ {
+  "name": "held",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.55
+  },
+  "steps": [
+   [
+    "press",
+    "[data-key=\"balance\"] .kit-scrub",
+    -50
+   ]
+  ]
+ },
+ {
+  "name": "wide",
+  "theme": "light",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.74
+  },
+  "steps": [
+   [
+    "press",
+    "[data-key=\"sides_from\"] .kit-scrub",
+    120
+   ]
+  ]
+ },
+ {
+  "name": "dense",
+  "theme": "light",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.55
+  },
+  "steps": [
+   [
+    "click",
+    ".kit-density"
+   ],
+   [
+    "click",
+    ".kit-density"
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "stereo",
+  "values": {
+   "input": 0.8,
+   "level": 0.78,
+   "mid": 0.78,
+   "side": 0.55,
+   "sides_from": 120
+  },
+  "steps": [
+   [
+    "click",
+    ".kit-stereo-open"
+   ],
+   [
+    "sound",
+    0.3,
+    0.13
+   ],
+   [
+    "away"
+   ]
+  ]
+ }
+]
