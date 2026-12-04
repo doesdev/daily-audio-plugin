@@ -207,10 +207,22 @@ const tab = async (cdp) => {
         throw fail('NOTFILE', `only file URLs are loaded, not ${url}`)
       }
 
-      const loaded = event('Page.loadEventFired')
-      const { errorText } = await send('Page.navigate', { url })
-      if (errorText) throw fail('NAVIGATE', `${url}: ${errorText}`)
-      await loaded
+      const load = async () => {
+        const loaded = event('Page.loadEventFired')
+        // A navigation that fails must not leave the wait behind
+        // it to time out with nobody listening.
+        loaded.catch(() => {})
+        const { errorText } = await send('Page.navigate', { url })
+        if (errorText) throw fail('NAVIGATE', `${url}: ${errorText}`)
+        await loaded
+      }
+      // On a busy CI machine the browser now and then never says a
+      // page has loaded. It is asked once more before that counts
+      // as a failure: the page still has to load, and to pass.
+      await load().catch((err) => {
+        if (err.code !== 'BROWSERTIMEOUT') throw err
+        return load()
+      })
       await evaluate('document.fonts.ready.then(() => true)')
     },
     pdf: async (options = {}) => {
