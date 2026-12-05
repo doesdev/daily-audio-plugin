@@ -53,7 +53,7 @@ const PAGES = {
     ]
   },
   eq: (ui) => {
-    const eq = equaliser(ui, { key: true })
+    const eq = equaliser(ui, { key: true, grow: true })
     return [
       glass(
         header(ui, { note: 'The kit\'s equaliser', extra: eq.phase }),

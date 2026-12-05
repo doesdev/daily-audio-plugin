@@ -47,7 +47,20 @@ def window_db(b,hz):
     # and width.
     x=hz/b['hz']; q=max(b.get('q',0.71),0.5)
     return 10*math.log10(max((x/q)**2/((1-x*x)**2+(x/q)**2),1e-9))
-def picture(bands,sel,held=False,moved=None,label=None,aria='',seed=0,off=(),solo=False):
+def glyph(part,x,y,r,fill):
+    # A band's dot as the part it works on: the selector's own
+    # pictures, small. Both is a disc; left and right a half of one;
+    # the middle the lens two rings share; the sides the two
+    # crescents either side of it.
+    ring=f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="#151518" stroke="#151518" stroke-width="3"/>'
+    edge=f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r-0.75:.2f}" fill="none" stroke="{fill}" stroke-width="1.5"/>'
+    if part=='Left': return ring+edge+f'<path d="M{x:.1f} {y-r:.1f}A{r} {r} 0 0 0 {x:.1f} {y+r:.1f}Z" fill="{fill}"/>'
+    if part=='Right': return ring+edge+f'<path d="M{x:.1f} {y-r:.1f}A{r} {r} 0 0 1 {x:.1f} {y+r:.1f}Z" fill="{fill}"/>'
+    lens=f'M{x:.1f} {y-r:.1f}A{r*1.25:.2f} {r*1.25:.2f} 0 0 1 {x:.1f} {y+r:.1f}A{r*1.25:.2f} {r*1.25:.2f} 0 0 1 {x:.1f} {y-r:.1f}Z'
+    if part=='Mid': return ring+edge+f'<path d="{lens}" fill="{fill}"/>'
+    if part=='Side': return ring+f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}"/><path d="{lens}" fill="#151518"/>'
+    return f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{r}" fill="{fill}" stroke="#151518" stroke-width="3"/>'
+def picture(bands,sel,held=False,moved=None,label=None,aria='',seed=0,off=(),solo=False,parts=None):
     total=lambda hz: sum(band_db(b,hz) for i,b in enumerate(bands) if i not in off)
     s=[f'<svg role="img" aria-label="{aria}" viewBox="0 0 {PW} {PH}" style="width: 100%; height: {PH}px; display: block">',columns(seed),grid()]
     b=bands[sel]
@@ -90,7 +103,8 @@ def picture(bands,sel,held=False,moved=None,label=None,aria='',seed=0,off=(),sol
             y=fy(sum(band_db(q,o['hz']) for j,q in enumerate(bands) if j!=sel)+o['gain']+moved['now'])
         on=i==sel
         fill=G['touch'] if (on and (held or solo)) else G['ink']
-        s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{9 if on else 6}" fill="{fill}" stroke="#151518" stroke-width="3"/>')
+        if parts: s.append(glyph(parts[i],x,y,9 if on else 7,fill))
+        else: s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{9 if on else 6}" fill="{fill}" stroke="#151518" stroke-width="3"/>')
         if on and not held and not solo:
             s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="13" fill="none" stroke="{G["ink"]}" stroke-width="1.5"/>')
     if label:
@@ -313,7 +327,8 @@ def side_column(full):
     halves=bar('Middle','-13 dB',72,66)+bar('Sides','-27 dB',46,52)
     levels=f'<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">{small("In","-12","dB")}{small("Out","-11","dB")}</div>'
     more=f'<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px">{small("Output","0.0","dB")}{small("Balance","0","%")}</div>' if full else ''
-    return f'<div style="width: 216px; flex-shrink: 0; display: flex; flex-direction: column; gap: 14px; justify-content: flex-end">{listen}{alike}{halves}{levels}{more}</div>'
+    fold=mark('Put the column away',FOLD,'margin: 0 0 auto -8px') if full else ''
+    return f'<div style="width: 216px; flex-shrink: 0; align-self: stretch; display: flex; flex-direction: column; gap: 12px; justify-content: flex-end">{fold}{listen}{alike}{halves}{levels}{more}</div>'
 def with_column(T,title,full,note):
     global PW
     PW=572
@@ -335,12 +350,14 @@ FOLD='M11.5 5 6.5 10l5 5'; UNFOLD='M8.5 5l5 5-5 5'
 GROW='M4.5 8V4.5H8M12 4.5h3.5V8M15.5 12v3.5H12M8 15.5H4.5V12'; SHRINK='M8 4.5V8H4.5M15.5 8H12V4.5M12 15.5V12h3.5M4.5 12H8v3.5'
 def gbtn(label,d,on=False):
     return f'<button aria-label="{label}" aria-pressed="{"true" if on else "false"}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: {G["ink"] if on else G["pill"]}; color: {"#151518" if on else G["ink"]}; display: flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0"><svg aria-hidden="true" viewBox="0 0 20 20" style="width: 20px; height: 20px"><path d="{d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+def mark(label,d,style=''):
+    return f'<button aria-label="{label}" style="width: 36px; height: 36px; border: 0; background: transparent; color: {G["soft"]}; display: flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0; {style}"><svg aria-hidden="true" viewBox="0 0 20 20" style="width: 20px; height: 20px"><path d="{d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
 def corner(wide,full):
-    # The two buttons over the picture's top left: the column, and the whole window.
-    return f'<div style="position: absolute; left: 0; top: 0; display: flex; gap: 6px">{gbtn("Show the column" if wide else "Put the column away",UNFOLD if wide else FOLD)}{gbtn("Back to the sheet" if full else "The picture, as large as the window",SHRINK if full else GROW,full)}</div>'
+    # The mark that gives the picture the whole window: no ground, in a corner with nothing drawn in it.
+    return mark("Back to the sheet" if full else "The picture, as large as the window",SHRINK if full else GROW,'position: absolute; right: 0; top: 0')
 def rail():
     v=lambda name,share: f'<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div style="position: relative; width: 6px; height: 150px; border-radius: 3px; background: {G["track"]}"><div style="position: absolute; bottom: 0; width: 6px; height: {share}%; border-radius: 3px; background: {G["ink"]}"></div></div><div style="font-size: 11px; color: {G["soft"]}">{name}</div></div>'
-    return f'<div style="width: 44px; flex-shrink: 0; display: flex; gap: 10px; justify-content: center; align-items: flex-end">{v("In",62)}{v("Out",66)}</div>'
+    return f'<div style="width: 44px; flex-shrink: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between">{mark("Show the column",UNFOLD,"margin-left: -8px")}<div style="display: flex; gap: 10px; justify-content: center; align-items: flex-end">{v("In",62)}{v("Out",66)}</div></div>'
 def stage_of(col,pw,ph,wide,full,label='Band 3'):
     global PW,PH
     PW,PH=pw,ph
@@ -350,7 +367,7 @@ def stage_of(col,pw,ph,wide,full,label='Band 3'):
 def sheet_usual(T,note):
     return row1(T,3,5,switches='on')+grid4(T,[value(T,'Frequency','2.4','kHz','0%','69%'),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%'),value(T,'Shape','Bell','','0%','0%')])+foot(T,note,switch(T,'Follows level',False))
 def col_shown(T,title):
-    return page(title,T,stage_of(side_column(True),576,250,False,False),sheet_usual(T,'Two buttons at the picture\'s corner. The first puts the column away and brings it back; the second gives the picture the whole window.'))
+    return page(title,T,stage_of(side_column(True),576,250,False,False),sheet_usual(T,'The arrow above the column puts it away. The mark at the picture\'s corner gives the picture the whole window; it has no ground, and stands in whichever corner has nothing drawn in it.'))
 def col_away(T,title):
     return page(title,T,stage_of(rail(),748,250,True,False),sheet_usual(T,'The column put away: the picture has its width, and the levels in and out stay as two thin bars. What is heard, Output and Balance are a press away.'))
 def glass_full(T,title):
@@ -371,6 +388,12 @@ def phase_render(T,title):
         return f'''<div style="display: flex; flex-direction: column; gap: 6px; padding: 10px 12px"><div style="font-size: 13px; font-weight: 600">{name}</div>{pills(T,opts,on,name) if opts else ''}<div style="font-size: 12px; color: {T['soft']}; line-height: 1.35">{note}</div></div>'''
     inner=group('Phase','Linear: every pitch equally late, and the curve exactly as drawn to the top.',['As filters','Linear'],'Linear')+group('Length','85 ms late. A narrow band is right from 250 Hz up; a wide one far lower.',['40 ms','85','170','340','680'],'85')+group('Bands that follow the level','One of two is linear, chosen on each band\'s Level view.',None,None)+group('They hear ahead by','No latency is added for this.',['Nothing','5 ms','10 ms','20 ms'],'10 ms')+group('When rendering','Best: every following band linear, where the parts allow. No later.',['Best','As playing'],'Best')
     return page(title,T,pic,sheet,extra=pop(T,'right: 96px',66,400,inner,'Phase and latency'))
+def dots(T,title):
+    b=[dict(x) for x in BANDS]
+    parts=['Side','Left','Both','Mid','Right']
+    pic=header()+picture(b,2,label='Band 3',aria='Five bands, each dot drawn as the part of the sound its band works on',parts=parts)
+    sheet=row1(T,3,5,switches='on')+grid4(T,[value(T,'Frequency','2.4','kHz','0%','69%'),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%'),value(T,'Shape','Bell','','0%','0%')])+foot(T,'Each dot is the part its band works on, as the part selector draws it: a disc for both sides, half a disc for the left or the right, the lens for the middle, the two crescents for the sides. Here, from the left: sides, left, both, middle, right.',switch(T,'Follows level',False))
+    return page(title,T,pic,sheet)
 boards=[('Main.dc.html','The equaliser at rest',rest(DARK,'The equaliser at rest')),
  ('Held.dc.html','A band being dragged',held(DARK,'A band being dragged')),
  ('Cut.dc.html','A cut: slope in place of gain',cut(DARK,'A cut on the sides')),
@@ -393,6 +416,7 @@ boards=[('Main.dc.html','The equaliser at rest',rest(DARK,'The equaliser at rest
  ('GlassFull.dc.html','The picture, as large as the window',glass_full(DARK,'The picture as large as the window')),
  ('LevelLinear.dc.html','Linear, chosen band by band',level_linear(DARK,'Linear chosen band by band')),
  ('PhaseRender.dc.html','The phase panel, with When rendering',phase_render(DARK,'The phase panel with When rendering')),
+ ('Dots.dc.html','Dots that say their part',dots(DARK,'Dots that say their part')),
  ('ColumnB.dc.html','The left column, B: and two levers',with_column(DARK,'The left column, B',True,'B: the same, and two small numbers to drag: Output, which Kit EQ has as a setting and nowhere on its face, and Balance, the middle against the sides.'))]
 bd={}; order=[]
 for i,(f,t,html) in enumerate(boards):
@@ -406,7 +430,7 @@ notes={
  'n4':dict(x=0,y=7*(H+140)+420,w=560,text='Following the level on the glass: faint line where the band was set, dotted where it goes at most, ink where it is now, and a stem from the dot for how far it has moved. No colour: it is not being touched.'),
  'n6':dict(x=1280,y=7*(H+140)+420,w=560,text='Agreed on 5 December and built: a power button and a listen button for each band (the last row of boards). Listening latches, and what is heard is the sound after every band has changed it. Off is not gone: the band keeps its place as a ring and its numbers, and the curve is the sound without it. Listening lights the part of the sound round the band and darkens the rest; it is purple because it is a thing being held, and it is never saved, so nothing reopens stuck on one band.'),
  'n7':dict(x=0,y=7*(H+140)+840,w=560,text='Asked on 5 December, drawn and not agreed: the column left of the picture is mostly empty. A fills it with what Kit Sides shows for a sound in two halves, since a band here can work on the middle or the sides. B adds Output and Balance as numbers on the glass. No input lever is drawn: nothing in a clean equaliser depends on how loud the sound comes in.'),
- 'n8':dict(x=640,y=7*(H+140)+840,w=560,text='5 December: B agreed for the column. Drawn after, and not agreed: two buttons at the picture\'s corner, one to put the column away (the levels stay as two thin bars) and one to give the picture the whole window, with the band\'s row kept at the bottom and its numbers in the pill over its dot. And linear phase for a band that follows the level chosen on the band itself, in place of Two linear and Four linear, with When rendering in the phase panel.'),
+ 'n8':dict(x=640,y=7*(H+140)+840,w=560,text='5 December: B agreed for the column. Built as then asked: the arrow that puts the column away is in the column, above the meters (the levels stay as two thin bars), and the mark that gives the picture the whole window has no ground and stands where nothing is drawn. Drawn and not agreed: each dot drawn as the part its band works on. And linear phase for a band that follows the level chosen on the band itself, in place of Two linear and Four linear, with When rendering in the phase panel.'),
  'n5':dict(x=640,y=7*(H+140)+420,w=560,text='Agreed on 4 December: the band selector, phase as a pill on the header that opens its own panel, and the equaliser taking over the glass and sheet inside Kit Room. Not drawn: the menu Shape opens, and the listen filter of a band that follows the level.'),
 }
 idx=dict(v=3,createdOnFiles=dict(v=1,at='2026-12-04T20:00:00Z'),title='Kit EQ: the equaliser\'s editor',launch=dict(view='canvas'),pages=[],boards=bd,order=order,notes=notes,designSystems=[])

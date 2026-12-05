@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- The equaliser's picture can be given the whole window:
+  `equaliser(ui, { grow: true })` puts a mark over the picture that
+  does it, with no ground of its own, standing in whichever corner
+  has nothing drawn in it (`eqClear`). The sheet keeps its row, and
+  the pill over the chosen band says its numbers.
 - A band of the equaliser can be bypassed: there, with its numbers,
   and not heard. It is a seventeenth setting of the band, in an id
   the band had kept free, so nothing saved moves.
