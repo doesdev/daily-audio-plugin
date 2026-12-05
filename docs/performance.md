@@ -26,6 +26,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Lodestone (30 November) | 0.8% | 1.0% |
 | Shiver (1 December) | 1.0% | 1.7% |
 | Stillwide (4 December) | 0.85% | 0.89% |
+| Quench (5 December) | 4.1% | 4.0% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -287,6 +288,23 @@ How it will be written, following the survey the owner pointed to
 What is not on the list: faster approximations of `tanh` and the
 like. They are where most plugins buy speed, and they are a trade of
 quality for it, which is not wanted here.
+
+## Quench, two valves a note
+
+Quench, measured on 5 December, is the dearest instrument so far,
+and every bit of it is the oscillators: each note runs two loops of a
+tank and a valve, and each loop is oversampled whole, since the valve
+is inside the loop and cannot be run at one rate and heard at
+another. Three notes held at 48 kHz in blocks of 64 cost 1.5% of a
+core with Oversampling Off, 3.3% at Auto (which takes most of them to
+twice the rate, as their reach asks), 4.2% at 2x and 7.7% at 4x. Its
+suite's phrase comes to 4.1% at 48 kHz, worst block 11% of its length.
+All eight notes at once at Auto would be about 9%, under the ceiling
+but not by much. Nothing was taken off the sound for it. What would
+pay, untried: running the two sides of a note abreast in one lane,
+as is said above of Aftersound's strings, and
+leaving a quenched oscillator at the plain rate while it sits at the
+hiss.
 
 ## Open
 

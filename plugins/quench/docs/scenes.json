@@ -1,0 +1,1813 @@
+[
+  {
+    "name": "editor",
+    "values": {},
+    "steps": [
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.334768,
+            8.9e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736832,
+            0.683288,
+            0.688156,
+            0.720027,
+            0.706498
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-19 dB",
+            "-19 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.735894,
+            0.679766,
+            0.709734,
+            0.707482,
+            0.701936
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-19 dB",
+            "-17 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.572332,
+            0.000539
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.462998,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.37455,
+            3e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.150037,
+            0.094431,
+            0.0,
+            0.302999,
+            0.012267
+          ],
+          "levelTexts": [
+            "-51 dB",
+            "-54 dB",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736481,
+            0.730592,
+            0.570608,
+            0.786221,
+            0.704784
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-26 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.397951,
+            0.341074,
+            0.240763,
+            0.636003,
+            0.067993
+          ],
+          "levelTexts": [
+            "-36 dB",
+            "-40 dB",
+            "-46 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.514496,
+            6e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.416207,
+            2e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.336696,
+            0.00032
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736566,
+            0.733212,
+            0.555234,
+            0.795294,
+            0.705201
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-27 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.725457,
+            0.706037,
+            0.460152,
+            0.69245,
+            0.653107
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-18 dB",
+            "-32 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.560181,
+            0.000239
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.453172,
+            2e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.366603,
+            4.2e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.666887,
+            0.579233,
+            0.553855,
+            0.303474,
+            0.435789
+          ],
+          "levelTexts": [
+            "-20 dB",
+            "-25 dB",
+            "-27 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.738424,
+            0.733487,
+            0.557527,
+            0.752098,
+            0.71431
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-27 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.054026,
+            0.0,
+            0.0,
+            0.608414,
+            0.00632
+          ],
+          "levelTexts": [
+            "-57 dB",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.492184,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.398159,
+            4e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.322097,
+            0.001833
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736578,
+            0.733171,
+            0.565129,
+            0.817704,
+            0.705257
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-26 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.650025,
+            0.599896,
+            0.472441,
+            0.661515,
+            0.387874
+          ],
+          "levelTexts": [
+            "-21 dB",
+            "-24 dB",
+            "-32 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.535151,
+            3.9e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.432922,
+            2e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.350221,
+            5e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.708122,
+            0.631117,
+            0.580301,
+            0.446034,
+            0.579402
+          ],
+          "levelTexts": [
+            "-18 dB",
+            "-22 dB",
+            "-25 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736689,
+            0.731524,
+            0.511234,
+            0.72652,
+            0.7058
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-29 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.587735,
+            0.002442
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.475459,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.384631,
+            5e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.086896,
+            0.018023,
+            0.0,
+            0.311154,
+            0.007931
+          ],
+          "levelTexts": [
+            "-55 dB",
+            "-59 dB",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736444,
+            0.733283,
+            0.567598,
+            0.798945,
+            0.704606
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-26 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.532516,
+            0.4714,
+            0.378707,
+            0.646298,
+            0.172251
+          ],
+          "levelTexts": [
+            "-28 dB",
+            "-32 dB",
+            "-37 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.522826,
+            1.4e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.422945,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.342147,
+            0.000184
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736558,
+            0.731416,
+            0.525509,
+            0.661948,
+            0.705161
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-28 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736727,
+            0.732819,
+            0.452221,
+            0.710678,
+            0.705985
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-33 dB",
+            "",
+            ""
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.334768,
+            8.9e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736832,
+            0.683288,
+            0.688156,
+            0.720027,
+            0.706498
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-19 dB",
+            "-19 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.735894,
+            0.679766,
+            0.709734,
+            0.707482,
+            0.701936
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-19 dB",
+            "-17 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.572332,
+            0.000539
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.462998,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.37455,
+            3e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.150037,
+            0.094431,
+            0.0,
+            0.302999,
+            0.012267
+          ],
+          "levelTexts": [
+            "-51 dB",
+            "-54 dB",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736481,
+            0.730592,
+            0.570608,
+            0.786221,
+            0.704784
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-26 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.397951,
+            0.341074,
+            0.240763,
+            0.636003,
+            0.067993
+          ],
+          "levelTexts": [
+            "-36 dB",
+            "-40 dB",
+            "-46 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.514496,
+            6e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.416207,
+            2e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.336696,
+            0.00032
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736566,
+            0.733212,
+            0.555234,
+            0.795294,
+            0.705201
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-27 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.725457,
+            0.706037,
+            0.460152,
+            0.69245,
+            0.653107
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-18 dB",
+            "-32 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.560181,
+            0.000239
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.453172,
+            2e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.366603,
+            4.2e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.666887,
+            0.579233,
+            0.553855,
+            0.303474,
+            0.435789
+          ],
+          "levelTexts": [
+            "-20 dB",
+            "-25 dB",
+            "-27 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.738424,
+            0.733487,
+            0.557527,
+            0.752098,
+            0.71431
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-27 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.054026,
+            0.0,
+            0.0,
+            0.608414,
+            0.00632
+          ],
+          "levelTexts": [
+            "-57 dB",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.492184,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.398159,
+            4e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.322097,
+            0.001833
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736578,
+            0.733171,
+            0.565129,
+            0.817704,
+            0.705257
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-26 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.650025,
+            0.599896,
+            0.472441,
+            0.661515,
+            0.387874
+          ],
+          "levelTexts": [
+            "-21 dB",
+            "-24 dB",
+            "-32 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.535151,
+            3.9e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.432922,
+            2e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.350221,
+            5e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.708122,
+            0.631117,
+            0.580301,
+            0.446034,
+            0.579402
+          ],
+          "levelTexts": [
+            "-18 dB",
+            "-22 dB",
+            "-25 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736689,
+            0.731524,
+            0.511234,
+            0.72652,
+            0.7058
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-29 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.587735,
+            0.002442
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.475459,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.384631,
+            5e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.086896,
+            0.018023,
+            0.0,
+            0.311154,
+            0.007931
+          ],
+          "levelTexts": [
+            "-55 dB",
+            "-59 dB",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736444,
+            0.733283,
+            0.567598,
+            0.798945,
+            0.704606
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-26 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.532516,
+            0.4714,
+            0.378707,
+            0.646298,
+            0.172251
+          ],
+          "levelTexts": [
+            "-28 dB",
+            "-32 dB",
+            "-37 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.522826,
+            1.4e-05
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.422945,
+            1e-06
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.0,
+            0.0,
+            0.0,
+            0.342147,
+            0.000184
+          ],
+          "levelTexts": [
+            "silent",
+            "silent",
+            "silent",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736558,
+            0.731416,
+            0.525509,
+            0.661948,
+            0.705161
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-28 dB",
+            "",
+            ""
+          ]
+        }
+      ],
+      [
+        "tell",
+        {
+          "type": "meters",
+          "levels": [
+            0.736727,
+            0.732819,
+            0.452221,
+            0.710678,
+            0.705985
+          ],
+          "levelTexts": [
+            "-16 dB",
+            "-16 dB",
+            "-33 dB",
+            "",
+            ""
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "name": "steady",
+    "values": {
+      "regen": 180,
+      "leak": 5,
+      "ring": 40,
+      "touch": 0
+    }
+  },
+  {
+    "name": "held",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      [
+        "press",
+        "[data-key=\"leak\"] .kit-scrub",
+        30
+      ]
+    ]
+  },
+  {
+    "name": "held-dark",
+    "values": {
+      "regen": 260
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"regen\"] .kit-scrub",
+        40
+      ]
+    ]
+  },
+  {
+    "name": "motorboat",
+    "theme": "light",
+    "values": {
+      "regen": 400,
+      "leak": 70,
+      "charge": 1,
+      "touch": 30
+    }
+  },
+  {
+    "name": "triode",
+    "values": {
+      "tube_stage": "Triode",
+      "leak": 700,
+      "ring": 60,
+      "touch": 100
+    }
+  },
+  {
+    "name": "dense",
+    "values": {},
+    "steps": [
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "roomy",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "click",
+        ".kit-density"
+      ]
+    ]
+  },
+  {
+    "name": "controls",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      [
+        "hover",
+        "[data-key=\"charge\"] .kit-scrub"
+      ]
+    ],
+    "crop": [
+      ".kit-sheet"
+    ]
+  },
+  {
+    "name": "tube",
+    "values": {},
+    "steps": [
+      [
+        "click",
+        ".kit-open-tube"
+      ],
+      [
+        "click",
+        ".kit-character"
+      ]
+    ]
+  },
+  {
+    "name": "quality",
+    "values": {},
+    "steps": [
+      [
+        "click",
+        ".kit-settings"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "stereo",
+    "values": {
+      "tie": 0,
+      "spread": 100
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-stereo-open"
+      ],
+      [
+        "sound",
+        0.3,
+        0.13
+      ]
+    ]
+  },
+  {
+    "name": "sides",
+    "theme": "light",
+    "values": {
+      "listen": "Side",
+      "tie": 0,
+      "spread": 100
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-tab:nth-child(3)"
+      ],
+      [
+        "away"
+      ]
+    ]
+  }
+]
