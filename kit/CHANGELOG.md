@@ -6,6 +6,16 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- A band that follows the level can be told it may not be linear
+  (`EqDynamic::linear`), so a plugin gives the long filters to the
+  bands it chooses and not the lowest. `kit::eq_linears` is that
+  setting for each band and `kit::eq_render` what a render gets; the
+  equaliser's face shows Linear on a band's Level view and how many
+  are in the phase panel.
+- On the equaliser's picture a band's dot is drawn as the part of
+  the sound it works on, as the part selector draws it.
+- `kept` and `keep` on the page: something small a page wants to
+  find as it was left.
 - The equaliser's picture can be given the whole window:
   `equaliser(ui, { grow: true })` puts a mark over the picture that
   does it, with no ground of its own, standing in whichever corner

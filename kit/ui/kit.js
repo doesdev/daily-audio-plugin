@@ -293,6 +293,24 @@ export const prefsFor = (saved) => Object.fromEntries(
     [key, PREFS[key].includes(saved?.[key]) ? saved[key] : standard])
 )
 
+// Something small a page wants to find as it was left, such as a
+// part of it put away: kept by `key` in `store` (the browser's own,
+// unless a test gives another), beside the choices above. A store
+// that cannot be read or written is one where nothing was kept.
+const KEPT_KEY = 'kit-kept'
+const ownStore = () => {
+  try { return window.localStorage } catch { return null }
+}
+export const kept = (key, store = ownStore()) => {
+  try { return JSON.parse(store.getItem(KEPT_KEY) ?? '{}')[key] } catch {}
+}
+export const keep = (key, value, store = ownStore()) => {
+  try {
+    const all = JSON.parse(store.getItem(KEPT_KEY) ?? '{}')
+    store.setItem(KEPT_KEY, JSON.stringify({ ...all, [key]: value }))
+  } catch {}
+}
+
 // How long a meter holds its peak, in milliseconds.
 export const holdFor = (choice) =>
   ({ Off: 0, 'Until pressed': Infinity })[choice] ?? HOLD_MS
@@ -799,6 +817,50 @@ export const eqHearSays = (band) => {
   return `Hearing ${side} ${eqSaysHz(band.hz)}`
 }
 
+// A band's dot, drawn as the part of the sound the band works on,
+// the way the part selector draws it: a disc for both sides, half a
+// disc for the left or the right, the lens two rings share for the
+// middle, and the two crescents either side of it for the sides.
+// `ground` is what is behind the dot.
+export const eqDot = (ctx, place, [x, y], r, ink, ground) => {
+  const disc = (fill, radius = r) => {
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.arc(x, y, radius, 0, Math.PI * 2)
+    ctx.fill()
+  }
+  // The lens: two arcs of a larger circle, meeting top and bottom.
+  const lens = (fill) => {
+    const far = r * 1.25
+    const off = Math.sqrt(far * far - r * r)
+    const turn = Math.asin(r / far)
+    ctx.fillStyle = fill
+    ctx.beginPath()
+    ctx.arc(x - off, y, far, -turn, turn)
+    ctx.arc(x + off, y, far, Math.PI - turn, Math.PI + turn)
+    ctx.closePath()
+    ctx.fill()
+  }
+  disc(ground, r + 1.5)
+  if (place === 0) return disc(ink)
+  if (place === 4) {
+    disc(ink)
+    return lens(ground)
+  }
+  // An edge all the way round, and the part that is worked on filled.
+  ctx.strokeStyle = ink
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  ctx.arc(x, y, r - 0.75, 0, Math.PI * 2)
+  ctx.stroke()
+  if (place === 3) return lens(ink)
+  ctx.fillStyle = ink
+  ctx.beginPath()
+  ctx.arc(x, y, r, Math.PI / 2, -Math.PI / 2, place === 2)
+  ctx.closePath()
+  ctx.fill()
+}
+
 // Where a button laid over the picture can stand with nothing drawn
 // under it: the first of the picture's corners that none of `rects`
 // (each `[left, top, right, bottom]`, with `room` to spare) reaches
@@ -833,6 +895,18 @@ export const eqSays = (band) => {
 // How far a band has moved, in dB, from its meter: half way is not at
 // all, and either end is 30 dB.
 export const eqMoved = (level) => (clamp(level ?? 0.5) - 0.5) * 60
+
+// What the phase panel says of the bands that follow the level: how
+// many of them are linear too.
+export const eqLinearSays = (linear, following) => {
+  const where = 'Each is set on its own Level view.'
+  if (!following) return `No band follows the level. ${where}`
+  if (following === 1) {
+    return `The one that does is ${linear ? '' : 'not '}linear. ${where}`
+  }
+  const [some, is] = [linear || 'None', linear === 1 ? 'is' : 'are']
+  return `${some} of ${following} ${is} linear. ${where}`
+}
 
 // What the phase pill says: how the equaliser runs and what it costs.
 export const eqPhaseSays = (linear, ms) =>
@@ -5407,13 +5481,9 @@ export const equaliser = (ui, opts = {}) => {
         ctx.lineTo(px, py)
         ctx.stroke()
       }
-      ctx.fillStyle = on && (held === i || listening) ? pen.accent : pen.ink
-      ctx.strokeStyle = token('--glass')
-      ctx.lineWidth = 3
-      ctx.beginPath()
-      ctx.arc(px, py, on ? 9 : 6, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.stroke()
+      eqDot(ctx, one.place, [px, py], on ? 9 : 7,
+        on && (held === i || listening) ? pen.accent : pen.ink,
+        token('--glass'))
       if (on && held !== i && !listening) {
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 1.5
@@ -5722,9 +5792,16 @@ export const equaliser = (ui, opts = {}) => {
     'No bands yet. Double-click the glass to add one where you click, ' +
     'or press the plus.')
   const values = h('div.kit-values.kit-eq-values')
+  // Where the equaliser can be linear, a band that follows the level
+  // says whether it is linear too.
+  const linearFlag = at(0, 'linear') && ui.p.eq_phase
+    ? flag(chosen('linear'), { ui, title: 'Linear' })
+    : null
+  ui.p.eq_phase?.on(() => show())
   const footLevel = h('span.kit-eq-foot-level', {},
     choice(chosen('below'), { ui }),
     flag(chosen('relative'), { ui, title: 'Against the whole sound' }),
+    linearFlag,
     opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null)
   const follow = flag(follows, { ui, title: 'Follows level' })
   const foot = h('span.kit-eq-foot', {}, footLevel, follow)
@@ -5773,6 +5850,7 @@ export const equaliser = (ui, opts = {}) => {
           ? level
           : [...eqShows(band.shape).map((field) => made[field]), made.shape])))
     footLevel.hidden = view !== 'level'
+    if (linearFlag) linearFlag.hidden = ui.p.eq_phase.plain !== 1
     follow.hidden = !canFollow
   }
   watchers.add(show)
@@ -5818,12 +5896,23 @@ export const equaliser = (ui, opts = {}) => {
 const eqPhase = (ui) => {
   const [phase, length] = [ui.p.eq_phase, ui.p.eq_length]
   const said = h('span')
-  const rows = [phase, length, ui.p.eq_linear_bands, ui.p.eq_ahead]
-    .filter(Boolean)
+  const rows = [phase, length, ui.p.eq_linear_bands, ui.p.eq_ahead,
+    ui.p.eq_render].filter(Boolean)
+  // Where each band says for itself whether it is linear as it
+  // follows the level, the panel says how many do, in the place the
+  // choice of how many used to be.
+  const linears = Array.from({ length: 24 }, (_, n) => n + 1)
+    .filter((n) => ui.p[`eq${n}_linear`])
+  const counted = h('p.kit-eq-note')
+  const count = linears.length
+    ? h('div.kit-eq-group', {},
+      h('span.kit-title', {}, 'Bands that follow the level'), counted)
+    : null
   const groups = rows.map((handle) => h('div.kit-eq-group', {},
     h('span.kit-title', {}, handle.row.short),
     choice(handle, { ui }),
     h('p.kit-eq-note', {}, handle.row.about)))
+  if (count) groups.splice(2, 0, count)
   const panel = h('div.kit-pop.kit-eq-panel', {
     role: 'dialog', 'aria-label': 'Phase and latency'
   }, groups)
@@ -5842,8 +5931,14 @@ const eqPhase = (ui) => {
     const ms = parseInt(length?.text ?? '0', 10)
     said.textContent = eqPhaseSays(linear, ms)
     groups.slice(1).forEach((group) => { group.dataset.off = String(!linear) })
+    const following = linears.filter((n) =>
+      ui.p[`eq${n}_on`].plain === 1 && ui.p[`eq${n}_follows`].plain === 1)
+    const set = following.filter((n) => ui.p[`eq${n}_linear`].plain === 1)
+    counted.textContent = eqLinearSays(set.length, following.length)
   }
   rows.forEach((handle) => handle.on(show))
+  linears.forEach((n) => ['on', 'follows', 'linear'].forEach((field) =>
+    ui.p[`eq${n}_${field}`].on(show)))
   show()
   return tipped(pill, (help) => ({
     title: 'Phase and latency',

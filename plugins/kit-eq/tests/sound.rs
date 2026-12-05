@@ -5,9 +5,10 @@ use kit::{
     EQ_BAND_SETTINGS, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_ON, EQ_Q, EQ_RANGE,
     EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
-use kit_dsp::{Eq, EqBand, EqShape};
+use kit_dsp::{Eq, EqBand, EqDynamic, EqShape};
 use kit_eq::{
-    BALANCE, BANDS, KitEq, LENGTH, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, SIDE, SIDE_IN,
+    BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, RENDER, SIDE,
+    SIDE_IN,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -208,6 +209,100 @@ fn its_meters_say_how_loud_each_half_came_in_and_goes_out() {
         m[MID_IN],
         m[MID]
     );
+}
+
+// The kit's equaliser in linear phase, 85 ms, with a bell that stays
+// and a bell that follows the level: with a long filter for that
+// one (`slots` of 1) or with it left to run as a filter after.
+fn linear_with_a_following_band(slots: usize, sound: &[f32]) -> Vec<f32> {
+    let mut eq = match slots {
+        0 => Eq::linear(RATE, 85),
+        _ => Eq::linear_dynamic(RATE, 85, slots),
+    };
+    let stays = EqBand {
+        on: true,
+        hz: 400.0,
+        gain_db: 4.0,
+        q: 0.71,
+        ..EqBand::default()
+    };
+    let follows = EqBand {
+        on: true,
+        hz: 3000.0,
+        q: 2.0,
+        dynamic: Some(EqDynamic {
+            threshold_db: -50.0,
+            range_db: -9.0,
+            // As a band of the plugin starts.
+            release_ms: 150.0,
+            ..EqDynamic::default()
+        }),
+        ..EqBand::default()
+    };
+    eq.set(0, &stays);
+    eq.set(1, &follows);
+    eq.settle();
+    sound.iter().map(|x| eq.next(*x, *x).0).collect()
+}
+
+fn a_following_band(linear: bool, render: f64) -> Vec<(usize, f64)> {
+    let mut settings = band(0, &[(EQ_HZ, 400.0), (EQ_GAIN, 4.0)]);
+    settings.extend(band(
+        1,
+        &[
+            (EQ_HZ, 3000.0),
+            (EQ_Q, 2.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -50.0),
+            (EQ_RANGE, -9.0),
+        ],
+    ));
+    settings.extend([(PHASE, 1.0), (LENGTH, 1.0), (RENDER, render)]);
+    settings.push((LINEAR + 1, if linear { 1.0 } else { 0.0 }));
+    settings
+}
+
+// The furthest two sounds are apart at any sample.
+fn apart(a: &[f32], b: &[f32]) -> f32 {
+    assert_eq!(a.len(), b.len());
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0, f32::max)
+}
+
+#[test]
+fn a_band_that_follows_the_level_is_linear_when_it_is_set_to_be() {
+    let sound = signals::white(RATE, 0.25);
+    let (filtered, linear) = (
+        linear_with_a_following_band(0, &sound),
+        linear_with_a_following_band(1, &sound),
+    );
+    assert!(apart(&filtered, &linear) > 1e-3, "the two ways differ");
+    // Set linear, it has a long filter of its own.
+    let set = both(&mut with(&a_following_band(true, 0.0)), &sound);
+    assert_eq!(apart(&set, &linear), 0.0);
+    // Not set, it runs as a filter after the rest.
+    let unset = both(&mut with(&a_following_band(false, 0.0)), &sound);
+    assert_eq!(apart(&unset, &filtered), 0.0);
+}
+
+#[test]
+fn a_render_at_best_makes_every_following_band_linear_and_is_no_later() {
+    let sound = signals::white(RATE, 0.25);
+    let rendered = |render: f64| {
+        let mut runner = with(&a_following_band(false, render));
+        let late = runner.latency();
+        runner.set_rendering(true);
+        assert_eq!(runner.latency(), late, "a render is no later");
+        both(&mut runner, &sound)
+    };
+    // Best: linear, though the band is not set to be.
+    let best = rendered(0.0);
+    assert_eq!(apart(&best, &linear_with_a_following_band(1, &sound)), 0.0);
+    // As playing: as it was heard.
+    let same = rendered(1.0);
+    assert_eq!(apart(&same, &linear_with_a_following_band(0, &sound)), 0.0);
 }
 
 #[test]

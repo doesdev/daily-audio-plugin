@@ -227,10 +227,19 @@ export const EQ_PARAMS = [
     ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
     'How late linear phase is. Longer, and narrow bands are right ' +
     'further down'), short: 'Length', default: 0.25 },
-  { ...list(402, 'eq_linear_bands', 'Linear bands that follow',
-    ['As filters', 'Two linear', 'Four linear'],
-    'How many of the bands that follow the level are linear too'),
-    short: 'Bands that follow the level', default: 0.5 },
+  // Each band says for itself whether it is linear as it follows
+  // the level, as kit::eq_linears has them.
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(410 + n, `eq${n + 1}_linear`, `Band ${n + 1} linear`,
+      ['Off', 'On'], 'In linear phase, this band is linear too as it ' +
+      'follows the level'),
+    short: 'Linear',
+    default: n === 3 ? 1 : 0
+  })),
+  { ...list(404, 'eq_render', 'When rendering', ['Best', 'As playing'],
+    'What a render to a file gets. Best: in linear phase every band ' +
+    'that follows the level is linear too, where the parts allow. It ' +
+    'is no later'), default: 0 },
   { ...list(403, 'eq_ahead', 'Hears ahead',
     ['Nothing', '5 ms', '10 ms', '20 ms'],
     'How far ahead of the sound a linear band that follows the level ' +

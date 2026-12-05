@@ -352,6 +352,14 @@ on the middle or the sides if none is on the left or right alone;
 the lowest bands get them and the rest run as filters after, as do
 all of them with no slots.
 
+A band can be told it may not have one (`EqDynamic::linear`), and
+then runs as a filter and leaves the long filter for a band that
+may: Kit EQ gives each band that switch, makes as many long filters
+as are switched on, and at a render set to Best makes one for every
+band that follows the level. A render has the time, and it is no
+later. What it is not is quite what was heard, by the figures
+below.
+
 Since the sound is late already, such a band can hear it early:
 **ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A
 band told to hear 20 ms ahead with a 5 ms attack has turned down 10

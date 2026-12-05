@@ -6,8 +6,8 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{
-    Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_LINEAR_BANDS, EQ_MOVED_DB, EqSet,
-    Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
+    Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MOVED_DB, EQ_ON,
+    EQ_SHAPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
 };
 use kit_dsp::{Eq, EqBand, Match, MidSide, Smooth, decode, encode};
 
@@ -17,7 +17,8 @@ pub const BYPASS: usize = 1;
 pub const MATCH: usize = 2;
 pub const PHASE: usize = 3;
 pub const LENGTH: usize = 4;
-pub const LINEAR_BANDS: usize = 5;
+/// What a render to a file gets.
+pub const RENDER: usize = 5;
 pub const AHEAD: usize = 6;
 pub const LISTEN: usize = 7;
 pub const BALANCE: usize = 8;
@@ -51,7 +52,9 @@ const OWN: [Param; 9] = [
     kit::level_match(2),
     kit::eq_phase(3),
     kit::eq_length(4),
-    kit::eq_linear_bands(5),
+    // Id 5 was how many following bands were linear, lowest first:
+    // each band says for itself now, and the id is not used again.
+    kit::eq_render(9),
     kit::eq_ahead(6),
     kit::listen(7),
     kit::balance(8),
@@ -61,7 +64,12 @@ const EQ_SETTINGS: usize = EQ_BANDS * EQ_BAND_SETTINGS;
 const fn every_band() -> [Param; EQ_SETTINGS] {
     kit::eq_bands(EqSet::Main, 100)
 }
-static ALL: [Param; 9 + EQ_SETTINGS] = joined(OWN, every_band());
+static WITH_BANDS: [Param; 9 + EQ_SETTINGS] = joined(OWN, every_band());
+// Whether each band is linear as it follows the level: ids from 800.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS] =
+    joined(WITH_BANDS, kit::eq_linears::<EQ_BANDS>(EqSet::Main, 800));
+/// The first of those: one a band, after every band's settings.
+pub const LINEAR: usize = BANDS + EQ_SETTINGS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -85,14 +93,23 @@ struct Run {
 }
 
 impl Run {
-    fn read(at: impl Fn(usize) -> f32) -> Self {
+    // `every` is a render at Best: a long filter for each band that
+    // follows the level, whatever the band says of itself.
+    fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
         let ms = eq_latency_ms(which(PHASE), which(LENGTH));
+        let wants = |n: &usize| {
+            let first = BANDS + n * EQ_BAND_SETTINGS;
+            // A bell, a shelf or a tilt: the shapes that can follow.
+            let can = matches!(which(first + EQ_SHAPE), 0 | 1 | 2 | 7);
+            let follows = at(first + EQ_ON) > 0.5 && at(first + EQ_FOLLOWS) > 0.5;
+            can && follows && (every || at(LINEAR + n) > 0.5)
+        };
         Self {
             ms,
             slots: match ms {
                 0 => 0,
-                _ => EQ_LINEAR_BANDS[which(LINEAR_BANDS).min(EQ_LINEAR_BANDS.len() - 1)],
+                _ => (0..EQ_BANDS).filter(wants).count(),
             },
         }
     }
@@ -113,9 +130,17 @@ fn ahead(at: impl Fn(usize) -> f32) -> f32 {
 }
 
 // The bands, each in its own terms as `at` gives them.
-fn bands(at: impl Fn(usize) -> f32) -> [EqBand; EQ_BANDS] {
+// `every` is a render at Best, where each that follows the level is
+// linear whatever it says of itself.
+fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
-    std::array::from_fn(|n| EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead))
+    std::array::from_fn(|n| {
+        let mut band = EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead);
+        if let Some(dynamic) = &mut band.dynamic {
+            dynamic.linear = every || at(LINEAR + n) > 0.5;
+        }
+        band
+    })
 }
 
 pub struct KitEq {
@@ -124,8 +149,10 @@ pub struct KitEq {
     // How it runs and its bands as they stood when the plugin was
     // last started: it is late by that until it is started again,
     // and its bands are there from the first sample.
-    run: Run,
-    start: [EqBand; EQ_BANDS],
+    // Every setting, in its own terms, as it stood then.
+    settled: Vec<f32>,
+    // Whether the host is rendering to a file.
+    rendering: bool,
     matcher: Match,
     output: Smooth,
     // The kit's balance and solo of the two halves, after the bands.
@@ -173,8 +200,8 @@ impl Plugin for KitEq {
         Self {
             rate,
             eq: Eq::new(rate),
-            run: Run { ms: 0, slots: 0 },
-            start: [EqBand::default(); EQ_BANDS],
+            settled: Self::PARAMS.iter().map(|p| p.default as f32).collect(),
+            rendering: false,
             matcher: Match::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
             halves: MidSide::new(rate),
@@ -188,22 +215,30 @@ impl Plugin for KitEq {
     }
 
     fn settle(&mut self, settings: &[f64]) {
-        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        self.run = Run::read(at);
-        self.start = bands(at);
+        let plain = |(p, norm): (&Param, &f64)| p.plain(*norm) as f32;
+        self.settled = Self::PARAMS.iter().zip(settings).map(plain).collect();
+    }
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
     }
 
     // Differs whenever the equaliser would have to be made again:
     // for another length, or another count of long filters.
     fn latency_key(settings: &[f64]) -> u32 {
-        let run = Run::read(|i| Self::PARAMS[i].plain(settings[i]) as f32);
-        run.ms * 8 + run.slots as u32
+        let run = Run::read(|i| Self::PARAMS[i].plain(settings[i]) as f32, false);
+        run.ms * 32 + run.slots as u32
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
-        self.eq = self.run.make(rate);
-        for (n, band) in self.start.iter().enumerate() {
+        let at = |i: usize| self.settled[i];
+        // A render at Best has a long filter for every band that
+        // follows the level. It is made here, off the audio thread:
+        // the host starts the plugin again to render.
+        let every = self.rendering && at(RENDER) < 0.5;
+        self.eq = Run::read(at, every).make(rate);
+        for (n, band) in bands(at, every).iter().enumerate() {
             self.eq.set(n, band);
         }
         self.eq.settle();
@@ -228,7 +263,8 @@ impl Plugin for KitEq {
     fn process(&mut self, block: &mut Block) {
         // Set once a block: a band that has not moved costs a
         // comparison.
-        for (n, band) in bands(|i| block.value(i)).iter().enumerate() {
+        let every = self.rendering && block.choice(RENDER) == 0;
+        for (n, band) in bands(|i| block.value(i), every).iter().enumerate() {
             self.eq.set(n, band);
         }
         // One band alone, while the editor asks for it. Match stands

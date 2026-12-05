@@ -16,7 +16,8 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
-  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear
+  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
+  eqLinearSays, eqDot, kept, keep
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1373,6 +1374,74 @@ test('a button over the picture stands where nothing is drawn', (assert) => {
   // With something in every corner it takes the one with least.
   const crowded = [dot(580, 20), dot(10, 12), dot(590, 210), [0, 200, 8, 230]]
   assert.deepEqual(eqClear(crowded, size), [0, 198])
+})
+
+test('the panel says how many following bands are linear', (assert) => {
+  const where = ' Each is set on its own Level view.'
+  assert.is(eqLinearSays(0, 0), 'No band follows the level.' + where)
+  assert.is(eqLinearSays(1, 1), 'The one that does is linear.' + where)
+  assert.is(eqLinearSays(0, 1), 'The one that does is not linear.' + where)
+  assert.is(eqLinearSays(0, 3), 'None of 3 are linear.' + where)
+  assert.is(eqLinearSays(1, 3), '1 of 3 is linear.' + where)
+  assert.is(eqLinearSays(2, 3), '2 of 3 are linear.' + where)
+})
+
+test('what a page keeps is found again', (assert) => {
+  const held = {}
+  const store = {
+    getItem: (key) => held[key] ?? null,
+    setItem: (key, value) => { held[key] = value }
+  }
+  assert.is(kept('Kit EQ: column', store), undefined)
+  keep('Kit EQ: column', 'away', store)
+  keep('Other: column', 'shown', store)
+  assert.is(kept('Kit EQ: column', store), 'away')
+  assert.is(kept('Other: column', store), 'shown')
+  // A store that throws, or holds what is not ours, is an empty one.
+  const broken = {
+    getItem: () => { throw new Error('no') },
+    setItem: () => { throw new Error('no') }
+  }
+  assert.is(kept('x', broken), undefined)
+  keep('x', 1, broken)
+  assert.is(kept('x', { getItem: () => 'not json' }), undefined)
+  assert.is(kept('x', null), undefined)
+})
+
+test('a dot is drawn as the part of the sound its band works on', (assert) => {
+  // What is filled, by what was asked of the pen: the ground first,
+  // then the part.
+  const drawn = (place) => {
+    const calls = []
+    const ctx = {
+      beginPath: () => calls.push('begin'),
+      closePath: () => {},
+      arc: (...args) => calls.push(['arc', ...args.map((v) =>
+        (typeof v === 'number' ? Math.round(v * 100) / 100 : v))]),
+      fill: () => calls.push(`fill ${ctx.fillStyle}`),
+      stroke: () => calls.push(`stroke ${ctx.strokeStyle}`)
+    }
+    eqDot(ctx, place, [50, 40], 8, 'ink', 'ground')
+    return calls
+  }
+  const fills = (place) =>
+    drawn(place).filter((c) => typeof c === 'string' && c !== 'begin')
+  // Both sides: a disc.
+  assert.deepEqual(fills(0), ['fill ground', 'fill ink'])
+  // The left and the right: an edge all round and half of it filled,
+  // the halves meeting top and bottom and going opposite ways round.
+  assert.deepEqual(fills(1), ['fill ground', 'stroke ink', 'fill ink'])
+  const half = (place) => drawn(place).filter(Array.isArray).pop()
+  assert.deepEqual(half(1), ['arc', 50, 40, 8, 1.57, -1.57, false])
+  assert.deepEqual(half(2), ['arc', 50, 40, 8, 1.57, -1.57, true])
+  // The middle: the lens, filled. The sides: the disc with the lens
+  // taken out of it.
+  assert.deepEqual(fills(3), ['fill ground', 'stroke ink', 'fill ink'])
+  assert.deepEqual(fills(4), ['fill ground', 'fill ink', 'fill ground'])
+  // The lens is two arcs that meet at the dot's top and bottom.
+  const lens = drawn(3).filter(Array.isArray).slice(-2)
+  assert.is(lens[0][3], 10)
+  assert.is(lens[0][1] + lens[1][1], 100)
 })
 
 test('a band\'s meter says how far it has moved', (assert) => {
