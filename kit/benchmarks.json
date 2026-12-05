@@ -1313,6 +1313,42 @@
         "the equaliser fits its window in every density and both themes",
         "two equalisers either side open in the page's place and are put away"
       ]
+    },
+    {
+      "id": "inductor",
+      "what": "A band of an equaliser made by a coil that fills: its pitch, its width and its harmonics following the level",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Pulsar Massive",
+          "does": "Paid. A component model of the Manley Massive Passive, a four band passive equaliser of coils, valves and transformers, with a Drive that pushes the coils and the valves into saturation, a curve editor and an analyser",
+          "source": "https://pulsar.audio/massive-/"
+        },
+        {
+          "who": "Universal Audio Manley Massive Passive",
+          "does": "Paid. The same unit modelled, the maker saying its hard part was the hysteresis of the coils in the circuit that chooses the frequencies",
+          "source": "https://uaudio.com/blog/manley-massive-passive-plugins-demo"
+        },
+        {
+          "who": "Kiive Audio Warmy EP1A",
+          "does": "Free. A Pultec kind of passive equaliser after Warm Audio's unit, with valve saturation to mix in and oversampling",
+          "source": "https://www.pro-tools-expert.com/production-expert-1/free-plugin-warmy-ep1a-v2-from-kiive-audio"
+        }
+      ],
+      "ours": "kit_dsp::Inductor: one bell made by a coil and a capacitor, the kit's state variable filter with its first sum kept as the flux in the coil, so a coil whose inductance moves every sample still gives back no more than it was given. The current is the flux times how hard the core is to magnetise there, found by going twice round a sample (after Moro and McPherson's time-variant filters, DAFx-15). Three levers, the transformer's own: drive, the size of the coil as the pitch a full level fills it at, and what it is wound on, from nickel to steel. With no drive, or played quietly, it is the plain bell to 0.05 dB with nothing added under 120 dB. Pushed, the lift at its pitch falls, what is above its pitch gains on it, the most it lifts anywhere is less, and what it adds is odd harmonics with the second 60 dB under the third; a band set under the coil's size fills sooner; steel bends at a level nickel is still straight at (a third harmonic 46 dB up at the same level) and gives up its lift sooner. 58 ns a sample, 0.28% of a core at 48 kHz.",
+      "verdict": "under",
+      "gap": "One band and one coil: the bands of a passive equaliser lean on one another through the circuit they share, which is the whole of Pulsar's and Universal Audio's models and none of this. No hysteresis: the core has no memory of which way it was last magnetised, where Universal Audio names hysteresis as the heart of theirs. A bell only, with no shelf made by a coil. The core's curve is a shape chosen to behave, not one measured from a coil. No settings a plugin can take and no place in the tone window yet, so no plugin uses it. Nobody has listened to it.",
+      "next": "A plugin built on it: its settings beside the transformer's (`kit::coil_drive` and the rest), its place in the tone window, and with that its place among the tools. Then hysteresis, borrowed from the transformer's lagging core, and a shelf.",
+      "proof": [
+        "with_no_drive_it_is_the_plain_bell_at_any_level",
+        "pushed_quietly_it_is_still_the_plain_bell",
+        "pushed_hard_the_band_moves_up_and_widens",
+        "what_it_adds_is_odd_harmonics",
+        "a_band_under_the_coils_size_fills_sooner_than_one_over_it",
+        "steel_bends_sooner_than_nickel_and_gives_up_its_lift_sooner",
+        "at_any_setting_and_any_level_it_stays_a_filter",
+        "its_meter_says_how_full_the_core_is"
+      ]
     }
   ]
 }

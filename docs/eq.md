@@ -453,15 +453,16 @@ leaders keep their clean equaliser free of anything that bends
 (Kirchhoff-EQ's models of old units are, in its own words, their
 linear parts only), and a band that bends cannot promise that the
 curve drawn is the sound. It is a good piece for the kit on its
-own and for daily plugins: a resonant band whose inductance follows
-the transformer's core as the current through it rises (Moro and
+own and for daily plugins: a resonant band whose inductance falls
+as the flux in its core rises (Moro and
 McPherson, "Approximating Non-Linear Inductors Using Time-Variant
 Linear Filters", 2015), so that pushed hard at the bottom it shifts
 up, widens and adds harmonics. What that would not give is the way
 the bands of a passive equaliser lean on one another, which is the
 circuit and not the inductor, and needs the whole circuit modelled.
-It is written down here to be built next to the transformer, not
-inside the equaliser.
+It is built next to the transformer, not inside the equaliser:
+`kit_dsp::Inductor`, with the transformer's levers (`docs/tone.md`,
+"Inductor").
 
 ## Sources
 

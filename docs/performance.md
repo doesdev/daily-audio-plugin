@@ -231,6 +231,13 @@ already. For the pitch reading: spreading one reading's
 sums over the samples of the 5 ms before it, so no one block carries
 all of it.
 
+## The inductor
+
+`kit_dsp::Inductor` is 58 ns a sample: 0.28% of a core at 48 kHz for
+one band on one channel, with its core worked out twice a sample.
+Through the oversampler at four times the rate that is about 1.1% a
+band a channel.
+
 ## The equaliser
 
 `kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at

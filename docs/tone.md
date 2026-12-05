@@ -163,6 +163,34 @@ Sources for the three parts:
 [LO1166 gap and current](https://groupdiy.com/threads/lo-1166-gapped-neve-output-iron.6628/).
 The nickel figure is from Jensen's JT-11-BMCF data sheet.
 
+## Inductor
+
+A third piece stands beside the two: a band of an equaliser made by
+a coil (`kit_dsp::Inductor`). An equaliser of coils and capacitors
+lifts or cuts round a pitch because a coil and a capacitor ring
+there, and a coil is wound on a core, which fills as a transformer's
+does. As the flux in it rises its inductance falls: the pitch the
+band rings at moves up, the band widens, and what passes is bent the
+same both ways, which is odd harmonics. Played quietly, or with no
+drive, it is a plain bell.
+
+| Lever | Stands for | What is heard | At rest |
+| --- | --- | --- | --- |
+| Drive | How hard the coil is pushed | Nothing, then the lift giving way and moving up as the sound gets louder | 0 |
+| Size | The pitch a full level fills the coil at | A band set under it fills sooner: the low bands lean first | 100 Hz |
+| Iron | What it is wound on, nickel to steel | Nickel holds straight then goes at once; steel bends early and gently and gives up its lift sooner | nickel |
+
+The levers are the transformer's on purpose, so a plugin with both
+can be set with one habit of mind. It is kept out of the kit's clean
+equaliser on purpose too (`docs/eq.md`, "The inductor"): there the
+curve drawn is the sound, and a band that bends cannot promise that.
+
+It is one band and one coil. The way the bands of a passive
+equaliser lean on one another is the circuit they share, and is not
+here; nor is hysteresis. It has no settings for a plugin to take
+yet: the first plugin built on it brings those, and its place in
+this window.
+
 ## How to check a change
 
 - A low sine at rising level, at 20, 40 and 100 Hz: the third
