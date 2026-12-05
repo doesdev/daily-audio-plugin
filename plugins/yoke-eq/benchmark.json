@@ -1,0 +1,70 @@
+{
+  "plugin": "yoke-eq",
+  "kind": "Passive-style equaliser whose bands share one saturating core",
+  "leaders": [
+    {
+      "who": "Pulsar MP-EQ (formerly Massive)",
+      "does": "Paid. A component model of the Manley Massive Passive: four parallel passive bands whose gains do not stack but recombine, coils, valves and transformers modelled, a Drive that pushes the coils and valves into saturation, a curve editor over an analyser, mid and side, auto gain and a linear phase option",
+      "source": "https://www.kvraudio.com/product/mp-eq-by-pulsar-audio"
+    },
+    {
+      "who": "Universal Audio Manley Massive Passive",
+      "does": "Paid. The same unit, with its band interdependencies and the hysteresis of its coils modelled; its controls interact by design, as the hardware's do",
+      "source": "https://help.uaudio.com/hc/en-us/articles/18739889642388-Manley-Massive-Passive-EQ-Manual"
+    },
+    {
+      "who": "Undertone Audio MPEQ-1",
+      "does": "Paid. Four parametric bands with a saturation control of its own on every band, so where the harmonics come from is chosen band by band, with an analyser and A/B",
+      "source": "https://www.soundonsound.com/news/undertone-audios-mpeq-1-goes-virtual"
+    },
+    {
+      "who": "Kiive Audio Warmy EP1A",
+      "does": "Free. A Pultec kind of passive equaliser with valve saturation to mix in and oversampling",
+      "source": "https://www.pro-tools-expert.com/production-expert-1/free-plugin-warmy-ep1a-v2-from-kiive-audio"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "The three bands as set and as the core has them now, with the core under them as one bar each band fills: nobody else draws what the iron is doing to the curve. Under Pulsar's editor in that the line is worked out from how full the core is, not measured from the sound, there is no analyser behind it, and a band's width has no handle on the picture."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift; a dot and its numbers are the same settings; a double-click on a dot puts its gain back."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear it beside the sound as it came, which waits as long as the bands are late."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot, Share's above all; the core's bar says in words how full it is and which band filled it."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look. Its sound is the kit's coils on one core, which is this plugin's own notion and no real unit's: the leaders are loved for sounding like hardware people know, and this sounds like nothing they know. `kit/benchmarks.json` under `inductor` says where the coil itself is under: the plainest hysteresis, a core curve chosen and not measured, bands that feel one another a sample late. Nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, two of them named cores to start from; the boards drew a character to choose at the foot, which is not built. Every leader ships many more."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each side with a core of its own; a core shared between the middle and the sides is another plugin's idea",
+    "tube": "There is no valve in it",
+    "transformer": "Its iron is a coil's core, not a transformer's: the same levers under the coil's own names",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "Its three bands are its own; a Mix set by band over an equaliser's bands would be two sets of bands on one picture",
+    "follow": "It is worked by its settings and the sound itself: the core is what follows, and it follows the sound going through it",
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend, so they are the coil's and not the equaliser's",
+    "coil": true
+  }
+}

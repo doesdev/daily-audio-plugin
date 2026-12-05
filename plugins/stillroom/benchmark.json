@@ -54,6 +54,7 @@
     "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
     "bands": true,
     "follow": true,
-    "eq": true
+    "eq": true,
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
   }
 }

@@ -96,7 +96,8 @@ export const TOOLS = {
   stereo: 'kit::sides_from(',
   bands: 'kit::band_count(',
   follow: 'kit::key_from(',
-  eq: 'kit::eq_bands('
+  eq: 'kit::eq_bands(',
+  coil: 'kit::coil_drive('
 }
 
 // A plugin says of each tool either `true`, and then its source has

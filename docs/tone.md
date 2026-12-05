@@ -193,11 +193,20 @@ leans down a little before it moves up. A band is a bell or a shelf
 either way; a shelf pushed gives way round its corner, where the
 coil carries the sound.
 
-It is one band and one coil. The way the bands of a passive
-equaliser lean on one another is the circuit they share, and is not
-here. It has no settings for a plugin to take
-yet: the first plugin built on it brings those, and its place in
-this window.
+Several bands can be wound on one core (`kit_dsp::Coils`), which no
+passive equaliser does: there each band has a coil of its own. Here
+each band's flux fills the core for all of them, by as much as
+`share` says, so a loud low note makes every other band harder to
+magnetise for as long as it sounds: their pitches move up and they
+widen in time with it. With nothing shared it is the bands in a row.
+
+The way the bands of a real passive equaliser lean on one another is
+the circuit they share, through their impedances, and is not here.
+
+A plugin takes the coil as four settings: `kit::coil_drive`,
+`coil_size`, `coil_iron`, and `coil_share` where its bands are on
+one core. Yoke is the first to. They are numbers on its sheet for
+now: the coil's own place in this window is drawn and not yet agreed.
 
 ## How to check a change
 

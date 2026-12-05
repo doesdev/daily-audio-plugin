@@ -54,6 +54,7 @@
     "stereo": "It measures the whole of a left and a right, as the standard does; Kit Sides shows the two halves",
     "bands": "It has no Mix to set by band",
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
-    "eq": "It measures the sound and changes nothing"
+    "eq": "It measures the sound and changes nothing",
+    "coil": "It measures the sound and changes nothing"
   }
 }

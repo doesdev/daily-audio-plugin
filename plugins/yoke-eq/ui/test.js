@@ -1,0 +1,73 @@
+// Yoke's page works out what each band does, to draw it. The sums
+// are held to the sound's own figures (kit/dsp/src/inductor.rs):
+// change one and change the other.
+
+import test from 'mvt'
+import {
+  BELL, HIGH_SHELF, LOW_SHELF, acrossOf, bandDb, hardAt, hardOf, hzAt, nearest,
+  stackDb
+} from './yoke.js'
+
+const near = (a, b, by) => Math.abs(a - b) < by
+const bell = { shape: BELL, hz: 1000, gain: 9, q: 2 }
+
+test('at rest a band is the plain one: a bell lifts by its gain at its pitch', (assert) => {
+  assert.true(near(bandDb(bell, 1000), 9, 1e-9))
+  assert.true(near(bandDb(bell, 20), 0, 0.05))
+  assert.true(near(bandDb({ ...bell, gain: -12 }, 1000), -12, 1e-9))
+})
+
+test('a shelf lifts one side, leaves the other, and is half way at its pitch', (assert) => {
+  const low = { shape: LOW_SHELF, hz: 700, gain: 8, q: 0.707 }
+  const high = { ...low, shape: HIGH_SHELF }
+
+  assert.true(near(bandDb(low, 20), 8, 0.1))
+  assert.true(near(bandDb(low, 16000), 0, 0.1))
+  assert.true(near(bandDb(low, 700), 4, 0.1))
+  assert.true(near(bandDb(high, 16000), 8, 0.1))
+  assert.true(near(bandDb(high, 30), 0, 0.1))
+  assert.true(near(bandDb(high, 700), 4, 0.1))
+})
+
+test('a core harder to magnetise moves the ring up and widens it', (assert) => {
+  const hard = 4
+  // The ring is at the root of how hard the core is, times its pitch,
+  // and as tall there as it was.
+  assert.true(near(bandDb(bell, 2000, hard), 9, 1e-6))
+  assert.true(bandDb(bell, 1000, hard) < 4)
+  // Wider: an octave over the ring it has fallen less than it did.
+  assert.true(bandDb(bell, 4000, hard) > bandDb(bell, 2000) + 1)
+})
+
+test('a core is easy at rest and one over its floor when full', (assert) => {
+  assert.is(hardAt(0), 1)
+  assert.true(near(hardAt(1), 1 / 0.15, 1e-9))
+  assert.is(hardAt(7), hardAt(1))
+})
+
+test('on one core every band is as hard as the fullest; apart, each as its own', (assert) => {
+  const full = [0.8, 0.1, 0]
+
+  assert.deepEqual(hardOf(full, 0), full.map((f) => hardAt(f / 2)))
+  assert.deepEqual(hardOf(full, 1), [0.8, 0.8, 0.8].map((f) => hardAt(f / 2)))
+  assert.deepEqual(hardOf([0, 0, 0], 1), [1, 1, 1])
+})
+
+test('three bands add up to one curve', (assert) => {
+  const bands = [bell, { ...bell, gain: -3 }, { ...bell, gain: 2 }]
+
+  assert.true(near(stackDb(bands, 1000), 8, 1e-9))
+})
+
+test('a pitch has a place across the picture, and back', (assert) => {
+  assert.is(acrossOf(20), 0)
+  assert.true(near(acrossOf(20000), 1, 1e-12))
+  assert.true(near(hzAt(acrossOf(3200)), 3200, 1e-6))
+})
+
+test('the dot nearest the pointer is found, within reach', (assert) => {
+  const spots = [[100, 50], [300, 80], [500, 40]]
+
+  assert.is(nearest(spots, [305, 84]), 1)
+  assert.is(nearest(spots, [200, 60]), -1)
+})

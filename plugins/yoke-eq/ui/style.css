@@ -1,0 +1,6 @@
+/* Yoke's own look, over the kit's. The Core tab has six settings in
+   one row, where the kit has four; a band's tab keeps the kit's. */
+.kit-values:has(> :nth-child(6)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: 14px;
+}

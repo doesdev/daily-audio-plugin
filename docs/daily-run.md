@@ -194,25 +194,26 @@ day's new plugin.
 
 The line-up as it stands, by `tools` in each `benchmark.json`:
 
-| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no |
-| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no |
-| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no |
-| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no |
-| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no |
-| Aftersound | no | no | yes | no | no | no | no | yes | no | no |
-| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no |
-| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes |
-| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no |
-| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no |
-| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no |
-| Kit Sides | no | no | yes | no | no | no | no | yes | no | no |
-| Kit Meters | no | no | no | no | no | no | no | no | no | no |
-| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes |
-| Kit EQ | no | yes | no | no | no | no | no | no | no | yes |
-| Template | yes | yes | no | no | no | no | no | no | yes | no |
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no |
+| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no |
+| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no |
+| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no |
+| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no |
+| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no |
+| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no |
+| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no |
+| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no |
+| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no |
+| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no |
+| Kit Meters | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no |
+| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no |
+| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes |
+| Template | yes | yes | no | no | no | no | no | no | yes | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 
