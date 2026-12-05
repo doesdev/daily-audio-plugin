@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- The inductor's steel remembers, and its band can be a shelf.
+  `CoilBand` has a `kind` (`CoilKind::Bell`, `LowShelf`,
+  `HighShelf`). On steel the core lags the flux as the
+  transformer's does: stiff inside its play and giving past it, so
+  the ring leans down a little at a middle level before it moves
+  up, and what the lag holds back is a loss. 0.34% of a core at
+  48 kHz, from 0.28%.
 - `kit_dsp::Inductor`: a bell made by a coil that fills, beside the
   transformer and with its levers (`CoilShape`: drive, size, iron).
   Quiet or undriven it is a plain bell; pushed, the lift gives way

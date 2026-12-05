@@ -233,10 +233,10 @@ all of it.
 
 ## The inductor
 
-`kit_dsp::Inductor` is 58 ns a sample: 0.28% of a core at 48 kHz for
-one band on one channel, with its core worked out twice a sample.
-Through the oversampler at four times the rate that is about 1.1% a
-band a channel.
+`kit_dsp::Inductor` is 71 ns a sample: 0.34% of a core at 48 kHz for
+one band on one channel, with its core and steel's lag worked out
+twice a sample (58 ns before the lag). Through the oversampler at
+four times the rate that is about 1.4% a band a channel.
 
 ## The equaliser
 

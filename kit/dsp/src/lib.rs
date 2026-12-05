@@ -35,7 +35,7 @@ pub use eq::{
 };
 pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, OF_STEREO};
 pub use follower::Follower;
-pub use inductor::{COIL_FLOOR, CoilBand, CoilShape, Inductor, coil_fill};
+pub use inductor::{COIL_FLOOR, CoilBand, CoilKind, CoilShape, Inductor, coil_fill};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};

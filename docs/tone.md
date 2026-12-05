@@ -178,16 +178,24 @@ drive, it is a plain bell.
 | --- | --- | --- | --- |
 | Drive | How hard the coil is pushed | Nothing, then the lift giving way and moving up as the sound gets louder | 0 |
 | Size | The pitch a full level fills the coil at | A band set under it fills sooner: the low bands lean first | 100 Hz |
-| Iron | What it is wound on, nickel to steel | Nickel holds straight then goes at once; steel bends early and gently and gives up its lift sooner | nickel |
+| Iron | What it is wound on, nickel to steel | Nickel holds straight then goes at once; steel bends early and gently, gives up its lift sooner, and remembers | nickel |
 
 The levers are the transformer's on purpose, so a plugin with both
 can be set with one habit of mind. It is kept out of the kit's clean
 equaliser on purpose too (`docs/eq.md`, "The inductor"): there the
 curve drawn is the sound, and a band that bends cannot promise that.
 
+Steel remembers by the transformer's own lag: its magnetisation
+follows the flux only once the flux has moved far enough either way.
+Inside that play the core is stiff and past it gives, so a steel
+coil's inductance rises with level before it falls, and the band
+leans down a little before it moves up. A band is a bell or a shelf
+either way; a shelf pushed gives way round its corner, where the
+coil carries the sound.
+
 It is one band and one coil. The way the bands of a passive
 equaliser lean on one another is the circuit they share, and is not
-here; nor is hysteresis. It has no settings for a plugin to take
+here. It has no settings for a plugin to take
 yet: the first plugin built on it brings those, and its place in
 this window.
 
