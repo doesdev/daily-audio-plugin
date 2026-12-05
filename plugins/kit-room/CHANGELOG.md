@@ -1,6 +1,6 @@
 # Kit Room: what changed
 
-## 0.2.0 (2026-12-04)
+## 0.2.0 (2026-12-05)
 
 - An equaliser before the room and one after it, eight bands each:
   what goes into the room and what comes out of it, shaped apart.
