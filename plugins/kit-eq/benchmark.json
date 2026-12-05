@@ -1,0 +1,69 @@
+{
+  "plugin": "kit-eq",
+  "kind": "Parametric equaliser with dynamic bands and linear phase, free",
+  "leaders": [
+    {
+      "who": "FabFilter Pro-Q 4",
+      "does": "Up to 24 bands of bell, notch, shelves, cuts, band pass, tilt, flat tilt and all pass at any slope from 0 to 96 dB an octave and a brick wall on cuts; zero latency, natural phase and linear phase modes, its zero latency mode matching the analog magnitude 'nearly perfect, except for a small deviation above 18 kHz'; dynamic bands and spectral dynamics; mid, side, left and right per band; an analyser with collisions and spectrum grab; auto gain; EQ match",
+      "source": "https://www.fabfilter.com/help/pro-q/using/processingmode"
+    },
+    {
+      "who": "Three-Body Technology Kirchhoff-EQ",
+      "does": "32 bands of 15 shapes at continuous slopes, a 'robust Nyquist-matched transform' on every shape, 64 bit throughout with a 117 bit option, switchable 2x oversampling, zero latency, analog, mixed and linear phase, dynamic bands with two thresholds and relative detection, and 32 curves of old units as their linear parts",
+      "source": "https://www.threebodytech.com/en/products/kirchhoffeq"
+    },
+    {
+      "who": "ZL Equalizer 2",
+      "does": "Free and open. Up to 24 bands of 11 shapes at 6 to 96 dB an octave, six filter structures including matched and zero phase (with a warning not to automate the matched ones), dynamic bands with a sidechain filter, stereo, left, right, mid and side per band, an analyser, and three kinds of gain compensation",
+      "source": "https://zl-audio.github.io/plugins/zlequalizer2/manual/"
+    },
+    {
+      "who": "TDR Nova",
+      "does": "Free. Four bands and two cuts, each band dynamic with an external sidechain, a spectrum, and gain compensation",
+      "source": "https://bedroomproducersblog.com/free-vst-plugins/dynamic-eq/"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: one curve for every part together, the sound drawn after the equaliser only and coarsely under 100 Hz, no sound before it or from the sidechain, no peak grabbed to make a band, no band soloed, no several bands moved at once, no piano along the bottom. Next: a curve for each part, and a finer picture of the sound with the sound before it behind."
+    },
+    "precision": {
+      "verdict": "under",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. Under the leaders in that a pitch moves in whole Hz and reads in Hz alone, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
+    },
+    "compare": {
+      "verdict": "under",
+      "note": "Undo, redo and A/B from the kit, and Match, which holds the level out to the level in so a curve is judged by its tone: what the leaders call auto gain. Under them in having no EQ match and no way to hear one band alone."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; help adds ranges; the phase pill says in words what linear phase costs."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities; nothing spills at any of them, which a test holds."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look and one equaliser, the kit's: `kit/benchmarks.json` and `docs/eq.md` say exactly where its curves, its linear phase and its dynamic bands stand against Pro-Q 4, Kirchhoff-EQ and ZL Equalizer 2, and where they are under. Against the free ones it has more than TDR Nova's four bands and is near ZL Equalizer 2 in kind. Nobody has set it beside any of them by ear."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own; a person's are files they can copy and share. Every leader ships many more."
+    }
+  },
+  "tools": {
+    "mix": "A mix of an equalised sound with itself is another curve, not less of this one, and as filters the two are not in step. What is wanted is every band's gain scaled at once, which is next for the kit's equaliser",
+    "match": true,
+    "mid_side": "Every band already works on both sides or the left, right, middle or sides alone; hearing a part by itself is Kit Sides beside it",
+    "tube": "It is the kit's equaliser alone; Kit Valve is the valve alone",
+    "transformer": "It is the kit's equaliser alone; Kit Iron is the transformer alone",
+    "quality": "It bends nothing: a filter adds no harmonics to fold back, and its curves are fitted to the top of hearing at the rate it runs at",
+    "levels": "The one knob is for a plugin that drives a valve or a core; nothing here is driven harder by a louder input",
+    "stereo": "A low cut on the sides alone is a band of this plugin, set on the picture",
+    "bands": "The Mix by band is for a plugin with a Mix; this one's bands are its own",
+    "follow": "A band that follows the level has its own way of listening, to its own part of the spectrum or to the sidechain; the kit's follow pills are for a plugin with one thing that follows",
+    "eq": true
+  }
+}

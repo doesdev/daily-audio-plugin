@@ -1018,6 +1018,18 @@ name = "kit-dsp"
 version = "0.1.0"
 
 [[package]]
+name = "kit-eq"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+]
+
+[[package]]
 name = "kit-iron"
 version = "0.1.0"
 dependencies = [

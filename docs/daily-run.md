@@ -211,18 +211,19 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit Sides | no | no | yes | no | no | no | no | yes | no | no |
 | Kit Meters | no | no | no | no | no | no | no | no | no | no |
 | Kit Room | yes | yes | no | no | no | no | no | no | yes | yes |
+| Kit EQ | no | yes | no | no | no | no | no | no | no | yes |
 | Template | yes | yes | no | no | no | no | no | no | yes | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 
 ## The kit's pieces, given away
 
-Five plugins are not daily plugins and a run does not make more
-like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters and
-Kit Room. Each is one
+Six plugins are not daily plugins and a run does not make more
+like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters,
+Kit Room and Kit EQ. Each is one
 piece of the kit with nothing before it and nothing after
 (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`,
-`kit_dsp::Loudness`, `kit_dsp::Reverb`), and
+`kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`), and
 each is free and stays free: the owner's decision of 3 December 2026
 is that the kit's pieces that make sense alone always are. They
 claim nothing new, and their `NOVELTY.md` says so in its first
@@ -244,6 +245,11 @@ Room from there. The filter in and out came as the kit's equaliser
 (`kit_dsp::Eq`), eight bands before the room and eight after: more
 than the room alone, and the owner's decision of the same day, since
 a room is judged by what is let into it and out of it.
+
+Kit EQ is the sixth, asked for by the owner on 4 December 2026: an
+equaliser built in the kit to stand beside the best (`docs/eq.md`)
+and given away, its editor agreed on the design canvas first
+(`design/canvas/eq`).
 
 ## The benchmark comes first
 
