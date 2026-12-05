@@ -1963,6 +1963,63 @@ test('a double-click on the glass adds a band there, and it can be taken away', 
   })
 })
 
+const eqHeard = async (tab) => (await posted(tab))
+  .filter((m) => m.type === 'hear').map((m) => [m.set, m.band])
+const pressed = (tab, sel) => attr(tab, sel, 'aria-pressed')
+
+test('a band\'s power button switches it off and keeps it', async (assert) => {
+  await onEq([], async (tab) => {
+    assert.is(await pressed(tab, '.kit-eq-switch'), 'true')
+    await click(tab, '.kit-eq-switch')
+    assert.is(await eqValue(tab, 'eq1_bypass'), 1)
+    assert.is(await eqValue(tab, 'eq1_on'), 1, 'it is still there')
+    assert.is(await eqBandSaid(tab), 'Band 1 of 5')
+    assert.is(await pressed(tab, '.kit-eq-switch'), 'false')
+    assert.is(await attr(tab, '.kit-eq-switch', 'aria-label'),
+      'This band is off')
+    assert.is(await attr(tab, '.kit-eq-values', 'data-off'), 'true')
+
+    await tab.evaluate('window.kit.session.undo()')
+    assert.is(await eqValue(tab, 'eq1_bypass'), 0, 'one step to undo')
+    assert.is(await pressed(tab, '.kit-eq-switch'), 'true')
+
+    // In the list every band has its own, and pressing one leaves
+    // the list open.
+    await click(tab, '.kit-eq-row .kit-eq-select')
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-eq-list .kit-eq-power").length'), 5)
+    await click(tab, '.kit-eq-item:nth-child(2) .kit-eq-power')
+    assert.is(await eqValue(tab, 'eq2_bypass'), 1)
+    assert.true(await has(tab, '.kit-eq-list'))
+    assert.is(await text(tab, '.kit-eq-item:nth-child(2) .kit-eq-says'), 'off')
+  })
+})
+
+test('listening to a band latches, goes with the band chosen, and stops', async (assert) => {
+  await onEq([], async (tab) => {
+    await tab.evaluate('window.posted.length = 1')
+    await click(tab, '.kit-eq-hear')
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'true')
+    assert.deepEqual(await eqHeard(tab), [['eq', 1]])
+    // It is no setting: nothing was set and there is nothing to undo.
+    assert.false((await posted(tab)).some((m) => m.type === 'set'))
+
+    await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    assert.deepEqual((await eqHeard(tab)).pop(), ['eq', 2])
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'true')
+
+    await tab.evaluate(
+      'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))')
+    assert.deepEqual((await eqHeard(tab)).pop(), ['eq', null])
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'false')
+
+    // Pressed twice it is on and off again.
+    await click(tab, '.kit-eq-hear')
+    await click(tab, '.kit-eq-hear')
+    assert.deepEqual((await eqHeard(tab)).slice(-2), [['eq', 2], ['eq', null]])
+  })
+})
+
 test('the band selector lists every band, and choosing one shows it', async (assert) => {
   await onEq([['click', '.kit-eq-row .kit-eq-select']], async (tab) => {
     const rows = await tab.evaluate(

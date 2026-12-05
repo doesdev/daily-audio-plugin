@@ -68,7 +68,9 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
 /// instance `peer`; `untie` takes that peer's out of the group, or
 /// with no peer this instance's own. `default` makes `plain` where a
 /// setting starts from now on, for this plugin or, with `reach` as
-/// `all`, for every DAP plugin.
+/// `all`, for every DAP plugin. `hear` with an equaliser's `set`
+/// (`eq`, `pre` or `post`) and a `band` from one has that band heard
+/// alone, and with no band the whole sound again.
 pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
     Box::new(move |text| {
         let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -107,7 +109,21 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     scope.links.make_default(plugin, key, plain);
                 }
             }
-            (Some("learn" | "forget" | "tie" | "untie" | "default"), _, _) => {}
+            (Some("hear"), Some(scope), _) => {
+                // Which equaliser, by the start of its keys, and
+                // which band of it from one; anything else is the
+                // whole sound.
+                let set = match msg.get("set").and_then(|s| s.as_str()) {
+                    Some("eq") => 1,
+                    Some("pre") => 2,
+                    Some("post") => 3,
+                    _ => 0,
+                };
+                let band = msg.get("band").and_then(|b| b.as_u64()).unwrap_or(0);
+                let fits = set > 0 && (1..=kit::EQ_BANDS as u64).contains(&band);
+                scope.hear(if fits { set << 8 | band as u32 } else { 0 });
+            }
+            (Some("learn" | "forget" | "tie" | "untie" | "default" | "hear"), _, _) => {}
             _ => return false,
         }
         true
@@ -321,6 +337,31 @@ mod tests {
         assert_eq!(scope.learn.waiting(), None);
         assert!(!hear(r#"{"type":"set","id":4,"value":0.5}"#));
         assert!(!hear("nonsense"));
+    }
+
+    #[test]
+    fn the_page_asks_to_hear_one_band_of_one_equaliser_and_to_stop() {
+        let (link, scope) = linked();
+        let hear = learner(SPEC, link);
+        scope.set_rate(48_000.0);
+
+        assert!(hear(r#"{"type":"hear","set":"post","band":5}"#));
+        assert_eq!(scope.hearing(), 3 << 8 | 5);
+        assert!(hear(r#"{"type":"hear","set":"eq","band":1}"#));
+        assert_eq!(scope.hearing(), 1 << 8 | 1);
+        assert!(hear(r#"{"type":"hear","set":"eq","band":null}"#));
+        assert_eq!(scope.hearing(), 0);
+        // A band no equaliser has, or an equaliser there is not, is
+        // the whole sound.
+        for odd in [
+            r#"{"type":"hear","set":"eq","band":25}"#,
+            r#"{"type":"hear","set":"eq","band":0}"#,
+            r#"{"type":"hear","set":"side","band":2}"#,
+        ] {
+            assert!(hear(r#"{"type":"hear","set":"pre","band":2}"#));
+            assert!(hear(odd));
+            assert_eq!(scope.hearing(), 0, "{odd}");
+        }
     }
 
     #[test]

@@ -18,6 +18,9 @@ pub const LONG: usize = 16_384;
 
 // How long a hold on a control is believed with no word of its end.
 const HELD_SECONDS: f32 = 10.0;
+// How long the editor's wish to hear one band alone is believed with
+// no word of it since.
+const HEAR_SECONDS: f32 = 3.0;
 // How far back the measure of how alike the two sides are looks, and
 // under what there is nothing to compare: 100 dB down. Both as
 // `kit_dsp::Correlation` has them.
@@ -52,6 +55,10 @@ pub struct Scope {
     held: AtomicU32,
     // How much sound had gone by when a control was last taken hold of.
     held_since: AtomicU64,
+    // What the editor has asked to hear alone, nought for nothing,
+    // and how much sound had gone by when it last said so.
+    hears: AtomicU32,
+    hears_since: AtomicU64,
     // How alike the left and the right going out are: the sum of the
     // one times the other, and of each squared, over the last third
     // of a second. Doubles, as bits: each sample adds very little to
@@ -82,6 +89,8 @@ impl Default for Scope {
             asked: AtomicU32::new(0),
             held: AtomicU32::new(0),
             held_since: AtomicU64::new(0),
+            hears: AtomicU32::new(0),
+            hears_since: AtomicU64::new(0),
             both: AtomicU64::new(0),
             left: AtomicU64::new(0),
             right: AtomicU64::new(0),
@@ -124,6 +133,31 @@ impl Scope {
                 })
                 .unwrap_or(0),
         };
+    }
+
+    /// From the editor: what it wants heard alone, as a number the
+    /// plugin knows the meaning of (`Block::hearing`), or nought for
+    /// the whole sound. It is never a setting, so it is not saved,
+    /// not automated and not in a preset. The editor says it again
+    /// every second for as long as it wants it.
+    pub fn hear(&self, what: u32) {
+        let now = self.written.load(Ordering::Relaxed);
+        self.hears_since.store(now, Ordering::Relaxed);
+        self.hears.store(what, Ordering::Relaxed);
+    }
+
+    /// What the editor wants heard alone, nought for nothing. It is
+    /// believed for three seconds of sound after it was last said: an
+    /// editor that is shut never says it has stopped listening, and
+    /// that must not leave a plugin playing one band for good.
+    pub fn hearing(&self) -> u32 {
+        let since = self.hears_since.load(Ordering::Relaxed);
+        let gone = self.written.load(Ordering::Relaxed).saturating_sub(since);
+        let rate = f32::from_bits(self.rate.load(Ordering::Relaxed)).max(1.0);
+        match gone as f32 <= HEAR_SECONDS * rate {
+            true => self.hears.load(Ordering::Relaxed),
+            false => 0,
+        }
     }
 
     /// Whether the editor has hold of a control. A hold is believed
@@ -424,6 +458,27 @@ mod tests {
         scope.hold(true);
         scope.latency(20, 40);
         assert!(!scope.restart_due());
+    }
+
+    #[test]
+    fn what_the_editor_wants_heard_alone_is_believed_for_three_seconds_and_no_longer() {
+        let scope = Scope::default();
+        scope.set_rate(1000.0);
+        assert_eq!(scope.hearing(), 0);
+        scope.hear(0x103);
+        (0..2_500).for_each(|_| scope.push(0.0, 0.0, 0.0));
+        assert_eq!(scope.hearing(), 0x103);
+        // Said again, it is believed from then.
+        scope.hear(0x103);
+        (0..2_500).for_each(|_| scope.push(0.0, 0.0, 0.0));
+        assert_eq!(scope.hearing(), 0x103);
+        // An editor shut while listening says nothing more.
+        (0..1_000).for_each(|_| scope.push(0.0, 0.0, 0.0));
+        assert_eq!(scope.hearing(), 0);
+        // And it can say it has stopped.
+        scope.hear(0x103);
+        scope.hear(0);
+        assert_eq!(scope.hearing(), 0);
     }
 
     #[test]

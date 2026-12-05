@@ -42,11 +42,24 @@ def grid():
         s.append(f'<path d="M{fx(hz):.1f} {PH-8}V{PH}" stroke="{G["track"]}" stroke-width="1"/>')
         s.append(f'<text x="{fx(hz)+5:.1f}" y="{PH-3}" font-size="11" fill="{G["soft"]}">{t}</text>')
     return '\n'.join(s)
-def picture(bands,sel,held=False,moved=None,label=None,aria='',seed=0):
-    total=lambda hz: sum(band_db(b,hz) for b in bands)
+def window_db(b,hz):
+    # What listening to a band lets through: a band pass at its pitch
+    # and width.
+    x=hz/b['hz']; q=max(b.get('q',0.71),0.5)
+    return 10*math.log10(max((x/q)**2/((1-x*x)**2+(x/q)**2),1e-9))
+def picture(bands,sel,held=False,moved=None,label=None,aria='',seed=0,off=(),solo=False):
+    total=lambda hz: sum(band_db(b,hz) for i,b in enumerate(bands) if i not in off)
     s=[f'<svg role="img" aria-label="{aria}" viewBox="0 0 {PW} {PH}" style="width: 100%; height: {PH}px; display: block">',columns(seed),grid()]
     b=bands[sel]
-    if held:
+    if solo:
+        # Everything outside what is heard goes dark; what is heard
+        # is lit, in the colour of a thing being held.
+        lit=lambda hz: PH-PH*0.86*max(0.0,1+window_db(b,hz)/30)
+        pts=''.join(f"{'L' if i else 'M'}{i} {lit(20*1000**(i/PW)):.1f}" for i in range(0,PW+1,4))
+        s.append(f'<rect x="0" y="0" width="{PW}" height="{PH}" fill="#17171A" fill-opacity="0.72"/>')
+        s.append(f'<path d="{pts}L{PW} {PH}L0 {PH}Z" fill="{G["touch"]}" fill-opacity="0.24"/>')
+        s.append(f'<path d="{pts}" fill="none" stroke="{G["touch"]}" stroke-width="2" stroke-linejoin="round"/>')
+    elif held:
         s.append(f'<path d="{path(lambda hz: band_db(b,hz),True)}" fill="{G["touch"]}" fill-opacity="0.22"/>')
     elif moved is None:
         s.append(f'<path d="{path(lambda hz: band_db(b,hz))}" fill="none" stroke="{G["soft"]}" stroke-width="1.5" stroke-dasharray="2 6" stroke-linecap="round"/>')
@@ -60,19 +73,29 @@ def picture(bands,sel,held=False,moved=None,label=None,aria='',seed=0):
         x=fx(b['hz']); y0=fy(others(b['hz'])+b['gain']); y1=fy(others(b['hz'])+now['gain'])
         s.append(f'<path d="M{x:.1f} {y0:.1f}V{y1:.1f}" stroke="{G["ink"]}" stroke-width="3" stroke-linecap="round"/>')
     else:
-        s.append(f'<path d="{path(total)}" fill="none" stroke="{G["ink"]}" stroke-width="2" stroke-linejoin="round"/>')
+        s.append(f'<path d="{path(total)}" fill="none" stroke="{G["soft"] if solo else G["ink"]}" stroke-width="{1.5 if solo else 2}" stroke-opacity="{0.5 if solo else 1}" stroke-linejoin="round"/>')
     for i,o in enumerate(bands):
+        if i in off:
+            # A band switched off keeps its place: a ring where its
+            # dot was, at the height it would be.
+            x=fx(o['hz']); y=fy(total(o['hz'])+band_db(o,o['hz']))
+            s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{8 if i==sel else 5.5}" fill="#17171A" stroke="{G["soft"]}" stroke-width="2"/>')
+            if i==sel: s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="13" fill="none" stroke="{G["soft"]}" stroke-width="1.5"/>')
+            continue
+        if solo and i!=sel:
+            s.append(f'<circle cx="{fx(o["hz"]):.1f}" cy="{fy(total(o["hz"])):.1f}" r="5" fill="{G["soft"]}" fill-opacity="0.45"/>')
+            continue
         x=fx(o['hz']); y=fy(total(o['hz'])) if o['shape'] not in('low cut','high cut') else fy(-3)
         if moved is not None and i==sel:
             y=fy(sum(band_db(q,o['hz']) for j,q in enumerate(bands) if j!=sel)+o['gain']+moved['now'])
         on=i==sel
-        fill=G['touch'] if (on and held) else G['ink']
+        fill=G['touch'] if (on and (held or solo)) else G['ink']
         s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{9 if on else 6}" fill="{fill}" stroke="#151518" stroke-width="3"/>')
-        if on and not held:
+        if on and not held and not solo:
             s.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="13" fill="none" stroke="{G["ink"]}" stroke-width="1.5"/>')
     if label:
         x=min(max(fx(b['hz']),70),PW-70); w=len(label)*6.6+26
-        col=G['touch'] if held else G['pill']; tc='#151518' if held else G['ink']
+        col=G['touch'] if (held or solo) else G['pill']; tc='#151518' if (held or solo) else G['ink']
         s.append(f'<rect x="{x-w/2:.1f}" y="14" width="{w:.1f}" height="24" rx="12" fill="{col}"/>')
         s.append(f'<text x="{x:.1f}" y="30" text-anchor="middle" font-size="12" font-weight="600" fill="{tc}">{label}</text>')
     s.append('</svg>')
@@ -97,6 +120,11 @@ def switch(T,name,on):
 {name} {"on" if on else "off"}</button>'''
 def round_btn(T,label,d):
     return f'<button aria-label="{label}" style="width: 44px; height: 44px; border: 1px solid {T["edge"]}; border-radius: 22px; background: transparent; color: {T["ink"]}; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" viewBox="0 0 20 20" style="width: 20px; height: 20px"><path d="{d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
+POWER='M10 3.5v6M6.2 6.2a5.4 5.4 0 1 0 7.6 0'
+EARS='M4.5 12.5v-2a5.5 5.5 0 0 1 11 0v2M4.5 12h1.6v4H5.3a.8.8 0 0 1-.8-.8ZM15.5 12h-1.6v4h.8a.8.8 0 0 0 .8-.8Z'
+def toggle_btn(T,label,d,on,touch=False):
+    bg=(T['touch'] if touch else T['ink']) if on else 'transparent'
+    return f'<button aria-label="{label}" aria-pressed="{"true" if on else "false"}" style="width: 44px; height: 44px; border: {"0" if on else "1px solid "+T["edge"]}; border-radius: 22px; background: {bg}; color: {T["on"] if on else T["ink"]}; display: flex; align-items: center; justify-content: center; padding: 0"><svg aria-hidden="true" viewBox="0 0 20 20" style="width: 20px; height: 20px"><path d="{d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>'
 PREV='M12 5 7 10l5 5'; NEXT='M8 5l5 5-5 5'; PLUS='M10 4.5v11M4.5 10h11'; BIN='M5 6.5h10M8 6.5V5h4v1.5M6.5 6.5l.6 9h5.8l.6-9'
 CHEV='M5 8l5 5 5-5'
 def chev(): return f'<svg aria-hidden="true" viewBox="0 0 20 20" style="width: 14px; height: 14px"><path d="{CHEV}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -167,7 +195,7 @@ return {{}};
 </html>
 '''
 BANDS=[dict(shape='low cut',hz=45),dict(shape='bell',hz=220,gain=-4,q=1.4),dict(shape='bell',hz=2400,gain=6,q=1.2),dict(shape='bell',hz=6200,gain=-3,q=3),dict(shape='high shelf',hz=11000,gain=4)]
-def row1(T,n,of,place='Both',follows=False,tab=None,opened=None):
+def row1(T,n,of,place='Both',follows=False,tab=None,opened=None,switches=None):
     tabs=pills(T,['Band','Level'],tab,'What is shown for this band') if tab else ''
     def sel(inner,label,on):
         return f'<button aria-haspopup="listbox" aria-expanded="{"true" if on else "false"}" aria-label="{label}" style="height: 44px; padding: 0 12px 0 14px; border: {"0" if on else "1px solid "+T["edge"]}; border-radius: 22px; background: {T["ink"] if on else "transparent"}; color: {T["on"] if on else T["ink"]}; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 8px">{inner}{chev()}</button>'
@@ -179,6 +207,7 @@ def row1(T,n,of,place='Both',follows=False,tab=None,opened=None):
 {round_btn(T,'Take this band away',BIN)}
 <div style="flex-grow: 1"></div>
 {tabs}
+{(toggle_btn(T,'Listen to this band alone',EARS,switches=='solo',True)+toggle_btn(T,'This band is on' if switches!='off' else 'This band is off',POWER,switches!='off')) if switches else ''}
 {sel(part_icon(place)+place,'The part of the sound this band works on',opened=='part')}
 </div>'''
 def foot(T,text,right=''):
@@ -249,6 +278,29 @@ def room(T,title):
 </div>'''+room_picture(post)
     sheet=row1(T,2,3)+grid4(T,[value(T,'Frequency','420','Hz','0%','44%'),value(T,'Gain','-3.0','dB','42%','8%'),value(T,'Width','1.1','Q','0%','40%'),value(T,'Shape','Bell','','0%','0%')])+foot(T,'The columns are the room alone. Press the equaliser\'s name again to go back to the room\'s own settings.',f'<button style="height: 44px; padding: 0 18px; border: 1px solid {T["edge"]}; border-radius: 22px; background: transparent; color: {T["ink"]}; font-size: 13px; font-weight: 500">Done</button>')
     return page(title,T,pic,sheet)
+def dim(T,html): return f'<div style="opacity: 0.45; display: contents">{html}</div>'
+def switches(T,title):
+    pic=header()+picture(BANDS,2,label='Band 3',aria='Five bands, the third chosen')
+    sheet=row1(T,3,5,switches='on')+grid4(T,[value(T,'Frequency','2.4','kHz','0%','69%'),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%'),value(T,'Shape','Bell','','0%','0%')])+foot(T,'Two switches for the band, beside the part it works on: the headphones listen to it alone, the power button switches it off and keeps it. Alt-click a dot is the same switch.',switch(T,'Follows level',False))
+    return page(title,T,pic,sheet)
+def band_off(T,title):
+    pic=header()+picture(BANDS,2,off=(2,),label='Band 3, off',aria='The third band switched off: a ring where its dot was, its shape dotted, and the curve without it')
+    vals=[value(T,'Frequency','2.4','kHz','0%','69%'),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%'),value(T,'Shape','Bell','','0%','0%')]
+    sheet=row1(T,3,5,switches='off')+f'<div style="opacity: 0.45; flex-grow: 1; display: flex">'+grid4(T,vals)+'</div>'+foot(T,'<span style="color: '+T['ink']+'; font-weight: 600">Band 3 is off</span> It keeps its place and its numbers, and can still be moved; the curve is the sound without it.',switch(T,'Follows level',False))
+    return page(title,T,pic,sheet)
+def band_solo(T,title):
+    pic=header()+picture(BANDS,2,solo=True,label='Hearing round 2.4 kHz',aria='Listening to the third band alone: everything is dark but the part of the sound round its pitch, which is lit; the dot moves across only')
+    sheet=row1(T,3,5,switches='solo')+grid4(T,[value(T,'Frequency','2.4','kHz','0%','69%',True),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%',True),value(T,'Shape','Bell','','0%','0%')])+foot(T,'<span style="color: '+T['ink']+'; font-weight: 600">Listening to band 3</span> What is heard is the sound round its pitch, as wide as the band, before any band changes it. Drag across to sweep, the wheel for its width. Press again, or Escape, to stop.',switch(T,'Follows level',False))
+    return page(title,T,pic,sheet)
+def list_off(T,title):
+    pic=header()+picture(BANDS,2,off=(1,),label='Band 3',aria='Five bands, the second switched off')
+    sheet=row1(T,3,5,opened='bands',switches='on')+grid4(T,[value(T,'Frequency','2.4','kHz','0%','69%'),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%'),value(T,'Shape','Bell','','0%','0%')])+foot(T,'In the list each band has its own power button; a band that is off is written faint.',switch(T,'Follows level',False))
+    rows=[(1,'low cut','45 Hz','24 dB / oct','Side',True),(2,'bell','220 Hz','off','Both',False),(3,'bell','2.4 kHz','+6.0 dB','Both',True),(4,'bell','6.2 kHz','follows level','Mid',True),(5,'high shelf','11 kHz','+4.0 dB','Both',True)]
+    inner=''
+    for n,shape,hz,gain,part,live in rows:
+        on=n==3; fg=T['on'] if on else T['ink']
+        inner+=f'''<div style="height: 44px; padding: 0 6px 0 14px; border-radius: 16px; background: {T['ink'] if on else 'transparent'}; color: {fg}; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500"><button role="option" aria-selected="{"true" if on else "false"}" style="flex-grow: 1; height: 44px; padding: 0; border: 0; background: transparent; color: inherit; display: flex; align-items: center; gap: 12px; font-size: 14px; font-weight: 500; text-align: left; opacity: {1 if live else 0.45}"><span style="width: 18px">{n}</span>{shape_icon(shape)}<span style="width: 76px">{hz}</span><span style="flex-grow: 1; color: {T['on'] if on else T['soft']}; font-weight: 400">{gain}</span>{part_icon(part)}</button><button aria-label="Band {n} is {"on" if live else "off"}" aria-pressed="{"true" if live else "false"}" style="width: 44px; height: 44px; border: 0; border-radius: 22px; background: transparent; color: inherit; display: flex; align-items: center; justify-content: center; padding: 0; opacity: {1 if live else 0.45}"><svg aria-hidden="true" viewBox="0 0 20 20" style="width: 18px; height: 18px"><path d="{POWER}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div>'''
+    return page(title,T,pic,sheet,extra=pop(T,'left: 122px',76,420,inner,'The bands'))
 boards=[('Main.dc.html','The equaliser at rest',rest(DARK,'The equaliser at rest')),
  ('Held.dc.html','A band being dragged',held(DARK,'A band being dragged')),
  ('Cut.dc.html','A cut: slope in place of gain',cut(DARK,'A cut on the sides')),
@@ -258,18 +310,24 @@ boards=[('Main.dc.html','The equaliser at rest',rest(DARK,'The equaliser at rest
  ('Phase.dc.html','The phase pill, open',phase(DARK,'Phase and latency')),
  ('Room.dc.html','Inside Kit Room: before and after the room',room(DARK,'The equaliser inside Kit Room')),
  ('Bands.dc.html','The band selector, open',bands_open(DARK,'The band selector, open')),
- ('Part.dc.html','The part selector, open',part_open(DARK,'The part selector, open'))]
+ ('Part.dc.html','The part selector, open',part_open(DARK,'The part selector, open')),
+ ('Switches.dc.html','New: a band\'s two switches',switches(DARK,'A band\'s two switches')),
+ ('Off.dc.html','New: a band switched off',band_off(DARK,'A band switched off')),
+ ('Solo.dc.html','New: listening to one band',band_solo(DARK,'Listening to one band')),
+ ('OffLight.dc.html','New: switched off, light theme',band_off(LIGHT,'A band switched off, light theme')),
+ ('ListOff.dc.html','New: the band list, with one off',list_off(DARK,'The band list, with one off'))]
 bd={}; order=[]
 for i,(f,t,html) in enumerate(boards):
     open(os.path.join(OUT,f),'w').write(html)
     bd[f]=dict(x=(i%3)*(W+80),y=(i//3)*(H+140),w=W,h=H,title=t,radius=24); order.append(f)
 notes={
  'head':dict(x=0,y=-300,text='The equaliser\'s face',kind='title1',maxW=3*W+160),
- 'n1':dict(x=0,y=4*(H+140)+0,w=560,text='Built from the agreed board (C: a visual equaliser): spectrum as dim columns, the curve in ink, bands as dots, purple only on what is being touched, four numbers on the sheet. What is new here is what the engine has that the board did not: up to 24 bands, cuts with slopes, parts, bands that follow the level, and linear phase.'),
- 'n2':dict(x=640,y=4*(H+140)+0,w=560,text='Choosing a band: on the glass, with the two arrows, or from Band 3 of 5, which opens the list of every band. The part a band is on is one selector that shows the part as a picture: two discs for left and right, two rings crossed for mid and side, filled where the band works.'),
- 'n3':dict(x=1280,y=4*(H+140)+0,w=560,text='Always four numbers for the shape: a bell has Frequency, Gain, Width; a cut has Frequency, Slope, Ring; a shelf has Frequency, Gain, Slope. The fourth is the Shape, as a menu. A band that follows the level has a second view, Level, with its five times and levels.'),
- 'n4':dict(x=0,y=4*(H+140)+420,w=560,text='Following the level on the glass: faint line where the band was set, dotted where it goes at most, ink where it is now, and a stem from the dot for how far it has moved. No colour: it is not being touched.'),
- 'n5':dict(x=640,y=4*(H+140)+420,w=560,text='Agreed on 4 December: the band selector, phase as a pill on the header that opens its own panel, and the equaliser taking over the glass and sheet inside Kit Room. Not drawn: the menu Shape opens, and the listen filter of a band that follows the level.'),
+ 'n1':dict(x=0,y=5*(H+140)+0,w=560,text='Built from the agreed board (C: a visual equaliser): spectrum as dim columns, the curve in ink, bands as dots, purple only on what is being touched, four numbers on the sheet. What is new here is what the engine has that the board did not: up to 24 bands, cuts with slopes, parts, bands that follow the level, and linear phase.'),
+ 'n2':dict(x=640,y=5*(H+140)+0,w=560,text='Choosing a band: on the glass, with the two arrows, or from Band 3 of 5, which opens the list of every band. The part a band is on is one selector that shows the part as a picture: two discs for left and right, two rings crossed for mid and side, filled where the band works.'),
+ 'n3':dict(x=1280,y=5*(H+140)+0,w=560,text='Always four numbers for the shape: a bell has Frequency, Gain, Width; a cut has Frequency, Slope, Ring; a shelf has Frequency, Gain, Slope. The fourth is the Shape, as a menu. A band that follows the level has a second view, Level, with its five times and levels.'),
+ 'n4':dict(x=0,y=5*(H+140)+420,w=560,text='Following the level on the glass: faint line where the band was set, dotted where it goes at most, ink where it is now, and a stem from the dot for how far it has moved. No colour: it is not being touched.'),
+ 'n6':dict(x=1280,y=5*(H+140)+420,w=560,text='Agreed on 5 December and built: a power button and a listen button for each band (the last row of boards). Listening latches, and what is heard is the sound after every band has changed it. Off is not gone: the band keeps its place as a ring and its numbers, and the curve is the sound without it. Listening lights the part of the sound round the band and darkens the rest; it is purple because it is a thing being held, and it is never saved, so nothing reopens stuck on one band.'),
+ 'n5':dict(x=640,y=5*(H+140)+420,w=560,text='Agreed on 4 December: the band selector, phase as a pill on the header that opens its own panel, and the equaliser taking over the glass and sheet inside Kit Room. Not drawn: the menu Shape opens, and the listen filter of a band that follows the level.'),
 }
 idx=dict(v=3,createdOnFiles=dict(v=1,at='2026-12-04T20:00:00Z'),title='Kit EQ: the equaliser\'s editor',launch=dict(view='canvas'),pages=[],boards=bd,order=order,notes=notes,designSystems=[])
 json.dump(idx,open(os.path.join(OUT,'canvas.json'),'w'))

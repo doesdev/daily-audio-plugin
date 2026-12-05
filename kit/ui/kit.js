@@ -769,8 +769,39 @@ export const eqSaysHz = (hz) => (hz < 1000
   : `${Number((hz / 1000).toFixed(hz < 10000 ? 1 : 0))} kHz`)
 export const eqSaysDb = (db) => `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
 
+// The bands as they are heard: one that is bypassed keeps its place
+// and its numbers, and does nothing to the sound.
+export const eqLive = (bands) =>
+  bands.map((band) => ({ ...band, on: band.on && !band.bypass }))
+
+// Listening to one band alone: the window the sound is heard through,
+// in dB at a pitch, as `kit_dsp::Eq::hear` makes it. Round the pitch
+// of a bell and as wide as it, within what a window can be; under
+// the pitch of a low shelf or a low cut, and over a high one's.
+const WINDOW_Q = [0.4, 12]
+export const eqWindowDb = (band, hz) => {
+  const x = hz / band.hz
+  const low = band.shape === LOW_SHELF || band.shape === LOW_CUT
+  const high = band.shape === HIGH_SHELF || band.shape === HIGH_CUT
+  const k = low || high
+    ? Math.SQRT2
+    : 1 / clamp(band.q, WINDOW_Q[0], WINDOW_Q[1])
+  const under = (1 - x * x) ** 2 + (k * x) ** 2
+  const over = low ? 1 : (high ? x ** 4 : (k * x) ** 2)
+  return 10 * Math.log10(Math.max(1e-30, over / under))
+}
+
+// What the glass says while a band is listened to.
+export const eqHearSays = (band) => {
+  const side = band.shape === LOW_SHELF || band.shape === LOW_CUT
+    ? 'under'
+    : (band.shape === HIGH_SHELF || band.shape === HIGH_CUT ? 'over' : 'round')
+  return `Hearing ${side} ${eqSaysHz(band.hz)}`
+}
+
 // What the list of bands says of one beside its pitch.
 export const eqSays = (band) => {
+  if (band.bypass) return 'off'
   if (band.follows && eqHasGain(band.shape)) return 'follows level'
   if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
   return isCut(band.shape)
@@ -1361,6 +1392,8 @@ export const ICONS = {
     '0-3.6M4 13.5h2M10 13.5h6M8 11.7a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6',
   help: 'M7.4 7.6a2.7 2.7 0 1 1 3.9 2.4c-.8.5-1.3 1-1.3 2M10 14.6v.2',
   power: 'M10 3.5v6M6.2 5.8a5.5 5.5 0 1 0 7.6 0',
+  ears: 'M4.5 12v-2a5.5 5.5 0 0 1 11 0v2M4.5 11.5h1.6v4H5.3a.8.8 0 0 1-.8-.8Z' +
+    'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
   prev: 'M12.5 5 7.5 10l5 5',
   next: 'M7.5 5l5 5-5 5',
@@ -4962,16 +4995,24 @@ const floated = (el, anchor, opts = {}) => {
 // run }`, and the arrows walk it.
 const chooseFrom = (anchor, label, rows, opts = {}) => {
   let close = () => {}
-  const buttons = rows.filter(Boolean).map(({ cells, chosen, run, dashed }) =>
+  const kept = rows.filter(Boolean)
+  const buttons = kept.map(({ cells, chosen, run, dashed, faint }) =>
     h(`button${dashed ? '.kit-eq-add' : ''}`, {
       type: 'button',
       role: 'option',
       'aria-selected': String(Boolean(chosen)),
+      'data-faint': String(Boolean(faint)),
       onclick: () => { close(); run() }
     }, cells))
+  // A row with a button of its own beside it (`aside`) is the two in
+  // a line: a button cannot hold another.
   const list = h('div.kit-pop.kit-eq-list', {
     role: 'listbox', 'aria-label': label
-  }, buttons)
+  }, kept.map(({ aside }, i) => (aside
+    ? h('div.kit-eq-item', {
+      'data-chosen': buttons[i].getAttribute('aria-selected')
+    }, buttons[i], aside(buttons[i]))
+    : buttons[i])))
   list.addEventListener('keydown', (event) => {
     const by = { ArrowUp: -1, ArrowDown: 1 }[event.key]
     if (!by) return
@@ -4991,12 +5032,19 @@ const opener = (kind, label, onclick) => h(`button.kit-eq-select${kind}`, {
   'aria-label': label, onclick
 })
 
-const roundButton = (name, label, onclick) => {
+const roundButton = (name, label, onclick, text = '') => {
   const button = h('button.kit-eq-round', {
     type: 'button', 'aria-label': label, onclick
   }, icon(name))
-  return tipped(button, () => ({ title: label, text: '' }))
+  return tipped(button, () =>
+    ({ title: button.getAttribute('aria-label'), text }))
 }
+
+// Asks for one band of an equaliser to be heard alone, or with no
+// band for the whole sound again. The plugin believes it for three
+// seconds, so the page says it again every second while it lasts.
+const hearBand = (set, n) =>
+  post({ type: 'hear', set, band: n < 0 ? null : n + 1 })
 
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
@@ -5025,7 +5073,8 @@ export const equaliser = (ui, opts = {}) => {
       slope: (plain('slope') + 1) * 6,
       place: plain('place'),
       follows: plain('follows') === 1,
-      range: plain('range')
+      range: plain('range'),
+      bypass: at(n, 'bypass')?.plain === 1
     }
   }
   const all = () => Array.from({ length: count }, (_, n) => read(n))
@@ -5036,13 +5085,47 @@ export const equaliser = (ui, opts = {}) => {
     watchers.forEach((fn) => fn())
     window.dispatchEvent(new Event('kit-touch'))
   }
+  const { session, store } = ui
+  // The band being listened to alone, or -1: never a setting, so it
+  // is not saved, undone, or in a preset. One at a time on a page:
+  // another equaliser listening stops this one.
+  let alone = -1
+  let saying = null
+  const hear = (n) => {
+    if (n === alone) return
+    alone = n
+    clearInterval(saying)
+    hearBand(set, n)
+    if (n >= 0) {
+      saying = setInterval(() => hearBand(set, alone), 1000)
+      window.dispatchEvent(new CustomEvent('kit-hear', { detail: set }))
+    }
+    tell()
+  }
+  window.addEventListener('kit-hear', (event) => {
+    if (event.detail === set || alone < 0) return
+    alone = -1
+    clearInterval(saying)
+    tell()
+  })
+  window.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || alone < 0) return
+    hear(-1)
+  })
   const pick = (n) => {
     if (n === picked) return
     picked = n
     if (n < 0 || !read(n).follows) view = 'band'
+    // Listening goes with the choice: the next band is heard.
+    if (alone >= 0) hear(n)
+    else tell()
+  }
+  // Switches a band off and on, keeping it.
+  const bypass = (n = picked) => {
+    if (n < 0 || !at(n, 'bypass')) return
+    putAll(n, { bypass: read(n).bypass ? 0 : 1 })
     tell()
   }
-  const { session, store } = ui
 
   // One setting of whichever band is chosen: what a control reads and
   // moves, so the sheet's numbers are built once and follow the
@@ -5086,7 +5169,8 @@ export const equaliser = (ui, opts = {}) => {
     const n = eqFree(all())
     if (n < 0) return
     putAll(n, {
-      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, follows: 0, on: 1
+      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, follows: 0, on: 1,
+      ...(at(n, 'bypass') ? { bypass: 0 } : {})
     })
     pick(n)
   }
@@ -5097,7 +5181,8 @@ export const equaliser = (ui, opts = {}) => {
     putAll(n, { on: 0 })
     picked = order[where + 1] ?? order[where - 1] ?? -1
     view = 'band'
-    tell()
+    if (alone >= 0) hear(-1)
+    else tell()
   }
   const step = (by) => {
     const order = eqOrder(all())
@@ -5116,11 +5201,14 @@ export const equaliser = (ui, opts = {}) => {
     const { ctx, width, height } = pen
     const bands = all()
     const span = eqSpan(bands)
-    const moved = bands.map((band, n) => (band.on && band.follows
+    const moved = bands.map((band, n) => (band.on && band.follows &&
+      !band.bypass
       ? eqMoved(ui.m[`${set}${n + 1}_moved`]?.value)
       : 0))
-    const now = bands.map((band, n) =>
+    // As they are heard: a bypassed band is not in the curve.
+    const now = eqLive(bands).map((band, n) =>
       ({ ...band, gain: band.gain + moved[n] }))
+    const listening = alone >= 0 && alone === picked && bands[alone]?.on
     const x = (hz) => eqAcross(hz) * width
     const y = (db) => clamp((1 - eqUp(db, span)) * height, -6, height + 6)
     const font = window.getComputedStyle(document.body).fontFamily
@@ -5192,7 +5280,33 @@ export const equaliser = (ui, opts = {}) => {
     const band = bands[picked]
     const shown = picked >= 0 && band?.on
     const others = (hz) => eqCurve(now, hz) - eqDb(now[picked], hz)
-    if (shown && held === picked) {
+    if (listening) {
+      // Everything goes dark but what is heard, which is lit in the
+      // colour of a thing being held.
+      ctx.fillStyle = token('--glass')
+      ctx.globalAlpha = 0.72
+      ctx.fillRect(0, 0, width, height)
+      const lit = (hz) =>
+        height - height * 0.86 * Math.max(0, 1 + eqWindowDb(band, hz) / 30)
+      const trace = () => {
+        ctx.beginPath()
+        Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
+          .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+            .call(ctx, px, lit(eqHz(px / width))))
+      }
+      ctx.fillStyle = pen.accent
+      ctx.globalAlpha = 0.24
+      trace()
+      ctx.lineTo(width, height)
+      ctx.lineTo(0, height)
+      ctx.closePath()
+      ctx.fill()
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = pen.accent
+      ctx.lineWidth = 2
+      trace()
+      ctx.stroke()
+    } else if (shown && held === picked && !band.bypass) {
       // Purple for what is being touched: the band's own shape.
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.22
@@ -5217,16 +5331,44 @@ export const equaliser = (ui, opts = {}) => {
     }
 
     // What every band does together, as it is now.
-    ctx.strokeStyle = pen.ink
-    ctx.lineWidth = 2
+    ctx.strokeStyle = listening ? pen.soft : pen.ink
+    ctx.lineWidth = listening ? 1.5 : 2
+    ctx.globalAlpha = listening ? 0.5 : 1
     line((hz) => eqCurve(now, hz))
+    ctx.globalAlpha = 1
 
     // The bands: a dot each, the chosen one larger and ringed.
     bands.forEach((one, i) => {
       if (!one.on) return
-      const [across, up] = eqSpot(now[i], span)
+      const [across, up] = eqSpot({ ...now[i], on: true }, span)
       const [px, py] = [across * width, (1 - up) * height]
       const on = i === picked
+      if (one.bypass && !(listening && on)) {
+        // Off, it keeps its place: a ring where its dot was.
+        ctx.fillStyle = token('--glass')
+        ctx.strokeStyle = pen.soft
+        ctx.lineWidth = 2
+        ctx.beginPath()
+        ctx.arc(px, py, on ? 8 : 5.5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+        if (on) {
+          ctx.lineWidth = 1.5
+          ctx.beginPath()
+          ctx.arc(px, py, 13, 0, Math.PI * 2)
+          ctx.stroke()
+        }
+        return
+      }
+      if (listening && !on) {
+        ctx.fillStyle = pen.soft
+        ctx.globalAlpha = 0.45
+        ctx.beginPath()
+        ctx.arc(px, py, 5, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.globalAlpha = 1
+        return
+      }
       if (on && moved[i]) {
         // How far it has moved, as a stem from where it was set.
         ctx.strokeStyle = pen.ink
@@ -5236,14 +5378,14 @@ export const equaliser = (ui, opts = {}) => {
         ctx.lineTo(px, py)
         ctx.stroke()
       }
-      ctx.fillStyle = on && held === i ? pen.accent : pen.ink
+      ctx.fillStyle = on && (held === i || listening) ? pen.accent : pen.ink
       ctx.strokeStyle = token('--glass')
       ctx.lineWidth = 3
       ctx.beginPath()
       ctx.arc(px, py, on ? 9 : 6, 0, Math.PI * 2)
       ctx.fill()
       ctx.stroke()
-      if (on && held !== i) {
+      if (on && held !== i && !listening) {
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 1.5
         ctx.beginPath()
@@ -5255,15 +5397,19 @@ export const equaliser = (ui, opts = {}) => {
     // What the chosen band is, in a pill over it.
     if (!shown) return
     const order = eqOrder(bands)
-    const isHeld = held === picked
+    const isHeld = listening || (held === picked && !band.bypass)
     const down = Math.abs(moved[picked]) >= 0.05
-    const said = isHeld
-      ? [eqSaysHz(band.hz), eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
-          .filter(Boolean).join('  ')
-      : (down
-          ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
-            `${moved[picked] < 0 ? 'down' : 'up'} now`
-          : `Band ${order.indexOf(picked) + 1}`)
+    const named = `Band ${order.indexOf(picked) + 1}`
+    const said = listening
+      ? eqHearSays(band)
+      : (isHeld
+          ? [eqSaysHz(band.hz),
+              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
+              .filter(Boolean).join('  ')
+          : (down
+              ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
+                `${moved[picked] < 0 ? 'down' : 'up'} now`
+              : (band.bypass ? `${named}, off` : named)))
     ctx.font = `600 12px ${font}`
     const pill = ctx.measureText(said).width + 26
     const mid = clamp(x(band.hz), pill / 2 + 4, width - pill / 2 - 4)
@@ -5302,8 +5448,16 @@ export const equaliser = (ui, opts = {}) => {
     const n = under(event)
     if (n < 0) return
     pick(n)
+    // Alt and a click is the band's power button.
+    if (event.altKey) {
+      bypass(n)
+      return
+    }
     const band = read(n)
-    const handles = [at(n, 'hz'), eqHasGain(band.shape) ? at(n, 'gain') : null]
+    // Listened to, a dot moves across only: its gain is not what is
+    // being looked for.
+    const handles = [at(n, 'hz'),
+      eqHasGain(band.shape) && alone !== n ? at(n, 'gain') : null]
     const moving = handles.filter(Boolean)
     const [[px, py], [width, height]] = where(event)
     drag = {
@@ -5384,6 +5538,28 @@ export const equaliser = (ui, opts = {}) => {
       ...eqOrder(bands).map((n, i) => ({
         chosen: n === picked,
         run: () => pick(n),
+        faint: bands[n].bypass,
+        aside: at(n, 'bypass')
+          ? (option) => {
+              const says = () =>
+                `Band ${i + 1} is ${read(n).bypass ? 'off' : 'on'}`
+              const power = h('button.kit-eq-power', {
+                type: 'button',
+                'aria-label': says(),
+                'aria-pressed': String(!bands[n].bypass),
+                onclick: () => {
+                  bypass(n)
+                  const off = read(n).bypass
+                  power.setAttribute('aria-pressed', String(!off))
+                  power.setAttribute('aria-label', says())
+                  option.dataset.faint = String(off)
+                  option.querySelector('.kit-eq-says').textContent =
+                    eqSays(read(n))
+                }
+              }, icon('power'))
+              return power
+            }
+          : null,
         cells: [
           h('span.kit-eq-n', {}, String(i + 1)), shapeIcon(bands[n].shape),
           h('span.kit-eq-hz', {}, eqSaysHz(bands[n].hz)),
@@ -5424,9 +5600,20 @@ export const equaliser = (ui, opts = {}) => {
   const remover = roundButton('bin', 'Take this band away', () => remove())
   const before = roundButton('prev', 'The band before', () => step(-1))
   const after = roundButton('next', 'The band after', () => step(1))
+  const listener = roundButton('ears', 'Listen to this band alone',
+    () => hear(alone === picked ? -1 : picked),
+    'The sound round this band, after every band has changed it. ' +
+    'Press again, or Escape, to stop')
+  listener.classList.add('kit-eq-hear')
+  const switcher = roundButton('power', 'This band is on', () => bypass(),
+    'Off, the band keeps its place and its numbers and is not heard. ' +
+    'Alt and a click on its dot is the same')
+  switcher.classList.add('kit-eq-switch')
+  const hasSwitches = Boolean(at(0, 'bypass'))
   const row = h('div.kit-eq-row', {},
     before, bandPill, after, adder, remover,
-    h('span.kit-eq-gap'), tabGroup, partPill)
+    h('span.kit-eq-gap'), tabGroup,
+    ...(hasSwitches ? [listener, switcher] : []), partPill)
 
   // ---- the numbers: the band's own, and how it follows the level
   const follows = chosen('follows')
@@ -5475,6 +5662,21 @@ export const equaliser = (ui, opts = {}) => {
     bandPill.disabled = !order.length && eqFree(bands) < 0
     remover.disabled = none
     adder.disabled = eqFree(bands) < 0
+    // A band taken away from anywhere is no longer listened to.
+    if (alone >= 0 && alone !== picked) hear(picked)
+    const off = !none && band.bypass
+    ;[listener, switcher].forEach((b) => { b.hidden = none })
+    listener.setAttribute('aria-pressed', String(!none && alone === picked))
+    switcher.setAttribute('aria-pressed', String(!off))
+    switcher.setAttribute('aria-label',
+      off ? 'This band is off' : 'This band is on')
+    values.dataset.off = String(off)
+    // What listening goes by wears the colour of a thing held.
+    const lit = !none && alone === picked
+    ;[made.hz, made.q].forEach((el) => {
+      if (lit) el.dataset.held = 'true'
+      else delete el.dataset.held
+    })
     partPill.hidden = none
     tabGroup.hidden = !(canFollow && band.follows)
     tabs.forEach((tab) => tab.setAttribute('aria-pressed',
@@ -5491,13 +5693,13 @@ export const equaliser = (ui, opts = {}) => {
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere
   // (the host, undo, a preset) is shown too.
-  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows']
+  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows', 'bypass']
   store.on((state, prev) => {
     if (state.values === prev.values) return
     const moved = Array.from({ length: count }, (_, n) => n).some((n) =>
       WATCHED.some((field) => {
-        const i = at(n, field).index
-        return state.values[i] !== prev.values[i]
+        const i = at(n, field)?.index
+        return i !== undefined && state.values[i] !== prev.values[i]
       }))
     if (!moved) return
     const was = view
@@ -5519,7 +5721,9 @@ export const equaliser = (ui, opts = {}) => {
     foot,
     phase: ui.p.eq_phase ? eqPhase(ui) : null,
     pick,
-    picked: () => picked
+    picked: () => picked,
+    hear,
+    hearing: () => alone
   }
 }
 
@@ -5609,6 +5813,8 @@ export const eitherSide = (ui, opts = {}) => {
     })
     done.hidden = !set
     eqs.forEach((one) => {
+      // An equaliser put away is no longer listened to.
+      if (one.set !== set && one.eq.hearing() >= 0) one.eq.hear(-1)
       one.parts.forEach((el) => { el.hidden = one.set !== set })
       one.button.setAttribute('aria-pressed', String(one.set === set))
     })

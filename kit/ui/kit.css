@@ -2190,6 +2190,19 @@ button { cursor: pointer; }
 }
 .kit-eq-round:hover:not(:disabled) { border-color: var(--ink); }
 .kit-eq-round:disabled { opacity: 0.4; cursor: default; }
+/* A band's power button is filled while the band is on, and its
+   listen button wears the colour of a thing held while it listens. */
+.kit-eq-switch[aria-pressed='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+.kit-eq-hear[aria-pressed='true'] {
+  border-color: var(--touch);
+  background: var(--touch);
+  color: var(--sheet);
+}
+.kit-eq-values[data-off='true'] > * { opacity: 0.45; }
 
 .kit-eq-select {
   flex: none;
@@ -2242,6 +2255,23 @@ button { cursor: pointer; }
   color: var(--glass);
 }
 .kit-eq-list button[aria-selected='true'] .kit-eq-says { color: var(--glass); }
+.kit-eq-item { display: flex; align-items: center; border-radius: 16px; }
+.kit-eq-item > button[role='option'] { flex: 1 1 0; }
+.kit-eq-item[data-chosen='true'] { background: var(--g-ink); color: var(--glass); }
+.kit-eq-list button[data-faint='true'] > * { opacity: 0.45; }
+.kit-eq-list .kit-eq-power {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+}
+.kit-eq-list .kit-eq-power[aria-pressed='false'] { opacity: 0.45; }
 .kit-eq-list .kit-eq-add {
   margin-top: 4px;
   border: 1px dashed var(--g-edge);

@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- A band of the equaliser can be bypassed: there, with its numbers,
+  and not heard. It is a seventeenth setting of the band, in an id
+  the band had kept free, so nothing saved moves.
+- A band can be listened to alone: `Eq::hear` plays the sound round
+  its pitch after every band has changed it. The editor asks for it
+  and it is never a setting, so it is not saved, automated or in a
+  preset, stops by itself three seconds after an editor is shut, and
+  is never in a render (`Scope::hear`, `Block::hearing`).
+- The equaliser's face has both: a power button and headphones on
+  its row, a power button for each band in the list, a ring where a
+  bypassed band's dot was, and the glass dark but for what is heard.
 - The coil has settings for a plugin: `kit::coil_drive`,
   `coil_size`, `coil_iron` and, for bands on one core, `coil_share`.
   It is a tool of the kit now, and every plugin's `benchmark.json`

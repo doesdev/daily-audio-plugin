@@ -209,7 +209,8 @@ const eqRows = (first, bands, set = 'eq') => Array.from({ length: bands }, (_, n
       { skew: 3, step: 1, steps: 4999 }),
     pick(13, 'below', 'Moves when', ['Over', 'Under']),
     pick(14, 'relative', 'Against the whole sound', onOff),
-    pick(15, 'keyed', 'Key', onOff)
+    pick(15, 'keyed', 'Key', onOff),
+    pick(16, 'bypass', 'Bypass', onOff)
   ]
 }).flat()
 
