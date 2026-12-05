@@ -32,6 +32,33 @@ speed, and Ctrl to keep the pitch and move the gain alone. The wheel
 over a dot is its width. Right-click a dot for its shape, or to take
 the band away. A double-click on a dot puts its gain back to nothing.
 
+### The column beside the picture
+
+A band can work on the middle of the sound or on its sides, so the
+column shows the sound as those two halves. **Both**, **Mid** and
+**Side** choose what is heard. Alike says how alike the left and the
+right are. Each half has a bar, as long as that half is loud going
+out, with a tick where it came in. Under them are the levels in and
+out, and two small numbers to drag: Output and Balance.
+
+The arrow above the column puts it away, and the picture takes its
+width; the levels in and out stay as two thin bars. Press it again
+to bring the column back.
+
+![The column put away](images/away.png)
+
+The mark at a corner of the picture gives the picture the whole
+window: the sheet keeps its row and puts its numbers away, and the
+pill over the chosen band says them. Press it again, or Escape, to
+come back. The mark has no ground of its own and stands in whichever
+corner has nothing drawn in it.
+
+![The picture as large as the window](images/full.png)
+
+![As large as the window, in the light theme](images/full-light.png)
+
+![A band in the corner: the mark has moved](images/corner.png)
+
 ### Setting things
 
 The sheet shows the chosen band. The arrows step through the bands,
@@ -132,7 +159,12 @@ the rest run as filters after. **Hears ahead** is how far ahead of
 the sound those bands listen, so the gain has moved by the time the
 sound arrives. It adds no latency.
 
-### Output and Match
+### Output, the two halves and Match
+
+**Listen** is what is heard: both halves, the middle alone or the
+sides alone. **Balance** weighs the middle against the sides: one
+way turns the sides down, the other the middle. Both come after the
+bands and after Match.
 
 **Output** is the level after everything else. **Match**, the two
 bars on the header, holds the level going out to the level coming

@@ -9,7 +9,7 @@ use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_LINEAR_BANDS, EQ_MOVED_DB, EqSet,
     Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
 };
-use kit_dsp::{Eq, EqBand, Match, Smooth};
+use kit_dsp::{Eq, EqBand, Match, MidSide, Smooth, decode, encode};
 
 // Indexes into PARAMS, for `Block`.
 pub const OUTPUT: usize = 0;
@@ -19,14 +19,21 @@ pub const PHASE: usize = 3;
 pub const LENGTH: usize = 4;
 pub const LINEAR_BANDS: usize = 5;
 pub const AHEAD: usize = 6;
+pub const LISTEN: usize = 7;
+pub const BALANCE: usize = 8;
 /// The first setting of the first band: each band is
 /// `EQ_BAND_SETTINGS` from there.
 pub const BANDS: usize = OWN.len();
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
+/// How loud the middle and the sides came in, and go out.
+pub const MID_IN: usize = 2;
+pub const SIDE_IN: usize = 3;
+pub const MID: usize = 4;
+pub const SIDE: usize = 5;
 /// The first of the meters of how far each band has moved.
-pub const MOVED: usize = 2;
+pub const MOVED: usize = 6;
 
 // How fast a moved output level is followed, in ms.
 const EASE_MS: f32 = 20.0;
@@ -38,7 +45,7 @@ const CEILING: f32 = 8.0;
 
 // The ids are fixed for good. A new setting takes the next id and
 // goes wherever it reads best; none is ever reused.
-const OWN: [Param; 7] = [
+const OWN: [Param; 9] = [
     kit::output_level(0),
     kit::bypass(1),
     kit::level_match(2),
@@ -46,16 +53,25 @@ const OWN: [Param; 7] = [
     kit::eq_length(4),
     kit::eq_linear_bands(5),
     kit::eq_ahead(6),
+    kit::listen(7),
+    kit::balance(8),
 ];
 const EQ_SETTINGS: usize = EQ_BANDS * EQ_BAND_SETTINGS;
 // The bands have ids from 100, twenty a band.
 const fn every_band() -> [Param; EQ_SETTINGS] {
     kit::eq_bands(EqSet::Main, 100)
 }
-static ALL: [Param; 7 + EQ_SETTINGS] = joined(OWN, every_band());
-// Ids 10 and 11 are the levels'; the bands' meters are from 700.
-static METERS: [Param; 2 + EQ_BANDS] = joined(
-    [meter(10, "level", "Out"), meter(11, "input", "In")],
+static ALL: [Param; 9 + EQ_SETTINGS] = joined(OWN, every_band());
+// Ids 10 to 15 are the levels'; the bands' meters are from 700.
+static METERS: [Param; 6 + EQ_BANDS] = joined(
+    [
+        meter(10, "level", "Out"),
+        meter(11, "input", "In"),
+        meter(12, "mid_in", "Middle in"),
+        meter(13, "side_in", "Sides in"),
+        meter(14, "mid", "Middle"),
+        meter(15, "side", "Sides"),
+    ],
     eq_moves::<EQ_BANDS>(EqSet::Main, 700),
 );
 
@@ -112,6 +128,8 @@ pub struct KitEq {
     start: [EqBand; EQ_BANDS],
     matcher: Match,
     output: Smooth,
+    // The kit's balance and solo of the two halves, after the bands.
+    halves: MidSide,
     // How loud what came in was, kept for as long as the equaliser
     // is late, so that Match sets like against like.
     came: Vec<f32>,
@@ -136,8 +154,8 @@ impl Plugin for KitEq {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (960, 640),
-        min_size: (720, 480),
+        size: (960, 720),
+        min_size: (720, 540),
     };
 
     const PARAMS: &'static [Param] = &ALL;
@@ -159,6 +177,7 @@ impl Plugin for KitEq {
             start: [EqBand::default(); EQ_BANDS],
             matcher: Match::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
+            halves: MidSide::new(rate),
             came: vec![0.0; 1],
             at: 0,
         }
@@ -189,6 +208,7 @@ impl Plugin for KitEq {
         }
         self.eq.settle();
         self.matcher = Match::new(rate);
+        self.halves = MidSide::new(rate);
         self.output = Smooth::new(
             db_to_gain(Self::PARAMS[OUTPUT].default as f32),
             EASE_MS,
@@ -201,6 +221,7 @@ impl Plugin for KitEq {
     fn reset(&mut self) {
         self.eq.reset();
         self.matcher.reset();
+        self.halves.reset();
         self.came.fill(0.0);
     }
 
@@ -218,6 +239,9 @@ impl Plugin for KitEq {
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1 && alone.is_none();
 
+        let balance = block.value(BALANCE) / 100.0;
+        let listen = block.choice(LISTEN);
+        let mut most = [0.0f32; 4];
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
             heard = heard.max(peak(block.input(ch)));
@@ -235,9 +259,27 @@ impl Plugin for KitEq {
             self.at = (self.at + 1) % self.came.len();
             let made = left * left + right * right;
             let gain = self.output.next(output) * self.matcher.next(came, made, matching);
+            // The two halves weighed and soloed last, after Match,
+            // which is matching the bands and not this. With nothing
+            // asked of them the sound is not taken apart at all, so
+            // it is the equaliser's to the last bit.
+            let (mid_gain, side_gain) = self.halves.next(balance, listen);
+            let (mid, side) = encode(left, right);
+            let (left, right) = match mid_gain == 1.0 && side_gain == 1.0 {
+                true => (left, right),
+                false => decode(mid * mid_gain, side * side_gain),
+            };
+            let (mid_in, side_in) = encode(ins[0], ins[1]);
+            most[0] = most[0].max(mid_in.abs());
+            most[1] = most[1].max(side_in.abs());
+            most[2] = most[2].max((mid * mid_gain * gain).abs());
+            most[3] = most[3].max((side * side_gain * gain).abs());
             for (ch, out) in [left, right].iter().enumerate().take(block.outputs()) {
                 block.output(ch)[i] = (out * gain).clamp(-CEILING, CEILING);
             }
+        }
+        for (k, level) in most.into_iter().enumerate() {
+            block.meter(MID_IN + k, to_fraction(level));
         }
         let mut loudest = 0.0f32;
         for ch in 0..block.outputs() {

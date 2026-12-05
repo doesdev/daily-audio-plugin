@@ -2190,6 +2190,25 @@ button { cursor: pointer; }
 }
 .kit-eq-round:hover:not(:disabled) { border-color: var(--ink); }
 .kit-eq-round:disabled { opacity: 0.4; cursor: default; }
+/* The button over the picture that gives it the whole window: a
+   mark and no ground, so the picture shows round it. */
+.kit-eq-grow {
+  position: absolute;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-soft);
+}
+.kit-eq-grow:hover, .kit-eq-grow[aria-pressed='true'] { color: var(--g-ink); }
+/* With the picture as large as the window the sheet is its row. */
+#app[data-full='true'] .kit-eq-values,
+#app[data-full='true'] .kit-sheet .kit-foot { display: none; }
+
 /* A band's power button is filled while the band is on, and its
    listen button wears the colour of a thing held while it listens. */
 .kit-eq-switch[aria-pressed='true'] {

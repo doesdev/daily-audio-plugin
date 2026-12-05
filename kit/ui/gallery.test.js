@@ -2020,6 +2020,54 @@ test('listening to a band latches, goes with the band chosen, and stops', async 
   })
 })
 
+// Whether the button over the picture has a dot, the pill or anything
+// written under it: its box against where each band's dot stands.
+const growBox = (tab) => tab.evaluate(`(() => {
+  const [b, p] = ['.kit-eq-grow', '${EQ_GLASS}'].map((sel) =>
+    document.querySelector(sel).getBoundingClientRect())
+  return [b.left - p.left, b.top - p.top, b.width, p.width, p.height]
+})()`)
+test('the button over the picture has no ground and stands clear of a band', async (assert) => {
+  await onEq([], async (tab) => {
+    assert.is(await tab.evaluate(
+      'getComputedStyle(document.querySelector(".kit-eq-grow")).backgroundColor'),
+    'rgba(0, 0, 0, 0)')
+    const [left, top, side, width] = await growBox(tab)
+    assert.true(left + side > width - 2 && top < 2, 'top right, at rest')
+
+    // A band lifted high at the very top of the picture: its dot is
+    // in that corner, and the button leaves it.
+    await tab.evaluate(`import('./kit/kit.js').then(({ normOf }) => {
+      const s = window.kit.store.get()
+      const put = (key, plain) => {
+        const i = s.params.findIndex((p) => p.key === key)
+        window.kit.session.put(i, normOf(s.params[i], plain))
+      }
+      put('eq5_shape', 0)
+      put('eq5_gain', 20)
+      put('eq5_hz', 17000)
+    })`)
+    await tab.evaluate('new Promise((r) => requestAnimationFrame(() => ' +
+      'requestAnimationFrame(r)))')
+    const moved = await growBox(tab)
+    // Not the top left either, where the picture now writes its
+    // highest line's dB: down the right, under the dot.
+    assert.true(moved[1] > 60, `it has left that corner: ${moved}`)
+    assert.true(moved[1] + moved[2] < moved[4] - 14,
+      'and stands over the pitches written along the bottom')
+
+    await click(tab, '.kit-eq-grow')
+    assert.is(await attr(tab, '#app', 'data-full'), 'true')
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-eq-values").getBoundingClientRect().height'),
+    0, 'the sheet keeps its row and puts its numbers away')
+    assert.true(await has(tab, '.kit-eq-row'))
+    await tab.evaluate(
+      'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))')
+    assert.is(await attr(tab, '#app', 'data-full'), null)
+  })
+})
+
 test('the band selector lists every band, and choosing one shows it', async (assert) => {
   await onEq([['click', '.kit-eq-row .kit-eq-select']], async (tab) => {
     const rows = await tab.evaluate(

@@ -16,7 +16,7 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
-  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays
+  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1339,6 +1339,40 @@ test('listening to a band is a window at its pitch', (assert) => {
   assert.is(eqHearSays(eqBand({ shape: 3, hz: 45 })), 'Hearing under 45 Hz')
   assert.is(eqHearSays(eqBand({ shape: 2, hz: 11000 })),
     'Hearing over 11 kHz')
+})
+
+test('a button over the picture stands where nothing is drawn', (assert) => {
+  const size = [600, 250]
+  const dot = (x, y) => [x - 14, y - 14, x + 14, y + 14]
+  // Nothing in the way: the top right.
+  assert.deepEqual(eqClear([], size), [564, 0])
+  assert.deepEqual(eqClear([dot(300, 120)], size), [564, 0])
+  // A dot, or the pill, in that corner: the top left.
+  assert.deepEqual(eqClear([dot(580, 20)], size), [0, 0])
+  assert.deepEqual(eqClear([[470, 6, 596, 30]], size), [0, 0])
+  // Both top corners taken: down the right, clear of the pitches
+  // written along the bottom.
+  assert.deepEqual(eqClear([dot(580, 20), dot(10, 12)], size), [564, 198])
+  assert.deepEqual(
+    eqClear([dot(580, 20), dot(10, 12), dot(590, 210)], size), [0, 198])
+  // Wherever it lands, nothing given is under it: bands thrown
+  // anywhere, a thousand times.
+  let seed = 7
+  const dice = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed / 2147483648
+  }
+  const under = ([x, y], [l, t, r, b]) =>
+    x < r && x + 36 > l && y < b && y + 36 > t
+  Array.from({ length: 1000 }).forEach(() => {
+    const rects = Array.from({ length: 3 }, () =>
+      dot(dice() * 600, dice() * 250))
+    const at = eqClear(rects, size)
+    assert.false(rects.some((rect) => under(at, rect)))
+  })
+  // With something in every corner it takes the one with least.
+  const crowded = [dot(580, 20), dot(10, 12), dot(590, 210), [0, 200, 8, 230]]
+  assert.deepEqual(eqClear(crowded, size), [0, 198])
 })
 
 test('a band\'s meter says how far it has moved', (assert) => {

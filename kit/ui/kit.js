@@ -799,6 +799,27 @@ export const eqHearSays = (band) => {
   return `Hearing ${side} ${eqSaysHz(band.hz)}`
 }
 
+// Where a button laid over the picture can stand with nothing drawn
+// under it: the first of the picture's corners that none of `rects`
+// (each `[left, top, right, bottom]`, with `room` to spare) reaches
+// into, top right first; and if every corner has something, the one
+// with the least in it. `size` is the picture's width and height,
+// `box` the button's side, and the bottom corners stand `lift` clear
+// of the pitches written along the bottom.
+export const eqClear = (rects, [width, height], box = 36, opts = {}) => {
+  const { room = 6, lift = 16 } = opts
+  const corners = [
+    [width - box, 0], [0, 0],
+    [width - box, height - box - lift], [0, height - box - lift]
+  ]
+  const overlap = ([x, y]) => rects.reduce((all, [l, t, r, b]) => all +
+    Math.max(0, Math.min(x + box + room, r) - Math.max(x - room, l)) *
+    Math.max(0, Math.min(y + box + room, b) - Math.max(y - room, t)), 0)
+  const scored = corners.map((corner) => [overlap(corner), corner])
+  return (scored.find(([over]) => over === 0) ??
+    scored.reduce((best, one) => (one[0] < best[0] ? one : best)))[1]
+}
+
 // What the list of bands says of one beside its pitch.
 export const eqSays = (band) => {
   if (band.bypass) return 'off'
@@ -1392,6 +1413,8 @@ export const ICONS = {
     '0-3.6M4 13.5h2M10 13.5h6M8 11.7a1.8 1.8 0 1 0 0 3.6a1.8 1.8 0 1 0 0-3.6',
   help: 'M7.4 7.6a2.7 2.7 0 1 1 3.9 2.4c-.8.5-1.3 1-1.3 2M10 14.6v.2',
   power: 'M10 3.5v6M6.2 5.8a5.5 5.5 0 1 0 7.6 0',
+  grow: 'M4.5 8V4.5H8M12 4.5h3.5V8M15.5 12v3.5H12M8 15.5H4.5V12',
+  shrink: 'M8 4.5V8H4.5M15.5 8H12V4.5M12 15.5V12h3.5M4.5 12H8v3.5',
   ears: 'M4.5 12v-2a5.5 5.5 0 0 1 11 0v2M4.5 11.5h1.6v4H5.3a.8.8 0 0 1-.8-.8Z' +
     'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
@@ -5228,6 +5251,9 @@ export const equaliser = (ui, opts = {}) => {
     }
     ctx.lineJoin = 'round'
     ctx.lineCap = 'round'
+    // Everything drawn that a button over the picture must keep off:
+    // what is written, the dots and the pill.
+    const drawn = []
 
     // The sound itself, as dim columns with gaps.
     const heard = pen.signal?.output?.length
@@ -5264,6 +5290,7 @@ export const equaliser = (ui, opts = {}) => {
       ctx.stroke()
       ctx.fillStyle = pen.soft
       ctx.fillText(db ? `${db > 0 ? '+' : ''}${db}` : '0 dB', 6, py - 5)
+      drawn.push([0, py - 18, 40, py + 2])
     })
     ;[100, 1000, 10000].forEach((hz) => {
       const px = Math.round(x(hz)) + 0.5
@@ -5274,6 +5301,7 @@ export const equaliser = (ui, opts = {}) => {
       ctx.stroke()
       ctx.fillStyle = pen.soft
       ctx.fillText(eqSaysHz(hz), px + 5, height - 3)
+      drawn.push([px, height - 16, px + 50, height])
     })
 
     const held = heldBand(pen.touched)
@@ -5343,6 +5371,7 @@ export const equaliser = (ui, opts = {}) => {
       const [across, up] = eqSpot({ ...now[i], on: true }, span)
       const [px, py] = [across * width, (1 - up) * height]
       const on = i === picked
+      drawn.push([px - 14, py - 14, px + 14, py + 14])
       if (one.bypass && !(listening && on)) {
         // Off, it keeps its place: a ring where its dot was.
         ctx.fillStyle = token('--glass')
@@ -5394,17 +5423,38 @@ export const equaliser = (ui, opts = {}) => {
       }
     })
 
+    // The button over the picture goes where nothing is, the pill
+    // counted before it is drawn: it is clamped to the picture, so
+    // where it will be is known.
+    const place = (pill) => {
+      if (!grow) return
+      const [left, top] = eqClear(pill ? [...drawn, pill] : drawn,
+        [width, height], grow.offsetWidth || 36)
+      const at = `${Math.round(left)}px ${Math.round(top)}px`
+      if (grow.dataset.at === at) return
+      grow.dataset.at = at
+      grow.style.left = `${Math.round(left)}px`
+      grow.style.top = `${Math.round(top)}px`
+    }
     // What the chosen band is, in a pill over it.
-    if (!shown) return
+    if (!shown) {
+      place(null)
+      return
+    }
     const order = eqOrder(bands)
     const isHeld = listening || (held === picked && !band.bypass)
     const down = Math.abs(moved[picked]) >= 0.05
     const named = `Band ${order.indexOf(picked) + 1}`
     const said = listening
       ? eqHearSays(band)
-      : (isHeld
+      : (isHeld || full()
+          // Held, or with the sheet's numbers put away, the pill
+          // says them.
           ? [eqSaysHz(band.hz),
-              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
+              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '',
+              full() && !isHeld && !isCut(band.shape)
+                ? `Q ${band.q.toFixed(2)}`
+                : '']
               .filter(Boolean).join('  ')
           : (down
               ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
@@ -5413,6 +5463,7 @@ export const equaliser = (ui, opts = {}) => {
     ctx.font = `600 12px ${font}`
     const pill = ctx.measureText(said).width + 26
     const mid = clamp(x(band.hz), pill / 2 + 4, width - pill / 2 - 4)
+    place([mid - pill / 2, 6, mid + pill / 2, 30])
     ctx.fillStyle = isHeld ? pen.accent : token('--g-pill')
     ctx.beginPath()
     ctx.roundRect(mid - pill / 2, 6, pill, 24, 12)
@@ -5427,6 +5478,40 @@ export const equaliser = (ui, opts = {}) => {
   })
   pic.classList.add('kit-eq-picture')
   pic.dataset.drag = 'true'
+  // With `opts.grow`, a button over the picture gives it the whole
+  // window: the sheet keeps its row and puts its numbers away. It
+  // has no ground of its own, so nothing is hidden behind it, and it
+  // stands wherever nothing is drawn (`eqClear`).
+  const app = () => document.getElementById('app')
+  const full = () => app()?.dataset.full === 'true'
+  const grown = (on) => {
+    if (on) app().dataset.full = 'true'
+    else delete app().dataset.full
+    grow.replaceChildren(icon(on ? 'shrink' : 'grow'))
+    grow.setAttribute('aria-pressed', String(on))
+    grow.setAttribute('aria-label', on
+      ? 'Back to the sheet'
+      : 'The picture, as large as the window')
+    tell()
+  }
+  const grow = opts.grow
+    ? tipped(h('button.kit-eq-grow', {
+      type: 'button',
+      'aria-pressed': 'false',
+      'aria-label': 'The picture, as large as the window',
+      onclick: () => grown(!full())
+    }, icon('grow')), () =>
+      ({ title: grow.getAttribute('aria-label'), text: '' }))
+    : null
+  if (grow) {
+    // A press on it is not a press on the picture under it.
+    ;['pointerdown', 'dblclick', 'contextmenu'].forEach((name) =>
+      grow.addEventListener(name, (event) => event.stopPropagation()))
+    pic.append(grow)
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && full() && alone < 0) grown(false)
+    })
+  }
 
   // Where the pointer is on the picture, in its own pixels whatever
   // the editor is scaled to, and its size.
@@ -5723,7 +5808,8 @@ export const equaliser = (ui, opts = {}) => {
     pick,
     picked: () => picked,
     hear,
-    hearing: () => alone
+    hearing: () => alone,
+    grow
   }
 }
 
