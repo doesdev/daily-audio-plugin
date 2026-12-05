@@ -245,6 +245,7 @@ const LINEAR_BANDS: [&str; 3] = ["As filters", "Two linear", "Four linear"];
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
 const AHEAD: [&str; 4] = ["Nothing", "5 ms", "10 ms", "20 ms"];
 const PHASES: [&str; 2] = ["As filters", "Linear"];
+const RENDERS: [&str; 2] = ["Best", "As playing"];
 
 /// The keys of the four settings of the whole equaliser.
 pub const EQ_PHASE: &str = "eq_phase";
@@ -379,6 +380,68 @@ pub const fn eq_moved(set: EqSet, id: u32, n: usize) -> Param {
     meter(id, MOVED[set as usize][n - 1], "Moved").fraction()
 }
 
+macro_rules! linear_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$((concat!($set, $n, "_linear"), concat!($said, $n, " linear"))),*]
+    };
+}
+const LINEAR: [[(&str, &str); EQ_BANDS]; 3] = [
+    linear_names!(
+        "eq",
+        "Band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    linear_names!(
+        "pre",
+        "Before, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    linear_names!(
+        "post",
+        "After, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+];
+
+/// Whether band `n` (from 1), when it follows the level, is linear
+/// too where the equaliser is in linear phase: a setting beside the
+/// band's own, for a plugin whose equaliser can be linear. What it
+/// says goes in `kit_dsp::EqDynamic::linear`.
+pub const fn eq_linear(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = LINEAR[set as usize][n - 1];
+    toggle(id, key, title, group(set), false)
+        .short("Linear")
+        .about("In linear phase, this band is linear too as it follows the level, for about what all the bands that stay as set cost together")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up
+/// from `first_id`.
+pub const fn eq_linears<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_linear(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_linear(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+/// What a render to a file gets, for a plugin whose equaliser can be
+/// linear. Best makes every band that follows the level linear
+/// where the equaliser is, whatever each is set to: that costs time
+/// and no latency, and a render has the time.
+pub const fn eq_render(id: u32) -> Param {
+    list(id, "eq_render", "When rendering", "Equaliser", &RENDERS, 0)
+        .about("What a render to a file gets. Best: in linear phase every band that follows the level is linear too, where the parts allow. It is no later")
+}
+
 /// How many dB a band has moved when its meter is at either end.
 pub const EQ_MOVED_DB: f32 = 30.0;
 
@@ -504,6 +567,23 @@ mod tests {
         // It took an id the band had kept free: none moved for it.
         assert_eq!(bypass.id, on.id + 16);
         assert!(bypass.id < on.id + EQ_BAND_IDS);
+    }
+
+    #[test]
+    fn each_band_can_say_whether_it_is_linear_and_a_render_can_ask_for_all() {
+        let eight: [Param; 8] = eq_linears(EqSet::Main, 800);
+        assert_eq!((eight[0].key, eight[0].id), ("eq1_linear", 800));
+        assert_eq!((eight[7].key, eight[7].id), ("eq8_linear", 807));
+        assert_eq!(eight[2].title, "Band 3 linear");
+        // Off to begin with: a long filter each is not spent unasked.
+        assert!(eight.iter().all(|p| p.default == 0.0));
+        assert_eq!(eq_linear(EqSet::After, 0, 24).key, "post24_linear");
+        let render = eq_render(9);
+        assert_eq!(render.key, "eq_render");
+        assert_eq!(render.default, 0.0);
+        assert!(
+            matches!(render.kind, crate::param::Kind::List(names) if names == ["Best", "As playing"])
+        );
     }
 
     #[test]

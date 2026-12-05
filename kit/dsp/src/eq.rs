@@ -173,6 +173,11 @@ pub struct EqDynamic {
     /// arrives. Up to the latency. Elsewhere it is nothing, since
     /// only a sound that is late can be heard early.
     pub ahead_ms: f32,
+    /// In linear phase: whether this band may have one of the long
+    /// filters (`Eq::linear_dynamic`) and so be linear too. A band
+    /// that may not runs as a filter after, and leaves the filter
+    /// for one that may.
+    pub linear: bool,
 }
 
 impl Default for EqDynamic {
@@ -188,6 +193,7 @@ impl Default for EqDynamic {
             keyed: false,
             listen_hz: None,
             ahead_ms: 0.0,
+            linear: true,
         }
     }
 }
@@ -253,6 +259,7 @@ impl EqBand {
                 keyed: on(15),
                 listen_hz: None,
                 ahead_ms,
+                linear: true,
             }),
         }
     }
@@ -1071,6 +1078,7 @@ impl Swing {
                 keyed: false,
                 listen_hz: None,
                 ahead_ms: 0.0,
+                linear: true,
             },
             now: [THROUGH; STEPS],
             mid: [THROUGH; STEPS],
@@ -2075,11 +2083,43 @@ mod tests {
                 keyed: true,
                 listen_hz: None,
                 ahead_ms: 10.0,
+                linear: true,
             })
         );
         // Off, it is a band that is not there, whatever else it says.
         let off = EqBand::read(|i| if i == 0 { 0.0 } else { rows[i] }, 0, 0.0);
         assert!(!off.on);
+    }
+
+    #[test]
+    fn a_long_filter_goes_to_a_band_that_may_be_linear_and_not_to_one_that_may_not() {
+        let moving = |hz: f32, linear: bool| EqBand {
+            dynamic: Some(EqDynamic {
+                linear,
+                ..EqDynamic::default()
+            }),
+            ..band(Shape::Bell, hz, 0.0, 2.0, 12)
+        };
+        let taken = |eq: &Eq, index: usize, band: &EqBand| {
+            eq.linear.as_ref().is_some_and(|l| l.takes(index, band))
+        };
+        // One long filter and two bands that follow the level: the
+        // lower would have it, but it is told to run as a filter.
+        let mut eq = Eq::linear_dynamic(48_000.0, 40, 1);
+        let (low, high) = (moving(200.0, false), moving(3000.0, true));
+        eq.set(0, &low);
+        eq.set(1, &high);
+        assert!(!taken(&eq, 0, &low) && taken(&eq, 1, &high));
+        // Both allowed, the lower has it, as before.
+        let mut eq = Eq::linear_dynamic(48_000.0, 40, 1);
+        let low = moving(200.0, true);
+        eq.set(0, &low);
+        eq.set(1, &high);
+        assert!(taken(&eq, 0, &low) && !taken(&eq, 1, &high));
+        // Told it may no longer, it gives the filter up to the other.
+        let low = moving(200.0, false);
+        eq.set(0, &low);
+        assert!(!taken(&eq, 0, &low) && taken(&eq, 1, &high));
     }
 
     #[test]

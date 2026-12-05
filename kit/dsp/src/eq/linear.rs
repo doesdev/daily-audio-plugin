@@ -303,8 +303,8 @@ impl Linear {
         band.on && band.shape != Shape::AllPass && (!swings(band) || self.slot_of(index).is_some())
     }
 
-    // Gives the slots to the bands that follow the level and can be
-    // done here, lowest first; a band that has one keeps it. A band
+    // Gives the slots to the bands that follow the level, may be
+    // linear (`EqDynamic::linear`) and can be done here, lowest first; a band that has one keeps it. A band
     // on both sides can be if no band at all is on a part alone,
     // since what it adds is then one filter for both sides; one on
     // the middle or the sides can be if none is on the left or
@@ -319,6 +319,7 @@ impl Linear {
         let crossed = on().any(|(_, b)| matches!(b.place, Place::Mid | Place::Side));
         let can = |band: &EqBand| {
             swings(band)
+                && band.dynamic.is_some_and(|dynamic| dynamic.linear)
                 && !sided
                 && match band.place {
                     Place::Stereo => !crossed,

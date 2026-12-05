@@ -2120,6 +2120,12 @@ test('a band that follows the level has a second view, with how it follows', asy
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-foot-level").hidden'))
 
+    // In linear phase the band says whether it is linear too.
+    const linear = '.kit-eq-foot-level [data-key$="_linear"]'
+    assert.true(await has(tab, linear))
+    assert.false(await tab.evaluate(
+      `document.querySelector('${linear}').hidden`))
+
     await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Band' })
     assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Width', 'Shape'])
     assert.deepEqual(await tab.evaluate(spills), [])
@@ -2132,7 +2138,23 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
     assert.deepEqual(await tab.evaluate(
       `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
         .map((el) => el.textContent)`),
-    ['Phase', 'Length', 'Bands that follow the level', 'They hear ahead by'])
+    ['Phase', 'Length', 'Bands that follow the level', 'They hear ahead by',
+      'When rendering'])
+    // How many following bands are linear is said, not chosen, here:
+    // each band says for itself.
+    const counted = '.kit-eq-group:nth-child(3) .kit-eq-note'
+    assert.is(await text(tab, counted),
+      'The one that does is linear. Each is set on its own Level view.')
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-eq-group:nth-child(3) button").length'),
+    0)
+    await tab.evaluate(`(() => {
+      const s = window.kit.store.get()
+      window.kit.session.put(
+        s.params.findIndex((p) => p.key === 'eq4_linear'), 0)
+    })()`)
+    assert.is(await text(tab, counted),
+      'The one that does is not linear. Each is set on its own Level view.')
 
     await click(tab, { sel: '.kit-eq-panel .kit-option', text: '340 ms' })
     assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 340 ms')
