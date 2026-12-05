@@ -1,0 +1,302 @@
+# Kit EQ
+
+The kit's equaliser, alone: up to 24 bands, drawn as one curve and
+set on it. It is the equaliser every Daily Audio Plugin that shapes
+tone is built on, given away. It is in VST3 and CLAP, for Windows.
+
+![The editor](images/editor.png)
+
+## Getting started
+
+Put it on a track. With no bands it does nothing at all: what goes
+in comes out, sample for sample.
+
+![With no bands yet](images/empty.png)
+
+Double-click the glass where you want a band. At the very bottom it
+is a low cut, at the very top a high cut, and a bell anywhere
+between. Drag its dot: across is its pitch and up is its gain.
+
+### The picture
+
+Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the
+side. The line is what every band does together. Behind it, as dim
+columns, is the sound coming out. Each band is a dot; the chosen one
+is larger, with a ring, and its own shape is drawn dotted.
+
+![A band being dragged](images/held.png)
+
+While a dot is held it turns purple with its shape filled in, and a
+pill over it reads its pitch and gain. Hold Shift for a tenth of the
+speed, and Ctrl to keep the pitch and move the gain alone. The wheel
+over a dot is its width. Right-click a dot for its shape, or to take
+the band away. A double-click on a dot puts its gain back to nothing.
+
+### Setting things
+
+The sheet shows the chosen band. The arrows step through the bands,
+lowest first, and the pill between them lists every band to choose
+from. The plus adds a band and the bin takes the chosen one away.
+
+![The list of bands, in the light theme](images/bands.png)
+
+Drag a number to change it, hold Shift for fine, double-click it to
+type one, or double-click its line for the default. Ctrl+Z undoes and
+A and B hold two sets of settings to flip between.
+
+![The light theme](images/light.png)
+
+![The dense layout](images/dense.png)
+
+## The settings
+
+### A band
+
+A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High
+cut, Notch, Band pass, Tilt or All pass. Its numbers follow its
+shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q:
+higher is narrower). A shelf or a tilt has a Frequency, a Gain and a
+**Slope** of 6 or 12 dB an octave. A cut has a Frequency, a Slope of
+6 to 96 dB an octave and a **Ring**, which is how much it lifts at
+its corner: 0.71 is flat. A notch, a band pass and an all pass have a
+Frequency and a Width.
+
+### The part a band works on
+
+![Choosing the part](images/part.png)
+
+The pill at the right of the row is the part of the sound the band
+works on: **Both** sides alike, the **Left** or the **Right** alone,
+the **Mid** (what the two sides share) or the **Side** (what differs
+between them). Its picture says which: two discs for left and right,
+two rings crossed for the middle and the sides.
+
+### A band that follows the level
+
+**Follows level**, at the foot, makes a bell, a shelf or a tilt move
+its gain with how loud the sound is where the band listens, and the
+row gains a second view, **Level**.
+
+![How a band follows the level](images/level.png)
+
+**Threshold** is the level where the gain starts to move, **Range**
+how far it moves at most and which way, **Reach** how far past the
+threshold the level is when it has moved all of that, and **Attack**
+and **Release** how fast it goes and comes back. **Over** moves it as
+the level rises past the threshold and **Under** as it falls below.
+**Against the whole sound** takes the level against everything else,
+so a loud take and a quiet one are treated alike. **Key** listens to
+the track routed to the plugin's sidechain and not to the sound
+itself. On the picture, a faint line is where the band was set, a
+dotted one where it goes at most, and the curve is where it is now.
+
+### Phase
+
+The pill on the header says how the equaliser runs. **Phase** is
+**As filters**, with no latency, or **Linear**, where every pitch is
+equally late and the curve is exactly as drawn to the top.
+
+![The phase panel](images/phase.png)
+
+**Linear length** is how late linear phase is: 40, 85, 170, 340 or
+680 ms. Longer, and narrow bands are right further down. Your host is
+told the latency and keeps the track in time; expect a short gap in
+the sound when it changes. **Linear bands that follow** is how many
+of the bands that follow the level are linear too, the lowest first;
+the rest run as filters after. **Hears ahead** is how far ahead of
+the sound those bands listen, so the gain has moved by the time the
+sound arrives. It adds no latency.
+
+### Output and Match
+
+**Output** is the level after everything else. **Match**, the two
+bars on the header, holds the level going out to the level coming
+in, so a curve is judged by its tone and not by being louder.
+**Bypass** is the power button.
+
+The output never goes past 18 dB over full scale: bands stacked to
+lift far beyond sense stop there.
+
+### What a host calls each band's settings
+
+A host lists every band's settings by name, for automation:
+
+- **Band 1**, **Band 1 shape**, **Band 1 frequency**, **Band 1 gain**,
+  **Band 1 width**, **Band 1 slope**, **Band 1 part**,
+  **Band 1 follows level**, **Band 1 threshold**, **Band 1 range**,
+  **Band 1 reach**, **Band 1 attack**, **Band 1 release**,
+  **Band 1 over or under**, **Band 1 against the whole sound**,
+  **Band 1 key**.
+- **Band 2**, **Band 2 shape**, **Band 2 frequency**, **Band 2 gain**,
+  **Band 2 width**, **Band 2 slope**, **Band 2 part**,
+  **Band 2 follows level**, **Band 2 threshold**, **Band 2 range**,
+  **Band 2 reach**, **Band 2 attack**, **Band 2 release**,
+  **Band 2 over or under**, **Band 2 against the whole sound**,
+  **Band 2 key**.
+- **Band 3**, **Band 3 shape**, **Band 3 frequency**, **Band 3 gain**,
+  **Band 3 width**, **Band 3 slope**, **Band 3 part**,
+  **Band 3 follows level**, **Band 3 threshold**, **Band 3 range**,
+  **Band 3 reach**, **Band 3 attack**, **Band 3 release**,
+  **Band 3 over or under**, **Band 3 against the whole sound**,
+  **Band 3 key**.
+- **Band 4**, **Band 4 shape**, **Band 4 frequency**, **Band 4 gain**,
+  **Band 4 width**, **Band 4 slope**, **Band 4 part**,
+  **Band 4 follows level**, **Band 4 threshold**, **Band 4 range**,
+  **Band 4 reach**, **Band 4 attack**, **Band 4 release**,
+  **Band 4 over or under**, **Band 4 against the whole sound**,
+  **Band 4 key**.
+- **Band 5**, **Band 5 shape**, **Band 5 frequency**, **Band 5 gain**,
+  **Band 5 width**, **Band 5 slope**, **Band 5 part**,
+  **Band 5 follows level**, **Band 5 threshold**, **Band 5 range**,
+  **Band 5 reach**, **Band 5 attack**, **Band 5 release**,
+  **Band 5 over or under**, **Band 5 against the whole sound**,
+  **Band 5 key**.
+- **Band 6**, **Band 6 shape**, **Band 6 frequency**, **Band 6 gain**,
+  **Band 6 width**, **Band 6 slope**, **Band 6 part**,
+  **Band 6 follows level**, **Band 6 threshold**, **Band 6 range**,
+  **Band 6 reach**, **Band 6 attack**, **Band 6 release**,
+  **Band 6 over or under**, **Band 6 against the whole sound**,
+  **Band 6 key**.
+- **Band 7**, **Band 7 shape**, **Band 7 frequency**, **Band 7 gain**,
+  **Band 7 width**, **Band 7 slope**, **Band 7 part**,
+  **Band 7 follows level**, **Band 7 threshold**, **Band 7 range**,
+  **Band 7 reach**, **Band 7 attack**, **Band 7 release**,
+  **Band 7 over or under**, **Band 7 against the whole sound**,
+  **Band 7 key**.
+- **Band 8**, **Band 8 shape**, **Band 8 frequency**, **Band 8 gain**,
+  **Band 8 width**, **Band 8 slope**, **Band 8 part**,
+  **Band 8 follows level**, **Band 8 threshold**, **Band 8 range**,
+  **Band 8 reach**, **Band 8 attack**, **Band 8 release**,
+  **Band 8 over or under**, **Band 8 against the whole sound**,
+  **Band 8 key**.
+- **Band 9**, **Band 9 shape**, **Band 9 frequency**, **Band 9 gain**,
+  **Band 9 width**, **Band 9 slope**, **Band 9 part**,
+  **Band 9 follows level**, **Band 9 threshold**, **Band 9 range**,
+  **Band 9 reach**, **Band 9 attack**, **Band 9 release**,
+  **Band 9 over or under**, **Band 9 against the whole sound**,
+  **Band 9 key**.
+- **Band 10**, **Band 10 shape**, **Band 10 frequency**,
+  **Band 10 gain**, **Band 10 width**, **Band 10 slope**,
+  **Band 10 part**, **Band 10 follows level**, **Band 10 threshold**,
+  **Band 10 range**, **Band 10 reach**, **Band 10 attack**,
+  **Band 10 release**, **Band 10 over or under**,
+  **Band 10 against the whole sound**, **Band 10 key**.
+- **Band 11**, **Band 11 shape**, **Band 11 frequency**,
+  **Band 11 gain**, **Band 11 width**, **Band 11 slope**,
+  **Band 11 part**, **Band 11 follows level**, **Band 11 threshold**,
+  **Band 11 range**, **Band 11 reach**, **Band 11 attack**,
+  **Band 11 release**, **Band 11 over or under**,
+  **Band 11 against the whole sound**, **Band 11 key**.
+- **Band 12**, **Band 12 shape**, **Band 12 frequency**,
+  **Band 12 gain**, **Band 12 width**, **Band 12 slope**,
+  **Band 12 part**, **Band 12 follows level**, **Band 12 threshold**,
+  **Band 12 range**, **Band 12 reach**, **Band 12 attack**,
+  **Band 12 release**, **Band 12 over or under**,
+  **Band 12 against the whole sound**, **Band 12 key**.
+- **Band 13**, **Band 13 shape**, **Band 13 frequency**,
+  **Band 13 gain**, **Band 13 width**, **Band 13 slope**,
+  **Band 13 part**, **Band 13 follows level**, **Band 13 threshold**,
+  **Band 13 range**, **Band 13 reach**, **Band 13 attack**,
+  **Band 13 release**, **Band 13 over or under**,
+  **Band 13 against the whole sound**, **Band 13 key**.
+- **Band 14**, **Band 14 shape**, **Band 14 frequency**,
+  **Band 14 gain**, **Band 14 width**, **Band 14 slope**,
+  **Band 14 part**, **Band 14 follows level**, **Band 14 threshold**,
+  **Band 14 range**, **Band 14 reach**, **Band 14 attack**,
+  **Band 14 release**, **Band 14 over or under**,
+  **Band 14 against the whole sound**, **Band 14 key**.
+- **Band 15**, **Band 15 shape**, **Band 15 frequency**,
+  **Band 15 gain**, **Band 15 width**, **Band 15 slope**,
+  **Band 15 part**, **Band 15 follows level**, **Band 15 threshold**,
+  **Band 15 range**, **Band 15 reach**, **Band 15 attack**,
+  **Band 15 release**, **Band 15 over or under**,
+  **Band 15 against the whole sound**, **Band 15 key**.
+- **Band 16**, **Band 16 shape**, **Band 16 frequency**,
+  **Band 16 gain**, **Band 16 width**, **Band 16 slope**,
+  **Band 16 part**, **Band 16 follows level**, **Band 16 threshold**,
+  **Band 16 range**, **Band 16 reach**, **Band 16 attack**,
+  **Band 16 release**, **Band 16 over or under**,
+  **Band 16 against the whole sound**, **Band 16 key**.
+- **Band 17**, **Band 17 shape**, **Band 17 frequency**,
+  **Band 17 gain**, **Band 17 width**, **Band 17 slope**,
+  **Band 17 part**, **Band 17 follows level**, **Band 17 threshold**,
+  **Band 17 range**, **Band 17 reach**, **Band 17 attack**,
+  **Band 17 release**, **Band 17 over or under**,
+  **Band 17 against the whole sound**, **Band 17 key**.
+- **Band 18**, **Band 18 shape**, **Band 18 frequency**,
+  **Band 18 gain**, **Band 18 width**, **Band 18 slope**,
+  **Band 18 part**, **Band 18 follows level**, **Band 18 threshold**,
+  **Band 18 range**, **Band 18 reach**, **Band 18 attack**,
+  **Band 18 release**, **Band 18 over or under**,
+  **Band 18 against the whole sound**, **Band 18 key**.
+- **Band 19**, **Band 19 shape**, **Band 19 frequency**,
+  **Band 19 gain**, **Band 19 width**, **Band 19 slope**,
+  **Band 19 part**, **Band 19 follows level**, **Band 19 threshold**,
+  **Band 19 range**, **Band 19 reach**, **Band 19 attack**,
+  **Band 19 release**, **Band 19 over or under**,
+  **Band 19 against the whole sound**, **Band 19 key**.
+- **Band 20**, **Band 20 shape**, **Band 20 frequency**,
+  **Band 20 gain**, **Band 20 width**, **Band 20 slope**,
+  **Band 20 part**, **Band 20 follows level**, **Band 20 threshold**,
+  **Band 20 range**, **Band 20 reach**, **Band 20 attack**,
+  **Band 20 release**, **Band 20 over or under**,
+  **Band 20 against the whole sound**, **Band 20 key**.
+- **Band 21**, **Band 21 shape**, **Band 21 frequency**,
+  **Band 21 gain**, **Band 21 width**, **Band 21 slope**,
+  **Band 21 part**, **Band 21 follows level**, **Band 21 threshold**,
+  **Band 21 range**, **Band 21 reach**, **Band 21 attack**,
+  **Band 21 release**, **Band 21 over or under**,
+  **Band 21 against the whole sound**, **Band 21 key**.
+- **Band 22**, **Band 22 shape**, **Band 22 frequency**,
+  **Band 22 gain**, **Band 22 width**, **Band 22 slope**,
+  **Band 22 part**, **Band 22 follows level**, **Band 22 threshold**,
+  **Band 22 range**, **Band 22 reach**, **Band 22 attack**,
+  **Band 22 release**, **Band 22 over or under**,
+  **Band 22 against the whole sound**, **Band 22 key**.
+- **Band 23**, **Band 23 shape**, **Band 23 frequency**,
+  **Band 23 gain**, **Band 23 width**, **Band 23 slope**,
+  **Band 23 part**, **Band 23 follows level**, **Band 23 threshold**,
+  **Band 23 range**, **Band 23 reach**, **Band 23 attack**,
+  **Band 23 release**, **Band 23 over or under**,
+  **Band 23 against the whole sound**, **Band 23 key**.
+- **Band 24**, **Band 24 shape**, **Band 24 frequency**,
+  **Band 24 gain**, **Band 24 width**, **Band 24 slope**,
+  **Band 24 part**, **Band 24 follows level**, **Band 24 threshold**,
+  **Band 24 range**, **Band 24 reach**, **Band 24 attack**,
+  **Band 24 release**, **Band 24 over or under**,
+  **Band 24 against the whole sound**, **Band 24 key**.
+
+A band a host switches on appears on the picture; the bands are
+counted there from the lowest pitch up, not by these numbers.
+
+## Troubleshooting
+
+**Nothing changes when I add a band.** A new bell has no gain until
+its dot is dragged up or down.
+
+**The sound is late.** Linear phase is: the pill on the header says
+by how much. As filters there is no latency.
+
+**A band will not follow the level.** Only a bell, a shelf or a tilt
+can.
+
+**Key does nothing.** Route a track to the plugin's sidechain in your
+host first.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 6 dB is 6 dB everywhere, and a value past another's range
+stops at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project. Each instance is listed by the
+track it is on and then its plugin, as in "Drum Bus, Undertow". Where
+a host does not tell a plugin its track, or two would read alike,
+they are numbered in the order they were added.

@@ -1,0 +1,251 @@
+//! Kit EQ: the kit's equaliser, alone. Every plugin of this line that
+//! shapes tone by bands does it with `kit_dsp::Eq`; this is that
+//! equaliser with nothing in front of it and nothing after, so it can
+//! be had on its own, and free. Twenty-four bands, as filters with no
+//! latency or in linear phase, and a sidechain for a band to listen to.
+
+use kit::level::{db_to_gain, peak, to_fraction};
+use kit::{
+    Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_LINEAR_BANDS, EQ_MOVED_DB, EqSet,
+    Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
+};
+use kit_dsp::{Eq, EqBand, Match, Smooth};
+
+// Indexes into PARAMS, for `Block`.
+pub const OUTPUT: usize = 0;
+pub const BYPASS: usize = 1;
+pub const MATCH: usize = 2;
+pub const PHASE: usize = 3;
+pub const LENGTH: usize = 4;
+pub const LINEAR_BANDS: usize = 5;
+pub const AHEAD: usize = 6;
+/// The first setting of the first band: each band is
+/// `EQ_BAND_SETTINGS` from there.
+pub const BANDS: usize = OWN.len();
+// Indexes into METERS.
+pub const LEVEL: usize = 0;
+pub const INPUT: usize = 1;
+/// The first of the meters of how far each band has moved.
+pub const MOVED: usize = 2;
+
+// How fast a moved output level is followed, in ms.
+const EASE_MS: f32 = 20.0;
+// The most a sample can come out at: 18 dB over full scale. Bands
+// can be stacked to lift by hundreds of dB, which is a mistake when
+// it happens and should not be a blown speaker; nothing short of
+// that is touched.
+const CEILING: f32 = 8.0;
+
+// The ids are fixed for good. A new setting takes the next id and
+// goes wherever it reads best; none is ever reused.
+const OWN: [Param; 7] = [
+    kit::output_level(0),
+    kit::bypass(1),
+    kit::level_match(2),
+    kit::eq_phase(3),
+    kit::eq_length(4),
+    kit::eq_linear_bands(5),
+    kit::eq_ahead(6),
+];
+const EQ_SETTINGS: usize = EQ_BANDS * EQ_BAND_SETTINGS;
+// The bands have ids from 100, twenty a band.
+const fn every_band() -> [Param; EQ_SETTINGS] {
+    kit::eq_bands(EqSet::Main, 100)
+}
+static ALL: [Param; 7 + EQ_SETTINGS] = joined(OWN, every_band());
+// Ids 10 and 11 are the levels'; the bands' meters are from 700.
+static METERS: [Param; 2 + EQ_BANDS] = joined(
+    [meter(10, "level", "Out"), meter(11, "input", "In")],
+    eq_moves::<EQ_BANDS>(EqSet::Main, 700),
+);
+
+// How the equaliser runs, which is what it is late by: as filters,
+// or in linear phase at a length, with so many long filters for
+// bands that follow the level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Run {
+    ms: u32,
+    slots: usize,
+}
+
+impl Run {
+    fn read(at: impl Fn(usize) -> f32) -> Self {
+        let which = |i: usize| at(i).round().max(0.0) as usize;
+        let ms = eq_latency_ms(which(PHASE), which(LENGTH));
+        Self {
+            ms,
+            slots: match ms {
+                0 => 0,
+                _ => EQ_LINEAR_BANDS[which(LINEAR_BANDS).min(EQ_LINEAR_BANDS.len() - 1)],
+            },
+        }
+    }
+
+    fn make(self, rate: f32) -> Eq {
+        match (self.ms, self.slots) {
+            (0, _) => Eq::new(rate),
+            (ms, 0) => Eq::linear(rate, ms),
+            (ms, slots) => Eq::linear_dynamic(rate, ms, slots),
+        }
+    }
+}
+
+// How far ahead a band that follows the level hears, in ms.
+fn ahead(at: impl Fn(usize) -> f32) -> f32 {
+    let which = at(AHEAD).round().max(0.0) as usize;
+    EQ_AHEAD_MS[which.min(EQ_AHEAD_MS.len() - 1)]
+}
+
+// The bands, each in its own terms as `at` gives them.
+fn bands(at: impl Fn(usize) -> f32) -> [EqBand; EQ_BANDS] {
+    let ahead = ahead(&at);
+    std::array::from_fn(|n| EqBand::read(&at, BANDS + n * EQ_BAND_SETTINGS, ahead))
+}
+
+pub struct KitEq {
+    rate: f32,
+    eq: Eq,
+    // How it runs and its bands as they stood when the plugin was
+    // last started: it is late by that until it is started again,
+    // and its bands are there from the first sample.
+    run: Run,
+    start: [EqBand; EQ_BANDS],
+    matcher: Match,
+    output: Smooth,
+    // How loud what came in was, kept for as long as the equaliser
+    // is late, so that Match sets like against like.
+    came: Vec<f32>,
+    at: usize,
+}
+
+impl Plugin for KitEq {
+    // Where a host files it: say what the plugin is.
+    const CATEGORY: kit::Category = kit::Category::Eq;
+    const INFO: &'static Info = &Info {
+        name: "Kit EQ",
+        vendor: kit::VENDOR,
+        url: "https://github.com/doesdev/daily-audio-plugin",
+        description: "The kit's equaliser, alone",
+        version: env!("CARGO_PKG_VERSION"),
+        // Fixed for good: hosts save projects by these three.
+        clap_id: "dev.doesdev.kit-eq",
+        vst3_processor: [0x2029_F26A, 0xD3CD_667D, 0x3523_7F26, 0xE54A_5D49],
+        vst3_controller: [0x1941_9E3D, 0xF905_04A2, 0x6D0B_A7B2, 0x09F9_A88D],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        size: (960, 640),
+        min_size: (720, 480),
+    };
+
+    const PARAMS: &'static [Param] = &ALL;
+    const METERS: &'static [Param] = &METERS;
+    // A band that follows the level can listen here instead.
+    const KEY_IN: u32 = 2;
+
+    const ASSETS: &'static [Asset] = &[
+        ("/main.js", "text/javascript", include_str!("../ui/main.js")),
+        ("/style.css", "text/css", include_str!("../ui/style.css")),
+    ];
+
+    fn new() -> Self {
+        let rate = 48_000.0;
+        Self {
+            rate,
+            eq: Eq::new(rate),
+            run: Run { ms: 0, slots: 0 },
+            start: [EqBand::default(); EQ_BANDS],
+            matcher: Match::new(rate),
+            output: Smooth::new(1.0, EASE_MS, rate),
+            came: vec![0.0; 1],
+            at: 0,
+        }
+    }
+
+    fn latency(&self) -> u32 {
+        self.eq.latency() as u32
+    }
+
+    fn settle(&mut self, settings: &[f64]) {
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.run = Run::read(at);
+        self.start = bands(at);
+    }
+
+    // Differs whenever the equaliser would have to be made again:
+    // for another length, or another count of long filters.
+    fn latency_key(settings: &[f64]) -> u32 {
+        let run = Run::read(|i| Self::PARAMS[i].plain(settings[i]) as f32);
+        run.ms * 8 + run.slots as u32
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.rate = rate;
+        self.eq = self.run.make(rate);
+        for (n, band) in self.start.iter().enumerate() {
+            self.eq.set(n, band);
+        }
+        self.eq.settle();
+        self.matcher = Match::new(rate);
+        self.output = Smooth::new(
+            db_to_gain(Self::PARAMS[OUTPUT].default as f32),
+            EASE_MS,
+            rate,
+        );
+        self.came = vec![0.0; self.eq.latency() + 1];
+        self.at = 0;
+    }
+
+    fn reset(&mut self) {
+        self.eq.reset();
+        self.matcher.reset();
+        self.came.fill(0.0);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        // Set once a block: a band that has not moved costs a
+        // comparison.
+        for (n, band) in bands(|i| block.value(i)).iter().enumerate() {
+            self.eq.set(n, band);
+        }
+        let output = db_to_gain(block.value(OUTPUT));
+        let matching = block.choice(MATCH) == 1;
+
+        let mut heard = 0.0f32;
+        for ch in 0..block.inputs() {
+            heard = heard.max(peak(block.input(ch)));
+        }
+        for i in 0..block.frames() {
+            let at = |ch: usize| block.input(ch).get(i).copied().unwrap_or(0.0);
+            let key = |ch: usize| block.key(ch).and_then(|k| k.get(i)).copied().unwrap_or(0.0);
+            let ins = [at(0), at(1)];
+            let (left, right) = self.eq.next_keyed(ins[0], ins[1], key(0), key(1));
+            // Matched to what came in, which waits as long as the
+            // equaliser is late, before the output trim, which is
+            // the person's own on top.
+            let slot = &mut self.came[self.at];
+            let came = std::mem::replace(slot, ins[0] * ins[0] + ins[1] * ins[1]);
+            self.at = (self.at + 1) % self.came.len();
+            let made = left * left + right * right;
+            let gain = self.output.next(output) * self.matcher.next(came, made, matching);
+            for (ch, out) in [left, right].iter().enumerate().take(block.outputs()) {
+                block.output(ch)[i] = (out * gain).clamp(-CEILING, CEILING);
+            }
+        }
+        let mut loudest = 0.0f32;
+        for ch in 0..block.outputs() {
+            loudest = loudest.max(peak(block.output(ch)));
+        }
+        block.meter(INPUT, to_fraction(heard));
+        block.meter(LEVEL, to_fraction(loudest));
+        for n in 0..EQ_BANDS {
+            let moved = self.eq.moved_db(n) / (2.0 * EQ_MOVED_DB);
+            block.meter(MOVED + n, 0.5 + moved as f64);
+        }
+    }
+}
+
+kit_vst3::export!(KitEq);
+kit_clap::export!(KitEq);

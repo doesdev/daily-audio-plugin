@@ -1,0 +1,3 @@
+/* Kit EQ's own look, over the kit's: nothing. Everything on its page
+   is the kit's equaliser as the kit styles it. */
+.kit-eq-phase { flex: none; }

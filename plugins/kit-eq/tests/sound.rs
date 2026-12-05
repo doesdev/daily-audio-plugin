@@ -1,0 +1,169 @@
+//! What Kit EQ promises: that it is the kit's equaliser and nothing
+//! else. Written before the code that keeps each promise.
+
+use kit::{
+    EQ_BAND_SETTINGS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_ON, EQ_Q, EQ_RANGE, EQ_SHAPE,
+    EQ_THRESHOLD, Param, Plugin, Runner,
+};
+use kit_dsp::{Eq, EqBand, EqShape};
+use kit_eq::{BANDS, KitEq, LENGTH, MATCH, MOVED, PHASE};
+use kit_test::signals;
+
+const RATE: f32 = 48_000.0;
+
+// A runner with each named setting at a value in its own terms, and
+// started with them as a host starts a plugin with a project's.
+fn with(settings: &[(usize, f64)]) -> Runner<KitEq> {
+    let mut runner = Runner::<KitEq>::new(RATE, 256);
+    for &(index, plain) in settings {
+        let p: &Param = &KitEq::PARAMS[index];
+        runner.params[index] = p.normalized(plain);
+    }
+    runner.settle();
+    runner
+}
+
+// The settings of band `n` (from 0): on, and whatever `more` says.
+fn band(n: usize, more: &[(usize, f64)]) -> Vec<(usize, f64)> {
+    let at = BANDS + n * EQ_BAND_SETTINGS;
+    std::iter::once((at + EQ_ON, 1.0))
+        .chain(more.iter().map(|&(field, plain)| (at + field, plain)))
+        .collect()
+}
+
+fn both(runner: &mut Runner<KitEq>, input: &[f32]) -> Vec<f32> {
+    let sides = [input.to_vec(), input.to_vec()];
+    runner.render(&sides, input.len(), 256).remove(0)
+}
+
+fn rms(x: &[f32]) -> f32 {
+    (x.iter().map(|s| s * s).sum::<f32>() / x.len().max(1) as f32).sqrt()
+}
+
+fn db(ratio: f32) -> f32 {
+    20.0 * ratio.max(1e-12).log10()
+}
+
+#[test]
+fn it_is_the_kits_equaliser_sample_for_sample() {
+    let mut settings = band(0, &[(EQ_SHAPE, 3.0), (EQ_HZ, 80.0)]);
+    settings.extend(band(1, &[(EQ_HZ, 2400.0), (EQ_GAIN, 6.0), (EQ_Q, 1.2)]));
+    settings.extend(band(
+        2,
+        &[(EQ_SHAPE, 2.0), (EQ_HZ, 9000.0), (EQ_GAIN, -4.0)],
+    ));
+    let sound = signals::white(RATE, 0.25);
+    let ours = both(&mut with(&settings), &sound);
+
+    let mut eq = Eq::new(RATE);
+    let shapes = [
+        (EqShape::LowCut, 80.0, 0.0, 0.71),
+        (EqShape::Bell, 2400.0, 6.0, 1.2),
+        (EqShape::HighShelf, 9000.0, -4.0, 0.71),
+    ];
+    for (n, (shape, hz, gain_db, q)) in shapes.into_iter().enumerate() {
+        let band = EqBand {
+            on: true,
+            shape,
+            hz,
+            gain_db,
+            q,
+            ..EqBand::default()
+        };
+        eq.set(n, &band);
+    }
+    eq.settle();
+    for (i, (x, y)) in sound.iter().zip(&ours).enumerate() {
+        let (want, _) = eq.next(*x, *x);
+        assert!((want - y).abs() < 1e-6, "sample {i}: {y}, the kit's {want}");
+    }
+}
+
+#[test]
+fn with_no_band_on_it_gives_back_what_it_was_given() {
+    let sound = signals::sung(RATE);
+    let out = both(&mut with(&[]), &sound);
+    assert_eq!(out, sound);
+}
+
+#[test]
+fn in_linear_phase_it_is_late_by_its_length_and_says_so() {
+    // Linear, at the shortest length: 40 ms.
+    let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0)]);
+    settings.extend([(PHASE, 1.0), (LENGTH, 0.0)]);
+    let mut runner = with(&settings);
+    let late = runner.latency() as usize;
+    assert_eq!(late, Eq::linear(RATE, 40).latency());
+    assert!(late > 0);
+
+    let mut click = vec![0.0f32; late * 3];
+    click[100] = 0.5;
+    let out = both(&mut runner, &click);
+    let peak = (0..out.len())
+        .max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()))
+        .unwrap_or(0);
+    assert_eq!(
+        peak,
+        100 + late,
+        "a click comes out as late as the host is told"
+    );
+
+    // As filters there is no latency at all.
+    assert_eq!(with(&band(0, &[(EQ_GAIN, 6.0)])).latency(), 0);
+}
+
+#[test]
+fn match_holds_the_level_however_much_a_band_lifts() {
+    let mut settings = band(0, &[(EQ_SHAPE, 2.0), (EQ_HZ, 1000.0), (EQ_GAIN, 12.0)]);
+    // Two seconds of quiet noise, judged over the second one.
+    let sound: Vec<f32> = signals::white(RATE, 2.0).iter().map(|x| x * 0.1).collect();
+    const FROM: usize = RATE as usize;
+    let lifted = db(rms(&both(&mut with(&settings), &sound)[FROM..]) / rms(&sound[FROM..]));
+    settings.push((MATCH, 1.0));
+    let held = db(rms(&both(&mut with(&settings), &sound)[FROM..]) / rms(&sound[FROM..]));
+    assert!(lifted > 6.0, "unmatched it is {lifted} dB louder");
+    assert!(held.abs() < 1.0, "matched it is {held} dB off");
+}
+
+#[test]
+fn a_keyed_band_moves_for_the_sidechain_and_says_how_far() {
+    let settings = band(
+        0,
+        &[
+            (EQ_HZ, 1000.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -60.0),
+            (EQ_RANGE, -12.0),
+            (EQ_KEYED, 1.0),
+        ],
+    );
+    let quiet = vec![0.0f32; RATE as usize / 2];
+    let loud = signals::sine(RATE, 0.5, 1000.0, 0.5);
+
+    // The sound itself loud and nothing on the sidechain: it stays.
+    let mut runner = with(&settings);
+    runner.render(&[loud.clone(), loud.clone()], loud.len(), 256);
+    assert!((runner.meters()[MOVED] - 0.5).abs() < 0.01);
+
+    // The sidechain loud: it moves, though the sound is silent.
+    let mut runner = with(&settings);
+    let sides = [quiet.clone(), quiet.clone(), loud.clone(), loud.clone()];
+    runner.render(&sides, quiet.len(), 256);
+    assert!(runner.meters()[MOVED] < 0.45, "{}", runner.meters()[MOVED]);
+}
+
+#[test]
+fn lifts_stacked_past_all_sense_stop_at_a_ceiling() {
+    // Six bells of 30 dB on one pitch would be 180 dB.
+    let settings: Vec<(usize, f64)> = (0..6)
+        .flat_map(|n| band(n, &[(EQ_HZ, 1000.0), (EQ_GAIN, 30.0)]))
+        .collect();
+    let out = both(&mut with(&settings), &signals::sine(RATE, 0.2, 1000.0, 0.5));
+    let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!(peak <= 8.0, "it peaks at {peak}");
+    // And a sound inside it is not touched: one bell of 12 dB.
+    let one = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 12.0)]);
+    let out = both(&mut with(&one), &signals::sine(RATE, 0.2, 1000.0, 0.5));
+    let peak = out[4800..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
+    assert!((db(peak / 0.5) - 12.0).abs() < 0.1, "{peak}");
+}
