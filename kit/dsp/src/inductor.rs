@@ -23,6 +23,17 @@
 //! sooner), and `iron` what it is wound on, from nickel, which holds
 //! straight and then gives way at once and loses little, to steel,
 //! which bends early and gently and damps the ring as it fills.
+//! Steel also remembers: its magnetisation follows the flux only once
+//! the flux has moved far enough either way (the transformer's own
+//! lag). Inside that play the core is stiff, and past it the core
+//! gives, so a steel coil's inductance rises with level before it
+//! falls, and the band leans down a little before it moves up; and
+//! what the lag holds back opposes the flux whichever way it is
+//! going, which is a loss.
+//!
+//! A band is a bell, or a shelf either way: the coil and capacitor of
+//! a passive shelf are the same two, with the sound taken off them
+//! differently.
 //!
 //! It bends the sound, so a plugin runs it through the kit's
 //! oversampler (`docs/quality.md`).
@@ -47,10 +58,24 @@ impl Default for CoilShape {
     }
 }
 
-/// The band the coil makes: a bell at `hz`, lifting or cutting by
-/// `gain_db`, as narrow as `q`.
+/// What the band is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CoilKind {
+    /// Lifts or cuts round a pitch.
+    #[default]
+    Bell,
+    /// Lifts or cuts everything under a pitch.
+    LowShelf,
+    /// Lifts or cuts everything over a pitch.
+    HighShelf,
+}
+
+/// The band the coil makes: at `hz`, lifting or cutting by
+/// `gain_db`, as narrow as `q` (for a shelf, how much it rings at
+/// its corner).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CoilBand {
+    pub kind: CoilKind,
     pub hz: f32,
     pub gain_db: f32,
     pub q: f32,
@@ -59,6 +84,7 @@ pub struct CoilBand {
 impl Default for CoilBand {
     fn default() -> Self {
         Self {
+            kind: CoilKind::Bell,
             hz: 1000.0,
             gain_db: 0.0,
             q: std::f32::consts::FRAC_1_SQRT_2,
@@ -77,6 +103,11 @@ const MOST_PUSH: f64 = 4.0;
 const MOST_UNDER: f64 = 8.0;
 // How much steel, full, adds to what damps the ring.
 const STEEL_LOSS: f64 = 0.6;
+// Steel's lag: how far the flux moves before the core follows, as a
+// share of the flux the core starts to give way at, and how much
+// stiffer the core is inside that play.
+const LAG: f64 = 0.12;
+const STIFF: f64 = 0.5;
 
 /// How full the core is at a flux, 0 to 1: `u` is the flux against
 /// where the core starts to give way. Nickel holds and then goes;
@@ -96,6 +127,10 @@ pub struct Inductor {
     g: f64,
     k: f64,
     lift: f64,
+    // How much of the sound itself, and of what is on the capacitor,
+    // goes out: a bell is the sound and the ring, a shelf all three.
+    through: f64,
+    low: f64,
     // The coil: how hard it is pushed, what it is wound on.
     push: f64,
     iron: f32,
@@ -105,6 +140,8 @@ pub struct Inductor {
     charge: f64,
     // How full the core was at the last sample.
     full: f64,
+    // Where steel's magnetisation has got to, lagging the flux.
+    lag: f64,
 }
 
 impl Inductor {
@@ -114,11 +151,14 @@ impl Inductor {
             g: 0.0,
             k: 1.0,
             lift: 0.0,
+            through: 1.0,
+            low: 0.0,
             push: 0.0,
             iron: 0.0,
             flux: 0.0,
             charge: 0.0,
             full: 0.0,
+            lag: 0.0,
         };
         made.set(&CoilBand::default(), &CoilShape::default());
         made
@@ -128,6 +168,7 @@ impl Inductor {
         self.flux = 0.0;
         self.charge = 0.0;
         self.full = 0.0;
+        self.lag = 0.0;
     }
 
     /// Sets the band and the coil. Cheap enough for every sample.
@@ -135,9 +176,25 @@ impl Inductor {
         let hz = (band.hz as f64).clamp(10.0, 0.45 * self.rate);
         let amp = 10f64.powf(band.gain_db.clamp(-30.0, 30.0) as f64 / 40.0);
         let q = (band.q as f64).clamp(0.1, 40.0);
-        self.g = (PI * hz / self.rate).tan();
-        self.k = 1.0 / (q * amp);
-        self.lift = self.k * (amp * amp - 1.0);
+        let g = (PI * hz / self.rate).tan();
+        // The kit's filter's own three (after Simper): a shelf moves
+        // its corner by the root of its gain so that its middle
+        // stays at the pitch asked for.
+        (self.g, self.k, self.through, self.lift, self.low) = match band.kind {
+            CoilKind::Bell => {
+                let k = 1.0 / (q * amp);
+                (g, k, 1.0, k * (amp * amp - 1.0), 0.0)
+            }
+            CoilKind::LowShelf => {
+                let k = 1.0 / q;
+                (g / amp.sqrt(), k, 1.0, k * (amp - 1.0), amp * amp - 1.0)
+            }
+            CoilKind::HighShelf => {
+                let k = 1.0 / q;
+                let lift = k * (1.0 - amp) * amp;
+                (g * amp.sqrt(), k, amp * amp, lift, 1.0 - amp * amp)
+            }
+        };
         let drive = coil.drive.clamp(0.0, 1.0) as f64;
         let under = (coil.size.max(1.0) as f64 / hz).clamp(1.0 / MOST_UNDER, MOST_UNDER);
         self.push = MOST_PUSH * drive * drive * under;
@@ -155,26 +212,41 @@ impl Inductor {
     pub fn next(&mut self, x: f32) -> f32 {
         let x = x as f64;
         let (g, floor) = (self.g, COIL_FLOOR as f64);
+        // Steel's play, in flux, and how stiff the core is inside it.
+        // Nickel has neither. With no drive the play is without end
+        // and the stiffness is all there is, so it is taken out
+        // again and the band is the plain one.
+        let iron = self.iron as f64;
+        let stiff = STIFF * iron;
+        let play = LAG * iron / self.push.max(1e-9);
         // Twice round: the core as full as it last was gives a flux,
-        // and that flux says how full the core is.
+        // and that flux says how full the core is and where its
+        // magnetisation has been dragged to.
         let mut full = self.full;
+        let mut lag = self.lag;
         let mut flux = 0.0;
-        let mut hard = 1.0;
+        let mut current = 0.0;
         for _ in 0..2 {
             // How hard the core is to magnetise: once at rest, and
             // one over the floor when full. The current is the flux
-            // times that. Steel's losses damp the ring as it fills.
-            hard = 1.0 + (1.0 / floor - 1.0) * full;
-            let k = self.k + STEEL_LOSS * self.iron as f64 * full;
-            flux = (g * (x - self.charge) + self.flux) / (1.0 + g * hard * (k + g));
+            // times that, and what the lag holds back, which opposes
+            // the flux whichever way it goes. Steel's losses damp
+            // the ring as it fills.
+            let hard = (1.0 + (1.0 / floor - 1.0) * full + stiff) / (1.0 + stiff);
+            let held = -stiff * lag / (1.0 + stiff);
+            let k = self.k + STEEL_LOSS * iron * full;
+            flux =
+                (g * (x - self.charge - (k + g) * held) + self.flux) / (1.0 + g * hard * (k + g));
             full = self.fill(flux);
+            lag = self.lag.clamp(flux - play, flux + play);
+            current = hard * flux - stiff * lag / (1.0 + stiff);
         }
-        let current = hard * flux;
         let across = g * current + self.charge;
         self.flux = 2.0 * flux - self.flux;
         self.charge = 2.0 * across - self.charge;
         self.full = full;
-        let out = x + self.lift * current;
+        self.lag = lag;
+        let out = self.through * x + self.lift * current + self.low * across;
         match out.is_finite() {
             true => out as f32,
             false => {
@@ -222,7 +294,12 @@ mod tests {
     }
 
     fn bell(hz: f32, gain_db: f32, q: f32) -> CoilBand {
-        CoilBand { hz, gain_db, q }
+        CoilBand {
+            kind: CoilKind::Bell,
+            hz,
+            gain_db,
+            q,
+        }
     }
 
     fn coil(drive: f32, size: f32, iron: f32) -> CoilShape {
@@ -348,6 +425,88 @@ mod tests {
             coil_fill(0.5, 1.0) > coil_fill(0.5, 0.0),
             "steel goes sooner"
         );
+    }
+
+    #[test]
+    fn a_shelf_lifts_one_side_of_its_pitch_and_leaves_the_other() {
+        let rest = coil(0.0, 100.0, 0.0);
+        for (kind, lifted, left) in [
+            (CoilKind::LowShelf, 40.0, 4000.0),
+            (CoilKind::HighShelf, 12_000.0, 60.0),
+        ] {
+            let band = CoilBand {
+                kind,
+                hz: 700.0,
+                gain_db: 8.0,
+                q: 0.707,
+            };
+            let at = |hz: f32| through(band, rest, hz, 0.1)[0];
+            assert!(
+                (at(lifted) - 8.0).abs() < 0.3,
+                "{kind:?} lifts {}",
+                at(lifted)
+            );
+            assert!(at(left).abs() < 0.3, "{kind:?} leaves {}", at(left));
+            assert!(
+                (at(700.0) - 4.0).abs() < 0.3,
+                "{kind:?} is half way at its pitch"
+            );
+        }
+    }
+
+    #[test]
+    fn a_shelf_pushed_gives_way_round_its_corner_where_the_coil_works() {
+        // Far under a low shelf's corner the lift is the capacitor's
+        // and far over it there is none; the coil carries the sound
+        // round the corner, and that is where a full core shows.
+        let band = CoilBand {
+            kind: CoilKind::LowShelf,
+            hz: 200.0,
+            gain_db: 10.0,
+            q: 1.0,
+        };
+        let pushed = coil(0.9, 200.0, 0.0);
+        let moved = |hz: f32| {
+            (through(band, pushed, hz, 0.001)[0] - through(band, pushed, hz, 0.7)[0]).abs()
+        };
+        assert!(
+            moved(200.0) > 1.0,
+            "at its corner it moves {}",
+            moved(200.0)
+        );
+        assert!(moved(20.0) < 0.3, "far under it moves {}", moved(20.0));
+        assert!(moved(4000.0) < 0.3, "far over it moves {}", moved(4000.0));
+    }
+
+    #[test]
+    fn steels_inductance_rises_with_level_before_it_falls() {
+        // At a middle level, past the lag's play and short of filling
+        // the core, a steel coil is easier to magnetise than at rest:
+        // the ring leans down, so under its pitch the band gains on
+        // its pitch. Nickel, with no lag, does not.
+        let band = bell(300.0, 12.0, 4.0);
+        let lean = |iron: f32| {
+            let shape = coil(0.5, 300.0, iron);
+            let at = |hz: f32, level: f32| through(band, shape, hz, level)[0];
+            (at(270.0, 0.02) - at(300.0, 0.02)) - (at(270.0, 0.0005) - at(300.0, 0.0005))
+        };
+        assert!(lean(1.0) > 0.3, "steel leans down by {}", lean(1.0));
+        assert!(lean(0.0).abs() < 0.05, "nickel leans by {}", lean(0.0));
+    }
+
+    #[test]
+    fn steels_lag_is_a_loss_and_never_a_gain() {
+        // A tone that sits inside the play of the lag comes out as it
+        // would from the plain bell; one that drags the lag about
+        // comes out with less at its pitch, never more.
+        let band = bell(300.0, 12.0, 4.0);
+        let shape = coil(0.5, 300.0, 1.0);
+        let quiet = through(band, shape, 300.0, 0.0002)[0];
+        assert!((quiet - 12.0).abs() < 0.1, "inside the play: {quiet}");
+        for level in [0.002, 0.01, 0.05, 0.3] {
+            let got = through(band, shape, 300.0, level)[0];
+            assert!(got < 12.05, "at {level} it lifts {got}");
+        }
     }
 
     #[test]
