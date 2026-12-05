@@ -1,0 +1,320 @@
+# Quench
+
+Quench is an instrument in which every note is a valve oscillator: a
+tank tuned to the key, kept ringing by a valve. Each time the swing
+drives the valve's grid past a point, the grid draws current and
+charges the small capacitor that feeds it. That charge pushes the
+valve toward cutoff, and a resistor, the leak, lets it drain away
+again.
+
+Held gently, that is how a valve oscillator keeps its own level, and
+the note sounds steady. Pushed, the grid charges faster than the tank
+can follow: the valve is driven past cutoff, the note dies, the charge
+leaks back, and the note builds again out of the valve's own hiss.
+Radio engineers call it squegging, short for self-quenching. In Quench
+it is the instrument: each note pulses by itself, at a rate no clock
+sets, a little differently each time it builds.
+
+Every note is two such oscillators, one for each side. Their leaks can
+be set apart, so their pulses drift out of step and walk between the
+speakers, and their capacitors can be tied together, so they quench
+as one.
+
+![The editor at its defaults, with a note being played](images/editor.png)
+
+## Getting started
+
+Put Quench on an instrument track and hold a note. At the defaults it
+quenches about six times a second. Then:
+
+- Turn **Leak** down until the note holds steady; up, and it quenches
+  more slowly, with longer silences between.
+- Turn **Regeneration** up for faster, harder pulses; down, toward
+  100%, for a note that only just holds itself up.
+- Play harder: with **Touch** up, a harder key quenches sooner.
+- Hold a chord: every note keeps its own time.
+
+### The picture
+
+The dark glass shows the loop a held note runs, worked out from the
+settings for A below middle C. Across is how deep the grid's capacitor
+is charged; up is how loud the tank swings, in decibels, down to the
+valve's hiss.
+
+- The **dashed line** is how a struck note gets going: it swings out,
+  and the charge builds as it does.
+- The **solid line** is where it settles. A note that holds steady
+  ends at a **point**. A note that quenches goes round a **loop**: it
+  builds along the top while the grid charges, falls once the charge
+  is too deep for the valve to keep it going, sits at the bottom while
+  the charge leaks back, and builds again once it is back.
+- The **dotted line** is **the edge**: a valve resting with a deeper
+  charge than this gives a small swing less than it takes, so a note
+  there dies, and a note to its left grows.
+- Above it, what the loop comes to: how many times a second the note
+  quenches, or that it holds steady.
+- The **strip** underneath is the swing over the first three seconds,
+  the settled part in ink.
+- While you play, **dots** show the loudest note being played: where
+  it has been lately, small, and where it is now, large.
+
+![Leak at 5 ms: the note holds steady](images/steady.png)
+
+The loop leaves out Touch, and the valve's Bloom, Feedback, Sag and
+Glow. How often the sound quenches is held to what the picture says
+by a test.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it: the loop for Regeneration, Leak, Charge
+and Ring, and the edge for Regeneration and the valve.
+
+![Leak being dragged, in the light theme](images/held.png)
+
+![Regeneration being dragged](images/held-dark.png)
+
+You can also drag on the glass itself: across for Leak, up for
+Regeneration.
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one. **Balance** and **Output** rest in
+the middle of their ranges, so their lines fill from their defaults.
+
+The settings are on three tabs, **Quench**, **Playing** and
+**Sides**; each tab's small bars show its settings even while another
+is open. The foot of the sheet says what the control under the
+pointer does.
+
+![The controls, with the pointer over Charge](images/controls.png)
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, or lock it so a preset leaves it alone.
+
+At the far right of the top row is **On**. Press it to silence Quench:
+it fades out in a hundredth of a second, so it does not click, and it
+is the same bypass your host's own button works.
+
+### Comparing and undoing
+
+Undo and redo are the arrows in the top row (or Ctrl+Z and
+Ctrl+Shift+Z). **A** and **B** hold two settings of the whole plugin:
+make a change, press the other letter to hear where you were, and
+press back. Both are forgotten when the editor is closed; the settings
+themselves are saved with your project.
+
+### Presets
+
+The menu at the top left of the glass holds Quench's own presets and
+your own. Pointing at one plays it until you move away; clicking it
+loads it, as one step you can undo.
+
+- **Quench**: the defaults, about six pulses a second.
+- **Motorboat**: a short leak and a hard push, quick and buzzing,
+  about ten a second.
+- **Held steady**: a leak too short to quench; a plain valve tone.
+- **Walking sides**: the two sides untied and their leaks far apart,
+  so the pulses walk from one speaker to the other.
+- **Slow triode**: a triode, a long leak and a slow tank, played
+  harder for faster pulses.
+
+![Motorboat, in the light theme](images/motorboat.png)
+
+![Slow triode](images/triode.png)
+
+### Size, density and theme
+
+The editor fills its window at any size and shape. The density button
+in the top row trades the size of the numbers for room on the glass.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![Roomy, in the light theme](images/roomy.png)
+
+The theme button switches the sheet between light and dark; the glass
+is dark in both.
+
+![The light theme](images/light.png)
+
+## The settings
+
+### Quench
+
+**Regeneration** is how hard the tank drives the valve's grid, from
+50 to 400%. At 100% the valve gives back exactly what the tank loses:
+below it a note is struck and rings away, above it a note holds itself
+up. Well above it the grid charges hard, and the note quenches.
+
+**Leak** is how long the grid's charge takes to drain, from 1 ms to
+2 s. Short, and the charge follows the note closely and steadies it.
+Long, and the charge outlasts the note: it quenches, and the longer
+the leak the longer it waits before it builds again.
+
+**Charge** is how fast the grid charges its capacitor once the swing
+drives it past where it starts to draw, from 0.2 to 50 ms. Fast
+charging overshoots and quenches; slow charging smooths the note into
+a steady one.
+
+**Ring** is how long the tank rings on its own, from 3 to 300 ms, to
+fall 60 dB. A short ring follows the valve quickly, which is what
+lets a note quench; a long one is a purer, slower tank. Every tank is
+tuned at least so sharply that it rings two of its own swings, so
+below about 20 ms the middle and low keys sound alike.
+
+### Playing
+
+**Touch** is how much a harder key adds to Regeneration, from 0 to
+100%. At 100% a key at full velocity drives the valve half as hard
+again: played harder, a note quenches sooner and faster. At 0%
+velocity sets only the level.
+
+**Release** is how fast the valve lets go once the key is let go,
+from 0.05 to 3 s. Then the tank rings out on its own.
+
+**Output** sets the level after everything else, from -24 to +24 dB.
+
+**Bypass** silences Quench. It is the On button at the right of the
+top row, and the one your host's bypass works.
+
+Quench has no **Mix** and no **Match**: an instrument has no sound
+coming in to blend with or to match its level to.
+
+Each note is kept in tune as it plays: a tank this loosely tuned is
+pulled flat by the grid's charge, so each one trims itself to its key
+from the swings it has just made, listening only to swings clear of
+the hiss. A note that has quenched keeps the trim it had.
+
+### Sides
+
+**Spread** is how much longer the right side's leak is than the
+left's, from 0 to 100%; at 100% half as long again. The two sides then
+quench at different rates and drift in and out of step.
+
+**Tie** is how much the two sides share one capacitor, from 0 to
+100%. At 100% they are one capacitor and quench together whatever
+the Spread, and the note stays in the middle. At 0% each keeps its own
+time. Both sides hear the one hiss, so with Spread and Tie at 0% they
+are the same note.
+
+![The Sides tab, untied and spread, listening to the sides alone](images/sides.png)
+
+**Listen** is the three buttons on the glass above the meters.
+**Both**, **Mid** and **Side** choose what you hear: everything, the
+middle alone, or the sides alone, which is the part of the pulses
+that walks.
+
+**Balance** weighs the two halves, from -100 to 100%. Below 0% the
+sides are turned down, above it the middle; neither is ever turned up.
+
+### Stereo
+
+Under the Listen buttons a line shows how alike the left and the
+right are, from -1 to +1, with the number beside it, measured over the
+last third of a second. At +1 both sides carry the same sound; near 0
+they have little in common; below 0 they work against each other, and
+the dot and the number turn red. It is only read.
+
+The round button before the line opens the Stereo sheet. Its picture
+draws left against right, turned so that a sound in the middle stands
+upright and a sound on the sides alone lies flat. Beside it are
+**Alike**, the peak levels of the **Middle** and the **Sides**, and
+**Mono**, which plays the middle alone.
+
+![The Stereo sheet](images/stereo.png)
+
+**Sides from** keeps bass in the middle. Below the frequency you set,
+up to 300 Hz, the sides are taken away and the middle is left at its
+full level. At its lowest it reads Off and does nothing at all.
+
+### The tube window
+
+**Tube**, at the foot of the sheet, opens a window on the valve that
+keeps every note going. Every plugin of ours with a valve in it has
+this same window. A dot on the Tube button means something in there
+has been moved, **At rest** puts it all back, and **Done** closes it.
+
+![The tube window, with its characters open](images/tube.png)
+
+**Character** is a list of settings of the whole window, each after a
+kind of valve stage. Choosing one sets everything in the window in one
+step, which one undo takes back.
+
+**Stage** is how the valve is wired, and its three buttons are also at
+the foot of the sheet. **Pentode**, where it rests, is even either
+side. **Triode** is lopsided and cuts off sharply on the way down, so
+its notes fall silent more abruptly. **Strapped** is between. Every
+stage can quench.
+
+**Bias** is where on its curve the valve rests, from -100 to 100%,
+which in Quench also moves where its grid starts to draw: a valve
+biased down needs a bigger swing to charge.
+
+**Grid** is how suddenly the top half of the curve gives out, from 0
+to 100%. Higher is harder and brighter.
+
+**Bloom** is the kit's own grid charge on top of Quench's, from 0 to
+100%: a little more held back after each swell.
+
+**Feedback** is how much the stage holds itself straight, from 0 to
+100%.
+
+**Sag** is how far a held loud note eases back, from 0 to 100%, as a
+valve's supply droops under load.
+
+**Glow** is how high the harmonics the valve adds sit, from 0 to
+100%.
+
+### Quality
+
+The valve adds harmonics, and a hard-driven one more than an
+ordinary sample rate can carry; the highest would fold back down as
+tones that were never played. Quench runs each oscillator at a higher
+rate inside where there is room, loop and all, so it is the same
+oscillator at every rate. Two settings say how, in Settings (the
+button with two sliders).
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
+4, 8 or 16 times. Leave it at Auto: it follows how far up its curve
+each valve is driven and spends only what would be heard.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with finer filters and a more exact valve. **As playing** uses
+the Oversampling setting, and the rest are a rate by hand.
+
+![Quality, in Settings](images/quality.png)
+
+The oversampler makes Quench a fixed few samples late, which it tells
+your host.
+
+## Troubleshooting
+
+**A note just holds steady.** Leak is too short or Regeneration too
+low for this note: the picture says "holds steady". Lengthen Leak, or
+raise Regeneration or Touch. Low keys have slower tanks and need a
+longer leak to quench.
+
+**A note dies and never comes back.** Regeneration is under 100%, or
+Bias has the valve so far down that the hiss cannot start it. Raise
+Regeneration.
+
+**The pulses are all in the middle.** Tie is high. Bring it down and
+raise Spread.
+
+**Notes cost more than expected.** Each note runs two valves, and at
+Auto each may run at several times the rate. Eight notes can sound at
+once; a ninth takes the quietest.
+
+**The sustain pedal does nothing.** Some hosts do not pass controllers
+to a VST3 plugin yet. The CLAP version hears it.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed. From
+then on, moving the setting in any of them moves it in all, in its
+own units. Links are saved with your project.

@@ -32,7 +32,12 @@ core's own Barkhausen crackle, counted from its flux. The run of
 pitch reading, and made Stillroom: a reverb whose decay follows how
 still the pitch is. The run of 2026-12-04 took the stillness to the
 mid and side lever and made Stillwide: width that opens while the
-note holds.
+note holds. The run of 2026-12-05 took the instrument direction on
+the tube lever and made Quench: valve oscillators that quench
+themselves (squegging), a pulse no clock sets, two a note on the mid
+and side lever. Left from it and not searched: the same quench as an
+effect, a sound driving a squegging valve stage, and a quench whose
+leak follows another track.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
