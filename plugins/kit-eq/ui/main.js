@@ -9,7 +9,7 @@
 
 import {
   mount, glass, header, stage, column, readouts, meter, sheet, foot,
-  equaliser, listen, value, h, icon
+  equaliser, listen, value, h, icon, kept, keep
 } from './kit/kit.js'
 
 // A band of a preset: its settings by name, for band `n` from 1.
@@ -121,9 +121,14 @@ mount((ui) => {
       away ? 'Show the column' : 'Put the column away')
     fold.setAttribute('aria-pressed', String(away))
   }
-  fold.addEventListener('click', () =>
-    folded(side.dataset.away !== 'true'))
-  folded(false)
+  // Whether it is away is found again the next time the editor opens.
+  const KEEP = 'Kit EQ: column'
+  fold.addEventListener('click', () => {
+    const away = side.dataset.away !== 'true'
+    keep(KEEP, away ? 'away' : 'shown')
+    folded(away)
+  })
+  folded(kept(KEEP) === 'away')
   return [
     glass(
       header(ui, { note: 'The kit\'s equaliser, alone', extra: eq.phase }),

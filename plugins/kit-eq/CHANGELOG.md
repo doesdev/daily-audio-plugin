@@ -1,5 +1,19 @@
 # Kit EQ: what changed
 
+## 0.4.0 (2026-12-05)
+
+- A band that follows the level says for itself whether it is linear
+  too, with Linear at the foot of its Level view, in place of the
+  choice of two or four, lowest first. A project saved with that
+  choice comes back with none set linear.
+- When rendering, in the phase panel: at Best a render has every
+  band that follows the level linear, where the parts allow, and is
+  no later.
+- Each band's dot is drawn as the part of the sound it works on: a
+  disc for both sides, half a disc for the left or the right, the
+  lens for the middle and two crescents for the sides.
+- Whether the column is put away is remembered.
+
 ## 0.3.0 (2026-12-05)
 
 - The column beside the picture is used: Both, Mid and Side to

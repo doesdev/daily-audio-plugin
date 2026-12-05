@@ -153,11 +153,31 @@ equally late and the curve is exactly as drawn to the top.
 **Linear length** is how late linear phase is: 40, 85, 170, 340 or
 680 ms. Longer, and narrow bands are right further down. Your host is
 told the latency and keeps the track in time; expect a short gap in
-the sound when it changes. **Linear bands that follow** is how many
-of the bands that follow the level are linear too, the lowest first;
-the rest run as filters after. **Hears ahead** is how far ahead of
-the sound those bands listen, so the gain has moved by the time the
-sound arrives. It adds no latency.
+the sound when it changes.
+
+A band that follows the level can be linear too. Each says for
+itself: **Linear**, at the foot of its Level view, which is there
+while the phase is Linear. A band set so costs about what all the
+bands that stay as set cost together, and adds no latency; one not
+set runs as a filter after the rest. Changing it is a short gap in
+the sound, as changing the length is. The panel says how many are.
+A band on both sides can be linear only if no band is on a part
+alone, and one on the middle or the sides only if none is on the
+left or right alone.
+
+![A band set linear as it follows the level](images/level-linear.png)
+
+**Hears ahead** is how far ahead of the sound those bands listen, so
+the gain has moved by the time the sound arrives. It adds no
+latency.
+
+**When rendering** is what a render to a file gets. Best makes every
+band that follows the level linear, where the parts allow, whatever
+each is set to: it costs time, which a render has, and is no later.
+As playing leaves each as it is set. A band that is linear is a
+little different on its sides while it moves from the same band run
+as a filter, so at Best a render of bands not set linear is not
+quite what was heard.
 
 ### Output, the two halves and Match
 
@@ -184,168 +204,192 @@ A host lists every band's settings by name, for automation:
   **Band 1 reach**, **Band 1 attack**, **Band 1 release**,
   **Band 1 over or under**, **Band 1 against the whole sound**,
   **Band 1 key**,
-  **Band 1 bypass**.
+  **Band 1 bypass**,
+  **Band 1 linear**.
 - **Band 2**, **Band 2 shape**, **Band 2 frequency**, **Band 2 gain**,
   **Band 2 width**, **Band 2 slope**, **Band 2 part**,
   **Band 2 follows level**, **Band 2 threshold**, **Band 2 range**,
   **Band 2 reach**, **Band 2 attack**, **Band 2 release**,
   **Band 2 over or under**, **Band 2 against the whole sound**,
   **Band 2 key**,
-  **Band 2 bypass**.
+  **Band 2 bypass**,
+  **Band 2 linear**.
 - **Band 3**, **Band 3 shape**, **Band 3 frequency**, **Band 3 gain**,
   **Band 3 width**, **Band 3 slope**, **Band 3 part**,
   **Band 3 follows level**, **Band 3 threshold**, **Band 3 range**,
   **Band 3 reach**, **Band 3 attack**, **Band 3 release**,
   **Band 3 over or under**, **Band 3 against the whole sound**,
   **Band 3 key**,
-  **Band 3 bypass**.
+  **Band 3 bypass**,
+  **Band 3 linear**.
 - **Band 4**, **Band 4 shape**, **Band 4 frequency**, **Band 4 gain**,
   **Band 4 width**, **Band 4 slope**, **Band 4 part**,
   **Band 4 follows level**, **Band 4 threshold**, **Band 4 range**,
   **Band 4 reach**, **Band 4 attack**, **Band 4 release**,
   **Band 4 over or under**, **Band 4 against the whole sound**,
   **Band 4 key**,
-  **Band 4 bypass**.
+  **Band 4 bypass**,
+  **Band 4 linear**.
 - **Band 5**, **Band 5 shape**, **Band 5 frequency**, **Band 5 gain**,
   **Band 5 width**, **Band 5 slope**, **Band 5 part**,
   **Band 5 follows level**, **Band 5 threshold**, **Band 5 range**,
   **Band 5 reach**, **Band 5 attack**, **Band 5 release**,
   **Band 5 over or under**, **Band 5 against the whole sound**,
   **Band 5 key**,
-  **Band 5 bypass**.
+  **Band 5 bypass**,
+  **Band 5 linear**.
 - **Band 6**, **Band 6 shape**, **Band 6 frequency**, **Band 6 gain**,
   **Band 6 width**, **Band 6 slope**, **Band 6 part**,
   **Band 6 follows level**, **Band 6 threshold**, **Band 6 range**,
   **Band 6 reach**, **Band 6 attack**, **Band 6 release**,
   **Band 6 over or under**, **Band 6 against the whole sound**,
   **Band 6 key**,
-  **Band 6 bypass**.
+  **Band 6 bypass**,
+  **Band 6 linear**.
 - **Band 7**, **Band 7 shape**, **Band 7 frequency**, **Band 7 gain**,
   **Band 7 width**, **Band 7 slope**, **Band 7 part**,
   **Band 7 follows level**, **Band 7 threshold**, **Band 7 range**,
   **Band 7 reach**, **Band 7 attack**, **Band 7 release**,
   **Band 7 over or under**, **Band 7 against the whole sound**,
   **Band 7 key**,
-  **Band 7 bypass**.
+  **Band 7 bypass**,
+  **Band 7 linear**.
 - **Band 8**, **Band 8 shape**, **Band 8 frequency**, **Band 8 gain**,
   **Band 8 width**, **Band 8 slope**, **Band 8 part**,
   **Band 8 follows level**, **Band 8 threshold**, **Band 8 range**,
   **Band 8 reach**, **Band 8 attack**, **Band 8 release**,
   **Band 8 over or under**, **Band 8 against the whole sound**,
   **Band 8 key**,
-  **Band 8 bypass**.
+  **Band 8 bypass**,
+  **Band 8 linear**.
 - **Band 9**, **Band 9 shape**, **Band 9 frequency**, **Band 9 gain**,
   **Band 9 width**, **Band 9 slope**, **Band 9 part**,
   **Band 9 follows level**, **Band 9 threshold**, **Band 9 range**,
   **Band 9 reach**, **Band 9 attack**, **Band 9 release**,
   **Band 9 over or under**, **Band 9 against the whole sound**,
   **Band 9 key**,
-  **Band 9 bypass**.
+  **Band 9 bypass**,
+  **Band 9 linear**.
 - **Band 10**, **Band 10 shape**, **Band 10 frequency**,
   **Band 10 gain**, **Band 10 width**, **Band 10 slope**,
   **Band 10 part**, **Band 10 follows level**, **Band 10 threshold**,
   **Band 10 range**, **Band 10 reach**, **Band 10 attack**,
   **Band 10 release**, **Band 10 over or under**,
   **Band 10 against the whole sound**, **Band 10 key**,
-  **Band 10 bypass**.
+  **Band 10 bypass**,
+  **Band 10 linear**.
 - **Band 11**, **Band 11 shape**, **Band 11 frequency**,
   **Band 11 gain**, **Band 11 width**, **Band 11 slope**,
   **Band 11 part**, **Band 11 follows level**, **Band 11 threshold**,
   **Band 11 range**, **Band 11 reach**, **Band 11 attack**,
   **Band 11 release**, **Band 11 over or under**,
   **Band 11 against the whole sound**, **Band 11 key**,
-  **Band 11 bypass**.
+  **Band 11 bypass**,
+  **Band 11 linear**.
 - **Band 12**, **Band 12 shape**, **Band 12 frequency**,
   **Band 12 gain**, **Band 12 width**, **Band 12 slope**,
   **Band 12 part**, **Band 12 follows level**, **Band 12 threshold**,
   **Band 12 range**, **Band 12 reach**, **Band 12 attack**,
   **Band 12 release**, **Band 12 over or under**,
   **Band 12 against the whole sound**, **Band 12 key**,
-  **Band 12 bypass**.
+  **Band 12 bypass**,
+  **Band 12 linear**.
 - **Band 13**, **Band 13 shape**, **Band 13 frequency**,
   **Band 13 gain**, **Band 13 width**, **Band 13 slope**,
   **Band 13 part**, **Band 13 follows level**, **Band 13 threshold**,
   **Band 13 range**, **Band 13 reach**, **Band 13 attack**,
   **Band 13 release**, **Band 13 over or under**,
   **Band 13 against the whole sound**, **Band 13 key**,
-  **Band 13 bypass**.
+  **Band 13 bypass**,
+  **Band 13 linear**.
 - **Band 14**, **Band 14 shape**, **Band 14 frequency**,
   **Band 14 gain**, **Band 14 width**, **Band 14 slope**,
   **Band 14 part**, **Band 14 follows level**, **Band 14 threshold**,
   **Band 14 range**, **Band 14 reach**, **Band 14 attack**,
   **Band 14 release**, **Band 14 over or under**,
   **Band 14 against the whole sound**, **Band 14 key**,
-  **Band 14 bypass**.
+  **Band 14 bypass**,
+  **Band 14 linear**.
 - **Band 15**, **Band 15 shape**, **Band 15 frequency**,
   **Band 15 gain**, **Band 15 width**, **Band 15 slope**,
   **Band 15 part**, **Band 15 follows level**, **Band 15 threshold**,
   **Band 15 range**, **Band 15 reach**, **Band 15 attack**,
   **Band 15 release**, **Band 15 over or under**,
   **Band 15 against the whole sound**, **Band 15 key**,
-  **Band 15 bypass**.
+  **Band 15 bypass**,
+  **Band 15 linear**.
 - **Band 16**, **Band 16 shape**, **Band 16 frequency**,
   **Band 16 gain**, **Band 16 width**, **Band 16 slope**,
   **Band 16 part**, **Band 16 follows level**, **Band 16 threshold**,
   **Band 16 range**, **Band 16 reach**, **Band 16 attack**,
   **Band 16 release**, **Band 16 over or under**,
   **Band 16 against the whole sound**, **Band 16 key**,
-  **Band 16 bypass**.
+  **Band 16 bypass**,
+  **Band 16 linear**.
 - **Band 17**, **Band 17 shape**, **Band 17 frequency**,
   **Band 17 gain**, **Band 17 width**, **Band 17 slope**,
   **Band 17 part**, **Band 17 follows level**, **Band 17 threshold**,
   **Band 17 range**, **Band 17 reach**, **Band 17 attack**,
   **Band 17 release**, **Band 17 over or under**,
   **Band 17 against the whole sound**, **Band 17 key**,
-  **Band 17 bypass**.
+  **Band 17 bypass**,
+  **Band 17 linear**.
 - **Band 18**, **Band 18 shape**, **Band 18 frequency**,
   **Band 18 gain**, **Band 18 width**, **Band 18 slope**,
   **Band 18 part**, **Band 18 follows level**, **Band 18 threshold**,
   **Band 18 range**, **Band 18 reach**, **Band 18 attack**,
   **Band 18 release**, **Band 18 over or under**,
   **Band 18 against the whole sound**, **Band 18 key**,
-  **Band 18 bypass**.
+  **Band 18 bypass**,
+  **Band 18 linear**.
 - **Band 19**, **Band 19 shape**, **Band 19 frequency**,
   **Band 19 gain**, **Band 19 width**, **Band 19 slope**,
   **Band 19 part**, **Band 19 follows level**, **Band 19 threshold**,
   **Band 19 range**, **Band 19 reach**, **Band 19 attack**,
   **Band 19 release**, **Band 19 over or under**,
   **Band 19 against the whole sound**, **Band 19 key**,
-  **Band 19 bypass**.
+  **Band 19 bypass**,
+  **Band 19 linear**.
 - **Band 20**, **Band 20 shape**, **Band 20 frequency**,
   **Band 20 gain**, **Band 20 width**, **Band 20 slope**,
   **Band 20 part**, **Band 20 follows level**, **Band 20 threshold**,
   **Band 20 range**, **Band 20 reach**, **Band 20 attack**,
   **Band 20 release**, **Band 20 over or under**,
   **Band 20 against the whole sound**, **Band 20 key**,
-  **Band 20 bypass**.
+  **Band 20 bypass**,
+  **Band 20 linear**.
 - **Band 21**, **Band 21 shape**, **Band 21 frequency**,
   **Band 21 gain**, **Band 21 width**, **Band 21 slope**,
   **Band 21 part**, **Band 21 follows level**, **Band 21 threshold**,
   **Band 21 range**, **Band 21 reach**, **Band 21 attack**,
   **Band 21 release**, **Band 21 over or under**,
   **Band 21 against the whole sound**, **Band 21 key**,
-  **Band 21 bypass**.
+  **Band 21 bypass**,
+  **Band 21 linear**.
 - **Band 22**, **Band 22 shape**, **Band 22 frequency**,
   **Band 22 gain**, **Band 22 width**, **Band 22 slope**,
   **Band 22 part**, **Band 22 follows level**, **Band 22 threshold**,
   **Band 22 range**, **Band 22 reach**, **Band 22 attack**,
   **Band 22 release**, **Band 22 over or under**,
   **Band 22 against the whole sound**, **Band 22 key**,
-  **Band 22 bypass**.
+  **Band 22 bypass**,
+  **Band 22 linear**.
 - **Band 23**, **Band 23 shape**, **Band 23 frequency**,
   **Band 23 gain**, **Band 23 width**, **Band 23 slope**,
   **Band 23 part**, **Band 23 follows level**, **Band 23 threshold**,
   **Band 23 range**, **Band 23 reach**, **Band 23 attack**,
   **Band 23 release**, **Band 23 over or under**,
   **Band 23 against the whole sound**, **Band 23 key**,
-  **Band 23 bypass**.
+  **Band 23 bypass**,
+  **Band 23 linear**.
 - **Band 24**, **Band 24 shape**, **Band 24 frequency**,
   **Band 24 gain**, **Band 24 width**, **Band 24 slope**,
   **Band 24 part**, **Band 24 follows level**, **Band 24 threshold**,
   **Band 24 range**, **Band 24 reach**, **Band 24 attack**,
   **Band 24 release**, **Band 24 over or under**,
   **Band 24 against the whole sound**, **Band 24 key**,
-  **Band 24 bypass**.
+  **Band 24 bypass**,
+  **Band 24 linear**.
 
 A band a host switches on appears on the picture; the bands are
 counted there from the lowest pitch up, not by these numbers.
