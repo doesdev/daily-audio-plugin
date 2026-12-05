@@ -131,6 +131,33 @@ Eight bells, shelves and tilts thrown anywhere at 44.1 kHz, forty
 times over, are together within 0.10 dB of their analog selves added
 up, at every pitch to 20 kHz.
 
+### What twice the rate would buy
+
+Measured on 5 December, for a render setting that was asked about
+and not built. The same table with the bands run at 88.2 kHz, which
+is a 44.1 kHz session at twice its rate:
+
+| | to 1 kHz | to 5 kHz | to 10 kHz | to 16 kHz |
+|---|---|---|---|---|
+| Bell | 0.00 | 0.02 | 0.02 | 0.02 |
+| Shelf, 12 dB | 0.00 | 0.00 | 0.02 | 0.06 |
+| Shelf and tilt, 6 dB | 0.01 | 0.02 | 0.08 | 0.18 |
+| High cut | 0.41 | 0.31 | 0.13 | 0.06 |
+| Low cut | 0.00 | 0.00 | 0.00 | 0.03 |
+| Band pass | 0.37 | 0.08 | 0.04 | 0.04 |
+| Notch | 0.00 | 0.01 | 0.01 | 0.08 |
+
+So the bands themselves would be three to ten times nearer. But the
+sound has to be taken up to that rate and back, and the kit's
+filters for that (`docs/quality.md`) leave alone only what is under
+0.417 of the rate: 20 kHz at 48 kHz, and 18.4 kHz at 44.1 kHz. A
+bend sends only what it adds through them; an equaliser would send
+the whole sound, and at 44.1 kHz lose its top 1.6 kHz to gain a
+quarter of a dB on a bell. It would also cost the bands twice over
+and the two filters besides, and be late by them. Not measured: that
+cost and that lateness. It is worth building only with filters made
+for the purpose, flat to 20 kHz at 44.1 kHz, and those are long.
+
 What the figures left over a quarter of a dB are:
 
 - The high cut's and the band pass's are far down their slopes. A
