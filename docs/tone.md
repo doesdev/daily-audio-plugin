@@ -201,9 +201,12 @@ magnetise for as long as it sounds: their pitches move up and they
 widen in time with it. With nothing shared it is the bands in a row.
 
 The way the bands of a real passive equaliser lean on one another is
-the circuit they share, through their impedances, and is not here. It has no settings for a plugin to take
-yet: the first plugin built on it brings those, and its place in
-this window.
+the circuit they share, through their impedances, and is not here.
+
+A plugin takes the coil as four settings: `kit::coil_drive`,
+`coil_size`, `coil_iron`, and `coil_share` where its bands are on
+one core. Yoke is the first to. They are numbers on its sheet for
+now: the coil's own place in this window is drawn and not yet agreed.
 
 ## How to check a change
 

@@ -54,6 +54,7 @@
     "stereo": "It treats left and right alike and never splits them into mid and side. A plugin made from it that does takes the listen pills, and the Stereo sheet comes with them",
     "bands": true,
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
-    "eq": "It bends the sound and nothing more. A plugin made from it that shapes tone takes the kit's bands (`kit::eq_bands`) and the page's `equaliser`"
+    "eq": "It bends the sound and nothing more. A plugin made from it that shapes tone takes the kit's bands (`kit::eq_bands`) and the page's `equaliser`",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
   }
 }

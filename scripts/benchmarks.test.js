@@ -83,7 +83,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     stereo: none,
     bands: none,
     follow: none,
-    eq: none
+    eq: none,
+    coil: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -113,7 +114,8 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
     stereo: 'No',
     bands: 'No',
     follow: 'No',
-    eq: 'No'
+    eq: 'No',
+    coil: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -160,6 +162,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
       bands: no,
       follow: no,
       eq: no,
+      coil: no,
       ...tools
     }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
@@ -200,20 +203,22 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
     'echo: tools.stereo must be true, or say why it makes no sense here',
     'echo: tools.bands must be true, or say why it makes no sense here',
     'echo: tools.follow must be true, or say why it makes no sense here',
-    'echo: tools.eq must be true, or say why it makes no sense here'
+    'echo: tools.eq must be true, or say why it makes no sense here',
+    'echo: tools.coil must be true, or say why it makes no sense here'
   ])
   assert.deepEqual(
     said({
       ...older, quality: no, levels: no, stereo: no, bands: no, follow: no,
-      eq: no
+      eq: no, coil: no
     }, ''), [])
   assert.deepEqual(
     said({
       ...older, quality: true, levels: true, stereo: true, bands: true,
-      follow: true, eq: true
+      follow: true, eq: true, coil: true
     },
     'kit::oversampling(21), kit::level_link(24), kit::sides_from(26), ' +
-      'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),'),
+      'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),' +
+      ' kit::coil_drive(50),'),
   [])
   // And saying yes is not having it.
   assert.true(said({

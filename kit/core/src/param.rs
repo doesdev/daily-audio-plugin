@@ -553,6 +553,38 @@ pub const fn iron_ring(id: u32) -> Param {
     .about("How little the load damps that resonance: a smooth roll, or a peak with an edge")
 }
 
+/// The coil's own settings, for any effect with a band made by a
+/// coil that fills (`kit_dsp::Inductor`, `kit_dsp::Coils`): the
+/// transformer's levers, under names of their own. Each rests where
+/// the coil is a plain band.
+pub const fn coil_drive(id: u32) -> Param {
+    share(id, "coil_drive", "Drive", "Coil").about(
+        "How hard the sound is pushed into the coil's core: as it fills, the band gives way, moves up and widens",
+    )
+}
+
+pub const fn coil_size(id: u32) -> Param {
+    range(id, "coil_size", "Size", "Coil", (20.0, 1000.0, 100.0), "Hz")
+        .skew(3.0)
+        .step(1.0)
+        .decimals(0)
+        .about("The pitch at which a full level fills the coil: a band set under it fills sooner")
+}
+
+pub const fn coil_iron(id: u32) -> Param {
+    share(id, "coil_iron", "Iron", "Coil").about(
+        "What the coil is wound on, from nickel, which holds straight and then gives way at once, to steel, which bends early, gives up its lift sooner and remembers",
+    )
+}
+
+/// For bands wound on one core (`kit_dsp::Coils`): how much of it
+/// they share.
+pub const fn coil_share(id: u32) -> Param {
+    share(id, "coil_share", "Share", "Coil").about(
+        "How much of one core the bands are wound on. At nothing each has a core of its own; at all of it, a loud note in one band moves every other for as long as it sounds",
+    )
+}
+
 /// A level meter.
 pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
     Param {
@@ -787,6 +819,21 @@ mod tests {
     const MIX: Param = range(2, "mix", "Mix", "Out", (0.0, 1.0, 0.5), "");
     const MODE: Param = list(3, "mode", "Mode", "Out", &["Soft", "Hard", "Fold"], 1);
     const BYPASS: Param = toggle(4, "bypass", "Bypass", "Out", false);
+
+    #[test]
+    fn the_coils_settings_are_four_and_rest_where_a_coil_is_plain_or_shared() {
+        let coil = [coil_drive(0), coil_size(1), coil_iron(2), coil_share(3)];
+        let keys: Vec<_> = coil.iter().map(|p| p.key).collect();
+        assert_eq!(keys, ["coil_drive", "coil_size", "coil_iron", "coil_share"]);
+        // No drive is a plain band, whatever the rest say.
+        assert_eq!(coil[0].default, 0.0);
+        assert_eq!(coil[1].default, 100.0);
+        for p in coil {
+            assert_eq!(p.group, "Coil");
+            let back = p.plain(p.default_norm());
+            assert_eq!(back, p.default, "{} comes back off its default", p.key);
+        }
+    }
 
     #[test]
     fn every_shared_setting_comes_back_exactly_at_its_default() {

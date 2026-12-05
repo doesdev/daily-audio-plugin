@@ -142,8 +142,14 @@ pub struct Inductor {
     full: f64,
     // Where steel's magnetisation has got to, lagging the flux.
     lag: f64,
-    // The flux as it stood at the last sample.
+    // The flux as it stood at the last sample, and how far up its
+    // curve the core stood, with whatever was beside it.
     at: f64,
+    reach: f64,
+    // The band and the coil as last set, to be set again at
+    // another rate.
+    band: CoilBand,
+    coil: CoilShape,
 }
 
 impl Inductor {
@@ -162,6 +168,9 @@ impl Inductor {
             full: 0.0,
             lag: 0.0,
             at: 0.0,
+            reach: 0.0,
+            band: CoilBand::default(),
+            coil: CoilShape::default(),
         };
         made.set(&CoilBand::default(), &CoilShape::default());
         made
@@ -173,10 +182,12 @@ impl Inductor {
         self.full = 0.0;
         self.lag = 0.0;
         self.at = 0.0;
+        self.reach = 0.0;
     }
 
     /// Sets the band and the coil. Cheap enough for every sample.
     pub fn set(&mut self, band: &CoilBand, coil: &CoilShape) {
+        (self.band, self.coil) = (*band, *coil);
         let hz = (band.hz as f64).clamp(10.0, 0.45 * self.rate);
         let amp = 10f64.powf(band.gain_db.clamp(-30.0, 30.0) as f64 / 40.0);
         let q = (band.q as f64).clamp(0.1, 40.0);
@@ -271,6 +282,7 @@ impl Inductor {
         self.full = full;
         self.lag = lag;
         self.at = flux;
+        self.reach = (flux * self.push + beside).abs();
         let out = self.through * x + self.lift * current + self.low * across;
         match out.is_finite() {
             true => out as f32,
@@ -284,6 +296,24 @@ impl Inductor {
     /// How full the core is now, 0 to 1, for a meter.
     pub fn full(&self) -> f32 {
         self.full as f32
+    }
+
+    /// How far up its curve the core stood at the last sample, with
+    /// whatever was beside it: one is where it starts to give way.
+    /// For `Need`, which works out the rate a bend wants.
+    #[inline]
+    pub fn reach(&self) -> f32 {
+        self.reach as f32
+    }
+}
+
+impl crate::Bend for Inductor {
+    // The band is set again for the new rate; the flux and the
+    // charge are the sound's own and stay.
+    fn retune(&mut self, rate: f32) {
+        self.rate = (rate as f64).max(1.0);
+        let (band, coil) = (self.band, self.coil);
+        self.set(&band, &coil);
     }
 }
 
@@ -343,6 +373,19 @@ impl<const N: usize> Coils<N> {
     /// How full band `index`'s core is now, 0 to 1, for a meter.
     pub fn full(&self, index: usize) -> f32 {
         self.bands.get(index).map_or(0.0, Inductor::full)
+    }
+
+    /// The furthest any band's core stood up its curve at the last
+    /// sample, for `Need`.
+    #[inline]
+    pub fn reach(&self) -> f32 {
+        self.bands.iter().map(Inductor::reach).fold(0.0, f32::max)
+    }
+}
+
+impl<const N: usize> crate::Bend for Coils<N> {
+    fn retune(&mut self, rate: f32) {
+        self.bands.iter_mut().for_each(|band| band.retune(rate));
     }
 }
 
@@ -725,6 +768,42 @@ mod tests {
         }
         assert!(worst.is_finite() && worst < 4096.0, "{worst}");
         assert!(made.full(0) >= 0.0 && made.full(7) == 0.0);
+    }
+
+    #[test]
+    fn told_another_rate_a_band_is_the_same_band_there() {
+        use crate::Bend;
+        let band = bell(400.0, 9.0, 2.0);
+        let mut made = Inductor::new(48_000.0);
+        made.set(&band, &coil(0.0, 100.0, 0.0));
+        made.retune(RATE);
+        let mut sums = [0.0f64; 2];
+        let n = RATE as usize;
+        for i in 0..2 * n {
+            let at = 2.0 * PI * 400.0 * i as f64 / RATE as f64;
+            let y = made.next(0.1 * at.sin() as f32) as f64;
+            if i >= n {
+                sums[0] += y * at.sin();
+                sums[1] += y * at.cos();
+            }
+        }
+        let got = 20.0 * (2.0 * sums[0].hypot(sums[1]) / n as f64 / 0.1).log10();
+        assert!((got - 9.0).abs() < 0.05, "{got}");
+    }
+
+    #[test]
+    fn it_says_how_far_up_its_curve_the_core_stands() {
+        let mut made = stack(1.0, 0.8);
+        assert_eq!(made.reach(), 0.0);
+        let mut most = 0.0f32;
+        for i in 0..RATE as usize / 4 {
+            made.next(0.7 * (2.0 * PI * 70.0 * i as f64 / RATE as f64).sin() as f32);
+            most = most.max(made.reach());
+        }
+        assert!(
+            most > 0.5,
+            "a loud low note takes it well up its curve: {most}"
+        );
     }
 
     #[test]

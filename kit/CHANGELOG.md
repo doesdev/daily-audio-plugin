@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- The coil has settings for a plugin: `kit::coil_drive`,
+  `coil_size`, `coil_iron` and, for bands on one core, `coil_share`.
+  It is a tool of the kit now, and every plugin's `benchmark.json`
+  says whether it takes it. `Inductor` and `Coils` can be told the
+  rate they run at and say how far up its curve the core stands, so
+  they run through the oversampler like any bend.
 - `kit_dsp::Coils<N>`: several inductor bands wound on one core.
   `share` is how much of it they share: at nought it is the bands in
   a row, sample for sample, and at one a loud low note under one
