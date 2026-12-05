@@ -6,7 +6,7 @@ import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows, equaliser
+  follows, equaliser, eitherSide
 } from './kit/kit.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
@@ -40,6 +40,18 @@ const curve = (ui) => (pen) => {
 const pick = (ui, keys) => keys.split(' ').map((key) => ui.p[key])
 
 const PAGES = {
+  sides: (ui) => {
+    const own = picture(ui, curve(ui))
+    const numbers = values(value(ui.p.drive, { ui }), value(ui.p.tone, { ui }))
+    const eqs = eitherSide(ui, { around: 'the room', own: [own, numbers] })
+    return [
+      glass(
+        header(ui, { note: 'An equaliser either side' }),
+        eqs.bar,
+        stage(own, eqs.pictures)),
+      sheet(eqs.rows, numbers, eqs.values, foot(ui, eqs.foots, eqs.done))
+    ]
+  },
   eq: (ui) => {
     const eq = equaliser(ui, { key: true })
     return [

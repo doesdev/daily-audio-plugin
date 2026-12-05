@@ -489,7 +489,9 @@ moved costs a comparison. On the page, `equaliser(ui, { set })` gives
 back its parts: `picture` for the glass, `row`, `values` and `foot`
 for the sheet, and `phase`, the pill for `header`'s `extra`. A plugin
 with two (`EqSet::Before` and `After`, keys `pre` and `post`) calls
-it twice.
+`eitherSide(ui, { around: 'the room', own })` instead, which builds
+both, the row on the glass they open from and the button that puts
+one away, and hides the page's `own` parts while one is open.
 
 ## Too large for a daily run
 

@@ -5560,3 +5560,71 @@ const eqPhase = (ui) => {
     text: help ? phase.row.about : ''
   }))
 }
+
+// Two equalisers either side of what a plugin does (`kit::EqSet`'s
+// `Before` and `After`, keys `pre` and `post`): one for what goes in
+// and one for what comes out. `opts.around` is what they stand either
+// side of, as it is said ("the room"), and `opts.own` the parts of
+// the plugin's own page that give way while one is open. Returns
+// `bar`, the row on the glass they open from; `pictures`, `rows`,
+// `values` and `foots`, each equaliser's parts for the page to place;
+// `done`, the button that puts an open one away; and `open()`, which
+// one is open now, or null.
+const SIDE_LINES = {
+  pre: 'M2 16C8 16 9 8 14 8H26',
+  post: 'M2 15C6 15 6 8 11 8S15 11 19 11S22 14 26 14'
+}
+export const eitherSide = (ui, opts = {}) => {
+  const around = opts.around ?? 'it'
+  const said = {
+    pre: [`Before ${around}`, `what goes into ${around}`],
+    post: [`After ${around}`, `what comes out of ${around}`]
+  }
+  let open = null
+  const eqs = ['pre', 'post'].map((set) => {
+    const [name, what] = said[set]
+    const eq = equaliser(ui, {
+      set,
+      key: opts.key,
+      label: `The equaliser ${name.toLowerCase()}: ${what}. The sound as ` +
+        'columns, the curve over it, and a dot for each band. Drag a dot ' +
+        'to move its band, double-click the glass to add one there'
+    })
+    const button = h('button.kit-option.kit-eq-side', {
+      type: 'button', onclick: () => show(open === set ? null : set)
+    }, svg('0 0 28 20', h('path', { d: SIDE_LINES[set] })), name)
+    return {
+      set, what, eq, button, parts: [eq.picture, eq.row, eq.values, eq.foot]
+    }
+  })
+  const done = h('button.kit-option.kit-eq-done', {
+    type: 'button', onclick: () => show(null)
+  }, 'Done')
+  const note = h('span.kit-eq-bar-note')
+  const show = (set) => {
+    open = set
+    // What a builder gave back as several elements gives way whole.
+    ;(opts.own ?? []).flat(Infinity).forEach((el) => {
+      el.hidden = Boolean(set)
+    })
+    done.hidden = !set
+    eqs.forEach((one) => {
+      one.parts.forEach((el) => { el.hidden = one.set !== set })
+      one.button.setAttribute('aria-pressed', String(one.set === set))
+    })
+    note.textContent = eqs.find((one) => one.set === set)?.what ??
+      `${said.pre[1]}, and ${said.post[1].replace(around, 'it')}`
+  }
+  show(null)
+  return {
+    bar: h('div.kit-eq-bar', {},
+      h('span.kit-eq-bar-title', {}, 'Equaliser'),
+      eqs.map((one) => one.button), note),
+    pictures: eqs.map((one) => one.eq.picture),
+    rows: eqs.map((one) => one.eq.row),
+    values: eqs.map((one) => one.eq.values),
+    foots: eqs.map((one) => one.eq.foot),
+    done,
+    open: () => open
+  }
+}

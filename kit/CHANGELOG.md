@@ -6,6 +6,10 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- `eitherSide(ui, { around, own })` on the page: two equalisers
+  either side of what a plugin does, opened from a row on the glass
+  in the page's own place and put away with Done. It was Kit Room's
+  own; Stillroom takes it too, and neither writes it.
 - The equaliser has a face: `equaliser(ui)` on the page, built from
   the boards in `design/canvas/eq`. A plugin gets its picture (the
   sound as columns, the curve, a dot for each band to drag), a row

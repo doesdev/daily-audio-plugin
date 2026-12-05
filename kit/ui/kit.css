@@ -2298,3 +2298,21 @@ button { cursor: pointer; }
 .kit-chooser .kit-unit { font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .kit-eq-phase { min-width: 0; flex: 0 1 auto; }
 .kit-eq-phase span { overflow: hidden; text-overflow: ellipsis; }
+
+/* Two equalisers either side of what a plugin does: the row on the
+   glass they open from. */
+.kit-eq-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.kit-eq-bar-title, .kit-eq-bar-note { color: var(--g-soft); }
+.kit-eq-bar-note { margin-left: auto; font-size: 12px; }
+.kit-eq-side {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 0 10px;
+}
+/* Putting an equaliser away is the last thing in the foot. */
+.kit-eq-done { order: 3; flex: none; }
