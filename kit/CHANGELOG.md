@@ -6,6 +6,14 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- `kit_dsp::Inductor`: a bell made by a coil that fills, beside the
+  transformer and with its levers (`CoilShape`: drive, size, iron).
+  Quiet or undriven it is a plain bell; pushed, the lift gives way
+  and moves up, the band widens and odd harmonics come, sooner for
+  a band under the coil's size and sooner on steel than nickel.
+  0.28% of a core at 48 kHz. It bends, so a plugin runs it through
+  the oversampler. No settings for a plugin and no window yet: the
+  first plugin built on it brings those (`docs/tone.md`).
 - `eitherSide(ui, { around, own })` on the page: two equalisers
   either side of what a plugin does, opened from a row on the glass
   in the page's own place and put away with Done. It was Kit Room's
