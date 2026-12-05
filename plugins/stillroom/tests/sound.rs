@@ -6,7 +6,8 @@ use kit_dsp::PitchRead;
 use kit_test::signals;
 use stillroom::{
     AS_HELD, AS_MOVING, BLOOM, HELD, KEEP, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT, PREDELAY,
-    SETTLE, STEADY, Stillness, Stillroom, decay_at, feed, note_fraction, room_fraction, tilt,
+    SETTLE, STEADY, STILL, Stillness, Stillroom, decay_at, feed, note_fraction, room_fraction,
+    tilt,
 };
 
 const RATE: f32 = 48_000.0;
@@ -367,4 +368,78 @@ fn the_host_is_told_the_tail_is_as_long_as_the_longest_room() {
     assert!(runner.tail() as f32 >= 30.0 * RATE, "{}", runner.tail());
     let runner = with(&[(HELD, 2.0), (MOVING, 5.0)]);
     assert!(runner.tail() as f32 >= 5.0 * RATE, "{}", runner.tail());
+}
+
+// ---- the equalisers, before the room and after it
+
+use kit::{EQ_BAND_SETTINGS, EQ_GAIN, EQ_HZ, EQ_ON, EQ_SHAPE, EQ_SLOPE};
+use stillroom::{EQ_AFTER, EQ_BEFORE};
+
+// The settings of band `n` (from 0) of the equaliser that starts at
+// `first`: on, and whatever `more` says.
+fn band(first: usize, n: usize, more: &[(usize, f64)]) -> Vec<(usize, f64)> {
+    let at = first + n * EQ_BAND_SETTINGS;
+    std::iter::once((at + EQ_ON, 1.0))
+        .chain(more.iter().map(|&(field, plain)| (at + field, plain)))
+        .collect()
+}
+
+// How loud the room rings, in dB, in the half second after a burst
+// at `hz` has stopped, all of it the room.
+fn ring_db(settings: &[(usize, f64)], hz: f32) -> f32 {
+    let all: Vec<(usize, f64)> = settings.iter().copied().chain([(MIX, 100.0)]).collect();
+    let tone = signals::sine(RATE, 0.2, hz, 0.5);
+    let whole: Vec<f32> = tone.iter().copied().chain(vec![0.0; SECOND / 2]).collect();
+    let out = through(&mut with(&all), &whole);
+    db(rms(&out[tone.len()..]))
+}
+
+#[test]
+fn a_low_cut_before_the_room_keeps_the_bass_out_of_it() {
+    let cut = band(
+        EQ_BEFORE,
+        0,
+        &[(EQ_SHAPE, 3.0), (EQ_HZ, 500.0), (EQ_SLOPE, 3.0)],
+    );
+    let bass = ring_db(&[], 80.0) - ring_db(&cut, 80.0);
+    let top = ring_db(&[], 3000.0) - ring_db(&cut, 3000.0);
+    assert!(bass > 30.0, "the bass rings {bass} dB less");
+    assert!(top.abs() < 1.0, "the top is moved by {top} dB");
+}
+
+#[test]
+fn a_high_cut_after_the_room_darkens_what_comes_out_of_it() {
+    let cut = band(
+        EQ_AFTER,
+        0,
+        &[(EQ_SHAPE, 4.0), (EQ_HZ, 800.0), (EQ_SLOPE, 3.0)],
+    );
+    let top = ring_db(&[], 5000.0) - ring_db(&cut, 5000.0);
+    let low = ring_db(&[], 200.0) - ring_db(&cut, 200.0);
+    assert!(top > 30.0, "the top rings {top} dB less");
+    assert!(low.abs() < 1.0, "the low middle is moved by {low} dB");
+}
+
+#[test]
+fn the_equalisers_shape_the_room_and_not_the_sound_or_what_the_pitch_is_read_from() {
+    // With none of the room in the Mix, what comes out is what went
+    // in, whatever the equalisers are set to.
+    let mut cuts = band(EQ_BEFORE, 0, &[(EQ_GAIN, -18.0), (EQ_HZ, 440.0)]);
+    cuts.extend(band(EQ_AFTER, 0, &[(EQ_GAIN, -18.0), (EQ_HZ, 440.0)]));
+    let tone = signals::sine(RATE, 1.0, 440.0, 0.5);
+    let mut dry = cuts.clone();
+    dry.push((MIX, 0.0));
+    let out = through(&mut with(&dry), &tone);
+    let moved = db(rms(&out[4800..]) / rms(&tone[4800..]));
+    assert!(moved.abs() < 0.1, "the dry sound is moved by {moved} dB");
+    // And the note is still read, and held, with its own pitch cut
+    // out of the room: the reader hears the sound, not the room's
+    // feed.
+    let mut runner = with(&cuts);
+    through(&mut runner, &tone);
+    assert!(
+        runner.meters()[STILL] > 0.9,
+        "still {}",
+        runner.meters()[STILL]
+    );
 }

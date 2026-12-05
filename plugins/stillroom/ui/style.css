@@ -1,6 +1,6 @@
 /* Stillroom's own look, over the kit's. Six settings sit in one row
    rather than the kit's four: the five that set how the room follows
    the note, and the Mix. */
-.kit-values {
+.kit-values:not(.kit-eq-values) {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
