@@ -26,7 +26,7 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: one curve for every part together, the sound drawn after the equaliser only and coarsely under 100 Hz, no sound before it or from the sidechain, no peak grabbed to make a band, no band soloed, no several bands moved at once, no piano along the bottom. Next: a curve for each part, and a finer picture of the sound with the sound before it behind."
+      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: one curve for every part together, the sound drawn after the equaliser only and coarsely under 100 Hz, no sound before it or from the sidechain, no peak grabbed to make a band, no several bands moved at once, no piano along the bottom. Next: a curve for each part, and a finer picture of the sound with the sound before it behind."
     },
     "precision": {
       "verdict": "under",
@@ -34,7 +34,7 @@
     },
     "compare": {
       "verdict": "under",
-      "note": "Undo, redo and A/B from the kit, and Match, which holds the level out to the level in so a curve is judged by its tone: what the leaders call auto gain. Under them in having no EQ match and no way to hear one band alone."
+      "note": "Undo, redo and A/B from the kit, and Match, which holds the level out to the level in so a curve is judged by its tone: what the leaders call auto gain. Each band has a power button, and headphones that play the sound round it alone, after every band has changed it. Under them in having no EQ match, and in that listening cannot be held for a moment as Pro-Q 4's is or play only what a band changes."
     },
     "explains": {
       "verdict": "meets",

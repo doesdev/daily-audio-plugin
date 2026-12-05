@@ -1,5 +1,12 @@
 # Kit Room: what changed
 
+## 0.3.0 (2026-12-05)
+
+- Each band of the equalisers before and after the room has a power
+  button, which switches it off and keeps it, and headphones, which
+  play the sound round that band alone, after every band has changed
+  it. Listening is never saved or rendered.
+
 ## 0.2.1 (2026-12-05)
 
 - Nothing you will notice: the way its two equalisers open and are

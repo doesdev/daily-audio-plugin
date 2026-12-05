@@ -1,5 +1,15 @@
 # Kit EQ: what changed
 
+## 0.2.0 (2026-12-05)
+
+- Every band has a power button: off, it keeps its place and its
+  numbers and is not heard. Alt and a click on its dot does the same,
+  and each band has one in the list. A host sees it as the band's
+  bypass.
+- Every band can be listened to alone, with the headphones: the sound
+  round its pitch after every band has changed it. It latches, moves
+  with the band chosen, and is never saved or rendered.
+
 ## 0.1.0 (2026-12-05)
 
 - First release: the kit's equaliser on its own, free. Up to 24
