@@ -61,6 +61,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 | `settings_at_their_ends_stay_finite` | Any sample not a number with every setting at one end or the other, the ends changed every block, as clap-validator fuzzes them |
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
+| `runs_on_a_small_stack` | A plugin too large to make and run on half a megabyte of stack, which a host's thread on Windows may not have to spare: box what is large |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
 | `never_allocates` | Any allocation or free in `process` |
 | `is_within_budget` | Over 10% of a core on average, or a block over half its own length |

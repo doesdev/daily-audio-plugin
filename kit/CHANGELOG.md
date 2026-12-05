@@ -4,7 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
-## 2026-12-04
+## 2026-12-05
 
 - The equaliser has a face: `equaliser(ui)` on the page, built from
   the boards in `design/canvas/eq`. A plugin gets its picture (the
@@ -24,6 +24,20 @@ is in that plugin's own `CHANGELOG.md`.
   `kit_dsp::EqBand::read` reads a band back from them.
 - The equaliser is a tool of the kit now: every plugin's
   `benchmark.json` says whether it takes it.
+- The equaliser keeps its bands on the heap. It was 122,000 bytes
+  wherever it was put, and a plugin with two of them, made on a
+  host's thread and moved about in it, overflowed a Windows
+  thread's stack: both validators crashed on Kit Room before it was
+  ever released. It is under a thousand bytes now, and nothing
+  about its sound or its cost changes.
+- Every plugin is made and run on a stack of half a megabyte
+  (`runs_on_a_small_stack` in the suite), so what crashed only on
+  Windows fails everywhere.
+- The test host for VST3 has room for a thousand settings changed in
+  one block, where it had sixty-four.
+
+## 2026-12-04
+
 - `kit_dsp::Eq::linear_dynamic(rate, ms, slots)`: in linear phase,
   bands that follow the level can be linear too, each with a long
   filter of its own for what it adds as it moves; and since the

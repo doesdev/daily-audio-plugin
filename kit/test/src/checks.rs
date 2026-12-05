@@ -189,6 +189,30 @@ pub fn sounds_at_its_defaults<P: Plugin>() {
     assert!(peak > 0.001, "{what} came out at a peak of {peak}");
 }
 
+/// The stack a plugin is made and run on in this check: half a
+/// megabyte, where a thread on Windows has one and a host may have
+/// used a good deal of it before the plugin is asked for anything.
+pub const SMALL_STACK: usize = 512 * 1024;
+
+/// A plugin can be made and run on a small stack. One with two of
+/// the kit's equalisers was a quarter of a megabyte, built on the
+/// stack and moved about in it, and crashed both validators on
+/// Windows while every test here passed on a thread with two
+/// megabytes: what is large lives on the heap, put there as it is
+/// made.
+pub fn runs_on_a_small_stack<P: Plugin>() {
+    let ran = std::thread::Builder::new()
+        .stack_size(SMALL_STACK)
+        .spawn(|| {
+            let mut runner = Runner::<P>::new(RATE, 256);
+            let audio = signals::sung(RATE);
+            play(&mut runner, &audio[..4096], &notes::<P>(RATE), 256).len()
+        })
+        .expect("a thread to run it on")
+        .join();
+    assert!(ran.is_ok_and(|frames| frames > 0), "it did not run");
+}
+
 /// The same input gives the same output, sample for sample: anything
 /// random in it starts from the same seed every time.
 pub fn is_deterministic<P: Plugin>() {

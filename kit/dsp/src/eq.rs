@@ -1527,12 +1527,15 @@ pub struct Eq {
     // samples a move is given.
     by: f64,
     over: u32,
-    lanes: [Lane; MOST_EQ_BANDS],
+    // Kept off the stack: twenty-four bands are over a hundred
+    // thousand bytes, and a plugin with two equalisers made on a
+    // host's thread would be more than a small stack holds.
+    lanes: Box<[Lane; MOST_EQ_BANDS]>,
     // One past the last lane that is doing anything.
     top: usize,
     // What puts the top right, one for each part of the sound: a
     // single first order section each, after the bands.
-    mends: [Lane; PARTS.len()],
+    mends: Box<[Lane; PARTS.len()]>,
     // The pitches it is put right at, in radians a sample.
     at: [f64; MENDS],
     // Whether a band has been set since the top was last put right,
@@ -1545,6 +1548,16 @@ pub struct Eq {
     slow: f64,
     // In linear phase: what runs the bands that stay as set.
     linear: Option<Box<Linear>>,
+}
+
+// `N` lanes made where they will stay, each as `make` has it, and
+// never all at once on the stack.
+fn lanes<const N: usize>(make: impl Fn(usize) -> Lane) -> Box<[Lane; N]> {
+    let all: Box<[Lane]> = (0..N).map(make).collect();
+    match all.try_into() {
+        Ok(lanes) => lanes,
+        Err(_) => unreachable!("as many were made as were asked for"),
+    }
 }
 
 // A band as the filters in a row are to run it: in linear phase the
@@ -1582,10 +1595,10 @@ impl Eq {
             rate,
             by: 1.0 - (-1.0 / (EASE_MS * 0.001 * rate)).exp(),
             over: ((EASE_OUT * EASE_MS * 0.001 * rate) as u32).max(1),
-            lanes: [Lane::new(); MOST_EQ_BANDS],
+            lanes: lanes(|_| Lane::new()),
             top: 0,
-            mends: PARTS.map(|place| Lane {
-                place,
+            mends: lanes(|k| Lane {
+                place: PARTS[k],
                 ..Lane::new()
             }),
             stale: false,
@@ -1630,7 +1643,7 @@ impl Eq {
         if let Some(linear) = &mut self.linear {
             linear.reset();
         }
-        for lane in self.lanes.iter_mut().chain(&mut self.mends) {
+        for lane in self.lanes.iter_mut().chain(self.mends.iter_mut()) {
             for section in &mut lane.sections {
                 (section.held, section.cold) = ([[0.0; 2]; 2], [true; 2]);
             }
@@ -1680,7 +1693,7 @@ impl Eq {
                 lane.short = short(&lane.ran, self.rate, &self.at);
             }
         }
-        for mend in &mut self.mends {
+        for mend in self.mends.iter_mut() {
             let mut all = [0.0; MENDS];
             for lane in &self.lanes[..self.top] {
                 if lane.asked.on && lane.asked.place == mend.place {
@@ -1727,7 +1740,10 @@ impl Eq {
             linear.settle();
         }
         self.mend();
-        for lane in self.lanes[..self.top].iter_mut().chain(&mut self.mends) {
+        for lane in self.lanes[..self.top]
+            .iter_mut()
+            .chain(self.mends.iter_mut())
+        {
             while lane.left > 0 {
                 lane.left = 1;
                 lane.ease(self.rate, 1.0, 1);
@@ -1797,7 +1813,7 @@ impl Eq {
                 (l, r) = lane.next(l, r);
             }
         }
-        for lane in &mut self.mends {
+        for lane in self.mends.iter_mut() {
             if lane.left > 0 {
                 lane.ease(self.rate, self.by, self.over);
             }
@@ -1866,6 +1882,15 @@ impl Eq {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_equaliser_is_small_to_hand_about_whatever_it_holds() {
+        // Its bands live on the heap. A plugin with two of them was
+        // 245,000 bytes made on a host's thread, which a Windows
+        // thread's megabyte of stack did not survive being moved
+        // about in: both validators crashed on it.
+        assert!(std::mem::size_of::<Eq>() < 1024);
+    }
 
     #[test]
     fn the_analog_curve_is_the_one_the_page_draws() {
