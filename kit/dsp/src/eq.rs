@@ -191,6 +191,70 @@ impl Default for EqDynamic {
     }
 }
 
+/// How many settings of a plugin one band is read from.
+pub const EQ_BAND_SETTINGS: usize = 16;
+
+impl EqBand {
+    /// From a plugin's settings, each in its own terms as `at` gives
+    /// them: `first` is the band's first, which is whether it is on,
+    /// and after it in order come its shape, pitch, gain, width,
+    /// slope and part, then whether it follows the level, and the
+    /// threshold, range, reach, attack, release, over or under,
+    /// against the whole sound, and key of a band that does. That
+    /// is the order `kit::eq_bands` lists them in. `ahead_ms` is how
+    /// far ahead a band that follows the level hears, which a
+    /// plugin sets once for all of them.
+    pub fn read(at: impl Fn(usize) -> f32, first: usize, ahead_ms: f32) -> Self {
+        let which = |k: usize| at(first + k).round().max(0.0) as usize;
+        let on = |k: usize| at(first + k) > 0.5;
+        const SHAPES: [Shape; 9] = [
+            Shape::Bell,
+            Shape::LowShelf,
+            Shape::HighShelf,
+            Shape::LowCut,
+            Shape::HighCut,
+            Shape::Notch,
+            Shape::BandPass,
+            Shape::Tilt,
+            Shape::AllPass,
+        ];
+        const PLACES: [Place; 5] = [
+            Place::Stereo,
+            Place::Left,
+            Place::Right,
+            Place::Mid,
+            Place::Side,
+        ];
+        let shape = SHAPES[which(1).min(SHAPES.len() - 1)];
+        let steps = (which(5) as u32 + 1) * SLOPE_STEP;
+        Self {
+            on: on(0),
+            shape,
+            hz: at(first + 2),
+            gain_db: at(first + 3).clamp(-EQ_GAIN, EQ_GAIN),
+            q: at(first + 4).clamp(EQ_Q.0, EQ_Q.1),
+            // A shelf or a tilt is 6 or 12 dB an octave and no more.
+            slope: match shape {
+                Shape::LowCut | Shape::HighCut => steps.min(STEEPEST),
+                _ => steps.min(2 * SLOPE_STEP),
+            },
+            place: PLACES[which(6).min(PLACES.len() - 1)],
+            dynamic: on(7).then(|| EqDynamic {
+                threshold_db: at(first + 8),
+                range_db: at(first + 9),
+                reach_db: at(first + 10),
+                attack_ms: at(first + 11),
+                release_ms: at(first + 12),
+                below: on(13),
+                relative: on(14),
+                keyed: on(15),
+                listen_hz: None,
+                ahead_ms,
+            }),
+        }
+    }
+}
+
 impl Default for EqBand {
     fn default() -> Self {
         Self {
@@ -1463,12 +1527,15 @@ pub struct Eq {
     // samples a move is given.
     by: f64,
     over: u32,
-    lanes: [Lane; MOST_EQ_BANDS],
+    // Kept off the stack: twenty-four bands are over a hundred
+    // thousand bytes, and a plugin with two equalisers made on a
+    // host's thread would be more than a small stack holds.
+    lanes: Box<[Lane; MOST_EQ_BANDS]>,
     // One past the last lane that is doing anything.
     top: usize,
     // What puts the top right, one for each part of the sound: a
     // single first order section each, after the bands.
-    mends: [Lane; PARTS.len()],
+    mends: Box<[Lane; PARTS.len()]>,
     // The pitches it is put right at, in radians a sample.
     at: [f64; MENDS],
     // Whether a band has been set since the top was last put right,
@@ -1481,6 +1548,16 @@ pub struct Eq {
     slow: f64,
     // In linear phase: what runs the bands that stay as set.
     linear: Option<Box<Linear>>,
+}
+
+// `N` lanes made where they will stay, each as `make` has it, and
+// never all at once on the stack.
+fn lanes<const N: usize>(make: impl Fn(usize) -> Lane) -> Box<[Lane; N]> {
+    let all: Box<[Lane]> = (0..N).map(make).collect();
+    match all.try_into() {
+        Ok(lanes) => lanes,
+        Err(_) => unreachable!("as many were made as were asked for"),
+    }
 }
 
 // A band as the filters in a row are to run it: in linear phase the
@@ -1518,10 +1595,10 @@ impl Eq {
             rate,
             by: 1.0 - (-1.0 / (EASE_MS * 0.001 * rate)).exp(),
             over: ((EASE_OUT * EASE_MS * 0.001 * rate) as u32).max(1),
-            lanes: [Lane::new(); MOST_EQ_BANDS],
+            lanes: lanes(|_| Lane::new()),
             top: 0,
-            mends: PARTS.map(|place| Lane {
-                place,
+            mends: lanes(|k| Lane {
+                place: PARTS[k],
                 ..Lane::new()
             }),
             stale: false,
@@ -1566,7 +1643,7 @@ impl Eq {
         if let Some(linear) = &mut self.linear {
             linear.reset();
         }
-        for lane in self.lanes.iter_mut().chain(&mut self.mends) {
+        for lane in self.lanes.iter_mut().chain(self.mends.iter_mut()) {
             for section in &mut lane.sections {
                 (section.held, section.cold) = ([[0.0; 2]; 2], [true; 2]);
             }
@@ -1616,7 +1693,7 @@ impl Eq {
                 lane.short = short(&lane.ran, self.rate, &self.at);
             }
         }
-        for mend in &mut self.mends {
+        for mend in self.mends.iter_mut() {
             let mut all = [0.0; MENDS];
             for lane in &self.lanes[..self.top] {
                 if lane.asked.on && lane.asked.place == mend.place {
@@ -1663,7 +1740,10 @@ impl Eq {
             linear.settle();
         }
         self.mend();
-        for lane in self.lanes[..self.top].iter_mut().chain(&mut self.mends) {
+        for lane in self.lanes[..self.top]
+            .iter_mut()
+            .chain(self.mends.iter_mut())
+        {
             while lane.left > 0 {
                 lane.left = 1;
                 lane.ease(self.rate, 1.0, 1);
@@ -1733,7 +1813,7 @@ impl Eq {
                 (l, r) = lane.next(l, r);
             }
         }
-        for lane in &mut self.mends {
+        for lane in self.mends.iter_mut() {
             if lane.left > 0 {
                 lane.ease(self.rate, self.by, self.over);
             }
@@ -1802,6 +1882,98 @@ impl Eq {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_equaliser_is_small_to_hand_about_whatever_it_holds() {
+        // Its bands live on the heap. A plugin with two of them was
+        // 245,000 bytes made on a host's thread, which a Windows
+        // thread's megabyte of stack did not survive being moved
+        // about in: both validators crashed on it.
+        assert!(std::mem::size_of::<Eq>() < 1024);
+    }
+
+    #[test]
+    fn the_analog_curve_is_the_one_the_page_draws() {
+        // The same bands and the same figures as the page's own test
+        // of its curve (kit/ui/test.js): what is drawn is what the
+        // filters are fitted to.
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 13] = [
+            (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
+            (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
+            (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
+            (Shape::LowShelf, 120.0, 5.0, 0.71, 12, 60.0, 4.6923),
+            (Shape::LowShelf, 120.0, 5.0, 0.71, 6, 120.0, 2.5),
+            (Shape::HighShelf, 11000.0, 4.0, 0.71, 12, 14000.0, 2.8837),
+            (Shape::HighShelf, 8000.0, -6.0, 0.71, 6, 4000.0, -1.2448),
+            (Shape::LowCut, 45.0, 0.0, 0.71, 24, 30.0, -14.2373),
+            (Shape::LowCut, 80.0, 0.0, 1.5, 18, 80.0, 3.5218),
+            (Shape::HighCut, 9000.0, 0.0, 0.71, 96, 10000.0, -14.7726),
+            (Shape::Notch, 1000.0, 0.0, 4.0, 12, 1100.0, -4.3375),
+            (Shape::Tilt, 1000.0, 3.0, 0.71, 6, 4000.0, 1.3206),
+            (Shape::BandPass, 500.0, 0.0, 2.0, 12, 1000.0, -10.0),
+        ];
+        for (shape, hz, gain_db, q, slope, at, db) in cases {
+            let band = EqBand {
+                on: true,
+                shape,
+                hz,
+                gain_db,
+                q,
+                slope,
+                ..EqBand::default()
+            };
+            let got = eq_analog_db(&band, 48_000.0, at);
+            assert!((got - db).abs() < 0.001, "{shape:?} at {at}: {got}");
+        }
+    }
+
+    #[test]
+    fn a_band_is_read_from_a_plugins_settings_in_the_order_the_kit_lists_them() {
+        let rows = [
+            1.0, 3.0, 45.0, 0.0, 0.71, 3.0, 4.0, 0.0, -30.0, -6.0, 12.0, 10.0, 120.0, 0.0, 0.0,
+            0.0, // The second band: a bell that follows the level.
+            1.0, 0.0, 6200.0, -3.0, 3.0, 9.0, 3.0, 1.0, -24.0, -9.0, 8.0, 5.0, 200.0, 1.0, 1.0,
+            1.0,
+        ];
+        let cut = EqBand::read(|i| rows[i], 0, 0.0);
+        assert_eq!(
+            cut,
+            EqBand {
+                on: true,
+                shape: Shape::LowCut,
+                hz: 45.0,
+                gain_db: 0.0,
+                q: 0.71,
+                slope: 24,
+                place: Place::Side,
+                dynamic: None,
+            }
+        );
+        let bell = EqBand::read(|i| rows[i], EQ_BAND_SETTINGS, 10.0);
+        // A bell has no slope to speak of: it is held to a shelf's.
+        assert_eq!(
+            (bell.shape, bell.slope, bell.place),
+            (Shape::Bell, 12, Place::Mid)
+        );
+        assert_eq!(
+            bell.dynamic,
+            Some(EqDynamic {
+                threshold_db: -24.0,
+                range_db: -9.0,
+                reach_db: 8.0,
+                attack_ms: 5.0,
+                release_ms: 200.0,
+                below: true,
+                relative: true,
+                keyed: true,
+                listen_hz: None,
+                ahead_ms: 10.0,
+            })
+        );
+        // Off, it is a band that is not there, whatever else it says.
+        let off = EqBand::read(|i| if i == 0 { 0.0 } else { rows[i] }, 0, 0.0);
+        assert!(!off.on);
+    }
 
     const TAU: f64 = std::f64::consts::TAU;
 

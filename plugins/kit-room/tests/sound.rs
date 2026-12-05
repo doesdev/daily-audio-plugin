@@ -200,3 +200,99 @@ fn silence_in_is_silence_out_and_the_host_is_told_how_long_it_rings() {
     assert_eq!(runner.tail(), (7.5 * RATE) as u32);
     assert_eq!(runner.latency(), 0);
 }
+
+// ---- the equalisers, before the room and after it
+
+use kit::{
+    EQ_BAND_SETTINGS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_ON, EQ_RANGE, EQ_SHAPE, EQ_SLOPE, EQ_THRESHOLD,
+};
+use kit_room::{MOVED_AFTER, POST, PRE};
+
+// The settings of band `n` (from 0) of the equaliser that starts at
+// `first`: on, and whatever `more` says, each by which setting of the
+// band it is.
+fn band(first: usize, n: usize, more: &[(usize, f64)]) -> Vec<(usize, f64)> {
+    let at = first + n * EQ_BAND_SETTINGS;
+    std::iter::once((at + EQ_ON, 1.0))
+        .chain(more.iter().map(|&(field, plain)| (at + field, plain)))
+        .collect()
+}
+
+// How loud the room rings, in dB, after a burst at `hz` has stopped,
+// all of it the room (`MIX` at 100).
+fn ring_db(settings: &[(usize, f64)], hz: f32) -> f32 {
+    let all: Vec<(usize, f64)> = settings.iter().copied().chain([(MIX, 100.0)]).collect();
+    let tone = burst(hz);
+    let (left, _) = rung(&mut with(&all), &tone, 0.5);
+    db(rms(&left[tone.len()..]))
+}
+
+const LOW_CUT: f64 = 3.0;
+const HIGH_CUT: f64 = 4.0;
+// 24 dB an octave, as the list of slopes counts it.
+const STEEP: f64 = 3.0;
+
+#[test]
+fn a_low_cut_before_the_room_keeps_the_bass_out_of_it() {
+    let cut = band(
+        PRE,
+        0,
+        &[(EQ_SHAPE, LOW_CUT), (EQ_HZ, 500.0), (EQ_SLOPE, STEEP)],
+    );
+    let bass = ring_db(&[], 60.0) - ring_db(&cut, 60.0);
+    let top = ring_db(&[], 4000.0) - ring_db(&cut, 4000.0);
+    assert!(bass > 30.0, "the bass rings {bass} dB less");
+    assert!(top.abs() < 1.0, "the top is moved by {top} dB");
+}
+
+#[test]
+fn a_high_cut_after_the_room_darkens_what_comes_out_of_it() {
+    let cut = band(
+        POST,
+        0,
+        &[(EQ_SHAPE, HIGH_CUT), (EQ_HZ, 800.0), (EQ_SLOPE, STEEP)],
+    );
+    let top = ring_db(&[], 6000.0) - ring_db(&cut, 6000.0);
+    let low = ring_db(&[], 200.0) - ring_db(&cut, 200.0);
+    assert!(top > 30.0, "the top rings {top} dB less");
+    assert!(low.abs() < 1.0, "the low middle is moved by {low} dB");
+}
+
+#[test]
+fn the_equalisers_work_on_the_room_and_leave_the_sound_itself_alone() {
+    // With none of the room in the Mix, what comes out is what went
+    // in, whatever the equalisers are set to.
+    let mut cuts = band(PRE, 0, &[(EQ_GAIN, -18.0), (EQ_HZ, 1000.0)]);
+    cuts.extend(band(POST, 0, &[(EQ_GAIN, -18.0), (EQ_HZ, 1000.0)]));
+    cuts.push((MIX, 0.0));
+    let tone = signals::sine(RATE, 0.5, 1000.0, 0.5);
+    let (left, _) = rung(&mut with(&cuts), &tone, 0.0);
+    let moved = db(rms(&left[4800..]) / rms(&tone[4800..]));
+    assert!(moved.abs() < 0.1, "the dry sound is moved by {moved} dB");
+}
+
+#[test]
+fn a_band_that_follows_the_level_says_how_far_it_has_moved() {
+    let settings = band(
+        POST,
+        0,
+        &[
+            (EQ_HZ, 1000.0),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -70.0),
+            (EQ_RANGE, -12.0),
+        ],
+    );
+    let mut all = settings.clone();
+    all.push((MIX, 100.0));
+    let mut runner = with(&all);
+    let tone = signals::sine(RATE, 1.0, 1000.0, 0.5);
+    rung(&mut runner, &tone, 0.0);
+    let moved = runner.meters()[MOVED_AFTER];
+    assert!(
+        moved < 0.45,
+        "its meter reads {moved}, and half is not moved"
+    );
+    // A band that does not follow has not moved.
+    assert!((runner.meters()[MOVED_AFTER + 1] - 0.5).abs() < 1e-6);
+}

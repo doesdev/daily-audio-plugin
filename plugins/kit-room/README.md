@@ -1,15 +1,16 @@
 # Kit Room
 
 The kit's reverb, alone: the room every Daily Audio Plugin that puts
-a sound in a room is built on, with nothing before it and nothing
-after. Free, and it stays free.
+a sound in a room is built on, with the kit's equaliser before it and after it.
+Free, and it stays free.
 
 ![The editor](docs/images/editor.png)
 
 - `src/lib.rs`: the spec and the sound, which is `kit_dsp::Reverb`
-  and nothing of its own.
+  between two of `kit_dsp::Eq`, and nothing of its own.
 - `ui/main.js`, `ui/style.css`: the editor: how long each pitch
-  rings, as a line with five dots to drag.
+  rings, as a line with five dots to drag, and the two equalisers,
+  each opened in the room's place.
 - `tests/suite.rs`: the checks every plugin is held to.
 - `tests/sound.rs`: what this plugin itself promises, the first of
   which is that it is the kit's reverb sample for sample.

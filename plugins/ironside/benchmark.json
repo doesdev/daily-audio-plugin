@@ -58,6 +58,7 @@
     "levels": true,
     "stereo": true,
     "bands": true,
-    "follow": true
+    "follow": true,
+    "eq": "It colours one half of the image by the other; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one"
   }
 }

@@ -2168,3 +2168,133 @@ button { cursor: pointer; }
 }
 
 .kit-rings-link .kit-icon { width: 16px; height: 16px; }
+
+/* ---- the equaliser (design/canvas/eq) */
+
+.kit-eq-row { display: flex; align-items: center; gap: 8px; }
+/* A part of the page put away for now is gone, whatever its own
+   rules say of how it is laid out. */
+.kit-glass [hidden], .kit-sheet [hidden] { display: none; }
+.kit-eq-gap { flex: 1 1 0; }
+
+.kit-eq-round {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: transparent;
+}
+.kit-eq-round:hover:not(:disabled) { border-color: var(--ink); }
+.kit-eq-round:disabled { opacity: 0.4; cursor: default; }
+
+.kit-eq-select {
+  flex: none;
+  height: var(--target);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 14px;
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--target) / 2);
+  background: transparent;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.kit-eq-select:hover:not(:disabled) { border-color: var(--ink); }
+.kit-eq-select:disabled { opacity: 0.4; cursor: default; }
+.kit-eq-select[aria-expanded='true'] {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--sheet);
+}
+.kit-eq-part { display: flex; align-items: center; gap: 8px; }
+
+/* On the glass, the pill that says how the equaliser runs. */
+.kit-glass .kit-eq-select {
+  border: 0;
+  background: var(--g-pill);
+  color: var(--g-ink);
+}
+.kit-glass .kit-eq-select[aria-expanded='true'] {
+  background: var(--g-ink);
+  color: var(--glass);
+}
+
+.kit-eq-drawn { width: 28px; height: 20px; flex: none; stroke-width: 1.5; }
+.kit-eq-drawn [data-on='true'] { fill: currentColor; }
+
+.kit-eq-list { min-width: 340px; }
+.kit-eq-list span { flex: none; }
+.kit-eq-list .kit-eq-n { width: 18px; }
+.kit-eq-list .kit-eq-hz { width: 70px; }
+.kit-eq-list .kit-eq-says {
+  flex: 1 1 0;
+  color: var(--g-soft);
+  font-weight: 400;
+}
+.kit-eq-list button[aria-selected='true'],
+.kit-eq-list button[aria-selected='true']:hover {
+  background: var(--g-ink);
+  color: var(--glass);
+}
+.kit-eq-list button[aria-selected='true'] .kit-eq-says { color: var(--glass); }
+.kit-eq-list .kit-eq-add {
+  margin-top: 4px;
+  border: 1px dashed var(--g-edge);
+}
+
+.kit-eq-panel { width: 400px; padding: 8px 14px; }
+.kit-eq-panel span { flex: none; }
+.kit-eq-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 0;
+}
+.kit-eq-group[data-off='true'] { opacity: 0.45; }
+.kit-eq-group .kit-title { font-size: 13px; font-weight: 600; }
+.kit-eq-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--g-soft);
+}
+.kit-eq-panel .kit-option {
+  height: var(--target);
+  padding: 0 14px;
+  border: 1px solid var(--g-edge);
+  border-radius: calc(var(--target) / 2);
+  font-size: 13px;
+}
+.kit-eq-panel .kit-option[aria-pressed='true'] {
+  border-color: var(--g-ink);
+  background: var(--g-ink);
+  color: var(--glass);
+}
+
+.kit-eq-values[data-view='level'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kit-eq-empty {
+  grid-column: 1 / -1;
+  align-self: center;
+  margin: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+.kit-eq-foot, .kit-eq-foot-level {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+/* What a control is and does is said first; the band's switches stand
+   at the end of the foot, as on the board. */
+.kit-eq-foot { order: 2; }
+.kit-chooser .kit-unit { font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.kit-eq-phase { min-width: 0; flex: 0 1 auto; }
+.kit-eq-phase span { overflow: hidden; text-overflow: ellipsis; }

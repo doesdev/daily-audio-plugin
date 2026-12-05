@@ -61,6 +61,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 | `settings_at_their_ends_stay_finite` | Any sample not a number with every setting at one end or the other, the ends changed every block, as clap-validator fuzzes them |
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
+| `runs_on_a_small_stack` | A plugin too large to make and run on half a megabyte of stack, which a host's thread on Windows may not have to spare: box what is large |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
 | `never_allocates` | Any allocation or free in `process` |
 | `is_within_budget` | Over 10% of a core on average, or a block over half its own length |
@@ -473,8 +474,22 @@ same way, with bands on any mixture of parts at the one latency.
 `slots` bands that follow the level, which are then linear too and
 can hear the sound ahead (`EqDynamic::ahead_ms`). The curves are fitted to keep their analog
 shape to the top of hearing, and `docs/eq.md` has how near, why,
-what it costs and where it is under the best. It has no settings a
-plugin can take and no sheet on the page yet.
+what it costs and where it is under the best.
+
+A plugin takes it in three places. In `PARAMS`, the bands' settings:
+`kit::eq_bands::<N>(EqSet::Main, first_id)` is sixteen settings for
+each of `N / 16` bands, each band keeping twenty ids, and
+`kit::joined` puts a plugin's own list and that one together;
+`kit::eq_moves` is a meter a band of how far it has moved, and
+`kit::eq_phase`, `eq_length`, `eq_linear_bands` and `eq_ahead` are
+the four settings of linear phase, for a plugin that offers it. In
+`process`, once a block, `eq.set(n, &EqBand::read(at, first + n *
+EQ_BAND_SETTINGS, ahead_ms))` for each band: a band that has not
+moved costs a comparison. On the page, `equaliser(ui, { set })` gives
+back its parts: `picture` for the glass, `row`, `values` and `foot`
+for the sheet, and `phase`, the pill for `header`'s `extra`. A plugin
+with two (`EqSet::Before` and `After`, keys `pre` and `post`) calls
+it twice.
 
 ## Too large for a daily run
 

@@ -149,11 +149,101 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
     'How little the load damps that resonance')
 ]
 
+// The kit's equaliser as `kit::eq_bands` lists it, eight bands of it,
+// and the four settings of the whole. It starts as the curve the
+// boards were drawn with: a low cut on the sides, two bells, a bell
+// in the middle that follows the level, and a high shelf.
+const EQ_START = [
+  { on: 1, shape: 3, hz: 45, slope: 3, place: 4 },
+  { on: 1, hz: 220, gain: -4, q: 1.4 },
+  { on: 1, hz: 2400, gain: 6, q: 1.2 },
+  { on: 1, hz: 6200, gain: 0, q: 3, place: 3, follows: 1, range: -9 },
+  { on: 1, shape: 2, hz: 11000, gain: 4 }
+]
+const onOff = ['Off', 'On']
+const eqRows = (first, bands) => Array.from({ length: bands }, (_, n) => {
+  const start = EQ_START[n] ?? {}
+  const id = (k) => first + n * 20 + k
+  const key = (field) => `eq${n + 1}_${field}`
+  const eq = (row, plain) => {
+    const at = plain ?? row.rest
+    const norm = row.kind === 'list'
+      ? at / row.steps
+      : Math.pow((at - row.lo) / (row.hi - row.lo), 1 / row.skew)
+    return { ...row, group: 'Equaliser', default: norm }
+  }
+  const num = (k, field, short, span, unit, more = {}) => eq({
+    ...range(id(k), key(field), `Band ${n + 1} ${short.toLowerCase()}`,
+      span, unit, `The band's ${short.toLowerCase()}`, more),
+    short,
+    rest: span[2]
+  }, start[field])
+  const pick = (k, field, short, choices, rest = 0) => eq({
+    ...list(id(k), key(field), `Band ${n + 1} ${short.toLowerCase()}`,
+      choices, `The band's ${short.toLowerCase()}`),
+    short,
+    rest
+  }, start[field])
+  return [
+    pick(0, 'on', 'Band', onOff),
+    pick(1, 'shape', 'Shape', [
+      'Bell', 'Low shelf', 'High shelf', 'Low cut', 'High cut', 'Notch',
+      'Band pass', 'Tilt', 'All pass'
+    ]),
+    num(2, 'hz', 'Frequency', [10, 30000, 1000], 'Hz',
+      { skew: 4, step: 1, steps: 29990 }),
+    num(3, 'gain', 'Gain', [-30, 30, 0], 'dB',
+      { decimals: 1, step: 0.1, steps: 600 }),
+    num(4, 'q', 'Width', [0.1, 40, 0.71], 'Q',
+      { skew: 3, decimals: 2, step: 0.01, steps: 3990 }),
+    pick(5, 'slope', 'Slope', Array.from({ length: 16 }, (_, i) =>
+      `${(i + 1) * 6} dB/oct`), 1),
+    pick(6, 'place', 'Part', ['Both', 'Left', 'Right', 'Mid', 'Side']),
+    pick(7, 'follows', 'Follows level', onOff),
+    num(8, 'threshold', 'Threshold', [-80, 12, -30], 'dB', { decimals: 1 }),
+    num(9, 'range', 'Range', [-30, 30, -6], 'dB', { decimals: 1 }),
+    num(10, 'reach', 'Reach', [1, 40, 12], 'dB', { decimals: 1 }),
+    num(11, 'attack', 'Attack', [0.1, 500, 10], 'ms',
+      { skew: 3, decimals: 1, step: 0.1, steps: 4999 }),
+    num(12, 'release', 'Release', [1, 5000, 150], 'ms',
+      { skew: 3, step: 1, steps: 4999 }),
+    pick(13, 'below', 'Moves when', ['Over', 'Under']),
+    pick(14, 'relative', 'Against the whole sound', onOff),
+    pick(15, 'keyed', 'Key', onOff)
+  ]
+}).flat()
+
+export const EQ_PARAMS = [
+  ...eqRows(200, 8),
+  { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
+    'As filters there is no latency. Linear, every pitch is equally late ' +
+    'and the curve is exactly as drawn to the top'), default: 1 },
+  { ...list(401, 'eq_length', 'Linear length',
+    ['40 ms', '85 ms', '170 ms', '340 ms', '680 ms'],
+    'How late linear phase is. Longer, and narrow bands are right ' +
+    'further down'), short: 'Length', default: 0.25 },
+  { ...list(402, 'eq_linear_bands', 'Linear bands that follow',
+    ['As filters', 'Two linear', 'Four linear'],
+    'How many of the bands that follow the level are linear too'),
+    short: 'Bands that follow the level', default: 0.5 },
+  { ...list(403, 'eq_ahead', 'Hears ahead',
+    ['Nothing', '5 ms', '10 ms', '20 ms'],
+    'How far ahead of the sound a linear band that follows the level ' +
+    'listens'), short: 'They hear ahead by', default: 2 / 3 }
+]
+PARAMS.push(...EQ_PARAMS)
+
 const text = (row, norm) => row.kind === 'list'
   ? row.choices[Math.round(norm * row.steps)]
   : row.floor && norm <= 0
     ? row.floor
-    : `${(row.lo + norm * (row.hi - row.lo)).toFixed(row.decimals)} ${row.unit}`
+    : `${(row.lo + Math.pow(norm, row.group === 'Equaliser' ? row.skew : 1) *
+      (row.hi - row.lo)).toFixed(row.decimals)} ${row.unit}`
+
+// How far each of the eight bands has moved: the fourth, which
+// follows the level, is 5.2 dB down.
+const EQ_MOVED = Array.from({ length: 8 }, (_, n) =>
+  [`eq${n + 1}_moved`, n === 3 ? 0.5 - 5.2 / 60 : 0.5])
 
 export const hello = (levels = [0.8, 0.6]) => ({
   type: 'hello',
@@ -165,12 +255,17 @@ export const hello = (levels = [0.8, 0.6]) => ({
   params: PARAMS,
   meters: [
     { key: 'level', title: 'Level', short: 'Out', meter: 'level' },
-    { key: 'input', title: 'Input', short: 'In', meter: 'level' }
+    { key: 'input', title: 'Input', short: 'In', meter: 'level' },
+    ...EQ_MOVED.map(([key]) =>
+      ({ key, title: 'Moved', short: 'Moved', meter: 'fraction' }))
   ],
   values: PARAMS.map((row) => row.default),
   texts: PARAMS.map((row) => text(row, row.default)),
-  levels,
-  levelTexts: levels.map((level) => `${Math.round(level * 60 - 60)} dB`)
+  levels: [...levels, ...EQ_MOVED.map(([, level]) => level)],
+  levelTexts: [
+    ...levels.map((level) => `${Math.round(level * 60 - 60)} dB`),
+    ...EQ_MOVED.map(() => '')
+  ]
 })
 
 // Runs `fn` with the gallery on disk as a plugin's page would be.
@@ -191,14 +286,63 @@ export const withGallery = async (fn) => {
 
 // A tab on one page of the gallery, its steps run.
 export const openGallery = (browser, site, scene) => {
-  const url = writeScene(site, scene.name, hello(scene.levels), scene.theme)
-  return openScene(browser, `${url}?page=${scene.page ?? 'main'}`, scene, SIZE)
+  // A page laid out for a size of its own says so with `size`.
+  const size = scene.size ?? SIZE
+  const said = { ...hello(scene.levels), size }
+  const url = writeScene(site, scene.name, said, scene.theme)
+  return openScene(browser, `${url}?page=${scene.page ?? 'main'}`, scene, size)
 }
 
 const DRIVE = '[data-key="drive"]'
+// The equaliser's page is laid out larger, as its boards are.
+const EQ_SIZE = [960, 640]
 
 export const SCENES = [
   { name: 'main' },
+  {
+    name: 'eq',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['sound', 0.3, 0.13], ['away']]
+  },
+  {
+    name: 'eq-held',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['pressAt', '.kit-eq-picture', [0.693, 0.357], 0, 0]
+    ]
+  },
+  {
+    name: 'eq-level',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['clickAt', '.kit-eq-picture', [0.83, 0.5]],
+      ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }],
+      ['away']
+    ]
+  },
+  {
+    name: 'eq-bands',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-eq-row .kit-eq-select'], ['away']]
+  },
+  {
+    name: 'eq-part',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-eq-row .kit-eq-select:last-child'], ['away']]
+  },
+  {
+    name: 'eq-phase',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-eq-phase'], ['away']]
+  },
   { name: 'presets', steps: [['click', '.kit-preset'], ['away']] },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
   {

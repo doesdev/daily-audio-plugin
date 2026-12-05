@@ -6,7 +6,7 @@ import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows
+  follows, equaliser
 } from './kit/kit.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
@@ -40,6 +40,15 @@ const curve = (ui) => (pen) => {
 const pick = (ui, keys) => keys.split(' ').map((key) => ui.p[key])
 
 const PAGES = {
+  eq: (ui) => {
+    const eq = equaliser(ui, { key: true })
+    return [
+      glass(
+        header(ui, { note: 'The kit\'s equaliser', extra: eq.phase }),
+        stage(eq.picture)),
+      sheet(eq.row, eq.values, foot(ui, eq.foot))
+    ]
+  },
   main: (ui) => [
     glass(
       header(ui, { note: 'Every control, for looking at' }),

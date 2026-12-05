@@ -58,6 +58,7 @@
     "levels": "The one knob is for a plugin that drives a valve or a core; nothing in a widener is driven harder by a louder input",
     "stereo": true,
     "bands": true,
-    "follow": true
+    "follow": true,
+    "eq": "It widens by what it hears; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one"
   }
 }

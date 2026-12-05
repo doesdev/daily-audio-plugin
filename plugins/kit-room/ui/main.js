@@ -3,11 +3,13 @@
 // side; the line is the time the room takes to fall 60 dB there, and
 // under it the sound is drawn dying away, brightest where it has
 // only just been made. The five dots are the five times, and each
-// can be dragged where it stands.
+// can be dragged where it stands. Either side of the room stands the
+// kit's equaliser: one for what goes in and one for what comes out.
+// Opened, it takes the glass and the sheet until it is put away.
 
 import {
   mount, glass, header, stage, column, readouts, meter, picture, sheet,
-  values, value, toggle, foot
+  values, value, toggle, foot, equaliser, h
 } from './kit/kit.js'
 
 // The five times, lowest pitch first, and the pitch each is set at.
@@ -216,27 +218,81 @@ const PRESETS = [
   }
 ]
 
-mount((ui) => [
-  glass(
-    header(ui, { note: 'The kit\'s reverb, alone' }),
-    stage(
-      column(
-        readouts(
-          meter(ui.m.input, { title: 'In' }),
-          meter(ui.m.level, { title: 'Out' }))),
-      dragged(ui)(picture(ui, draw(ui), {
-        label: 'How long each pitch rings: pitch along the bottom, ' +
-          'seconds up the side, and the line where the room has fallen ' +
-          '60 dB. Under it the sound is drawn dying away, brighter the ' +
-          'more the room is ringing now. The five dots are the five ' +
-          'times: drag one up or down'
-      })))),
-  sheet(
-    values(
-      ...TIMES.map(([key]) => value(ui.p[key], { ui })),
-      value(ui.p.size, { ui }),
-      value(ui.p.wander, { ui }),
-      value(ui.p.mix, { ui }),
-      value(ui.p.output, { ui, bipolar: true })),
-    foot(ui, toggle(ui.p.freeze, { ui })))
-], { presets: PRESETS })
+// The two equalisers: what each is called, what it is, and its shape
+// as a line for its button.
+const EQS = [
+  ['pre', 'Before the room', 'what goes into the room',
+    'M2 16C8 16 9 8 14 8H26'],
+  ['post', 'After the room', 'what comes out of it',
+    'M2 15C6 15 6 8 11 8S15 11 19 11S22 14 26 14']
+]
+
+mount((ui) => {
+  const eqs = EQS.map(([set, name, what, line]) => {
+    const eq = equaliser(ui, {
+      set,
+      label: `The equaliser ${name.toLowerCase()}: ${what}. The sound as ` +
+        'columns, the curve over it, and a dot for each band. Drag a dot ' +
+        'to move its band, double-click the glass to add one there'
+    })
+    const parts = [eq.picture, eq.row, eq.values, eq.foot]
+    const button = h('button.kit-option.room-eq', {
+      type: 'button', onclick: () => show(open === set ? null : set)
+    }, h('svg.kit-icon.kit-eq-drawn', {
+      viewBox: '0 0 28 20', 'aria-hidden': 'true'
+    }, h('path', { d: line })), name)
+    return { set, what, eq, parts, button }
+  })
+  let open = null
+  const room = dragged(ui)(picture(ui, draw(ui), {
+    label: 'How long each pitch rings: pitch along the bottom, ' +
+      'seconds up the side, and the line where the room has fallen ' +
+      '60 dB. Under it the sound is drawn dying away, brighter the ' +
+      'more the room is ringing now. The five dots are the five ' +
+      'times: drag one up or down'
+  }))
+  const own = values(
+    ...TIMES.map(([key]) => value(ui.p[key], { ui })),
+    value(ui.p.size, { ui }),
+    value(ui.p.wander, { ui }),
+    value(ui.p.mix, { ui }),
+    value(ui.p.output, { ui, bipolar: true }))
+  own.classList.add('room-values')
+  const freeze = toggle(ui.p.freeze, { ui })
+  const done = h('button.kit-option.room-done', {
+    type: 'button', onclick: () => show(null)
+  }, 'Done')
+  const note = h('span.room-eq-note')
+  // The room's own face, or one of the equalisers in its place.
+  const show = (set) => {
+    open = set
+    ;[room, own, freeze].forEach((el) => { el.hidden = Boolean(set) })
+    done.hidden = !set
+    eqs.forEach((one) => {
+      one.parts.forEach((el) => { el.hidden = one.set !== set })
+      one.button.setAttribute('aria-pressed', String(one.set === set))
+    })
+    note.textContent = eqs.find((one) => one.set === set)?.what ??
+      'what goes into the room, and what comes out of it'
+  }
+  show(null)
+  return [
+    glass(
+      header(ui, { note: 'The kit\'s reverb, alone' }),
+      h('div.room-eq-bar', {},
+        h('span.room-eq-title', {}, 'Equaliser'),
+        eqs.map((one) => one.button), note),
+      stage(
+        column(
+          readouts(
+            meter(ui.m.input, { title: 'In' }),
+            meter(ui.m.level, { title: 'Out' }))),
+        room,
+        eqs.map((one) => one.eq.picture))),
+    sheet(
+      eqs.map((one) => one.eq.row),
+      own,
+      eqs.map((one) => one.eq.values),
+      foot(ui, freeze, eqs.map((one) => one.eq.foot), done))
+  ]
+}, { presets: PRESETS })

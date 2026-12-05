@@ -53,6 +53,7 @@
     "levels": "It bends nothing, so pushing it harder changes nothing: it has an Output alone",
     "stereo": true,
     "bands": "It has no Mix to set by band",
-    "follow": "It is worked by its settings alone: nothing in it follows a sound"
+    "follow": "It is worked by its settings alone: nothing in it follows a sound",
+    "eq": "It is the kit's mid and side tools alone, as Kit EQ is the kit's equaliser alone"
   }
 }

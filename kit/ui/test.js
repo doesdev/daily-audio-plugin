@@ -13,7 +13,10 @@ import {
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
-  followNarrowed, followSays, followSnap, stillness
+  followNarrowed, followSays, followSnap, stillness,
+  eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
+  eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  eqSpan, eqSpot, eqUp
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1163,3 +1166,138 @@ test('a rest keeps, counts as held or counts as moving as asked',
         `${rests}: ${after}`)
     })
   })
+
+// ---- the equaliser's curve, as the page draws it
+
+const eqBand = (more = {}) => ({
+  on: true, shape: 0, hz: 1000, gain: 0, q: 0.71, slope: 12, place: 0,
+  follows: false, range: -6, ...more
+})
+
+test('the curve drawn is the analog one the engine is fitted to', (assert) => {
+  // The same bands and the same figures as the engine's own test
+  // (the_analog_curve_is_the_one_the_page_draws in kit/dsp/src/eq.rs).
+  const cases = [
+    [0, 2400, 6, 1.2, 12, 2400, 6.0],
+    [0, 2400, 6, 1.2, 12, 1200, 1.4593],
+    [0, 220, -4, 1.4, 12, 300, -2.2446],
+    [1, 120, 5, 0.71, 12, 60, 4.6923],
+    [1, 120, 5, 0.71, 6, 120, 2.5],
+    [2, 11000, 4, 0.71, 12, 14000, 2.8837],
+    [2, 8000, -6, 0.71, 6, 4000, -1.2448],
+    [3, 45, 0, 0.71, 24, 30, -14.2373],
+    [3, 80, 0, 1.5, 18, 80, 3.5218],
+    [4, 9000, 0, 0.71, 96, 10000, -14.7726],
+    [5, 1000, 0, 4, 12, 1100, -4.3375],
+    [7, 1000, 3, 0.71, 6, 4000, 1.3206],
+    [6, 500, 0, 2, 12, 1000, -10.0]
+  ]
+
+  cases.forEach(([shape, hz, gain, q, slope, at, db]) => assert.true(
+    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope }), at) - db) < 0.001,
+    `shape ${shape} at ${at}`
+  ))
+  assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
+  assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
+})
+
+test('bands add up to one curve', (assert) => {
+  const bands = [eqBand({ gain: 6 }), eqBand({ gain: -2 }), eqBand({ on: false })]
+
+  assert.true(Math.abs(eqCurve(bands, 1000) - 4) < 1e-9)
+})
+
+test('each shape shows the numbers it is set by', (assert) => {
+  const cases = [
+    [0, ['hz', 'gain', 'q']], [1, ['hz', 'gain', 'slope']],
+    [2, ['hz', 'gain', 'slope']], [3, ['hz', 'slope', 'ring']],
+    [4, ['hz', 'slope', 'ring']], [5, ['hz', 'q']], [6, ['hz', 'q']],
+    [7, ['hz', 'gain', 'slope']], [8, ['hz', 'q']]
+  ]
+
+  cases.forEach(([shape, want]) => assert.deepEqual(eqShows(shape), want))
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].filter(eqHasGain), [0, 1, 2, 7])
+})
+
+test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
+  const cases = [
+    [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12]
+  ]
+
+  cases.forEach(([shape, slope, want]) =>
+    assert.is(eqSlope(shape, slope), want))
+})
+
+test('a pitch and a gain have a place on the picture, and back', (assert) => {
+  assert.is(eqAcross(20), 0)
+  assert.true(Math.abs(eqAcross(20000) - 1) < 1e-12)
+  assert.true(Math.abs(eqHz(eqAcross(2400)) - 2400) < 1e-6)
+  assert.is(eqUp(0, 21), 0.5)
+  assert.true(Math.abs(eqGain(eqUp(6, 21), 21) - 6) < 1e-12)
+  // A cut's dot is at its corner, 3 dB down; a bell's at its gain.
+  assert.deepEqual(eqSpot(eqBand({ shape: 3, hz: 20 }), 21), [0, eqUp(-3, 21)])
+  assert.is(eqSpot(eqBand({ gain: 6 }), 21)[1], eqUp(6, 21))
+})
+
+test('the picture shows more once a band is set or can move far', (assert) => {
+  assert.is(eqSpan([eqBand({ gain: 12 })]), 21)
+  assert.is(eqSpan([eqBand({ gain: 20 })]), 33)
+  assert.is(eqSpan([eqBand({ gain: -10, follows: true, range: -12 })]), 33)
+  assert.is(eqSpan([eqBand({ gain: 24, on: false })]), 21)
+})
+
+test('bands are counted lowest first, and the first free one found', (assert) => {
+  const bands = [
+    eqBand({ hz: 900 }), eqBand({ on: false }), eqBand({ hz: 60 }),
+    eqBand({ hz: 900 })
+  ]
+
+  assert.deepEqual(eqOrder(bands), [2, 0, 3])
+  assert.is(eqFree(bands), 1)
+  assert.is(eqFree([eqBand()]), -1)
+})
+
+test('a band added at the edges is a cut, and elsewhere a bell', (assert) => {
+  assert.deepEqual(eqNew(30, 4), { shape: 3, hz: 30, gain: 0 })
+  assert.deepEqual(eqNew(18000, 4), { shape: 4, hz: 18000, gain: 0 })
+  assert.deepEqual(eqNew(2400.4, 3.26), { shape: 0, hz: 2400, gain: 3.3 })
+})
+
+test('the dot nearest the pointer is found, within reach', (assert) => {
+  const bands = [eqBand({ hz: 200 }), eqBand({ hz: 2000, gain: 6 })]
+  const size = [800, 200]
+  const at = (band) => {
+    const [across, up] = eqSpot(band, 21)
+    return [across * size[0], (1 - up) * size[1]]
+  }
+  const [x, y] = at(bands[1])
+
+  assert.is(eqNearest(bands, 21, [x + 5, y - 5], size), 1)
+  assert.is(eqNearest(bands, 21, [x + 40, y], size), -1)
+  assert.is(eqNearest([eqBand({ on: false })], 21, at(eqBand()), size), -1)
+})
+
+test('a band says what it is in a few words', (assert) => {
+  assert.is(eqSaysHz(220), '220 Hz')
+  assert.is(eqSaysHz(1000), '1 kHz')
+  assert.is(eqSaysHz(2400), '2.4 kHz')
+  assert.is(eqSaysHz(11000), '11 kHz')
+  assert.is(eqSaysDb(6), '+6.0 dB')
+  assert.is(eqSaysDb(-4), '-4.0 dB')
+  assert.is(eqSays(eqBand({ gain: 4 })), '+4.0 dB')
+  assert.is(eqSays(eqBand({ follows: true })), 'follows level')
+  assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
+  assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
+})
+
+test('a band\'s meter says how far it has moved', (assert) => {
+  assert.is(eqMoved(0.5), 0)
+  assert.is(eqMoved(undefined), 0)
+  assert.true(Math.abs(eqMoved(0.5 - 5.2 / 60) + 5.2) < 1e-9)
+  assert.is(eqMoved(1), 30)
+})
+
+test('the phase pill says how the equaliser runs and what it costs', (assert) => {
+  assert.is(eqPhaseSays(false, 85), 'As filters')
+  assert.is(eqPhaseSays(true, 85), 'Linear, 85 ms')
+})

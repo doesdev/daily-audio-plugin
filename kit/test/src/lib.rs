@@ -40,6 +40,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn runs_on_a_small_stack() {
+            $crate::checks::runs_on_a_small_stack::<$plugin>();
+        }
+
+        #[test]
         fn is_deterministic() {
             $crate::checks::is_deterministic::<$plugin>();
         }

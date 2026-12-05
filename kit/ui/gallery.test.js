@@ -1863,3 +1863,192 @@ test('every icon is drawn in the middle of its box, and sits in the middle of it
     })
   }
 })
+
+// ---- the equaliser (design/canvas/eq)
+
+const EQ_SIZE = [960, 640]
+const onEq = (steps, fn) => withGallery((site) =>
+  withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'eq', size: EQ_SIZE, steps
+    })
+    try {
+      await fn(tab)
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+const EQ_GLASS = '.kit-eq-picture'
+const eqBandSaid = (tab) => text(tab, '.kit-eq-row .kit-eq-select')
+const eqTitles = (tab) => tab.evaluate(
+  `[...document.querySelectorAll('.kit-eq-values .kit-title')]
+    .map((el) => el.firstChild.textContent)`)
+const eqValue = (tab, name) => tab.evaluate(`(() => {
+  const s = window.kit.store.get()
+  return s.values[s.params.findIndex((p) => p.key === ${JSON.stringify(name)})]
+})()`)
+// Where the third band's dot is on the glass, as shares of its box:
+// 2.4 kHz across, and 6 dB up of 21 either way.
+const THIRD = [Math.log(120) / Math.log(1000), 1 - (0.5 + 6 / 42)]
+const release = (tab) => tab.send('Input.dispatchMouseEvent', {
+  type: 'mouseReleased', x: 2, y: 2, button: 'left', clickCount: 1
+})
+
+test('the equaliser shows the lowest band first, with the numbers its shape is set by', async (assert) => {
+  await onEq([], async (tab) => {
+    assert.is(await eqBandSaid(tab), 'Band 1 of 5')
+    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Slope', 'Ring', 'Shape'])
+    assert.is(await text(tab, '.kit-eq-part'), 'Side')
+
+    await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    assert.is(await eqBandSaid(tab), 'Band 2 of 5')
+    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Width', 'Shape'])
+    assert.is(await text(tab, '.kit-eq-part'), 'Both')
+
+    await click(tab, '.kit-eq-round[aria-label="The band before"]')
+    await click(tab, '.kit-eq-round[aria-label="The band before"]')
+    assert.is(await eqBandSaid(tab), 'Band 5 of 5', 'and round to the last')
+    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Slope', 'Shape'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a dot dragged moves its band\'s pitch and gain, as one step to undo', async (assert) => {
+  await onEq([['pressAt', EQ_GLASS, THIRD, 0, 0]], async (tab) => {
+    assert.is(await eqBandSaid(tab), 'Band 3 of 5', 'pressing a dot chooses it')
+    assert.is(await tab.evaluate('window.kit.touched()'), 'eq3_hz')
+    const before = [await eqValue(tab, 'eq3_hz'), await eqValue(tab, 'eq3_gain')]
+
+    await STEPS.pressAt(tab, [EQ_GLASS, THIRD, 60, 30])
+    await release(tab)
+    const after = [await eqValue(tab, 'eq3_hz'), await eqValue(tab, 'eq3_gain')]
+    assert.true(after[0] > before[0], 'to the right is higher')
+    assert.true(after[1] < before[1], 'and down is less')
+    assert.is(await tab.evaluate('window.kit.touched()'), null)
+
+    const sent = (await posted(tab)).filter((m) => m.type !== 'set')
+    const ids = await tab.evaluate(`['eq3_hz', 'eq3_gain'].map((k) =>
+      window.kit.store.get().params.find((p) => p.key === k).id)`)
+    assert.deepEqual(sent.slice(-2).map((m) => [m.type, m.id]),
+      [['end', ids[0]], ['end', ids[1]]], 'each is let go of once')
+
+    await tab.evaluate('window.kit.session.undo()')
+    assert.deepEqual(
+      [await eqValue(tab, 'eq3_hz'), await eqValue(tab, 'eq3_gain')], before,
+      'one undo puts both back')
+  })
+})
+
+test('a double-click on the glass adds a band there, and it can be taken away', async (assert) => {
+  await onEq([], async (tab) => {
+    await tab.evaluate(`document.querySelector('${EQ_GLASS}').dispatchEvent(
+      new MouseEvent('dblclick', (() => {
+        const r = document.querySelector('${EQ_GLASS}').getBoundingClientRect()
+        return { clientX: r.left + r.width * 0.5, clientY: r.top + r.height * 0.3,
+          bubbles: true }
+      })()))`)
+    assert.is(await eqBandSaid(tab), 'Band 3 of 6', 'the new band, by pitch')
+    assert.is(await eqValue(tab, 'eq6_on'), 1)
+    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Width', 'Shape'])
+    assert.true(await eqValue(tab, 'eq6_gain') > 0.5, 'above the line is a lift')
+
+    await tab.evaluate('window.kit.session.undo()')
+    assert.is(await eqValue(tab, 'eq6_on'), 0, 'adding is one step to undo')
+    assert.is(await eqBandSaid(tab), 'Band 1 of 5')
+
+    await click(tab, '.kit-eq-round[aria-label="Take this band away"]')
+    assert.is(await eqValue(tab, 'eq1_on'), 0)
+    assert.is(await eqBandSaid(tab), 'Band 1 of 4', 'and the next is chosen')
+  })
+})
+
+test('the band selector lists every band, and choosing one shows it', async (assert) => {
+  await onEq([['click', '.kit-eq-row .kit-eq-select']], async (tab) => {
+    const rows = await tab.evaluate(
+      `[...document.querySelectorAll('.kit-eq-list [role="option"]')]
+        .map((el) => [...el.querySelectorAll('span')]
+          .map((s) => s.textContent).join(' | '))`)
+    assert.deepEqual(rows, [
+      '1 | 45 Hz | 24 dB/oct', '2 | 220 Hz | -4.0 dB', '3 | 2.4 kHz | +6.0 dB',
+      '4 | 6.2 kHz | follows level', '5 | 11 kHz | +4.0 dB', 'Add a band'
+    ])
+    assert.is(await attr(tab, '.kit-eq-list [aria-selected="true"]', 'role'),
+      'option')
+    assert.is(await attr(tab, '.kit-eq-row .kit-eq-select', 'aria-expanded'),
+      'true')
+
+    await click(tab, { sel: '.kit-eq-list button', text: '4' })
+    assert.false(await has(tab, '.kit-eq-list'), 'choosing puts the list away')
+    assert.is(await eqBandSaid(tab), 'Band 4 of 5')
+    assert.is(await text(tab, '.kit-eq-part'), 'Mid')
+  })
+})
+
+test('the part selector shows the part as a picture and sets it', async (assert) => {
+  await onEq([['click', '.kit-eq-row .kit-eq-select:last-child']], async (tab) => {
+    const names = await tab.evaluate(
+      `[...document.querySelectorAll('.kit-eq-list .kit-eq-hz')]
+        .map((el) => el.textContent)`)
+    assert.deepEqual(names, ['Both', 'Left', 'Right', 'Mid', 'Side'])
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-eq-list svg.kit-eq-drawn").length'), 5)
+
+    await click(tab, { sel: '.kit-eq-list button', text: 'Left' })
+    assert.is(await eqValue(tab, 'eq1_place'), 0.25)
+    assert.is(await text(tab, '.kit-eq-part'), 'Left')
+    assert.true(await has(tab, '.kit-eq-part svg.kit-eq-drawn'))
+  })
+})
+
+test('a band that follows the level has a second view, with how it follows', async (assert) => {
+  await onEq([], async (tab) => {
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-eq-row .kit-options").hidden'),
+    'a cut cannot follow')
+    await click(tab, '.kit-eq-round[aria-label="The band after"]')
+    await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Follows level' })
+    assert.is(await eqValue(tab, 'eq2_follows'), 1)
+    assert.deepEqual(await eqTitles(tab),
+      ['Threshold', 'Range', 'Reach', 'Attack', 'Release'],
+      'set to follow, it shows how')
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-eq-foot-level").hidden'))
+
+    await click(tab, { sel: '.kit-eq-row .kit-option', text: 'Band' })
+    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Width', 'Shape'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('the phase pill says what linear phase costs and opens where it is chosen', async (assert) => {
+  await onEq([['click', '.kit-eq-phase']], async (tab) => {
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 85 ms')
+    assert.deepEqual(await tab.evaluate(
+      `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
+        .map((el) => el.textContent)`),
+    ['Phase', 'Length', 'Bands that follow the level', 'They hear ahead by'])
+
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: '340 ms' })
+    assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 340 ms')
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
+    assert.is(await text(tab, '.kit-eq-phase span'), 'As filters')
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-eq-group")[1].dataset.off'), 'true',
+    'with no linear phase its length is beside the point')
+
+    await STEPS.key(tab, ['Escape'])
+    assert.false(await has(tab, '.kit-eq-panel'))
+  })
+})
+
+test('the equaliser fits its window in every density and both themes', async (assert) => {
+  for (const presses of [0, 1, 2]) {
+    const steps = Array.from({ length: presses }, () =>
+      ['click', '.kit-density'])
+    await onEq([...steps, ['away']], async (tab) => {
+      assert.deepEqual(await tab.evaluate(spills), [], `density ${presses}`)
+      assert.deepEqual(await tab.evaluate(crowded), [], `density ${presses}`)
+    })
+  }
+})

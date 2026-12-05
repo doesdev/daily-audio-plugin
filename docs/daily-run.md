@@ -194,24 +194,24 @@ day's new plugin.
 
 The line-up as it stands, by `tools` in each `benchmark.json`:
 
-| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes |
-| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes |
-| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes |
-| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes |
-| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes |
-| Aftersound | no | no | yes | no | no | no | no | yes | no |
-| Shiver | yes | yes | no | yes | no | yes | yes | no | yes |
-| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes |
-| Stillwide | yes | yes | yes | no | no | no | no | yes | yes |
-| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes |
-| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes |
-| Kit Sides | no | no | yes | no | no | no | no | yes | no |
-| Kit Meters | no | no | no | no | no | no | no | no | no |
-| Kit Room | yes | yes | no | no | no | no | no | no | yes |
-| Template | yes | yes | no | no | no | no | no | no | yes |
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no |
+| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no |
+| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no |
+| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no |
+| Aftersound | no | no | yes | no | no | no | no | yes | no | no |
+| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no |
+| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | no |
+| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no |
+| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no |
+| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no |
+| Kit Sides | no | no | yes | no | no | no | no | yes | no | no |
+| Kit Meters | no | no | no | no | no | no | no | no | no | no |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes |
+| Template | yes | yes | no | no | no | no | no | no | yes | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 
@@ -240,7 +240,10 @@ Kit Room is the fifth, asked for by the owner on 4 December 2026:
 `kit_dsp::Reverb` with its own settings and no more. What a reverb
 alone lacks beside the free leaders (predelay, early reflections, a
 filter in and out) goes into the kit's reverb first and reaches Kit
-Room from there.
+Room from there. The filter in and out came as the kit's equaliser
+(`kit_dsp::Eq`), eight bands before the room and eight after: more
+than the room alone, and the owner's decision of the same day, since
+a room is judged by what is let into it and out of it.
 
 ## The benchmark comes first
 

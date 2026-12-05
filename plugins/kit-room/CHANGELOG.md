@@ -1,5 +1,18 @@
 # Kit Room: what changed
 
+## 0.2.0 (2026-12-05)
+
+- An equaliser before the room and one after it, eight bands each:
+  what goes into the room and what comes out of it, shaped apart.
+  The sound itself, in the Mix, is left as it came. Open either from
+  the glass; it takes the picture and the sheet until you press
+  Done. A band can be a bell, a shelf, a cut, a notch, a band pass or
+  a tilt, work on both sides or the left, right, middle or sides
+  alone, and follow the level. Drag its dot, double-click the glass
+  to add one.
+- The editor is a little larger, for the row the equalisers open
+  from.
+
 ## 0.1.0 (2026-12-04)
 
 - First release: the kit's reverb on its own, free. The room's size,
