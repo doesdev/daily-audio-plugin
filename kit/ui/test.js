@@ -16,7 +16,7 @@ import {
   followNarrowed, followSays, followSnap, stillness,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
-  eqSpan, eqSpot, eqUp
+  eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1288,6 +1288,57 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ follows: true })), 'follows level')
   assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
+})
+
+test('a bypassed band is on the glass and not in the curve', (assert) => {
+  const bands = [
+    eqBand({ hz: 200, gain: -4 }),
+    eqBand({ hz: 2400, gain: 6, bypass: true }),
+    eqBand({ on: false, hz: 5000, gain: 9 })
+  ]
+  const live = eqLive(bands)
+  assert.deepEqual(live.map((band) => band.on), [true, false, false])
+  // It keeps its numbers and its place among the bands.
+  assert.is(live[1].gain, 6)
+  assert.deepEqual(eqOrder(bands), [0, 1])
+  assert.is(eqNearest(bands, 21, [eqAcross(2400) * 800, 100], [800, 280],
+    400), 1)
+  // The curve is the sound without it.
+  assert.is(eqCurve(live, 2400), eqDb(bands[0], 2400))
+  assert.is(eqSays(bands[1]), 'off')
+})
+
+test('listening to a band is a window at its pitch', (assert) => {
+  const near = (a, b, by = 0.05) => Math.abs(a - b) < by
+  const bell = eqBand({ hz: 1000, q: 2 })
+  assert.true(near(eqWindowDb(bell, 1000), 0))
+  // A decade off, as `kit_dsp::Eq::hear` has it: 26 dB down.
+  assert.true(near(eqWindowDb(bell, 100), -25.97))
+  assert.true(near(eqWindowDb(bell, 10000), -25.97))
+  // Narrower, less of what is beside it; and never narrower or wider
+  // than the window goes.
+  assert.true(eqWindowDb(eqBand({ hz: 1000, q: 8 }), 500) <
+    eqWindowDb(bell, 500) - 8)
+  assert.is(eqWindowDb(eqBand({ hz: 1000, q: 40 }), 500),
+    eqWindowDb(eqBand({ hz: 1000, q: 12 }), 500))
+  assert.is(eqWindowDb(eqBand({ hz: 1000, q: 0.1 }), 500),
+    eqWindowDb(eqBand({ hz: 1000, q: 0.4 }), 500))
+  // A shelf or a cut is heard on the side of its pitch it works on.
+  ;[1, 3].forEach((shape) => {
+    const low = eqBand({ shape, hz: 200 })
+    assert.true(near(eqWindowDb(low, 20), 0))
+    assert.true(near(eqWindowDb(low, 200), -3.01))
+    assert.true(near(eqWindowDb(low, 2000), -40, 0.1))
+  })
+  ;[2, 4].forEach((shape) => {
+    const high = eqBand({ shape, hz: 400 })
+    assert.true(near(eqWindowDb(high, 20000), 0))
+    assert.true(near(eqWindowDb(high, 40), -40, 0.1))
+  })
+  assert.is(eqHearSays(bell), 'Hearing round 1 kHz')
+  assert.is(eqHearSays(eqBand({ shape: 3, hz: 45 })), 'Hearing under 45 Hz')
+  assert.is(eqHearSays(eqBand({ shape: 2, hz: 11000 })),
+    'Hearing over 11 kHz')
 })
 
 test('a band\'s meter says how far it has moved', (assert) => {

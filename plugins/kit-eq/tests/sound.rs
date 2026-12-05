@@ -2,12 +2,13 @@
 //! else. Written before the code that keeps each promise.
 
 use kit::{
-    EQ_BAND_SETTINGS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_ON, EQ_Q, EQ_RANGE, EQ_SHAPE,
-    EQ_THRESHOLD, Param, Plugin, Runner,
+    EQ_BAND_SETTINGS, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_ON, EQ_Q, EQ_RANGE,
+    EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqShape};
 use kit_eq::{BANDS, KitEq, LENGTH, MATCH, MOVED, PHASE};
 use kit_test::signals;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 
@@ -77,6 +78,58 @@ fn it_is_the_kits_equaliser_sample_for_sample() {
         let (want, _) = eq.next(*x, *x);
         assert!((want - y).abs() < 1e-6, "sample {i}: {y}, the kit's {want}");
     }
+}
+
+#[test]
+fn a_band_bypassed_is_the_sound_without_it() {
+    let lift = [(EQ_HZ, 2400.0), (EQ_GAIN, 9.0)];
+    let cut = band(1, &[(EQ_SHAPE, 3.0), (EQ_HZ, 200.0)]);
+    let sound = signals::white(RATE, 0.25);
+
+    let mut bypassed = band(0, &[lift[0], lift[1], (EQ_BYPASS, 1.0)]);
+    bypassed.extend(cut.clone());
+    // Taken away altogether, with the other band where it was.
+    let mut gone = vec![(BANDS + EQ_HZ, 2400.0), (BANDS + EQ_GAIN, 9.0)];
+    gone.extend(cut.clone());
+    assert_eq!(
+        both(&mut with(&bypassed), &sound),
+        both(&mut with(&gone), &sound)
+    );
+    // And it is not the sound with it.
+    let mut there = band(0, &lift);
+    there.extend(cut);
+    assert!(rms(&both(&mut with(&there), &sound)) > 1.2 * rms(&both(&mut with(&gone), &sound)));
+}
+
+#[test]
+fn the_editor_can_ask_to_hear_one_band_alone_and_match_stands_aside() {
+    let mut settings = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0), (EQ_Q, 2.0)]);
+    settings.push((MATCH, 1.0));
+    let mut runner = with(&settings);
+    let scope = Arc::new(Scope::default());
+    runner.watch(scope.clone());
+    let tone = |hz: f32| -> Vec<f32> {
+        (0..48_000)
+            .map(|i| 0.25 * (std::f32::consts::TAU * hz * i as f32 / RATE).sin())
+            .collect()
+    };
+    let level = |runner: &mut Runner<KitEq>, hz: f32| {
+        // Said again as an editor says it, once a second.
+        scope.hear(1 << 8 | 1);
+        db(rms(&both(runner, &tone(hz))[24_000..]) / rms(&tone(hz)))
+    };
+    // At its pitch the band is heard as lifted as it is: matching
+    // would otherwise turn a narrow window up to the whole sound's
+    // level.
+    let (at, far) = (level(&mut runner, 1000.0), level(&mut runner, 100.0));
+    assert!((at - 6.0).abs() < 0.3, "{at} dB at its pitch");
+    assert!(far < -24.0, "{far} dB a decade under");
+    // Told to stop, the whole sound is back, matched.
+    scope.hear(0);
+    // Match takes a few seconds to find the level again.
+    let _ = (0..4).map(|_| both(&mut runner, &tone(100.0))).count();
+    let whole = db(rms(&both(&mut runner, &tone(100.0))[24_000..]) / rms(&tone(100.0)));
+    assert!(whole.abs() < 0.3, "{whole} dB once it stops");
 }
 
 #[test]

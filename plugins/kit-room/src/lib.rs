@@ -281,6 +281,10 @@ impl Plugin for KitRoom {
                 eq.set(n, band);
             }
         }
+        // One band alone, while the editor asks for it: of what goes
+        // into the room, or of what comes out of it.
+        self.before.hear(block.hearing(EqSet::Before));
+        self.after.hear(block.hearing(EqSet::After));
 
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {

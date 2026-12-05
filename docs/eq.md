@@ -371,6 +371,30 @@ theirs; and a new filter is handed over and cut up a part at a time
 as well. No latency the Mix by band offers has a piece so large, so
 nothing that shipped is summed any differently.
 
+## Switching a band off, and listening to one
+
+A band has two things beside being there or not. Bypassed, it keeps
+its place and every number and is out of the sound: to the filters it
+is a band that is off, eased out and back like any other change, and
+on the page it is a ring where its dot was. It is a setting, the
+band's seventeenth, so a host can automate it and a project keeps it.
+
+Listening to a band alone is not a setting, on purpose. The editor
+asks for it (`Scope::hear`), a plugin reads it each block
+(`Block::hearing`) and hands it to `Eq::hear`. Nothing saved, no
+preset and no undo holds it; it stops three seconds after the editor
+last said it, so an editor shut while listening leaves nothing
+behind; and a render to a file never has it.
+
+What is heard was the owner's choice on 5 December: the sound after
+every band has changed it, through a window at the band's pitch and
+as wide as the band (a Q from 0.4 to 12), so what the other bands do
+round there is heard with it. Pro-Q 4 plays the sound before its
+bands. A shelf or a cut is heard on the side of its pitch it works
+on; a band on the left, the right, the middle or the sides plays
+that part alone. A band that is bypassed can still be listened to,
+which is how a place for it is found.
+
 ## Doubles
 
 Everything a band keeps and every number it is made of is a double.

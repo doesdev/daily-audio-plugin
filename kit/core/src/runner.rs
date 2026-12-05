@@ -3,7 +3,7 @@
 //! so a plugin's input and output never alias, and it cuts a block
 //! longer than the host promised into pieces that fit.
 
-use crate::{Param, Plugin, Scope, Spec};
+use crate::{EqSet, Param, Plugin, Scope, Spec};
 use std::sync::Arc;
 
 /// MIDI messages a block may carry each way; more are dropped.
@@ -38,6 +38,7 @@ pub struct Block<'a> {
     out: &'a mut Vec<Event>,
     meters: &'a mut [f64],
     followed: &'a mut [f32],
+    hearing: u32,
     /// Notes and controllers in, in order of their offsets.
     pub events: &'a [Event],
     pub transport: Transport,
@@ -72,6 +73,14 @@ impl Block<'_> {
     pub fn key(&self, ch: usize) -> Option<&[f32]> {
         let buf = self.keys.get(ch).or(self.keys.last())?;
         Some(&buf[..self.frames])
+    }
+
+    /// The band of the equaliser `set` the editor wants heard alone,
+    /// counted from nought, for `kit_dsp::Eq::hear`: `None` is the
+    /// whole sound. Never a setting (`Scope::hear`).
+    pub fn hearing(&self, set: EqSet) -> Option<usize> {
+        let (which, band) = (self.hearing >> 8, (self.hearing & 0xff) as usize);
+        (which == set as u32 + 1 && band >= 1).then(|| band - 1)
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it
@@ -577,6 +586,12 @@ impl<P: Plugin> Runner<P> {
             out: &mut self.sent,
             meters: &mut self.meters,
             followed: &mut self.followed[..],
+            // A render to a file is the whole sound, whatever an
+            // editor left open is listening to.
+            hearing: match (&self.scope, self.rendering) {
+                (Some(scope), false) => scope.hearing(),
+                _ => 0,
+            },
             events: &self.piece,
             transport,
             rate: self.rate,
@@ -1053,6 +1068,47 @@ mod tests {
                 "{playing} {render} {rendering}"
             );
         }
+    }
+
+    // Writes which band of the equaliser after it the editor wants
+    // heard alone, counted from one, nought for none.
+    struct Hears;
+
+    impl Plugin for Hears {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = Double::PARAMS;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            let after = block.hearing(crate::EqSet::After).map_or(0, |n| n + 1);
+            // Asked of another equaliser, it is not this one's.
+            assert_eq!(block.hearing(crate::EqSet::Before), None);
+            block.output(0).fill(after as f32);
+        }
+    }
+
+    #[test]
+    fn a_plugin_is_told_the_band_the_editor_wants_heard_alone_and_never_in_a_render() {
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Hears>::new(48_000.0, 16);
+        let input = [vec![0.0; 4], vec![0.0; 4]];
+        // With no editor there is nothing to hear alone.
+        assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);
+        runner.watch(scope.clone());
+        // The third equaliser's fifth band.
+        scope.hear(3 << 8 | 5);
+        assert_eq!(runner.render(&input, 4, 4)[0][0], 5.0);
+        // A render to a file is the whole sound.
+        runner.set_rendering(true);
+        assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);
+        runner.set_rendering(false);
+        scope.hear(0);
+        assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);
     }
 
     #[test]

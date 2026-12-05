@@ -1,5 +1,5 @@
 //! The settings of the kit's equaliser, for a plugin that takes it:
-//! sixteen for each band, in the order `kit_dsp::EqBand::read` reads
+//! seventeen for each band, in the order `kit_dsp::EqBand::read` reads
 //! them, and four for the whole of it. A plugin may have more than
 //! one equaliser (a reverb has one before its room and one after),
 //! so each is one of three sets, told apart by its keys.
@@ -7,7 +7,7 @@
 use crate::param::{Param, list, meter, range, toggle};
 
 /// How many settings one band is.
-pub const EQ_BAND_SETTINGS: usize = 16;
+pub const EQ_BAND_SETTINGS: usize = 17;
 /// How many ids one band keeps for itself: more than it has
 /// settings, so a band can gain one without any id moving.
 pub const EQ_BAND_IDS: u32 = 20;
@@ -31,6 +31,7 @@ pub const EQ_RELEASE: usize = 12;
 pub const EQ_BELOW: usize = 13;
 pub const EQ_RELATIVE: usize = 14;
 pub const EQ_KEYED: usize = 15;
+pub const EQ_BYPASS: usize = 16;
 
 /// Which equaliser of a plugin a setting belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,6 +69,7 @@ macro_rules! band_names {
                 concat!($set, $n, "_below"),
                 concat!($set, $n, "_relative"),
                 concat!($set, $n, "_keyed"),
+                concat!($set, $n, "_bypass"),
             ],
             [
                 concat!($said, $n),
@@ -86,6 +88,7 @@ macro_rules! band_names {
                 concat!($said, $n, " over or under"),
                 concat!($said, $n, " against the whole sound"),
                 concat!($said, $n, " key"),
+                concat!($said, $n, " bypass"),
             ],
         )),*]
     };
@@ -266,7 +269,7 @@ const fn group(set: EqSet) -> &'static str {
 }
 
 /// One setting of band `n` (from 1) of an equaliser: `field` is
-/// which, `EQ_ON` to `EQ_KEYED`. `first_id` is the id the
+/// which, `EQ_ON` to `EQ_BYPASS`. `first_id` is the id the
 /// equaliser's first setting has; each band keeps `EQ_BAND_IDS` from
 /// there. A band starts off: an equaliser with nothing set does
 /// nothing.
@@ -343,7 +346,10 @@ pub const fn eq_band(set: EqSet, first_id: u32, n: usize, field: usize) -> Param
         EQ_KEYED => toggle(id, key, title, group, false)
             .short("Key")
             .about("Listens to the sidechain and not to the sound itself"),
-        _ => panic!("a band has sixteen settings"),
+        EQ_BYPASS => toggle(id, key, title, group, false)
+            .short("Bypass")
+            .about("The band keeps its place and its numbers and is not heard"),
+        _ => panic!("a band has seventeen settings"),
     }
 }
 
@@ -468,7 +474,7 @@ mod tests {
     #[test]
     fn a_band_keeps_room_among_its_ids_for_a_setting_it_has_not_got_yet() {
         assert_eq!(EIGHT[0].id, 300);
-        assert_eq!(EIGHT[EQ_BAND_SETTINGS - 1].id, 315);
+        assert_eq!(EIGHT[EQ_BAND_SETTINGS - 1].id, 316);
         assert_eq!(EIGHT[EQ_BAND_SETTINGS].id, 320);
         assert_eq!(EIGHT[EQ_BAND_SETTINGS + EQ_HZ].key, "post2_hz");
         assert_eq!(
@@ -487,6 +493,17 @@ mod tests {
         }
         assert_eq!(EIGHT[EQ_ON].default, 0.0);
         assert_eq!(EIGHT[EQ_FOLLOWS].default, 0.0);
+        assert_eq!(EIGHT[EQ_BYPASS].default, 0.0);
+    }
+
+    #[test]
+    fn a_band_has_a_bypass_that_is_not_whether_it_is_there() {
+        let (on, bypass) = (EIGHT[EQ_ON], EIGHT[EQ_BYPASS]);
+        assert_eq!((on.key, bypass.key), ("post1_on", "post1_bypass"));
+        assert_eq!(bypass.title, "After, band 1 bypass");
+        // It took an id the band had kept free: none moved for it.
+        assert_eq!(bypass.id, on.id + 16);
+        assert!(bypass.id < on.id + EQ_BAND_IDS);
     }
 
     #[test]
@@ -495,7 +512,7 @@ mod tests {
         let all: [Param; 2 + 8 * EQ_BAND_SETTINGS] = joined(own, EIGHT);
         assert_eq!(all[0].key, "mix");
         assert_eq!(all[2].key, "post1_on");
-        assert_eq!(all[all.len() - 1].key, "post8_keyed");
+        assert_eq!(all[all.len() - 1].key, "post8_bypass");
     }
 
     #[test]

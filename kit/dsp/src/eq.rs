@@ -21,6 +21,7 @@
 //!
 //! All of it is in doubles: a 20 Hz bell at 192 kHz is exact.
 
+use crate::Svf;
 use std::f64::consts::PI;
 
 mod linear;
@@ -192,7 +193,7 @@ impl Default for EqDynamic {
 }
 
 /// How many settings of a plugin one band is read from.
-pub const EQ_BAND_SETTINGS: usize = 16;
+pub const EQ_BAND_SETTINGS: usize = 17;
 
 impl EqBand {
     /// From a plugin's settings, each in its own terms as `at` gives
@@ -200,8 +201,10 @@ impl EqBand {
     /// and after it in order come its shape, pitch, gain, width,
     /// slope and part, then whether it follows the level, and the
     /// threshold, range, reach, attack, release, over or under,
-    /// against the whole sound, and key of a band that does. That
-    /// is the order `kit::eq_bands` lists them in. `ahead_ms` is how
+    /// against the whole sound, and key of a band that does, and
+    /// last whether the band is bypassed: there, with its numbers
+    /// kept, and not heard. That is the order `kit::eq_bands` lists
+    /// them in. `ahead_ms` is how
     /// far ahead a band that follows the level hears, which a
     /// plugin sets once for all of them.
     pub fn read(at: impl Fn(usize) -> f32, first: usize, ahead_ms: f32) -> Self {
@@ -228,7 +231,7 @@ impl EqBand {
         let shape = SHAPES[which(1).min(SHAPES.len() - 1)];
         let steps = (which(5) as u32 + 1) * SLOPE_STEP;
         Self {
-            on: on(0),
+            on: on(0) && !on(16),
             shape,
             hz: at(first + 2),
             gain_db: at(first + 3).clamp(-EQ_GAIN, EQ_GAIN),
@@ -1548,7 +1551,27 @@ pub struct Eq {
     slow: f64,
     // In linear phase: what runs the bands that stay as set.
     linear: Option<Box<Linear>>,
+    // Listening to one band alone: which, the window it is heard
+    // through, one filter a side, and how far in the window is.
+    heard: Option<usize>,
+    window: [Svf; 2],
+    passes: Passes,
+    part: Place,
+    hearing: f64,
 }
+
+// What a window lets through: round a pitch, under it or over it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Passes {
+    Round(f64),
+    Under,
+    Over,
+}
+
+// The narrowest and the widest a window is, as Q: a band wider than
+// this is the whole sound, and one narrower rings longer than it
+// tells anything.
+const WINDOW_Q: (f32, f32) = (0.4, 12.0);
 
 // `N` lanes made where they will stay, each as `make` has it, and
 // never all at once on the stack.
@@ -1606,6 +1629,11 @@ impl Eq {
             whole: [0.0; 2],
             slow: 1.0 - (-1.0 / (0.05 * rate)).exp(),
             linear: None,
+            heard: None,
+            window: [Svf::new(rate as f32); 2],
+            passes: Passes::Under,
+            part: Place::Stereo,
+            hearing: 0.0,
             at: UNDER_TOP.map(|share| 2.0 * PI * share * TOP_HZ.min(0.45 * rate) / rate),
         }
     }
@@ -1650,6 +1678,78 @@ impl Eq {
         }
     }
 
+    /// Listens to band `index` alone, or with `None` to the whole
+    /// sound again: what comes out is the sound after every band has
+    /// changed it, through a window at that band's pitch and as wide
+    /// as it is, or for a shelf or a cut the side of its pitch it
+    /// works on, and of the part of the sound it works on alone. A
+    /// band that is off or bypassed can be listened to all the same.
+    /// It is eased in and out, so it can be called at any time; and
+    /// it is for an editor, never a setting, so nothing saved can
+    /// come back listening to one band.
+    pub fn hear(&mut self, index: Option<usize>) {
+        let index = index.filter(|i| *i < MOST_EQ_BANDS);
+        if index == self.heard {
+            return;
+        }
+        if self.heard.is_none() && self.hearing == 0.0 {
+            self.window.iter_mut().for_each(Svf::reset);
+        }
+        self.heard = index;
+        self.aim_window();
+    }
+
+    /// The band being listened to alone, if one is.
+    pub fn hearing(&self) -> Option<usize> {
+        self.heard
+    }
+
+    // Puts the window where the band listened to is now.
+    fn aim_window(&mut self) {
+        let Some(band) = self.heard.map(|i| self.lanes[i].asked) else {
+            return;
+        };
+        let q = band.q.clamp(WINDOW_Q.0, WINDOW_Q.1);
+        let (passes, q) = match band.shape {
+            Shape::LowShelf | Shape::LowCut => (Passes::Under, EQ_Q_FLAT),
+            Shape::HighShelf | Shape::HighCut => (Passes::Over, EQ_Q_FLAT),
+            // The band output of the filter is one over this at its
+            // pitch, so it is scaled back to nothing gained.
+            _ => (Passes::Round(1.0 / q as f64), q),
+        };
+        (self.passes, self.part) = (passes, band.place);
+        self.window.iter_mut().for_each(|w| w.set(band.hz, q));
+    }
+
+    // The sound through the window, by as much as it is in.
+    #[inline]
+    fn windowed(&mut self, l: f64, r: f64) -> (f64, f64) {
+        let want = if self.heard.is_some() { 1.0 } else { 0.0 };
+        self.hearing += self.by * (want - self.hearing);
+        if want == 0.0 && self.hearing < 1e-5 {
+            self.hearing = 0.0;
+            return (l, r);
+        }
+        let (a, b) = match self.part {
+            Place::Stereo => (l, r),
+            Place::Left => (l, 0.0),
+            Place::Right => (0.0, r),
+            Place::Mid => (0.5 * (l + r), 0.5 * (l + r)),
+            Place::Side => (0.5 * (l - r), 0.5 * (l - r)),
+        };
+        let passes = self.passes;
+        let mut through = |side: usize, x: f64| {
+            let out = self.window[side].next(x as f32);
+            match passes {
+                Passes::Round(k) => out.band as f64 * k,
+                Passes::Under => out.low as f64,
+                Passes::Over => out.high as f64,
+            }
+        };
+        let (a, b) = (through(0, a), through(1, b));
+        (l + self.hearing * (a - l), r + self.hearing * (b - r))
+    }
+
     /// Band `index` as it is to be from here on. It is eased to in
     /// about 20 ms, so this can be called every sample or once a block
     /// alike; asked for what it already is, it does nothing.
@@ -1675,6 +1775,10 @@ impl Eq {
             if run != lane.ran {
                 lane.steer(&run, self.rate, self.over);
             }
+        }
+        // A band moved while it is listened to takes its window with it.
+        if self.heard == Some(index) {
+            self.aim_window();
         }
     }
 
@@ -1821,6 +1925,9 @@ impl Eq {
                 (l, r) = lane.next(l, r);
             }
         }
+        if self.heard.is_some() || self.hearing > 0.0 {
+            (l, r) = self.windowed(l, r);
+        }
         (l as f32, r as f32)
     }
 
@@ -1931,9 +2038,9 @@ mod tests {
     fn a_band_is_read_from_a_plugins_settings_in_the_order_the_kit_lists_them() {
         let rows = [
             1.0, 3.0, 45.0, 0.0, 0.71, 3.0, 4.0, 0.0, -30.0, -6.0, 12.0, 10.0, 120.0, 0.0, 0.0,
-            0.0, // The second band: a bell that follows the level.
+            0.0, 0.0, // The second band: a bell that follows the level.
             1.0, 0.0, 6200.0, -3.0, 3.0, 9.0, 3.0, 1.0, -24.0, -9.0, 8.0, 5.0, 200.0, 1.0, 1.0,
-            1.0,
+            1.0, 0.0,
         ];
         let cut = EqBand::read(|i| rows[i], 0, 0.0);
         assert_eq!(
@@ -1973,6 +2080,179 @@ mod tests {
         // Off, it is a band that is not there, whatever else it says.
         let off = EqBand::read(|i| if i == 0 { 0.0 } else { rows[i] }, 0, 0.0);
         assert!(!off.on);
+    }
+
+    #[test]
+    fn a_band_bypassed_is_not_heard_and_keeps_every_number() {
+        let rows = [
+            1.0, 0.0, 2400.0, 6.0, 1.2, 1.0, 0.0, 0.0, -30.0, -6.0, 12.0, 10.0, 120.0, 0.0, 0.0,
+            0.0, 0.0,
+        ];
+        let set = EqBand::read(|i| rows[i], 0, 0.0);
+        let bypassed = EqBand::read(|i| if i == 16 { 1.0 } else { rows[i] }, 0, 0.0);
+        assert!(set.on && !bypassed.on);
+        assert_eq!(
+            EqBand {
+                on: true,
+                ..bypassed
+            },
+            set
+        );
+        // In the sound: bypassed it is the sound as it came, and
+        // switched back it is the band again, eased both ways.
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &set);
+        eq.settle();
+        let x = tone(48_000.0, 2400.0, 0.25, 48_000);
+        let run = |eq: &mut Eq| -> Vec<f32> { x.iter().map(|v| eq.next(*v, *v).0).collect() };
+        let lifted = level_at(&run(&mut eq)[24_000..], 48_000.0, 2400.0);
+        eq.set(0, &bypassed);
+        let plain = level_at(&run(&mut eq)[24_000..], 48_000.0, 2400.0);
+        eq.set(0, &set);
+        let again = level_at(&run(&mut eq)[24_000..], 48_000.0, 2400.0);
+        assert!((20.0 * (lifted / 0.25).log10() - 6.0).abs() < 0.05);
+        assert!((20.0 * (plain / 0.25).log10()).abs() < 0.01);
+        assert!((again - lifted).abs() < 1e-4);
+    }
+
+    // How loud a tone of `hz` comes out of `eq`, in dB against how
+    // loud it went in, on the left and on the right, once settled.
+    fn heard_db(eq: &mut Eq, hz: f64, (left, right): (f64, f64)) -> (f64, f64) {
+        let x = tone(48_000.0, hz, 0.25, 48_000);
+        let (mut l, mut r) = (Vec::new(), Vec::new());
+        for v in &x {
+            let out = eq.next(*v * left as f32, *v * right as f32);
+            l.push(out.0);
+            r.push(out.1);
+        }
+        let db = |y: &[f32]| 20.0 * (level_at(&y[24_000..], 48_000.0, hz) / 0.25 + 1e-12).log10();
+        (db(&l), db(&r))
+    }
+
+    #[test]
+    fn listening_to_a_band_lets_through_the_sound_round_its_pitch_and_little_else() {
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &band(Shape::Bell, 1000.0, 0.0, 2.0, 12));
+        eq.settle();
+        eq.hear(Some(0));
+        assert!(heard_db(&mut eq, 1000.0, (1.0, 1.0)).0.abs() < 0.1);
+        // A decade either side, a window of that width is 26 dB down.
+        assert!(heard_db(&mut eq, 100.0, (1.0, 1.0)).0 < -24.0);
+        assert!(heard_db(&mut eq, 10_000.0, (1.0, 1.0)).0 < -24.0);
+        // A narrower band is a narrower window.
+        eq.set(0, &band(Shape::Bell, 1000.0, 0.0, 8.0, 12));
+        assert!(heard_db(&mut eq, 500.0, (1.0, 1.0)).0 < -20.0);
+    }
+
+    #[test]
+    fn what_is_heard_is_the_band_after_every_band_has_changed_it() {
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &band(Shape::Bell, 1000.0, 6.0, 2.0, 12));
+        eq.set(1, &band(Shape::Bell, 1400.0, -9.0, 0.7, 12));
+        eq.settle();
+        let whole = heard_db(&mut eq, 1000.0, (1.0, 1.0)).0;
+        eq.hear(Some(0));
+        let alone = heard_db(&mut eq, 1000.0, (1.0, 1.0)).0;
+        // Its own lift and the other band's cut are both in it.
+        assert!(whole < 1.0 && whole > -4.0, "{whole}");
+        assert!((alone - whole).abs() < 0.1, "{alone} against {whole}");
+    }
+
+    #[test]
+    fn listening_to_a_shelf_or_a_cut_lets_through_the_side_it_works_on() {
+        for (shape, kept, lost) in [
+            (Shape::LowShelf, 40.0, 2000.0),
+            (Shape::LowCut, 40.0, 2000.0),
+            (Shape::HighShelf, 4000.0, 20.0),
+            (Shape::HighCut, 4000.0, 20.0),
+        ] {
+            let mut eq = Eq::new(48_000.0);
+            let hz = if kept < lost { 200.0 } else { 400.0 };
+            // Bypassed, so that the tones are told apart by the
+            // window alone: a band that is not heard can still be
+            // listened to, which is how its place is found.
+            let mut it = band(shape, hz, 0.0, EQ_Q_FLAT, 12);
+            it.on = false;
+            eq.set(0, &it);
+            eq.settle();
+            eq.hear(Some(0));
+            let near = heard_db(&mut eq, kept, (1.0, 1.0)).0;
+            let far = heard_db(&mut eq, lost, (1.0, 1.0)).0;
+            assert!(near.abs() < 1.0, "{shape:?}: {near} dB on its side");
+            assert!(far < -25.0, "{shape:?}: {far} dB on the other");
+        }
+    }
+
+    #[test]
+    fn listening_to_a_band_on_one_part_plays_that_part_alone() {
+        let hear = |place: Place, sides: (f64, f64)| {
+            let mut eq = Eq::new(48_000.0);
+            eq.set(
+                0,
+                &EqBand {
+                    place,
+                    ..band(Shape::Bell, 1000.0, 0.0, 1.0, 12)
+                },
+            );
+            eq.settle();
+            eq.hear(Some(0));
+            heard_db(&mut eq, 1000.0, sides)
+        };
+        // The left alone: the right is silent, whatever is on it.
+        let (l, r) = hear(Place::Left, (1.0, 1.0));
+        assert!(l.abs() < 0.1 && r < -100.0, "{l} {r}");
+        let (l, r) = hear(Place::Right, (1.0, 1.0));
+        assert!(r.abs() < 0.1 && l < -100.0, "{l} {r}");
+        // What the sides share, on both; a sound on one side is half
+        // on each.
+        let (l, r) = hear(Place::Mid, (1.0, 0.0));
+        assert!((l + 6.02).abs() < 0.1 && (r + 6.02).abs() < 0.1, "{l} {r}");
+        // What differs between them: nothing, of a sound in the
+        // middle.
+        let (l, r) = hear(Place::Side, (1.0, 1.0));
+        assert!(l < -100.0 && r < -100.0, "{l} {r}");
+        let (l, r) = hear(Place::Side, (1.0, 0.0));
+        assert!((l + 6.02).abs() < 0.1 && (r + 6.02).abs() < 0.1, "{l} {r}");
+    }
+
+    #[test]
+    fn stopping_listening_gives_the_whole_sound_back_with_no_step() {
+        let bands = [
+            band(Shape::Bell, 1000.0, 6.0, 2.0, 12),
+            band(Shape::HighShelf, 6000.0, -4.0, EQ_Q_FLAT, 12),
+        ];
+        let (mut plain, mut eq) = (Eq::new(48_000.0), Eq::new(48_000.0));
+        for (i, b) in bands.iter().enumerate() {
+            plain.set(i, b);
+            eq.set(i, b);
+        }
+        plain.settle();
+        eq.settle();
+        let mut dice = Dice(11);
+        let (mut last, mut step) = (0.0f32, 0.0f32);
+        for i in 0..48_000 {
+            if i == 4800 {
+                eq.hear(Some(0));
+            }
+            if i == 24_000 {
+                eq.hear(None);
+            }
+            // A slow tone under noise far quieter: a step would stand
+            // out of it.
+            let x = 0.5 * (TAU * 50.0 * i as f64 / 48_000.0).sin() as f32 + 1e-4 * dice.next();
+            let (want, got) = (plain.next(x, x).0, eq.next(x, x).0);
+            step = step.max((got - last).abs());
+            last = got;
+            if i > 30_000 {
+                assert!((want - got).abs() < 1e-6, "sample {i}: {want} {got}");
+            }
+        }
+        // The tone alone moves 0.0033 a sample at its steepest.
+        assert!(step < 0.01, "a step of {step}");
+        // Listening to a band that is not there is listening to
+        // nothing: the sound is whole.
+        eq.hear(Some(30));
+        assert_eq!(eq.hearing(), None);
     }
 
     const TAU: f64 = std::f64::consts::TAU;

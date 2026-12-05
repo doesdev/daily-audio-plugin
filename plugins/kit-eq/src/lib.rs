@@ -210,8 +210,13 @@ impl Plugin for KitEq {
         for (n, band) in bands(|i| block.value(i)).iter().enumerate() {
             self.eq.set(n, band);
         }
+        // One band alone, while the editor asks for it. Match stands
+        // aside meanwhile: a narrow window is far quieter than what
+        // came in, and matched to it would be turned up to no purpose.
+        let alone = block.hearing(EqSet::Main);
+        self.eq.hear(alone);
         let output = db_to_gain(block.value(OUTPUT));
-        let matching = block.choice(MATCH) == 1;
+        let matching = block.choice(MATCH) == 1 && alone.is_none();
 
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
