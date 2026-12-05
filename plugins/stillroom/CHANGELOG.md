@@ -1,5 +1,17 @@
 # Stillroom: what changed
 
+## 0.2.0 (2026-12-05)
+
+- An equaliser before the room and one after it, eight bands each:
+  what goes into the room and what comes out of it, shaped apart.
+  The sound itself, in the Mix, is left as it came, and so is what
+  the note's pitch is read from. Open either from the glass; it
+  takes the picture and the sheet until you press Done. A band can
+  be a bell, a shelf, a cut, a notch, a band pass or a tilt, work on
+  both sides or the left, right, middle or sides alone, and follow
+  the level.
+- The editor is larger, for the row the equalisers open from.
+
 ## 0.1.5 (2026-12-04)
 
 - The room cannot be knocked over. Settings thrown from one extreme

@@ -199,6 +199,203 @@ None of this filters the sound that goes into the room.
 
 ![The Sidechain sheet, listening from 100 Hz to 2 kHz](images/follow.png)
 
+### The equalisers
+
+Two equalisers stand either side of the room. **Before the room**
+shapes what goes into it: keep the bass out and the room does not
+boom; keep the top out and it does not hiss. **After the room** shapes
+what comes out of it. Neither touches the sound itself: with Mix part
+way, the dry sound is as it came, and the pitch the room follows is
+read from the sound itself (or the sidechain), not from what the
+equaliser lets into the room.
+
+![The equaliser after the room](images/eq-after.png)
+
+Press either name on the glass and that equaliser takes the picture
+and the sheet. Press it again, or **Done**, to go back to the room.
+
+The picture is the curve: pitch along the bottom, dB up the side, and
+a dot for each band. Behind it, as dim columns, is the sound coming
+out of the plugin. Double-click the glass to add a band where you
+click: at the very bottom it is a low cut, at the very top a high
+cut, and a bell anywhere between. Drag a dot to move its band's pitch
+and gain; hold Shift for a tenth of the speed and Ctrl to keep the
+pitch. The wheel over a dot is its width. Right-click a dot for its
+shape, or to take the band away. A double-click on a dot puts its
+gain back to nothing.
+
+On the sheet, the arrows step through the bands, lowest first, and
+the pill between them lists every band to choose from. The plus adds
+a band and the bin takes the chosen one away. Each equaliser has up
+to eight.
+
+![The equaliser before the room, in the light theme](images/eq-before.png)
+
+A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High
+cut, Notch, Band pass, Tilt or All pass. Its numbers follow its
+shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q:
+higher is narrower). A shelf or a tilt has a Frequency, a Gain and a
+**Slope** of 6 or 12 dB an octave. A cut has a Frequency, a Slope of
+6 to 96 dB an octave and a **Ring**, which is how much it lifts at
+its corner: 0.71 is flat.
+
+The pill at the right of the row is the part of the sound the band
+works on: **Both** sides alike, the **Left** or the **Right** alone,
+the **Mid** (what the two sides share) or the **Side** (what differs
+between them). A low cut on the sides alone keeps a room's bass in
+the middle.
+
+**Follows level**, at the foot, makes a bell, a shelf or a tilt move
+its gain with how loud the sound is where the band listens, and the
+row gains a second view, **Level**. There, **Threshold** is the level
+where the gain starts to move, **Range** how far it moves at most and
+which way, **Reach** how far past the threshold the level is when it
+has moved all of that, and **Attack** and **Release** how fast it
+goes and comes back. **Over** moves it as the level rises past the
+threshold and **Under** as it falls below. **Against the whole sound**
+takes the level against everything else, so a loud take and a quiet
+one are treated alike. On the picture, a faint line is where the band
+was set, a dotted one where it goes at most, and the curve is where
+it is now.
+
+A host lists every band's settings by name, for automation. Before
+the room:
+
+- **Before, band 1**, **Before, band 1 shape**,
+  **Before, band 1 frequency**, **Before, band 1 gain**,
+  **Before, band 1 width**, **Before, band 1 slope**,
+  **Before, band 1 part**, **Before, band 1 follows level**,
+  **Before, band 1 threshold**, **Before, band 1 range**,
+  **Before, band 1 reach**, **Before, band 1 attack**,
+  **Before, band 1 release**, **Before, band 1 over or under**,
+  **Before, band 1 against the whole sound**, **Before, band 1 key**.
+- **Before, band 2**, **Before, band 2 shape**,
+  **Before, band 2 frequency**, **Before, band 2 gain**,
+  **Before, band 2 width**, **Before, band 2 slope**,
+  **Before, band 2 part**, **Before, band 2 follows level**,
+  **Before, band 2 threshold**, **Before, band 2 range**,
+  **Before, band 2 reach**, **Before, band 2 attack**,
+  **Before, band 2 release**, **Before, band 2 over or under**,
+  **Before, band 2 against the whole sound**, **Before, band 2 key**.
+- **Before, band 3**, **Before, band 3 shape**,
+  **Before, band 3 frequency**, **Before, band 3 gain**,
+  **Before, band 3 width**, **Before, band 3 slope**,
+  **Before, band 3 part**, **Before, band 3 follows level**,
+  **Before, band 3 threshold**, **Before, band 3 range**,
+  **Before, band 3 reach**, **Before, band 3 attack**,
+  **Before, band 3 release**, **Before, band 3 over or under**,
+  **Before, band 3 against the whole sound**, **Before, band 3 key**.
+- **Before, band 4**, **Before, band 4 shape**,
+  **Before, band 4 frequency**, **Before, band 4 gain**,
+  **Before, band 4 width**, **Before, band 4 slope**,
+  **Before, band 4 part**, **Before, band 4 follows level**,
+  **Before, band 4 threshold**, **Before, band 4 range**,
+  **Before, band 4 reach**, **Before, band 4 attack**,
+  **Before, band 4 release**, **Before, band 4 over or under**,
+  **Before, band 4 against the whole sound**, **Before, band 4 key**.
+- **Before, band 5**, **Before, band 5 shape**,
+  **Before, band 5 frequency**, **Before, band 5 gain**,
+  **Before, band 5 width**, **Before, band 5 slope**,
+  **Before, band 5 part**, **Before, band 5 follows level**,
+  **Before, band 5 threshold**, **Before, band 5 range**,
+  **Before, band 5 reach**, **Before, band 5 attack**,
+  **Before, band 5 release**, **Before, band 5 over or under**,
+  **Before, band 5 against the whole sound**, **Before, band 5 key**.
+- **Before, band 6**, **Before, band 6 shape**,
+  **Before, band 6 frequency**, **Before, band 6 gain**,
+  **Before, band 6 width**, **Before, band 6 slope**,
+  **Before, band 6 part**, **Before, band 6 follows level**,
+  **Before, band 6 threshold**, **Before, band 6 range**,
+  **Before, band 6 reach**, **Before, band 6 attack**,
+  **Before, band 6 release**, **Before, band 6 over or under**,
+  **Before, band 6 against the whole sound**, **Before, band 6 key**.
+- **Before, band 7**, **Before, band 7 shape**,
+  **Before, band 7 frequency**, **Before, band 7 gain**,
+  **Before, band 7 width**, **Before, band 7 slope**,
+  **Before, band 7 part**, **Before, band 7 follows level**,
+  **Before, band 7 threshold**, **Before, band 7 range**,
+  **Before, band 7 reach**, **Before, band 7 attack**,
+  **Before, band 7 release**, **Before, band 7 over or under**,
+  **Before, band 7 against the whole sound**, **Before, band 7 key**.
+- **Before, band 8**, **Before, band 8 shape**,
+  **Before, band 8 frequency**, **Before, band 8 gain**,
+  **Before, band 8 width**, **Before, band 8 slope**,
+  **Before, band 8 part**, **Before, band 8 follows level**,
+  **Before, band 8 threshold**, **Before, band 8 range**,
+  **Before, band 8 reach**, **Before, band 8 attack**,
+  **Before, band 8 release**, **Before, band 8 over or under**,
+  **Before, band 8 against the whole sound**, **Before, band 8 key**.
+
+And after it:
+
+- **After, band 1**, **After, band 1 shape**,
+  **After, band 1 frequency**, **After, band 1 gain**,
+  **After, band 1 width**, **After, band 1 slope**,
+  **After, band 1 part**, **After, band 1 follows level**,
+  **After, band 1 threshold**, **After, band 1 range**,
+  **After, band 1 reach**, **After, band 1 attack**,
+  **After, band 1 release**, **After, band 1 over or under**,
+  **After, band 1 against the whole sound**, **After, band 1 key**.
+- **After, band 2**, **After, band 2 shape**,
+  **After, band 2 frequency**, **After, band 2 gain**,
+  **After, band 2 width**, **After, band 2 slope**,
+  **After, band 2 part**, **After, band 2 follows level**,
+  **After, band 2 threshold**, **After, band 2 range**,
+  **After, band 2 reach**, **After, band 2 attack**,
+  **After, band 2 release**, **After, band 2 over or under**,
+  **After, band 2 against the whole sound**, **After, band 2 key**.
+- **After, band 3**, **After, band 3 shape**,
+  **After, band 3 frequency**, **After, band 3 gain**,
+  **After, band 3 width**, **After, band 3 slope**,
+  **After, band 3 part**, **After, band 3 follows level**,
+  **After, band 3 threshold**, **After, band 3 range**,
+  **After, band 3 reach**, **After, band 3 attack**,
+  **After, band 3 release**, **After, band 3 over or under**,
+  **After, band 3 against the whole sound**, **After, band 3 key**.
+- **After, band 4**, **After, band 4 shape**,
+  **After, band 4 frequency**, **After, band 4 gain**,
+  **After, band 4 width**, **After, band 4 slope**,
+  **After, band 4 part**, **After, band 4 follows level**,
+  **After, band 4 threshold**, **After, band 4 range**,
+  **After, band 4 reach**, **After, band 4 attack**,
+  **After, band 4 release**, **After, band 4 over or under**,
+  **After, band 4 against the whole sound**, **After, band 4 key**.
+- **After, band 5**, **After, band 5 shape**,
+  **After, band 5 frequency**, **After, band 5 gain**,
+  **After, band 5 width**, **After, band 5 slope**,
+  **After, band 5 part**, **After, band 5 follows level**,
+  **After, band 5 threshold**, **After, band 5 range**,
+  **After, band 5 reach**, **After, band 5 attack**,
+  **After, band 5 release**, **After, band 5 over or under**,
+  **After, band 5 against the whole sound**, **After, band 5 key**.
+- **After, band 6**, **After, band 6 shape**,
+  **After, band 6 frequency**, **After, band 6 gain**,
+  **After, band 6 width**, **After, band 6 slope**,
+  **After, band 6 part**, **After, band 6 follows level**,
+  **After, band 6 threshold**, **After, band 6 range**,
+  **After, band 6 reach**, **After, band 6 attack**,
+  **After, band 6 release**, **After, band 6 over or under**,
+  **After, band 6 against the whole sound**, **After, band 6 key**.
+- **After, band 7**, **After, band 7 shape**,
+  **After, band 7 frequency**, **After, band 7 gain**,
+  **After, band 7 width**, **After, band 7 slope**,
+  **After, band 7 part**, **After, band 7 follows level**,
+  **After, band 7 threshold**, **After, band 7 range**,
+  **After, band 7 reach**, **After, band 7 attack**,
+  **After, band 7 release**, **After, band 7 over or under**,
+  **After, band 7 against the whole sound**, **After, band 7 key**.
+- **After, band 8**, **After, band 8 shape**,
+  **After, band 8 frequency**, **After, band 8 gain**,
+  **After, band 8 width**, **After, band 8 slope**,
+  **After, band 8 part**, **After, band 8 follows level**,
+  **After, band 8 threshold**, **After, band 8 range**,
+  **After, band 8 reach**, **After, band 8 attack**,
+  **After, band 8 release**, **After, band 8 over or under**,
+  **After, band 8 against the whole sound**, **After, band 8 key**.
+
+A band a host switches on appears on the picture; the bands are
+counted there from the lowest pitch up, not by these numbers.
+
 ### Mix by band
 
 Beside the word Mix is a small round button. It opens the Mix sheet,

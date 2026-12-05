@@ -36,7 +36,7 @@
     },
     "character": {
       "verdict": "meets",
-      "note": "The house look: ink on the glass, the columns with gaps between, purple only for what the held setting shapes."
+      "note": "The house look: ink on the glass, the columns with gaps between, purple only for what the held setting shapes. Either side of the room stands the kit's equaliser, eight bands each of any shape, on any part, able to follow the level."
     },
     "presets": {
       "verdict": "under",
@@ -54,6 +54,6 @@
     "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
     "bands": true,
     "follow": true,
-    "eq": "Not yet, and it would make sense here as it does in Kit Room: what goes into its room and what comes out of it shaped by the kit's bands. That is the next change to this plugin; until then its two filters shape only what its pitch reader hears"
+    "eq": true
   }
 }

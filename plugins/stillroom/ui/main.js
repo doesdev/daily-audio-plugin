@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, control, choice, foot, follows, h, stillness
+  value, control, choice, foot, follows, h, stillness, eitherSide
 } from './kit/kit.js'
 import {
   PHRASE_SECS, hzOfNote, modelPhrase, roomFraction
@@ -235,36 +235,48 @@ const listening = (ui) => {
   return note
 }
 
-mount((ui) => [
-  glass(
-    header(ui, { note: listening(ui) }),
-    stage(
-      readouts(
-        meter(ui.m.input, { title: 'In' }),
-        meter(ui.m.level, { title: 'Out' })),
-      picture(ui, draw(ui), {
-        label: 'The last four seconds: the note played, dashed, and ' +
-          'behind it the room it was given, in columns as tall as the ' +
-          'room was long, between Moving and Held. ' +
-          'Drag across for Settle, up for Held',
-        drag: { x: ui.p.settle, y: ui.p.held }
-      }))),
-  sheet(
-    groups(ui, [
-      {
-        name: 'Stillness',
-        handles: [ui.p.moving, ui.p.held, ui.p.settle, ui.p.let_go,
-          ui.p.steady, ui.p.mix]
-      },
-      {
-        name: 'Room',
-        handles: [ui.p.size, ui.p.dark, ui.p.wander, ui.p.predelay,
-          ui.p.output]
-      }
-    ], {
-      render: (handle) => handle === ui.p.output
-        ? value(handle, { ui, bipolar: true })
-        : control(handle, { ui })
-    }),
-    foot(ui, choice(ui.p.rests, { ui }), follows(ui)))
-], { presets: PRESETS })
+mount((ui) => {
+  const room = picture(ui, draw(ui), {
+    label: 'The last four seconds: the note played, dashed, and ' +
+      'behind it the room it was given, in columns as tall as the ' +
+      'room was long, between Moving and Held. ' +
+      'Drag across for Settle, up for Held',
+    drag: { x: ui.p.settle, y: ui.p.held }
+  })
+  const own = groups(ui, [
+    {
+      name: 'Stillness',
+      handles: [ui.p.moving, ui.p.held, ui.p.settle, ui.p.let_go,
+        ui.p.steady, ui.p.mix]
+    },
+    {
+      name: 'Room',
+      handles: [ui.p.size, ui.p.dark, ui.p.wander, ui.p.predelay,
+        ui.p.output]
+    }
+  ], {
+    render: (handle) => handle === ui.p.output
+      ? value(handle, { ui, bipolar: true })
+      : control(handle, { ui })
+  })
+  const rests = choice(ui.p.rests, { ui })
+  const followed = follows(ui)
+  // The kit's two equalisers, either side of the room: one open takes
+  // the room's picture and settings' place.
+  const eqs = eitherSide(ui, {
+    around: 'the room', own: [room, own, rests, followed]
+  })
+  return [
+    glass(
+      header(ui, { note: listening(ui) }),
+      eqs.bar,
+      stage(
+        readouts(
+          meter(ui.m.input, { title: 'In' }),
+          meter(ui.m.level, { title: 'Out' })),
+        room,
+        eqs.pictures)),
+    sheet(eqs.rows, own, eqs.values,
+      foot(ui, rests, followed, eqs.foots, eqs.done))
+  ]
+}, { presets: PRESETS })

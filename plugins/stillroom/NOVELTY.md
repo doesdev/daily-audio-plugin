@@ -114,4 +114,5 @@ its default (the ledger has why); on a track, the presets set it.
 
 What is not here that the best have: decay drawn by pitch as a curve
 (Stillroom has one Dark setting over the five points), ducking, a
-gate, an equaliser after the room, and modes of different character.
+gate, and modes of different character. It has the kit's equaliser
+before the room and after it.

@@ -161,10 +161,10 @@ const EQ_START = [
   { on: 1, shape: 2, hz: 11000, gain: 4 }
 ]
 const onOff = ['Off', 'On']
-const eqRows = (first, bands) => Array.from({ length: bands }, (_, n) => {
-  const start = EQ_START[n] ?? {}
+const eqRows = (first, bands, set = 'eq') => Array.from({ length: bands }, (_, n) => {
+  const start = (set === 'eq' ? EQ_START[n] : null) ?? {}
   const id = (k) => first + n * 20 + k
-  const key = (field) => `eq${n + 1}_${field}`
+  const key = (field) => `${set}${n + 1}_${field}`
   const eq = (row, plain) => {
     const at = plain ?? row.rest
     const norm = row.kind === 'list'
@@ -215,6 +215,10 @@ const eqRows = (first, bands) => Array.from({ length: bands }, (_, n) => {
 
 export const EQ_PARAMS = [
   ...eqRows(200, 8),
+  // Two more, either side of the made-up plugin, as kit::EqSet's
+  // Before and After have them.
+  ...eqRows(600, 2, 'pre'),
+  ...eqRows(700, 2, 'post'),
   { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
     'As filters there is no latency. Linear, every pitch is equally late ' +
     'and the curve is exactly as drawn to the top'), default: 1 },
@@ -336,6 +340,15 @@ export const SCENES = [
     page: 'eq',
     size: EQ_SIZE,
     steps: [['click', '.kit-eq-row .kit-eq-select:last-child'], ['away']]
+  },
+  {
+    name: 'eq-sides',
+    page: 'sides',
+    steps: [
+      ['click', { sel: '.kit-eq-side', text: 'After the room' }],
+      ['clickAt', '.kit-eq-picture:not([hidden])', [0.5, 0.3]],
+      ['away']
+    ]
   },
   {
     name: 'eq-phase',

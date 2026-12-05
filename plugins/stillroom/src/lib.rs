@@ -5,10 +5,13 @@
 //! shortens again. A held note blooms and a run stays clear.
 
 use kit::level::{db_to_gain, peak, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
+use kit::{
+    Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Plugin, Role, eq_moves,
+    joined, list, meter, range,
+};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, OF_MIDDLE, Pitch, PitchRead, REST_HELD, REST_KEEP,
-    REST_MOVING, Reverb, Room, STILL_SURE, Smooth,
+    BandMix, Bands, Delay, Eq, EqBand, Follow, Match, OF_MIDDLE, Pitch, PitchRead, REST_HELD,
+    REST_KEEP, REST_MOVING, Reverb, Room, STILL_SURE, Smooth,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -32,12 +35,22 @@ pub const KEY_OF: usize = 27;
 pub const KEY_FROM: usize = 28;
 pub const KEY_TO: usize = 29;
 pub const KEY_HEAR: usize = 30;
+/// How many bands each equaliser has.
+pub const EQ_EACH: usize = 8;
+/// The first setting of the equaliser before the room, and of the
+/// one after it: each is `EQ_EACH` bands of `EQ_BAND_SETTINGS`.
+pub const EQ_BEFORE: usize = 31;
+pub const EQ_AFTER: usize = EQ_BEFORE + EQ_EACH * EQ_BAND_SETTINGS;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
 pub const STILL: usize = 2;
 pub const NOTE: usize = 3;
 pub const ROOM: usize = 4;
+/// The first of the meters of how far each band has moved, before
+/// the room and after it.
+pub const MOVED_BEFORE: usize = 5;
+pub const MOVED_AFTER: usize = MOVED_BEFORE + EQ_EACH;
 
 // What a rest does, In rests' choices: the kit's, which reads how
 // still the pitch is.
@@ -126,6 +139,120 @@ pub fn feed(seconds: f32) -> f32 {
     seconds.max(SHORTEST).powf(BLOOM - 1.0).sqrt()
 }
 
+const OWN: [Param; EQ_BEFORE] = [
+    range(0, "moving", "Moving", "Room", (0.2, 10.0, 0.8), "s")
+        .skew(2.0)
+        .decimals(2)
+        .about("How long the room rings while the pitch is moving: a run, a slide, a new note"),
+    range(1, "held", "Held", "Room", (0.5, 60.0, 10.0), "s")
+        .skew(2.0)
+        .decimals(1)
+        .about("How long the room rings once a note has held still for Settle"),
+    range(
+        2,
+        "settle",
+        "Settle",
+        "Stillness",
+        (50.0, 4000.0, 700.0),
+        "ms",
+    )
+    .skew(2.5)
+    .decimals(0)
+    .about("How long a note must hold before the room has grown all the way to Held"),
+    range(
+        3,
+        "let_go",
+        "Let go",
+        "Stillness",
+        (10.0, 1000.0, 120.0),
+        "ms",
+    )
+    .skew(2.5)
+    .decimals(0)
+    .about("How quickly the room shortens again once the pitch moves"),
+    range(4, "steady", "Steady", "Stillness", (5.0, 300.0, 60.0), "ct")
+        .skew(2.0)
+        .decimals(1)
+        .about("How far the pitch may waver, as vibrato does, and still count as held"),
+    list(
+        5,
+        "rests",
+        "In rests",
+        "Stillness",
+        &["Keep", "Held", "Moving"],
+        KEEP,
+    )
+    .about("What a rest does to the room: keeps it as it was, lets it grow, or shortens it"),
+    range(6, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
+        .decimals(0)
+        .about("How big the room is: how far apart its echoes fall"),
+    range(7, "dark", "Dark", "Room", (0.0, 100.0, 40.0), "%")
+        .decimals(0)
+        .about("How much sooner the top dies away than the middle"),
+    range(8, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
+        .decimals(0)
+        .about("How far the room's echoes drift, so no pitch rings on in a long tail"),
+    range(9, "predelay", "Pre-delay", "Room", (0.0, 200.0, 20.0), "ms")
+        .decimals(0)
+        .about("How long after the sound the room begins"),
+    // All room by default, as a reverb on a send is; the presets
+    // set it as one on the track itself would be.
+    kit::mix(10),
+    kit::output_level(11),
+    kit::bypass(12),
+    kit::level_match(13),
+    kit::key(14),
+    kit::band_count(15),
+    kit::band_border(16, 1),
+    kit::band_border(17, 2),
+    kit::band_border(18, 3),
+    kit::band_border(19, 4),
+    kit::band_border(20, 5),
+    kit::band_mix(21, 1),
+    kit::band_mix(22, 2),
+    kit::band_mix(23, 3),
+    kit::band_mix(24, 4),
+    kit::band_mix(25, 5),
+    kit::band_mix(26, 6),
+    kit::key_half(27),
+    kit::key_from(28),
+    kit::key_to(29),
+    kit::key_hear(30),
+];
+
+const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
+// The equaliser before the room has ids from 100 and the one after
+// from 300, twenty a band; their meters are from 500 and 520.
+const fn before() -> [Param; EQ_SETTINGS] {
+    kit::eq_bands(EqSet::Before, 100)
+}
+const fn after() -> [Param; EQ_SETTINGS] {
+    kit::eq_bands(EqSet::After, 300)
+}
+static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS] = joined(
+    OWN,
+    joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(before(), after()),
+);
+static METERS: [Param; 5 + 2 * EQ_EACH] = joined(
+    [
+        meter(31, "input", "In"),
+        meter(32, "level", "Out"),
+        meter(33, "still", "Still").fraction(),
+        meter(34, "note", "Note").fraction(),
+        meter(35, "room", "Room").fraction(),
+    ],
+    joined::<EQ_EACH, EQ_EACH, { 2 * EQ_EACH }>(
+        eq_moves(EqSet::Before, 500),
+        eq_moves(EqSet::After, 520),
+    ),
+);
+
+// The bands of the equaliser whose settings start at `first`, each in
+// its own terms as `at` gives them.
+fn eq_bands(at: impl Fn(usize) -> f32, first: usize) -> [EqBand; EQ_EACH] {
+    std::array::from_fn(|n| EqBand::read(&at, first + n * EQ_BAND_SETTINGS, 0.0))
+}
+
 pub struct Stillroom {
     rate: f32,
     // The Mix, plain or by band, and what it was last settled to.
@@ -138,6 +265,11 @@ pub struct Stillroom {
     pitch: Pitch,
     stillness: Stillness,
     reverb: Reverb,
+    // What is let into the room and what is let out of it, and their
+    // bands as they stood when the plugin was last started.
+    before: Eq,
+    after: Eq,
+    eq_start: [[EqBand; EQ_EACH]; 2],
     predelay: [Delay; 2],
     // Samples since the plugin was started or reset, counted round
     // the readings' spacing.
@@ -171,102 +303,19 @@ impl Plugin for Stillroom {
         midi_out: false,
         // Taller than most: the sheet has tabs, and the picture needs
         // the height to show a room growing.
-        size: (820, 620),
-        min_size: (615, 465),
+        size: (860, 700),
+        min_size: (645, 525),
     };
 
     // The ids are fixed for good too. A new setting takes the next id
     // and goes wherever it reads best; none is ever reused.
-    const PARAMS: &'static [Param] = &[
-        range(0, "moving", "Moving", "Room", (0.2, 10.0, 0.8), "s")
-            .skew(2.0)
-            .decimals(2)
-            .about("How long the room rings while the pitch is moving: a run, a slide, a new note"),
-        range(1, "held", "Held", "Room", (0.5, 60.0, 10.0), "s")
-            .skew(2.0)
-            .decimals(1)
-            .about("How long the room rings once a note has held still for Settle"),
-        range(
-            2,
-            "settle",
-            "Settle",
-            "Stillness",
-            (50.0, 4000.0, 700.0),
-            "ms",
-        )
-        .skew(2.5)
-        .decimals(0)
-        .about("How long a note must hold before the room has grown all the way to Held"),
-        range(
-            3,
-            "let_go",
-            "Let go",
-            "Stillness",
-            (10.0, 1000.0, 120.0),
-            "ms",
-        )
-        .skew(2.5)
-        .decimals(0)
-        .about("How quickly the room shortens again once the pitch moves"),
-        range(4, "steady", "Steady", "Stillness", (5.0, 300.0, 60.0), "ct")
-            .skew(2.0)
-            .decimals(1)
-            .about("How far the pitch may waver, as vibrato does, and still count as held"),
-        list(
-            5,
-            "rests",
-            "In rests",
-            "Stillness",
-            &["Keep", "Held", "Moving"],
-            KEEP,
-        )
-        .about("What a rest does to the room: keeps it as it was, lets it grow, or shortens it"),
-        range(6, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
-            .decimals(0)
-            .about("How big the room is: how far apart its echoes fall"),
-        range(7, "dark", "Dark", "Room", (0.0, 100.0, 40.0), "%")
-            .decimals(0)
-            .about("How much sooner the top dies away than the middle"),
-        range(8, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
-            .decimals(0)
-            .about("How far the room's echoes drift, so no pitch rings on in a long tail"),
-        range(9, "predelay", "Pre-delay", "Room", (0.0, 200.0, 20.0), "ms")
-            .decimals(0)
-            .about("How long after the sound the room begins"),
-        // All room by default, as a reverb on a send is; the presets
-        // set it as one on the track itself would be.
-        kit::mix(10),
-        kit::output_level(11),
-        kit::bypass(12),
-        kit::level_match(13),
-        kit::key(14),
-        kit::band_count(15),
-        kit::band_border(16, 1),
-        kit::band_border(17, 2),
-        kit::band_border(18, 3),
-        kit::band_border(19, 4),
-        kit::band_border(20, 5),
-        kit::band_mix(21, 1),
-        kit::band_mix(22, 2),
-        kit::band_mix(23, 3),
-        kit::band_mix(24, 4),
-        kit::band_mix(25, 5),
-        kit::band_mix(26, 6),
-        kit::key_half(27),
-        kit::key_from(28),
-        kit::key_to(29),
-        kit::key_hear(30),
-    ];
+    // Its own settings, then the equaliser before the room and the
+    // one after it.
+    const PARAMS: &'static [Param] = &ALL;
 
     // A sidechain: another track's notes can be the ones listened to.
     const KEY_IN: u32 = 2;
-    const METERS: &'static [Param] = &[
-        meter(31, "input", "In"),
-        meter(32, "level", "Out"),
-        meter(33, "still", "Still").fraction(),
-        meter(34, "note", "Note").fraction(),
-        meter(35, "room", "Room").fraction(),
-    ];
+    const METERS: &'static [Param] = &METERS;
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
@@ -291,6 +340,9 @@ impl Plugin for Stillroom {
             pitch: Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
             stillness: Stillness::new(rate),
             reverb: Reverb::new(rate),
+            before: Eq::new(rate),
+            after: Eq::new(rate),
+            eq_start: [[EqBand::default(); EQ_EACH]; 2],
             predelay: std::array::from_fn(|_| Delay::new(1)),
             since: 0,
             every: every(rate),
@@ -318,6 +370,7 @@ impl Plugin for Stillroom {
         self.band_start = BandMix::read(at, MIX, BANDS);
         let longest = at(MOVING).max(at(HELD)) * tilt(1.0, at(DARK))[0];
         self.tail_secs = longest + at(PREDELAY) * 0.001;
+        self.eq_start = [EQ_BEFORE, EQ_AFTER].map(|first| eq_bands(at, first));
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -337,6 +390,17 @@ impl Plugin for Stillroom {
         self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
         self.stillness = Stillness::new(rate);
         self.reverb = Reverb::new(rate);
+        self.before = Eq::new(rate);
+        self.after = Eq::new(rate);
+        for (eq, start) in [&mut self.before, &mut self.after]
+            .into_iter()
+            .zip(&self.eq_start)
+        {
+            for (n, band) in start.iter().enumerate() {
+                eq.set(n, band);
+            }
+            eq.settle();
+        }
         let most = (0.2 * rate) as usize + 2;
         self.predelay = std::array::from_fn(|_| Delay::new(most));
         self.since = 0;
@@ -352,6 +416,8 @@ impl Plugin for Stillroom {
         self.pitch.reset();
         self.stillness.reset();
         self.reverb.reset();
+        self.before.reset();
+        self.after.reset();
         self.predelay.iter_mut().for_each(Delay::reset);
         self.since = 0;
         self.reading = None;
@@ -361,6 +427,13 @@ impl Plugin for Stillroom {
     fn process(&mut self, block: &mut Block) {
         self.bands
             .tend(BandMix::read(|i| block.value(i), MIX, BANDS));
+        // The equalisers are set once a block: a band that has not
+        // moved costs a comparison.
+        for (eq, first) in [(&mut self.before, EQ_BEFORE), (&mut self.after, EQ_AFTER)] {
+            for (n, band) in eq_bands(|i| block.value(i), first).iter().enumerate() {
+                eq.set(n, band);
+            }
+        }
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);
@@ -426,7 +499,12 @@ impl Plugin for Stillroom {
                 line.write(ins[ch] * feed);
                 sent[ch] = line.read(predelay);
             }
-            let (left, right) = self.reverb.next(sent[0], sent[1]);
+            // Only what goes into the room is equalised before it,
+            // and only what comes out of it after: the sound itself,
+            // and what its pitch is read from, are as they came.
+            let (left, right) = self.before.next(sent[0], sent[1]);
+            let (left, right) = self.reverb.next(left, right);
+            let (left, right) = self.after.next(left, right);
             let wet = [left, right];
             let mut outs = [0.0f32; 2];
             let mut made = 0.0;
@@ -465,6 +543,12 @@ impl Plugin for Stillroom {
                 .map_or(0.0, |r| note_fraction(r.hz) as f64),
         );
         block.meter(ROOM, room_fraction(self.decay) as f64);
+        for (eq, first) in [(&self.before, MOVED_BEFORE), (&self.after, MOVED_AFTER)] {
+            for n in 0..EQ_EACH {
+                let moved = eq.moved_db(n) / (2.0 * EQ_MOVED_DB);
+                block.meter(first + n, 0.5 + moved as f64);
+            }
+        }
     }
 }
 

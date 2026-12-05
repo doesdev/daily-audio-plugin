@@ -1,5 +1,10 @@
 # Kit Room: what changed
 
+## 0.2.1 (2026-12-05)
+
+- Nothing you will notice: the way its two equalisers open and are
+  put away is now the kit's own, so Stillroom's are the same.
+
 ## 0.2.0 (2026-12-05)
 
 - An equaliser before the room and one after it, eight bands each:

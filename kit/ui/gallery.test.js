@@ -2052,3 +2052,40 @@ test('the equaliser fits its window in every density and both themes', async (as
     })
   }
 })
+
+test('two equalisers either side open in the page\'s place and are put away', async (assert) => {
+  const hidden = (tab, sel) => tab.evaluate(
+    `[...document.querySelectorAll(${JSON.stringify(sel)})]
+      .map((el) => el.hidden)`)
+  await onGallery('sides', [], async (tab) => {
+    assert.deepEqual(await hidden(tab, '.kit-eq-picture'), [true, true])
+    assert.deepEqual(await hidden(tab, '.kit-eq-row'), [true, true])
+    assert.is(await text(tab, '.kit-eq-bar-note'),
+      'what goes into the room, and what comes out of it')
+
+    await click(tab, { sel: '.kit-eq-side', text: 'After the room' })
+    assert.deepEqual(await hidden(tab, '.kit-eq-picture'), [true, false])
+    assert.deepEqual(await hidden(tab, '.kit-eq-row'), [true, false])
+    assert.deepEqual(await hidden(tab, '.kit-stage > .kit-picture:first-child'),
+      [true], 'the page\'s own picture gives way')
+    assert.is(await text(tab, '.kit-eq-bar-note'), 'what comes out of the room')
+    assert.is(await attr(tab, '.kit-eq-side:last-of-type', 'aria-pressed'),
+      'true')
+
+    // A band added there is the equaliser after's, not the one before's.
+    await click(tab, '.kit-eq-row:not([hidden]) [aria-label="Add a band"]')
+    const on = (key) => tab.evaluate(`(() => {
+      const s = window.kit.store.get()
+      return s.values[s.params.findIndex((p) => p.key === '${key}')]
+    })()`)
+    assert.deepEqual([await on('post1_on'), await on('pre1_on')], [1, 0])
+
+    await click(tab, { sel: '.kit-eq-side', text: 'Before the room' })
+    assert.deepEqual(await hidden(tab, '.kit-eq-picture'), [false, true])
+    await click(tab, '.kit-eq-done')
+    assert.deepEqual(await hidden(tab, '.kit-eq-picture'), [true, true])
+    assert.deepEqual(await hidden(tab, '.kit-stage > .kit-picture:first-child'),
+      [false], 'and comes back')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})

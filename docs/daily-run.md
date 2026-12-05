@@ -204,7 +204,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Aftersound | no | no | yes | no | no | no | no | yes | no | no |
 | Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no |
 | Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes | no |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes |
 | Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no |
 | Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no |
 | Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no |
