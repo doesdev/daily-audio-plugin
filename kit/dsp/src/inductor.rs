@@ -142,6 +142,8 @@ pub struct Inductor {
     full: f64,
     // Where steel's magnetisation has got to, lagging the flux.
     lag: f64,
+    // The flux as it stood at the last sample.
+    at: f64,
 }
 
 impl Inductor {
@@ -159,6 +161,7 @@ impl Inductor {
             charge: 0.0,
             full: 0.0,
             lag: 0.0,
+            at: 0.0,
         };
         made.set(&CoilBand::default(), &CoilShape::default());
         made
@@ -169,6 +172,7 @@ impl Inductor {
         self.charge = 0.0;
         self.full = 0.0;
         self.lag = 0.0;
+        self.at = 0.0;
     }
 
     /// Sets the band and the coil. Cheap enough for every sample.
@@ -201,16 +205,36 @@ impl Inductor {
         self.iron = coil.iron.clamp(0.0, 1.0);
     }
 
-    // How full the core is at a flux.
+    // How full the core is at a flux, with `beside` already in it
+    // from other windings.
     #[inline]
-    fn fill(&self, flux: f64) -> f64 {
-        coil_fill((flux * self.push) as f32, self.iron) as f64
+    fn fill(&self, flux: f64, beside: f64) -> f64 {
+        coil_fill((flux * self.push + beside) as f32, self.iron) as f64
     }
 
     /// One sample through the band.
     #[inline]
     pub fn next(&mut self, x: f32) -> f32 {
-        let x = x as f64;
+        self.next_beside(x, 0.0)
+    }
+
+    /// How far this coil's own sound has pushed its core, after the
+    /// last sample: its flux against where the core starts to give
+    /// way, either way round. What another winding on the same core
+    /// would feel of it.
+    #[inline]
+    pub fn felt(&self) -> f32 {
+        (self.at * self.push) as f32
+    }
+
+    /// One sample through the band with `beside` already in the
+    /// core: the flux of other windings on it (their `felt`), which
+    /// fills the core as this coil's own does and is not otherwise
+    /// heard here. A core filled from beside is harder to magnetise,
+    /// never easier, so the band stays a coil whatever is beside it.
+    #[inline]
+    pub fn next_beside(&mut self, x: f32, beside: f32) -> f32 {
+        let (x, beside) = (x as f64, beside as f64);
         let (g, floor) = (self.g, COIL_FLOOR as f64);
         // Steel's play, in flux, and how stiff the core is inside it.
         // Nickel has neither. With no drive the play is without end
@@ -237,7 +261,7 @@ impl Inductor {
             let k = self.k + STEEL_LOSS * iron * full;
             flux =
                 (g * (x - self.charge - (k + g) * held) + self.flux) / (1.0 + g * hard * (k + g));
-            full = self.fill(flux);
+            full = self.fill(flux, beside);
             lag = self.lag.clamp(flux - play, flux + play);
             current = hard * flux - stiff * lag / (1.0 + stiff);
         }
@@ -246,6 +270,7 @@ impl Inductor {
         self.charge = 2.0 * across - self.charge;
         self.full = full;
         self.lag = lag;
+        self.at = flux;
         let out = self.through * x + self.lift * current + self.low * across;
         match out.is_finite() {
             true => out as f32,
@@ -259,6 +284,65 @@ impl Inductor {
     /// How full the core is now, 0 to 1, for a meter.
     pub fn full(&self) -> f32 {
         self.full as f32
+    }
+}
+
+/// Several bands wound on one core. No passive equaliser is built
+/// this way: each of its bands has a coil of its own, and they lean
+/// on one another only through the circuit they share. Here they
+/// share the iron. Each band's flux fills the core for all of them,
+/// so a loud low note under one band makes every other band harder
+/// to magnetise for as long as it sounds: their pitches move up and
+/// they widen in time with it. `share` is how much: at nought each
+/// band has a core of its own and this is the bands in a row, and at
+/// one they are all on the same core.
+///
+/// The bands are in a row, each working on what the last gave, and
+/// each feels the others' flux as it stood a sample ago.
+#[derive(Debug, Clone, Copy)]
+pub struct Coils<const N: usize> {
+    bands: [Inductor; N],
+    share: f32,
+}
+
+impl<const N: usize> Coils<N> {
+    pub fn new(rate: f32) -> Self {
+        Self {
+            bands: [Inductor::new(rate); N],
+            share: 0.0,
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.bands.iter_mut().for_each(Inductor::reset);
+    }
+
+    /// Sets band `index` and the coil it is.
+    pub fn set(&mut self, index: usize, band: &CoilBand, coil: &CoilShape) {
+        if let Some(one) = self.bands.get_mut(index) {
+            one.set(band, coil);
+        }
+    }
+
+    /// How much of one core the bands share, 0 to 1.
+    pub fn share(&mut self, share: f32) {
+        self.share = share.clamp(0.0, 1.0);
+    }
+
+    /// One sample through every band in turn.
+    #[inline]
+    pub fn next(&mut self, x: f32) -> f32 {
+        let all: f32 = self.bands.iter().map(Inductor::felt).sum();
+        let share = self.share;
+        self.bands.iter_mut().fold(x, |sound, band| {
+            let beside = (all - band.felt()) * share;
+            band.next_beside(sound, beside)
+        })
+    }
+
+    /// How full band `index`'s core is now, 0 to 1, for a meter.
+    pub fn full(&self, index: usize) -> f32 {
+        self.bands.get(index).map_or(0.0, Inductor::full)
     }
 }
 
@@ -507,6 +591,140 @@ mod tests {
             let got = through(band, shape, 300.0, level)[0];
             assert!(got < 12.05, "at {level} it lifts {got}");
         }
+    }
+
+    // Three bands as a tone stack has them: a low shelf, a bell in
+    // the middle and a bell at the top, each lifting.
+    fn stack(share: f32, drive: f32) -> Coils<3> {
+        let mut made = Coils::<3>::new(RATE);
+        let low = CoilBand {
+            kind: CoilKind::LowShelf,
+            hz: 120.0,
+            gain_db: 9.0,
+            q: 1.0,
+        };
+        made.set(0, &low, &coil(drive, 120.0, 0.3));
+        made.set(1, &bell(900.0, 6.0, 1.5), &coil(drive, 120.0, 0.3));
+        made.set(2, &bell(3000.0, 9.0, 3.0), &coil(drive, 120.0, 0.3));
+        made.share(share);
+        made
+    }
+
+    // How loud a quiet tone at `hz` comes out, in dB against how loud
+    // it went in, while a low note at `under` sounds with it; and how
+    // loud what the low note has made of it is, either side of it, in
+    // dB against the tone as it comes out.
+    fn riding(made: &mut Coils<3>, hz: f64, under: f64) -> (f64, f64) {
+        let n = RATE as usize;
+        let (quiet, low_hz) = (0.001f64, 70.0f64);
+        let turn = |f: f64, i: usize| 2.0 * PI * f * i as f64 / RATE as f64;
+        let mut sums = [[0.0f64; 2]; 2];
+        for i in 0..2 * n {
+            let x = quiet * turn(hz, i).sin() + under * turn(low_hz, i).sin();
+            let y = made.next(x as f32) as f64;
+            if i >= n {
+                // The tone itself, and what stands twice the low
+                // note's pitch above it: the core fills twice a turn.
+                for (sum, f) in sums.iter_mut().zip([hz, hz + 2.0 * low_hz]) {
+                    sum[0] += y * turn(f, i).sin();
+                    sum[1] += y * turn(f, i).cos();
+                }
+            }
+        }
+        let amp = sums.map(|[s, c]| 2.0 * s.hypot(c) / n as f64);
+        (
+            20.0 * (amp[0] / quiet).log10(),
+            20.0 * (amp[1] / amp[0]).max(1e-12).log10(),
+        )
+    }
+
+    #[test]
+    fn with_nothing_shared_bands_on_a_core_are_the_bands_in_a_row() {
+        let mut shared = stack(0.0, 0.8);
+        let mut row = [Inductor::new(RATE); 3];
+        let low = CoilBand {
+            kind: CoilKind::LowShelf,
+            hz: 120.0,
+            gain_db: 9.0,
+            q: 1.0,
+        };
+        row[0].set(&low, &coil(0.8, 120.0, 0.3));
+        row[1].set(&bell(900.0, 6.0, 1.5), &coil(0.8, 120.0, 0.3));
+        row[2].set(&bell(3000.0, 9.0, 3.0), &coil(0.8, 120.0, 0.3));
+        for i in 0..20_000 {
+            let x = 0.6 * (i as f32 * 0.011).sin() + 0.2 * (i as f32 * 0.31).sin();
+            let want = row.iter_mut().fold(x, |sound, band| band.next(sound));
+            assert_eq!(shared.next(x), want, "sample {i}");
+        }
+    }
+
+    #[test]
+    fn on_one_core_a_loud_low_note_moves_a_band_far_above_it() {
+        // A quiet tone at the top band's pitch, with a loud low note
+        // under it. Each on a core of its own, the top band does not
+        // know the low note is there. On one core the low note fills
+        // it, and the top band gives up some of its lift.
+        let apart = riding(&mut stack(0.0, 0.8), 3000.0, 0.7).0;
+        let together = riding(&mut stack(1.0, 0.8), 3000.0, 0.7).0;
+        let alone = riding(&mut stack(1.0, 0.8), 3000.0, 0.0).0;
+        assert!((apart - alone).abs() < 0.3, "apart {apart}, alone {alone}");
+        assert!(apart - together > 1.5, "apart {apart}, together {together}");
+    }
+
+    #[test]
+    fn on_one_core_the_low_note_is_heard_in_the_band_above_as_it_fills_and_empties() {
+        // The core fills twice a turn of the low note, so the tone
+        // above is turned up and down at twice its pitch, which puts
+        // a tone twice the low note's pitch away either side of it.
+        // (The tone is put where no harmonic of the low note lands
+        // on what is listened for.)
+        let apart = riding(&mut stack(0.0, 0.8), 3035.0, 0.7).1;
+        let together = riding(&mut stack(1.0, 0.8), 3035.0, 0.7).1;
+        // Apart, what is found there is the low note's own harmonics
+        // spilling into the measure, far under the tone; together it
+        // is a good deal more.
+        assert!(together > -30.0, "together it is at {together}");
+        assert!(apart < together - 10.0, "apart it is at {apart}");
+    }
+
+    #[test]
+    fn played_quietly_a_shared_core_changes_nothing() {
+        let apart = riding(&mut stack(0.0, 1.0), 3000.0, 0.0005);
+        let together = riding(&mut stack(1.0, 1.0), 3000.0, 0.0005);
+        assert!(
+            (apart.0 - together.0).abs() < 0.02,
+            "{apart:?} {together:?}"
+        );
+    }
+
+    #[test]
+    fn bands_on_one_core_thrown_about_stay_filters() {
+        let mut seed = 11u32;
+        let mut wild = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32
+        };
+        let mut made = Coils::<3>::new(48_000.0);
+        let mut worst = 0.0f32;
+        for i in 0..200_000 {
+            if i % 131 == 0 {
+                made.share(wild());
+                for n in 0..3 {
+                    made.set(
+                        n,
+                        &bell(
+                            20.0 + wild() * 15_000.0,
+                            wild() * 36.0 - 18.0,
+                            0.3 + wild() * 8.0,
+                        ),
+                        &coil(wild(), 20.0 + wild() * 980.0, wild()),
+                    );
+                }
+            }
+            worst = worst.max(made.next(wild() * 2.0 - 1.0).abs());
+        }
+        assert!(worst.is_finite() && worst < 4096.0, "{worst}");
+        assert!(made.full(0) >= 0.0 && made.full(7) == 0.0);
     }
 
     #[test]

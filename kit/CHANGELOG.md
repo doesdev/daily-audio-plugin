@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-05
 
+- `kit_dsp::Coils<N>`: several inductor bands wound on one core.
+  `share` is how much of it they share: at nought it is the bands in
+  a row, sample for sample, and at one a loud low note under one
+  band takes lift off every other for as long as it sounds.
+  `Inductor::next_beside` and `felt` are what it is made of.
 - The inductor's steel remembers, and its band can be a shelf.
   `CoilBand` has a `kind` (`CoilKind::Bell`, `LowShelf`,
   `HighShelf`). On steel the core lags the flux as the
