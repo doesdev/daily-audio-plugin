@@ -1,5 +1,16 @@
 # Kit EQ: what changed
 
+## 0.3.0 (2026-12-05)
+
+- The column beside the picture is used: Both, Mid and Side to
+  choose what is heard, how alike the two sides are, a bar for the
+  middle and one for the sides, and Output and Balance as numbers to
+  drag. Output had been a setting with no place on the face.
+- The column can be put away with the arrow above it, and the
+  picture given the whole window with the mark at its corner, which
+  moves to whichever corner has nothing drawn in it.
+- The window is taller: 960 by 720.
+
 ## 0.2.0 (2026-12-05)
 
 - Every band has a power button: off, it keeps its place and its

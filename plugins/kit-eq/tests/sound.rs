@@ -6,7 +6,9 @@ use kit::{
     EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
 use kit_dsp::{Eq, EqBand, EqShape};
-use kit_eq::{BANDS, KitEq, LENGTH, MATCH, MOVED, PHASE};
+use kit_eq::{
+    BALANCE, BANDS, KitEq, LENGTH, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, SIDE, SIDE_IN,
+};
 use kit_test::signals;
 use std::sync::Arc;
 
@@ -130,6 +132,82 @@ fn the_editor_can_ask_to_hear_one_band_alone_and_match_stands_aside() {
     let _ = (0..4).map(|_| both(&mut runner, &tone(100.0))).count();
     let whole = db(rms(&both(&mut runner, &tone(100.0))[24_000..]) / rms(&tone(100.0)));
     assert!(whole.abs() < 0.3, "{whole} dB once it stops");
+}
+
+// Both sides of what comes out for a left and a right going in.
+fn sides(runner: &mut Runner<KitEq>, left: &[f32], right: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let mut out = runner.render(&[left.to_vec(), right.to_vec()], left.len(), 256);
+    let right = out.remove(1);
+    (out.remove(0), right)
+}
+
+#[test]
+fn listening_to_a_half_plays_that_half_after_the_bands() {
+    let sound = signals::white(RATE, 0.25);
+    let other: Vec<f32> = sound.iter().rev().copied().collect();
+    let lift = band(0, &[(EQ_HZ, 1000.0), (EQ_GAIN, 6.0)]);
+    let (l, r) = sides(&mut with(&lift), &sound, &other);
+
+    let mut mid = lift.clone();
+    mid.push((LISTEN, 1.0));
+    let (ml, mr) = sides(&mut with(&mid), &sound, &other);
+    let mut side = lift.clone();
+    side.push((LISTEN, 2.0));
+    let (sl, sr) = sides(&mut with(&side), &sound, &other);
+    // The halves are eased to over a few tens of milliseconds.
+    for i in 24_000..sound.len() {
+        // The middle is the same on both sides; the sides are one
+        // the other way up; and the two together are the sound.
+        assert!((ml[i] - mr[i]).abs() < 1e-5 && (sl[i] + sr[i]).abs() < 1e-5);
+        assert!((ml[i] + sl[i] - l[i]).abs() < 1e-5, "sample {i}");
+        assert!((mr[i] + sr[i] - r[i]).abs() < 1e-5, "sample {i}");
+    }
+}
+
+#[test]
+fn balance_turns_one_half_down_and_leaves_the_other() {
+    let sound = signals::white(RATE, 0.25);
+    let other: Vec<f32> = sound.iter().rev().copied().collect();
+    let half = |x: &(Vec<f32>, Vec<f32>), sign: f32| -> f32 {
+        // Once the halves have been eased to.
+        let halved = x.0.iter().zip(&x.1).skip(9600);
+        rms(&halved
+            .map(|(l, r)| 0.5 * (l + sign * r))
+            .collect::<Vec<_>>())
+    };
+    let plain = sides(&mut with(&[]), &sound, &other);
+    // All the way to the middle, there are no sides left.
+    let narrow = sides(&mut with(&[(BALANCE, -100.0)]), &sound, &other);
+    assert!(db(half(&narrow, -1.0) / half(&plain, -1.0)) < -80.0);
+    assert!(db(half(&narrow, 1.0) / half(&plain, 1.0)).abs() < 0.01);
+    let wide = sides(&mut with(&[(BALANCE, 100.0)]), &sound, &other);
+    assert!(db(half(&wide, 1.0) / half(&plain, 1.0)) < -80.0);
+    assert!(db(half(&wide, -1.0) / half(&plain, -1.0)).abs() < 0.01);
+}
+
+#[test]
+fn its_meters_say_how_loud_each_half_came_in_and_goes_out() {
+    // A sound in the middle alone, with the middle cut 12 dB.
+    let sound = signals::white(RATE, 0.25);
+    let mut settings = band(0, &[(EQ_SHAPE, 7.0), (EQ_HZ, 1000.0), (EQ_GAIN, 0.0)]);
+    settings.push((kit_eq::OUTPUT, -12.0));
+    let mut runner = with(&settings);
+    both(&mut runner, &sound);
+    let m = runner.meters();
+    assert!(
+        m[MID_IN] > 0.5 && m[SIDE_IN] < 0.01,
+        "{} {}",
+        m[MID_IN],
+        m[SIDE_IN]
+    );
+    assert!(m[SIDE] < 0.01);
+    // Twelve dB of the sixty a meter shows.
+    assert!(
+        (m[MID_IN] - m[MID] - 0.2).abs() < 0.02,
+        "{} {}",
+        m[MID_IN],
+        m[MID]
+    );
 }
 
 #[test]

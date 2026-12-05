@@ -42,7 +42,7 @@
     },
     "fits": {
       "verdict": "meets",
-      "note": "Scales whole; three densities; nothing spills at any of them, which a test holds."
+      "note": "Scales whole; three densities; nothing spills at any of them, which a test holds. The column beside the picture can be put away and the picture given the whole window."
     },
     "character": {
       "verdict": "under",
@@ -56,7 +56,7 @@
   "tools": {
     "mix": "A mix of an equalised sound with itself is another curve, not less of this one, and as filters the two are not in step. What is wanted is every band's gain scaled at once, which is next for the kit's equaliser",
     "match": true,
-    "mid_side": "Every band already works on both sides or the left, right, middle or sides alone; hearing a part by itself is Kit Sides beside it",
+    "mid_side": true,
     "tube": "It is the kit's equaliser alone; Kit Valve is the valve alone",
     "transformer": "It is the kit's equaliser alone; Kit Iron is the transformer alone",
     "quality": "It bends nothing: a filter adds no harmonics to fold back, and its curves are fitted to the top of hearing at the rate it runs at",

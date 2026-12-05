@@ -1,3 +1,112 @@
-/* Kit EQ's own look, over the kit's: nothing. Everything on its page
-   is the kit's equaliser as the kit styles it. */
+/* Kit EQ's own look, over the kit's: the column beside the picture.
+   Everything else on its page is the kit's equaliser as the kit
+   styles it. */
 .kit-eq-phase { flex: none; }
+
+.eq-side { width: 216px; flex: none; justify-content: flex-start; gap: 10px; }
+.eq-side[data-away='true'] { width: 44px; }
+.eq-shown {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.eq-side[data-away='true'] .eq-shown,
+.eq-side:not([data-away='true']) .eq-away { display: none; }
+
+/* The fold is a mark with no ground, above everything in the column. */
+.eq-fold {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  margin-left: -8px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-soft);
+}
+.eq-fold:hover { color: var(--g-ink); }
+
+.eq-half { display: flex; flex-direction: column; gap: 4px; }
+.eq-half-name {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--g-soft);
+}
+.eq-half-name b { color: var(--g-ink); font-weight: 500; }
+.eq-half-bar {
+  position: relative;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--g-track);
+}
+.eq-half-fill {
+  position: absolute;
+  left: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--g-ink);
+}
+.eq-half-came {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 12px;
+  margin-left: -1px;
+  background: var(--g-soft);
+}
+
+/* Output and Balance: the kit's numbers, small, in the glass's inks. */
+.eq-levers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  /* The marks on a number's line reach under it. */
+  padding-bottom: 8px;
+  --ink: var(--g-ink);
+  --soft: var(--g-soft);
+  --track: var(--g-track);
+  --touch: var(--g-touch);
+  color: var(--g-ink);
+}
+.eq-levers .kit-setting, .eq-levers .kit-scrub { gap: 4px; }
+.eq-levers .kit-value { height: 24px; line-height: 24px; }
+.eq-levers .kit-number { font-size: 22px; }
+.eq-levers .kit-unit { font-size: 12px; }
+.eq-levers .kit-range { display: none; }
+
+.eq-away {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  gap: 10px;
+  align-items: stretch;
+}
+.eq-thin {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.eq-thin-bar {
+  flex: 1 1 0;
+  position: relative;
+  width: 6px;
+  border-radius: 3px;
+  background: var(--g-track);
+}
+.eq-thin-bar i {
+  position: absolute;
+  bottom: 0;
+  width: 6px;
+  border-radius: 3px;
+  background: var(--g-ink);
+}
+.eq-thin-name { font-size: 11px; color: var(--g-soft); }
