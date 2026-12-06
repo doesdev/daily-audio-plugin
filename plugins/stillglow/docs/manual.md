@@ -1,0 +1,384 @@
+# Stillglow
+
+Stillglow is a valve whose character follows whether the note is
+standing still. It listens to the pitch of what is played or sung,
+and while one note holds its pitch the valve is pushed harder and
+leans off the middle of its curve, so the held note thickens into
+the even, blooming harmonics of a valve run lopsided. The moment the
+pitch moves (a run, a new note, a slide) it goes back to how it was.
+What the push adds in level is given back after the valve, so a held
+note grows richer, not louder. From one take and with no automation,
+a lead line's runs stay clear and its long notes glow.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Stillglow on a voice, a lead guitar, a solo line: one note at a
+time is what it listens to. It works on a mono track as well as a
+stereo one.
+
+Play a run and then hold a note. The run goes through the valve as
+hard as **Moving** pushes it, which at its default is a little warmth
+and no more. The held note is pushed toward **Held** over **Settle**
+and leaned by **Lean**, and the next note takes that back over **Let
+go**. **Steady** is how far the pitch may waver and still count as
+held.
+
+### The picture
+
+The dark glass shows the harmonics the valve gives a note, the
+second to the ninth, each in its own slot along the bottom. Each is
+drawn against the note itself, from 0 dB at the top line to -72 dB at
+the bottom: the higher, the louder that harmonic is beside the note.
+
+- The filled column is where each harmonic stands now.
+- The dashed mark is where it would stand while the pitch moves, at
+  **Moving**.
+- The solid mark is where it would stand on a note held for Settle,
+  at **Held** and **Lean**.
+
+The even harmonics' numbers are in full ink, the odd ones' softer.
+The valve run straight, as a pentode at rest is, gives only the odd
+ones; as a note holds and the valve leans, the even ones climb in
+between them. That turn is what Stillglow does.
+
+Along the foot of the glass, in columns, is how still the pitch has
+been over the last four seconds, from nothing (it has just moved) to
+the full height (one note held for Settle). At the top left is how
+far along that the glow is now.
+
+With no sound playing, the glass draws a phrase made up to show the
+settings: a run up a scale, a held note with vibrato coming in, and a
+rest, with the harmonics drawn for the held note. Change a setting
+and it is worked out again.
+
+![Settle long and Let go slow: the glow takes over two seconds to come](images/settle.png)
+
+The harmonics are worked out from the valve's curve as the tube
+window sets it, for a tone as loud as what is coming in. They leave
+out what moves with time (Bloom, Sag, Glow and Feedback), so they are
+a guide to which harmonics come, not a measurement.
+
+Beside the picture, **In** and **Out** are the levels before and
+after: each number is the peak, and the segments under it break at
+-24, -12, -6, -3 and 0 dB. The last segment lights if the level clips,
+and stays lit until you click it.
+
+The glass is also a control: drag it across for Lean and up for
+Held. Double-click it to put both back.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and what it shapes on the
+glass turns purple with it.
+
+![Held being dragged: the solid marks turn purple](images/held.png)
+
+![Lean being dragged, in the light theme](images/lean.png)
+
+![Moving being dragged: the dashed marks turn purple](images/moving.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one. The foot of the sheet says what
+the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, lock it so a preset leaves it alone, or learn a
+controller for it. With a number selected you can also start typing
+digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside
+the name is the preset that is loaded. Press it to open the presets:
+point at one to hear it, press it to keep it, and **Save as new**
+keeps your own, as a file under
+`%APPDATA%\doesdev\Stillglow\Presets`. Stillglow comes with four:
+Lead line: runs clear, long notes bloom; Vocal: a warm swell on held
+vowels; Held notes burn; and A guitar glows with the singer.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
+and **A B** flips between two sets of settings. The stacked bars step
+through three densities, the split disc switches theme, the two
+sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Push
+
+**Moving** is how hard the valve is pushed while the pitch is moving,
+from -12 to +24 dB on top of Input. At 0 dB a run goes through the
+valve as Input sets it, and below that it is cleaner still.
+
+**Held** is how hard it is pushed once a note has held still for
+Settle, from -12 to +24 dB. Between Moving and Held the push goes in
+a straight line in dB as the note settles. Whatever the push, a quiet
+sound comes out as loud as the valve alone would make it: the push
+is taken off again after the valve, so what grows is the bend, not
+the level. Held may be under Moving, and then a held note cleans up
+instead.
+
+**Lean** is how far a held note leans the valve off the middle of its
+curve, from -100 to 100%, on top of the tube window's Bias. A valve
+in the middle of its curve bends both halves of the wave alike and
+adds odd harmonics; leaned, it bends one half harder than the other
+and adds even ones, which is the bloom. At 100% a held note leans it
+as far again as Bias can set it; at 0% a held note is only pushed;
+below 0% it leans the other way, which a triode, lopsided already,
+hears differently from above. What the lean takes off a quiet sound
+is made up as well.
+
+![A triode with no lean: the glow is the push alone](images/triode.png)
+
+### Stillness
+
+**Settle** is how long a note must hold before the glow is all the
+way to Held, from 50 ms to 4 s. Short and every note longer than a
+few tenths of a second glows; long and only the longest do.
+
+**Let go** is how quickly it goes back to Moving once the pitch
+moves, from 10 ms to 1 s. Short and the first note of a run is
+already clean; long and a run comes out of a held note still
+glowing.
+
+**Steady** is how far the pitch may waver and still count as held,
+from 5 to 300 cents. Vibrato, a slow drift or a scoop into the note
+inside it is still the one note. A semitone is 100 cents.
+
+**In rests** is what a rest does to the glow. **Keep** holds it where
+it was until the next note; **Held** lets it grow through the rest,
+so the next note starts glowing; **Moving** takes it back in the
+rest, so every note starts clean.
+
+![In rests Moving with a short Settle](images/rests.png)
+
+Stillglow hears pitch alone: a note struck again at the same pitch
+counts as held, and a chord, which has no one pitch, counts as
+moving. It listens from about G2 (100 Hz) to the top of a soprano
+(1200 Hz): notes under G2 are not heard as notes, and do not glow.
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the listening to
+another track. Route that track to Stillglow's sidechain input in
+your host (the second input, named Sidechain), then switch it on.
+That track's notes now decide when this track glows, and this
+track's own pitch decides nothing: a singer's held notes can make a
+guitar under them bloom. The sidechain itself is never heard. With
+it on and nothing routed, no note is ever held and Stillglow stays
+at Moving.
+
+![The sidechain listened to](images/sidechain.png)
+
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what is listened to. The button is filled
+whenever something there has been changed, so that is seen with the
+sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of
+  that sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them the listening
+  hears less the further out, by 24 dB an octave, and that part of
+  the strip is dimmed. Double-click the strip to put both back. Given
+  the whole window (the button by Done) the two are also numbers to
+  type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Stillglow makes, for setting the rest by ear. Click it
+  to leave it on, or hold it for a quick listen.
+
+None of this filters the sound itself or makes it late: it changes
+only what the pitch is read from.
+
+![The Sidechain sheet, in the light theme](images/follow.png)
+
+### The tube window
+
+**Tube**, at the foot of the sheet, opens a window on the valve
+itself. Every plugin of ours with a valve in it has this same window.
+It draws the curve its settings make; the dashed line is a sound left
+alone. A dot on the Tube button means something in there has been
+moved, **At rest** puts it all back, and **Done** closes the window.
+In Stillglow, Moving, Held and Lean work this valve: the window sets
+what it is, and the stillness how hard and where it is worked.
+
+![The tube window, set as an EF86 pentode, open](images/tube.png)
+
+**Character** is a list of settings of the whole window, each after a
+kind of valve stage: an EF86 as a pentode, open or tight; an EF86
+strapped as a triode; a 12AX7 stage; a starved plate; a push-pull
+pair. Choosing one sets everything in the window in one step, which
+one undo takes back. They are places to start from, not copies of a
+part.
+
+**Stage** is how the valve is wired. **Pentode**, where it rests, has
+a curve that is the same either side, so it adds odd harmonics until
+a held note leans it. **Triode** is lopsided: it adds the second
+harmonic at any level, cuts off on the way down, and its top is a
+little darker. **Strapped** is a pentode wired as a triode, between
+the two.
+
+**Bias** is where on its curve the valve rests, from -100 to 100%.
+Off 0% it adds even harmonics whether the note is held or not; Lean
+adds to it on a held note.
+
+**Grid** is how suddenly the top half of the curve gives out, from 0
+to 100%. Higher is harder and brighter.
+
+**Bloom** is what a loud sound leaves behind, from 0 to 100%: after a
+hit the sound is thinner for a moment and then fills out again.
+
+**Feedback** is how much the stage holds itself straight, from 0 to
+100%. Higher is cleaner and firmer up to the point where it runs out.
+
+**Sag** is how far a held loud sound eases back, from 0 to 100%, as a
+valve's supply droops under load. A long held note, pushed hard,
+sags with it.
+
+**Glow** is how high the harmonics the valve adds sit, from 0 to
+100%. Only what the curve adds is made brighter.
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the glow in the middle and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands to move it, and double-click a border to
+take it away. With the keyboard, the arrow keys set a band or move a
+border, Enter cuts a band in two and Delete takes a border away.
+**One band** puts it back to the plain Mix.
+
+Only what Stillglow changed is divided into bands. The sound that
+came in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside
+its name: 5, 10, 20 or 40 ms, as the bands you have drawn need. Your
+host is told the new figure when you let go, and keeps the track in
+time; expect a short gap in the sound as it does. For no more
+latency than the valve's own, keep to one band.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with three bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends what Stillglow makes with the sound that came in, from
+0 to 100%. What it is mixed with waits as long as the valve, so the
+two stay in step.
+
+**Input** and **Output** are the two rings of the knob on the glass,
+under "Level". The inner ring is Input: the level of the sound as it
+comes in, before anything else, from -24 to +24 dB. It is how hard
+the valve is worked before Moving and Held add to it, and it does
+not change what is listened to: a pitch is a pitch at any level. The
+outer ring is Output: the level after everything else, from -24 to
++24 dB. Each ring fills from the top, to the right for more and to
+the left for less. The number in the middle is Input's, and Output's
+while you are on the outer ring.
+
+![Input up and Output down by the same](images/levels.png)
+
+**Link levels** is the round button at the foot of the knob, and it
+starts on. With it on the whole knob is one control: drag it up and
+Input rises while Output falls by the same amount, so you hear the
+valve work harder and not simply more level. Turn it off and each
+ring is its own. The link is the editor's: automation of Input from
+your host moves Input alone.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, so you
+hear what the glow does to the tone and are not fooled by its being
+louder or quieter. It works before Output and moves over a few
+tenths of a second, so it never pumps.
+
+### Quality
+
+A valve adds harmonics, and pushed hard it adds them high enough that
+at an ordinary sample rate the highest would fold back down as tones
+that were never played. Stillglow runs its valves at a higher rate
+inside where there is room. Two settings say how, in Settings (the
+button with two sliders), under the line that says they are
+Stillglow's own.
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
+4, 8 or 16 times. Leave it at Auto: it follows how far up its curve
+each valve is driven, held note or not, and spends only what would
+be heard.
+
+**When rendering** is what an export to a file gets. **Best** is 16
+times with finer filters and a more exact valve. **As playing** uses
+the Oversampling setting, and the rest are a rate by hand.
+
+**Keep as default** makes the two, as they stand, where every new
+Stillglow starts, and sets every Stillglow open in the project to
+match: **For Stillglow**. **For every DAP plugin** does the same for
+all of ours that have these settings.
+
+![Quality, in Settings, in the light theme](images/quality.png)
+
+Stillglow comes out a little late for this: 39 samples while playing
+and 65 when rendering, at 48 kHz. It tells your host, which lines the
+other tracks up with it.
+
+### Left and right
+
+Each side has its own valve, and both are worked by the one
+stillness, read from the middle of the sound: a held note glows on
+both sides alike. Stillglow never splits the sound into middle and
+side.
+
+## Troubleshooting
+
+**Nothing glows.** Stillglow has to hear one note at a time between
+G2 and the top of a soprano. A chord, a drum, or a bass under G2 is
+never held. Watch the columns along the foot of the glass: if they
+stay low on a held note, raise **Steady** (the note may be wavering
+more than it allows) or shorten **Settle**.
+
+**Every note glows, runs too.** **Settle** is shorter than the notes
+of the run, or **Let go** longer than the gaps between them. Lengthen
+Settle or shorten Let go.
+
+**The held notes get quieter.** A valve pushed hard flattens the
+note's peaks and gives some of its level to the harmonics; the push
+is taken off a quiet sound, not a loud one. Turn on **Match**, or
+bring **Held** down.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**, and tick the ones to link. Settle, Let go,
+Steady and In rests link with the same settings in Stillroom and
+Stillwide, and the tube window's with any other DAP plugin with a
+valve.

@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aftersound"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -187,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "cone-rider"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "grit-iron"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -752,7 +752,7 @@ dependencies = [
 
 [[package]]
 name = "hand-me-down"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -917,7 +917,7 @@ dependencies = [
 
 [[package]]
 name = "ironside"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1019,7 +1019,7 @@ version = "0.1.0"
 
 [[package]]
 name = "kit-eq"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1031,7 +1031,7 @@ dependencies = [
 
 [[package]]
 name = "kit-iron"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1043,7 +1043,7 @@ dependencies = [
 
 [[package]]
 name = "kit-meters"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1055,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1067,7 +1067,7 @@ dependencies = [
 
 [[package]]
 name = "kit-sides"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "kit-valve"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1150,7 +1150,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1561,7 +1561,7 @@ dependencies = [
 
 [[package]]
 name = "quench"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1737,7 +1737,7 @@ dependencies = [
 
 [[package]]
 name = "shiver"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1804,8 +1804,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
+name = "stillglow"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+]
+
+[[package]]
 name = "stillroom"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1817,7 +1829,7 @@ dependencies = [
 
 [[package]]
 name = "stillwide"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1926,7 +1938,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "template"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2108,7 +2120,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undertow"
-version = "0.10.1"
+version = "0.10.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2610,7 +2622,7 @@ dependencies = [
 
 [[package]]
 name = "yoke-eq"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "kit",
  "kit-clap",

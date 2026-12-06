@@ -1,0 +1,86 @@
+[
+  {
+    "name": "editor",
+    "values": { "input": 0.78, "level": 0.8, "still": 1, "note": 0.5 }
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8, "still": 1, "note": 0.5 }
+  },
+  {
+    "name": "held",
+    "values": { "input": 0.78, "level": 0.8, "held": 18 },
+    "steps": [["press", "[data-key=\"held\"] .kit-scrub", 30]]
+  },
+  {
+    "name": "lean",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8, "lean": -70 },
+    "steps": [["press", "[data-key=\"lean\"] .kit-scrub", 20]]
+  },
+  {
+    "name": "moving",
+    "values": { "input": 0.78, "level": 0.8, "moving": 9 },
+    "steps": [["press", "[data-key=\"moving\"] .kit-scrub", 20]]
+  },
+  {
+    "name": "settle",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8, "settle": 2500, "let_go": 600 },
+    "steps": [["press", "[data-key=\"settle\"] .kit-scrub", 10]]
+  },
+  {
+    "name": "rests",
+    "values": { "input": 0.78, "level": 0.8, "rests": "Moving",
+      "settle": 300 }
+  },
+  {
+    "name": "triode",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8, "tube_stage": "Triode",
+      "lean": 0 }
+  },
+  {
+    "name": "tube",
+    "values": { "input": 0.78, "level": 0.8 },
+    "steps": [["click", ".kit-open-tube"], ["click", ".kit-character"],
+      ["click", { "sel": ".kit-pop button", "text": "EF86 pentode, open" }],
+      ["away"]]
+  },
+  {
+    "name": "quality",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8 },
+    "steps": [["click", ".kit-settings"], ["away"]]
+  },
+  {
+    "name": "levels",
+    "values": { "input": 0.82, "level": 0.8 },
+    "steps": [["drag", ".kit-rings", 20]]
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8 },
+    "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]]
+  },
+  {
+    "name": "sidechain",
+    "values": { "input": 0.78, "level": 0.8, "key": "On" }
+  },
+  {
+    "name": "follow",
+    "theme": "light",
+    "values": { "input": 0.78, "level": 0.8, "key": "On", "key_from": 100,
+      "key_to": 2000 },
+    "steps": [["click", ".kit-follow-open"],
+      ["sound", 0.3, 0.13, 0.13, { "followed": true }], ["away"]]
+  },
+  {
+    "name": "mix-bands",
+    "values": { "input": 0.78, "level": 0.8 },
+    "steps": [["click", ".kit-bands-open"],
+      ["bands", [300, 4000], [40, 100, 60]], ["away"]]
+  }
+]
