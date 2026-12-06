@@ -1,6 +1,6 @@
 [package]
 name = "kit-eq"
-version = "0.4.0"
+version = "0.4.1"
 description = "The kit's equaliser, alone"
 edition.workspace = true
 license.workspace = true

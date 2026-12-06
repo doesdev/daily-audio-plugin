@@ -3,6 +3,12 @@
 The template does not ship, so nothing checks this. A plugin made
 from it starts its own, with one entry: what it is.
 
+## 0.1.2 (2026-12-06)
+
+- The words at the foot of the sheet no longer show the top of a
+  third line under the second when a long one is drawn small, as it
+  is beside a busy row of buttons.
+
 ## 0.1.1 (2026-12-03)
 
 - The window opens a fifth larger than before, 984 pixels wide where

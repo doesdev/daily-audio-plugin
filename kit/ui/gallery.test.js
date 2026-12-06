@@ -1216,6 +1216,17 @@ test('a hint too long for its two lines is drawn smaller, in the same box', asyn
   })
 })
 
+test('a hint drawn at its smallest shows two whole lines and no part of a third', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    const [box, line] = await tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-hint')
+      el.style.fontSize = '10.5px'
+      return [el.clientHeight, parseFloat(getComputedStyle(el).lineHeight)]
+    })()`)
+    assert.is(box, 2 * line, `${box} high, lines ${line} apart`)
+  })
+})
+
 test('every tooltip is the house\'s own, and a press puts it away', async (assert) => {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
   await onGallery('main', [], async (tab) => {

@@ -214,6 +214,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no |
 | Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes |
 | Quench | no | no | yes | yes | no | yes | no | yes | no | no | no |
+| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.

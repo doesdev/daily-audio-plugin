@@ -1,0 +1,60 @@
+{
+  "plugin": "stillglow",
+  "kind": "Valve saturation: a valve stage driven and coloured",
+  "leaders": [
+    {
+      "who": "Soundtoys Decapitator",
+      "does": "Five saturation styles modelled on hardware (A: Ampex 350 tape preamp, E: Chandler/EMI TG channel, N: Neve 1057, T and P: Culture Vulture triode and pentode), Drive with a Punish switch adding 20 dB, Thump, Low Cut, a pre-saturation Tone, a post High Cut with Steep, Output with Auto gain, Mix, and an Attitude meter for the input against Drive. Its page and manual name no picture of the saturation, no presets, no undo or A/B and no resizing",
+      "source": "https://www.soundtoys.com/wp-content/uploads/Decapitator-Manual.pdf"
+    },
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "28 distortion styles in up to 6 bands, mid/side processing, a 50-slot modulation matrix with envelope followers, a real-time analyzer under its band display, live modulation visualization, undo, redo and A/B, interface sizes and full screen, curated factory presets",
+      "source": "https://www.fabfilter.com/products/saturn-2-multiband-distortion-saturation-plug-in"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The harmonics the valve gives a note, the second to the ninth, filled to now with a dashed mark at Moving and a solid one at Held, and how still the pitch has been along the foot: a held note is seen to turn its odd harmonics to even. Decapitator has a needle for the drive going in; Saturn shows bands over a spectrum and its modulation moving. Neither shows which harmonics are given, nor why they change. Under in one way: the ladder leaves out what moves with time (Bloom, Sag, Glow, Feedback), and says so in the manual."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with fine, wheel and arrows, a default one double-click away, typed values; the one knob for the two levels. Decapitator's manual describes plain knobs; Saturn's page claims tuned knobs without detail."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Saturn has; Decapitator's manual names neither. Under the leader where the kit is: forgotten when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about shown at the foot of the sheet as the pointer moves, and help adds ranges; Saturn has interactive help hints. Decapitator's manual is its explanation."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities; the picture shortens its words before they would cross. Saturn also has full screen, which the kit leaves to the host's window."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the marks a held setting shapes turn purple, the dashed ones with Moving, the solid ones with Held and Lean, the columns with the valve, the strip with the stillness."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Four of its own, and a person's are files to copy and share. Saturn ships a large curated library. Four show what Stillglow is for, not a library. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "Both sides are one valve each worked by one stillness; nothing in it treats the middle and the sides apart, and what is new here is when the valve glows, not where",
+    "tube": true,
+    "transformer": "Its colour is a valve's operating point; there is no transformer in it",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into middle and side, so it has no listen pills and no Stereo sheet",
+    "bands": true,
+    "follow": true,
+    "eq": "It moves a valve with the notes; shaping the tone before or after is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+  }
+}

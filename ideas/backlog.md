@@ -35,7 +35,9 @@ mid and side lever and made Stillwide: width that opens while the
 note holds. The run of 2026-12-05 took the instrument direction on
 the tube lever and made Quench: valve oscillators that quench
 themselves (squegging), a pulse no clock sets, two a note on the mid
-and side lever. Left from it and not searched: the same quench as an
+and side lever. The run of 2026-12-06 took the stillness to the tube
+lever and made Stillglow: a valve pushed and leant while the note
+holds, so held notes turn from odd harmonics to even. Left from it and not searched: the same quench as an
 effect, a sound driving a squegging valve stage, and a quench whose
 leak follows another track.
 
@@ -51,12 +53,14 @@ to build as written:
 - Two simple processes cross-coupled, each steering the other.
 
 Left for a later run, from Stillroom's search: the same stillness
-steering something other than a room or a width (a valve's bias, a
-chorus's depth), and a room whose decay at each of its five pitches
-follows the note being held. Neither has been searched. The width
-was made (Stillwide); a delay's feedback was dropped (below). The
-stillness is in the kit now (`kit_dsp::Stillness`), so the next one
-costs less.
+steering something other than a room, a width or a valve (a chorus's
+depth), and a room whose decay at each of its five pitches follows
+the note being held. Neither has been searched. The width was made
+(Stillwide) and the valve (Stillglow, 2026-12-06); a delay's
+feedback was dropped (below). The stillness is in the kit
+(`kit_dsp::Stillness`), so the next one costs less. Three plugins on
+one reading of the notes is enough until a person has listened to
+them: the next run looks elsewhere first.
 
 ## What the listener reaches for
 

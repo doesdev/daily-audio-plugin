@@ -563,9 +563,12 @@ button { cursor: pointer; }
   min-width: 0;
   margin: 0;
   color: var(--soft);
-  line-height: 1.4;
   /* The height of two lines, always: fitText draws a longer text
-     smaller, and the box is the same whatever size that is. */
+     smaller, and the box is the same whatever size that is. The lines
+     keep their spacing as the text gets smaller, so the box always
+     holds exactly two: spaced by the size, a smaller text left the top
+     of a third showing under the second. */
+  line-height: 18px;
   height: 36px;
   overflow: hidden;
   /* And if the smallest size is still too much, it ends in an

@@ -1,6 +1,6 @@
 [package]
 name = "yoke-eq"
-version = "0.1.0"
+version = "0.1.1"
 description = "Three bands of coils on one core"
 edition.workspace = true
 license.workspace = true
