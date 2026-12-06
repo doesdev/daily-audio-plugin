@@ -4,6 +4,15 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-06
+
+- The hint at the foot of the sheet keeps its lines 18 pixels apart
+  at every size, so its box of 36 always holds two whole lines. Its
+  lines were spaced by the size of the text, and a long hint drawn
+  at its smallest, beside a busy row of buttons, showed the top of a
+  third line under the second. Every plugin is a patch version on
+  for it.
+
 ## 2026-12-05
 
 - A band that follows the level can be told it may not be linear

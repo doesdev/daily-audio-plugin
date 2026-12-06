@@ -1,6 +1,6 @@
 [package]
 name = "lodestone"
-version = "0.3.1"
+version = "0.3.2"
 description = "Drive, tone and mix: the plugin every new one starts as"
 edition.workspace = true
 license.workspace = true

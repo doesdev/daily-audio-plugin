@@ -151,6 +151,7 @@
         "help adds a setting's range and where it rests",
         "pointing at anything moves nothing, at any density, help on or off",
         "a hint too long for its two lines is drawn smaller, in the same box",
+        "a hint drawn at its smallest shows two whole lines and no part of a third",
         "every tooltip is the house's own, and a press puts it away"
       ]
     },

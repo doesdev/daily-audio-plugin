@@ -1,5 +1,11 @@
 # Stillroom: what changed
 
+## 0.3.1 (2026-12-06)
+
+- The words at the foot of the sheet no longer show the top of a
+  third line under the second when a long one is drawn small, as it
+  is beside a busy row of buttons.
+
 ## 0.3.0 (2026-12-05)
 
 - Each band of the equalisers before and after the room has a power
