@@ -1,0 +1,65 @@
+{
+  "plugin": "tickler",
+  "kind": "Tuned resonator and tremolo on a track: a tone at one pitch that the track rings and pulses",
+  "leaders": [
+    {
+      "who": "Kilohearts Resonator",
+      "does": "Free with an account. Amplifies and sustains the harmonics of one pitch in the input: Pitch, Decay (how long it rings once the input stops), Intensity, Timbre (all harmonics or odd ones) and Mix, as a plugin and a Snapin",
+      "source": "https://www.kilohearts.com/products/resonator"
+    },
+    {
+      "who": "Soundtoys Tremolator",
+      "does": "Paid. A rhythmic tremolo with Depth, Feel, Groove, Accent, Shape, Rhythm and Rate (30 to 240 BPM or MIDI clock), a shape editor and a rhythm editor, Analog Style saturation, and a Tweak menu where the input's envelope over a Threshold, with Attack and Release, moves Rate Mod (in octaves) and Depth Mod",
+      "source": "https://www.soundtoys.com/wp-content/uploads/Tremolator-Manual.pdf"
+    },
+    {
+      "who": "AudioThing and Hainbach Gong Amp",
+      "does": "Paid. An experimental resonating amplifier after a 1930s design with a gong behind the amplifier: convolution, physical modelling and feedback, with Chain, Pillow, Dynamic, Pitch, Modulation and a Howl that moves the gong when overloaded, Drive, Dry, Wet and Soft Clip, and a picture of the gong",
+      "source": "https://www.audiothing.net/docs/AudioThing_GongAmp.pdf"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The track's spectrum, dashed, with the tank's tuning drawn into it as a peak as narrow as Ring makes it, and under that the last four seconds of the tank's pulses beside how much of the track was at its pitch, so a person sees the pulses close up as the note is played. Resonator shows a pitch and knobs, Tremolator its shape and rhythm, Gong Amp a gong that does not move: none shows what it is hearing. The pulses are drawn from meters a block at a time, not from the tank's own swing."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away. Tuned to is typed in Hz, where Resonator takes a note name."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear the tone beside the track. Forgotten when the editor closes, as everywhere in the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting says at the foot what it does to the pulse, Regeneration where the edge is and Leak that it is the pace before the track hurries it."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the picture drawn at whatever size its glass is."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look and a sound none of the three make: a tone that chokes itself and builds again, hurried by one note of the track. But the hurry is modest, the builds coming about half again as often from the hiss alone to the note 30 dB down, and nobody has listened to it. Tremolator has tempo sync and Tickler has none: its pace is its own."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own and the valve window's characters. Tremolator ships a cornucopia, by its manual's word."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "Each side has a tank of its own and the two are joined by Tie; a tank on the sides alone would mostly hear its own hiss",
+    "tube": true,
+    "transformer": "There is no transformer in it: its valve drives a tank, not a core",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "What it makes is one tone at one pitch: a Mix by band would cut a single note in pieces",
+    "follow": "The track goes into the tank and is what the tone is made from, not something that steers it: another track in its place would be a second instrument, not a key",
+    "eq": "Its one tuned tank is the filter; an equaliser's bands would be a second picture of pitches with nothing to do with the pulse",
+    "coil": "Its tank is tuned by a ring, not wound on a core that fills"
+  }
+}

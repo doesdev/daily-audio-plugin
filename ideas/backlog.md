@@ -37,9 +37,11 @@ the tube lever and made Quench: valve oscillators that quench
 themselves (squegging), a pulse no clock sets, two a note on the mid
 and side lever. The run of 2026-12-06 took the stillness to the tube
 lever and made Stillglow: a valve pushed and leant while the note
-holds, so held notes turn from odd harmonics to even. Left from it and not searched: the same quench as an
-effect, a sound driving a squegging valve stage, and a quench whose
-leak follows another track.
+holds, so held notes turn from odd harmonics to even. Left from it and not searched: a quench whose leak
+follows another track. The same quench as an effect was made on
+2026-12-07 (Tickler), as a superregenerative receiver tuned to a note
+of the track; left from it, a tank that follows the note played
+rather than one set by hand.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:
