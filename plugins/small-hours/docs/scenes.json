@@ -1,0 +1,8 @@
+[
+  {"name": "editor", "values": {"input": 0.86, "level": 0.88, "core": 0.75}},
+  {"name": "light", "theme": "light", "values": {"input": 0.7, "level": 0.74, "core": 0.4}},
+  {"name": "quiet", "values": {"input": 0.35, "level": 0.42, "core": 0}},
+  {"name": "held", "values": {"input": 0.86, "level": 0.88, "core": 0.75}, "steps": [["press", "[data-key=\"coil_drive\"] .kit-scrub", 0]]},
+  {"name": "coil", "values": {"input": 0.86, "level": 0.88, "core": 0.75}, "steps": [["click", ".kit-open-coil"], ["away"]]},
+  {"name": "dense", "values": {"input": 0.86, "level": 0.88, "core": 0.75}, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]]}
+]
