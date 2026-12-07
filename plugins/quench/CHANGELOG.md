@@ -1,5 +1,10 @@
 # Quench: what changed
 
+## 0.1.2 (2026-12-07)
+
+- Nothing you hear changes: its oscillator is now the kit's, the same
+  to the sample, shared with Tickler.
+
 ## 0.1.1 (2026-12-06)
 
 - The words at the foot of the sheet no longer show the top of a

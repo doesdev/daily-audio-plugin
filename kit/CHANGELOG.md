@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- Quench's oscillator is now the kit's, `kit_dsp::ValveLoop`: a tank
+  kept ringing by the valve, whose grid charges and leaks until it
+  quenches and builds again. What goes into its tank beside the
+  valve can now be a sound as well as a strike, and a sound at its
+  pitch makes each build come sooner, as in a superregenerative
+  receiver. Quench is the same to the sample.
 - A band on a core can be switched off (`Coils::on`,
   `kit::coil_on`), and off it has no part in the sound or the core:
   the other bands are exactly what they would be without it. The

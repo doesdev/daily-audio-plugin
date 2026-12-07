@@ -25,6 +25,7 @@ mod stillness;
 mod svf;
 mod transformer;
 mod tube;
+mod valve_loop;
 
 pub use bands::{BandMix, Bands, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS};
 pub use correlation::Correlation;
@@ -52,6 +53,7 @@ pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
 };
+pub use valve_loop::{CONDUCTS, DEEPEST, HISS, LEAST_Q, ValveLoop, follows_in, loop_gain, tank_q};
 
 /// A number so small it is silence, added and taken away again so a
 /// decaying filter never slows to a crawl on denormals.
