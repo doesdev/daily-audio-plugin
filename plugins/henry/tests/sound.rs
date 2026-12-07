@@ -214,3 +214,29 @@ fn tall_peaks_pushed_past_all_sense_stop_at_a_ceiling() {
     let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak <= 8.0, "it peaks at {peak}");
 }
+
+#[test]
+fn with_upper_at_nothing_it_is_one_coil_sample_for_sample() {
+    let mut runner = with(&and(wah(), &[(UPPER, 0.0)]));
+    let sound: Vec<f32> = signals::sung(RATE).iter().map(|x| x * 0.8).collect();
+    let ours = both(&mut runner, &sound);
+    let late = runner.latency() as usize;
+
+    let mut one = Coils::<1>::new(RATE);
+    let coil = CoilShape {
+        drive: 0.7,
+        size: 1000.0,
+        iron: 0.0,
+    };
+    let band = CoilBand {
+        kind: CoilKind::Bell,
+        hz: 450.0,
+        gain_db: 14.0,
+        q: 5.0,
+    };
+    one.set(0, &band, &coil);
+    for (i, x) in sound.iter().enumerate().take(sound.len() - late) {
+        let want = one.next(*x);
+        assert!((want - ours[i + late]).abs() < 1e-4, "sample {i}");
+    }
+}

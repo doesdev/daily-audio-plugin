@@ -224,6 +224,10 @@ impl Plugin for Henry {
                 for (n, band) in peaks.iter().enumerate() {
                     coils.set(n, band, &coil);
                 }
+                // With Upper at nothing there is one peak: the
+                // second coil is off the core, not on it doing
+                // nothing.
+                coils.on(1, peaks[1].gain_db > 0.0);
                 // One core between them: that they move together is
                 // the plugin.
                 coils.share(1.0);

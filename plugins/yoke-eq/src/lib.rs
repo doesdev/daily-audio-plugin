@@ -33,6 +33,8 @@ pub const MATCH: usize = 20;
 pub const OVERSAMPLING: usize = 21;
 pub const RENDER: usize = 22;
 pub const LEVEL_LINK: usize = 23;
+/// The first of three: whether each band is there at all.
+pub const ON: usize = 24;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -196,6 +198,9 @@ impl Plugin for YokeEq {
         kit::oversampling(27),
         kit::render_quality(28),
         kit::level_link(29),
+        kit::coil_on(30, "low_on", "Low band", "Low"),
+        kit::coil_on(31, "mid_on", "Middle band", "Middle"),
+        kit::coil_on(32, "top_on", "Top band", "Top"),
     ];
 
     const METERS: &'static [Param] = &[
@@ -288,10 +293,14 @@ impl Plugin for YokeEq {
                 q: block.value(at + Q),
             }
         });
+        let on: [bool; BANDS] = std::array::from_fn(|n| block.on(ON + n));
         self.cores.iter_mut().for_each(|core| {
             core.each(|coils| {
                 for (n, band) in bands.iter().enumerate() {
                     coils.set(n, band, &coil);
+                    // Off, a band is not there: no part in the
+                    // sound and none in the core.
+                    coils.on(n, on[n]);
                 }
                 coils.share(share);
             })

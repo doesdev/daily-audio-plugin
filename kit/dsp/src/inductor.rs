@@ -332,6 +332,8 @@ impl crate::Bend for Inductor {
 #[derive(Debug, Clone, Copy)]
 pub struct Coils<const N: usize> {
     bands: [Inductor; N],
+    // Which bands are there at all.
+    on: [bool; N],
     share: f32,
 }
 
@@ -339,6 +341,7 @@ impl<const N: usize> Coils<N> {
     pub fn new(rate: f32) -> Self {
         Self {
             bands: [Inductor::new(rate); N],
+            on: [true; N],
             share: 0.0,
         }
     }
@@ -359,33 +362,130 @@ impl<const N: usize> Coils<N> {
         self.share = share.clamp(0.0, 1.0);
     }
 
+    /// Whether band `index` is there at all. Off, it has no part in
+    /// the sound and none in the core: the others are exactly what
+    /// they would be with that band never wound. It comes back empty.
+    pub fn on(&mut self, index: usize, on: bool) {
+        if let (Some(is), Some(band)) = (self.on.get_mut(index), self.bands.get_mut(index)) {
+            if *is && !on {
+                band.reset();
+            }
+            *is = on;
+        }
+    }
+
     /// One sample through every band in turn.
     #[inline]
     pub fn next(&mut self, x: f32) -> f32 {
-        let all: f32 = self.bands.iter().map(Inductor::felt).sum();
-        let share = self.share;
-        self.bands.iter_mut().fold(x, |sound, band| {
-            let beside = (all - band.felt()) * share;
-            band.next_beside(sound, beside)
-        })
+        self.next_beside(x, 0.0)
     }
 
-    /// How full band `index`'s core is now, 0 to 1, for a meter.
+    /// One sample through every band in turn with `beside` already
+    /// in the core they are on: the flux of a winding that is not a
+    /// band (a `Winding`'s), which fills the core for every band and
+    /// is not otherwise heard. It is on the core itself, so it
+    /// reaches every band whole, whatever they share with each other.
+    #[inline]
+    pub fn next_beside(&mut self, x: f32, beside: f32) -> f32 {
+        let on = self.on;
+        let all: f32 = self
+            .bands
+            .iter()
+            .zip(on)
+            .filter(|(_, on)| *on)
+            .map(|(band, _)| band.felt())
+            .sum();
+        let share = self.share;
+        self.bands
+            .iter_mut()
+            .zip(on)
+            .filter(|(_, on)| *on)
+            .fold(x, |sound, (band, _)| {
+                let others = (all - band.felt()) * share;
+                band.next_beside(sound, others + beside)
+            })
+    }
+
+    /// How full band `index`'s core is now, 0 to 1, for a meter. A
+    /// band that is off has none.
     pub fn full(&self, index: usize) -> f32 {
-        self.bands.get(index).map_or(0.0, Inductor::full)
+        match self.on.get(index) {
+            Some(true) => self.bands[index].full(),
+            _ => 0.0,
+        }
     }
 
     /// The furthest any band's core stood up its curve at the last
     /// sample, for `Need`.
     #[inline]
     pub fn reach(&self) -> f32 {
-        self.bands.iter().map(Inductor::reach).fold(0.0, f32::max)
+        self.bands
+            .iter()
+            .zip(self.on)
+            .filter(|(_, on)| *on)
+            .map(|(band, _)| band.reach())
+            .fold(0.0, f32::max)
     }
 }
 
 impl<const N: usize> crate::Bend for Coils<N> {
     fn retune(&mut self, rate: f32) {
         self.bands.iter_mut().for_each(|band| band.retune(rate));
+    }
+}
+
+/// A winding on a core that is not a band: a sound sent through it
+/// fills the core and is never heard. A coil's flux is its voltage
+/// summed over time, so a low sound fills a core far sooner than a
+/// high one at the same level; and as with a band, `size` is the
+/// pitch a full level fills the core at, with no more than eight
+/// times that under it and no less than an eighth over it. `amount`
+/// is how hard it is pushed, as a band's drive is. What comes back
+/// is its flux against where the core starts to give way, for
+/// `Coils::next_beside` or `Inductor::next_beside`.
+#[derive(Debug, Clone, Copy)]
+pub struct Winding {
+    rate: f64,
+    // The sum that runs on, how fast it leaks, and how much of it
+    // and of the sound itself is flux.
+    sum: f64,
+    turn: f64,
+    push: f64,
+}
+
+impl Winding {
+    pub fn new(rate: f32) -> Self {
+        let mut made = Self {
+            rate: (rate as f64).max(1.0),
+            sum: 0.0,
+            turn: 0.0,
+            push: 0.0,
+        };
+        made.set(100.0, 0.0);
+        made
+    }
+
+    pub fn reset(&mut self) {
+        self.sum = 0.0;
+    }
+
+    /// Sets the core's size, in hertz, and how hard this winding is
+    /// pushed, 0 to 1.
+    pub fn set(&mut self, size: f32, amount: f32) {
+        // A sum that leaks from an eighth of the size down: over
+        // that it falls as a coil's flux does, by the pitch.
+        let corner = (size.max(1.0) as f64 / MOST_UNDER).min(0.45 * self.rate);
+        self.turn = 1.0 - (-2.0 * PI * corner / self.rate).exp();
+        let amount = amount.clamp(0.0, 1.0) as f64;
+        self.push = MOST_PUSH * amount * amount;
+    }
+
+    /// The flux one sample of the sound leaves in the core.
+    #[inline]
+    pub fn next(&mut self, x: f32) -> f32 {
+        let x = x as f64;
+        self.sum += self.turn * (x - self.sum);
+        (self.push * (MOST_UNDER * self.sum + x / MOST_UNDER)) as f32
     }
 }
 
@@ -849,5 +949,133 @@ mod tests {
         assert!(most > 0.5, "{most}");
         made.reset();
         assert_eq!(made.full(), 0.0);
+    }
+    #[test]
+    fn a_band_that_is_off_has_no_part_in_the_sound_or_the_core() {
+        // Three bands with the middle one off, against the other two
+        // wound as a pair.
+        let mut three = stack(1.0, 0.8);
+        three.on(1, false);
+        let mut pair = Coils::<2>::new(RATE);
+        let low = CoilBand {
+            kind: CoilKind::LowShelf,
+            hz: 120.0,
+            gain_db: 9.0,
+            q: 1.0,
+        };
+        pair.set(0, &low, &coil(0.8, 120.0, 0.3));
+        pair.set(1, &bell(3000.0, 9.0, 3.0), &coil(0.8, 120.0, 0.3));
+        pair.share(1.0);
+        for i in 0..20_000 {
+            let x = 0.6 * (i as f32 * 0.011).sin() + 0.2 * (i as f32 * 0.31).sin();
+            assert_eq!(three.next(x), pair.next(x), "sample {i}");
+        }
+        assert_eq!(three.full(1), 0.0);
+    }
+
+    #[test]
+    fn with_every_band_off_the_sound_passes_as_it_came() {
+        let mut made = stack(1.0, 0.8);
+        (0..3).for_each(|n| made.on(n, false));
+        for i in 0..2_000 {
+            let x = 0.7 * (i as f32 * 0.05).sin();
+            assert_eq!(made.next(x), x);
+        }
+        assert_eq!(made.reach(), 0.0);
+    }
+
+    #[test]
+    fn a_band_turned_back_on_comes_back_empty() {
+        let mut made = stack(1.0, 0.8);
+        for i in 0..5_000 {
+            made.next(0.8 * (i as f32 * 0.011).sin());
+        }
+        made.on(0, false);
+        made.on(0, true);
+        assert_eq!(made.full(0), 0.0);
+        let mut fresh = Inductor::new(RATE);
+        fresh.set(&bell(1000.0, 6.0, 1.0), &coil(0.0, 100.0, 0.0));
+        let mut alone = Coils::<1>::new(RATE);
+        alone.set(0, &bell(1000.0, 6.0, 1.0), &coil(0.0, 100.0, 0.0));
+        alone.next(0.5);
+        alone.on(0, false);
+        alone.on(0, true);
+        assert_eq!(alone.next(0.25), fresh.next(0.25));
+    }
+
+    // How far a quiet tone at 3 kHz is lifted by the stack, in dB,
+    // with a key at `hz` and `level` sent through a winding pushed
+    // by `amount` on a core of size 120.
+    fn keyed(hz: f64, level: f64, amount: f32) -> f64 {
+        let mut made = stack(1.0, 0.0);
+        let mut winding = Winding::new(RATE);
+        winding.set(120.0, amount);
+        let n = RATE as usize;
+        let turn = |f: f64, i: usize| 2.0 * PI * f * i as f64 / RATE as f64;
+        let quiet = 0.001;
+        let (mut s, mut c) = (0.0f64, 0.0f64);
+        for i in 0..2 * n {
+            let key = winding.next((level * turn(hz, i).sin()) as f32);
+            let y = made.next_beside((quiet * turn(3000.0, i).sin()) as f32, key) as f64;
+            if i >= n {
+                s += y * turn(3000.0, i).sin();
+                c += y * turn(3000.0, i).cos();
+            }
+        }
+        20.0 * (2.0 * s.hypot(c) / n as f64 / quiet).log10()
+    }
+
+    #[test]
+    fn with_nothing_beside_it_a_keyed_core_is_the_core() {
+        let (mut plain, mut beside) = (stack(1.0, 0.8), stack(1.0, 0.8));
+        for i in 0..20_000 {
+            let x = 0.6 * (i as f32 * 0.011).sin();
+            assert_eq!(plain.next(x), beside.next_beside(x, 0.0), "sample {i}");
+        }
+    }
+
+    #[test]
+    fn a_key_through_a_winding_takes_lift_off_a_band_and_is_never_heard() {
+        // The bands have no drive of their own here: only the key
+        // can move them.
+        let (alone, with) = (keyed(70.0, 0.0, 0.8), keyed(70.0, 0.7, 0.8));
+        assert!(alone - with > 1.5, "alone {alone}, keyed {with}");
+        // With no push on the winding the key is not there.
+        let unpushed = keyed(70.0, 0.7, 0.0);
+        assert!((alone - unpushed).abs() < 1e-6, "{alone} and {unpushed}");
+        // Silence in is silence out, whatever the key is doing.
+        let mut made = stack(1.0, 0.8);
+        let mut winding = Winding::new(RATE);
+        winding.set(120.0, 1.0);
+        for i in 0..20_000 {
+            let key = winding.next(0.9 * (i as f32 * 0.005).sin());
+            assert_eq!(made.next_beside(0.0, key), 0.0, "sample {i}");
+        }
+    }
+
+    #[test]
+    fn a_low_key_fills_the_core_sooner_than_a_high_one_at_the_same_level() {
+        let (low, high) = (keyed(60.0, 0.3, 0.8), keyed(2000.0, 0.3, 0.8));
+        assert!(
+            high - low > 1.0,
+            "a low key leaves {low}, a high one {high}"
+        );
+    }
+
+    #[test]
+    fn a_full_level_at_the_cores_size_is_a_full_push_and_no_pitch_more_than_eight() {
+        // What a winding makes of a full-scale tone, at its most.
+        let most = |hz: f64| {
+            let mut winding = Winding::new(RATE);
+            winding.set(120.0, 1.0);
+            (0..RATE as usize)
+                .map(|i| winding.next((2.0 * PI * hz * i as f64 / RATE as f64).sin() as f32))
+                .skip(RATE as usize / 2)
+                .fold(0.0f32, |m, f| m.max(f.abs()))
+        };
+        let at_size = most(120.0) as f64 / MOST_PUSH;
+        assert!((at_size - 1.0).abs() < 0.1, "at its size: {at_size}");
+        assert!(most(5.0) as f64 / MOST_PUSH < MOST_UNDER + 0.2);
+        assert!(most(15_000.0) as f64 / MOST_PUSH > 1.0 / MOST_UNDER - 0.02);
     }
 }

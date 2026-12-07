@@ -1,5 +1,11 @@
 # Yoke: what changed
 
+## 0.3.0 (2026-12-07)
+
+- Each band has a switch on its tab. Off, the band is not there: it
+  does nothing to the sound and puts nothing in the core, whatever
+  it is set to, and its dot is a ring on the line.
+
 ## 0.2.0 (2026-12-07)
 
 - Coil, at the foot, opens the core in a window of its own, with a

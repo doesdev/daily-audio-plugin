@@ -4,3 +4,9 @@
   grid-template-columns: repeat(6, minmax(0, 1fr));
   column-gap: 14px;
 }
+
+/* A band's tab has five: its switch and its four settings. */
+.kit-values:has(> :nth-child(5)):not(:has(> :nth-child(6))) {
+  grid-template-columns: 1.3fr 1.25fr 0.9fr 0.9fr 1.15fr;
+  column-gap: 14px;
+}

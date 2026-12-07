@@ -1,6 +1,6 @@
 [package]
 name = "henry"
-version = "0.1.0"
+version = "0.1.1"
 description = "A wah the note itself sweeps"
 edition.workspace = true
 license.workspace = true

@@ -50,10 +50,20 @@ type one, or double-click its line for the default.
 
 ### The three bands
 
-Each band has a **Shape** (Bell, Low shelf or High shelf), a
-**Frequency**, a **Gain** and a **Width**. These are the band as it
-is played quietly. A host lists them by band:
+Each band has a switch, a **Shape** (Bell, Low shelf or High shelf),
+a **Frequency**, a **Gain** and a **Width**. These are the band as it
+is played quietly.
 
+The switch is whether the band is there at all. Off, it does nothing
+to the sound and puts nothing in the core, whatever it is set to,
+and its dot is a ring on the line. A band at no gain is not the
+same: its coil is still on the core and still fills it.
+
+![The top band off](images/off.png)
+
+A host lists them by band:
+
+- **Low band**, **Middle band**, **Top band**, the three switches;
 - **Low shape**, **Low frequency**, **Low gain**, **Low width**;
 - **Middle shape**, **Middle frequency**, **Middle gain**,
   **Middle width**;
