@@ -1,0 +1,280 @@
+# The limiter
+
+A plan, with its first stage begun. Nothing here limits anything yet.
+
+The owner asked on 7 December 2026 for the kit's next piece to be
+limiting: true peak limiting, a clipping and saturation stage
+(ideally by band), multiband working, mid and side, and a transient
+split, built as the equaliser was but to a higher standard, the
+standard of the flagships and of the research, by the numbers and by
+the ear. This is what the leaders do, where the plan aims above
+them, the stages it is built in, how each is proved, and what is not
+known.
+
+## Who leads
+
+| Who | What it does |
+|---|---|
+| FabFilter Pro-L 2 | The default of the field. A fast stage for transients, set by its lookahead, and a slower one for the level, each linked across the sides by its own knob. Up to 32 times oversampling, true peak limiting in two passes, level-matched and difference listening, loudness meters |
+| iZotope Ozone 12 | IRC 5 limits in four bands with different timing in each, to pump less. Strikes can be emphasised before limiting, and strikes and the rest are linked across the sides apart |
+| DMG Limitless | Up to six linear phase bands, a transient limiter and a dynamics limiter in each, and a solver that looks for the gentlest gain that still holds the peak. One control for how far the bands may go their own way. A clipper before it at 64 times oversampling |
+| Newfangled Elevate | 26 bands spaced as the ear's are, each adapting its own timing, and a clipper that works in the spectrum |
+| Tone Projects Uni-L | New in 2026. One gain on the whole sound, steered by what three bands read, so the tone cannot shift. Slow limiter, fast limiter and clipper share the work, and a strike can be sent to the clipper |
+| Weiss DS1-MK3 | The classic of release: fast after a lone peak, slow following the average, with a hold before it lets go |
+
+They share two things. Every one splits the work in two, the
+strikes from the rest, with separate timing and separate linking for
+each. And every one splits what steers the gain, not the sound: no
+limiter here cuts the sound into strikes and notes and limits them
+apart.
+
+## Where the plan aims above them
+
+**A ceiling that holds, and is shown to.** The standard true peak
+meter (ITU-R BS.1770, four times oversampled) can read as much as
+0.47 dB under the real peak for a tone near 20 kHz at 48 kHz. Eight
+times leaves 0.12 dB, sixteen 0.03, thirty-two 0.007. Two meters
+that both meet the standard may disagree by 0.6 dB. No independent
+measurement was found of any leader holding its ceiling; each has
+its maker's word. The owner's own experience is that nearly every
+true peak limiter he uses lets through 0.1 to 0.2 dB, and he sets
+his ceilings low to allow for it. So this limiter's ceiling is
+proved in the tests against a meter far finer than the standard one,
+on the sounds built to defeat limiters, and a last clamp that should
+never act is counted: once is a failure.
+
+**Transients read and split better** (`docs/transients.md`), which
+is Stage 0 below and the reason it comes first. Every leader steers
+by where the strikes are. The two products that truly split a sound
+take 75 ms and more to do it, too long for a limiter, so limiters
+make do with a reading. A split that reconstructs exactly at a
+quarter of that delay would be a tier the others are not on.
+
+**Everything measured, and the measurements kept.** Loudness for
+the same damage, distortion in the bass, what the gain's movement
+adds round a steady tone, how much of a drum's strike survives: each
+against the leaders' own numbers, taken here, since they publish
+none.
+
+## The stages
+
+Each is useful when it lands, and none starts until the one before
+is proved. A face is drawn on the design canvas before any is built.
+
+**Stage 0. Transients** (`docs/transients.md`).
+The reading is built: twenty bands, no delay. Stage 1 needs only
+that. The split by band (1 to 5 ms) is next, and Stage 2's clipping
+of the strikes alone needs it. The offline reference, the split in
+the spectrum (10 to 25 ms), the hardening and the leaders' baselines
+follow, alongside Stages 1 to 3.
+
+**Stage 1. One band, two stages, and the ceiling.**
+A slow stage that follows the level and a fast one that takes the
+peaks, both looking ahead, each with its own link across the sides.
+Peaks found on an oversampled copy; the ceiling held as below. Gain
+reduction over time, loudness (momentary, short, whole), true peak
+and loudness range on the page. Listening at matched level and to
+the difference alone. Dither. Tests 1 to 5 and 16 to 18.
+
+**Stage 2. The clipper.**
+Before the limiter, so it has less to do: a few decibels off a
+strike is distortion the strike itself hides, where a limiter would
+move the gain for milliseconds after. Hard to soft as one shape.
+Oversampled, with the antiderivative method on top (Parker,
+Zavalishin and Le Bivic, 2016; Bilbao and others, 2017), which
+buys at four times the rate what plain oversampling needs far more
+for. It can be told to clip only what Stage 0 calls a strike. Tests
+9 and 10.
+
+**Stage 3. Sides, middle, and the low end.**
+The links for the fast and the slow stage, detection weighted by
+middle and side, and the low end held together across the sides
+below a pitch, using the kit's guard. Tests 13 and 14.
+
+**Stage 4. Bands.**
+First steering by band with one gain on the whole (as Uni-L), which
+cannot shift the tone. Then limiting by band, on filters made as
+the kit's Mix by band makes them (`docs/multiband.md`), which add
+up to exactly one, with one control for how far the bands may part
+and a cap on it. A last
+limiter on the whole after the bands are summed, always, since
+summed bands can pass the ceiling. Tests 11 and 12.
+
+**Stage 5. The gentlest gain, and what a codec does.**
+For rendering: the gain worked out over the whole lookahead as a
+problem with one best answer (Defraene and others, 2012), so the
+damage is as little as a model of masking can make it. And a preview
+of what encoding does to the peak, worked out off the audio thread,
+since a master at -1 dB true peak can come out of a codec over
+full scale.
+
+## How the ceiling is held
+
+1. Find the peaks between the samples on an oversampled copy: eight
+   times while playing, sixteen or thirty-two when rendering. For
+   each sample, the gain wanted is the least that any peak it
+   touches needs.
+2. Smooth that gain so it can never be over what is wanted
+   (Hämäläinen, 2002): the least over the lookahead, by a queue that
+   costs the same however long the window, then a few running means
+   whose lengths add up to the lookahead. A mean of numbers that are
+   each at or under the mark is at or under it. The attack is as
+   long as the lookahead and overshoots nothing.
+3. A gain that moves makes peaks of its own between the samples. So
+   measure what comes out, with the fine meter, inside the
+   lookahead, and correct what is left, a bounded number of times.
+4. Coming back down from the higher rate makes peaks too. The
+   ceiling is checked on what leaves, at the rate it leaves at,
+   never on the copy inside.
+5. A clamp last of all, and a counter on it. The tests fail if it
+   ever acts.
+
+Middle and side may steer, and may be limited apart in the slow
+stage, but the ceiling is held on left and right: a middle and a
+side each under the ceiling can sum to 6 dB over it.
+
+The bands' gains, when there are bands, are the whole's gain raised
+to one less the separation, times the band's own raised to the
+separation, with a cap on how far a band may stray.
+
+## Release
+
+What the leaders agree on, and what is built first: two speeds, fast
+after a lone peak and slow when the reduction is sustained; a hold
+before letting go; and a pace that follows the sound, quicker when
+the peaks are far over the average. A release shorter than a few
+turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the
+slow stage stays at 50 ms and up when the low end is heavy, until
+Stage 4 can treat the low band apart. DMG's manual says plainly that
+there is no theory of release. It is tuned by ear, and that is one
+of the questions a listening test is for.
+
+## The proofs
+
+Run at 44.1, 48, 88.2, 96 and 192 kHz and at blocks of 1, 17, 64,
+512 and 4096 samples and of changing size. Where a line says "the
+leaders", that is their own plugins measured here on the same
+sounds, which has not been done yet.
+
+| | Test | Passes when |
+|---|---|---|
+| 1 | The ceiling, true peak. Tones whose samples sit at full scale and whose peaks do not (a quarter of the rate at 45 degrees is 3 dB over, a sixth at 90 is 1.25, an eighth at 67 is 0.69), a signal built to peak 6 dB over its samples, square waves, clipped noise, sweeps near the top, mixes driven 24 dB | Nothing over the ceiling on a meter oversampled 32 times, nor on the standard one |
+| 2 | The ceiling, by the sample, true peak off | Nothing over; the last clamp never acts |
+| 3 | Under the threshold it does nothing | The difference from the delayed input is 140 dB down or more (120 with linear phase bands) |
+| 4 | The delay it reports | Is the delay measured, to the sample, in every mode and after every change of mode |
+| 5 | The size of the block | Makes no difference, to 140 dB down |
+| 6 | Distortion in the bass: 20 to 100 Hz and 1 kHz, at 3, 6 and 10 dB of reduction | Reported; at 40 Hz and 6 dB, under the best of the leaders |
+| 7 | Two tones together (60 Hz with 7 kHz; 19 with 20 kHz) at 6 dB | No worse than the leaders |
+| 8 | What a kick's ducking adds within 200 Hz of a steady 1 kHz tone | No more than the leaders |
+| 9 | The clipper's aliasing, a sweep 6 dB into it | 100 dB down rendering, 80 playing |
+| 10 | What is left of a drum's strike at the same loudness: the first 10 ms against the next 100 | As much as the leaders or more |
+| 11 | Loudness reached at the same measured damage | As loud as the best leader or louder |
+| 12 | The tone shifting, by third of an octave, at 6 dB | Within 0.5 dB with the bands held together |
+| 13 | The picture between the speakers | The balance of the sides moves 0.2 dB or less fully linked |
+| 14 | The ceiling with middle and side in use | As 1 and 2, on left and right |
+| 15 | After a codec (AAC, Opus, MP3) | Reported, with the ceiling advised |
+| 16 | Silence, next to silence, and numbers that are not numbers | No cost over 1.5 times the usual, silence out, nothing spreads |
+| 17 | The audio thread | No allocation, lock or wait |
+| 18 | Cost | Measured in every mode |
+
+Transients have their own table of proofs in `docs/transients.md`.
+
+## Ceilings to advise
+
+-1 dB true peak for streaming (EBU R128; AES TD1008), and -2 for a
+master louder than -14 LUFS, which is Spotify's own advice. Neither
+is a promise about what a codec does: one set of measurements in
+2026 found a master near -2 dB true peak coming out of AAC at +2.9.
+That is why Stage 5 has a preview and no claim.
+
+## What is not taken, and why
+
+- **Scoring several candidate gains against a model of masking and
+  picking the best** is iZotope's (US 9,225,310 B1, filed 2013, so
+  to about November 2033). Stage 5 poses one problem with one best
+  answer, which is a different thing and is published.
+- **Eventide's and Fraunhofer's ways of splitting**, as
+  `docs/transients.md` says.
+- **A neural limiter.** None has been shown to beat a classical one
+  at matched loudness, and none can promise a ceiling.
+- **Making a mix louder as the aim.** The listening tests there are
+  found no clear preference for less compression, and found heavy
+  limiting harmful whether loudness was matched or not. The aim is
+  the least that can be heard for each decibel taken off the peak.
+
+Free to use, by their dates: looking ahead (1984), the smoother that
+cannot overshoot (2002), true peak detection by the standard, the
+antiderivative method (2016), and two stages as a design. None of
+this is a lawyer's opinion, and nobody has searched the patents of
+Waves, TC Electronic, Weiss or Slate.
+
+## Not verified
+
+- That any leader holds its ceiling. There are only makers' words
+  and forum posts that disagree.
+- The under-reading figures above are worked out from the standard's
+  own formula, not measured.
+- The codec figures are one author's, on FFmpeg's limiter, not on
+  any product.
+- Not read at all: Waves L2 and L3, PSP Xenon, Voxengo Elephant,
+  Leapwing LimitOne, sonible smart:limit, bx_limiter True Peak,
+  StandardCLIP, Gold Clip and others. Each is a gap in the register
+  until its manual is read.
+- Not read first-hand: Giannoulis, Massberg and Reiss on compressor
+  design, Lemire's sliding minimum, PEAQ and the other measures of
+  damage, polyBLAMP.
+- Which measure of damage agrees with trained ears on limiters.
+  Nothing found says. The kit's own listening tests have to.
+- The leaders' own numbers on tests 6 to 11. Until they are taken,
+  "no worse than the leaders" cannot pass or fail.
+
+## What only listening settles
+
+The shape of the smoothing, how far the fast stage should be linked
+as it comes, how much the clipper should take before the limiter for
+each kind of music, how many bands, whether linear phase bands can
+be heard ringing before drums, and whether sending strikes to the
+clipper beats giving them their own lookahead. By the usual method
+(ITU-R BS.1534): trained listeners, every version matched in
+loudness to a tenth of a unit and in true peak, the leaders in the
+set, at 3, 6 and 10 dB of reduction.
+
+## Sources
+
+- FabFilter Pro-L 2 manual:
+  https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf
+- FabFilter on oversampling and true peaks:
+  https://www.fabfilter.com/help/pro-l/using/oversampling
+- DMG Limitless manual:
+  https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf
+- iZotope, inside Ozone 12: https://www.izotope.com/en/learn/inside-ozone-12
+- Newfangled Elevate: https://www.newfangledaudio.com/elevate
+- Tone Projects Uni-L manual:
+  https://www.toneprojects.com/download/Tone_Projects_Uni-L_Manual.pdf
+- Weiss DS1-MK3: https://weiss.ch/products/pro-audio/ds1-mk3/
+- TDR Limiter 6 GE manual: https://docs.tokyodawn.net/limiter-6-ge-manual/
+- Hämäläinen, "Smoothing of the Control Signal Without Clipped
+  Output in Digital Peak Limiters", DAFx-02:
+  https://users.aalto.fi/~hamalap5/dafx2002/dafx_hamalainen.pdf
+- FabFilter on how far two true peak meters may disagree:
+  https://fabfilter.com/forum/3097/is-pro-l2-truly-true-peak?replies=5
+- Nielsen and Lund on levels over full scale, AES 109th:
+  https://service-tcgroup.tcelectronic.com/media/Level_paper_AES109.pdf
+- AES TD1008 on loudness for streaming:
+  https://aes.org/wp-content/uploads/2026/10/20210924_TD1008_v3.13.pdf
+- True peak after encoding, measured:
+  https://www.lukaswojcik.com/blog/en/music-production/true-peak-after-encoding-aac-mp3-ogg-vorbis-opus-measured/
+- Clipper against limiter, measured:
+  https://www.lukaswojcik.com/blog/en/music-production/clipper-vs-limiter-aliasing-true-peak-encoding-measured/
+- Parker, Zavalishin and Le Bivic, antiderivative antialiasing,
+  DAFx-16: https://dafx.de/paper-archive/2016/dafxpapers/20-DAFx-16_paper_41-PN.pdf
+- Bilbao, Esqueda, Parker and Välimäki, the same at higher orders:
+  https://aaltodoc.aalto.fi/server/api/core/bitstreams/e4bf0f6f-cf73-4311-bd9f-69c0f484064d/content
+- Holters on what the method costs in delay and top, DAFx-19:
+  https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2020/10/DAFx2019_paper_4.pdf
+- Defraene and others, clipping as a convex problem, 2012:
+  https://ftp.esat.kuleuven.be/pub/sista/vanwaterschoot/reports/13-239.pdf
+- iZotope's patent, US 9,225,310 B1:
+  https://patents.google.com/patent/US9225310B1/en
+- Hjortkjaer and Walther-Hansen on preference and compression:
+  https://www.researchgate.net/publication/289961544_Factors_influencing_listener_preference_for_dynamic_range_compression
