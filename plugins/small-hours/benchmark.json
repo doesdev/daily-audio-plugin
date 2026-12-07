@@ -1,0 +1,60 @@
+{
+  "plugin": "small-hours",
+  "kind": "Loudness contour: a lift of the bass and the top for quiet playing that eases as it gets louder",
+  "leaders": [
+    {
+      "who": "APU Loudness Contour",
+      "does": "Paid. Equal-loudness filters after ISO 226 (2003 and 2023), Fletcher and Munson, and several weightings, in linear or minimum phase, with makeup gain calibrated by contour, a spectrum analyser, and an Adaptive SPL mode in which the reference level follows the loudness of what comes in",
+      "source": "https://www.kvraudio.com/product/apu-loudness-contour-by-apu-software"
+    },
+    {
+      "who": "LSP Loudness Compensator",
+      "does": "Free. Applies equal-loudness corrections for a level the person sets, by several standards (ISO 226, Fletcher and Munson, Robinson and Dadson), with a clipper for the ears' sake",
+      "source": "https://www.kvraudio.com/product/lsp-loudness-compensator-by-linux-studio-plugins-project"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "The contour as set, as the core has it now, and the least it can be, with the core as one bar and the bass lift now against what was set. Under APU, which draws a spectrum behind its curve: this draws none, and its curve is worked out from how full the core is and not measured."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift. The picture drags across for the bass corner and up for the bass lift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear it beside the sound as it came."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; the picture says in words how full the core is and what the bass lift has come to."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities; the words under the picture shorten when it is narrow."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look. Its contour is two shelves and not the measured curves of hearing, it is calibrated to no listening level, and it eases at the pace of the wave, which bends a loud low note where a leader's adaptive contour moves a clean curve. What it has is that nothing measures anything. Nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own and five characters of core, against a leader's list of standard contours."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each side with a core of its own",
+    "tube": "There is no valve in it",
+    "transformer": "Its iron is a coil's core, not a transformer's: the same levers under the coil's own names",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "Its two lifts are its own; a Mix set by band over them would be two sets of bands on one picture",
+    "follow": "That nothing follows is the plugin: the core is filled by the sound going through it",
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these lifts bend and give way, so they are the coil's",
+    "coil": true
+  }
+}
