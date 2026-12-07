@@ -28,6 +28,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Stillwide (4 December) | 0.85% | 0.89% |
 | Quench (5 December) | 4.1% | 4.0% |
 | Stillglow (6 December) | 1.8% | 3.1% |
+| Henry (7 December) | 2.7% | 4.6% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
