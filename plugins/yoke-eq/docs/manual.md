@@ -81,6 +81,20 @@ set under it fills sooner, so the low band usually leans first.
 gives way at once. Steel bends early and gently, gives up its lift
 sooner, and remembers which way it was last pushed.
 
+### The coil's window
+
+![The coil's window](images/coil.png)
+
+Coil, at the foot, opens the core by itself: Drive, Size and Iron,
+which are the same three as on the Core tab, with a character to
+choose. A character is a kind of core to start from, such as a large
+steel choke or a small nickel coil; it sets those three and leaves
+Share and everything else alone. At rest puts the three back. The
+small picture is the low band as it is set, dotted, and as the core
+has it now, over a bar for how full the core is.
+
+![A character chosen, in the light theme](images/coil-light.png)
+
 ### Levels, Mix and quality
 
 **Input** and **Output** are the knob of two rings beside the meters,

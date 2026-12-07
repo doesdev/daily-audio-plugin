@@ -6,11 +6,14 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, groups,
-  value, control, menu, foot, normOf
+  value, control, menu, foot, normOf, coilBandDb, coilHardAt
 } from './kit/kit.js'
 import {
-  LOW_SHELF, HIGH_SHELF, acrossOf, hardOf, hzAt, nearest, stackDb
+  LOW_SHELF, HIGH_SHELF, acrossOf, hardWith, hzAt, nearest, stackWith
 } from './yoke.js'
+
+const stackDb = stackWith(coilBandDb)
+const hardOf = hardWith(coilHardAt)
 
 // The three bands: the start of each one's keys, and what it is
 // called.
@@ -241,7 +244,7 @@ const PRESETS = [
   }
 ]
 
-mount((ui) => [
+const yoke = (ui) => [
   glass(
     header(ui, { note: 'Three bands on one core' }),
     stage(
@@ -275,4 +278,11 @@ mount((ui) => [
       }
     }),
     foot(ui))
-], { presets: PRESETS })
+]
+
+mount((ui) => {
+  // The coil's window draws one band: here the low one, which the
+  // core leans on first.
+  ui.coilBand = () => bandOf(ui, 'low')
+  return yoke(ui)
+}, { presets: PRESETS })
