@@ -9,7 +9,7 @@ use kit::{
     Asset, Block, EQ_AHEAD_MS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_FOLLOWS, EQ_MOVED_DB, EQ_ON,
     EQ_SHAPE, EqSet, Info, Param, Plugin, Role, eq_latency_ms, eq_moves, joined, meter,
 };
-use kit_dsp::{Eq, EqBand, Match, MidSide, Smooth, decode, encode};
+use kit_dsp::{Eq, EqBand, Match, MidSide, Smooth, Twice, decode, encode};
 
 // Indexes into PARAMS, for `Block`.
 pub const OUTPUT: usize = 0;
@@ -19,6 +19,8 @@ pub const PHASE: usize = 3;
 pub const LENGTH: usize = 4;
 /// What a render to a file gets.
 pub const RENDER: usize = 5;
+// Under this rate a render at Best runs the bands at twice the rate.
+const TWICE_UNDER: f32 = 50_000.0;
 pub const AHEAD: usize = 6;
 pub const LISTEN: usize = 7;
 pub const BALANCE: usize = 8;
@@ -153,6 +155,9 @@ pub struct KitEq {
     settled: Vec<f32>,
     // Whether the host is rendering to a file.
     rendering: bool,
+    // In a render at Best as filters: the way to twice the rate
+    // and back.
+    twice: Option<Twice>,
     matcher: Match,
     output: Smooth,
     // The kit's balance and solo of the two halves, after the bands.
@@ -202,6 +207,7 @@ impl Plugin for KitEq {
             eq: Eq::new(rate),
             settled: Self::PARAMS.iter().map(|p| p.default as f32).collect(),
             rendering: false,
+            twice: None,
             matcher: Match::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
             halves: MidSide::new(rate),
@@ -211,7 +217,7 @@ impl Plugin for KitEq {
     }
 
     fn latency(&self) -> u32 {
-        self.eq.latency() as u32
+        (self.eq.latency() + self.twice.map_or(0, |twice| twice.delay())) as u32
     }
 
     fn settle(&mut self, settings: &[f64]) {
@@ -237,11 +243,22 @@ impl Plugin for KitEq {
         // follows the level. It is made here, off the audio thread:
         // the host starts the plugin again to render.
         let every = self.rendering && at(RENDER) < 0.5;
-        self.eq = Run::read(at, every).make(rate);
+        let run = Run::read(at, every);
+        // And as filters, at 44.1 and 48 kHz, it runs the bands at
+        // twice the rate, where their curves are the ones drawn to
+        // 19 kHz and more. In linear phase they are that already.
+        self.twice = (every && run.ms == 0 && rate < TWICE_UNDER).then(|| Twice::new(true));
+        let rate = if self.twice.is_some() {
+            2.0 * rate
+        } else {
+            rate
+        };
+        self.eq = run.make(rate);
         for (n, band) in bands(at, every).iter().enumerate() {
             self.eq.set(n, band);
         }
         self.eq.settle();
+        let rate = self.rate;
         self.matcher = Match::new(rate);
         self.halves = MidSide::new(rate);
         self.output = Smooth::new(
@@ -249,7 +266,7 @@ impl Plugin for KitEq {
             EASE_MS,
             rate,
         );
-        self.came = vec![0.0; self.eq.latency() + 1];
+        self.came = vec![0.0; self.latency() as usize + 1];
         self.at = 0;
     }
 
@@ -286,7 +303,16 @@ impl Plugin for KitEq {
             let at = |ch: usize| block.input(ch).get(i).copied().unwrap_or(0.0);
             let key = |ch: usize| block.key(ch).and_then(|k| k.get(i)).copied().unwrap_or(0.0);
             let ins = [at(0), at(1)];
-            let (left, right) = self.eq.next_keyed(ins[0], ins[1], key(0), key(1));
+            let keys = (key(0), key(1));
+            let eq = &mut self.eq;
+            let (left, right) = match &mut self.twice {
+                // The key is not taken up with the sound: a band
+                // that listens to it hears each sample of it twice.
+                Some(twice) => {
+                    twice.next((ins[0], ins[1]), |l, r| eq.next_keyed(l, r, keys.0, keys.1))
+                }
+                None => eq.next_keyed(ins[0], ins[1], keys.0, keys.1),
+            };
             // Matched to what came in, which waits as long as the
             // equaliser is late, before the output trim, which is
             // the person's own on top.

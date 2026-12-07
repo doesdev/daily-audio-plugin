@@ -5,7 +5,7 @@ use kit::{
     EQ_BAND_SETTINGS, EQ_BYPASS, EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_ON, EQ_Q, EQ_RANGE,
     EQ_SHAPE, EQ_THRESHOLD, Param, Plugin, Runner, Scope,
 };
-use kit_dsp::{Eq, EqBand, EqDynamic, EqShape};
+use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, RENDER, SIDE,
     SIDE_IN,
@@ -303,6 +303,71 @@ fn a_render_at_best_makes_every_following_band_linear_and_is_no_later() {
     // As playing: as it was heard.
     let same = rendered(1.0);
     assert_eq!(apart(&same, &linear_with_a_following_band(0, &sound)), 0.0);
+}
+
+// A narrow cut near the top, where a band strays most from its curve.
+fn near_the_top() -> (Vec<(usize, f64)>, EqBand) {
+    let settings = band(0, &[(EQ_HZ, 18_000.0), (EQ_GAIN, -9.0), (EQ_Q, 4.0)]);
+    let it = EqBand {
+        on: true,
+        hz: 18_000.0,
+        gain_db: -9.0,
+        q: 4.0,
+        ..EqBand::default()
+    };
+    (settings, it)
+}
+
+#[test]
+fn a_render_at_best_runs_the_bands_at_twice_the_rate_and_says_how_late() {
+    let sound = signals::white(RATE, 0.25);
+    let (mut settings, it) = near_the_top();
+    let mut runner = with(&settings);
+    assert_eq!(runner.latency(), 0);
+    runner.set_rendering(true);
+    // The kit's pair at twice the rate, with a render's filter.
+    let (mut eq, mut twice) = (Eq::new(2.0 * RATE), Twice::new(true));
+    eq.set(0, &it);
+    eq.settle();
+    assert_eq!(runner.latency() as usize, twice.delay());
+    let want: Vec<f32> = sound
+        .iter()
+        .map(|x| twice.next((*x, *x), |l, r| eq.next(l, r)).0)
+        .collect();
+    assert_eq!(apart(&both(&mut runner, &sound), &want), 0.0);
+
+    // As playing, a render is what was heard, and no later.
+    settings.push((RENDER, 1.0));
+    let mut same = with(&settings);
+    let heard = both(&mut with(&settings), &sound);
+    same.set_rendering(true);
+    assert_eq!(same.latency(), 0);
+    assert_eq!(apart(&both(&mut same, &sound), &heard), 0.0);
+}
+
+#[test]
+fn twice_the_rate_is_for_a_render_as_filters_at_the_two_low_rates_only() {
+    let (settings, _) = near_the_top();
+    let late = |rate: f32, more: &[(usize, f64)]| {
+        let mut runner = Runner::<KitEq>::new(rate, 256);
+        for &(index, plain) in settings.iter().chain(more) {
+            runner.params[index] = KitEq::PARAMS[index].normalized(plain);
+        }
+        runner.settle();
+        let playing = runner.latency();
+        runner.set_rendering(true);
+        (playing, runner.latency())
+    };
+    let twice = Twice::new(true).delay() as u32;
+    assert_eq!(late(44_100.0, &[]), (0, twice));
+    assert_eq!(late(48_000.0, &[]), (0, twice));
+    // Higher, the curve is near enough as it is.
+    assert_eq!(late(88_200.0, &[]), (0, 0));
+    assert_eq!(late(96_000.0, &[]), (0, 0));
+    // In linear phase the curve is as drawn already: a render is as
+    // late as playing was.
+    let linear = late(48_000.0, &[(PHASE, 1.0)]);
+    assert!(linear.0 > 0 && linear.0 == linear.1);
 }
 
 #[test]
