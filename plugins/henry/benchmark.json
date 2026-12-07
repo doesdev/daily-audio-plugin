@@ -1,0 +1,65 @@
+{
+  "plugin": "henry",
+  "kind": "Wah and envelope filter: a resonant peak moved by how loud the note is",
+  "leaders": [
+    {
+      "who": "HoRNet WahWah",
+      "does": "Paid. A modelled pedal circuit with its transistor saturation, a resonant band-pass a virtual pedal moves, and an envelope follower with attack, release and depth set apart to move it by level",
+      "source": "https://www.hornetplugins.com/plugins/hornet-wahwah/"
+    },
+    {
+      "who": "Kuassa Efektor WF3607",
+      "does": "Paid. Three kinds of wah and three envelope filters in one, modelled on named pedals",
+      "source": "https://www.pluginboutique.com/products/4177"
+    },
+    {
+      "who": "Dystopian Waves Wah Pedal",
+      "does": "Ten kinds of wah, a width to set, and the peak moved by hand on a drawn pedal or by modulation",
+      "source": "https://www.kvraudio.com/product/wah-pedal-by-dystopian-waves"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "The peaks where they rest, where the core has them now, where they have just been, the stretch each can cover and the core as one bar: none of the leaders draws its peak moving. Under in that the line is worked out from how full the core is, not measured from the sound, and the width has no handle on the picture."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift. The picture drags across for where the peaks rest and up for how tall the lower is."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear it beside the sound as it came, which waits as long as the peaks are late."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; the picture says in words how full the core is and where the peaks are."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities; the words under the picture shorten when it is narrow."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and a sound that is no pedal's: there is no foot, no way to hold the peak where a foot would, no sweep down, and nothing to slow the movement, which is as fast as the wave. The leaders are loved for sounding like pedals people have played. Nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own and five characters of core in the coil's window. The Dystopian Waves pedal alone has ten kinds of wah."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each side with a core of its own; a core shared between the middle and the sides is another plugin's idea",
+    "tube": "There is no valve in it",
+    "transformer": "Its iron is a coil's core, not a transformer's: the same levers under the coil's own names",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "Its picture is its own two peaks; a Mix set by band over them would be two sets of bands on one picture",
+    "follow": "That nothing follows is the plugin: the core is filled by the note going through it. A core filled by another track is the keyed core, a plugin of its own to come",
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these peaks bend and move, so they are the coil's",
+    "coil": true
+  }
+}
