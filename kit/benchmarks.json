@@ -1423,6 +1423,59 @@
         "told_another_rate_it_quenches_at_the_same_pace",
         "the_tank_is_tuned_by_its_ring_and_never_less_than_twice"
       ]
+    },
+    {
+      "id": "transients",
+      "what": "Reading where the transients are: how strongly each band of pitch is striking, and how much of the whole sound is",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Eventide SplitEQ and Physion",
+          "does": "A true split into a transient and a tonal sound that sum to the input, by the patented Structural Split: peaks of the spectrum that hold still from frame to frame are tonal. 3,592 samples of latency at 44.1 and 48 kHz, and Eventide's guide says it is not fit for real-time use",
+          "source": "https://downloads.eventideaudio.com/manuals/plug-ins/SplitEQ+2+User+Guide.pdf"
+        },
+        {
+          "who": "oeksound spiff",
+          "does": "Cuts or boosts what is striking by a gain worked out in the spectrum, with Sensitivity, Decay low and high, and a window and resolution to trade time against pitch. One review measured 4,288 to 5,056 samples of latency at 48 kHz",
+          "source": "https://oeksound.com/manuals/spiff/"
+        },
+        {
+          "who": "Newfangled Punctuate",
+          "does": "26 transient shapers on bands spaced as the ear's are, with Adaptive Transient to couple the bands and a Transient Length",
+          "source": "https://www.eventideaudio.com/plug-ins/punctuate/"
+        },
+        {
+          "who": "Tone Projects Uni-L",
+          "does": "A Transient Detection section whose reading steers the limiter: a detected transient can have its own lookahead by band or be sent to the fast limiter or the clipper. The sound is never split",
+          "source": "https://www.toneprojects.com/download/Tone_Projects_Uni-L_Manual.pdf"
+        },
+        {
+          "who": "SPL Transient Designer",
+          "does": "A fast follower less a slower one turns a gain, on the whole sound, with no threshold and so at any level, and no delay",
+          "source": "https://www.soundonsound.com/reviews/spl-transient-designer"
+        }
+      ],
+      "ours": "kit_dsp::Transients: twenty bands from 40 Hz to 16 kHz spaced as the ear's are, each read for its power with no ripple (the band output squared less the low times the high of a state variable filter), quickly and slowly, and striking when the quick reading stands over the slow one of itself and its neighbours. No delay; the same at any level and any rate; both sides read as one. Out comes each band's strength, the share of the sound's power that is striking, and the most any band is. Sensitivity, length and its tilt by pitch are set. A steady tone, vibrato to four semitones, tremolo to 12 dB and a sweep to 20 octaves a second read nothing; two minutes of white and of pink noise give no false strike; a click on a tone is found in a tenth of a millisecond; hits on a chord and hiss score F 0.996 on made sounds. 0.38% of a core, built a second time for processors that do four doubles at once",
+      "verdict": "under",
+      "gap": "It is a reading, not a split: Eventide and iZotope give the strikes and the rest as two sounds, and nothing here does yet. A strike only 6 dB over steady noise at its own pitch is found less than half the time. None of the leaders has been measured on the same sounds, so nothing says it reads better than they do, and the scores are on sounds the tests make, not on recordings. Nobody has listened to anything steered by it. It has no settings a plugin takes and no face",
+      "next": "docs/transients.md, in order: a split by band within 5 ms whose two parts sum to the input exactly; the offline reference by soft masks at two resolutions; a split in the spectrum at 10 to 25 ms; the leaders' own splits measured on the same sounds; a listening test",
+      "proof": [
+        "its_bands_run_low_to_high_and_closer_together_low_down",
+        "a_steady_tone_at_any_pitch_and_level_is_not_a_transient",
+        "a_click_on_a_steady_tone_is_found_within_a_millisecond",
+        "the_same_sound_forty_decibels_down_reads_the_same",
+        "vibrato_tremolo_a_sweep_and_two_notes_beating_are_not_transients",
+        "steady_noise_is_not_a_run_of_transients",
+        "hits_over_a_chord_and_noise_are_found_and_little_else_is",
+        "a_hat_is_found_in_its_own_bands_under_a_loud_bass_note",
+        "a_hit_on_one_side_reads_as_the_same_hit_in_the_middle",
+        "a_longer_length_holds_a_transient_longer",
+        "more_sensitive_it_finds_a_smaller_rise",
+        "silence_reads_nothing_and_what_was_struck_dies_away",
+        "reset_it_is_as_new",
+        "it_reads_the_same_at_any_rate",
+        "four_bands_abreast_read_what_one_at_a_time_does_to_the_last_bit"
+      ]
     }
   ]
 }

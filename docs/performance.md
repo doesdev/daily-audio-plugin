@@ -312,6 +312,39 @@ as is said above of Aftersound's strings, and
 leaving a quenched oscillator at the plain rate while it sits at the
 hiss.
 
+## The transient reading, and the first routine built twice
+
+`kit_dsp::Transients` (`docs/transients.md`) is forty filters and
+twenty pairs of readings a sample, on both sides at once, and costs
+80 ns a sample at 48 kHz in steady noise and 88 ns with a hit every
+fifth of a second: 0.38% and 0.42% of a core. It began at 176 ns.
+What brought it down, none of it at the sound's cost:
+
+- **Rows.** What each band holds was first kept band by band. Kept
+  as one row a quantity, the same sums run several bands abreast:
+  142 ns.
+- **Sums in fours.** What is added across the bands (the whole's
+  power, the striking power) was one running total, which a
+  processor must do in order. Four running totals, added at the
+  end, are four sums at once, in an order that is written down and
+  so the same on every machine. The logarithm is taken only for a
+  band that is striking, and most samples none is.
+- **Built twice.** This is the first routine in the kit compiled
+  both for any processor and for one that does four doubles at once
+  (AVX2), as "Where vectors will pay" above said it would be done:
+  the processor is asked once, when the reading is made, and a test
+  holds the two builds to the same numbers to the last bit. Nothing
+  is fused or reordered, which is why they are. Without AVX2 it is
+  116 ns, 0.56%.
+
+It is the one `unsafe` block in `kit_dsp`: the call into the second
+build, which is sound because the processor was asked first.
+
+What is left: about half of the 80 ns is the filters, and they are
+in doubles, as `docs/quality.md` asks of every filter. In singles
+eight would run abreast where four do. Not tried, and not wanted
+until something shows the reading cannot be told apart.
+
 ## Open
 
 - These numbers are from one Linux machine. Nothing has been timed on

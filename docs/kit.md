@@ -504,6 +504,21 @@ with two (`EqSet::Before` and `After`, keys `pre` and `post`) calls
 both, the row on the glass they open from and the button that puts
 one away, and hides the page's `own` parts while one is open.
 
+### Where the transients are
+
+`kit_dsp::Transients::new(rate)` reads, with `next(left, right)` at
+every sample and with no delay, how strongly the sound is striking:
+`share` is how much of its power is in bands that are, `most` is the
+most any band is, and `band(i)` is each of `TRANSIENT_BANDS` bands'
+own strength, centred on `centre(i)` hertz. `set(&TransientShape)`
+takes a sensitivity, how long a strike is taken to last at 1 kHz,
+and how much longer than that low down. It reads both sides as one,
+the same at any level and rate, and calls nothing a strike that is
+only a note going on, bending or wobbling. It is a reading and not
+yet a split: `docs/transients.md` has what it was measured to do,
+where it is under the best and what comes next, and
+`docs/limiter.md` is what it is for. No plugin takes it yet.
+
 ## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
@@ -516,3 +531,6 @@ idea that needs one waits for it.
   above).
 - Moving pitch, past the base the kit now has (`kit_dsp::Shift`,
   above).
+- Limiting, and the splitting of a sound into what strikes and what
+  sustains that it is built on (`docs/limiter.md`,
+  `docs/transients.md`): the reading above is the first step.

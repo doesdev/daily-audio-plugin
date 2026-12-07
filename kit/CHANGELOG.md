@@ -6,6 +6,16 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- The kit can read where the transients are (`kit_dsp::Transients`,
+  `docs/transients.md`): at every sample and with no delay, how
+  strongly each of twenty bands of pitch is striking, and how much
+  of the whole sound is. A steady note, vibrato, tremolo and a
+  sweeping tone read nothing; noise is not a run of strikes; a hat
+  is found under a bass note; the same sound reads the same 40 dB
+  down and on one side or both. It is the first step toward
+  splitting a sound into what strikes and what sustains, and what
+  the limiter will steer by (`docs/limiter.md`, the plan the owner
+  asked for). No plugin uses it yet and nothing sounds different.
 - A coil's band can be taken off a second winding
   (`Inductor::tapped`, `Coils::tapped`). Its lift or cut then gives
   way as the core fills, where a plain band stays as tall and only
