@@ -238,8 +238,10 @@ export const EQ_PARAMS = [
   })),
   { ...list(404, 'eq_render', 'When rendering', ['Best', 'As playing'],
     'What a render to a file gets. Best: in linear phase every band ' +
-    'that follows the level is linear too, where the parts allow. It ' +
-    'is no later'), default: 0 },
+    'that follows the level is linear too, where the parts allow, and ' +
+    'it is no later; as filters, at 44.1 and 48 kHz, the bands run at ' +
+    'twice the rate, where their curves are truer at the top, 53 ' +
+    'samples late'), default: 0 },
   { ...list(403, 'eq_ahead', 'Hears ahead',
     ['Nothing', '5 ms', '10 ms', '20 ms'],
     'How far ahead of the sound a linear band that follows the level ' +

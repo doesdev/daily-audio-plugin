@@ -434,7 +434,7 @@ pub const fn eq_linears<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
 /// and no latency, and a render has the time.
 pub const fn eq_render(id: u32) -> Param {
     list(id, "eq_render", "When rendering", "Equaliser", &RENDERS, 0)
-        .about("What a render to a file gets. Best: in linear phase every band that follows the level is linear too, where the parts allow. It is no later")
+        .about("What a render to a file gets. Best: in linear phase every band that follows the level is linear too, where the parts allow, and it is no later; as filters, at 44.1 and 48 kHz, the bands run at twice the rate, where their curves are truer at the top, 53 samples late")
 }
 
 /// How many dB a band has moved when its meter is at either end.

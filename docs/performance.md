@@ -320,3 +320,9 @@ hiss.
   to leave the check as it is and look again if it happens a second
   time. If it does: say so here with the date and the figures, rerun,
   and bring it to the owner. A check is not weakened to get past it.
+- Seen on 7 December 2026, on the Linux machine the daily run uses,
+  with other builds running beside it: Aftersound's
+  `a_reset_fits_in_a_small_buffer` took 112 microseconds where a
+  buffer of 16 lasts 333 at the rate it is held to. It passed when
+  run again. A reset timed while the machine is busy is not a
+  measure of the reset.
