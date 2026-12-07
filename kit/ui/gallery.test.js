@@ -1611,13 +1611,19 @@ test('the Sidechain sheet fits as it sits, and given the whole window shows its 
 test('the foot\'s first words fit their two lines before anything is pointed at', async (assert) => {
   // The tone page's foot is the fullest: a switch and two windows.
   await onGallery('tone', [], async (tab) => {
-    await tab.evaluate(
-      'new Promise((r) => requestAnimationFrame(() => r(true)))')
-    const [full, box] = await tab.evaluate(`(() => {
+    // Once the typeface has come and the page has had a frame to
+    // fit its words in it, which it does unasked.
+    await tab.evaluate(`document.fonts.ready.then(() =>
+      new Promise((r) => requestAnimationFrame(() =>
+        requestAnimationFrame(() => r(true)))))`)
+    const [full, box, said] = await tab.evaluate(`(() => {
       const el = document.querySelector('.kit-hint')
-      return [el.scrollHeight, el.clientHeight]
+      return [el.scrollHeight, el.clientHeight,
+        el.textContent + ' at ' + el.style.fontSize +
+        ' in ' + el.clientWidth]
     })()`)
-    assert.true(full <= box + 1, `${full} in ${box}`)
+    if (full > box + 1) throw new Error(`${full} in ${box}: ${said}`)
+    assert.true(full <= box + 1)
   })
 })
 

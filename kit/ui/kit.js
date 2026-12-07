@@ -2297,6 +2297,10 @@ export const foot = (ui, ...children) => {
   }
   requestAnimationFrame(fit)
   window.addEventListener('resize', fit)
+  // And again once the house's typeface has come: it is fetched, and
+  // words fitted in whatever stood in for it are not fitted in it.
+  document.fonts?.ready.then(fit)
+  document.fonts?.addEventListener?.('loadingdone', fit)
   // A plugin with a valve or a transformer gets the way into its
   // window here, the same place in every one.
   return h('footer.kit-foot', {}, children, toneButtons(ui), line)
