@@ -63,10 +63,11 @@ is proved. A face is drawn on the design canvas before any is built.
 
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
-that. The split by band (1 to 5 ms) is next, and Stage 2's clipping
-of the strikes alone needs it. The offline reference, the split in
-the spectrum (10 to 25 ms), the hardening and the leaders' baselines
-follow, alongside Stages 1 to 3.
+that. The split by band is built too, 1 to 5 ms late and summing
+exactly, which is what Stage 2's clipping of the strikes alone
+needs. The offline reference, the split in the spectrum (10 to
+25 ms), the hardening and the leaders' baselines follow, alongside
+Stages 1 to 3.
 
 **Stage 1. One band, two stages, and the ceiling.**
 A slow stage that follows the level and a fast one that takes the

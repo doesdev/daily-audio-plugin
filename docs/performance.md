@@ -312,38 +312,54 @@ as is said above of Aftersound's strings, and
 leaving a quenched oscillator at the plain rate while it sits at the
 hiss.
 
-## The transient reading, and the first routine built twice
+## The transient reading and split, and the first routine built twice
 
-`kit_dsp::Transients` (`docs/transients.md`) is forty filters and
+`kit_dsp::Transients` (`docs/transients.md`) is eighty filters and
 twenty pairs of readings a sample, on both sides at once, and costs
-80 ns a sample at 48 kHz in steady noise and 88 ns with a hit every
-fifth of a second: 0.38% and 0.42% of a core. It began at 176 ns.
-What brought it down, none of it at the sound's cost:
+104 ns a sample at 48 kHz in steady noise and 126 ns with a hit
+every fifth of a second: 0.50% and 0.61% of a core. With one filter
+a band, as it first was, it began at 176 ns and came to 80. What
+brought it down, none of it at the sound's cost:
 
 - **Rows.** What each band holds was first kept band by band. Kept
-  as one row a quantity, the same sums run several bands abreast:
-  142 ns.
+  as one row a quantity, the same sums run several bands abreast.
 - **Sums in fours.** What is added across the bands (the whole's
   power, the striking power) was one running total, which a
   processor must do in order. Four running totals, added at the
   end, are four sums at once, in an order that is written down and
   so the same on every machine. The logarithm is taken only for a
-  band that is striking, and most samples none is.
+  band that is striking, and most samples none is; nor is any of
+  the work on a strike's share done then.
 - **Built twice.** This is the first routine in the kit compiled
   both for any processor and for one that does four doubles at once
   (AVX2), as "Where vectors will pay" above said it would be done:
   the processor is asked once, when the reading is made, and a test
   holds the two builds to the same numbers to the last bit. Nothing
   is fused or reordered, which is why they are. Without AVX2 it is
-  116 ns, 0.56%.
+  182 ns, 0.87%.
 
 It is the one `unsafe` block in `kit_dsp`: the call into the second
 build, which is sound because the processor was asked first.
 
-What is left: about half of the 80 ns is the filters, and they are
-in doubles, as `docs/quality.md` asks of every filter. In singles
-eight would run abreast where four do. Not tried, and not wanted
-until something shows the reading cannot be told apart.
+The second filter in each band cost about 40 ns and bought steeper
+sides; it was kept for what it did to the split
+(`docs/transients.md`, "Two filters in a row").
+
+`kit_dsp::TransientSplit`, with the reading in it, is 215 ns a
+sample within 1 ms and 273 within 5 ms in steady noise, 250 and 303
+with a hit every fifth of a second: 1.0% to 1.5% of a core. Its
+slowest 16 samples take 6% to 9% of their time. The bands are
+running means, which cost the same however long they are; the
+shares are smoothed by a queue that costs the same however long its
+window. One thing was found and put right on the way: wrapping that
+queue round by dividing cost more than the whole of the rest, 520 ns
+where it is now 273.
+
+What is left: the filters are in doubles, as `docs/quality.md` asks
+of every filter. In singles eight would run abreast where four do.
+Not tried, and not wanted until something shows the reading cannot
+be told apart. The split's running means are one chain a side and
+could run the two sides abreast.
 
 ## Open
 

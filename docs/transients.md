@@ -17,17 +17,22 @@ under.
 
 ## What is built, and what is not
 
-**Built:** the reading. `kit_dsp::Transients` says, at every sample
+**Built: the reading.** `kit_dsp::Transients` says, at every sample
 and with no delay, how strongly each of twenty bands of pitch is
 striking, and how much of the whole sound is.
 
-**Not built:** the split. Nothing here yet gives a plugin the strikes
-and the rest as two sounds. That is the next four steps below, and
-until they are done the kit is under every leader that ships a split.
+**Built: the split by band.** `kit_dsp::TransientSplit` gives the
+strikes and the rest as two sounds, 1 to 5 ms late, that sum to the
+sound exactly.
 
-It is not a tool in `scripts/benchmarks.js`'s `TOOLS` yet. It becomes
-one when it has settings a plugin takes and a face on the page; the
-face is drawn on the design canvas first.
+**Not built:** a split fine enough to part a strike from a note at
+nearly the same pitch, which takes longer to wait and a finer view
+of pitch than a few milliseconds allow. That is steps 3 and 4 below,
+and until they are done the kit is under the leaders that ship one.
+
+Neither is a tool in `scripts/benchmarks.js`'s `TOOLS` yet. They
+become one when they have settings a plugin takes and a face on the
+page; the face is drawn on the design canvas first.
 
 ## What the leaders do
 
@@ -36,7 +41,7 @@ face is drawn on the design canvas first.
 | SPL Transient Designer | One fast and one slow follower on the whole sound; their difference turns a gain. No threshold, so it works at any level | No delay. One band |
 | Eventide SplitEQ, Physion | A true split into two sounds that sum to the input. Peaks of the spectrum that hold still from frame to frame are tonal; the rest is transient. Patented | 3,592 samples at 44.1 and 48 kHz, about 75 to 82 ms. Eventide's own guide says it is not for playing through |
 | oeksound spiff | Gain worked out in the spectrum, frame by frame, cutting or boosting what is striking | 4,288 to 5,056 samples at 48 kHz in one review's measurement |
-| Newfangled Punctuate, Elevate | 26 bands spaced as the ear's are, a shaper on each, with a control for how far the bands move together | Not published |
+| Newfangled Punctuate, Elevate | 26 bands spaced on the mel scale, a shaper on each, with a control for how far the bands move together | Not published |
 | iZotope Ozone 12 | A transient and sustain mode in most modules, method not published; in its limiter, strikes are emphasised before limiting and linked across the sides apart from the rest | Not published |
 | Tone Projects Uni-L | Reads transients to steer a limiter: a strike can have its own lookahead, or be sent to the clipper. The sound itself is never split | The limiter's own lookahead |
 
@@ -49,8 +54,8 @@ what steers them.
 ## What the research offers
 
 - **The difference of two followers**, in decibels and in each band
-  of pitch: no delay, and the same answer at any level. This is what
-  is built.
+  of pitch: no delay, and the same answer at any level. This is the
+  reading.
 - **Detectors from codecs.** Opus decides in a few milliseconds
   whether a frame holds a strike, so it can switch to short blocks
   and keep the strike from smearing backward. Its thresholds are in
@@ -83,10 +88,10 @@ windows.
 | Step | What | Delay | State |
 |---|---|---|---|
 | 1 | The reading: each band's strength and the whole's, with the tests and the made sounds that prove it | None | Built |
-| 2 | A split by band: each band's strikes are its strength times the band, the rest is the input less those | 1 to 5 ms | Next |
-| 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | |
+| 2 | A split by band: each band's strikes are a share of the band, the rest is the input less those | 1 to 5 ms | Built |
+| 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Next |
 | 4 | A split by soft masks in the spectrum, short windows high up and longer ones low down | 10 to 25 ms | |
-| 5 | Hardening: a mask the two sides share, and vibrato | | |
+| 5 | Hardening: vibrato and fast slides | | |
 | 6 | The leaders' own splits measured on the same made sounds, and a listening test | | |
 
 Step 4 is where the kit can stand over the leaders on a number: a
@@ -95,12 +100,23 @@ only way to know it has.
 
 ## How the reading works
 
-**Twenty bands, spaced as the ear's are.** From 40 Hz to 16 kHz, two
-of the ear's own bands apart (Glasberg and Moore's scale) and as wide
-as they are apart, so neighbours meet half way down. Each is a state
-variable filter, which has no ringing before a sound, only after.
-Linear phase filters would ring before every strike, and that is the
-one error the ear does not forgive.
+**Twenty bands, spaced as the ear's are, but not at the bottom.**
+From 40 Hz to 16 kHz, a little under two of the ear's own bands apart
+(Glasberg and Moore's scale) and as wide as they are apart, so
+neighbours meet half way down. The ear's bands are 30 Hz wide at the
+bottom, and a band that narrow takes 15 ms to say anything has
+happened in it, too long to wait for a kick. So under 327 Hz the
+bands are 114 Hz apart and as wide, as the mel scale's are: a strike
+low down is read twice as soon, for telling one bass note from the
+next no better.
+
+**Two filters in a row to a band.** Each is a state variable
+filter, which has no ringing before a sound, only after. Linear
+phase filters would ring before every strike, and that is the one
+error the ear does not forgive. One filter alone lets a loud note
+far below a band leak into it only 6 dB an octave down; with two it
+is 12, and a click over a tone two octaves under it is then read as
+the click and not as half the tone.
 
 **Power with no ripple.** A follower on a filter's output has to
 smooth away the wave itself before it can see the level, and that
@@ -110,18 +126,23 @@ the high is a steady tone's power exactly, with no ripple at all. So
 nothing has to be smoothed but the sound's own unsteadiness.
 
 **A quick reading and a slow one.** Each band's power is read twice:
-quickly, over two of the band's own wobbles (a band of noise wobbles
-at the pace of its width, so a narrow low band is read more slowly
-than a wide high one), and slowly, eight times as long, following
-the quick one. A band is striking when its quick reading stands over
-the slow one. The two are compared as a ratio, so the same sound
-40 dB down reads the same.
+quickly, over three of the band's own wobbles (a band of noise
+wobbles at the pace of its width, so a narrow low band is read more
+slowly than a wide high one: 13 ms at the bottom, 6 ms at 1 kHz,
+under half a millisecond at the top), and slowly, eight times as
+long, following the quick one. A band is striking when its quick
+reading stands over the slow one. The two are compared as a ratio,
+so the same sound 40 dB down reads the same.
 
-**Each band is held against its neighbours.** The slow reading a
-band is compared with is the most of its own and the bands either
-side. A note that slides, bends or sweeps from one band into the
-next is then the same note going on. Without this a kick's falling
-pitch read as new strikes on the way down.
+**What a neighbour has lost is not new.** A note that slides, bends
+or sweeps from one band into the next is the same note going on. So
+a band is held against what it held a moment ago and what its
+neighbours have lost since: the band a note arrives in gains what
+the band it left has lost, and nothing strikes. A strike beside a
+loud steady note is still a strike, since the note has lost nothing.
+(The first version held each band against the most its neighbours
+held. That kept sliding notes quiet, and also hid a kick over a
+bass note 7 dB under it.)
 
 **What cannot be heard beside the rest does not count.** A band
 whose power is a millionth of the whole sound's is treated as
@@ -132,8 +153,9 @@ right's together, so a strike on one side reads as it would in the
 middle and the reading cannot pull the two sides apart.
 
 **Sensitivity** is how far the quick reading must stand over the
-slow one to start counting: 4.9 dB as it comes, from 24 dB at its
-dullest to 1 dB at its keenest. As far again and it counts in full.
+slow one to start counting: 5.4 dB as it comes, from 24 dB at its
+dullest to 1.2 dB at its keenest. As far again and it counts in
+full.
 
 **Length** is how long a strike's reading takes to fall away once
 the sound stops rising: 15 ms at 1 kHz as it comes, longer low down
@@ -145,7 +167,54 @@ whole, `share`, how much of the sound's power is in bands that are
 striking, and `most`, the most any band is. No delay is reported
 because there is none.
 
-## What it was measured to do
+## How the split works
+
+**Bands made by smoothing.** The sound is smoothed a little, then
+that is smoothed more, and so on down nine or ten rungs. The top
+band is the sound less its first smoothing; each band under it is
+one smoothing less the next; the lowest is the last smoothing. Added
+up they are the sound, whatever the smoothings are, so the split
+sums exactly without any filter having to be right.
+
+**Smoothing by running means.** Each rung is two running means of
+what the rung above let through. A running mean has no ringing at
+all, before or after: a click comes out as one smooth bump. A few in
+a row are near enough a Gaussian, which of all smoothings spreads a
+sound least in time for how sharply it parts pitch. That is why a
+few milliseconds reach as low as they do: within 5 ms the lowest
+crossover is at 211 Hz, where a steep linear phase filter no longer
+than that takes some 650 Hz to get from passing to stopping. What it
+gives up is steepness: each band is two octaves wide at its skirts.
+
+**How much of a band is the strike.** Not all of it, unless the
+band was empty before. The reading keeps what each band held as its
+strike began, and the strike's share of the band is how far the
+band's power now stands over that: all of it over silence, two
+thirds when the strike has twice the power of a note already there.
+A hit that dies away takes its share down with it. One that does
+not, a new note, is let go when its reading's length runs out.
+
+**A strike follows its note.** A kick's pitch falls through the
+bands as it rings. A band the note slides into from a striking
+neighbour is part of the same strike.
+
+**Bands open a little early.** The reading takes a moment to notice
+a strike, and each band's own smoothing has spread the strike a
+little ahead of itself. So each band is open in full before the
+reading says so, by a millisecond or by one turn of the highest
+pitch in the band where that is longer, and opens gradually before
+that. Only what was already in a band about to strike is let through
+early. The shares are smoothed at a steady cost: the most of the
+last few, then the mean of that.
+
+**Both sides alike.** One share for each band, applied to left and
+right, so each part keeps the sound where it was between the sides.
+
+**The wait.** `TransientSplit::new(rate, within_ms)` fits as many
+rungs as the wait allows: 7 bands in 0.8 ms, 8 in 1.4 ms and 10 in
+4.2 ms at 48 kHz, and about the same at other rates.
+
+## What the reading was measured to do
 
 All of this is on sounds made by the tests, each the same every
 time. Print it with
@@ -156,32 +225,16 @@ to take the tests' word for the margins.
 | What | Read |
 |---|---|
 | A steady tone, 50 Hz to 10 kHz, at 0, -20 and -40 dB | Nothing, exactly |
-| A click on a steady tone | Found 0.02 to 0.10 ms after it starts |
+| A click on a steady tone | Found 0.02 ms after it starts |
 | The same sound 40 dB down | The same, to a hundredth |
-| A tone swept upward at up to 20 octaves a second | Nothing |
-| The same at 40 octaves a second | 0.26 |
+| A tone swept upward at up to 2 octaves a second | Nothing |
+| The same at 5, 8, 12 and 20 octaves a second | 0.02, 0.30, 0.55, 0.89 |
 | Vibrato six times a second, up to four semitones either way | Nothing |
 | Tremolo of 6 or 12 dB, at 3, 6 and 12 times a second | Nothing |
-| Tremolo of 20 dB | 0.05 at most |
-| Two minutes each of white and of pink noise | No strike found; 0.02% and 0.03% of its power read as striking |
+| Tremolo of 20 dB at 3 times a second | 0.26 |
+| Two minutes each of white and of pink noise | No strike found; 0.005% and 0.024% of its power read as striking |
 | A hat 25 dB under a bass note | Full in its own bands, nothing in the bass's, under a tenth of the whole |
 | A burst at 44.1, 48, 96 and 192 kHz | Found within 1 ms at each |
-
-A new note coming in at 1 kHz over one at 220 Hz, by how long it
-takes to arrive:
-
-| Arrives over | Most it reads | Reads over a half after |
-|---|---|---|
-| 1 ms | 1.00 | 0.9 ms |
-| 3 ms | 1.00 | 2.0 ms |
-| 10 ms | 1.00 | 4.8 ms |
-| 20 ms | 1.00 | 7.9 ms |
-| 50 ms | 0.81 | 15.9 ms |
-| 100 ms | 0.43 | never |
-
-So a note that takes a twentieth of a second to arrive is still a
-strike, and one that takes a tenth is not. That line is where the
-ear's own is, near enough.
 
 A hit of noise over steady noise at the same pitch, forty tries
 each, by how far the hit stands over the bed. The hits begin at
@@ -190,69 +243,137 @@ number.
 
 | Over the bed | Found, of 40, from 80 Hz to 10 kHz | Late at the middle |
 |---|---|---|
-| 6 dB | 9 to 21 | 0.7 to 1.6 ms |
-| 10 dB | 38 to 40 | 0.4 to 0.5 ms |
-| 15 dB | 40 | 0.1 to 0.2 ms |
-| 25 dB | 40 | 0.1 ms or less |
+| 6 dB | 19 to 25 | 1.0 to 1.4 ms |
+| 10 dB | 40 | 0.5 ms |
+| 15 dB | 40 | 0.2 to 0.3 ms |
+| 25 dB | 40 | 0.1 ms |
 
 Kicks, snares and hats dropped at 475 known places on a chord and
 hiss, over two minutes, counted as found within 25 ms:
 
 | The hits | Found | Claimed | Score (F) |
 |---|---|---|---|
-| All at full level | 475 | 479 | 0.996 |
-| Each as much as 20 dB down | 241 | 241 | 0.673 |
-| Each as much as 30 dB down | 157 | 157 | 0.497 |
+| All at full level | 475 | 475 | 1.000 |
+| Each as much as 20 dB down | 309 | 309 | 0.788 |
+| Each as much as 30 dB down | 206 | 206 | 0.605 |
 
 The best plain detector that Böck and others measured working as
 the sound arrives scored 0.803, on recordings of real music. The
-0.996 here is on made sounds and is not the same test: the made
+score here is on made sounds and is not the same test: the made
 sounds are easier, and say so. What the table does show is that it
-claims almost nothing that is not there (four in two minutes, each
-a second reading of a kick some 50 ms on, as its pitch falls), and
-that what it misses is quiet hits near the level of the hiss they
-sit in.
+claims nothing that is not there, and that what it misses is quiet
+hits near the level of the hiss they sit in.
 
-How quick the quick reading is was tried three ways. Over three
-wobbles it found 221 of the quieter hits and no false strike in
-noise; over two, 241 and still none; over one and a half, 261, with
-a false strike in white noise every two minutes and 38 false claims
-on the chord. Two is where it is set.
+**What `most` does not say.** A note that fades in over a tenth of
+a second in a band that was empty reads as a strike in that band,
+in full, 12 ms in: against nothing, anything is a rise. It is a
+strike of almost no power, and `share` and the split say so (below).
+`most` alone does not, and nothing should steer by it alone.
+
+How quick the quick reading is, and the least rise that counts,
+were tried several ways against noise. Over two wobbles and 4.9 dB it
+found 39 of 40 hits that stand 6 dB over their bed, and 4 to 8 false
+strikes a minute in noise. Over three wobbles and 5.4 dB it finds 19
+to 25 and none false in two minutes of each noise. That is where it
+is set; keener is one turn of Sensitivity away.
+
+## What the split was measured to do
+
+Print it with
+`cargo test --release -p kit-dsp what_the_split_does -- --ignored --nocapture`.
+Each figure follows one thing of a mixture through the split
+exactly: the shares the split worked out for the mixture are applied
+to that thing alone. "Left" is how much of a hit is not in the
+strikes, and "come with it" how much of what was under it is, both
+as power in decibels against the thing itself. Within 5 ms at
+48 kHz, 4.2 ms late.
+
+| What | Measured |
+|---|---|
+| The two parts against the sound, at four rates | The same to 140 dB under full |
+| The delay it reports | The delay measured, to the sample |
+| A steady tone, vibrato, tremolo, a sweep | All in the rest: the strikes are silent |
+| The same sound 40 dB down | Each part the same within 0.1 dB |
+| A sound twice as loud on the left | Each part twice as loud on the left, to a millionth |
+| What the strikes hold from 20 to 2 ms before a strike | 50 to 67 dB under their most |
+
+| A strike over something | Left of the strike | Come with it |
+|---|---|---|
+| A burst at 6 kHz on a 440 Hz tone, 5 ms either side | -21 dB | -25 dB of the tone |
+| A burst at 1.5 kHz on the same | -15 dB | -17 dB |
+| One sample at full on the same | -13.5 dB | -26 dB |
+| A hat 25 dB under a bass note, its first 5 ms | -16 dB | -81 dB of the bass |
+| A kick over a bass note in its own band, its first 30 ms | -5.5 dB | -7 dB of the bass |
+
+The last row is this split's limit said plainly. A kick and a bass
+note in one band cannot be told apart by a share of the band: much
+of the bass goes with the kick while it lasts, and some of the start
+of the kick's body stays behind, because nothing can say in 4 ms
+that a 50 Hz sound has begun. Steps 3 and 4 are for that.
+
+By how long a strike is taken to last, which is Length:
+
+| | 15 ms | 30 ms | 60 ms |
+|---|---|---|---|
+| A kick alone: how much of its power is in the strikes | 72% | 85% | 95% |
+| A hat's whole 30 ms: left in the rest | -5 dB | -9.5 dB | -14 dB |
+| Hits on a chord: the chord in the strikes | -22 dB | -20.5 dB | -19 dB |
+| The same: left of a kick's, a snare's, a hat's first 10 ms | -11, -8, -7 dB | -11, -10, -17 dB | -11, -11, -23 dB |
+| The same: how true the rest is to the chord (-1 dB before) | 5 dB | 8.5 dB | 11 dB |
+| The same: how true the strikes are to the hits (1 dB before) | 6 dB | 9.5 dB | 12 dB |
+
+A note fading in at 1 kHz over one at 220 Hz, by how long it takes:
+how much of the note's power goes to the strikes.
+
+| Over 3 ms | 10 ms | 30 ms | 100 ms | 300 ms |
+|---|---|---|---|---|
+| -16 dB | -16 dB | -17 dB | -23 dB | -38 dB |
+
+So a note with a sharp start gives the strikes its first few
+milliseconds, a fortieth of its power, and a slow swell next to
+nothing.
 
 ## Where it is under
 
-- **There is no split.** The leaders that matter most here, Eventide
-  and iZotope, give two sounds. This gives a reading. Steps 2 to 4.
-- **A faint strike in a busy band is missed.** One 6 dB over steady
-  noise at its own pitch is found less than half the time, and one
-  10 dB over is found. A reading with no delay cannot do much better
-  without calling noise a strike; the splits that wait can.
-- **`share` is small for a short click on a loud note** (0.10 to
-  0.18 for the click above), because a click has little power even
-  when it sets the peak. Whether a limiter steers better by power or
-  by peak is settled when the limiter takes it (`docs/limiter.md`,
-  Stage 1), not guessed here.
-- **A strike next to a loud steady note, within two of the ear's
-  bands, has to stand over the note** and not just over what was in
-  its own band. That is the price of not calling a sliding note a
-  strike. The ear masks much the same.
+- **The split is coarse.** Bands two octaves wide at the skirts, and
+  one share a band. The leaders that split a sound part a strike
+  from a note at the same pitch; this cannot. Steps 3 and 4.
+- **Low strikes are found late.** A tenth of the power of a kick's
+  first 5 ms stays in the rest, where a fiftieth of a hat's does,
+  and the reading of a kick's low end comes several milliseconds
+  after its click.
+- **A faint strike in a busy band is missed about half the time.**
+  One 6 dB over steady noise at its own pitch is found 19 to 25
+  times in 40, and one 10 dB over every time.
+- **Fast sweeps read as strikes.** Above 5 octaves a second a
+  sweeping tone begins to, in full by 20. The first version read
+  nothing to 20, at the price of the kick over the bass.
+- **`most` is full for a faint swell**, as said above.
+- **`share` is small for a short click on a loud note** (0.14 to
+  0.17), because a click has little power even when it sets the
+  peak. Whether a limiter steers better by power or by peak is
+  settled when the limiter takes it (`docs/limiter.md`, Stage 1),
+  not guessed here.
 - **None of the leaders has been measured on these sounds**, so "a
   little better than the competitors" is not yet a claim. Step 6.
-- **Nobody has listened to anything steered by it.**
+- **Nobody has listened to either part.** Every figure here is a
+  sum. Whether the strikes sound like strikes is not known.
 - **Real recordings were not used.** The sets the papers use (IDMT,
   ENST, MUSDB18) are licensed for research only, so the tests make
   their own sounds. A score on real drums would mean more.
 
 ## What it costs
 
-80 to 88 ns a sample on both sides at 48 kHz: 0.38% of a core in
-steady noise and 0.42% with a hit every fifth of a second
-(`docs/performance.md`). It is the first piece of the kit built
-twice, once for any processor and once for one that does four
-doubles at a time (AVX2), chosen once as it is made. The second
+The reading: 104 ns a sample on both sides at 48 kHz in steady
+noise and 126 ns with a hit every fifth of a second, 0.50% and 0.61%
+of a core (`docs/performance.md`). The split, which has the reading
+in it: 215 to 303 ns, 1.0% to 1.5%, the more for a longer wait, and
+its slowest 16 samples take 6% to 9% of their time. The reading is
+built twice, once for any processor and once for one that does four
+doubles at a time (AVX2), chosen once as it is made; the second
 build does the same sums in the same order, and a test holds the two
-to the same numbers to the last bit. On a processor without it the
-cost is 0.56%.
+to the same numbers to the last bit. Without it the reading is
+0.87%.
 
 ## What is not taken, and why
 
@@ -262,16 +383,17 @@ cost is 0.56%.
 - **The structure tensor** (Fraunhofer, US 10,770,051), which handles
   vibrato best in the one blind test. The research suggested it as
   an option for the offline reference; it is patented, so it is not
-  one. Vibrato is handled as SuperFlux does, by taking the most
-  across neighbouring pitches, which is what holding each band
-  against its neighbours already is.
-- **Linear phase band filters**, which ring before a strike.
+  one.
+- **Linear phase band filters in the reading**, which ring before a
+  strike. The split's bands are linear phase and do not ring: a
+  running mean cannot.
 - **Neural separators** in the sound's path.
 
 Free to use, by their dates and their publication: the difference
 of two followers, median filtering (2010), the two-stage split
-(2014), the soft masks (2017 to 2023), and the codecs' detectors.
-None of this is a lawyer's opinion.
+(2014), the soft masks (2017 to 2023), the codecs' detectors, and
+bands made as differences of smoothings, which is as old as image
+processing. None of this is a lawyer's opinion.
 
 ## Not verified
 

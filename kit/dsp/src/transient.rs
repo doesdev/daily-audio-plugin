@@ -47,15 +47,17 @@ pub struct Transient {
 // sensitive. In between it is a ratio: each step of sensitivity
 // asks for the same share less.
 const START_DULL_DB: f64 = 24.0;
-const START_KEEN_DB: f64 = 1.0;
+const START_KEEN_DB: f64 = 1.2;
 // From there, as far again and it counts in full.
 const FULL_OVER_START: f64 = 2.0;
 // How many of a band's own wobbles its quick reading takes in. A
 // band of noise wobbles at the pace of its width, and one wobble
 // read alone stands 10 dB over the rest often enough to be taken
-// for a strike; two together do not, and three were slower to find
-// a faint strike for no fewer false ones (`docs/transients.md`).
-const QUICK_WOBBLES: f64 = 2.0;
+// for a strike. Three together, with the least rise that counts set
+// where it is, gave no false strike in two minutes each of white and
+// pink noise; two gave four to eight a minute
+// (`docs/transients.md`).
+const QUICK_WOBBLES: f64 = 3.0;
 // How much longer the slow reading takes than the quick one.
 const SLOW_OVER_QUICK: f64 = 8.0;
 // What is this far under the whole sound is not a strike however
@@ -66,11 +68,11 @@ const NOTHING: f64 = 1e-18;
 
 // The ear's own scale of pitch (Glasberg and Moore, 1990): how many
 // of its bands lie under a pitch, and back.
-fn erbs(hz: f64) -> f64 {
+pub(crate) fn erbs(hz: f64) -> f64 {
     21.4 * (1.0 + 0.00437 * hz).log10()
 }
 
-fn hz_of(erbs: f64) -> f64 {
+pub(crate) fn hz_of(erbs: f64) -> f64 {
     (10f64.powf(erbs / 21.4) - 1.0) / 0.00437
 }
 
@@ -79,12 +81,50 @@ fn erb_width(hz: f64) -> f64 {
     24.7 * (0.00437 * hz + 1.0)
 }
 
+// The ear's bands are 30 Hz wide at the bottom, and a band that
+// narrow takes 15 ms to say that anything has happened in it: too
+// long to wait for a kick. So under the pitch where the ear's bands
+// reach this width, the reading's are this wide and evenly spaced,
+// as the mel scale's are, and a strike low down is read twice as
+// soon for telling one bass note from the next no better.
+const NARROWEST_HZ: f64 = 60.0;
+
+// The pitch the ear's bands are that wide at.
+fn evens_under() -> f64 {
+    (NARROWEST_HZ / 24.7 - 1.0) / 0.00437
+}
+
+// The reading's own scale: the ear's, but even at the bottom.
+pub(crate) fn steps(hz: f64) -> f64 {
+    let turn = evens_under();
+    if hz <= turn {
+        hz / NARROWEST_HZ
+    } else {
+        turn / NARROWEST_HZ + erbs(hz) - erbs(turn)
+    }
+}
+
+pub(crate) fn hz_at(steps: f64) -> f64 {
+    let turn = evens_under();
+    if steps <= turn / NARROWEST_HZ {
+        steps * NARROWEST_HZ
+    } else {
+        hz_of(steps - turn / NARROWEST_HZ + erbs(turn))
+    }
+}
+
+// How wide one step of that scale is at a pitch, in hertz.
+fn step_width(hz: f64) -> f64 {
+    erb_width(hz).max(NARROWEST_HZ)
+}
+
 const LOWEST_HZ: f64 = 40.0;
 const HIGHEST_HZ: f64 = 16_000.0;
 
 const N: usize = TRANSIENT_BANDS;
 
-// Each band is a state variable filter, as `Svf` is, on each side.
+// Each band is two state variable filters in a row, as `Svf` is, on
+// each side.
 // What the bands hold is kept in rows, one number a band, so the
 // sums of a sample run several bands abreast.
 #[derive(Debug, Clone)]
@@ -98,9 +138,11 @@ pub struct Transients {
     a3: [f64; N],
     k: [f64; N],
     even: [f64; N],
-    // What each filter holds, by side.
+    // What each band's first filter holds, by side, and its second.
     ic1: [[f64; N]; 2],
     ic2: [[f64; N]; 2],
+    ic3: [[f64; N]; 2],
+    ic4: [[f64; N]; 2],
     // How much of the gap each reading closes in a sample.
     quick: [f64; N],
     slow: [f64; N],
@@ -110,6 +152,12 @@ pub struct Transients {
     // How much a strike's reading falls each sample.
     fall: [f32; N],
     strength: [f32; N],
+    // Each band's power as it was last heard, and how much of the
+    // band is the strike and not what was already there.
+    heard: [f64; N],
+    part: [f32; N],
+    // What was in each band before it began to strike.
+    bed: [f64; N],
     // The whole sound's power at the last sample.
     whole: f64,
     // The ratio a band must pass to start counting, that in
@@ -126,7 +174,7 @@ impl Transients {
         let rate64 = rate as f64;
         // Under 40 kHz the top band comes down to stay a band.
         let top = HIGHEST_HZ.min(rate64 * 0.4);
-        let (from, to) = (erbs(LOWEST_HZ), erbs(top));
+        let (from, to) = (steps(LOWEST_HZ), steps(top));
         let step = (to - from) / (N - 1) as f64;
         let mut made = Self {
             rate,
@@ -138,12 +186,17 @@ impl Transients {
             even: [0.0; N],
             ic1: [[0.0; N]; 2],
             ic2: [[0.0; N]; 2],
+            ic3: [[0.0; N]; 2],
+            ic4: [[0.0; N]; 2],
             quick: [0.0; N],
             slow: [0.0; N],
             now: [0.0; N],
             was: [0.0; N],
             fall: [0.0; N],
             strength: [0.0; N],
+            heard: [0.0; N],
+            part: [0.0; N],
+            bed: [0.0; N],
             whole: 0.0,
             start: 1.0,
             start_db: 0.0,
@@ -154,12 +207,14 @@ impl Transients {
             abreast: false,
         };
         for b in 0..N {
-            let hz = hz_of(from + step * b as f64);
+            let hz = hz_at(from + step * b as f64);
             // As wide as the step to the next, so neighbours meet
             // half way down.
-            let wide = erb_width(hz) * step;
+            let wide = step_width(hz) * step;
             let g = (std::f64::consts::PI * hz / rate64).tan();
-            let k = wide / hz;
+            // Two filters in a row are narrower than one: each is
+            // made wider by as much, so the pair is as wide as asked.
+            let k = wide / hz / 0.6436;
             let a1 = 1.0 / (1.0 + g * (g + k));
             let quick = QUICK_WOBBLES / (2.0 * wide);
             made.hz[b] = hz;
@@ -184,9 +239,14 @@ impl Transients {
     pub fn reset(&mut self) {
         self.ic1 = [[0.0; N]; 2];
         self.ic2 = [[0.0; N]; 2];
+        self.ic3 = [[0.0; N]; 2];
+        self.ic4 = [[0.0; N]; 2];
         self.now = [0.0; N];
         self.was = [0.0; N];
         self.strength = [0.0; N];
+        self.heard = [0.0; N];
+        self.part = [0.0; N];
+        self.bed = [0.0; N];
         self.whole = 0.0;
     }
 
@@ -213,6 +273,21 @@ impl Transients {
         self.strength[index]
     }
 
+    /// The power in band `index` at the last sample, by its quick
+    /// reading.
+    pub fn power(&self, index: usize) -> f64 {
+        self.heard[index]
+    }
+
+    /// How much of band `index` is the strike: the share of the
+    /// band's power that stands over what was there before it began,
+    /// for as long as the band is striking. A strike alone in its
+    /// band is all of it; one with twice the power of a note already
+    /// sounding there is two thirds.
+    pub fn part(&self, index: usize) -> f32 {
+        self.part[index]
+    }
+
     // One sample's work. Every band's sums are the same sums, so
     // they are laid in rows for the processor to do several abreast,
     // and what is added across the bands is added in four running
@@ -228,6 +303,7 @@ impl Transients {
         let mut power = [0.0f64; N];
         for (side, x) in [left as f64, right as f64].into_iter().enumerate() {
             let (ic1, ic2) = (&mut self.ic1[side], &mut self.ic2[side]);
+            let (ic3, ic4) = (&mut self.ic3[side], &mut self.ic4[side]);
             for b in 0..N {
                 let v3 = x - ic2[b];
                 let v1 = self.a1[b] * ic1[b] + self.a2[b] * v3;
@@ -236,6 +312,14 @@ impl Transients {
                 // these for ever, which is slow on some processors.
                 ic1[b] = 2.0 * v1 - ic1[b] + TINY as f64;
                 ic2[b] = 2.0 * v2 - ic2[b] + TINY as f64;
+                // The band of the first, at the level of the sound,
+                // through the second.
+                let x = v1 * self.k[b];
+                let v3 = x - ic4[b];
+                let v1 = self.a1[b] * ic3[b] + self.a2[b] * v3;
+                let v2 = ic4[b] + self.a2[b] * ic3[b] + self.a3[b] * v3;
+                ic3[b] = 2.0 * v1 - ic3[b] + TINY as f64;
+                ic4[b] = 2.0 * v2 - ic4[b] + TINY as f64;
                 let high = x - self.k[b] * v1 - v2;
                 power[b] += v1 * v1 - v2 * high;
             }
@@ -247,6 +331,9 @@ impl Transients {
         // The slow readings with nothing either side of them, so
         // every band has two neighbours.
         let mut slow = [0.0f64; N + 2];
+        // And how much each band has lost of late: what its slow
+        // reading still holds that its quick one no longer does.
+        let mut lost = [0.0f64; N + 2];
         for b in 0..N {
             self.now[b] += self.quick[b] * (power[b] * self.even[b] - self.now[b]);
             // The slow reading follows the quick one, not the sound:
@@ -255,15 +342,18 @@ impl Transients {
             self.was[b] += self.slow[b] * (self.now[b] - self.was[b]);
             heard[b] = self.now[b].max(0.0);
             slow[b + 1] = self.was[b].max(0.0);
+            lost[b + 1] = (self.was[b] - self.now[b]).max(0.0);
         }
-        // What each band is held against: the most that it or
-        // either neighbour held a moment ago. A note that slides
-        // from one band into the next is the same note going on,
-        // not a new one starting.
+        // What each band is held against: what it held a moment
+        // ago, and what its neighbours have lost since. A note that
+        // slides from one band into the next is the same note going
+        // on, not a new one starting: the band it arrives in gains
+        // what the band it left has lost. A strike beside a steady
+        // note is still a strike, since the note has lost nothing.
         let mut held = [0.0f64; N];
         let mut any = false;
         for b in 0..N {
-            held[b] = slow[b].max(slow[b + 1]).max(slow[b + 2]) + floor;
+            held[b] = slow[b + 1] + lost[b] + lost[b + 2] + floor;
             self.strength[b] = (self.strength[b] - self.fall[b]).max(0.0);
             any |= heard[b] + floor > held[b] * self.start;
         }
@@ -279,6 +369,7 @@ impl Transients {
                 }
             }
         }
+        self.heard = heard;
         let (mut whole, mut striking, mut most) = ([0.0f64; 4], [0.0f64; 4], [0.0f32; 4]);
         for b in (0..N).step_by(4) {
             for lane in 0..4 {
@@ -288,12 +379,50 @@ impl Transients {
                 most[lane] = most[lane].max(strength);
             }
         }
+        let most = most[0].max(most[1]).max(most[2].max(most[3]));
+        if most > 0.0 {
+            for b in 0..N {
+                // A note that slides into a band from a neighbour that
+                // is striking is still that strike: the band is as much
+                // a strike as the neighbour that holds more.
+                let mut strength = self.strength[b];
+                if b > 0 && slow[b] > slow[b + 1] {
+                    strength = strength.max(self.strength[b - 1]);
+                }
+                if b + 1 < N && slow[b + 2] > slow[b + 1] {
+                    strength = strength.max(self.strength[b + 1]);
+                }
+                // What was there before a strike is still there under
+                // it, so only what stands over that is the strike's. The
+                // slow reading cannot say what was there, since it rises
+                // with the strike: what it read as the strike began is
+                // kept, and let down but not up, until the strike ends.
+                if strength > 0.0 {
+                    self.bed[b] = self.bed[b].min(held[b]);
+                    let over = (1.0 - self.bed[b] / (heard[b] + floor)).max(0.0) as f32;
+                    // A strike that dies away into what was there takes
+                    // its share down with it, so the strength has only
+                    // to say when one that does not die away is over:
+                    // it stays near full for most of its length and
+                    // then goes quickly.
+                    self.part[b] = (1.0 - (1.0 - strength) * (1.0 - strength)) * over;
+                } else {
+                    self.bed[b] = held[b];
+                    self.part[b] = 0.0;
+                }
+            }
+        } else {
+            // Nothing is striking, as at most samples: what is in
+            // each band is what was there.
+            self.bed = held;
+            self.part = [0.0; N];
+        }
         let whole = (whole[0] + whole[1]) + (whole[2] + whole[3]);
         let striking = (striking[0] + striking[1]) + (striking[2] + striking[3]);
         self.whole = whole;
         Transient {
             share: (striking / (whole + NOTHING)) as f32,
-            most: most[0].max(most[1]).max(most[2].max(most[3])),
+            most,
         }
     }
 
@@ -304,6 +433,12 @@ impl Transients {
     #[target_feature(enable = "avx2")]
     fn step_abreast(&mut self, left: f32, right: f32) -> Transient {
         self.step(left, right)
+    }
+
+    /// How long band `index`'s quick reading takes to follow the
+    /// sound, in seconds.
+    pub fn follows_in(&self, index: usize) -> f32 {
+        (-1.0 / ((1.0 - self.quick[index]).ln() * self.rate as f64)) as f32
     }
 
     /// One sample of both sides in, what is striking out.
@@ -322,17 +457,18 @@ impl Transients {
 // The sums above are laid out by fours.
 const _: () = assert!(N.is_multiple_of(4));
 
+// The sounds the tests are made of, each the same every time: for
+// this reading's tests and for the split's.
 #[cfg(test)]
-mod tests {
-    use super::*;
+pub(crate) mod made {
     use std::f64::consts::PI;
 
-    const RATE: f32 = 48_000.0;
+    pub const RATE: f32 = 48_000.0;
 
     // A source of the same noise every time.
-    struct Noise(u64);
+    pub struct Noise(pub u64);
     impl Noise {
-        fn next(&mut self) -> f32 {
+        pub fn next(&mut self) -> f32 {
             self.0 = self
                 .0
                 .wrapping_mul(6_364_136_223_846_793_005)
@@ -341,7 +477,7 @@ mod tests {
         }
     }
 
-    fn sine(hz: f64, level: f64, n: usize) -> Vec<f32> {
+    pub fn sine(hz: f64, level: f64, n: usize) -> Vec<f32> {
         (0..n)
             .map(|i| (level * (2.0 * PI * hz * i as f64 / RATE as f64).sin()) as f32)
             .collect()
@@ -350,7 +486,7 @@ mod tests {
     // A hit: a burst of noise through a pitch, dying away. `hz` is
     // where it is brightest and `ms` how long it takes to fall to a
     // third.
-    fn hit(seed: u64, hz: f64, ms: f64, level: f64, n: usize) -> Vec<f32> {
+    pub fn hit(seed: u64, hz: f64, ms: f64, level: f64, n: usize) -> Vec<f32> {
         let mut noise = Noise(seed);
         let (mut ic1, mut ic2) = (0.0f64, 0.0f64);
         let g = (PI * hz / RATE as f64).tan();
@@ -371,7 +507,7 @@ mod tests {
     }
 
     // A kick: a tone falling from 160 Hz to 50 as it dies away.
-    fn kick(level: f64, n: usize) -> Vec<f32> {
+    pub fn kick(level: f64, n: usize) -> Vec<f32> {
         let mut at = 0.0f64;
         (0..n)
             .map(|i| {
@@ -382,7 +518,7 @@ mod tests {
             .collect()
     }
 
-    fn mixed(parts: &[(&[f32], usize)], n: usize) -> Vec<f32> {
+    pub fn mixed(parts: &[(&[f32], usize)], n: usize) -> Vec<f32> {
         let mut out = vec![0.0f32; n];
         for (part, at) in parts {
             for (i, x) in part.iter().enumerate() {
@@ -393,6 +529,13 @@ mod tests {
         }
         out
     }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::made::*;
+    use super::*;
+    use std::f64::consts::PI;
 
     // What it finds, sample by sample, in a sound on both sides.
     fn read(sound: &[f32], shape: &TransientShape) -> Vec<Transient> {
@@ -418,19 +561,20 @@ mod tests {
     }
 
     #[test]
-    fn its_bands_run_low_to_high_and_closer_together_low_down() {
+    fn its_bands_run_low_to_high_as_the_ears_do_and_never_under_a_hundred_hertz_apart() {
         let made = Transients::new(RATE);
         let centres: Vec<f32> = (0..TRANSIENT_BANDS).map(|b| made.centre(b)).collect();
         assert!((centres[0] - 40.0).abs() < 1.0, "{centres:?}");
         assert!((centres[TRANSIENT_BANDS - 1] - 16_000.0).abs() < 50.0);
-        for pair in centres.windows(2) {
-            assert!(pair[1] > pair[0]);
-        }
-        // As the ear's own bands are: steps in hertz grow with pitch.
+        // As the ear's own bands are, steps in hertz grow with
+        // pitch; but at the bottom, where the ear's are too narrow
+        // to be read quickly, they are even.
         let steps: Vec<f32> = centres.windows(2).map(|p| p[1] - p[0]).collect();
         for pair in steps.windows(2) {
-            assert!(pair[1] > pair[0], "{steps:?}");
+            assert!(pair[1] >= pair[0] - 0.01, "{steps:?}");
         }
+        assert!(steps[0] >= 100.0, "{steps:?}");
+        assert!(steps[18] > 20.0 * steps[0], "{steps:?}");
         assert_eq!(made.latency(), 0);
     }
 
@@ -634,6 +778,29 @@ mod tests {
         assert!(high > 0.9, "its bands read {high}");
         assert!(low < 0.05, "the bass's bands read {low}");
         assert!(share < 0.1, "of the whole it is {share}");
+    }
+
+    #[test]
+    fn a_kick_over_a_bass_note_is_found_in_its_own_bands() {
+        // The kick 7 dB over the note, and beside it in pitch.
+        let bass = sine(55.0, 0.4, 30_000);
+        let sound = mixed(&[(&bass, 0), (&kick(0.9, 9_000), 20_000)], 30_000);
+        let mut made = Transients::new(RATE);
+        let mut low = 0.0f32;
+        for (i, x) in sound.iter().enumerate() {
+            let found = made.next(*x, *x);
+            if (12_000..20_000).contains(&i) {
+                assert_eq!(found.most, 0.0, "sample {i}: the note alone");
+            }
+            if (20_000..21_440).contains(&i) {
+                for b in 0..TRANSIENT_BANDS {
+                    if made.centre(b) < 300.0 {
+                        low = low.max(made.band(b));
+                    }
+                }
+            }
+        }
+        assert!(low > 0.9, "under 300 Hz it reads {low}");
     }
 
     #[test]

@@ -6,6 +6,22 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- The kit can split a sound into what strikes and the rest
+  (`kit_dsp::TransientSplit`, `docs/transients.md`): two sounds, 1 to
+  5 ms late as asked, that sum to the sound exactly. A steady note,
+  vibrato and tremolo stay whole in the rest; a click on a tone, a
+  hat under a bass note and a kick go to the strikes; nothing of a
+  strike is heard ahead of it; each part keeps the sound where it
+  was between the sides. It is coarse, and says where: a kick and a
+  bass note in one band are not told apart. No plugin uses it yet.
+- The reading of where the transients are finds more and misses
+  less. A kick over a bass note is found, where before the bass hid
+  it. Of 475 hits on a chord, each as much as 20 dB down, it finds
+  309 where it found 241, and claims none that is not there. A click
+  over a tone is read as the click and not as half the tone. Low strikes are read twice
+  as soon, the bands under 327 Hz being wider. Against that, a tone
+  sweeping faster than 5 octaves a second now reads as striking,
+  where it took 20. It costs 0.50% of a core where it cost 0.38%.
 - The kit can read where the transients are (`kit_dsp::Transients`,
   `docs/transients.md`): at every sample and with no delay, how
   strongly each of twenty bands of pitch is striking, and how much

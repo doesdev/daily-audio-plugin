@@ -1426,7 +1426,7 @@
     },
     {
       "id": "transients",
-      "what": "Reading where the transients are: how strongly each band of pitch is striking, and how much of the whole sound is",
+      "what": "Reading where the transients are, and splitting a sound into what strikes and the rest",
       "covers": [],
       "leaders": [
         {
@@ -1455,12 +1455,12 @@
           "source": "https://www.soundonsound.com/reviews/spl-transient-designer"
         }
       ],
-      "ours": "kit_dsp::Transients: twenty bands from 40 Hz to 16 kHz spaced as the ear's are, each read for its power with no ripple (the band output squared less the low times the high of a state variable filter), quickly and slowly, and striking when the quick reading stands over the slow one of itself and its neighbours. No delay; the same at any level and any rate; both sides read as one. Out comes each band's strength, the share of the sound's power that is striking, and the most any band is. Sensitivity, length and its tilt by pitch are set. A steady tone, vibrato to four semitones, tremolo to 12 dB and a sweep to 20 octaves a second read nothing; two minutes of white and of pink noise give no false strike; a click on a tone is found in a tenth of a millisecond; hits on a chord and hiss score F 0.996 on made sounds. 0.38% of a core, built a second time for processors that do four doubles at once",
+      "ours": "kit_dsp::Transients: twenty bands from 40 Hz to 16 kHz, spaced as the ear's are and evenly under 327 Hz, each two state variable filters in a row read for power with no ripple, quickly and slowly; a band strikes when its quick reading stands over its slow one and over what its neighbours have lost, so a sliding note is not a strike and a kick beside a bass note is. No delay; the same at any level and rate; both sides read as one. A steady tone, vibrato to four semitones and tremolo to 12 dB read nothing; two minutes each of white and pink noise give no false strike; a click on a tone is found in 0.02 ms; 475 hits on a chord and hiss are all found and none else claimed, on made sounds. 0.50% of a core, built a second time for processors that do four doubles at once. kit_dsp::TransientSplit: the strikes and the rest as two sounds, 1 to 5 ms late as asked, that sum to the sound to 140 dB under full at every rate, by being made as the sound less the strikes. Its bands are differences of smoothings by running means, which do not ring; each band's share for the strikes is how far its power stands over what it held before the strike; one share for both sides. A 6 kHz burst on a tone is taken to 21 dB with 25 dB of the tone left behind; a hat 25 dB under a bass note to 16 dB with the bass 81 dB down; nothing of a strike is in the strikes more than 2 ms ahead of it, to 50 dB. 1.0% to 1.5% of a core",
       "verdict": "under",
-      "gap": "It is a reading, not a split: Eventide and iZotope give the strikes and the rest as two sounds, and nothing here does yet. A strike only 6 dB over steady noise at its own pitch is found less than half the time. None of the leaders has been measured on the same sounds, so nothing says it reads better than they do, and the scores are on sounds the tests make, not on recordings. Nobody has listened to anything steered by it. It has no settings a plugin takes and no face",
-      "next": "docs/transients.md, in order: a split by band within 5 ms whose two parts sum to the input exactly; the offline reference by soft masks at two resolutions; a split in the spectrum at 10 to 25 ms; the leaders' own splits measured on the same sounds; a listening test",
+      "gap": "The split is coarse: bands two octaves wide at their skirts and one share a band, so a kick and a bass note in one band are not told apart (5.5 dB of the kick's first 30 ms is left and 7 dB of the bass comes with it), where Eventide's split parts a strike from a note at the same pitch. Low strikes are found late: a tenth of the power of a kick's first 5 ms stays in the rest. A strike 6 dB over steady noise at its own pitch is found about half the time. A tone sweeping faster than 5 octaves a second reads as striking. None of the leaders has been measured on the same sounds, so nothing says either piece is better than theirs, and every figure is on sounds the tests make, not on recordings. Nobody has listened to either part. Neither has settings a plugin takes or a face",
+      "next": "docs/transients.md, in order: the offline reference by soft masks at two resolutions; a split in the spectrum at 10 to 25 ms; the leaders' own splits measured on the same sounds; a listening test",
       "proof": [
-        "its_bands_run_low_to_high_and_closer_together_low_down",
+        "its_bands_run_low_to_high_as_the_ears_do_and_never_under_a_hundred_hertz_apart",
         "a_steady_tone_at_any_pitch_and_level_is_not_a_transient",
         "a_click_on_a_steady_tone_is_found_within_a_millisecond",
         "the_same_sound_forty_decibels_down_reads_the_same",
@@ -1468,13 +1468,28 @@
         "steady_noise_is_not_a_run_of_transients",
         "hits_over_a_chord_and_noise_are_found_and_little_else_is",
         "a_hat_is_found_in_its_own_bands_under_a_loud_bass_note",
+        "a_kick_over_a_bass_note_is_found_in_its_own_bands",
         "a_hit_on_one_side_reads_as_the_same_hit_in_the_middle",
         "a_longer_length_holds_a_transient_longer",
         "more_sensitive_it_finds_a_smaller_rise",
         "silence_reads_nothing_and_what_was_struck_dies_away",
         "reset_it_is_as_new",
         "it_reads_the_same_at_any_rate",
-        "four_bands_abreast_read_what_one_at_a_time_does_to_the_last_bit"
+        "four_bands_abreast_read_what_one_at_a_time_does_to_the_last_bit",
+        "the_two_parts_sum_to_the_sound_delayed_exactly",
+        "it_is_as_late_as_it_says_and_no_later_than_asked",
+        "waiting_longer_it_tells_more_bands_apart",
+        "a_steady_tone_is_all_in_the_rest",
+        "a_click_on_a_tone_goes_to_the_strikes_and_the_tone_stays",
+        "nothing_of_a_strike_is_heard_ahead_of_it",
+        "the_same_sound_forty_decibels_down_splits_the_same",
+        "each_part_keeps_the_sound_where_it_was_between_the_sides",
+        "vibrato_tremolo_and_a_sweep_stay_in_the_rest",
+        "a_kick_goes_to_the_strikes_and_more_of_its_body_the_longer_a_strike_lasts",
+        "a_hat_over_a_bass_note_is_taken_and_the_bass_is_left",
+        "a_longer_length_takes_more_of_a_hit_as_it_dies_away",
+        "hits_on_a_chord_come_apart_from_it",
+        "silence_in_is_silence_in_both_parts"
       ]
     }
   ]

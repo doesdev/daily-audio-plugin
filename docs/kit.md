@@ -504,7 +504,7 @@ with two (`EqSet::Before` and `After`, keys `pre` and `post`) calls
 both, the row on the glass they open from and the button that puts
 one away, and hides the page's `own` parts while one is open.
 
-### Where the transients are
+### Where the transients are, and the two parts
 
 `kit_dsp::Transients::new(rate)` reads, with `next(left, right)` at
 every sample and with no delay, how strongly the sound is striking:
@@ -514,10 +514,20 @@ own strength, centred on `centre(i)` hertz. `set(&TransientShape)`
 takes a sensitivity, how long a strike is taken to last at 1 kHz,
 and how much longer than that low down. It reads both sides as one,
 the same at any level and rate, and calls nothing a strike that is
-only a note going on, bending or wobbling. It is a reading and not
-yet a split: `docs/transients.md` has what it was measured to do,
-where it is under the best and what comes next, and
-`docs/limiter.md` is what it is for. No plugin takes it yet.
+only a note going on, bending or wobbling.
+
+`kit_dsp::TransientSplit::new(rate, within_ms)` gives the sound in
+two parts: `next(left, right)` returns `TransientParts { strikes,
+rest }`, both `latency()` samples late (no more than `within_ms`),
+which sum to the sound exactly. A plugin tells the host the latency
+and delays whatever it mixes the parts with as long. It takes the
+same `TransientShape`; `bands()` and `gain(i)` are what share of each
+band went to the strikes, for a picture; `reading()` is the reading
+it steers by, which is ahead of the parts by the latency.
+
+`docs/transients.md` has what both were measured to do, where they
+are under the best and what comes next, and `docs/limiter.md` is
+what they are for. No plugin takes either yet.
 
 ## Too large for a daily run
 
@@ -533,4 +543,5 @@ idea that needs one waits for it.
   above).
 - Limiting, and the splitting of a sound into what strikes and what
   sustains that it is built on (`docs/limiter.md`,
-  `docs/transients.md`): the reading above is the first step.
+  `docs/transients.md`): the reading and the split above are the
+  first two steps.

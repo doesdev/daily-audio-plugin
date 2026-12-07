@@ -169,7 +169,7 @@ const RUST = [
   'kit/dsp/src/loudness.rs', 'kit/dsp/src/stillness.rs',
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs', 'kit/dsp/src/inductor.rs',
   'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
-  'kit/dsp/src/transient.rs'
+  'kit/dsp/src/transient.rs', 'kit/dsp/src/transient_split.rs'
 ]
 
 export const allProblems = () => {
