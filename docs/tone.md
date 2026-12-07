@@ -211,6 +211,23 @@ of its own, where it makes sense: a band that is switched off has no
 effect at all. A band set to do nothing is not the same thing, since
 its coil is still on the core and still fills it.
 
+A band can be taken off a second winding on the core
+(`Inductor::tapped`, `Coils::tapped`): the owner's choice of
+7 December 2026, for a loudness contour that gives way by itself. A
+plain band is the coil's own circuit, and as its core fills it moves
+up and widens but stays as tall. That was measured: an 8 dB shelf
+under 100 Hz lost half a dB under a loud note. A tapped band is the
+same circuit with what it adds to the sound picked up by another
+winding, and a winding is given only what the core passes to it:
+all of it with the core empty, and when it is full no more than a
+winding in air would get, which is the coil's floor (0.15). So what
+a tapped band adds falls as the core fills: the same shelf went from
+7.7 dB to 3.1 dB under the same note, and on one core the lift at
+the top went with it. Quiet, tapped and plain are the same band to
+the sample. It is a plain reading of a real thing, mutual inductance
+falling with the core's permeability, and not a model of any
+circuit; the fall follows the wave, as everything on this core does.
+
 A core can also be filled from beside by a winding that is not a
 band (`kit_dsp::Winding`, `Coils::next_beside`): a key sent through
 it fills the iron and is never heard. A coil's flux is its voltage

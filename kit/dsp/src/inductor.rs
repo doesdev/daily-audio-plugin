@@ -134,6 +134,8 @@ pub struct Inductor {
     // The coil: how hard it is pushed, what it is wound on.
     push: f64,
     iron: f32,
+    // Whether what the band adds is taken off a second winding.
+    tapped: bool,
     // What the circuit remembers: the flux in the coil and the
     // charge on the capacitor, each as the filter's sum.
     flux: f64,
@@ -163,6 +165,7 @@ impl Inductor {
             low: 0.0,
             push: 0.0,
             iron: 0.0,
+            tapped: false,
             flux: 0.0,
             charge: 0.0,
             full: 0.0,
@@ -183,6 +186,18 @@ impl Inductor {
         self.lag = 0.0;
         self.at = 0.0;
         self.reach = 0.0;
+    }
+
+    /// Whether what the band adds to the sound, or takes from it, is
+    /// taken off a second winding on the core instead of from the
+    /// coil's own circuit. A winding gives what the core passes to
+    /// it, and a core passes less the fuller it is: all of it empty,
+    /// and no more than a winding in air would get (`COIL_FLOOR`)
+    /// when full. So a tapped band gives way as the core fills, where
+    /// a plain one stays as tall and only moves. Quiet, the two are
+    /// the same band to the sample.
+    pub fn tapped(&mut self, tapped: bool) {
+        self.tapped = tapped;
     }
 
     /// Sets the band and the coil. Cheap enough for every sample.
@@ -283,7 +298,14 @@ impl Inductor {
         self.lag = lag;
         self.at = flux;
         self.reach = (flux * self.push + beside).abs();
-        let out = self.through * x + self.lift * current + self.low * across;
+        let plain = self.through * x + self.lift * current + self.low * across;
+        let out = match self.tapped {
+            // Through a second winding: what the band adds comes by
+            // way of the core, which passes less of it the fuller it
+            // is, down to what a winding in air would get.
+            true => x + (plain - x) / (1.0 + (1.0 / floor - 1.0) * full),
+            false => plain,
+        };
         match out.is_finite() {
             true => out as f32,
             false => {
@@ -371,6 +393,14 @@ impl<const N: usize> Coils<N> {
                 band.reset();
             }
             *is = on;
+        }
+    }
+
+    /// Whether band `index` is taken off a second winding
+    /// (`Inductor::tapped`): it gives way as the core fills.
+    pub fn tapped(&mut self, index: usize, tapped: bool) {
+        if let Some(band) = self.bands.get_mut(index) {
+            band.tapped(tapped);
         }
     }
 
@@ -1077,5 +1107,125 @@ mod tests {
         assert!((at_size - 1.0).abs() < 0.1, "at its size: {at_size}");
         assert!(most(5.0) as f64 / MOST_PUSH < MOST_UNDER + 0.2);
         assert!(most(15_000.0) as f64 / MOST_PUSH > 1.0 / MOST_UNDER - 0.02);
+    }
+    // How far a quiet tone at `hz` is lifted, in dB, by two shelves on
+    // one core (8 dB under 100 Hz, 5 dB over 8 kHz), tapped or plain,
+    // with a note at 230 Hz as loud as `under` beneath it.
+    fn contour(tapped: bool, hz: f64, under: f64) -> f64 {
+        let mut made = Coils::<2>::new(RATE);
+        let core = coil(0.8, 500.0, 0.3);
+        let shelf = |kind, hz, gain_db| CoilBand {
+            kind,
+            hz,
+            gain_db,
+            q: 0.7,
+        };
+        made.set(0, &shelf(CoilKind::LowShelf, 100.0, 8.0), &core);
+        made.set(1, &shelf(CoilKind::HighShelf, 8000.0, 5.0), &core);
+        made.share(1.0);
+        (0..2).for_each(|n| made.tapped(n, tapped));
+        let n = RATE as usize;
+        let turn = |f: f64, i: usize| 2.0 * PI * f * i as f64 / RATE as f64;
+        let quiet = 0.001;
+        let (mut s, mut c) = (0.0f64, 0.0f64);
+        for i in 0..2 * n {
+            let x = quiet * turn(hz, i).sin() + under * turn(230.0, i).sin();
+            let y = made.next(x as f32) as f64;
+            if i >= n {
+                s += y * turn(hz, i).sin();
+                c += y * turn(hz, i).cos();
+            }
+        }
+        20.0 * (2.0 * s.hypot(c) / n as f64 / quiet).log10()
+    }
+
+    #[test]
+    fn played_quietly_a_tapped_band_is_the_plain_band() {
+        // With no drive the core never fills, and the two are the
+        // same to the sample.
+        let band = CoilBand {
+            kind: CoilKind::LowShelf,
+            hz: 100.0,
+            gain_db: 8.0,
+            q: 0.7,
+        };
+        let (mut plain, mut tapped) = (Inductor::new(RATE), Inductor::new(RATE));
+        plain.set(&band, &coil(0.0, 500.0, 0.3));
+        tapped.set(&band, &coil(0.0, 500.0, 0.3));
+        tapped.tapped(true);
+        for i in 0..20_000 {
+            let x = 0.9 * (i as f32 * 0.011).sin() + 0.3 * (i as f32 * 0.4).sin();
+            assert_eq!(plain.next(x), tapped.next(x), "sample {i}");
+        }
+        // And with drive, quiet enough, they agree to a hundredth of
+        // a dB.
+        for hz in [40.0, 12_000.0] {
+            let (a, b) = (contour(false, hz, 0.0), contour(true, hz, 0.0));
+            assert!((a - b).abs() < 0.01, "{hz}: {a} and {b}");
+        }
+    }
+
+    #[test]
+    fn a_tapped_lift_gives_way_as_the_core_fills_where_a_plain_one_stays() {
+        let low = |tapped, under| contour(tapped, 40.0, under);
+        let at_rest = low(true, 0.0);
+        assert!((at_rest - 7.7).abs() < 0.3, "at rest it lifts {at_rest}");
+        // Louder, less: and less again louder still.
+        let (some, more) = (low(true, 0.3), low(true, 0.7));
+        assert!(at_rest - some > 2.0, "{at_rest} then {some}");
+        assert!(some - more > 0.7, "{some} then {more}");
+        // The plain band is as tall as it was, within a dB.
+        let plain = low(false, 0.7);
+        assert!(
+            (low(false, 0.0) - plain).abs() < 1.0,
+            "the plain one: {plain}"
+        );
+    }
+
+    #[test]
+    fn on_one_core_a_loud_low_note_takes_the_lift_off_the_top_as_well() {
+        let (was, is) = (contour(true, 12_000.0, 0.0), contour(true, 12_000.0, 0.7));
+        assert!(was - is > 2.0, "the top: {was} then {is}");
+        let plain = contour(false, 12_000.0, 0.7);
+        assert!(plain - is > 1.0, "plain {plain}, tapped {is}");
+    }
+
+    #[test]
+    fn a_full_core_still_passes_what_a_winding_in_air_would() {
+        // However loud, a tapped lift never falls under its floor:
+        // 8 dB is 1.51 added, and 0.15 of that is 1.8 dB.
+        let least = contour(true, 40.0, 4.0);
+        assert!(least > 1.5, "it lifts {least}");
+        assert!(least < 4.0, "it lifts {least}");
+    }
+
+    #[test]
+    fn a_tapped_cut_gives_way_too() {
+        let cut = |under: f64| {
+            let mut made = Inductor::new(RATE);
+            let band = CoilBand {
+                kind: CoilKind::LowShelf,
+                hz: 100.0,
+                gain_db: -8.0,
+                q: 0.7,
+            };
+            made.set(&band, &coil(0.8, 500.0, 0.3));
+            made.tapped(true);
+            let n = RATE as usize;
+            let turn = |f: f64, i: usize| 2.0 * PI * f * i as f64 / RATE as f64;
+            let (mut s, mut c) = (0.0f64, 0.0f64);
+            for i in 0..2 * n {
+                let x = 0.001 * turn(40.0, i).sin() + under * turn(230.0, i).sin();
+                let y = made.next(x as f32) as f64;
+                if i >= n {
+                    s += y * turn(40.0, i).sin();
+                    c += y * turn(40.0, i).cos();
+                }
+            }
+            20.0 * (2.0 * s.hypot(c) / n as f64 / 0.001).log10()
+        };
+        let (was, is) = (cut(0.0), cut(0.7));
+        assert!(was < -7.0, "at rest it cuts {was}");
+        assert!(is - was > 1.5, "{was} then {is}");
     }
 }
