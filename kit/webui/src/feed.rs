@@ -70,7 +70,8 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
 /// setting starts from now on, for this plugin or, with `reach` as
 /// `all`, for every DAP plugin. `hear` with an equaliser's `set`
 /// (`eq`, `pre` or `post`) and a `band` from one has that band heard
-/// alone, and with no band the whole sound again.
+/// alone, and with no band the whole sound again; with `how` of
+/// `change` it is only what that band adds or takes away.
 pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
     Box::new(move |text| {
         let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -121,7 +122,15 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 };
                 let band = msg.get("band").and_then(|b| b.as_u64()).unwrap_or(0);
                 let fits = set > 0 && (1..=kit::EQ_BANDS as u64).contains(&band);
-                scope.hear(if fits { set << 8 | band as u32 } else { 0 });
+                // `how` of "change" is only what the band adds or
+                // takes away, not the sound round it.
+                let change = msg.get("how").and_then(|h| h.as_str()) == Some("change");
+                let how = if change { 0x1_0000 } else { 0 };
+                scope.hear(if fits {
+                    how | set << 8 | band as u32
+                } else {
+                    0
+                });
             }
             (Some("learn" | "forget" | "tie" | "untie" | "default" | "hear"), _, _) => {}
             _ => return false,
@@ -349,6 +358,10 @@ mod tests {
         assert_eq!(scope.hearing(), 3 << 8 | 5);
         assert!(hear(r#"{"type":"hear","set":"eq","band":1}"#));
         assert_eq!(scope.hearing(), 1 << 8 | 1);
+        assert!(hear(
+            r#"{"type":"hear","set":"eq","band":2,"how":"change"}"#
+        ));
+        assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
         assert!(hear(r#"{"type":"hear","set":"eq","band":null}"#));
         assert_eq!(scope.hearing(), 0);
         // A band no equaliser has, or an equaliser there is not, is

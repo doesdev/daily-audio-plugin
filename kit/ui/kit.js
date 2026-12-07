@@ -5154,8 +5154,10 @@ const roundButton = (name, label, onclick, text = '') => {
 // Asks for one band of an equaliser to be heard alone, or with no
 // band for the whole sound again. The plugin believes it for three
 // seconds, so the page says it again every second while it lasts.
-const hearBand = (set, n) =>
-  post({ type: 'hear', set, band: n < 0 ? null : n + 1 })
+// `how` of 'change' is only what the band adds or takes away.
+const hearBand = (set, n, how = 'round') => post({
+  type: 'hear', set, band: n < 0 ? null : n + 1, ...(n < 0 ? {} : { how })
+})
 
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
@@ -5202,13 +5204,19 @@ export const equaliser = (ui, opts = {}) => {
   // another equaliser listening stops this one.
   let alone = -1
   let saying = null
-  const hear = (n) => {
-    if (n === alone) return
+  // What is heard while listening: the sound round the band, or only
+  // what the band changes. In linear phase a band is not apart from
+  // the rest, and it is the sound round it.
+  let how = 'round'
+  const linearNow = () => ui.p.eq_phase?.plain === 1
+  const heardHow = () => (how === 'change' && !linearNow() ? 'change' : 'round')
+  const hear = (n, again = false) => {
+    if (n === alone && !again) return
     alone = n
     clearInterval(saying)
-    hearBand(set, n)
+    hearBand(set, n, heardHow())
     if (n >= 0) {
-      saying = setInterval(() => hearBand(set, alone), 1000)
+      saying = setInterval(() => hearBand(set, alone, heardHow()), 1000)
       window.dispatchEvent(new CustomEvent('kit-hear', { detail: set }))
     }
     tell()
@@ -5396,7 +5404,19 @@ export const equaliser = (ui, opts = {}) => {
     const band = bands[picked]
     const shown = picked >= 0 && band?.on
     const others = (hz) => eqCurve(now, hz) - eqDb(now[picked], hz)
-    if (listening) {
+    if (listening && heardHow() === 'change') {
+      // Dark but for what the band does, which is its own shape.
+      ctx.fillStyle = token('--glass')
+      ctx.globalAlpha = 0.72
+      ctx.fillRect(0, 0, width, height)
+      ctx.fillStyle = pen.accent
+      ctx.globalAlpha = 0.3
+      line((hz) => eqDb(now[picked], hz), { fill: true })
+      ctx.globalAlpha = 1
+      ctx.strokeStyle = pen.accent
+      ctx.lineWidth = 2
+      line((hz) => eqDb(now[picked], hz))
+    } else if (listening) {
       // Everything goes dark but what is heard, which is lit in the
       // colour of a thing being held.
       ctx.fillStyle = token('--glass')
@@ -5530,7 +5550,9 @@ export const equaliser = (ui, opts = {}) => {
     const down = Math.abs(moved[picked]) >= 0.05
     const named = `Band ${order.indexOf(picked) + 1}`
     const said = listening
-      ? eqHearSays(band)
+      ? (heardHow() === 'change'
+          ? `Hearing what ${named.toLowerCase()} changes`
+          : eqHearSays(band))
       : (isHeld
           ? [eqSaysHz(band.hz),
               eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
@@ -5767,11 +5789,52 @@ export const equaliser = (ui, opts = {}) => {
   const remover = roundButton('bin', 'Take this band away', () => remove())
   const before = roundButton('prev', 'The band before', () => step(-1))
   const after = roundButton('next', 'The band after', () => step(1))
+  // A click on the headphones stays; held, it lasts as long as it
+  // is held. A pointer's press and release do it, so the click that
+  // follows them is let pass; a click with no pointer behind it (a
+  // key, which says so by counting no presses) turns it on or off.
+  const HOLD_MS = 350
+  let press = null
   const listener = roundButton('ears', 'Listen to this band alone',
-    () => hear(alone === picked ? -1 : picked),
-    'The sound round this band, after every band has changed it. ' +
+    (event) => {
+      if (event.detail === 0) hear(alone === picked ? -1 : picked)
+    },
+    'Click and it stays; hold and it lasts as long as it is held. ' +
     'Press again, or Escape, to stop')
   listener.classList.add('kit-eq-hear')
+  listener.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || picked < 0) return
+    press = { was: alone === picked, at: performance.now() }
+    if (!press.was) hear(picked)
+  })
+  const release = () => {
+    if (!press) return
+    const held = performance.now() - press.at >= HOLD_MS
+    // It was on: this press turns it off. It was off: a click leaves
+    // it on, and a hold ends with the hold.
+    if (press.was || held) hear(-1)
+    press = null
+  }
+  listener.addEventListener('pointerup', release)
+  listener.addEventListener('pointercancel', () => {
+    if (press && !press.was) hear(-1)
+    press = null
+  })
+  // While listening, at the foot: which of the two is heard.
+  const wayButton = (name, title) => h('button.kit-option', {
+    type: 'button',
+    onclick: () => {
+      how = name
+      if (alone >= 0) hear(alone, true)
+      else tell()
+    }
+  }, title)
+  const waysOf = { round: 'Round the band', change: 'What it changes' }
+  const wayButtons = Object.entries(waysOf)
+    .map(([name, title]) => [name, wayButton(name, title)])
+  const ways = h('span.kit-options.kit-eq-ways', {
+    role: 'group', 'aria-label': 'What is heard while listening'
+  }, wayButtons.map(([, button]) => button))
   const switcher = roundButton('power', 'This band is on', () => bypass(),
     'Off, the band keeps its place and its numbers and is not heard. ' +
     'Alt and a click on its dot is the same')
@@ -5798,8 +5861,13 @@ export const equaliser = (ui, opts = {}) => {
     }),
     shape: menu(chosen('shape'), { ui })
   }
-  const level = ['threshold', 'range', 'reach', 'attack', 'release']
-    .map((field) => value(chosen(field), { ui, bipolar: field === 'range' }))
+  // Over or under the threshold sits among the numbers, written as
+  // large as they are, so the foot has room for what it says.
+  const level = [
+    ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
+      value(chosen(field), { ui, bipolar: field === 'range' })),
+    menu(chosen('below'), { ui, title: 'Moves when' })
+  ]
   const empty = h('p.kit-eq-empty', {},
     'No bands yet. Double-click the glass to add one where you click, ' +
     'or press the plus.')
@@ -5809,14 +5877,17 @@ export const equaliser = (ui, opts = {}) => {
   const linearFlag = at(0, 'linear') && ui.p.eq_phase
     ? flag(chosen('linear'), { ui, title: 'Linear' })
     : null
-  ui.p.eq_phase?.on(() => show())
+  ui.p.eq_phase?.on(() => {
+    // What can be heard alone changes with the phase.
+    if (alone >= 0) hear(alone, true)
+    else show()
+  })
   const footLevel = h('span.kit-eq-foot-level', {},
-    choice(chosen('below'), { ui }),
-    flag(chosen('relative'), { ui, title: 'Against the whole sound' }),
+    flag(chosen('relative'), { ui, title: 'Whole sound' }),
     linearFlag,
     opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null)
   const follow = flag(follows, { ui, title: 'Follows level' })
-  const foot = h('span.kit-eq-foot', {}, footLevel, follow)
+  const foot = h('span.kit-eq-foot', {}, ways, footLevel, follow)
 
   const show = () => {
     const bands = all()
@@ -5861,6 +5932,10 @@ export const equaliser = (ui, opts = {}) => {
       : (view === 'level'
           ? level
           : [...eqShows(band.shape).map((field) => made[field]), made.shape])))
+    // Which way is heard shows while listening, where there are two.
+    ways.hidden = alone < 0 || linearNow()
+    wayButtons.forEach(([name, button]) =>
+      button.setAttribute('aria-pressed', String(name === how)))
     footLevel.hidden = view !== 'level'
     if (linearFlag) linearFlag.hidden = ui.p.eq_phase.plain !== 1
     follow.hidden = !canFollow

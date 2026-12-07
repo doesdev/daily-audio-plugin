@@ -2344,7 +2344,14 @@ button { cursor: pointer; }
 }
 
 .kit-eq-values[data-view='level'] {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+/* Six across, each a little smaller, so that none breaks its line. */
+.kit-eq-values[data-view='level'] .kit-number {
+  font-size: calc(var(--num) * 0.8);
+}
+.kit-eq-values[data-view='level'] .kit-chooser {
+  font-size: calc(var(--num) * 0.62);
 }
 .kit-eq-empty {
   grid-column: 1 / -1;

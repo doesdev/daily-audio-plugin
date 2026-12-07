@@ -79,8 +79,15 @@ impl Block<'_> {
     /// counted from nought, for `kit_dsp::Eq::hear`: `None` is the
     /// whole sound. Never a setting (`Scope::hear`).
     pub fn hearing(&self, set: EqSet) -> Option<usize> {
-        let (which, band) = (self.hearing >> 8, (self.hearing & 0xff) as usize);
+        let (which, band) = ((self.hearing >> 8) & 0xff, (self.hearing & 0xff) as usize);
         (which == set as u32 + 1 && band >= 1).then(|| band - 1)
+    }
+
+    /// Whether what the editor wants heard is not the sound round
+    /// that band but only what the band adds or takes away, for
+    /// `kit_dsp::Eq::hear_how`.
+    pub fn hearing_change(&self) -> bool {
+        self.hearing & 0x1_0000 != 0
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it
@@ -1088,7 +1095,9 @@ mod tests {
             let after = block.hearing(crate::EqSet::After).map_or(0, |n| n + 1);
             // Asked of another equaliser, it is not this one's.
             assert_eq!(block.hearing(crate::EqSet::Before), None);
-            block.output(0).fill(after as f32);
+            // Half more where it is what the band changes that is wanted.
+            let change = if block.hearing_change() { 0.5 } else { 0.0 };
+            block.output(0).fill(after as f32 + change);
         }
     }
 
@@ -1103,6 +1112,9 @@ mod tests {
         // The third equaliser's fifth band.
         scope.hear(3 << 8 | 5);
         assert_eq!(runner.render(&input, 4, 4)[0][0], 5.0);
+        // The same band, as what it changes: still that band.
+        scope.hear(0x1_0000 | 3 << 8 | 5);
+        assert_eq!(runner.render(&input, 4, 4)[0][0], 5.5);
         // A render to a file is the whole sound.
         runner.set_rendering(true);
         assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);

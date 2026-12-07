@@ -175,8 +175,14 @@ band on one part of the sound plays that part alone. The glass goes
 dark but for what is heard. Drag the dot across to sweep, choose
 another band to hear that one, and press the button again, or
 Escape, to stop. Listening is never saved and never in a render: a
-project cannot come back playing one band. Listening to a band before the room, what goes into the room is
-that band alone.
+project cannot come back playing one band. Listening to a band
+before the room, what goes into the room is that band alone.
+
+A click on the headphones stays; hold them and it lasts as long as
+they are held. While it lasts the foot offers which is heard: the
+sound round the band, or what it changes, which is only what the
+band adds or takes away, with every other band still in it. A band
+that is off changes nothing, and is silence.
 
 ![The equaliser before the room, in the light theme](images/eq-before.png)
 
@@ -200,9 +206,9 @@ row gains a second view, **Level**. There, **Threshold** is the level
 where the gain starts to move, **Range** how far it moves at most and
 which way, **Reach** how far past the threshold the level is when it
 has moved all of that, and **Attack** and **Release** how fast it
-goes and comes back. **Over** moves it as the level rises past the
-threshold and **Under** as it falls below. **Against the whole sound**
-takes the level against everything else, so a loud take and a quiet
+goes and comes back. Moves when is **Over**, which moves it as the level rises
+past the threshold, or **Under**, as it falls below. Whole sound,
+which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet
 one are treated alike. On the picture, a faint line is where the band
 was set, a dotted one where it goes at most, and the curve is where
 it is now.
