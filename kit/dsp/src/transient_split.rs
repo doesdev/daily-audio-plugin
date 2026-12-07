@@ -4,8 +4,13 @@
 //! The rest is the sound, delayed, less the strikes. So the two sum
 //! to the sound exactly, by how they are made and not by the luck of
 //! any filter.
+//!
+//! Before anything is split, what of the sound could be foretold
+//! from what it was doing is taken out of it (`transient_ongoing`):
+//! the strikes are found in, and made from, only what is new.
 
 use crate::transient::{TRANSIENT_BANDS, TransientShape, Transients, hz_at, steps};
+use crate::transient_ongoing::Ongoing;
 
 /// One sample of each part, left and right.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -23,6 +28,11 @@ const APART: f64 = 1.45;
 const HALF_AT: f64 = 0.1874;
 // The fewest crossovers worth the name.
 const FEWEST: usize = 3;
+// How long the reading takes to notice a strike in a band, as a share
+// of the time its quick reading takes to follow the sound: what its
+// two filters hold a strike back by, and a little for the reading
+// to rise.
+const NOTICES: f64 = 0.4;
 
 // A row of numbers as long as a wait: what goes in comes out that
 // many samples later.
@@ -256,10 +266,10 @@ impl Ladder {
     // difference between the shares either side of it, times what
     // the rung lets through.
     #[inline(always)]
-    fn next(&mut self, x: f32, shares: &[f32; MOST]) -> (f64, f64) {
-        let dry = self.dry.swap(x as f64);
+    fn next(&mut self, x: f64, shares: &[f32; MOST]) -> (f64, f64) {
+        let dry = self.dry.swap(x);
         let mut strikes = shares[0] as f64 * dry;
-        let mut smooth = x as f64;
+        let mut smooth = x;
         for (r, rung) in self.rungs.iter_mut().enumerate() {
             let once = rung.means[0].next(smooth);
             smooth = rung.means[1].next(once);
@@ -353,6 +363,25 @@ const MOST: usize = TRANSIENT_BANDS;
 #[derive(Debug, Clone)]
 pub struct TransientSplit {
     reading: Transients,
+    // What of the sound could be foretold from what it had been
+    // doing: the notes already sounding. It is taken off before
+    // the sound is split, so that a strike is parted from what is
+    // new and not from the whole.
+    ongoing: Ongoing,
+    foretells: bool,
+    // A second reading, of what is new. The first, of the sound
+    // itself, says where and when something strikes; this one says
+    // how much of each band the strike is, now that the notes it
+    // fell on are out of the way. What is new is not read for
+    // strikes of its own: what is left of a note that is still
+    // being learned wobbles, and a wobble is not a strike.
+    news: Transients,
+    // The sound itself, as late as the split.
+    held: [Wait; 2],
+    // In the tests, two things in the sound can be followed through
+    // the split, each in bands of its own.
+    #[cfg(test)]
+    others: [Ladder; 2],
     late: usize,
     // The bands, for each side.
     sides: [Ladder; 2],
@@ -390,30 +419,37 @@ impl TransientSplit {
         // band's own smoothing has spread the strike a little before
         // itself, so the band opens gradually over half the
         // smoothing's wait. And the reading takes a moment to notice
-        // a strike, so the band is open in full that long before the
-        // reading says so: to a millisecond, or to one turn of the
-        // highest pitch in the band where that is longer, since the
-        // ear cannot place the start of a low sound more closely
-        // than that. Only what was in a band about to strike is let
-        // through early.
+        // a strike, the longer the lower the band, so the band is
+        // open in full that long before the reading says so, as far
+        // as the split's own wait allows. What is let through early
+        // is only what was new in a band about to strike: the notes
+        // already sounding there have been foretold and taken out.
         let opens = (0..bands)
             .map(|band| {
                 let spread = plans[band.min(plans.len() - 1)].late.div_ceil(2);
                 let ramp = spread.clamp(1, late.div_ceil(2));
                 let lowest = within.iter().position(|of| *of == band);
-                let notices = lowest.map_or(0, |b| (reading.follows_in(b) * rate) as usize);
-                // The top band's highest pitch is past hearing.
-                let turn = match band {
-                    0 => 0,
-                    under => (rate as f64 / plans[under - 1].hz) as usize,
-                };
-                let early = notices
-                    .min(turn.max((0.001 * rate) as usize))
-                    .min(late - ramp);
-                Opening::new(early, ramp, late)
+                let follows = lowest.map_or(0.0, |b| reading.follows_in(b) * rate);
+                let notices = (NOTICES * follows as f64) as usize;
+                Opening::new(notices.min(late - ramp), ramp, late)
             })
             .collect();
         Self {
+            ongoing: Ongoing::new(
+                rate,
+                &std::array::from_fn(|b| reading.centre(b)),
+                2 + OTHERS,
+                2,
+            ),
+            foretells: true,
+            news: {
+                let mut news = Transients::new(rate);
+                news.forgets(8.0);
+                news
+            },
+            held: [Wait::new(late), Wait::new(late)],
+            #[cfg(test)]
+            others: [Ladder::new(&plans, late), Ladder::new(&plans, late)],
             reading,
             late,
             sides: [Ladder::new(&plans, late), Ladder::new(&plans, late)],
@@ -449,12 +485,22 @@ impl TransientSplit {
 
     pub fn set(&mut self, shape: &TransientShape) {
         self.reading.set(shape);
+        self.news.set(shape);
     }
 
     pub fn reset(&mut self) {
         self.reading.reset();
         for side in &mut self.sides {
             side.reset();
+        }
+        self.ongoing.reset();
+        self.news.reset();
+        for held in &mut self.held {
+            held.reset();
+        }
+        #[cfg(test)]
+        for other in &mut self.others {
+            other.reset();
         }
         for opening in &mut self.opens {
             opening.reset();
@@ -472,9 +518,20 @@ impl TransientSplit {
             // A band of the split is one or more of the reading's:
             // its share is theirs, each by its power.
             let (mut of, mut all) = ([0.0f64; MOST], [0.0f64; MOST]);
+            // The sound itself says whether anything is striking,
+            // and how surely: the most open any of its bands is.
+            // While something is, what is new says where the strike
+            // is and how much of each band it is, since it can see
+            // the strike in bands where the sound itself shows only
+            // the note the strike fell on.
+            let mut sure = 0.0f32;
             for b in 0..TRANSIENT_BANDS {
-                let power = self.reading.power(b);
-                of[self.within[b]] += power * self.reading.part(b) as f64;
+                sure = sure.max(self.reading.open(b));
+            }
+            for b in 0..TRANSIENT_BANDS {
+                let power = self.news.power(b);
+                let share = sure.min(self.news.part(b));
+                of[self.within[b]] += power * share as f64;
                 all[self.within[b]] += power;
             }
             for band in 0..bands {
@@ -490,30 +547,67 @@ impl TransientSplit {
     }
 
     pub fn next(&mut self, left: f32, right: f32) -> TransientParts {
-        let striking = self.reading.next(left, right).most > 0.0;
-        self.steer(striking);
-        let mut parts = TransientParts::default();
-        for (side, x) in [left, right].into_iter().enumerate() {
-            let (dry, strikes) = self.sides[side].next(x, &self.gains);
-            let strikes = strikes as f32;
-            parts.strikes[side] = strikes;
-            // The rest is what is left once the strikes, as they
-            // leave, are taken off: the two sum to the sound.
-            parts.rest[side] = (dry - strikes as f64) as f32;
-        }
-        parts
+        self.step(left, right, [0.0; 2]).0
     }
 
-    // A ladder like the split's own, with nothing in it yet: for
-    // putting one thing of a mixture through the shares the mixture
-    // was split by.
-    #[cfg(test)]
-    fn beside(&self) -> Ladder {
-        let mut ladder = self.sides[0].clone();
-        ladder.reset();
-        ladder
+    // One sample of the sound, and of two things in it that are
+    // followed through it (silence, outside the tests): the two
+    // parts, and how much of each thing went to the strikes.
+    #[inline(always)]
+    fn step(&mut self, left: f32, right: f32, others: [f32; 2]) -> (TransientParts, [f64; 2]) {
+        let sound = [left, right];
+        // What is new: the sound less what was foretold for it.
+        let new: [f64; 2] = std::array::from_fn(|side| {
+            let foretold = if self.foretells {
+                self.ongoing.foretold(side)
+            } else {
+                0.0
+            };
+            sound[side] as f64 - foretold
+        });
+        let striking = self.reading.next(left, right).most > 0.0;
+        self.news.next(new[0] as f32, new[1] as f32);
+        self.steer(striking);
+        let mut parts = TransientParts::default();
+        for side in 0..2 {
+            let (_, strikes) = self.sides[side].next(new[side], &self.gains);
+            let strikes = strikes as f32;
+            parts.strikes[side] = strikes;
+            // The rest is the sound, as late, less the strikes as
+            // they leave: the two sum to the sound.
+            let dry = self.held[side].swap(sound[side] as f64);
+            parts.rest[side] = (dry - strikes as f64) as f32;
+        }
+        #[allow(unused_mut)]
+        let mut of_others = [0.0; 2];
+        #[cfg(test)]
+        for (i, other) in self.others.iter_mut().enumerate() {
+            let foretold = if self.foretells {
+                self.ongoing.foretold(2 + i)
+            } else {
+                0.0
+            };
+            of_others[i] = other.next(others[i] as f64 - foretold, &self.gains).1;
+        }
+        // What the next samples are foretold from: the sound, and
+        // which bands are striking in it now.
+        let mut struck = [false; TRANSIENT_BANDS];
+        if striking {
+            for (b, struck) in struck.iter_mut().enumerate() {
+                *struck = self.reading.open(b) > 0.0 || self.news.open(b) > 0.0;
+            }
+        }
+        let mut all = [0.0f32; 2 + OTHERS];
+        all[..2].copy_from_slice(&sound);
+        all[2..].copy_from_slice(&others[..OTHERS]);
+        self.ongoing.next(&all, &struck);
+        (parts, of_others)
     }
 }
+
+// How many things in a sound can be followed through it: two in the
+// tests, none outside them.
+const OTHERS: usize = if cfg!(test) { 2 } else { 0 };
 
 #[cfg(test)]
 mod tests {
@@ -527,6 +621,7 @@ mod tests {
     // late they are.
     fn split(sound: &[f32]) -> (Vec<f32>, Vec<f32>, usize) {
         let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        made.foretells = foretelling();
         let (mut strikes, mut rest) = (Vec::new(), Vec::new());
         for x in sound {
             let parts = made.next(*x, *x);
@@ -545,15 +640,21 @@ mod tests {
         shape: &TransientShape,
     ) -> (Vec<f32>, Vec<f32>, usize) {
         let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        made.foretells = foretelling();
         made.set(shape);
-        let (mut one, mut two) = (made.beside(), made.beside());
         let (mut of_first, mut of_second) = (Vec::new(), Vec::new());
         for (a, b) in first.iter().zip(second) {
-            made.next(a + b, a + b);
-            of_first.push(one.next(*a, &made.gains).1 as f32);
-            of_second.push(two.next(*b, &made.gains).1 as f32);
+            let (_, of) = made.step(a + b, a + b, [*a, *b]);
+            of_first.push(of[0] as f32);
+            of_second.push(of[1] as f32);
         }
         (of_first, of_second, made.latency())
+    }
+
+    // The tables can be printed without the foretelling, to see what
+    // it is worth: `FORETELL=0`.
+    fn foretelling() -> bool {
+        std::env::var("FORETELL").map_or(true, |v| v != "0")
     }
 
     // How much of `whole` is `part`, which is `late`, between two
@@ -675,8 +776,105 @@ mod tests {
         let (from, to) = (at - 240, at + 240);
         let left = left_db(&of_click, &click, late, from, to);
         assert!(left <= -20.0, "{left} dB of the click is left in the rest");
+        // The tone was foretold and taken out before the split, so
+        // next to none of it comes with the click.
         let came = share_db(&of_bed, &bed, late, from, to);
-        assert!(came <= -20.0, "{came} dB of the tone came with it");
+        assert!(came <= -80.0, "{came} dB of the tone came with it");
+    }
+
+    #[test]
+    fn a_click_of_one_sample_on_a_tone_is_taken_whole() {
+        let at = 20_000;
+        let bed = sine(440.0, 0.25, 30_000);
+        let mut click = vec![0.0f32; 30_000];
+        click[at] = 0.8;
+        let (of_bed, of_click, late) = followed(&bed, &click, &TransientShape::default());
+        let (from, to) = (at - 240, at + 240);
+        let left = left_db(&of_click, &click, late, from, to);
+        let came = share_db(&of_bed, &bed, late, from, to);
+        assert!(left <= -40.0, "{left} dB of the click is left in the rest");
+        assert!(came <= -80.0, "{came} dB of the tone came with it");
+    }
+
+    #[test]
+    fn a_kick_over_a_bass_note_in_its_own_band_is_taken_and_the_bass_is_left() {
+        let at = 20_000;
+        let bass = sine(55.0, 0.4, 30_000);
+        let thud = lone(&kick(0.9, 9_000), at, 30_000);
+        let (of_bass, of_kick, late) = followed(&bass, &thud, &TransientShape::default());
+        // The 30 ms from where the kick starts.
+        let left = left_db(&of_kick, &thud, late, at, at + 1_440);
+        let came = share_db(&of_bass, &bass, late, at, at + 1_440);
+        assert!(left <= -18.0, "{left} dB of the kick is left in the rest");
+        assert!(came <= -50.0, "{came} dB of the bass came with the kick");
+    }
+
+    #[test]
+    fn a_burst_among_the_notes_of_a_chord_is_taken_and_the_chord_is_left() {
+        // Twelve notes from 110 Hz up, and a burst at 300 Hz in the
+        // thick of them.
+        let n = 48_000;
+        let chord: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                (0..12)
+                    .map(|k| {
+                        let hz = 110.0 * 2f64.powf((k * 7 % 24) as f64 / 12.0 + k as f64 / 5.0);
+                        0.04 * (2.0 * PI * hz * t + k as f64).sin()
+                    })
+                    .sum::<f64>() as f32
+            })
+            .collect();
+        let burst = lone(&hit(3, 300.0, 20.0, 6.0, 4_000), 24_000, n);
+        let (of_chord, of_burst, late) = followed(&chord, &burst, &TransientShape::default());
+        let (from, to) = (24_000 - 240, 24_000 + 480);
+        let left = left_db(&of_burst, &burst, late, from, to);
+        let came = share_db(&of_chord, &chord, late, from, to);
+        assert!(left <= -18.0, "{left} dB of the burst is left in the rest");
+        assert!(came <= -24.0, "{came} dB of the chord came with it");
+    }
+
+    #[test]
+    fn over_a_note_that_cannot_be_foretold_it_does_no_worse_than_without() {
+        // Vibrato, which three hundredths of a second on is not
+        // where it was foretold to be: the split falls back on the
+        // bands' shares, and is none the worse for having tried.
+        let n = 48_000;
+        let mut turn = 0.0f64;
+        let bed: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                turn += 2.0 * PI * 440.0 * 2f64.powf(0.5 / 12.0 * (2.0 * PI * 6.0 * t).sin())
+                    / RATE as f64;
+                (0.25 * turn.sin()) as f32
+            })
+            .collect();
+        let click = lone(&hit(3, 6000.0, 2.0, 0.6, 2_000), 24_000, n);
+        let (from, to) = (24_000 - 240, 24_000 + 240);
+        let split = |foretells: bool| {
+            let mut made = TransientSplit::new(RATE, WITHIN_MS);
+            made.foretells = foretells;
+            let (mut of_bed, mut of_click) = (Vec::new(), Vec::new());
+            for (a, b) in bed.iter().zip(&click) {
+                let (_, of) = made.step(a + b, a + b, [*a, *b]);
+                of_bed.push(of[0] as f32);
+                of_click.push(of[1] as f32);
+            }
+            let late = made.latency();
+            (
+                left_db(&of_click, &click, late, from, to),
+                share_db(&of_bed, &bed, late, from, to),
+            )
+        };
+        let ((left, came), (left_without, came_without)) = (split(true), split(false));
+        assert!(
+            left <= left_without + 1.0,
+            "{left} dB left, {left_without} without"
+        );
+        assert!(
+            came <= came_without + 1.0,
+            "{came} dB came, {came_without} without"
+        );
     }
 
     #[test]
@@ -846,7 +1044,7 @@ mod tests {
         let (of_chord, of_hits, late) = followed(&chord, &hits, &TransientShape::default());
         let n = chord.len() - late;
         let came = share_db(&of_chord, &chord, late, 9_600, n);
-        assert!(came <= -20.0, "{came} dB of the chord is in the strikes");
+        assert!(came <= -35.0, "{came} dB of the chord is in the strikes");
         // Each hit's first 5 ms.
         for at in starts {
             let left = left_db(&of_hits, &hits, late, at, at + 240);
@@ -890,6 +1088,7 @@ mod tests {
     }
     fn split_with(sound: &[f32], shape: &TransientShape) -> (Vec<f32>, Vec<f32>, usize) {
         let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        made.foretells = foretelling();
         made.set(shape);
         let (mut strikes, mut rest) = (Vec::new(), Vec::new());
         for x in sound {
@@ -943,6 +1142,95 @@ mod tests {
                 share_db(&of_bed, &bed, late, from, to)
             );
         }
+        println!(
+            "a burst at 6 kHz, and at 300 Hz, on other beds: left of it, bed come with it (dB)"
+        );
+        let n = 48_000;
+        let glide = |f: &dyn Fn(f64) -> f64, level: &dyn Fn(f64) -> f64| -> Vec<f32> {
+            let mut turn = 0.0f64;
+            (0..n)
+                .map(|i| {
+                    let t = i as f64 / RATE as f64;
+                    turn += 2.0 * PI * f(t) / RATE as f64;
+                    (level(t) * turn.sin()) as f32
+                })
+                .collect()
+        };
+        let mut hiss = Noise(17);
+        let beds: Vec<(&str, Vec<f32>)> = vec![
+            ("a steady tone at 440 Hz", glide(&|_| 440.0, &|_| 0.25)),
+            (
+                "the same with vibrato, 6 Hz, half a semitone",
+                glide(
+                    &|t| 440.0 * 2f64.powf(0.5 / 12.0 * (2.0 * PI * 6.0 * t).sin()),
+                    &|_| 0.25,
+                ),
+            ),
+            (
+                "the same with tremolo, 6 Hz, 6 dB",
+                glide(&|_| 440.0, &|t| {
+                    0.25 * 10f64.powf(-3.0 / 20.0 * (1.0 + (2.0 * PI * 6.0 * t).sin()))
+                }),
+            ),
+            (
+                "a note dying away, a third in 200 ms",
+                glide(&|_| 440.0, &|t| 0.5 * (-t / 0.2).exp()),
+            ),
+            (
+                "a tone gliding an octave a second",
+                glide(&|t| 220.0 * 2f64.powf(t), &|_| 0.25),
+            ),
+            (
+                "a chord of twelve notes",
+                (0..n)
+                    .map(|i| {
+                        let t = i as f64 / RATE as f64;
+                        (0..12)
+                            .map(|k| {
+                                let hz =
+                                    110.0 * 2f64.powf((k * 7 % 24) as f64 / 12.0 + k as f64 / 5.0);
+                                0.04 * (2.0 * PI * hz * t + k as f64).sin()
+                            })
+                            .sum::<f64>() as f32
+                    })
+                    .collect(),
+            ),
+            ("steady noise", (0..n).map(|_| 0.1 * hiss.next()).collect()),
+        ];
+        for (name, bed) in &beds {
+            let mut row = format!("  {name}:");
+            for (hz, ms, level) in [(6000.0, 2.0, 0.6), (300.0, 20.0, 6.0)] {
+                let click = lone(&hit(3, hz, ms, level, 4_000), 24_000, n);
+                let (of_bed, of_click, late) = followed(bed, &click, &shape(15.0));
+                let (from, to) = (24_000 - 240, 24_000 + 480);
+                row += &format!(
+                    " {:.1}, {:.1} |",
+                    left_db(&of_click, &click, late, from, to),
+                    share_db(&of_bed, bed, late, from, to)
+                );
+            }
+            println!("{row}");
+        }
+        // One stretch of noise says little: twelve of them.
+        let mut sums = [0.0f64; 4];
+        for seed in 0..12u64 {
+            let mut hiss = Noise(100 + seed);
+            let bed: Vec<f32> = (0..n).map(|_| 0.1 * hiss.next()).collect();
+            for (j, (hz, ms, level)) in [(6000.0, 2.0, 0.6), (300.0, 20.0, 6.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let click = lone(&hit(3 + seed, hz, ms, level, 4_000), 24_000, n);
+                let (of_bed, of_click, late) = followed(&bed, &click, &shape(15.0));
+                let (from, to) = (24_000 - 240, 24_000 + 480);
+                sums[2 * j] += left_db(&of_click, &click, late, from, to) / 12.0;
+                sums[2 * j + 1] += share_db(&of_bed, &bed, late, from, to) / 12.0;
+            }
+        }
+        println!(
+            "  steady noise, twelve times over: {:.1}, {:.1} | {:.1}, {:.1} |",
+            sums[0], sums[1], sums[2], sums[3]
+        );
         println!(
             "a hat 25 dB under a bass note, by length: left of its first 5 ms, of its 30 ms, bass come with it"
         );

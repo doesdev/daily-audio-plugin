@@ -6,6 +6,25 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- The split now takes the notes already sounding out of a sound
+  before it parts the strikes from the rest
+  (`docs/transients.md`, "How the foretelling works"): what a note
+  will be a few hundredths of a second on is foretold from what it
+  has been, at no delay, and only what was not foretold is split. A
+  click on a tone now leaves 104 dB of the tone behind where it left
+  24; a kick is parted from a bass note in its own band, which it
+  could not be at all; a chord under a run of hits is 42 dB down in
+  the strikes where it was 22. On notes that hold still that is
+  less left with a strike than the best published split leaves with
+  the whole file in hand, 4 ms late. Where the notes move (vibrato,
+  a glide) it is a few decibels better at most, and over noise half
+  a decibel worse. The split costs 3% of a core where it cost 1.5%.
+  No plugin uses it yet.
+- The reading of transients can be told to forget sooner
+  (`Transients::forgets`) and says how open each band is to a
+  strike whatever share of it the strike is (`Transients::open`). A
+  click's fading in the high bands no longer excuses its arrival in
+  the low ones.
 - The kit's tests have the best published split to measure its own
   against (`kit/dsp/src/transient_reference.rs`): Fierro and
   Välimäki's sines, transients and noise, with the whole sound in

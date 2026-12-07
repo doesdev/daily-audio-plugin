@@ -317,7 +317,8 @@ hiss.
 `kit_dsp::Transients` (`docs/transients.md`) is eighty filters and
 twenty pairs of readings a sample, on both sides at once, and costs
 104 ns a sample at 48 kHz in steady noise and 126 ns with a hit
-every fifth of a second: 0.50% and 0.61% of a core. With one filter
+every fifth of a second: 0.50% and 0.61% of a core (150 ns, 0.73%,
+on a chord with a burst five times a second). With one filter
 a band, as it first was, it began at 176 ns and came to 80. What
 brought it down, none of it at the sound's cost:
 
@@ -345,21 +346,34 @@ The second filter in each band cost about 40 ns and bought steeper
 sides; it was kept for what it did to the split
 (`docs/transients.md`, "Two filters in a row").
 
-`kit_dsp::TransientSplit`, with the reading in it, is 215 ns a
-sample within 1 ms and 273 within 5 ms in steady noise, 250 and 303
-with a hit every fifth of a second: 1.0% to 1.5% of a core. Its
-slowest 16 samples take 6% to 9% of their time. The bands are
-running means, which cost the same however long they are; the
-shares are smoothed by a queue that costs the same however long its
-window. One thing was found and put right on the way: wrapping that
-queue round by dividing cost more than the whole of the rest, 520 ns
-where it is now 273.
+`kit_dsp::TransientSplit` was 215 to 303 ns a sample as a split by
+band alone, 1.0% to 1.5% of a core. One thing was found and put
+right on the way: wrapping a queue round by dividing cost more than
+the whole of the rest, 520 ns where it was then 273.
 
-What is left: the filters are in doubles, as `docs/quality.md` asks
-of every filter. In singles eight would run abreast where four do.
-Not tried, and not wanted until something shows the reading cannot
-be told apart. The split's running means are one chain a side and
-could run the two sides abreast.
+With the foretelling (`docs/transients.md`, "How the foretelling
+works") it is 600 ns within 1 ms and 650 within 5 ms on a chord with
+a burst of noise five times a second: 2.9% to 3.1% of a core,
+measured as a plugin would have it
+(`cargo test --release -p kit-dsp --test transient_cost -- --ignored --nocapture`).
+Of that the reading of the sound is 150 ns. The rest was not
+measured apart: by what the split cost before, the second reading,
+of what is new, is about as much again, the bands 150, and the
+foretelling some 200: two transforms of 2048 a side every 1024
+samples and a small sum for each of 1025 bins.
+
+All of a frame's work once fell on the sample that completed the
+frame, and the slowest 16 samples took 150% of their time: a
+dropout at a small buffer. It is now dealt out evenly over the hop
+that follows, in the same steps as the kit's linear phase work
+(`Fft::part`), at the price of foretelling one hop further ahead,
+and the slowest 16 samples take 11% to 13%.
+
+What is left: the two readings could share their first filters'
+work where what is new is the sound itself, which is most of the
+time; the filters are in doubles, as `docs/quality.md` asks of
+every filter; the bands' running means are one chain a side and
+could run the two sides abreast. None tried.
 
 ## Open
 

@@ -206,7 +206,7 @@ enum Cross {
 // A transform of one size, its turns worked out once and laid out in
 // the order they are used, so each pass reads them side by side.
 #[derive(Clone)]
-struct Fft {
+pub(crate) struct Fft {
     size: usize,
     cos: Vec<Bin>,
     sin: Vec<Bin>,
@@ -214,7 +214,7 @@ struct Fft {
 }
 
 impl Fft {
-    fn new(size: usize) -> Self {
+    pub(crate) fn new(size: usize) -> Self {
         let (mut cos, mut sin) = (Vec::with_capacity(size), Vec::with_capacity(size));
         let mut half = 1;
         while half < size {
@@ -242,7 +242,7 @@ impl Fft {
 
     // How many steps the whole of it is, for `part`: the swaps,
     // the first two passes as one, and every pass after.
-    fn steps(&self) -> usize {
+    pub(crate) fn steps(&self) -> usize {
         let passes = (self.size.trailing_zeros() as usize).saturating_sub(2);
         self.swaps.len() + self.size / 4 + passes * (self.size / 2)
     }
@@ -251,7 +251,7 @@ impl Fft {
     // long one can be done a part at a time and no one block of
     // sound pays for the whole of it. Every step from nought to
     // `steps()`, in order, is `run`, to the last bit.
-    fn part(&self, re: &mut [Bin], im: &mut [Bin], back: bool, from: usize, to: usize) {
+    pub(crate) fn part(&self, re: &mut [Bin], im: &mut [Bin], back: bool, from: usize, to: usize) {
         let (swaps, quads, pass) = (self.swaps.len(), self.size / 4, self.size / 2);
         let sign: Bin = if back { 1.0 } else { -1.0 };
         let mut i = from;

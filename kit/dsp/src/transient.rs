@@ -146,6 +146,9 @@ pub struct Transients {
     // How much of the gap each reading closes in a sample.
     quick: [f64; N],
     slow: [f64; N],
+    // And of the gap downward the slow reading closes, which is the
+    // same unless it is told to forget sooner.
+    slow_down: [f64; N],
     // The bands' power, read quickly and slowly.
     now: [f64; N],
     was: [f64; N],
@@ -156,6 +159,10 @@ pub struct Transients {
     // band is the strike and not what was already there.
     heard: [f64; N],
     part: [f32; N],
+    // How open each band is to being a strike at all: its strength,
+    // or a striking neighbour's, held near full for most of its
+    // length.
+    open: [f32; N],
     // What was in each band before it began to strike.
     bed: [f64; N],
     // The whole sound's power at the last sample.
@@ -190,12 +197,14 @@ impl Transients {
             ic4: [[0.0; N]; 2],
             quick: [0.0; N],
             slow: [0.0; N],
+            slow_down: [0.0; N],
             now: [0.0; N],
             was: [0.0; N],
             fall: [0.0; N],
             strength: [0.0; N],
             heard: [0.0; N],
             part: [0.0; N],
+            open: [0.0; N],
             bed: [0.0; N],
             whole: 0.0,
             start: 1.0,
@@ -226,6 +235,7 @@ impl Transients {
             made.even[b] = k * k;
             made.quick[b] = 1.0 - (-1.0 / (quick * rate64)).exp();
             made.slow[b] = 1.0 - (-1.0 / (SLOW_OVER_QUICK * quick * rate64)).exp();
+            made.slow_down[b] = made.slow[b];
         }
         made.set(&TransientShape::default());
         made
@@ -246,6 +256,7 @@ impl Transients {
         self.strength = [0.0; N];
         self.heard = [0.0; N];
         self.part = [0.0; N];
+        self.open = [0.0; N];
         self.bed = [0.0; N];
         self.whole = 0.0;
     }
@@ -260,6 +271,20 @@ impl Transients {
         for b in 0..N {
             let lasts = length * (1000.0 / self.hz[b]).powf(tilt);
             self.fall[b] = (1.0 / (lasts * self.rate as f64)) as f32;
+        }
+    }
+
+    /// Has the slow reading fall `times` as fast as it rises: 1 as
+    /// it comes, and no more than its quick reading's pace. As it
+    /// comes, a band that was loud is deaf to a strike for a while
+    /// after it falls quiet, as the ear is, and a wobble in steady
+    /// noise is not taken for a strike. A reading of what is left
+    /// when the notes are taken out of a sound wants neither: there
+    /// a band falls 60 dB as a note is learned, and a strike in it a
+    /// moment later is a strike.
+    pub fn forgets(&mut self, times: f32) {
+        for b in 0..N {
+            self.slow_down[b] = (self.slow[b] * times.max(1.0) as f64).min(self.quick[b]);
         }
     }
 
@@ -339,17 +364,29 @@ impl Transients {
             // The slow reading follows the quick one, not the sound:
             // at a strike it has not begun to move when the quick
             // one has, so a strike from nothing reads in full.
-            self.was[b] += self.slow[b] * (self.now[b] - self.was[b]);
+            // And it may be told to fall faster than it rises.
+            let toward = self.now[b] - self.was[b];
+            let pace = if toward < 0.0 {
+                self.slow_down[b]
+            } else {
+                self.slow[b]
+            };
+            self.was[b] += pace * toward;
             heard[b] = self.now[b].max(0.0);
             slow[b + 1] = self.was[b].max(0.0);
-            lost[b + 1] = (self.was[b] - self.now[b]).max(0.0);
+            // Unless it was itself a strike that the band has lost:
+            // a click reaches the high bands first and leaves them
+            // first, and the bands under it are not catching a note
+            // that slid down to them.
+            lost[b + 1] = (self.was[b] - self.now[b]).max(0.0) * (1.0 - self.strength[b] as f64);
         }
         // What each band is held against: what it held a moment
         // ago, and what its neighbours have lost since. A note that
         // slides from one band into the next is the same note going
         // on, not a new one starting: the band it arrives in gains
         // what the band it left has lost. A strike beside a steady
-        // note is still a strike, since the note has lost nothing.
+        // note is still a strike, since the note has lost nothing,
+        // and so is a strike beside a strike.
         let mut held = [0.0f64; N];
         let mut any = false;
         for b in 0..N {
@@ -405,9 +442,11 @@ impl Transients {
                     // to say when one that does not die away is over:
                     // it stays near full for most of its length and
                     // then goes quickly.
-                    self.part[b] = (1.0 - (1.0 - strength) * (1.0 - strength)) * over;
+                    self.open[b] = 1.0 - (1.0 - strength) * (1.0 - strength);
+                    self.part[b] = self.open[b] * over;
                 } else {
                     self.bed[b] = held[b];
+                    self.open[b] = 0.0;
                     self.part[b] = 0.0;
                 }
             }
@@ -415,6 +454,7 @@ impl Transients {
             // Nothing is striking, as at most samples: what is in
             // each band is what was there.
             self.bed = held;
+            self.open = [0.0; N];
             self.part = [0.0; N];
         }
         let whole = (whole[0] + whole[1]) + (whole[2] + whole[3]);
@@ -433,6 +473,14 @@ impl Transients {
     #[target_feature(enable = "avx2")]
     fn step_abreast(&mut self, left: f32, right: f32) -> Transient {
         self.step(left, right)
+    }
+
+    /// How open band `index` is to being a strike at all, whatever
+    /// share of it the strike is: its strength, or that of a
+    /// striking neighbour its note slid in from, held near full for
+    /// most of a strike's length.
+    pub fn open(&self, index: usize) -> f32 {
+        self.open[index]
     }
 
     /// How long band `index`'s quick reading takes to follow the

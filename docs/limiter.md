@@ -63,12 +63,14 @@ is proved. A face is drawn on the design canvas before any is built.
 
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
-that. The split by band is built too, 1 to 5 ms late and summing
-exactly, which is what Stage 2's clipping of the strikes alone
-needs. The best published split is in the tests as a reference,
-and the kit's is 20 to 30 dB under it at parting a strike from a
-tone. The split in the spectrum (10 to 25 ms), the hardening and the
-leaders' baselines follow, alongside Stages 1 to 3.
+that. The split is built too, 1 to 5 ms late and summing exactly,
+which is what Stage 2's clipping of the strikes alone needs. It
+takes the notes already sounding out of the sound before it splits,
+by foretelling them from what they were, and on notes that hold
+still it now leaves less of them with a strike than the best
+published split does with the whole file in hand. Where the notes
+move it is no better than a share of each band, and that is next,
+with the leaders' own baselines, alongside Stages 1 to 3.
 
 **Stage 1. One band, two stages, and the ceiling.**
 A slow stage that follows the level and a fast one that takes the
