@@ -17,7 +17,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, kept, keep, eqPillAt
+  eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1360,6 +1360,39 @@ test('the pill stands by its dot, and stays on the picture', (assert) => {
       const gap = Math.min(Math.abs(py - (top + 24)), Math.abs(top - py))
       assert.true(gap <= 20, `${px} ${py}: ${gap}`)
     })
+})
+
+test('a band made by a coil moves up and widens as its core fills', (assert) => {
+  const near = (a, b, by = 0.02) => Math.abs(a - b) < by
+  const bell = { shape: 0, hz: 1000, gain: 6, q: 2 }
+  // At rest it is the plain band: its gain at its pitch, nothing far
+  // off, and a core at rest is as easy to magnetise as it gets.
+  assert.is(coilHardAt(0), 1)
+  assert.true(near(coilBandDb(bell, 1000), 6))
+  assert.true(near(coilBandDb(bell, 20), 0, 0.05))
+  assert.true(near(coilBandDb(bell, 20000), 0, 0.05))
+  // Full, its inductance is down to the floor: the pitch is up by
+  // the root of how much harder the core is.
+  const hard = coilHardAt(1)
+  assert.true(near(hard, 1 / 0.15, 1e-9))
+  const hzs = Array.from({ length: 400 }, (_, i) => 500 * 2 ** (i / 80))
+  const peak = hzs.reduce((best, hz) =>
+    (coilBandDb(bell, hz, hard) > coilBandDb(bell, best, hard) ? hz : best))
+  assert.true(Math.abs(peak / (1000 * Math.sqrt(hard)) - 1) < 0.03, `${peak}`)
+  // As tall there as it was, and wider: an octave off its top it is
+  // further from nothing than the band at rest is an octave off its.
+  assert.true(near(coilBandDb(bell, peak, hard), 6, 0.01))
+  assert.true(coilBandDb(bell, 2 * peak, hard) > coilBandDb(bell, 2000) + 1)
+  // A shelf keeps its lift far from its corner, however full.
+  const shelf = { shape: 1, hz: 200, gain: 6, q: 0.71 }
+  assert.true(near(coilBandDb(shelf, 10), 6, 0.1))
+  assert.true(near(coilBandDb(shelf, 10, hard), 6, 0.1))
+  // The window is the three levers of the core and not how much of
+  // it bands share, which is a plugin's own.
+  assert.deepEqual(TONES.coil.only, ['drive', 'size', 'iron'])
+  assert.true(TONES.coil.characters.length >= 4)
+  TONES.coil.characters.forEach(({ values }) => assert.deepEqual(
+    Object.keys(values).sort(), ['coil_drive', 'coil_iron', 'coil_size']))
 })
 
 test('a button over the picture stands where nothing is drawn', (assert) => {

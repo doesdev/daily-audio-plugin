@@ -205,8 +205,27 @@ the circuit they share, through their impedances, and is not here.
 
 A plugin takes the coil as four settings: `kit::coil_drive`,
 `coil_size`, `coil_iron`, and `coil_share` where its bands are on
-one core. Yoke is the first to. They are numbers on its sheet for
-now: the coil's own place in this window is drawn and not yet agreed.
+one core. Yoke is the first to.
+
+Its window is the third beside the valve's and the transformer's,
+the way in at the same place on the foot: a character to choose, At
+rest, Done, a small picture and the core's three levers, Drive, Size
+and Iron. Share is not in it, nor moved by a character or by At
+rest: how much of one core a plugin's bands are on is that plugin's
+own, on its own sheet. The picture is the one thing of its own: a
+band as it is set, dotted, and as the core has it now, with a bar
+under them for how full the core is. The band is the plugin's
+(`ui.coilBand`), how full is its meter `core`, and it moves with the
+sound. The line is worked out from how full the core is, half the
+fullest it has lately been, and is not a measurement.
+
+### Characters
+
+Five to start from, none a copy of a part: a large steel choke
+(size 60 Hz, iron 90%), a small nickel coil (300 Hz, 5%), a toroid
+half and half (120 Hz, 40%), barely leaned on (drive 15%) and pushed
+until it gives (drive 90%). They are this kit's guesses at kinds of
+coil and were chosen by ear by nobody.
 
 ## How to check a change
 
