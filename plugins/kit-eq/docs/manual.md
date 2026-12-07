@@ -181,9 +181,13 @@ left or right alone.
 the gain has moved by the time the sound arrives. It adds no
 latency.
 
-**When rendering** is what a render to a file gets. Best makes every
-band that follows the level linear, where the parts allow, whatever
-each is set to: it costs time, which a render has, and is no later.
+**When rendering** is what a render to a file gets. With the phase
+as filters, in a 44.1 or 48 kHz project, Best runs the bands at
+twice the rate, where a band near the top is the curve drawn and not
+a tenth of a dB off it; the render is 53 samples late for it, which
+your host is told. With the phase Linear, Best makes every band that
+follows the level linear, where the parts allow, whatever each is
+set to: it costs time, which a render has, and is no later.
 As playing leaves each as it is set. A band that is linear is a
 little different on its sides while it moves from the same band run
 as a filter, so at Best a render of bands not set linear is not

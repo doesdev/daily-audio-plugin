@@ -6,6 +6,10 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- `Twice`: a pair of sounds taken to twice the rate together and
+  brought back, for what works on both at once and bends nothing.
+  Only what was done goes through the filter, so with nothing done
+  the pair comes back whole to the last bit.
 - Listening to a band can be to only what it adds or takes away:
   `Eq::hear_how(index, true)` is the whole sound less the sound
   without that band, every other band still in it; in linear phase

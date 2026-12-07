@@ -472,6 +472,79 @@ impl<T: Bend> Oversampled<T> {
     }
 }
 
+/// Two sounds taken to twice the rate together and brought back,
+/// for what works on a pair at once and bends nothing: an equaliser
+/// whose bands may be on the middle or the sides, whose curve is
+/// nearer the one drawn when it is not close under half the rate.
+/// As with a bend, only what was done to the sound goes through the
+/// filters; the sound itself waits, whole, and the two are added.
+/// So the top of the sound is never lost, only what was done to it
+/// past where the filters end. Works out its filter when made, so
+/// never on the audio thread.
+#[derive(Clone, Copy)]
+pub struct Twice {
+    taps: Taps,
+    halves: [Half; 2],
+    dry: [[f32; PAD]; 2],
+    at: usize,
+    lag: usize,
+}
+
+impl Twice {
+    /// `rendering` picks the steeper filter, which keeps more out
+    /// and is later for it.
+    pub fn new(rendering: bool) -> Self {
+        let taps = design(0, if rendering { RENDERING_DB } else { PLAYING_DB });
+        Self {
+            taps,
+            halves: [Half::new(); 2],
+            dry: [[0.0; PAD]; 2],
+            at: 0,
+            lag: 2 * taps.m + 1,
+        }
+    }
+
+    /// Samples the sound comes out late by.
+    pub fn delay(&self) -> usize {
+        self.lag
+    }
+
+    /// Forgets the sound so far.
+    pub fn reset(&mut self) {
+        *self = Self {
+            taps: self.taps,
+            lag: self.lag,
+            ..Self::new(false)
+        };
+    }
+
+    /// One sample of each sound through `f`, which is given a pair
+    /// at twice the rate and so is called twice.
+    #[inline]
+    pub fn next(
+        &mut self,
+        (left, right): (f32, f32),
+        mut f: impl FnMut(f32, f32) -> (f32, f32),
+    ) -> (f32, f32) {
+        let (l, r) = (
+            self.halves[0].rise(&self.taps, left),
+            self.halves[1].rise(&self.taps, right),
+        );
+        let (first, second) = (f(l.0, r.0), f(l.1, r.1));
+        // What comes back down is what was done, not the sound.
+        let done = (
+            self.halves[0].fall(&self.taps, first.0 - l.0, second.0 - l.1),
+            self.halves[1].fall(&self.taps, first.1 - r.0, second.1 - r.1),
+        );
+        self.dry[0][self.at] = left;
+        self.dry[1][self.at] = right;
+        let late = (self.at + PAD - self.lag) % PAD;
+        let out = (self.dry[0][late] + done.0, self.dry[1][late] + done.1);
+        self.at = (self.at + 1) % PAD;
+        out
+    }
+}
+
 /// Chooses a rate from the sound: `next` is given each sample going
 /// into the bend and how far up its curve that sample reaches
 /// (`f32::INFINITY` for a curve with a corner in reach), and answers
@@ -599,6 +672,52 @@ mod tests {
         (0..n)
             .map(|i| (std::f64::consts::TAU * hz as f64 * i as f64 / RATE as f64).sin() as f32)
             .collect()
+    }
+
+    #[test]
+    fn a_pair_at_twice_the_rate_with_nothing_done_is_the_pair_late_and_whole() {
+        for rendering in [false, true] {
+            let mut twice = Twice::new(rendering);
+            let late = twice.delay();
+            assert!(late > 0 && late < PAD);
+            // Noise to the very top: nothing of it is lost.
+            let mut seed = 3u32;
+            let x: Vec<(f32, f32)> = (0..4000)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    let a = (seed >> 8) as f32 / (1 << 23) as f32 - 1.0;
+                    (a, -0.5 * a)
+                })
+                .collect();
+            for (i, pair) in x.iter().enumerate() {
+                let out = twice.next(*pair, |l, r| (l, r));
+                if i >= late {
+                    assert_eq!(out, x[i - late], "sample {i}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_done_to_a_pair_at_twice_the_rate_comes_back_done_and_as_late() {
+        let mut twice = Twice::new(true);
+        let late = twice.delay();
+        let tone = sine(1000.0, 8000);
+        let mut worst = 0.0f32;
+        for (i, x) in tone.iter().enumerate() {
+            // The left doubled, and the right made of the left: what
+            // works on a pair sees both at once.
+            let out = twice.next((*x, 0.0), |l, _| (2.0 * l, -l));
+            if i >= late + 200 {
+                let was = tone[i - late];
+                worst = worst.max((out.0 - 2.0 * was).abs().max((out.1 + was).abs()));
+            }
+        }
+        assert!(worst < 1e-4, "{worst}");
+        // Reset, it has forgotten: silence in is silence out at once.
+        twice.reset();
+        assert_eq!(twice.next((0.0, 0.0), |l, r| (l, r)), (0.0, 0.0));
+        assert_eq!(twice.delay(), late);
     }
 
     // How far `out` is from `input` made `delay` late, at worst, once
