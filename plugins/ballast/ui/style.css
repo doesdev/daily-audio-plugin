@@ -1,0 +1,11 @@
+/* Ballast's own look, over the kit's. A tab has five settings in one
+   row, where the kit has four: a band's switch and its four, with
+   room for the switch's words, and the core's five alike. */
+.kit-values:has(> :nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: 14px;
+}
+
+.kit-values:has(> [data-key$='_on']) {
+  grid-template-columns: 1.3fr 1.25fr 0.9fr 0.9fr 1.15fr;
+}

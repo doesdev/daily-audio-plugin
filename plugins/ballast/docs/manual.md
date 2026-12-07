@@ -1,0 +1,175 @@
+# Ballast
+
+Three bands of an equaliser, made by coils on one core, and a key
+that fills the core. The key is another track, routed to the
+sidechain. It is never heard here: for as long as it sounds, every
+band that is on moves up and widens, so there is less of it where it
+was set, and when the key stops the bands come back. Where a ducker
+turns a track down, this moves bands of it out of the way. It is in
+VST3 and CLAP, for Windows.
+
+![The editor](images/editor.png)
+
+## Getting started
+
+Put it on the track that should make room: a pad under a vocal, a
+bass under a kick. Route the other track to its sidechain and turn
+**Sidechain** on, at the foot. Set the middle band where the track
+is in the way, and turn **Key**, on the Core tab, up until the bar
+under the picture fills when the other track sounds.
+
+With no sidechain routed it still works: the key is then the sound
+itself, between the pitches the Sidechain sheet sets.
+
+![As it starts](images/starts.png)
+
+### The picture
+
+Pitch runs along the bottom and dB up the side. The line is what the
+bands that are on do together, and each band has a dot. A band that
+is off is a ring on the line of nothing.
+
+Along the top is the key, as its last few seconds. Under the bands
+is the core, as one bar in two parts: the stronger part is what the
+key has put into it, and the fainter part after it is what the sound
+itself has, which **Drive** sets.
+
+When the core fills, the line moves away from where the bands were
+set, which stays as a dotted line: each band further up and wider.
+
+The line is worked out from how full the core is, to show which way
+the bands have gone and about how far. It is not a measurement of
+the sound.
+
+Drag a dot across for its band's pitch and up for its gain; hold
+Shift for a tenth of the speed. A double-click on a dot puts its gain
+back to nothing.
+
+### Setting things
+
+The sheet has four tabs: one for each band and one for the core.
+Drag a number to change it, hold Shift for fine, double-click it to
+type one, or double-click its line for the default.
+
+![The low band's tab, in the light theme](images/light.png)
+
+![The dense layout](images/dense.png)
+
+## The settings
+
+### The three bands
+
+Each band has a switch, a **Shape** (Bell, Low shelf or High shelf),
+a **Frequency**, a **Gain** and a **Width**. These are the band with
+the key silent.
+
+The switch is whether the band is there at all. Off, it does nothing
+to the sound and puts nothing in the core, whatever it is set to.
+Ballast starts with the middle band on and the other two off.
+
+![The top band off](images/off.png)
+
+A host lists them by band:
+
+- **Low band**, **Middle band**, **Top band**, the three switches;
+- **Low shape**, **Low frequency**, **Low gain**, **Low width**;
+- **Middle shape**, **Middle frequency**, **Middle gain**,
+  **Middle width**;
+- **Top shape**, **Top frequency**, **Top gain**, **Top width**.
+
+### The core
+
+![Key held](images/held.png)
+
+**Key** is how hard the key is pushed into the core. At nothing the
+key does nothing. A low key fills the core far sooner than a high
+one at the same level, as a coil's flux falls with pitch: a kick
+moves the bands a long way and a hi-hat hardly at all.
+
+**Drive** is how hard the sound itself is pushed into the core, as
+in Yoke. At nothing only the key moves the bands.
+
+**Size** is the pitch at which a full level fills the core, for the
+key and for the bands alike.
+
+**Iron** is what the core is made of. Nickel holds straight and then
+gives way at once. Steel bends early and gently, gives up its lift
+sooner, and remembers which way it was last pushed.
+
+### The sidechain
+
+![The Sidechain sheet](images/sidechain.png)
+
+**Sidechain**, at the foot, is the switch: on, the key is the track
+routed to the sidechain; off, it is the sound itself. The button in
+it opens the sheet for what is followed. **Part followed** is all of
+it, its middle or its sides. **Followed from** and **Followed to**
+are the pitches it is followed between. **Hear followed** plays what
+is followed in place of the sound, to set those by ear.
+
+With the switch on and nothing routed, nothing pushes the core but
+Drive.
+
+### The coil's window
+
+![The coil's window](images/coil.png)
+
+Coil, at the foot, opens the core by itself: Drive, Size and Iron,
+which are the same three as on the Core tab, with a character to
+choose. A character is a kind of core to start from; it sets those
+three and leaves Key and everything else alone. At rest puts the
+three back. The small picture is the first band that is on.
+
+### Levels, Mix and quality
+
+**Input** and **Output** are the knob of two rings beside the meters,
+and **Link levels** ties them so that pushing the input harder does
+not make it louder. **Mix** is how much of what comes out is the
+bands; the sound it is mixed with waits as long as they are late.
+**Match**, the two bars on the header, holds the level going out to
+the level coming in. **Bypass** is the power button.
+
+**Oversampling** and **When rendering**, in Settings, set the rate
+the coils run at. A coil bends the sound, and at a higher rate what
+it adds does not fold back into hearing.
+
+The output never goes past 18 dB over full scale.
+
+## What it cannot do
+
+It does not find where two tracks clash: the bands are set by hand.
+Nothing slows the core: the key fills it at the pace of its own
+wave, so a low key moves the bands at its own pitch and can be heard
+in the sound as a roughness. And it only moves bands up.
+
+## Troubleshooting
+
+**Nothing moves.** Turn Sidechain on and check the other track is
+routed to it: the Key meter shows what is coming. Then turn Key up.
+
+**The sound is rough while the key plays.** That is the core
+following the key's own wave. Less Key, some steel in Iron, or
+following the key from a higher pitch softens it.
+
+**A band does nothing.** Its switch is off: its dot is a ring.
+
+**The line on the picture is not what I hear exactly.** It is worked
+out from how full the core is, not measured.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 6 dB is 6 dB everywhere, and a value past another's range
+stops at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project. Each instance is listed by the
+track it is on and then its plugin, as in "Drum Bus, Undertow". Where
+a host does not tell a plugin its track, or two would read alike,
+they are numbered in the order they were added.

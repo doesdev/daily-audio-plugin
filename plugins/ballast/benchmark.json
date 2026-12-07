@@ -1,0 +1,65 @@
+{
+  "plugin": "ballast",
+  "kind": "Sidechain equaliser: bands of one track moved by another",
+  "leaders": [
+    {
+      "who": "Wavesfactory Trackspacer",
+      "does": "Paid. A 32 band equaliser that reads the sidechain's spectrum and cuts the reverse of it from the track, with one Amount, low and high cut on what is followed, attack and release, mid and side, and a way to hear the sidechain",
+      "source": "https://www.pluginboutique.com/product/2-Effects/71-Dynamics-Processor/3259-Trackspacer"
+    },
+    {
+      "who": "MeldaProduction MAutoDynamicEq",
+      "does": "Paid. Every band has a level processor of its own that can measure the band or a sidechain, through the band's filter or another, and move the band by it, with attack and release",
+      "source": "https://r2.gear4music.com/media/85/854136/download_854136.pdf"
+    },
+    {
+      "who": "ZL Equalizer",
+      "does": "Free. 16 bands, each of which can be dynamic from the track or an external sidechain through a band-pass linked to the band, with a display of where the two collide, five stereo modes and a solo for what a band affects",
+      "source": "https://zl-audio.github.io/plugins/zlequalizer/manual"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "The bands as set and as the core has them now, the key's last few seconds, and the core as one bar in two parts, the key's and the sound's own. Under Trackspacer and ZL, which draw the spectra of both sounds behind the curve and where they collide: this draws no spectrum, its curve is worked out from how full the core is and not measured, and a band's width has no handle on the picture."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift; a dot and its numbers are the same settings; a double-click on a dot puts its gain back."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear it beside the sound as it came; Hear plays what is followed."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot, Key's above all; the bar says in words how full the core is and whether that is the key's doing or the sound's."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities; the words under the picture shorten when it is narrow."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look. It moves bands where the leaders turn them down, by a core filling and with no detector, attack or release: the key fills the core at the pace of its own wave, which marks the sound with it. It does not find where two tracks clash, which Trackspacer does by itself. Nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, and five characters of core in the coil's window. Every leader ships more."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each side with a core of its own; which part of the key is followed, the middle or the sides, is on the Sidechain sheet",
+    "tube": "There is no valve in it",
+    "transformer": "Its iron is a coil's core, not a transformer's: the same levers under the coil's own names",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": "Its three bands are its own; a Mix set by band over an equaliser's bands would be two sets of bands on one picture",
+    "follow": true,
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend and move, so they are the coil's",
+    "coil": true
+  }
+}
