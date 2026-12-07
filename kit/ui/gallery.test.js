@@ -1377,6 +1377,37 @@ test('a valve and a transformer each have a window, the same everywhere', async 
   })
 })
 
+test('the coil has a window beside the valve\'s and the transformer\'s', async (assert) => {
+  const titles = `[...document.querySelectorAll('.kit-tone .kit-title')]
+    .map((el) => el.firstChild.textContent)`
+  const plainOf = (tab, name) => tab.evaluate(`(() => {
+    const s = window.kit.store.get()
+    const i = s.params.findIndex((p) => p.key === '${name}')
+    return s.texts[i]
+  })()`)
+  await onGallery('tone', [['click', '.kit-open-coil']], async (tab) => {
+    assert.is(await text(tab, '.kit-panel-title'), 'Coil')
+    // The core's three levers; how much of it bands share is not one.
+    assert.deepEqual(await tab.evaluate(titles), ['Drive', 'Size', 'Iron'])
+    assert.true(await has(tab, '.kit-tone-curve canvas'))
+    assert.is(await text(tab, '.kit-character'), 'Character')
+    await click(tab, '.kit-character')
+    await click(tab, { sel: '.kit-pop button', text: 'A large steel choke' })
+    assert.is(await text(tab, '.kit-character'), 'A large steel choke')
+    assert.is(await plainOf(tab, 'coil_size'), '60 Hz')
+    // A character leaves alone what is not the window's.
+    assert.is(await plainOf(tab, 'coil_share'), '100 %')
+    await tab.evaluate(`(() => {
+      const s = window.kit.store.get()
+      window.kit.session.put(
+        s.params.findIndex((p) => p.key === 'coil_share'), 0.25)
+    })()`)
+    await click(tab, '.kit-rest')
+    assert.is(await plainOf(tab, 'coil_size'), '100 Hz')
+    assert.is(await plainOf(tab, 'coil_share'), '25 %', 'nor does At rest')
+  })
+})
+
 test('a plugin with neither has no way into a window, and theirs stay off the sheet', async (assert) => {
   await onGallery('main', [], async (tab) => {
     // The gallery has both, so both ways in are there, but none of
@@ -1580,13 +1611,48 @@ test('the Sidechain sheet fits as it sits, and given the whole window shows its 
 test('the foot\'s first words fit their two lines before anything is pointed at', async (assert) => {
   // The tone page's foot is the fullest: a switch and two windows.
   await onGallery('tone', [], async (tab) => {
-    await tab.evaluate(
-      'new Promise((r) => requestAnimationFrame(() => r(true)))')
-    const [full, box] = await tab.evaluate(`(() => {
+    // Once the typeface has come and the page has had a frame to
+    // fit its words in it, which it does unasked.
+    await tab.evaluate(`document.fonts.ready.then(() =>
+      new Promise((r) => requestAnimationFrame(() =>
+        requestAnimationFrame(() => r(true)))))`)
+    const [full, box, said] = await tab.evaluate(`(() => {
       const el = document.querySelector('.kit-hint')
-      return [el.scrollHeight, el.clientHeight]
+      return [el.scrollHeight, el.clientHeight,
+        el.textContent + ' at ' + el.style.fontSize +
+        ' in ' + el.clientWidth]
     })()`)
+    if (full > box + 1) throw new Error(`${full} in ${box}: ${said}`)
+    assert.true(full <= box + 1)
+  })
+})
+
+test('a foot too crowded for its first words says them in fewer, whole', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    const read = `(() => {
+      const el = document.querySelector('.kit-hint')
+      return [el.textContent, el.scrollHeight, el.clientHeight]
+    })()`
+    // Three ways into windows and a narrow sheet: no room for it all.
+    await tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-hint')
+      el.style.flex = '0 0 235px'
+      window.dispatchEvent(new Event('resize'))
+      return true
+    })()`)
+    const [said, full, box] = await tab.evaluate(read)
+    assert.is(said,
+      'Drag a number to change it. Shift for fine. Double-click to type one.')
     assert.true(full <= box + 1, `${full} in ${box}`)
+    // Given the room back, it says the whole of it again.
+    await tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-hint')
+      el.style.flex = ''
+      window.dispatchEvent(new Event('resize'))
+      return true
+    })()`)
+    const [again] = await tab.evaluate(read)
+    assert.true(again.endsWith('or its line for the default.'))
   })
 })
 

@@ -477,6 +477,15 @@ shape to the top of hearing, and `docs/eq.md` has how near, why,
 what it costs and where it is under the best.
 
 A plugin takes it in three places. In `PARAMS`, the bands' settings:
+A plugin with a coil's settings (`kit::coil_drive` and the rest) has
+the coil's window on its foot with nothing more to do. To have the
+window draw the plugin's own band, the page sets `ui.coilBand` to a
+function giving `{ shape, hz, gain, q }` (the shapes are `COIL_BELL`,
+`COIL_LOW_SHELF` and `COIL_HIGH_SHELF`), and a meter with the key
+`core`, 0 to 1, is how full the window draws the core. `coilBandDb`
+and `coilHardAt` are the page's sums for such a band, for a
+plugin's own picture.
+
 `kit::eq_bands::<N>(EqSet::Main, first_id)` is seventeen settings
 for each of `N / 17` bands, each band keeping twenty ids, and
 `kit::joined` puts a plugin's own list and that one together;

@@ -75,5 +75,5 @@ Against Pulsar MP-EQ, UA's Massive Passive, MPEQ-1 and Warmy EP1A, by
 - Character: the house look, and a sound that is no real unit's,
   where the leaders are loved for sounding like one. Nobody has
   listened to it.
-- Presets: five. Far fewer than any of the four ship. The character
-  to choose at the foot that its boards drew is not built.
+- Presets: five, and five characters of core in the coil's window.
+  Far fewer than any of the four ship.

@@ -2261,6 +2261,10 @@ export const header = (ui, opts = {}) => {
 // when it is over none.
 const HOW = 'Drag a number to change it. Shift for fine. Double-click it ' +
   'to type one, or its line for the default.'
+// The same in fewer words, for a foot so full of ways into windows
+// that the whole of it will not go in two lines at any size.
+const HOW_SHORT = 'Drag a number to change it. Shift for fine. ' +
+  'Double-click to type one.'
 
 export const foot = (ui, ...children) => {
   const what = h('b.kit-hint-what')
@@ -2268,16 +2272,35 @@ export const foot = (ui, ...children) => {
   const line = h('p.kit-hint', { 'aria-live': 'polite' }, what, about)
   // Its box is two lines and stays two lines: a longer text is drawn
   // smaller, so pointing at a control never moves anything.
+  // At rest it says how the controls work: in full where that fits
+  // at the smallest size, and in fewer words where it does not, so
+  // it never ends in an ellipsis.
+  const rest = () => {
+    about.textContent = HOW
+    fitText(line)
+    if (line.scrollHeight <= line.clientHeight + 1) return
+    about.textContent = HOW_SHORT
+    fitText(line)
+  }
   ui.hint = (title, text) => {
     what.textContent = title ?? ''
-    about.textContent = title ? (text || '') : HOW
+    if (!title) return rest()
+    about.textContent = text || ''
     fitText(line)
   }
   // What it says before anything is pointed at is fitted too, once
   // it is on the page and whenever the room for it changes.
-  const fit = () => { if (line.isConnected) fitText(line) }
+  const fit = () => {
+    if (!line.isConnected) return
+    if (what.textContent) return fitText(line)
+    rest()
+  }
   requestAnimationFrame(fit)
   window.addEventListener('resize', fit)
+  // And again once the house's typeface has come: it is fetched, and
+  // words fitted in whatever stood in for it are not fitted in it.
+  document.fonts?.ready.then(fit)
+  document.fonts?.addEventListener?.('loadingdone', fit)
   // A plugin with a valve or a transformer gets the way into its
   // window here, the same place in every one.
   return h('footer.kit-foot', {}, children, toneButtons(ui), line)
@@ -4714,6 +4737,100 @@ const fedBack = (curve, back) => (x) => {
 // What each window is: its settings by key, its curve from them, and
 // its characters: settings of the levers that stand for a kind of
 // part. docs/tone.md says what each is after and how well founded.
+// A band made by a coil, for a page to draw: what it does at a pitch
+// as set and as its core has it. The sums are the sound's own
+// (`kit_dsp::Inductor`): the state variable filter with its first sum
+// kept as flux, whose current is the flux times how hard the core is
+// to magnetise. With the core at rest that is the plain band.
+
+// How much of its inductance a coil keeps when its core is full.
+export const COIL_FLOOR = 0.15
+// The shapes such a band can be.
+export const [COIL_BELL, COIL_LOW_SHELF, COIL_HIGH_SHELF] = [0, 1, 2]
+
+// How hard a core is to magnetise when it is `full`, 0 to 1: once
+// at rest, and one over the floor when full.
+export const coilHardAt = (full) =>
+  1 + (1 / COIL_FLOOR - 1) * clamp(full, 0, 1)
+
+// What a band does at a pitch, in dB, with its core `hard` to
+// magnetise. A band is `{ shape, hz, gain, q }`.
+export const coilBandDb = (band, hz, hard = 1) => {
+  const amp = Math.pow(10, band.gain / 40)
+  const q = clamp(band.q, 0.1, 40)
+  // The filter's own three (after Simper): a shelf moves its corner
+  // by the root of its gain so its middle stays where it was asked.
+  const [corner, k, through, lift, low] = band.shape === COIL_LOW_SHELF
+    ? [band.hz / Math.sqrt(amp), 1 / q, 1, (amp - 1) / q, amp * amp - 1]
+    : band.shape === COIL_HIGH_SHELF
+      ? [band.hz * Math.sqrt(amp), 1 / q, amp * amp, (1 - amp) * amp / q,
+          1 - amp * amp]
+      : [band.hz, 1 / (q * amp), 1, (amp * amp - 1) / (q * amp), 0]
+  const w = hz / corner
+  // Over s squared, plus k hard s, plus hard: its size squared.
+  const under = (hard - w * w) ** 2 + (k * hard * w) ** 2
+  // The sound itself, the current (hard s over that) and what is on
+  // the capacitor (hard over that), as a real part and an imaginary.
+  const re = through + (lift * hard * w * (k * hard * w) +
+    low * hard * (hard - w * w)) / under
+  const im = (lift * hard * w * (hard - w * w) -
+    low * hard * (k * hard * w)) / under
+  return 10 * Math.log10(Math.max(1e-12, re * re + im * im))
+}
+
+// The coil's own picture in its window: a band as it is set, dotted,
+// and as the core has it now, with a bar under them for how full the
+// core is. The band is the plugin's (`ui.coilBand`, a function giving
+// one) or, where it gives none, a lift an octave over the core's
+// size; how full is the plugin's meter `core`, and with none the core
+// is drawn at rest. It moves with the sound.
+const coilPicture = (ui, pen, plain) => {
+  const { ctx, width, height, ink, held } = pen
+  const band = ui.coilBand?.() ?? {
+    shape: COIL_BELL, hz: 2 * (plain.coil_size ?? 100), gain: 9, q: 1.5
+  }
+  const full = clamp(ui.m.core?.value ?? 0, 0, 1)
+  // The meter holds the fullest the core has lately been; over a
+  // turn of the sound it is about half that.
+  const hard = coilHardAt(0.5 * full)
+  const [bar, room] = [3, 12]
+  const tall = height - room
+  const span = Math.max(12, Math.abs(band.gain) * 1.3)
+  const at = (px) => 20 * 1000 ** (px / width)
+  const y = (db) => tall / 2 - clamp(db / span, -1, 1) * (tall / 2 - 2)
+  const line = (fn) => {
+    ctx.beginPath()
+    Array.from({ length: Math.ceil(width / 2) + 1 }, (_, i) => i * 2)
+      .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+        .call(ctx, px, y(fn(at(px)))))
+    ctx.stroke()
+  }
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = ink('--track')
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(0, Math.round(y(0)) + 0.5)
+  ctx.lineTo(width, Math.round(y(0)) + 0.5)
+  ctx.stroke()
+  ctx.strokeStyle = ink('--soft')
+  ctx.lineWidth = 1.5
+  ctx.setLineDash([2, 5])
+  line((hz) => coilBandDb(band, hz))
+  ctx.setLineDash([])
+  ctx.strokeStyle = ink(held ? '--touch' : '--ink')
+  ctx.lineWidth = 2
+  line((hz) => coilBandDb(band, hz, hard))
+  ctx.fillStyle = ink('--track')
+  ctx.beginPath()
+  ctx.roundRect(0, height - bar - 2, width, bar, bar / 2)
+  ctx.fill()
+  ctx.fillStyle = ink(held ? '--touch' : '--ink')
+  ctx.beginPath()
+  ctx.roundRect(0, height - bar - 2, width * full, bar, bar / 2)
+  ctx.fill()
+}
+
 export const TONES = {
   tube: {
     name: 'Tube',
@@ -4823,19 +4940,56 @@ export const TONES = {
         }
       }
     ]
+  },
+  coil: {
+    name: 'Coil',
+    note: 'The coil and its core',
+    prefix: 'coil_',
+    // The core's three levers. How much of one core a plugin's bands
+    // share is that plugin's own, on its own sheet.
+    only: ['drive', 'size', 'iron'],
+    order: ['drive', 'size', 'iron'],
+    says: 'The band as it is set, dotted, and as the coil has it now; ' +
+      'under them, how full the core is',
+    picture: coilPicture,
+    characters: [
+      {
+        name: 'A large steel choke',
+        values: { coil_drive: 60, coil_size: 60, coil_iron: 90 }
+      },
+      {
+        name: 'A small nickel coil',
+        values: { coil_drive: 50, coil_size: 300, coil_iron: 5 }
+      },
+      {
+        name: 'A toroid, half and half',
+        values: { coil_drive: 40, coil_size: 120, coil_iron: 40 }
+      },
+      {
+        name: 'Barely leaned on',
+        values: { coil_drive: 15, coil_size: 100, coil_iron: 20 }
+      },
+      {
+        name: 'Pushed until it gives',
+        values: { coil_drive: 90, coil_size: 150, coil_iron: 60 }
+      }
+    ]
   }
 }
 
 // The handles of a window's settings, in the window's own order
 // whatever order the plugin lists them in.
 const toneHandles = (ui, kind) => {
-  const { prefix, order } = TONES[kind]
+  const { prefix, order, only } = TONES[kind]
+  const named = (handle) => handle.row.key.slice(prefix.length)
   const place = (handle) => {
-    const at = order.indexOf(handle.row.key.slice(prefix.length))
+    const at = order.indexOf(named(handle))
     return at < 0 ? order.length : at
   }
   return Object.values(ui.p)
     .filter((handle) => handle.row.key.startsWith(prefix))
+    // A window that says which settings are its own has only those.
+    .filter((handle) => !only || only.includes(named(handle)))
     .sort((a, b) => place(a) - place(b))
 }
 
@@ -4846,7 +5000,8 @@ const tonePicture = (ui, kind, handles) => {
   const tone = TONES[kind]
   const canvas = h('canvas')
   const el = h('div.kit-tone-curve', {
-    role: 'img', 'aria-label': `The ${tone.name.toLowerCase()}'s curve`
+    role: 'img',
+    'aria-label': tone.says ?? `The ${tone.name.toLowerCase()}'s curve`
   }, canvas)
   const paint = () => {
     const [width, height] = [canvas.clientWidth, canvas.clientHeight]
@@ -4862,6 +5017,12 @@ const tonePicture = (ui, kind, handles) => {
     const ink = (name) => style.getPropertyValue(name).trim()
     const plain = Object.fromEntries(
       handles.map((handle) => [handle.row.key, handle.plain]))
+    // A window with a picture of its own draws that.
+    if (tone.picture) {
+      const held = handles.some((handle) => handle.row.key === ui.touched())
+      tone.picture(ui, { ctx, width, height, ink, held }, plain)
+      return
+    }
     const curve = tone.curve(plain)
     const at = (x, y) => [
       (x / tone.reach + 1) / 2 * width,
@@ -4892,6 +5053,8 @@ const tonePicture = (ui, kind, handles) => {
   }
   const ask = () => requestAnimationFrame(paint)
   handles.forEach((handle) => handle.on(ask))
+  // The coil's picture moves with how full the core is.
+  if (tone.picture) ui.m.core?.on(() => { if (el.isConnected) ask() })
   ;['kit-touch', 'kit-theme', 'resize'].forEach((name) =>
     window.addEventListener(name, () => { if (el.isConnected) ask() }))
   ask()

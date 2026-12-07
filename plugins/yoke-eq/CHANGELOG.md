@@ -1,5 +1,12 @@
 # Yoke: what changed
 
+## 0.2.0 (2026-12-07)
+
+- Coil, at the foot, opens the core in a window of its own, with a
+  character to choose: a large steel choke, a small nickel coil and
+  three more. A character sets Drive, Size and Iron and leaves Share
+  alone.
+
 ## 0.1.1 (2026-12-06)
 
 - The words at the foot of the sheet no longer show the top of a

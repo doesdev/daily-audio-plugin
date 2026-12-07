@@ -4,9 +4,16 @@
 
 import test from 'mvt'
 import {
-  BELL, HIGH_SHELF, LOW_SHELF, acrossOf, bandDb, hardAt, hardOf, hzAt, nearest,
-  stackDb
+  BELL, HIGH_SHELF, LOW_SHELF, acrossOf, hardWith, hzAt, nearest, stackWith
 } from './yoke.js'
+// The kit's page, from where it is kept: a plugin's page is given it
+// beside its own files only when it is packed.
+import {
+  coilBandDb as bandDb, coilHardAt as hardAt
+} from '../../../kit/ui/kit.js'
+
+const stackDb = stackWith(bandDb)
+const hardOf = hardWith(hardAt)
 
 const near = (a, b, by) => Math.abs(a - b) < by
 const bell = { shape: BELL, hz: 1000, gain: 9, q: 2 }

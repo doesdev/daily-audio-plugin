@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- A foot with so many ways into windows that its first words would
+  not go in two lines now says them in fewer, whole, and never ends
+  them in an ellipsis. The foot's words are also fitted again once
+  the typeface has loaded, where before they could be left fitted
+  to whatever stood in for it. Found on Windows, where the gallery's
+  foot with all three windows cut them short.
+- The coil has its window, beside the valve's and the transformer's:
+  a character to choose, At rest, Done, the core's three levers and
+  a picture of a band as set and as the core has it now, with how
+  full the core is. Any plugin with the coil's settings has the way
+  in on its foot. `coilBandDb` and `coilHardAt` are the page's sums
+  for a band made by a coil.
 - `Twice`: a pair of sounds taken to twice the rate together and
   brought back, for what works on both at once and bends nothing.
   Only what was done goes through the filter, so with nothing done
