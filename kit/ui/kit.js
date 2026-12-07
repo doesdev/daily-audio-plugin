@@ -2261,6 +2261,10 @@ export const header = (ui, opts = {}) => {
 // when it is over none.
 const HOW = 'Drag a number to change it. Shift for fine. Double-click it ' +
   'to type one, or its line for the default.'
+// The same in fewer words, for a foot so full of ways into windows
+// that the whole of it will not go in two lines at any size.
+const HOW_SHORT = 'Drag a number to change it. Shift for fine. ' +
+  'Double-click to type one.'
 
 export const foot = (ui, ...children) => {
   const what = h('b.kit-hint-what')
@@ -2268,14 +2272,29 @@ export const foot = (ui, ...children) => {
   const line = h('p.kit-hint', { 'aria-live': 'polite' }, what, about)
   // Its box is two lines and stays two lines: a longer text is drawn
   // smaller, so pointing at a control never moves anything.
+  // At rest it says how the controls work: in full where that fits
+  // at the smallest size, and in fewer words where it does not, so
+  // it never ends in an ellipsis.
+  const rest = () => {
+    about.textContent = HOW
+    fitText(line)
+    if (line.scrollHeight <= line.clientHeight + 1) return
+    about.textContent = HOW_SHORT
+    fitText(line)
+  }
   ui.hint = (title, text) => {
     what.textContent = title ?? ''
-    about.textContent = title ? (text || '') : HOW
+    if (!title) return rest()
+    about.textContent = text || ''
     fitText(line)
   }
   // What it says before anything is pointed at is fitted too, once
   // it is on the page and whenever the room for it changes.
-  const fit = () => { if (line.isConnected) fitText(line) }
+  const fit = () => {
+    if (!line.isConnected) return
+    if (what.textContent) return fitText(line)
+    rest()
+  }
   requestAnimationFrame(fit)
   window.addEventListener('resize', fit)
   // A plugin with a valve or a transformer gets the way into its

@@ -1621,6 +1621,35 @@ test('the foot\'s first words fit their two lines before anything is pointed at'
   })
 })
 
+test('a foot too crowded for its first words says them in fewer, whole', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    const read = `(() => {
+      const el = document.querySelector('.kit-hint')
+      return [el.textContent, el.scrollHeight, el.clientHeight]
+    })()`
+    // Three ways into windows and a narrow sheet: no room for it all.
+    await tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-hint')
+      el.style.flex = '0 0 235px'
+      window.dispatchEvent(new Event('resize'))
+      return true
+    })()`)
+    const [said, full, box] = await tab.evaluate(read)
+    assert.is(said,
+      'Drag a number to change it. Shift for fine. Double-click to type one.')
+    assert.true(full <= box + 1, `${full} in ${box}`)
+    // Given the room back, it says the whole of it again.
+    await tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-hint')
+      el.style.flex = ''
+      window.dispatchEvent(new Event('resize'))
+      return true
+    })()`)
+    const [again] = await tab.evaluate(read)
+    assert.true(again.endsWith('or its line for the default.'))
+  })
+})
+
 test('a character sets the whole window in one step, and is named while it holds', async (assert) => {
   const said = (tab) => text(tab, '.kit-character')
   const pick = async (tab, name) => {

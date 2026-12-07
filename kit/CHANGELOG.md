@@ -6,6 +6,10 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- A foot with so many ways into windows that its first words would
+  not go in two lines now says them in fewer, whole, and never ends
+  them in an ellipsis. Found on Windows, where the gallery's foot
+  with all three windows cut them short.
 - The coil has its window, beside the valve's and the transformer's:
   a character to choose, At rest, Done, the core's three levers and
   a picture of a band as set and as the core has it now, with how
