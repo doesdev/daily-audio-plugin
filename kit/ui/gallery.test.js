@@ -1377,6 +1377,37 @@ test('a valve and a transformer each have a window, the same everywhere', async 
   })
 })
 
+test('the coil has a window beside the valve\'s and the transformer\'s', async (assert) => {
+  const titles = `[...document.querySelectorAll('.kit-tone .kit-title')]
+    .map((el) => el.firstChild.textContent)`
+  const plainOf = (tab, name) => tab.evaluate(`(() => {
+    const s = window.kit.store.get()
+    const i = s.params.findIndex((p) => p.key === '${name}')
+    return s.texts[i]
+  })()`)
+  await onGallery('tone', [['click', '.kit-open-coil']], async (tab) => {
+    assert.is(await text(tab, '.kit-panel-title'), 'Coil')
+    // The core's three levers; how much of it bands share is not one.
+    assert.deepEqual(await tab.evaluate(titles), ['Drive', 'Size', 'Iron'])
+    assert.true(await has(tab, '.kit-tone-curve canvas'))
+    assert.is(await text(tab, '.kit-character'), 'Character')
+    await click(tab, '.kit-character')
+    await click(tab, { sel: '.kit-pop button', text: 'A large steel choke' })
+    assert.is(await text(tab, '.kit-character'), 'A large steel choke')
+    assert.is(await plainOf(tab, 'coil_size'), '60 Hz')
+    // A character leaves alone what is not the window's.
+    assert.is(await plainOf(tab, 'coil_share'), '100 %')
+    await tab.evaluate(`(() => {
+      const s = window.kit.store.get()
+      window.kit.session.put(
+        s.params.findIndex((p) => p.key === 'coil_share'), 0.25)
+    })()`)
+    await click(tab, '.kit-rest')
+    assert.is(await plainOf(tab, 'coil_size'), '100 Hz')
+    assert.is(await plainOf(tab, 'coil_share'), '25 %', 'nor does At rest')
+  })
+})
+
 test('a plugin with neither has no way into a window, and theirs stay off the sheet', async (assert) => {
   await onGallery('main', [], async (tab) => {
     // The gallery has both, so both ways in are there, but none of
