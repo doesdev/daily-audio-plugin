@@ -585,6 +585,29 @@ pub const fn coil_share(id: u32) -> Param {
     )
 }
 
+/// For a plugin with several bands of its own (`kit_dsp::Coils`):
+/// one band's switch. Off, the band has no part in the sound or in
+/// the core, which `Coils::on` sees to. The key and the title are
+/// the plugin's, since they name the band.
+pub const fn coil_on(
+    id: u32,
+    key: &'static str,
+    title: &'static str,
+    group: &'static str,
+) -> Param {
+    toggle(id, key, title, group, true)
+        .short("Band")
+        .about("Whether this band is there at all. Off, it has no part in the sound or in the core")
+}
+
+/// For a core with a winding a key is sent through
+/// (`kit_dsp::Winding`): how hard the key is pushed into it.
+pub const fn coil_key(id: u32) -> Param {
+    share(id, "coil_key", "Key", "Coil").about(
+        "How hard the key is pushed into the core. It is never heard: it only fills the iron, and every band on the core gives way for as long as it sounds",
+    )
+}
+
 /// A level meter.
 pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
     Param {

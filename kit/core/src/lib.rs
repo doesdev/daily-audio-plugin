@@ -37,11 +37,11 @@ pub use link::{Links, Peer};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, KEY_FROM, KEY_HEAR, KEY_OF, KEY_TO, Kind, MATCH, MIX, Param,
     Quality, Rate, SIDES_FROM, balance, band_border, band_count, band_mix, bypass, coil_drive,
-    coil_iron, coil_share, coil_size, input_level, iron_drive, iron_grip, iron_material, iron_ring,
-    iron_size, iron_source, iron_top, key, key_from, key_half, key_hear, key_of, key_to,
-    level_link, level_match, list, listen, meter, mix, output_level, oversampling, quality, range,
-    render_quality, sides_from, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid,
-    tube_sag, tube_stage,
+    coil_iron, coil_key, coil_on, coil_share, coil_size, input_level, iron_drive, iron_grip,
+    iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
+    key_of, key_to, level_link, level_match, list, listen, meter, mix, output_level, oversampling,
+    quality, range, render_quality, sides_from, toggle, tube_bias, tube_bloom, tube_feedback,
+    tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};

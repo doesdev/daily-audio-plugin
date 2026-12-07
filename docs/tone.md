@@ -203,9 +203,27 @@ widen in time with it. With nothing shared it is the bands in a row.
 The way the bands of a real passive equaliser lean on one another is
 the circuit they share, through their impedances, and is not here.
 
+A band on a core can be off (`Coils::on`), and off means it is not
+there: no part in the sound, none in the core, and the others are
+sample for sample what they would be had it never been wound. That
+is the owner's rule of 7 December 2026 for every plugin with bands
+of its own, where it makes sense: a band that is switched off has no
+effect at all. A band set to do nothing is not the same thing, since
+its coil is still on the core and still fills it.
+
+A core can also be filled from beside by a winding that is not a
+band (`kit_dsp::Winding`, `Coils::next_beside`): a key sent through
+it fills the iron and is never heard. A coil's flux is its voltage
+summed over time, so a low key fills the core far sooner than a high
+one at the same level, by the pitch; `size` is the pitch a full
+level fills it at, as for a band, with the same eight times either
+way as the most and the least. It reaches every band whole,
+whatever they share with each other, since it is on the core itself.
+
 A plugin takes the coil as four settings: `kit::coil_drive`,
 `coil_size`, `coil_iron`, and `coil_share` where its bands are on
-one core. Yoke is the first to.
+one core. Yoke is the first to. `kit::coil_on` is a band's switch
+and `kit::coil_key` how hard a key is pushed into the core.
 
 Its window is the third beside the valve's and the transformer's,
 the way in at the same place on the foot: a character to choose, At
