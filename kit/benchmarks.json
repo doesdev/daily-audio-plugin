@@ -1453,12 +1453,17 @@
           "who": "SPL Transient Designer",
           "does": "A fast follower less a slower one turns a gain, on the whole sound, with no threshold and so at any level, and no delay",
           "source": "https://www.soundonsound.com/reviews/spl-transient-designer"
+        },
+        {
+          "who": "Fierro and Välimäki's enhanced fuzzy split (JAES 2023)",
+          "does": "Sines, transients and noise by soft masks from medians of the spectrum at two resolutions, 8192 and then 512 samples, on a whole file: the best in the one blind test there is, and the one that gained most on transients. Its authors say it struggles with vibrato",
+          "source": "https://arxiv.org/html/2210.14041v2"
         }
       ],
       "ours": "kit_dsp::Transients: twenty bands from 40 Hz to 16 kHz, spaced as the ear's are and evenly under 327 Hz, each two state variable filters in a row read for power with no ripple, quickly and slowly; a band strikes when its quick reading stands over its slow one and over what its neighbours have lost, so a sliding note is not a strike and a kick beside a bass note is. No delay; the same at any level and rate; both sides read as one. A steady tone, vibrato to four semitones and tremolo to 12 dB read nothing; two minutes each of white and pink noise give no false strike; a click on a tone is found in 0.02 ms; 475 hits on a chord and hiss are all found and none else claimed, on made sounds. 0.50% of a core, built a second time for processors that do four doubles at once. kit_dsp::TransientSplit: the strikes and the rest as two sounds, 1 to 5 ms late as asked, that sum to the sound to 140 dB under full at every rate, by being made as the sound less the strikes. Its bands are differences of smoothings by running means, which do not ring; each band's share for the strikes is how far its power stands over what it held before the strike; one share for both sides. A 6 kHz burst on a tone is taken to 21 dB with 25 dB of the tone left behind; a hat 25 dB under a bass note to 16 dB with the bass 81 dB down; nothing of a strike is in the strikes more than 2 ms ahead of it, to 50 dB. 1.0% to 1.5% of a core",
       "verdict": "under",
-      "gap": "The split is coarse: bands two octaves wide at their skirts and one share a band, so a kick and a bass note in one band are not told apart (5.5 dB of the kick's first 30 ms is left and 7 dB of the bass comes with it), where Eventide's split parts a strike from a note at the same pitch. Low strikes are found late: a tenth of the power of a kick's first 5 ms stays in the rest. A strike 6 dB over steady noise at its own pitch is found about half the time. A tone sweeping faster than 5 octaves a second reads as striking. None of the leaders has been measured on the same sounds, so nothing says either piece is better than theirs, and every figure is on sounds the tests make, not on recordings. Nobody has listened to either part. Neither has settings a plugin takes or a face",
-      "next": "docs/transients.md, in order: the offline reference by soft masks at two resolutions; a split in the spectrum at 10 to 25 ms; the leaders' own splits measured on the same sounds; a listening test",
+      "gap": "Against the best published split, run in the kit's own tests on the same made sounds, the split by band is 20 to 30 dB under at parting a strike from a tone: a 6 kHz burst on a tone is taken to 21 dB where the reference takes it to 45, and 25 dB of the tone is left behind where the reference leaves 82. The split is coarse: bands two octaves wide at their skirts and one share a band, so a kick and a bass note in one band are not told apart (5.5 dB of the kick's first 30 ms is left and 7 dB of the bass comes with it), where Eventide's split parts a strike from a note at the same pitch. Low strikes are found late: a tenth of the power of a kick's first 5 ms stays in the rest. A strike 6 dB over steady noise at its own pitch is found about half the time. A tone sweeping faster than 5 octaves a second reads as striking. None of the leaders has been measured on the same sounds, so nothing says either piece is better than theirs, and every figure is on sounds the tests make, not on recordings. Nobody has listened to either part. Neither has settings a plugin takes or a face",
+      "next": "docs/transients.md, in order: a split in the spectrum at 10 to 25 ms, measured against the reference; the leaders' own splits measured on the same sounds; a listening test",
       "proof": [
         "its_bands_run_low_to_high_as_the_ears_do_and_never_under_a_hundred_hertz_apart",
         "a_steady_tone_at_any_pitch_and_level_is_not_a_transient",
@@ -1489,7 +1494,12 @@
         "a_hat_over_a_bass_note_is_taken_and_the_bass_is_left",
         "a_longer_length_takes_more_of_a_hit_as_it_dies_away",
         "hits_on_a_chord_come_apart_from_it",
-        "silence_in_is_silence_in_both_parts"
+        "silence_in_is_silence_in_both_parts",
+        "the_three_parts_sum_to_the_sound",
+        "a_steady_tone_is_sines",
+        "a_click_is_a_transient",
+        "steady_noise_is_mostly_noise",
+        "a_thing_followed_through_is_taken_by_the_mixtures_shares"
       ]
     }
   ]

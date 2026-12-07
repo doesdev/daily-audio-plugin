@@ -529,6 +529,45 @@ pub(crate) mod made {
         }
         out
     }
+
+    // A sound of nothing but `hit`, starting at `at`.
+    pub fn lone(hit: &[f32], at: usize, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|i| {
+                if i >= at && i < at + hit.len() {
+                    hit[i - at]
+                } else {
+                    0.0
+                }
+            })
+            .collect()
+    }
+
+    // A chord with kicks, snares and hats dropped on it: the chord,
+    // the hits, and where each hit starts.
+    pub fn chord_and_hits() -> (Vec<f32>, Vec<f32>, Vec<usize>) {
+        let n = 4 * RATE as usize;
+        let chord: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                [220.0, 277.18, 329.63, 880.0]
+                    .iter()
+                    .map(|hz| 0.08 * (2.0 * PI * hz * t).sin())
+                    .sum::<f64>() as f32
+            })
+            .collect();
+        let kinds = [
+            kick(0.9, 12_000),
+            hit(22, 1800.0, 40.0, 0.5, 9_000),
+            hit(23, 8000.0, 15.0, 0.25, 4_000),
+        ];
+        let places: Vec<(&[f32], usize)> = (0..14)
+            .map(|k| (kinds[k % 3].as_slice(), 14_000 + k * 12_345))
+            .filter(|(_, at)| at + 12_000 < n)
+            .collect();
+        let starts = places.iter().map(|(_, at)| *at).collect();
+        (chord, mixed(&places, n), starts)
+    }
 }
 
 #[cfg(test)]
