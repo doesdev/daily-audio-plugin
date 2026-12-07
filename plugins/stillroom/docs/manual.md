@@ -229,6 +229,12 @@ the pill between them lists every band to choose from. The plus adds
 a band and the bin takes the chosen one away. Each equaliser has up
 to eight.
 
+The mark at a corner of the equaliser's picture gives the picture
+the whole window: the sheet keeps the band's row, with its numbers
+small in a line under it. Press it again, or Escape, to come back.
+
+![The equaliser's picture as large as the window](images/eq-full.png)
+
 The power button beside the part switches the chosen band off and
 keeps it: it stays on the glass as a ring, with its numbers, and the
 curve is the sound without it. Alt and a click on a dot is the same
