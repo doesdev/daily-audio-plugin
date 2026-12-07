@@ -5,7 +5,7 @@ use kit::{Param, Plugin, Runner};
 use kit_dsp::{CoilBand, CoilKind, CoilShape, Coils};
 use kit_test::signals;
 use yoke_eq::{
-    BAND, CORE, DRIVE, FULL, GAIN, GAIN_IN, HZ, IRON, MIX, OVERSAMPLING, Q, SHAPE, SHARE, SIZE,
+    BAND, CORE, DRIVE, FULL, GAIN, GAIN_IN, HZ, IRON, MIX, ON, OVERSAMPLING, Q, SHAPE, SHARE, SIZE,
     YokeEq,
 };
 
@@ -185,4 +185,47 @@ fn lifts_stacked_and_pushed_past_all_sense_stop_at_a_ceiling() {
     let out = both(&mut with(&settings), &signals::sine(RATE, 0.2, 1000.0, 0.5));
     let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak <= 8.0, "it peaks at {peak}");
+}
+
+#[test]
+fn a_band_that_is_off_has_no_effect_whatever_it_is_set_to() {
+    // The middle band off and set two ways: nothing of it is heard,
+    // and the other two are the kit's pair, sample for sample.
+    let run = |gain: f64, hz: f64| {
+        let mut settings = stack();
+        settings.extend([(DRIVE, 80.0), (SHARE, 100.0), (ON + 1, 0.0)]);
+        settings.extend([(BAND + 4 + GAIN, gain), (BAND + 4 + HZ, hz)]);
+        let mut runner = with(&settings);
+        let sound: Vec<f32> = signals::sung(RATE).iter().map(|x| x * 0.8).collect();
+        let late = runner.latency() as usize;
+        (both(&mut runner, &sound), sound, late)
+    };
+    let (cut, sound, late) = run(-3.0, 900.0);
+    let (lifted, _, _) = run(18.0, 200.0);
+    assert_eq!(cut, lifted);
+
+    let mut pair = Coils::<2>::new(RATE);
+    let coil = CoilShape {
+        drive: 0.8,
+        size: 120.0,
+        iron: 0.3,
+    };
+    let bands = [
+        (CoilKind::LowShelf, 120.0, 9.0, 1.0),
+        (CoilKind::Bell, 3000.0, 9.0, 3.0),
+    ];
+    for (n, (kind, hz, gain_db, q)) in bands.into_iter().enumerate() {
+        let band = CoilBand {
+            kind,
+            hz,
+            gain_db,
+            q,
+        };
+        pair.set(n, &band, &coil);
+    }
+    pair.share(1.0);
+    for (i, x) in sound.iter().enumerate().take(sound.len() - late) {
+        let want = pair.next(*x);
+        assert!((want - cut[i + late]).abs() < 1e-4, "sample {i}");
+    }
 }

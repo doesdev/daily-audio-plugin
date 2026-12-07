@@ -34,14 +34,21 @@ const bandOf = (ui, key) => ({
   shape: ui.p[`${key}_shape`].plain,
   hz: ui.p[`${key}_hz`].plain,
   gain: ui.p[`${key}_gain`].plain,
-  q: ui.p[`${key}_q`].plain
+  q: ui.p[`${key}_q`].plain,
+  on: ui.p[`${key}_on`].value > 0.5
 })
+
+// A band that is off is not there: drawn, it does nothing.
+const heard = (band) => (band.on ? band : { ...band, gain: 0 })
 
 // Where a band's dot stands, in dB: at its gain, or for a shelf half
 // way up it, which is where a shelf is at its own pitch.
-const dotDb = (band) => (band.shape === LOW_SHELF || band.shape === HIGH_SHELF
-  ? band.gain / 2
-  : band.gain)
+const dotDb = (band) => {
+  if (!band.on) return 0
+  return band.shape === LOW_SHELF || band.shape === HIGH_SHELF
+    ? band.gain / 2
+    : band.gain
+}
 
 const frameOf = (width, height) =>
   ({ left: 0, right: width, top: 8, bottom: height - UNDER })
@@ -85,13 +92,13 @@ const draw = (ui) => (pen) => {
     ctx.strokeStyle = pen.soft
     ctx.lineWidth = 1.5
     ctx.setLineDash([2, 6])
-    line((hz) => stackDb(bands, hz))
+    line((hz) => stackDb(bands.map(heard), hz))
     ctx.setLineDash([])
   }
   // The bands as the core has them now.
   ctx.strokeStyle = coring ? pen.accent : pen.ink
   ctx.lineWidth = 2
-  line((hz) => stackDb(bands, hz, hard))
+  line((hz) => stackDb(bands.map(heard), hz, hard))
 
   // Each band's dot, where it is set, and a thread down to the core.
   const barTop = height - BAR - 6
@@ -106,9 +113,16 @@ const draw = (ui) => (pen) => {
     ctx.lineTo(Math.round(px) + 0.5, barTop - 4)
     ctx.stroke()
     ctx.setLineDash([])
-    ctx.fillStyle = held ? pen.accent : pen.ink
     ctx.beginPath()
     ctx.arc(px, py, held ? 7 : 5.5, 0, Math.PI * 2)
+    // Off, its dot is a ring on the line of nothing.
+    if (!bands[n].on) {
+      ctx.strokeStyle = held ? pen.accent : pen.soft
+      ctx.lineWidth = 1.5
+      ctx.stroke()
+      return
+    }
+    ctx.fillStyle = held ? pen.accent : pen.ink
     ctx.fill()
   })
 
@@ -261,7 +275,8 @@ const yoke = (ui) => [
     groups(ui, [
       ...BANDS.map(([key, name]) => ({
         name,
-        handles: ['hz', 'gain', 'q', 'shape'].map((f) => ui.p[`${key}_${f}`])
+        handles: ['on', 'hz', 'gain', 'q', 'shape']
+          .map((f) => ui.p[`${key}_${f}`])
       })),
       {
         name: 'Core',
