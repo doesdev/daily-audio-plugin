@@ -1,0 +1,583 @@
+//! What is going on, carried on: the part of a sound that could have
+//! been foretold from what it was doing a moment ago, given at the
+//! sample it is foretold for, with no delay.
+//!
+//! A note that has been sounding goes on sounding, and what it will
+//! be in the next few hundredths of a second can be worked out from
+//! what it has been. A strike cannot be: nothing before it says it is
+//! coming. So the sound less what was foretold is the strike and
+//! whatever else is new, with the notes that were already there taken
+//! out of it, however loud they are and whatever their pitch.
+//!
+//! Looking back costs nothing. A split that waits to see what comes
+//! next pays for every millisecond it waits; one that foretells from
+//! what has been pays none, and may look back as far as it likes.
+//!
+//! How: the sound is cut into frames half laid over each other, and
+//! each frame into bins of pitch. A steady note turns each bin it is
+//! in by the same angle from frame to frame, so the bin three frames
+//! on is the bin now, turned. How far each bin turns is learned from
+//! the frames gone by, as the turn that would best have foretold
+//! them. Noise turns by no angle twice, so nothing is learned of it
+//! and nothing foretold. The frames foretold are put back together
+//! into sound, ready before the samples they are for arrive.
+
+use crate::bands::Fft;
+use crate::transient::{TRANSIENT_BANDS, steps};
+use std::f64::consts::PI;
+
+// How long the frames are at 44.1 and 48 kHz: 43 ms, which tells
+// pitches 23 Hz apart.
+const FRAME: usize = 2048;
+// How much of the gap what is learned closes at each frame: a sixth
+// of a second to learn a note.
+const LEARNS: f64 = 1.0 / 8.0;
+// Under this a bin's power is nothing.
+const NOTHING: f64 = 1e-24;
+// How much is added to a frame's strength before the sums are
+// solved, as a share of it.
+const SURE: f64 = 1e-4;
+// What a bin's learning and a bin's foretelling cost, counted in the
+// steps of a transform, so the work of a frame can be dealt out
+// evenly over the samples of the hop that follows it.
+const LEARNING: usize = 6;
+const TELLING: usize = 12;
+
+// One frame's bins, from nothing to half the rate.
+#[derive(Debug, Clone)]
+struct Bins {
+    re: Vec<f64>,
+    im: Vec<f64>,
+}
+
+impl Bins {
+    fn new(bins: usize) -> Self {
+        Self {
+            re: vec![0.0; bins],
+            im: vec![0.0; bins],
+        }
+    }
+
+    fn clear(&mut self) {
+        self.re.fill(0.0);
+        self.im.fill(0.0);
+    }
+}
+
+// One sound being carried on: one side of the sound itself, or, in
+// the tests, one thing in a mixture, carried on as the mixture is.
+#[derive(Debug, Clone)]
+struct Side {
+    // The last frame and a half of the sound, going round: a frame
+    // stays whole in it for the hop it is worked on.
+    heard: Vec<f64>,
+    // What each of the last five frames was taken to be: the frame
+    // itself where nothing struck, and what was foretold for it
+    // where something did. The oldest first.
+    taken: [Bins; 5],
+    // What was foretold for the frame now being heard and for the
+    // two after it.
+    foretold: [Bins; 3],
+    // What comes out over this hop: the later half of one foretold
+    // frame and the first half of the next. Then the later half of
+    // that one, and both halves of the one being made now.
+    tail: Vec<f64>,
+    first: Vec<f64>,
+    second: Vec<f64>,
+    new_first: Vec<f64>,
+    new_second: Vec<f64>,
+    // Room to work in.
+    re: Vec<f64>,
+    im: Vec<f64>,
+}
+
+// The work of one frame, in the order it is done. Each kind is done
+// for every side before the next is begun.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Work {
+    // The frame by its window.
+    Window,
+    // Its bins.
+    Forward,
+    // How its bins go with the frames before it.
+    Learn,
+    // What it is taken to be, and the frame three hops on.
+    Foretell,
+    // That frame as sound.
+    Back,
+    // And by its window, in two halves.
+    Keep,
+}
+
+const ORDER: [Work; 6] = [
+    Work::Window,
+    Work::Forward,
+    Work::Learn,
+    Work::Foretell,
+    Work::Back,
+    Work::Keep,
+];
+
+/// What of a sound, on each side, was foretold from what it had been.
+#[derive(Clone)]
+pub(crate) struct Ongoing {
+    size: usize,
+    hop: usize,
+    fft: Fft,
+    window: Vec<f64>,
+    // Which of the reading's bands each bin is in.
+    band_of: Vec<usize>,
+    sides: Vec<Side>,
+    // How many of the sides the turning of each bin is learned from:
+    // the first so many. The rest are carried on by what is learned.
+    learners: usize,
+    // For each bin, how a frame goes with the frames three and four
+    // hops before it, how those two go with each other, and how
+    // strong each was. From these a frame is foretold as so much of
+    // the one three hops back and so much of the one before that:
+    // two, because a bin often holds two notes, or a low note and
+    // its own image, turning at different paces, and one frame alone
+    // cannot say how both will have turned.
+    with: [Vec<(f64, f64)>; 2],
+    between: Vec<(f64, f64)>,
+    power: [Vec<f64>; 2],
+    // Where in the hop the next sample is, where in the ring the
+    // frame being worked on starts, and which bands struck in this
+    // hop and the last.
+    at: usize,
+    starts: usize,
+    struck: [[bool; TRANSIENT_BANDS]; 2],
+    // Which bands struck in the frame being worked on.
+    dirty: [bool; TRANSIENT_BANDS],
+    // The frame's work: which kind, which side, how far through it,
+    // and how much of it a sample does.
+    kind: usize,
+    side: usize,
+    done: usize,
+    a_sample: usize,
+}
+
+impl std::fmt::Debug for Ongoing {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ongoing")
+            .field("size", &self.size)
+            .field("sides", &self.sides.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Ongoing {
+    /// For `sides` sounds, the first `learners` of which are the
+    /// sound itself.
+    pub(crate) fn new(
+        rate: f32,
+        centres: &[f32; TRANSIENT_BANDS],
+        sides: usize,
+        learners: usize,
+    ) -> Self {
+        let size = FRAME * ((rate as f64 / 46_000.0).round().max(1.0) as usize).next_power_of_two();
+        let (hop, bins) = (size / 2, size / 2 + 1);
+        // Each bin is in the band whose centre is nearest it, by the
+        // reading's own scale.
+        let band_of = (0..bins)
+            .map(|k| {
+                let at = steps(k as f64 * rate as f64 / size as f64);
+                (0..TRANSIENT_BANDS)
+                    .min_by(|a, b| {
+                        let (a, b) = (steps(centres[*a] as f64), steps(centres[*b] as f64));
+                        (a - at).abs().total_cmp(&(b - at).abs())
+                    })
+                    .unwrap_or(0)
+            })
+            .collect();
+        let side = Side {
+            heard: vec![0.0; size + hop],
+            taken: std::array::from_fn(|_| Bins::new(bins)),
+            foretold: std::array::from_fn(|_| Bins::new(bins)),
+            tail: vec![0.0; hop],
+            first: vec![0.0; hop],
+            second: vec![0.0; hop],
+            new_first: vec![0.0; hop],
+            new_second: vec![0.0; hop],
+            re: vec![0.0; size],
+            im: vec![0.0; size],
+        };
+        let fft = Fft::new(size);
+        // All of a frame's work, in steps, and enough of it a sample
+        // to be done within the hop.
+        let all =
+            sides * (2 * size + 2 * fft.steps() + bins * TELLING) + learners * bins * LEARNING;
+        Self {
+            size,
+            hop,
+            fft,
+            // A window whose square, laid over itself half way
+            // along, adds up to one: a frame taken apart by it and
+            // put together by it again is the frame.
+            window: (0..size)
+                .map(|n| (PI * (n as f64 + 0.5) / size as f64).sin())
+                .collect(),
+            band_of,
+            sides: vec![side; sides],
+            learners,
+            with: [vec![(0.0, 0.0); bins], vec![(0.0, 0.0); bins]],
+            between: vec![(0.0, 0.0); bins],
+            power: [vec![0.0; bins], vec![0.0; bins]],
+            at: 0,
+            starts: hop,
+            struck: [[false; TRANSIENT_BANDS]; 2],
+            dirty: [false; TRANSIENT_BANDS],
+            kind: ORDER.len(),
+            side: 0,
+            done: 0,
+            a_sample: all.div_ceil(hop - 1) + 1,
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        for side in &mut self.sides {
+            side.heard.fill(0.0);
+            for bins in side.taken.iter_mut().chain(&mut side.foretold) {
+                bins.clear();
+            }
+            for row in [
+                &mut side.tail,
+                &mut side.first,
+                &mut side.second,
+                &mut side.new_first,
+                &mut side.new_second,
+            ] {
+                row.fill(0.0);
+            }
+        }
+        for row in self.with.iter_mut().chain([&mut self.between]) {
+            row.fill((0.0, 0.0));
+        }
+        for row in &mut self.power {
+            row.fill(0.0);
+        }
+        self.at = 0;
+        self.starts = self.hop;
+        self.struck = [[false; TRANSIENT_BANDS]; 2];
+        self.dirty = [false; TRANSIENT_BANDS];
+        self.kind = ORDER.len();
+        self.side = 0;
+        self.done = 0;
+    }
+
+    /// What was foretold for this sample on side `side`: ask before
+    /// `next` is given the sample itself.
+    #[inline]
+    pub(crate) fn foretold(&self, side: usize) -> f64 {
+        let side = &self.sides[side];
+        side.tail[self.at] + side.first[self.at]
+    }
+
+    /// The sample that has now come, on every side, and which of the
+    /// reading's bands are striking at it.
+    pub(crate) fn next(&mut self, sound: &[f32], striking: &[bool; TRANSIENT_BANDS]) {
+        // The newest sample goes just past the frame being worked
+        // on, so the frame is whole until its work is done.
+        let ring = self.size + self.hop;
+        let mut slot = self.starts + self.size + self.at;
+        if slot >= ring {
+            slot -= ring;
+        }
+        for (side, x) in self.sides.iter_mut().zip(sound) {
+            side.heard[slot] = *x as f64;
+        }
+        for (struck, now) in self.struck[1].iter_mut().zip(striking) {
+            *struck |= now;
+        }
+        self.work(self.a_sample);
+        self.at += 1;
+        if self.at == self.hop {
+            self.at = 0;
+            // Whatever is left of the last frame's work, which is
+            // none unless the count above is wrong.
+            self.work(usize::MAX);
+            // What was made over this hop is what comes out over
+            // the next but one; what comes out next was made a hop
+            // ago.
+            for side in &mut self.sides {
+                std::mem::swap(&mut side.tail, &mut side.second);
+                std::mem::swap(&mut side.first, &mut side.new_first);
+                std::mem::swap(&mut side.second, &mut side.new_second);
+            }
+            // A new frame is complete: the last frame's length of
+            // sound, ending now.
+            self.starts += self.hop;
+            if self.starts >= ring {
+                self.starts -= ring;
+            }
+            for b in 0..TRANSIENT_BANDS {
+                self.dirty[b] = self.struck[0][b] || self.struck[1][b];
+            }
+            self.struck[0] = self.struck[1];
+            self.struck[1] = [false; TRANSIENT_BANDS];
+            (self.kind, self.side, self.done) = (0, 0, 0);
+        }
+    }
+
+    // How many steps one side's share of a kind of work is.
+    fn length(&self, work: Work, side: usize) -> usize {
+        let bins = self.size / 2 + 1;
+        match work {
+            Work::Window | Work::Keep => self.size,
+            Work::Forward | Work::Back => self.fft.steps(),
+            Work::Learn if side < self.learners => bins * LEARNING,
+            Work::Learn => 0,
+            Work::Foretell => bins * TELLING,
+        }
+    }
+
+    // Does as many steps of the frame's work as it is given.
+    fn work(&mut self, mut steps: usize) {
+        while steps > 0 && self.kind < ORDER.len() {
+            let work = ORDER[self.kind];
+            let length = self.length(work, self.side);
+            let to = length.min(self.done.saturating_add(steps));
+            steps -= to - self.done;
+            self.some(work, self.side, self.done, to);
+            self.done = to;
+            if self.done == length {
+                self.done = 0;
+                self.side += 1;
+                if self.side == self.sides.len() {
+                    self.side = 0;
+                    self.kind += 1;
+                }
+            }
+        }
+    }
+
+    // Steps `from` to `to` of one kind of work on one side.
+    fn some(&mut self, work: Work, index: usize, from: usize, to: usize) {
+        let (size, hop, bins) = (self.size, self.hop, self.size / 2 + 1);
+        let side = &mut self.sides[index];
+        match work {
+            Work::Window => {
+                let ring = size + hop;
+                for n in from..to {
+                    let mut slot = self.starts + n;
+                    if slot >= ring {
+                        slot -= ring;
+                    }
+                    side.re[n] = side.heard[slot] * self.window[n];
+                    side.im[n] = 0.0;
+                }
+            }
+            Work::Forward => self.fft.part(&mut side.re, &mut side.im, false, from, to),
+            Work::Learn => {
+                // How this frame goes with what the frames three and
+                // four hops back were taken to be, in each bin
+                // nothing struck in. That far back the frames share
+                // no sound with this one, so noise goes with nothing
+                // and only what lasts is learned. The first side
+                // lets what was learned fade; the others add to it.
+                let fade = if index == 0 { LEARNS } else { 0.0 };
+                // Frames one to five hops back are at 4, 3, 2, 1, 0:
+                // these are three and four back.
+                let (three, four) = (&side.taken[2], &side.taken[1]);
+                let lean = |into: &mut (f64, f64), re: f64, im: f64| {
+                    into.0 += LEARNS * re - fade * into.0;
+                    into.1 += LEARNS * im - fade * into.1;
+                };
+                for k in from / LEARNING..to / LEARNING {
+                    if self.dirty[self.band_of[k]] {
+                        continue;
+                    }
+                    let (re, im) = (side.re[k], side.im[k]);
+                    let (a_re, a_im) = (three.re[k], three.im[k]);
+                    let (b_re, b_im) = (four.re[k], four.im[k]);
+                    // Each is the one times the other turned back.
+                    lean(
+                        &mut self.with[0][k],
+                        re * a_re + im * a_im,
+                        im * a_re - re * a_im,
+                    );
+                    lean(
+                        &mut self.with[1][k],
+                        re * b_re + im * b_im,
+                        im * b_re - re * b_im,
+                    );
+                    lean(
+                        &mut self.between[k],
+                        a_re * b_re + a_im * b_im,
+                        a_im * b_re - a_re * b_im,
+                    );
+                    let (a, b) = (a_re * a_re + a_im * a_im, b_re * b_re + b_im * b_im);
+                    self.power[0][k] += LEARNS * a - fade * self.power[0][k];
+                    self.power[1][k] += LEARNS * b - fade * self.power[1][k];
+                }
+            }
+            Work::Foretell => {
+                if from == 0 {
+                    // The oldest frame's room becomes this frame's,
+                    // and the oldest foretelling's the new one's.
+                    side.taken.rotate_left(1);
+                    side.foretold.rotate_left(1);
+                }
+                for k in from / TELLING..(to / TELLING).min(bins) {
+                    // What this frame is taken to be: itself, or
+                    // where its band struck, what was foretold for
+                    // it, so that a note under a strike is carried
+                    // through the strike from what it was before.
+                    // What was foretold for it is at the end now,
+                    // not yet written over.
+                    let dirty = self.dirty[self.band_of[k]];
+                    let (now_re, now_im) = if dirty {
+                        (side.foretold[2].re[k], side.foretold[2].im[k])
+                    } else {
+                        (side.re[k], side.im[k])
+                    };
+                    side.taken[4].re[k] = now_re;
+                    side.taken[4].im[k] = now_im;
+                    // So much of this frame and so much of the one
+                    // before it as would best have foretold the
+                    // frames so far: two sums in two unknowns. A
+                    // little is added to each frame's strength
+                    // first, so that where the two say the same
+                    // thing, or nothing, the answer is small and
+                    // not wild.
+                    let (p0, p1) = (self.with[0][k], self.with[1][k]);
+                    let between = self.between[k];
+                    let load = SURE * (self.power[0][k] + self.power[1][k]) + NOTHING;
+                    let (r0, r1) = (self.power[0][k] + load, self.power[1][k] + load);
+                    let det = r0 * r1 - (between.0 * between.0 + between.1 * between.1);
+                    // a = (p0 r1 - p1 between*) / det and
+                    // b = (p1 r0 - p0 between) / det, `between`
+                    // being the nearer frame times the farther
+                    // turned back.
+                    let a = (
+                        (p0.0 * r1 - (p1.0 * between.0 + p1.1 * between.1)) / det,
+                        (p0.1 * r1 - (p1.1 * between.0 - p1.0 * between.1)) / det,
+                    );
+                    let b = (
+                        (p1.0 * r0 - (p0.0 * between.0 - p0.1 * between.1)) / det,
+                        (p1.1 * r0 - (p0.0 * between.1 + p0.1 * between.0)) / det,
+                    );
+                    let (was_re, was_im) = (side.taken[3].re[k], side.taken[3].im[k]);
+                    let mut re = a.0 * now_re - a.1 * now_im + b.0 * was_re - b.1 * was_im;
+                    let mut im = a.0 * now_im + a.1 * now_re + b.0 * was_im + b.1 * was_re;
+                    // A bin is never foretold to be louder than the
+                    // two frames it is foretold from were together.
+                    let most = now_re.hypot(now_im) + was_re.hypot(was_im);
+                    let is = re.hypot(im);
+                    if is > most {
+                        re *= most / is;
+                        im *= most / is;
+                    }
+                    side.foretold[2].re[k] = re;
+                    side.foretold[2].im[k] = im;
+                }
+                if to == bins * TELLING {
+                    // The foretold frame's bins, whole, for the way
+                    // back to sound.
+                    for k in 0..bins {
+                        side.re[k] = side.foretold[2].re[k];
+                        side.im[k] = side.foretold[2].im[k];
+                        if k > 0 && k < size / 2 {
+                            side.re[size - k] = side.re[k];
+                            side.im[size - k] = -side.im[k];
+                        }
+                    }
+                }
+            }
+            Work::Back => self.fft.part(&mut side.re, &mut side.im, true, from, to),
+            Work::Keep => {
+                let scale = 1.0 / size as f64;
+                for n in from..to {
+                    let x = side.re[n] * self.window[n] * scale;
+                    if n < hop {
+                        side.new_first[n] = x;
+                    } else {
+                        side.new_second[n - hop] = x;
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::transient::Transients;
+    use crate::transient::made::*;
+
+    fn energy(sound: &[f32]) -> f64 {
+        sound.iter().map(|x| (*x as f64).powi(2)).sum()
+    }
+
+    fn db(ratio: f64) -> f64 {
+        10.0 * ratio.max(1e-30).log10()
+    }
+
+    // What is left of a sound once what was foretold is taken off,
+    // with nothing ever striking.
+    fn left(sound: &[f32]) -> Vec<f32> {
+        let reading = Transients::new(RATE);
+        let centres: [f32; TRANSIENT_BANDS] = std::array::from_fn(|b| reading.centre(b));
+        let mut made = Ongoing::new(RATE, &centres, 1, 1);
+        sound
+            .iter()
+            .map(|x| {
+                let over = *x as f64 - made.foretold(0);
+                made.next(&[*x], &[false; TRANSIENT_BANDS]);
+                over as f32
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_steady_tone_is_foretold() {
+        for hz in [55.0, 110.0, 440.0, 1000.0, 3300.0, 10_000.0] {
+            let sound = sine(hz, 0.5, 96_000);
+            let over = left(&sound);
+            let came = db(energy(&over[48_000..]) / energy(&sound[48_000..]));
+            assert!(came <= -40.0, "{hz} Hz: {came} dB of it was not foretold");
+        }
+    }
+
+    #[test]
+    fn a_chord_is_foretold() {
+        let sound: Vec<f32> = (0..96_000)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                [220.0, 277.18, 329.63, 880.0]
+                    .iter()
+                    .map(|hz| 0.08 * (2.0 * PI * hz * t).sin())
+                    .sum::<f64>() as f32
+            })
+            .collect();
+        let over = left(&sound);
+        let came = db(energy(&over[48_000..]) / energy(&sound[48_000..]));
+        assert!(came <= -30.0, "{came} dB of the chord was not foretold");
+    }
+
+    #[test]
+    fn noise_is_not_foretold_and_nothing_is_made_of_it() {
+        let mut noise = Noise(5);
+        let sound: Vec<f32> = (0..96_000).map(|_| 0.3 * noise.next()).collect();
+        let over = left(&sound);
+        // What is left is the noise, and no more than a decibel of
+        // anything else.
+        let came = db(energy(&over[48_000..]) / energy(&sound[48_000..]));
+        assert!((-0.5..=1.0).contains(&came), "{came} dB of noise is left");
+    }
+
+    #[test]
+    fn a_click_is_not_foretold() {
+        let mut sound = sine(440.0, 0.25, 96_000);
+        sound[60_000] += 0.8;
+        let over = left(&sound);
+        assert!((over[60_000] - 0.8).abs() < 0.01, "{}", over[60_000]);
+    }
+
+    #[test]
+    fn silence_is_foretold_as_silence() {
+        let over = left(&vec![0.0f32; 12_000]);
+        assert!(over.iter().all(|x| *x == 0.0));
+    }
+}
