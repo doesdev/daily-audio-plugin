@@ -456,6 +456,16 @@ on; a band on the left, the right, the middle or the sides plays
 that part alone. A band that is bypassed can still be listened to,
 which is how a place for it is found.
 
+The other thing to hear is only what a band adds or takes away
+(`Eq::hear_how`). Filters in a row can be taken in any order, so at
+the band listened to the sound gives way to what the band did to it,
+and every band after works on that: the whole sound less the sound
+without the band, at the cost of nothing. Two things follow. A band
+after it that follows the level hears that and not the whole sound,
+so it moves differently while this lasts. And in linear phase the
+bands that stay as set are one long filter with no band apart, so
+there it is the sound round the band that is heard.
+
 ## Doubles
 
 Everything a band keeps and every number it is made of is a double.

@@ -6,6 +6,14 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- Listening to a band can be to only what it adds or takes away:
+  `Eq::hear_how(index, true)` is the whole sound less the sound
+  without that band, every other band still in it; in linear phase
+  it is the sound round the band. `Block::hearing_change` says which
+  the editor wants. On the face the headphones stay on a click and
+  last as long as they are held, and the foot offers the two.
+- A band's Level view has Over and Under among its numbers, as Moves
+  when, and Against the whole sound is written Whole sound.
 - On the equaliser's picture the pill that names the chosen band
   stands by its dot (`eqPillAt`): over it, under it where there is
   no room above, and never off the picture.

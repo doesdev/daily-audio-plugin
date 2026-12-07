@@ -2028,6 +2028,51 @@ test('listening to a band latches, goes with the band chosen, and stops', async 
     await click(tab, '.kit-eq-hear')
     await click(tab, '.kit-eq-hear')
     assert.deepEqual((await eqHeard(tab)).slice(-2), [['eq', 2], ['eq', null]])
+
+    // While it listens the foot offers which is heard: the sound
+    // round the band, or only what the band changes.
+    const hows = async () => (await posted(tab))
+      .filter((m) => m.type === 'hear').map((m) => m.how)
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    const phase = (to) => tab.evaluate(`(() => {
+      const s = window.kit.store.get()
+      window.kit.session.put(
+        s.params.findIndex((p) => p.key === 'eq_phase'), ${to})
+    })()`)
+    await phase(0)
+    await click(tab, '.kit-eq-hear')
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    assert.is((await hows()).pop(), 'round')
+    await click(tab,
+      { sel: '.kit-eq-ways .kit-option', text: 'What it changes' })
+    assert.is((await hows()).pop(), 'change')
+    assert.deepEqual((await eqHeard(tab)).pop(), ['eq', 2])
+    // In linear phase a band is not apart from the rest: the choice
+    // goes, and what is asked for is the sound round it.
+    await phase(1)
+    assert.is((await hows()).pop(), 'round')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    await phase(0)
+    await click(tab, '.kit-eq-hear')
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'false')
+
+    // Held, it lasts as long as it is held.
+    const fire = (name) => tab.evaluate(
+      `document.querySelector('.kit-eq-hear').dispatchEvent(` +
+      `new PointerEvent('${name}', { button: 0, bubbles: true }))`)
+    await fire('pointerdown')
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'true')
+    await new Promise((resolve) => setTimeout(resolve, 420))
+    await fire('pointerup')
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'false')
+    assert.deepEqual((await eqHeard(tab)).pop(), ['eq', null])
+    // Let go at once, it stays.
+    await fire('pointerdown')
+    await fire('pointerup')
+    assert.is(await pressed(tab, '.kit-eq-hear'), 'true')
   })
 })
 
@@ -2132,7 +2177,7 @@ test('a band that follows the level has a second view, with how it follows', asy
     await click(tab, { sel: '.kit-eq-foot .kit-option', text: 'Follows level' })
     assert.is(await eqValue(tab, 'eq2_follows'), 1)
     assert.deepEqual(await eqTitles(tab),
-      ['Threshold', 'Range', 'Reach', 'Attack', 'Release'],
+      ['Threshold', 'Range', 'Reach', 'Attack', 'Release', 'Moves when'],
       'set to follow, it shows how')
     assert.false(await tab.evaluate(
       'document.querySelector(".kit-eq-foot-level").hidden'))

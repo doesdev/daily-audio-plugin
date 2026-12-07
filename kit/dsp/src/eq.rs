@@ -1566,6 +1566,10 @@ pub struct Eq {
     passes: Passes,
     part: Place,
     hearing: f64,
+    // Listening not to the sound round the band but to what the band
+    // adds or takes away: asked for, and how far in it is.
+    change: bool,
+    changing: f64,
 }
 
 // What a window lets through: round a pitch, under it or over it.
@@ -1642,6 +1646,8 @@ impl Eq {
             passes: Passes::Under,
             part: Place::Stereo,
             hearing: 0.0,
+            change: false,
+            changing: 0.0,
             at: UNDER_TOP.map(|share| 2.0 * PI * share * TOP_HZ.min(0.45 * rate) / rate),
         }
     }
@@ -1696,6 +1702,17 @@ impl Eq {
     /// it is for an editor, never a setting, so nothing saved can
     /// come back listening to one band.
     pub fn hear(&mut self, index: Option<usize>) {
+        self.hear_how(index, false);
+    }
+
+    /// Listens to band `index` alone as `hear` does, or with `change`
+    /// to only what that band adds or takes away: the whole sound
+    /// less the sound without it, every other band still in it. A
+    /// band that is off or bypassed changes nothing, and is silence.
+    /// In linear phase a band is not apart from the rest to be heard
+    /// so, and this is the sound round it, as `hear` gives.
+    pub fn hear_how(&mut self, index: Option<usize>, change: bool) {
+        self.change = change && self.linear.is_none();
         let index = index.filter(|i| *i < MOST_EQ_BANDS);
         if index == self.heard {
             return;
@@ -1732,7 +1749,11 @@ impl Eq {
     // The sound through the window, by as much as it is in.
     #[inline]
     fn windowed(&mut self, l: f64, r: f64) -> (f64, f64) {
-        let want = if self.heard.is_some() { 1.0 } else { 0.0 };
+        // Listening to what a band changes, there is no window.
+        let want = match self.heard.is_some() && !self.change {
+            true => 1.0,
+            false => 0.0,
+        };
         self.hearing += self.by * (want - self.hearing);
         if want == 0.0 && self.hearing < 1e-5 {
             self.hearing = 0.0;
@@ -1906,7 +1927,26 @@ impl Eq {
             whole[i] = self.whole[i];
         }
         let mut in_db = [None; 2];
-        for lane in &mut self.lanes[..self.top] {
+        // Listening to what one band changes: at that band the sound
+        // gives way to what the band did to it, and every band after
+        // works on that. Filters in a row can be taken in any order,
+        // so this is the whole sound less the sound without the band.
+        let alone = match self.change {
+            true => self.heard,
+            false => None,
+        };
+        let want = if alone.is_some() { 1.0 } else { 0.0 };
+        self.changing += self.by * (want - self.changing);
+        if alone.is_none() && self.changing < 1e-5 {
+            self.changing = 0.0;
+        }
+        let (changed, less) = (self.heard.filter(|i| *i >= self.top), self.changing);
+        if less > 0.0 && changed.is_some() {
+            // A band past the last one in use changes nothing.
+            (l, r) = (l * (1.0 - less), r * (1.0 - less));
+        }
+        for (index, lane) in self.lanes[..self.top].iter_mut().enumerate() {
+            let before = (l, r);
             if lane.left > 0 {
                 lane.ease(self.rate, self.by, self.over);
             }
@@ -1923,6 +1963,9 @@ impl Eq {
                     lane.listen(if keyed == 1 { key } else { (l, r) }, against);
                 }
                 (l, r) = lane.next(l, r);
+            }
+            if less > 0.0 && self.heard == Some(index) {
+                (l, r) = (l - less * before.0, r - less * before.1);
             }
         }
         for lane in self.mends.iter_mut() {
@@ -2253,6 +2296,79 @@ mod tests {
         assert!(l < -100.0 && r < -100.0, "{l} {r}");
         let (l, r) = hear(Place::Side, (1.0, 0.0));
         assert!((l + 6.02).abs() < 0.1 && (r + 6.02).abs() < 0.1, "{l} {r}");
+    }
+
+    #[test]
+    fn what_a_band_changes_is_the_whole_sound_less_the_sound_without_it() {
+        let bands = [
+            band(Shape::LowShelf, 200.0, 5.0, EQ_Q_FLAT, 12),
+            band(Shape::Bell, 1000.0, 6.0, 2.0, 12),
+            band(Shape::Bell, 1400.0, -9.0, 0.7, 12),
+        ];
+        let (mut whole, mut without, mut eq) =
+            (Eq::new(48_000.0), Eq::new(48_000.0), Eq::new(48_000.0));
+        for (i, b) in bands.iter().enumerate() {
+            whole.set(i, b);
+            eq.set(i, b);
+            if i != 1 {
+                without.set(i, b);
+            }
+        }
+        [&mut whole, &mut without, &mut eq]
+            .into_iter()
+            .for_each(Eq::settle);
+        eq.hear_how(Some(1), true);
+        let mut dice = Dice(5);
+        let (mut most, mut loud) = (0.0f32, 0.0f32);
+        for i in 0..48_000 {
+            let x = 0.25 * dice.next();
+            let want = whole.next(x, -x).0 - without.next(x, -x).0;
+            let got = eq.next(x, -x).0;
+            // Once it has eased in.
+            if i > 9600 {
+                most = most.max((want - got).abs());
+                loud = loud.max(want.abs());
+            }
+        }
+        assert!(loud > 0.01, "the band changes something: {loud}");
+        assert!(most < 1e-4, "{most} from the whole less the rest");
+
+        // A band that is off changes nothing: silence.
+        let mut off = bands[1];
+        off.on = false;
+        eq.set(1, &off);
+        let quiet = (0..48_000).fold(0.0f32, |most, i| {
+            let y = eq.next(0.25 * dice.next(), 0.0).0;
+            if i > 24_000 { most.max(y.abs()) } else { most }
+        });
+        assert!(quiet < 1e-5, "{quiet}");
+        // Stopped, the whole sound is back.
+        eq.set(1, &bands[1]);
+        eq.hear(None);
+        for i in 0..48_000 {
+            let x = 0.25 * dice.next();
+            let (want, got) = (whole.next(x, x).0, eq.next(x, x).0);
+            if i > 24_000 {
+                assert!((want - got).abs() < 1e-5, "sample {i}: {want} {got}");
+            }
+        }
+    }
+
+    #[test]
+    fn in_linear_phase_what_a_band_changes_is_heard_as_the_sound_round_it() {
+        let lift = band(Shape::Bell, 1000.0, 6.0, 2.0, 12);
+        let (mut round, mut change) = (Eq::linear(48_000.0, 40), Eq::linear(48_000.0, 40));
+        round.set(0, &lift);
+        change.set(0, &lift);
+        round.settle();
+        change.settle();
+        round.hear(Some(0));
+        change.hear_how(Some(0), true);
+        let mut dice = Dice(9);
+        for i in 0..24_000 {
+            let x = 0.25 * dice.next();
+            assert_eq!(round.next(x, x), change.next(x, x), "sample {i}");
+        }
     }
 
     #[test]
