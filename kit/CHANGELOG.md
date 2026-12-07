@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- A coil's band can be taken off a second winding
+  (`Inductor::tapped`, `Coils::tapped`). Its lift or cut then gives
+  way as the core fills, where a plain band stays as tall and only
+  moves. For a loudness contour that eases by itself as the sound
+  gets louder: Small Hours.
 - Quench's oscillator is now the kit's, `kit_dsp::ValveLoop`: a tank
   kept ringing by the valve, whose grid charges and leaks until it
   quenches and builds again. What goes into its tank beside the
