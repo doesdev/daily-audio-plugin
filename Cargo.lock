@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "quench"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2019,6 +2019,18 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tickler"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
 ]
 
 [[package]]

@@ -12,9 +12,12 @@
 use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    Bend, MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Tube, TubeShape,
+    MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, TubeShape, ValveLoop,
     tube_curve,
 };
+// The oscillator is the kit's (`kit_dsp::ValveLoop`), and what the
+// picture works out is said in its terms.
+pub use kit_dsp::{CONDUCTS, DEEPEST, HISS, LEAST_Q, follows_in, loop_gain as gain_at, tank_q};
 
 // Indexes into PARAMS, for `Block`.
 pub const REGEN: usize = 0;
@@ -56,30 +59,10 @@ pub const VOICES: usize = 8;
 /// The pitch the picture and `foreseen` work at, A below middle C.
 pub const REFERENCE_HZ: f32 = 220.0;
 
-/// How far up its curve the valve's grid starts to draw current, as
-/// the kit's valve has it.
-pub const CONDUCTS: f64 = 0.5;
-
-/// The deepest the grid's capacitor can charge, on the valve's own
-/// scale: far past where any stage has cut off.
-pub const DEEPEST: f64 = 8.0;
-
 /// How deep a charge and how loud a swing the picture and the meters
 /// go to: the right and the top of the glass.
 pub const SHOWN_CHARGE: f32 = 3.0;
 pub const SHOWN_SWING: f32 = 1.5;
-
-/// The least a tank is tuned to ring for, in its own swings: below
-/// this it would hardly be tuned at all.
-pub const LEAST_Q: f64 = 2.0;
-
-/// The quietest swing the trim listens to, the most it may trim the
-/// tank by either way, and how much of what it hears in one swing it
-/// takes: a little, so a note settles on its key in a few dozen
-/// swings and no single odd one is heard.
-const TRIMS_FROM: f64 = 1e-3;
-const MOST_TRIM: f64 = 1.06;
-const TRIM_PULL: f64 = 0.3;
 
 /// How far apart Spread 100% sets the leaks: the right one this much
 /// longer than the left.
@@ -88,10 +71,6 @@ pub const MOST_SPREAD: f32 = 0.5;
 /// How long Tie takes to share one charge between the two sides at
 /// 50%, in ms. At 100% they are one capacitor; at 0% two.
 pub const TIE_MS: f32 = 30.0;
-
-/// The valve's own hiss into the tank: what a quenched note builds
-/// out of again, about 100 dB under a full swing.
-pub const HISS: f64 = 1e-5;
 
 /// How loud the tank sits when the hiss alone feeds it, for
 /// `foreseen`: the floor a quenched note falls to and builds from.
@@ -116,16 +95,6 @@ const QUIET: f32 = 1e-5;
 // The lowest a tank is tuned: below this a key plays this.
 const LOWEST_HZ: f32 = 20.0;
 
-/// The loop gain a valve resting at `bias` gives a small swing, at
-/// Regeneration `regen` (1 is the edge): the slope of its curve there.
-pub fn gain_at(regen: f64, bias: f64, grid: f32, stage: usize) -> f64 {
-    let d = 1e-3;
-    let slope = (tube_curve((bias + d) as f32, grid, stage) as f64
-        - tube_curve((bias - d) as f32, grid, stage) as f64)
-        / (2.0 * d);
-    regen * slope
-}
-
 /// The settings `foreseen` works from, in their working terms.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Shape {
@@ -148,19 +117,6 @@ pub const FORESEEN_EVERY_MS: f64 = 2.0;
 // valve at.
 const STEP_MS: f64 = 0.125;
 const ROUND: usize = 24;
-
-/// How long the tank at `hz` takes to follow a change, in seconds: its
-/// ring to fall 60 dB, or the least a tank is tuned to, which is the
-/// longer.
-pub fn follows_in(ring_ms: f64, hz: f64) -> f64 {
-    let q = tank_q(ring_ms, hz);
-    q / (std::f64::consts::PI * hz)
-}
-
-/// How sharply the tank at `hz` is tuned for a ring of `ring_ms`.
-pub fn tank_q(ring_ms: f64, hz: f64) -> f64 {
-    (std::f64::consts::PI * hz * ring_ms * 1e-3 / 1000f64.ln()).max(LEAST_Q)
-}
 
 /// A note at `REFERENCE_HZ`, struck to `start` and held, as the law
 /// the sound follows has it a swing at a time: how loud the tank is
@@ -219,219 +175,6 @@ pub fn settles(points: &[(f64, f64)]) -> (f64, f64) {
     (builds as f64 / seconds, least / most.max(1e-12))
 }
 
-/// One oscillator: the tank, the valve that keeps it going, and the
-/// grid's capacitor and its leak. Runs at whatever rate the
-/// oversampler asks, so it is `Copy` and retunes itself.
-///
-/// What it keeps between samples is in doubles: a quenched note builds
-/// again out of a hiss 100 dB down, and in singles that hiss would be
-/// lost against the larger numbers it is added to.
-#[derive(Clone, Copy)]
-pub struct Loop {
-    rate: f32,
-    hz: f32,
-    ring_ms: f32,
-    // The tank, a band-pass tuned a little above the note so that its
-    // lead makes up the sample the loop is late by, and what makes up
-    // its loss there so the edge is at Regeneration 100%.
-    a1: f64,
-    a2: f64,
-    a3: f64,
-    k: f64,
-    make_up: f64,
-    s1: f64,
-    s2: f64,
-    v: f64,
-    // The trim that keeps the swing on the key, and what it is worked
-    // out from: the samples since the last rising crossing of nought,
-    // where in its sample that crossing fell, and the most the tank
-    // swung since.
-    trim: f64,
-    since: f64,
-    crossed: Option<f64>,
-    swung: f64,
-    // The grid's capacitor: 0 at rest, negative as it charges.
-    pub charge: f64,
-    leak_s: f64,
-    charge_s: f64,
-    rest: f64,
-    seed: u32,
-    tube: Tube,
-}
-
-impl Loop {
-    pub fn new(rate: f32, seed: u32) -> Self {
-        let mut made = Self {
-            rate,
-            hz: REFERENCE_HZ,
-            ring_ms: 20.0,
-            a1: 0.0,
-            a2: 0.0,
-            a3: 0.0,
-            k: 1.0,
-            make_up: 1.0,
-            s1: 0.0,
-            s2: 0.0,
-            v: 0.0,
-            trim: 1.0,
-            since: 0.0,
-            crossed: None,
-            swung: 0.0,
-            charge: 0.0,
-            leak_s: 0.1,
-            charge_s: 0.002,
-            rest: 0.0,
-            seed: seed.max(1),
-            tube: Tube::new(rate),
-        };
-        made.tune();
-        made
-    }
-
-    /// Tunes the tank to `hz` with a ring of `ring_ms`.
-    pub fn set_note(&mut self, hz: f32, ring_ms: f32) {
-        if hz != self.hz || ring_ms != self.ring_ms {
-            self.hz = hz;
-            self.ring_ms = ring_ms;
-            self.tune();
-        }
-    }
-
-    /// The leak and the charge, in seconds, and the valve's own Bias,
-    /// which moves where its grid starts to draw.
-    pub fn set_grid(&mut self, leak_s: f64, charge_s: f64, rest: f64) {
-        self.leak_s = leak_s.max(1e-4);
-        self.charge_s = charge_s.max(1e-5);
-        self.rest = rest;
-    }
-
-    pub fn set_tube(&mut self, shape: TubeShape, turns: u8) {
-        self.tube.set(shape);
-        self.tube.turns(turns);
-    }
-
-    fn tune(&mut self) {
-        let rate = self.rate as f64;
-        let hz = (self.hz as f64).min(rate * 0.45);
-        let q = tank_q(self.ring_ms as f64, hz);
-        // The loop is one sample late: a band-pass tuned above the
-        // note leads there by just as much, so the loop comes round in
-        // step at the note itself.
-        let late = (std::f64::consts::TAU * hz / rate).tan();
-        let above = (late + (late * late + 4.0 * q * q).sqrt()) / (2.0 * q);
-        let centre = (hz * above * self.trim).min(rate * 0.49);
-        let g = (std::f64::consts::PI * centre / rate).tan();
-        let k = 1.0 / q;
-        self.a1 = 1.0 / (1.0 + g * (g + k));
-        self.a2 = g * self.a1;
-        self.a3 = g * self.a2;
-        self.k = k;
-        // Off its centre the band-pass passes a little less; make that
-        // up so a loop gain of one is Regeneration 100% at any pitch.
-        self.make_up = (1.0 + late * late).sqrt();
-    }
-
-    pub fn reset(&mut self) {
-        (self.s1, self.s2, self.v, self.charge) = (0.0, 0.0, 0.0, 0.0);
-        (self.since, self.crossed, self.swung) = (0.0, None, 0.0);
-        if self.trim != 1.0 {
-            self.trim = 1.0;
-            self.tune();
-        }
-        self.tube.reset();
-    }
-
-    // Each time the swing comes up through nought: how long the swing
-    // just gone took against the note's own period, and the tank
-    // trimmed toward it. The grid's charge ripples at the note's own
-    // rate, and in a loosely tuned tank that pulls the note flat, as
-    // much as 40 cents on a low key driven hard; a tank is trimmed
-    // until it plays the note, and this does so as it plays. Only a
-    // swing clear of the hiss is listened to, so a quenched note
-    // keeps the trim it had.
-    #[inline]
-    fn listen(&mut self, was: f64) {
-        self.since += 1.0;
-        self.swung = self.swung.max(self.v.abs());
-        if !(was <= 0.0 && self.v > 0.0) {
-            return;
-        }
-        let at = was / (was - self.v);
-        let period = self.rate as f64 / self.hz as f64;
-        if let Some(before) = self.crossed {
-            let took = self.since + at - before;
-            let off = took / period;
-            if self.swung > TRIMS_FROM && (0.7..1.4).contains(&off) {
-                self.trim = (self.trim * off.powf(TRIM_PULL)).clamp(1.0 / MOST_TRIM, MOST_TRIM);
-                self.tune();
-            }
-        }
-        self.crossed = Some(at);
-        self.since = 0.0;
-        self.swung = 0.0;
-    }
-
-    /// Strikes the tank: it swings by about `amount` at once.
-    pub fn strike(&mut self, amount: f64) {
-        self.s1 += 2.0 * amount / self.k;
-    }
-
-    /// The tank's last swing.
-    pub fn swing(&self) -> f64 {
-        self.v
-    }
-
-    /// How far up its curve the valve is reached at `regen`, as `Need`
-    /// wants it.
-    pub fn reach(&self, regen: f32) -> f32 {
-        self.tube
-            .reach((regen as f64 * self.v) as f32, self.charge as f32)
-    }
-
-    // The valve's hiss: a seeded noise, so two runs are the same.
-    #[inline]
-    fn hiss(&mut self) -> f64 {
-        let mut x = self.seed;
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        self.seed = x;
-        (x as f64 / u32::MAX as f64 * 2.0 - 1.0) * HISS
-    }
-
-    /// One sample: `struck` is what the key puts into the tank and
-    /// `regen` how hard the tank drives the grid.
-    #[inline]
-    pub fn next(&mut self, struck: f64, regen: f64) -> f64 {
-        let grid = regen * self.v;
-        let plate = self.tube.next(grid as f32, self.charge as f32) as f64;
-        let into = plate * self.make_up + struck + self.hiss();
-        let v3 = into - self.s2;
-        let v1 = self.a1 * self.s1 + self.a2 * v3;
-        let v2 = self.s2 + self.a2 * self.s1 + self.a3 * v3;
-        self.s1 = 2.0 * v1 - self.s1;
-        self.s2 = 2.0 * v2 - self.s2;
-        let was = self.v;
-        self.v = v1 * self.k;
-        self.listen(was);
-        // The grid draws once it is pushed past where it conducts,
-        // and the charge leaks away whatever it does.
-        let drawn = (grid + self.charge + self.rest - CONDUCTS).max(0.0);
-        let dt = 1.0 / self.rate as f64;
-        self.charge += (-drawn / self.charge_s - self.charge / self.leak_s) * dt;
-        self.charge = self.charge.clamp(-DEEPEST, 0.0);
-        self.v
-    }
-}
-
-impl Bend for Loop {
-    fn retune(&mut self, rate: f32) {
-        self.rate = rate;
-        self.tune();
-        self.tube.retune(rate);
-    }
-}
-
 /// One note: an oscillator a side, each run at its own rate.
 struct Voice {
     key: u8,
@@ -443,7 +186,7 @@ struct Voice {
     level: f32,
     // The most the tank swung this block, for the picture.
     swung: f32,
-    sides: [Oversampled<Loop>; 2],
+    sides: [Oversampled<ValveLoop>; 2],
     needs: [Need; 2],
 }
 
@@ -462,15 +205,17 @@ impl Voice {
             level: 0.0,
             swung: 0.0,
             sides: [
-                Oversampled::new(rate, rendering, Loop::new(rate, seed(0))),
-                Oversampled::new(rate, rendering, Loop::new(rate, seed(1))),
+                Oversampled::new(rate, rendering, ValveLoop::new(rate, seed(0))),
+                Oversampled::new(rate, rendering, ValveLoop::new(rate, seed(1))),
             ],
             needs: [Need::new(rate); 2],
         }
     }
 
     fn reset(&mut self) {
-        self.sides.iter_mut().for_each(|s| s.reset(Loop::reset));
+        self.sides
+            .iter_mut()
+            .for_each(|s| s.reset(ValveLoop::reset));
         self.needs.iter_mut().for_each(Need::reset);
         self.sounding = false;
         self.level = 0.0;
