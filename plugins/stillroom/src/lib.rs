@@ -436,8 +436,9 @@ impl Plugin for Stillroom {
         }
         // One band alone, while the editor asks for it: of what goes
         // into the room, or of what comes out of it.
-        self.before.hear(block.hearing(EqSet::Before));
-        self.after.hear(block.hearing(EqSet::After));
+        let change = block.hearing_change();
+        self.before.hear_how(block.hearing(EqSet::Before), change);
+        self.after.hear_how(block.hearing(EqSet::After), change);
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1;
         let keyed = block.on(KEY);

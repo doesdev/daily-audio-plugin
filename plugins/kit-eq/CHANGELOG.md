@@ -1,5 +1,14 @@
 # Kit EQ: what changed
 
+## 0.5.0 (2026-12-07)
+
+- Listening to a band: a click on the headphones stays, and a hold
+  lasts as long as it is held. While it lasts the foot offers what
+  is heard: the sound round the band, or only what the band adds or
+  takes away.
+- A band's Level view: Over and Under are among the numbers, as
+  Moves when, and the foot has room for what it says.
+
 ## 0.4.2 (2026-12-07)
 
 - The pill that names the chosen band stands by its dot, where it

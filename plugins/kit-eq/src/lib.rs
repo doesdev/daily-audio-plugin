@@ -271,7 +271,7 @@ impl Plugin for KitEq {
         // aside meanwhile: a narrow window is far quieter than what
         // came in, and matched to it would be turned up to no purpose.
         let alone = block.hearing(EqSet::Main);
-        self.eq.hear(alone);
+        self.eq.hear_how(alone, block.hearing_change());
         let output = db_to_gain(block.value(OUTPUT));
         let matching = block.choice(MATCH) == 1 && alone.is_none();
 

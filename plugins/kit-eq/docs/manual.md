@@ -84,6 +84,16 @@ Escape, to stop. Listening is never saved and never in a render: a
 project cannot come back playing one band. Match stands aside while
 it lasts.
 
+A click on the headphones stays; hold them and it lasts as long as
+they are held. While it lasts the foot offers which is heard: the
+sound round the band, or what it changes, which is only what the
+band adds or takes away, with every other band still in it. A band
+that is off changes nothing, and is silence. In linear phase a band
+is not apart from the rest to be heard so, and only the sound round
+it is offered.
+
+![Listening to what a band changes](images/listening-change.png)
+
 ![A band switched off](images/off.png)
 
 ![Switched off, in the light theme](images/off-light.png)
@@ -134,9 +144,9 @@ row gains a second view, **Level**.
 **Threshold** is the level where the gain starts to move, **Range**
 how far it moves at most and which way, **Reach** how far past the
 threshold the level is when it has moved all of that, and **Attack**
-and **Release** how fast it goes and comes back. **Over** moves it as
-the level rises past the threshold and **Under** as it falls below.
-**Against the whole sound** takes the level against everything else,
+and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the
+threshold, or **Under**, as it falls below. Whole sound, which a
+host lists as **Against the whole sound**, takes the level against everything else,
 so a loud take and a quiet one are treated alike. **Key** listens to
 the track routed to the plugin's sidechain and not to the sound
 itself. On the picture, a faint line is where the band was set, a
