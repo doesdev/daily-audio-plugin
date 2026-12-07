@@ -1,5 +1,13 @@
 # Kit EQ: what changed
 
+## 0.6.0 (2026-12-07)
+
+- A render at Best with the phase as filters, in a 44.1 or 48 kHz
+  project, runs the bands at twice the rate: a band near the top is
+  the curve drawn to 19 kHz and beyond, where it was up to an eighth
+  of a dB off. The render is 53 samples late, which the host is
+  told. As playing is as it was heard.
+
 ## 0.5.0 (2026-12-07)
 
 - Listening to a band: a click on the headphones stays, and a hold
