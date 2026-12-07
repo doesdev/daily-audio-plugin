@@ -6,6 +6,14 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-07
 
+- The kit's tests have the best published split to measure its own
+  against (`kit/dsp/src/transient_reference.rs`): Fierro and
+  Välimäki's sines, transients and noise, with the whole sound in
+  hand. On the same made sounds it parts a strike from a tone 20 to
+  30 dB more cleanly than the kit's split by band does, which is
+  now written down as what the next split is for
+  (`docs/transients.md`). It is in the tests only: nothing a plugin
+  does changes.
 - The kit can split a sound into what strikes and the rest
   (`kit_dsp::TransientSplit`, `docs/transients.md`): two sounds, 1 to
   5 ms late as asked, that sum to the sound exactly. A steady note,

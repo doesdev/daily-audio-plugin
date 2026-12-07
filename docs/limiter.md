@@ -65,9 +65,10 @@ is proved. A face is drawn on the design canvas before any is built.
 The reading is built: twenty bands, no delay. Stage 1 needs only
 that. The split by band is built too, 1 to 5 ms late and summing
 exactly, which is what Stage 2's clipping of the strikes alone
-needs. The offline reference, the split in the spectrum (10 to
-25 ms), the hardening and the leaders' baselines follow, alongside
-Stages 1 to 3.
+needs. The best published split is in the tests as a reference,
+and the kit's is 20 to 30 dB under it at parting a strike from a
+tone. The split in the spectrum (10 to 25 ms), the hardening and the
+leaders' baselines follow, alongside Stages 1 to 3.
 
 **Stage 1. One band, two stages, and the ceiling.**
 A slow stage that follows the level and a fast one that takes the

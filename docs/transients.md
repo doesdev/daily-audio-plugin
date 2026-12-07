@@ -25,10 +25,14 @@ striking, and how much of the whole sound is.
 strikes and the rest as two sounds, 1 to 5 ms late, that sum to the
 sound exactly.
 
+**Built, for the tests only: the reference.** The best published
+split, which has the whole sound in hand, run on the same made
+sounds: a number to say how far under the best the kit's split is.
+
 **Not built:** a split fine enough to part a strike from a note at
 nearly the same pitch, which takes longer to wait and a finer view
-of pitch than a few milliseconds allow. That is steps 3 and 4 below,
-and until they are done the kit is under the leaders that ship one.
+of pitch than a few milliseconds allow. That is step 4 below, and
+until it is done the kit is under the leaders that ship one.
 
 Neither is a tool in `scripts/benchmarks.js`'s `TOOLS` yet. They
 become one when they have settings a plugin takes and a face on the
@@ -89,8 +93,8 @@ windows.
 |---|---|---|---|
 | 1 | The reading: each band's strength and the whole's, with the tests and the made sounds that prove it | None | Built |
 | 2 | A split by band: each band's strikes are a share of the band, the rest is the input less those | 1 to 5 ms | Built |
-| 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Next |
-| 4 | A split by soft masks in the spectrum, short windows high up and longer ones low down | 10 to 25 ms | |
+| 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
+| 4 | A split by soft masks in the spectrum, short windows high up and longer ones low down | 10 to 25 ms | Next |
 | 5 | Hardening: vibrato and fast slides | | |
 | 6 | The leaders' own splits measured on the same made sounds, and a listening test | | |
 
@@ -309,7 +313,7 @@ The last row is this split's limit said plainly. A kick and a bass
 note in one band cannot be told apart by a share of the band: much
 of the bass goes with the kick while it lasts, and some of the start
 of the kick's body stays behind, because nothing can say in 4 ms
-that a 50 Hz sound has begun. Steps 3 and 4 are for that.
+that a 50 Hz sound has begun. Step 4 is for that.
 
 By how long a strike is taken to last, which is Length:
 
@@ -333,11 +337,65 @@ So a note with a sharp start gives the strikes its first few
 milliseconds, a fortieth of its power, and a slow swell next to
 nothing.
 
+## The reference, and how far under it the split is
+
+`kit/dsp/src/transient_reference.rs` is Fierro and Välimäki's split
+into sines, transients and noise, in the tests only: Hann windows of
+8192 and then 512 samples (171 and 11 ms at 48 kHz), a hop of an
+eighth, medians over 200 ms and 500 Hz, and the soft bounds of their
+paper. It has the whole sound and looks nearly 200 ms ahead. It is written
+from the paper and from the numbers the authors give for their own
+program; it has not been checked against their code. Its tests hold
+it to what the paper says of it: the parts sum to the sound, a
+steady tone is sines, a click is a transient, steady noise is mostly
+noise. Print the table with
+`cargo test --release -p kit-dsp what_the_reference_does -- --ignored --nocapture`.
+
+The same sounds, measured the same way, its transients against the
+kit's strikes:
+
+| | The kit's split, 4.2 ms late | The reference, a whole file |
+|---|---|---|
+| A burst at 6 kHz on a 440 Hz tone: left, and tone come with it | -21, -25 dB | -45, -82 dB |
+| A burst at 1.5 kHz on the same | -15, -17 dB | -38, -59 dB |
+| One sample at full on the same | -13.5, -26 dB | -34, -73 dB |
+| A hat 25 dB under a bass note, its first 5 ms: left, and bass come with it | -16, -81 dB | -49, -125 dB |
+| The hat's whole 30 ms: left | -5 dB (-14 at a length of 60 ms) | -41 dB |
+| Hits on a chord: the chord come with them | -22 dB | -32.5 dB |
+| The same: left of a kick's, a snare's, a hat's first 10 ms | -11, -8, -7 dB | -18, -29, -40 dB |
+| A note swelling in over 3, 30 and 100 ms: how much is taken | -16, -17, -23 dB | -28, -70, -92 dB |
+| A kick alone: how much of its power is taken | 72% | 11% |
+| A kick over a bass note: kick left, and bass come with it | -5.5, -7 dB | -2.5, -32 dB |
+| From 20 to 2 ms ahead of a strike, against the part's most | -50 to -67 dB | -45 to -64 dB |
+| Vibrato | Nothing | Nothing |
+
+Three things in it.
+
+**The reference parts a strike from a tone 20 to 30 dB more
+cleanly** and more, and leaves the tone behind 40 to 60 dB better. That is
+what waiting and a fine view of pitch buy, and it is the gap step 4
+is for. A split at 10 to 25 ms will not close all of it: the
+reference's long window alone is 171 ms.
+
+**The two mean different things by a strike.** To the reference a
+kick's body is a sine, which it is: it takes a ninth of a kick, and
+leaves the body with the notes. The kit's split takes the body as
+long as the strike is said to last. Neither is wrong. Which a
+limiter wants, the body clipped with the click or ridden with the
+bass, is for the limiter's own tests and a listener
+(`docs/limiter.md`, Stage 2).
+
+**Ahead of a strike the kit's split is as clean or cleaner.** The
+reference's short window spreads a strike 5 ms either side of
+itself. The kit's bands are spread less, and open no sooner than
+they have to.
+
 ## Where it is under
 
 - **The split is coarse.** Bands two octaves wide at the skirts, and
-  one share a band. The leaders that split a sound part a strike
-  from a note at the same pitch; this cannot. Steps 3 and 4.
+  one share a band: 20 to 30 dB under the reference at parting a
+  strike from a tone. The leaders that split a sound part a strike
+  from a note at the same pitch; this cannot. Step 4.
 - **Low strikes are found late.** A tenth of the power of a kick's
   first 5 ms stays in the rest, where a fiftieth of a hat's does,
   and the reading of a kick's low end comes several milliseconds

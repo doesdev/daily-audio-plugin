@@ -665,19 +665,6 @@ mod tests {
         }
     }
 
-    // A sound of nothing but `hit`, starting at `at`.
-    fn lone(hit: &[f32], at: usize, n: usize) -> Vec<f32> {
-        (0..n)
-            .map(|i| {
-                if i >= at && i < at + hit.len() {
-                    hit[i - at]
-                } else {
-                    0.0
-                }
-            })
-            .collect()
-    }
-
     #[test]
     fn a_click_on_a_tone_goes_to_the_strikes_and_the_tone_stays() {
         let at = 20_000;
@@ -901,32 +888,6 @@ mod tests {
             assert_eq!(used.next(*x, -*x), fresh.next(*x, -*x));
         }
     }
-    // The chord and the hits of `hits_on_a_chord_come_apart_from_it`,
-    // and where each hit starts.
-    fn chord_and_hits() -> (Vec<f32>, Vec<f32>, Vec<usize>) {
-        let n = 4 * RATE as usize;
-        let chord: Vec<f32> = (0..n)
-            .map(|i| {
-                let t = i as f64 / RATE as f64;
-                [220.0, 277.18, 329.63, 880.0]
-                    .iter()
-                    .map(|hz| 0.08 * (2.0 * PI * hz * t).sin())
-                    .sum::<f64>() as f32
-            })
-            .collect();
-        let kinds = [
-            kick(0.9, 12_000),
-            hit(22, 1800.0, 40.0, 0.5, 9_000),
-            hit(23, 8000.0, 15.0, 0.25, 4_000),
-        ];
-        let places: Vec<(&[f32], usize)> = (0..14)
-            .map(|k| (kinds[k % 3].as_slice(), 14_000 + k * 12_345))
-            .filter(|(_, at)| at + 12_000 < n)
-            .collect();
-        let starts = places.iter().map(|(_, at)| *at).collect();
-        (chord, mixed(&places, n), starts)
-    }
-
     fn split_with(sound: &[f32], shape: &TransientShape) -> (Vec<f32>, Vec<f32>, usize) {
         let mut made = TransientSplit::new(RATE, WITHIN_MS);
         made.set(shape);

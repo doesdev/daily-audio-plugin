@@ -25,6 +25,8 @@ mod stillness;
 mod svf;
 mod transformer;
 mod transient;
+#[cfg(test)]
+mod transient_reference;
 mod transient_split;
 mod tube;
 mod valve_loop;
