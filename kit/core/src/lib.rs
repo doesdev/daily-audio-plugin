@@ -27,11 +27,10 @@ pub mod state;
 
 pub use eq::{
     EQ_AHEAD, EQ_AHEAD_MS, EQ_ATTACK, EQ_BAND_IDS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_BELOW, EQ_BYPASS,
-    EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_LINEAR, EQ_LINEAR_BANDS,
-    EQ_MOVED_DB, EQ_ON, EQ_PHASE, EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE,
-    EQ_RELEASE, EQ_SHAPE, EQ_SHAPES, EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, eq_ahead, eq_band,
-    eq_bands, eq_latency_ms, eq_length, eq_linear, eq_linear_bands, eq_linears, eq_moved, eq_moves,
-    eq_phase, eq_render, joined,
+    EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_MOVED_DB, EQ_ON, EQ_PHASE,
+    EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE, EQ_SHAPES,
+    EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, eq_ahead, eq_band, eq_bands, eq_latency_ms,
+    eq_length, eq_linear, eq_linears, eq_moved, eq_moves, eq_phase, eq_render, joined,
 };
 pub use learn::{LEARNABLE, Learn};
 pub use link::{Links, Peer};

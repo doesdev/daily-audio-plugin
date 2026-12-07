@@ -378,6 +378,16 @@ def level_linear(T,title):
     pic=header()+picture(b,3,moved=dict(range=-9,now=-5.2),label='5.2 dB down now',aria='The fourth band follows the level')
     sheet=row1(T,4,5,place='Mid',tab='Level',switches='on')+grid4(T,[value(T,'Threshold','-30','dB','0%','50%',wide=True),value(T,'Range','-9.0','dB','35%','15%',wide=True),value(T,'Reach','12','dB','0%','30%',wide=True),value(T,'Attack','10','ms','0%','22%',wide=True),value(T,'Release','120','ms','0%','40%',wide=True)],5)+foot(T,'',pills(T,['Over','Under'],'Over','Moves as the level goes over the threshold, or under it')+switch(T,'Against the whole sound',True)+switch(T,'Linear',True)+switch(T,'Key',False)+switch(T,'Follows level',True))
     return page(title,T,pic,sheet)
+def level_foot(T,title):
+    b=[dict(x) for x in BANDS]; b[3]=dict(shape='bell',hz=6200,gain=0,q=3)
+    pic=header()+picture(b,3,moved=dict(range=-9,now=-5.2),label='5.2 dB down now',aria='The fourth band follows the level')
+    vals=[value(T,'Threshold','-30','dB','0%','50%',wide=True),value(T,'Range','-9.0','dB','35%','15%',wide=True),value(T,'Reach','12','dB','0%','30%',wide=True),value(T,'Attack','10','ms','0%','22%',wide=True),value(T,'Release','120','ms','0%','40%',wide=True),value(T,'Moves when','Over','','0%','0%',wide=True)]
+    sheet=row1(T,4,5,place='Mid',tab='Level',switches='on')+grid4(T,vals,6)+foot(T,'Drag a number to change it. Shift for fine. Double-click it to type one, or its line for the default.',switch(T,'Whole sound',True)+switch(T,'Linear',True)+switch(T,'Key',False)+switch(T,'Follows level',True))
+    return page(title,T,pic,sheet)
+def solo_ways(T,title):
+    pic=header()+picture(BANDS,2,solo=True,label='Hearing what band 3 changes',aria='Listening to what the third band adds or takes away')
+    sheet=row1(T,3,5,switches='solo')+grid4(T,[value(T,'Frequency','2.4','kHz','0%','69%',True),value(T,'Gain','+6.0','dB','50%','10%'),value(T,'Width','1.2','Q','0%','42%',True),value(T,'Shape','Bell','','0%','0%')])+foot(T,'Click the headphones and it stays; hold them and it lasts as long as they are held.',pills(T,['Round the band','What it changes'],'What it changes','What is heard while listening')+switch(T,'Follows level',False))
+    return page(title,T,pic,sheet)
 def phase_render(T,title):
     global phase_open
     phase_open=True
@@ -416,6 +426,8 @@ boards=[('Main.dc.html','The equaliser at rest',rest(DARK,'The equaliser at rest
  ('GlassFull.dc.html','The picture, as large as the window',glass_full(DARK,'The picture as large as the window')),
  ('LevelLinear.dc.html','Linear, chosen band by band',level_linear(DARK,'Linear chosen band by band')),
  ('PhaseRender.dc.html','The phase panel, with When rendering',phase_render(DARK,'The phase panel with When rendering')),
+ ('LevelFoot.dc.html','The Level view\'s foot, refined',level_foot(DARK,'The Level view foot refined')),
+ ('SoloWays.dc.html','Listening: held, and by what a band changes',solo_ways(DARK,'Listening held and by difference')),
  ('Dots.dc.html','Dots that say their part',dots(DARK,'Dots that say their part')),
  ('ColumnB.dc.html','The left column, B: and two levers',with_column(DARK,'The left column, B',True,'B: the same, and two small numbers to drag: Output, which Kit EQ has as a setting and nowhere on its face, and Balance, the middle against the sides.'))]
 bd={}; order=[]
@@ -431,6 +443,7 @@ notes={
  'n6':dict(x=1280,y=7*(H+140)+420,w=560,text='Agreed on 5 December and built: a power button and a listen button for each band (the last row of boards). Listening latches, and what is heard is the sound after every band has changed it. Off is not gone: the band keeps its place as a ring and its numbers, and the curve is the sound without it. Listening lights the part of the sound round the band and darkens the rest; it is purple because it is a thing being held, and it is never saved, so nothing reopens stuck on one band.'),
  'n7':dict(x=0,y=7*(H+140)+840,w=560,text='Asked on 5 December, drawn and not agreed: the column left of the picture is mostly empty. A fills it with what Kit Sides shows for a sound in two halves, since a band here can work on the middle or the sides. B adds Output and Balance as numbers on the glass. No input lever is drawn: nothing in a clean equaliser depends on how loud the sound comes in.'),
  'n8':dict(x=640,y=7*(H+140)+840,w=560,text='5 December: B agreed for the column. Built as then asked: the arrow that puts the column away is in the column, above the meters (the levels stay as two thin bars), and the mark that gives the picture the whole window has no ground and stands where nothing is drawn. Agreed on 5 December and built: each dot drawn as the part its band works on, and linear phase for a band that follows the level chosen on the band itself, in place of Two linear and Four linear, with When rendering in the phase panel.'),
+ 'n9':dict(x=1280,y=7*(H+140)+840,w=560,text='7 December, drawn and not agreed. The Level view\'s foot: Over and Under move up among the numbers as Moves when, and Against the whole sound is written Whole sound, so the foot has room to say what it says. Listening: a click on the headphones stays and a hold lasts as long as it is held; and while listening, a choice at the foot between the sound round the band and only what the band adds or takes away.'),
  'n5':dict(x=640,y=7*(H+140)+420,w=560,text='Agreed on 4 December: the band selector, phase as a pill on the header that opens its own panel, and the equaliser taking over the glass and sheet inside Kit Room. Not drawn: the menu Shape opens, and the listen filter of a band that follows the level.'),
 }
 idx=dict(v=3,createdOnFiles=dict(v=1,at='2026-12-04T20:00:00Z'),title='Kit EQ: the equaliser\'s editor',launch=dict(view='canvas'),pages=[],boards=bd,order=order,notes=notes,designSystems=[])

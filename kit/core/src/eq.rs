@@ -236,10 +236,6 @@ const OVER_UNDER: [&str; 2] = ["Over", "Under"];
 /// late by, and what `eq_length` chooses between.
 pub const EQ_LENGTHS_MS: [u32; 5] = [40, 85, 170, 340, 680];
 const LENGTHS: [&str; 5] = ["40 ms", "85 ms", "170 ms", "340 ms", "680 ms"];
-/// How many bands that follow the level can be linear too, by what
-/// `eq_linear_bands` is set to.
-pub const EQ_LINEAR_BANDS: [usize; 3] = [0, 2, 4];
-const LINEAR_BANDS: [&str; 3] = ["As filters", "Two linear", "Four linear"];
 /// How far ahead a linear band that follows the level can hear, in
 /// ms, by what `eq_ahead` is set to.
 pub const EQ_AHEAD_MS: [f32; 4] = [0.0, 5.0, 10.0, 20.0];
@@ -247,10 +243,9 @@ const AHEAD: [&str; 4] = ["Nothing", "5 ms", "10 ms", "20 ms"];
 const PHASES: [&str; 2] = ["As filters", "Linear"];
 const RENDERS: [&str; 2] = ["Best", "As playing"];
 
-/// The keys of the four settings of the whole equaliser.
+/// The keys of the settings of the whole equaliser.
 pub const EQ_PHASE: &str = "eq_phase";
 pub const EQ_LENGTH: &str = "eq_length";
-pub const EQ_LINEAR: &str = "eq_linear_bands";
 pub const EQ_AHEAD: &str = "eq_ahead";
 
 const fn names(set: EqSet, n: usize) -> &'static Names {
@@ -488,13 +483,6 @@ pub const fn eq_length(id: u32) -> Param {
     list(id, EQ_LENGTH, "Linear length", "Equaliser", &LENGTHS, 1)
         .short("Length")
         .about("How late linear phase is. Longer, and narrow bands are right further down")
-}
-
-/// How many of the bands that follow the level are linear too.
-pub const fn eq_linear_bands(id: u32) -> Param {
-    list(id, EQ_LINEAR, "Linear bands that follow", "Equaliser", &LINEAR_BANDS, 0)
-        .short("Bands that follow the level")
-        .about("In linear phase, how many of the bands that follow the level are linear too, lowest first. The rest run as filters after")
 }
 
 /// How far ahead of the sound a linear band that follows the level
