@@ -168,7 +168,8 @@ const RUST = [
   'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs', 'kit/dsp/src/pitch.rs', 'kit/dsp/src/reverb.rs', 'kit/dsp/src/shift.rs',
   'kit/dsp/src/loudness.rs', 'kit/dsp/src/stillness.rs',
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs', 'kit/dsp/src/inductor.rs',
-  'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs'
+  'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
+  'kit/dsp/src/transient.rs'
 ]
 
 export const allProblems = () => {

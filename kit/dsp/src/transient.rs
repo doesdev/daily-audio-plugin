@@ -1,0 +1,989 @@
+//! Where the transients are: how strongly each part of the sound's
+//! pitch is, at this sample, the start of something rather than the
+//! going on of it. This is the kit's first step toward splitting a
+//! sound into what strikes and what sustains (`docs/transients.md`),
+//! and the part of it a limiter needs first: a signal to steer by,
+//! with no delay.
+
+use crate::TINY;
+
+/// How many bands the sound's pitch is watched in.
+pub const TRANSIENT_BANDS: usize = 20;
+
+/// How it listens.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TransientShape {
+    /// How little of a rise counts, 0 to 1.
+    pub sensitivity: f32,
+    /// How long a transient is taken to last at 1 kHz, in ms.
+    pub length_ms: f32,
+    /// How much longer one lasts lower down and shorter higher up:
+    /// 0 is the same at every pitch.
+    pub tilt: f32,
+}
+
+impl Default for TransientShape {
+    fn default() -> Self {
+        Self {
+            sensitivity: 0.5,
+            length_ms: 15.0,
+            tilt: 0.35,
+        }
+    }
+}
+
+/// What it found at one sample.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Transient {
+    /// How much of the sound's power, now, is in bands that are
+    /// striking: 0 to 1.
+    pub share: f32,
+    /// The most any one band is striking: 0 to 1.
+    pub most: f32,
+}
+
+// How far a band's quick reading must stand over its slow one before
+// it starts to count, in decibels, at the least and the most
+// sensitive. In between it is a ratio: each step of sensitivity
+// asks for the same share less.
+const START_DULL_DB: f64 = 24.0;
+const START_KEEN_DB: f64 = 1.0;
+// From there, as far again and it counts in full.
+const FULL_OVER_START: f64 = 2.0;
+// How many of a band's own wobbles its quick reading takes in. A
+// band of noise wobbles at the pace of its width, and one wobble
+// read alone stands 10 dB over the rest often enough to be taken
+// for a strike; two together do not, and three were slower to find
+// a faint strike for no fewer false ones (`docs/transients.md`).
+const QUICK_WOBBLES: f64 = 2.0;
+// How much longer the slow reading takes than the quick one.
+const SLOW_OVER_QUICK: f64 = 8.0;
+// What is this far under the whole sound is not a strike however
+// far it stands over its own band: a millionth of the power.
+const BESIDE_THE_REST: f64 = 1e-6;
+// And under this nothing is: 180 dB under full.
+const NOTHING: f64 = 1e-18;
+
+// The ear's own scale of pitch (Glasberg and Moore, 1990): how many
+// of its bands lie under a pitch, and back.
+fn erbs(hz: f64) -> f64 {
+    21.4 * (1.0 + 0.00437 * hz).log10()
+}
+
+fn hz_of(erbs: f64) -> f64 {
+    (10f64.powf(erbs / 21.4) - 1.0) / 0.00437
+}
+
+// How wide one of the ear's bands is at a pitch, in hertz.
+fn erb_width(hz: f64) -> f64 {
+    24.7 * (0.00437 * hz + 1.0)
+}
+
+const LOWEST_HZ: f64 = 40.0;
+const HIGHEST_HZ: f64 = 16_000.0;
+
+const N: usize = TRANSIENT_BANDS;
+
+// Each band is a state variable filter, as `Svf` is, on each side.
+// What the bands hold is kept in rows, one number a band, so the
+// sums of a sample run several bands abreast.
+#[derive(Debug, Clone)]
+pub struct Transients {
+    rate: f32,
+    hz: [f64; N],
+    // The filters' three numbers, their damping, and what brings
+    // each one's power back to the level of the sound.
+    a1: [f64; N],
+    a2: [f64; N],
+    a3: [f64; N],
+    k: [f64; N],
+    even: [f64; N],
+    // What each filter holds, by side.
+    ic1: [[f64; N]; 2],
+    ic2: [[f64; N]; 2],
+    // How much of the gap each reading closes in a sample.
+    quick: [f64; N],
+    slow: [f64; N],
+    // The bands' power, read quickly and slowly.
+    now: [f64; N],
+    was: [f64; N],
+    // How much a strike's reading falls each sample.
+    fall: [f32; N],
+    strength: [f32; N],
+    // The whole sound's power at the last sample.
+    whole: f64,
+    // The ratio a band must pass to start counting, that in
+    // decibels, and how many more until it counts in full.
+    start: f64,
+    start_db: f64,
+    over_db: f64,
+    // Whether the processor does four doubles at once, asked once.
+    abreast: bool,
+}
+
+impl Transients {
+    pub fn new(rate: f32) -> Self {
+        let rate64 = rate as f64;
+        // Under 40 kHz the top band comes down to stay a band.
+        let top = HIGHEST_HZ.min(rate64 * 0.4);
+        let (from, to) = (erbs(LOWEST_HZ), erbs(top));
+        let step = (to - from) / (N - 1) as f64;
+        let mut made = Self {
+            rate,
+            hz: [0.0; N],
+            a1: [0.0; N],
+            a2: [0.0; N],
+            a3: [0.0; N],
+            k: [0.0; N],
+            even: [0.0; N],
+            ic1: [[0.0; N]; 2],
+            ic2: [[0.0; N]; 2],
+            quick: [0.0; N],
+            slow: [0.0; N],
+            now: [0.0; N],
+            was: [0.0; N],
+            fall: [0.0; N],
+            strength: [0.0; N],
+            whole: 0.0,
+            start: 1.0,
+            start_db: 0.0,
+            over_db: 1.0,
+            #[cfg(target_arch = "x86_64")]
+            abreast: std::arch::is_x86_feature_detected!("avx2"),
+            #[cfg(not(target_arch = "x86_64"))]
+            abreast: false,
+        };
+        for b in 0..N {
+            let hz = hz_of(from + step * b as f64);
+            // As wide as the step to the next, so neighbours meet
+            // half way down.
+            let wide = erb_width(hz) * step;
+            let g = (std::f64::consts::PI * hz / rate64).tan();
+            let k = wide / hz;
+            let a1 = 1.0 / (1.0 + g * (g + k));
+            let quick = QUICK_WOBBLES / (2.0 * wide);
+            made.hz[b] = hz;
+            made.a1[b] = a1;
+            made.a2[b] = g * a1;
+            made.a3[b] = g * g * a1;
+            made.k[b] = k;
+            // The filter is loudest by 1/k at its centre.
+            made.even[b] = k * k;
+            made.quick[b] = 1.0 - (-1.0 / (quick * rate64)).exp();
+            made.slow[b] = 1.0 - (-1.0 / (SLOW_OVER_QUICK * quick * rate64)).exp();
+        }
+        made.set(&TransientShape::default());
+        made
+    }
+
+    /// It answers at the sample it is given: no delay to tell a host.
+    pub const fn latency(&self) -> usize {
+        0
+    }
+
+    pub fn reset(&mut self) {
+        self.ic1 = [[0.0; N]; 2];
+        self.ic2 = [[0.0; N]; 2];
+        self.now = [0.0; N];
+        self.was = [0.0; N];
+        self.strength = [0.0; N];
+        self.whole = 0.0;
+    }
+
+    pub fn set(&mut self, shape: &TransientShape) {
+        let keen = shape.sensitivity.clamp(0.0, 1.0) as f64;
+        self.start_db = START_DULL_DB * (START_KEEN_DB / START_DULL_DB).powf(keen);
+        self.over_db = self.start_db * (FULL_OVER_START - 1.0);
+        self.start = 10f64.powf(self.start_db / 10.0);
+        let length = shape.length_ms.clamp(0.1, 1000.0) as f64 * 0.001;
+        let tilt = shape.tilt.clamp(0.0, 1.0) as f64;
+        for b in 0..N {
+            let lasts = length * (1000.0 / self.hz[b]).powf(tilt);
+            self.fall[b] = (1.0 / (lasts * self.rate as f64)) as f32;
+        }
+    }
+
+    /// The pitch band `index` is centred on, in hertz.
+    pub fn centre(&self, index: usize) -> f32 {
+        self.hz[index] as f32
+    }
+
+    /// How strongly band `index` was striking at the last sample.
+    pub fn band(&self, index: usize) -> f32 {
+        self.strength[index]
+    }
+
+    // One sample's work. Every band's sums are the same sums, so
+    // they are laid in rows for the processor to do several abreast,
+    // and what is added across the bands is added in four running
+    // totals, in an order that is the same however many it does at
+    // once. This one body is built twice, below.
+    #[inline(always)]
+    fn step(&mut self, left: f32, right: f32) -> Transient {
+        // Each band's power on both sides together, so a strike on
+        // one side reads as it would in the middle. For a steady
+        // tone the band output squared, less the low times the
+        // high, is the tone's power with no ripple: the three
+        // outputs are a quarter turn apart.
+        let mut power = [0.0f64; N];
+        for (side, x) in [left as f64, right as f64].into_iter().enumerate() {
+            let (ic1, ic2) = (&mut self.ic1[side], &mut self.ic2[side]);
+            for b in 0..N {
+                let v3 = x - ic2[b];
+                let v1 = self.a1[b] * ic1[b] + self.a2[b] * v3;
+                let v2 = ic2[b] + self.a2[b] * ic1[b] + self.a3[b] * v3;
+                // The least bit added keeps silence from shrinking
+                // these for ever, which is slow on some processors.
+                ic1[b] = 2.0 * v1 - ic1[b] + TINY as f64;
+                ic2[b] = 2.0 * v2 - ic2[b] + TINY as f64;
+                let high = x - self.k[b] * v1 - v2;
+                power[b] += v1 * v1 - v2 * high;
+            }
+        }
+        // What cannot be heard beside the rest, by the last sample's
+        // whole: a sample late, and it moves far slower than that.
+        let floor = self.whole * BESIDE_THE_REST + NOTHING;
+        let mut heard = [0.0f64; N];
+        // The slow readings with nothing either side of them, so
+        // every band has two neighbours.
+        let mut slow = [0.0f64; N + 2];
+        for b in 0..N {
+            self.now[b] += self.quick[b] * (power[b] * self.even[b] - self.now[b]);
+            // The slow reading follows the quick one, not the sound:
+            // at a strike it has not begun to move when the quick
+            // one has, so a strike from nothing reads in full.
+            self.was[b] += self.slow[b] * (self.now[b] - self.was[b]);
+            heard[b] = self.now[b].max(0.0);
+            slow[b + 1] = self.was[b].max(0.0);
+        }
+        // What each band is held against: the most that it or
+        // either neighbour held a moment ago. A note that slides
+        // from one band into the next is the same note going on,
+        // not a new one starting.
+        let mut held = [0.0f64; N];
+        let mut any = false;
+        for b in 0..N {
+            held[b] = slow[b].max(slow[b + 1]).max(slow[b + 2]) + floor;
+            self.strength[b] = (self.strength[b] - self.fall[b]).max(0.0);
+            any |= heard[b] + floor > held[b] * self.start;
+        }
+        // Most samples nothing stands over what was, and no
+        // logarithm is taken.
+        if any {
+            for b in 0..N {
+                let now = heard[b] + floor;
+                if now > held[b] * self.start {
+                    let over = 10.0 * (now / held[b]).log10() - self.start_db;
+                    let raw = (over / self.over_db).min(1.0) as f32;
+                    self.strength[b] = self.strength[b].max(raw);
+                }
+            }
+        }
+        let (mut whole, mut striking, mut most) = ([0.0f64; 4], [0.0f64; 4], [0.0f32; 4]);
+        for b in (0..N).step_by(4) {
+            for lane in 0..4 {
+                let strength = self.strength[b + lane];
+                whole[lane] += heard[b + lane];
+                striking[lane] += heard[b + lane] * strength as f64;
+                most[lane] = most[lane].max(strength);
+            }
+        }
+        let whole = (whole[0] + whole[1]) + (whole[2] + whole[3]);
+        let striking = (striking[0] + striking[1]) + (striking[2] + striking[3]);
+        self.whole = whole;
+        Transient {
+            share: (striking / (whole + NOTHING)) as f32,
+            most: most[0].max(most[1]).max(most[2].max(most[3])),
+        }
+    }
+
+    // The same sums for a processor that does four doubles at once.
+    // Nothing is fused or reordered, so the numbers are the same to
+    // the last bit; a test holds the two together.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    fn step_abreast(&mut self, left: f32, right: f32) -> Transient {
+        self.step(left, right)
+    }
+
+    /// One sample of both sides in, what is striking out.
+    #[inline]
+    pub fn next(&mut self, left: f32, right: f32) -> Transient {
+        #[cfg(target_arch = "x86_64")]
+        if self.abreast {
+            // SAFETY: `abreast` is only true when the processor
+            // said, as this was made, that it has these instructions.
+            return unsafe { self.step_abreast(left, right) };
+        }
+        self.step(left, right)
+    }
+}
+
+// The sums above are laid out by fours.
+const _: () = assert!(N.is_multiple_of(4));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f64::consts::PI;
+
+    const RATE: f32 = 48_000.0;
+
+    // A source of the same noise every time.
+    struct Noise(u64);
+    impl Noise {
+        fn next(&mut self) -> f32 {
+            self.0 = self
+                .0
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            ((self.0 >> 40) as f32 / (1u64 << 23) as f32) - 1.0
+        }
+    }
+
+    fn sine(hz: f64, level: f64, n: usize) -> Vec<f32> {
+        (0..n)
+            .map(|i| (level * (2.0 * PI * hz * i as f64 / RATE as f64).sin()) as f32)
+            .collect()
+    }
+
+    // A hit: a burst of noise through a pitch, dying away. `hz` is
+    // where it is brightest and `ms` how long it takes to fall to a
+    // third.
+    fn hit(seed: u64, hz: f64, ms: f64, level: f64, n: usize) -> Vec<f32> {
+        let mut noise = Noise(seed);
+        let (mut ic1, mut ic2) = (0.0f64, 0.0f64);
+        let g = (PI * hz / RATE as f64).tan();
+        // A wide band pass: an octave and a half.
+        let k = 1.0;
+        let a1 = 1.0 / (1.0 + g * (g + k));
+        (0..n)
+            .map(|i| {
+                let v3 = noise.next() as f64 - ic2;
+                let v1 = a1 * ic1 + g * a1 * v3;
+                let v2 = ic2 + g * a1 * ic1 + g * g * a1 * v3;
+                ic1 = 2.0 * v1 - ic1;
+                ic2 = 2.0 * v2 - ic2;
+                let fade = (-(i as f64) / (ms * 0.001 * RATE as f64)).exp();
+                (level * v1 * fade) as f32
+            })
+            .collect()
+    }
+
+    // A kick: a tone falling from 160 Hz to 50 as it dies away.
+    fn kick(level: f64, n: usize) -> Vec<f32> {
+        let mut at = 0.0f64;
+        (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                at += 2.0 * PI * (50.0 + 110.0 * (-t / 0.02).exp()) / RATE as f64;
+                (level * at.sin() * (-t / 0.06).exp()) as f32
+            })
+            .collect()
+    }
+
+    fn mixed(parts: &[(&[f32], usize)], n: usize) -> Vec<f32> {
+        let mut out = vec![0.0f32; n];
+        for (part, at) in parts {
+            for (i, x) in part.iter().enumerate() {
+                if at + i < n {
+                    out[at + i] += x;
+                }
+            }
+        }
+        out
+    }
+
+    // What it finds, sample by sample, in a sound on both sides.
+    fn read(sound: &[f32], shape: &TransientShape) -> Vec<Transient> {
+        let mut made = Transients::new(RATE);
+        made.set(shape);
+        sound.iter().map(|x| made.next(*x, *x)).collect()
+    }
+
+    // Where a reading first rises past a half, each time it does,
+    // no sooner than 30 ms after the last.
+    fn onsets(found: &[Transient]) -> Vec<usize> {
+        let gap = (0.03 * RATE) as usize;
+        let mut out: Vec<usize> = Vec::new();
+        let mut was = false;
+        for (i, t) in found.iter().enumerate() {
+            let is = t.most > 0.5;
+            if is && !was && out.last().is_none_or(|last| i - last > gap) {
+                out.push(i);
+            }
+            was = is;
+        }
+        out
+    }
+
+    #[test]
+    fn its_bands_run_low_to_high_and_closer_together_low_down() {
+        let made = Transients::new(RATE);
+        let centres: Vec<f32> = (0..TRANSIENT_BANDS).map(|b| made.centre(b)).collect();
+        assert!((centres[0] - 40.0).abs() < 1.0, "{centres:?}");
+        assert!((centres[TRANSIENT_BANDS - 1] - 16_000.0).abs() < 50.0);
+        for pair in centres.windows(2) {
+            assert!(pair[1] > pair[0]);
+        }
+        // As the ear's own bands are: steps in hertz grow with pitch.
+        let steps: Vec<f32> = centres.windows(2).map(|p| p[1] - p[0]).collect();
+        for pair in steps.windows(2) {
+            assert!(pair[1] > pair[0], "{steps:?}");
+        }
+        assert_eq!(made.latency(), 0);
+    }
+
+    #[test]
+    fn a_steady_tone_at_any_pitch_and_level_is_not_a_transient() {
+        for hz in [50.0, 110.0, 440.0, 1000.0, 3300.0, 10_000.0] {
+            for level in [0.01, 0.1, 1.0] {
+                let found = read(&sine(hz, level, 24_000), &TransientShape::default());
+                // Its start is one. A fifth of a second on, it is not.
+                let after = &found[9_600..];
+                let most = after.iter().fold(0.0f32, |m, t| m.max(t.most));
+                assert_eq!(most, 0.0, "{hz} Hz at {level}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_steady_tone_is_found_within_a_millisecond() {
+        let mut late = Vec::new();
+        for (bed_hz, at) in [(110.0, 20_000usize), (440.0, 20_123), (2000.0, 20_777)] {
+            let bed = sine(bed_hz, 0.25, 30_000);
+            let click = hit(3, 6000.0, 2.0, 0.6, 2_000);
+            let sound = mixed(&[(&bed, 0), (&click, at)], 30_000);
+            let found = read(&sound, &TransientShape::default());
+            // Nothing is found before it is there.
+            assert!(found[12_000..at].iter().all(|t| t.most == 0.0));
+            let first = found[at..]
+                .iter()
+                .position(|t| t.most > 0.5)
+                .expect("the click is found");
+            late.push(first as f64 * 1000.0 / RATE as f64);
+        }
+        let mean = late.iter().sum::<f64>() / late.len() as f64;
+        let worst = late.iter().fold(0.0f64, |m, x| m.max(*x));
+        assert!(mean <= 1.0, "found {late:?} ms late");
+        assert!(worst <= 3.0, "found {late:?} ms late");
+    }
+
+    #[test]
+    fn the_same_sound_forty_decibels_down_reads_the_same() {
+        let bed = sine(220.0, 0.3, 48_000);
+        let snare = hit(11, 1800.0, 30.0, 0.8, 9_000);
+        let sound = mixed(&[(&bed, 0), (&snare, 12_000), (&snare, 30_000)], 48_000);
+        let quiet: Vec<f32> = sound.iter().map(|x| x * 0.01).collect();
+        let (loud, soft) = (
+            read(&sound, &TransientShape::default()),
+            read(&quiet, &TransientShape::default()),
+        );
+        for (i, (a, b)) in loud.iter().zip(&soft).enumerate().skip(4_800) {
+            assert!((a.most - b.most).abs() < 0.01, "sample {i}: {a:?}, {b:?}");
+            assert!((a.share - b.share).abs() < 0.01, "sample {i}: {a:?}, {b:?}");
+        }
+    }
+
+    #[test]
+    fn vibrato_tremolo_a_sweep_and_two_notes_beating_are_not_transients() {
+        let n = 96_000;
+        let phase = |f: &dyn Fn(f64) -> f64| -> Vec<f32> {
+            let mut at = 0.0f64;
+            (0..n)
+                .map(|i| {
+                    at += 2.0 * PI * f(i as f64 / RATE as f64) / RATE as f64;
+                    (0.5 * at.sin()) as f32
+                })
+                .collect()
+        };
+        // Six times a second, half a semitone either way.
+        let vibrato = phase(&|t| 440.0 * 2f64.powf(0.5 / 12.0 * (2.0 * PI * 6.0 * t).sin()));
+        // Six times a second, 6 dB from top to bottom.
+        let tremolo: Vec<f32> = sine(440.0, 0.5, n)
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let t = i as f64 / RATE as f64;
+                (*x as f64 * 10f64.powf(-3.0 / 20.0 * (1.0 + (2.0 * PI * 6.0 * t).sin()))) as f32
+            })
+            .collect();
+        // Five octaves a second, upward.
+        let sweep = phase(&|t| 60.0 * 2f64.powf(5.0 * t.min(1.6)));
+        // Two notes a semitone apart, beating.
+        let beating: Vec<f32> = sine(440.0, 0.3, n)
+            .iter()
+            .zip(sine(466.16, 0.3, n))
+            .map(|(a, b)| a + b)
+            .collect();
+        for (name, sound) in [
+            ("vibrato", vibrato),
+            ("tremolo", tremolo),
+            ("a sweep", sweep),
+            ("beating", beating),
+        ] {
+            let found = read(&sound, &TransientShape::default());
+            let after = &found[9_600..];
+            let most = after.iter().fold(0.0f32, |m, t| m.max(t.most));
+            assert!(most < 0.05, "{name} reads {most}");
+        }
+    }
+
+    #[test]
+    fn steady_noise_is_not_a_run_of_transients() {
+        let mut noise = Noise(5);
+        let sound: Vec<f32> = (0..96_000).map(|_| 0.3 * noise.next()).collect();
+        let found = read(&sound, &TransientShape::default());
+        let after = &found[9_600..];
+        let mean = after.iter().map(|t| t.share as f64).sum::<f64>() / after.len() as f64;
+        assert!(mean < 0.02, "noise reads {mean} of itself as striking");
+        assert!(onsets(after).len() <= 1, "{:?}", onsets(after));
+    }
+
+    // Hits of three kinds dropped at known places on a chord and
+    // some hiss, `secs` long: the score, how many were found, how
+    // many there were, and how many were claimed.
+    fn scored(seed: u64, secs: usize, spread_db: f64) -> (f64, usize, usize, usize) {
+        let n = secs * RATE as usize;
+        let chord: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                [220.0, 277.18, 329.63, 880.0]
+                    .iter()
+                    .map(|hz| 0.08 * (2.0 * PI * hz * t).sin())
+                    .sum::<f64>() as f32
+            })
+            .collect();
+        let mut noise = Noise(9);
+        let hiss: Vec<f32> = (0..n).map(|_| 0.02 * noise.next()).collect();
+        let kinds = [
+            kick(0.9, 12_000),
+            hit(22, 1800.0, 40.0, 0.5, 9_000),
+            hit(23, 8000.0, 15.0, 0.25, 4_000),
+        ];
+        let mut noise = Noise(seed);
+        let mut at = 12_000usize;
+        let mut truth = Vec::new();
+        let mut quieter: Vec<Vec<f32>> = Vec::new();
+        let mut placed = Vec::new();
+        let mut k = 0;
+        while at < n - 14_000 {
+            truth.push(at);
+            // Each as much as `spread_db` under its full level.
+            let down = 10f64.powf(-spread_db * (noise.next() as f64 + 1.0) / 40.0) as f32;
+            quieter.push(kinds[k % 3].iter().map(|x| x * down).collect());
+            placed.push(at);
+            k += 1;
+            // Between an eighth and three eighths of a second apart.
+            at += 6_000 + ((noise.next() + 1.0) * 6_000.0) as usize;
+        }
+        let mut parts: Vec<(&[f32], usize)> = vec![(&chord, 0), (&hiss, 0)];
+        parts.extend(quieter.iter().map(|q| q.as_slice()).zip(placed));
+        let sound = mixed(&parts, n);
+        // The chord's own start is a strike too, and not one of the
+        // hits: what is read in the first fifth of a second is left
+        // out.
+        let found: Vec<usize> = onsets(&read(&sound, &TransientShape::default()))
+            .into_iter()
+            .filter(|at| *at > 9_600)
+            .collect();
+        let near = (0.025 * RATE) as usize;
+        let hits = truth
+            .iter()
+            .filter(|t| found.iter().any(|f| f.abs_diff(**t) <= near))
+            .count();
+        let (precision, recall) = (
+            hits as f64 / found.len().max(1) as f64,
+            hits as f64 / truth.len() as f64,
+        );
+        let f = 2.0 * precision * recall / (precision + recall).max(1e-9);
+        (f, hits, truth.len(), found.len())
+    }
+
+    #[test]
+    fn hits_over_a_chord_and_noise_are_found_and_little_else_is() {
+        let (f, hits, truth, found) = scored(31, 4, 0.0);
+        // Log filtered spectral flux, the best plain detector Böck
+        // and others measured online, scores 0.803 on real music.
+        assert!(f >= 0.9, "F {f}: {hits} of {truth} found, {found} claimed");
+    }
+
+    #[test]
+    fn a_hat_is_found_in_its_own_bands_under_a_loud_bass_note() {
+        let n = 30_000;
+        let bass = sine(55.0, 0.9, n);
+        let hat = hit(41, 9000.0, 10.0, 0.05, 3_000);
+        let sound = mixed(&[(&bass, 0), (&hat, 20_000)], n);
+        let mut made = Transients::new(RATE);
+        let (mut high, mut low, mut share) = (0.0f32, 0.0f32, 0.0f32);
+        for (i, x) in sound.iter().enumerate() {
+            let found = made.next(*x, *x);
+            if (20_000..20_480).contains(&i) {
+                share = share.max(found.share);
+                for b in 0..TRANSIENT_BANDS {
+                    match made.centre(b) {
+                        hz if hz > 5000.0 => high = high.max(made.band(b)),
+                        hz if hz < 200.0 => low = low.max(made.band(b)),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        // 25 dB under the bass, it is all of what its bands hold and
+        // next to none of the whole.
+        assert!(high > 0.9, "its bands read {high}");
+        assert!(low < 0.05, "the bass's bands read {low}");
+        assert!(share < 0.1, "of the whole it is {share}");
+    }
+
+    #[test]
+    fn a_hit_on_one_side_reads_as_the_same_hit_in_the_middle() {
+        let bed = sine(330.0, 0.2, 24_000);
+        let snare = hit(51, 2000.0, 30.0, 0.7, 6_000);
+        let (mut middle, mut left) = (Transients::new(RATE), Transients::new(RATE));
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        for i in 0..24_000 {
+            let s = if (12_000..18_000).contains(&i) {
+                snare[i - 12_000]
+            } else {
+                0.0
+            };
+            // The same power, placed two ways.
+            let a = middle.next(bed[i] + s * half, bed[i] + s * half);
+            let b = left.next(bed[i] + s, bed[i]);
+            if i > 4_800 {
+                assert!((a.most - b.most).abs() < 0.15, "sample {i}: {a:?}, {b:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_longer_length_holds_a_transient_longer() {
+        let bed = sine(330.0, 0.2, 30_000);
+        let click = hit(61, 4000.0, 1.0, 0.8, 1_000);
+        let sound = mixed(&[(&bed, 0), (&click, 12_000)], 30_000);
+        let held = |length_ms: f32| {
+            let shape = TransientShape {
+                length_ms,
+                ..TransientShape::default()
+            };
+            read(&sound, &shape)[12_000..]
+                .iter()
+                .filter(|t| t.most > 0.5)
+                .count()
+        };
+        let (short, long) = (held(5.0), held(40.0));
+        assert!(short > 0, "it is found at all");
+        assert!(long > 2 * short, "{short} samples, then {long}");
+    }
+
+    #[test]
+    fn more_sensitive_it_finds_a_smaller_rise() {
+        // A tone that steps up 3 dB.
+        let sound: Vec<f32> = sine(440.0, 0.3, 30_000)
+            .iter()
+            .enumerate()
+            .map(|(i, x)| if i >= 15_000 { x * 1.41 } else { *x })
+            .collect();
+        let most = |sensitivity: f32| {
+            let shape = TransientShape {
+                sensitivity,
+                ..TransientShape::default()
+            };
+            read(&sound, &shape)[15_000..]
+                .iter()
+                .fold(0.0f32, |m, t| m.max(t.most))
+        };
+        assert_eq!(most(0.0), 0.0);
+        assert!(most(1.0) > 0.5, "at its most sensitive: {}", most(1.0));
+    }
+
+    #[test]
+    fn silence_reads_nothing_and_what_was_struck_dies_away() {
+        let mut made = Transients::new(RATE);
+        for _ in 0..4_800 {
+            assert_eq!(made.next(0.0, 0.0), Transient::default());
+        }
+        // Next to nothing is nothing too.
+        for i in 0..4_800 {
+            let x = 1e-30 * (i as f32 * 0.1).sin();
+            assert_eq!(made.next(x, x), Transient::default());
+        }
+        let snare = hit(71, 2000.0, 20.0, 0.8, 4_800);
+        let found: Vec<Transient> = snare.iter().map(|x| made.next(*x, *x)).collect();
+        assert!(found.iter().any(|t| t.most > 0.9));
+        let mut last = Transient::default();
+        for _ in 0..48_000 {
+            last = made.next(0.0, 0.0);
+            assert!(last.most.is_finite() && last.share.is_finite());
+        }
+        assert_eq!(last, Transient::default());
+    }
+
+    #[test]
+    fn reset_it_is_as_new() {
+        let snare = hit(81, 2000.0, 20.0, 0.8, 4_800);
+        let (mut used, mut fresh) = (Transients::new(RATE), Transients::new(RATE));
+        for x in &snare {
+            used.next(*x, *x);
+        }
+        used.reset();
+        for x in &snare {
+            assert_eq!(used.next(*x, *x), fresh.next(*x, *x));
+        }
+    }
+
+    #[test]
+    fn four_bands_abreast_read_what_one_at_a_time_does_to_the_last_bit() {
+        let bed = sine(220.0, 0.3, 24_000);
+        let snare = hit(91, 1800.0, 30.0, 0.8, 9_000);
+        let sound = mixed(&[(&bed, 0), (&snare, 6_000), (&snare, 15_000)], 24_000);
+        let (mut one, mut four) = (Transients::new(RATE), Transients::new(RATE));
+        one.abreast = false;
+        if !four.abreast {
+            // This machine has only the one way: nothing to compare.
+            return;
+        }
+        for (i, x) in sound.iter().enumerate() {
+            let (a, b) = (one.next(*x, -x * 0.5), four.next(*x, -x * 0.5));
+            assert_eq!(a.share.to_bits(), b.share.to_bits(), "sample {i}");
+            assert_eq!(a.most.to_bits(), b.most.to_bits(), "sample {i}");
+        }
+        assert_eq!(one.now, four.now);
+        assert_eq!(one.was, four.was);
+    }
+
+    #[test]
+    fn it_reads_the_same_at_any_rate() {
+        // The same second of sound made at two rates: a click on a
+        // tone, half way through.
+        let found = |rate: f32| {
+            let n = rate as usize;
+            let mut made = Transients::new(rate);
+            let mut first = None;
+            for i in 0..n {
+                let t = i as f64 / rate as f64;
+                let bed = 0.25 * (2.0 * PI * 330.0 * t).sin();
+                // A burst 1 ms long of a 5 kHz tone.
+                let burst = if (0.5..0.501).contains(&t) {
+                    0.6 * (2.0 * PI * 5000.0 * t).sin()
+                } else {
+                    0.0
+                };
+                let read = made.next((bed + burst) as f32, (bed + burst) as f32);
+                if read.most > 0.5 && first.is_none() && t >= 0.4 {
+                    first = Some(t - 0.5);
+                }
+            }
+            first.expect("the burst is found")
+        };
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            let late = found(rate);
+            assert!((0.0..0.001).contains(&late), "at {rate}: {late} s late");
+        }
+    }
+    // What it reads, beyond what the tests hold it to: the table in
+    // `docs/transients.md`.
+    // `cargo test --release -p kit-dsp what_the_transients_read -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_the_transients_read() {
+        let shape = TransientShape::default();
+        let most_after = |sound: &[f32]| {
+            read(sound, &shape)[9_600..]
+                .iter()
+                .fold(0.0f32, |m, t| m.max(t.most))
+        };
+        let glide = |f: &dyn Fn(f64) -> f64, n: usize| -> Vec<f32> {
+            let mut at = 0.0f64;
+            (0..n)
+                .map(|i| {
+                    at += 2.0 * PI * f(i as f64 / RATE as f64) / RATE as f64;
+                    (0.5 * at.sin()) as f32
+                })
+                .collect()
+        };
+        println!("a click on a steady tone, by the tone: ms late, share at its most");
+        for (bed_hz, at) in [(110.0, 20_000usize), (440.0, 20_123), (2000.0, 20_777)] {
+            let bed = sine(bed_hz, 0.25, 30_000);
+            let click = hit(3, 6000.0, 2.0, 0.6, 2_000);
+            let sound = mixed(&[(&bed, 0), (&click, at)], 30_000);
+            let found = read(&sound, &shape);
+            let first = found[at..].iter().position(|t| t.most > 0.5);
+            let share = found[at..].iter().fold(0.0f32, |m, t| m.max(t.share));
+            println!(
+                "  {bed_hz:6} Hz: {:.2}, {share:.2}",
+                first.map_or(f64::NAN, |n| n as f64 * 1000.0 / RATE as f64)
+            );
+        }
+        println!("sweeps upward from 60 Hz, octaves a second: most");
+        for speed in [1.0, 2.0, 5.0, 8.0, 12.0, 20.0, 40.0] {
+            // Held at 60 Hz for 0.3 s first, so its start is not
+            // what is read.
+            let n = (RATE as f64 * (0.4 + 8.1 / speed)) as usize;
+            let sweep = glide(
+                &|t| (60.0 * 2f64.powf(speed * (t - 0.3).max(0.0))).min(16_000.0),
+                n,
+            );
+            println!("  {speed:5}: {:.3}", most_after(&sweep));
+        }
+        println!("a note at 1 kHz coming in over a 220 Hz one, by how long it");
+        println!("takes to arrive: most, and ms until it reads over a half");
+        for ms in [0.0, 1.0, 3.0, 10.0, 20.0, 50.0, 100.0] {
+            let sound: Vec<f32> = (0..48_000)
+                .map(|i| {
+                    let t = i as f64 / RATE as f64;
+                    let since = (t - 0.5) * 1000.0;
+                    let up = match since {
+                        x if x <= 0.0 => 0.0,
+                        x if x >= ms => 1.0,
+                        x => 0.5 - 0.5 * (PI * x / ms).cos(),
+                    };
+                    let (bed, note) = (
+                        0.2 * (2.0 * PI * 220.0 * t).sin(),
+                        0.3 * up * (2.0 * PI * 1000.0 * (t - 0.5)).sin(),
+                    );
+                    (bed + note) as f32
+                })
+                .collect();
+            let found = read(&sound, &shape);
+            let most = found[24_000..].iter().fold(0.0f32, |m, t| m.max(t.most));
+            let late = found[24_000..].iter().position(|t| t.most > 0.5);
+            let late = late.map_or("not".to_string(), |n| {
+                format!("{:.1}", n as f64 * 1000.0 / RATE as f64)
+            });
+            println!("  {ms:5} ms: {most:.3}, {late}");
+        }
+        println!("vibrato at 440 Hz, 6 Hz, cents either way: most");
+        for cents in [50.0, 100.0, 200.0, 400.0] {
+            let v = glide(
+                &|t| 440.0 * 2f64.powf(cents / 1200.0 * (2.0 * PI * 6.0 * t).sin()),
+                96_000,
+            );
+            println!("  {cents:5}: {:.3}", most_after(&v));
+        }
+        println!("tremolo at 440 Hz, depth in dB top to bottom, by pace: most");
+        for hz in [3.0, 6.0, 12.0] {
+            for depth in [6.0, 12.0, 20.0] {
+                let t: Vec<f32> = sine(440.0, 0.5, 96_000)
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| {
+                        let at = i as f64 / RATE as f64;
+                        let down = depth / 2.0 * (1.0 + (2.0 * PI * hz * at).sin());
+                        (*x as f64 * 10f64.powf(-down / 20.0)) as f32
+                    })
+                    .collect();
+                println!("  {hz:4} Hz {depth:4} dB: {:.3}", most_after(&t));
+            }
+        }
+        println!("steady noise, 20 s a seed: share on average, onsets a minute");
+        for (name, pink) in [("white", false), ("pink", true)] {
+            let (mut share, mut count, mut n) = (0.0f64, 0usize, 0usize);
+            for seed in 1..=6u64 {
+                let mut noise = Noise(seed);
+                let mut held = [0.0f32; 3];
+                let sound: Vec<f32> = (0..20 * RATE as usize)
+                    .map(|_| {
+                        let w = noise.next();
+                        if !pink {
+                            return 0.3 * w;
+                        }
+                        // Paul Kellet's three poles.
+                        held[0] = 0.99765 * held[0] + w * 0.0990460;
+                        held[1] = 0.96300 * held[1] + w * 0.2965164;
+                        held[2] = 0.57000 * held[2] + w * 1.0526913;
+                        0.1 * (held[0] + held[1] + held[2] + w * 0.1848)
+                    })
+                    .collect();
+                let found = read(&sound, &shape);
+                let after = &found[9_600..];
+                share += after.iter().map(|t| t.share as f64).sum::<f64>();
+                n += after.len();
+                count += onsets(after).len();
+            }
+            println!(
+                "  {name}: {:.5}, {:.1}",
+                share / n as f64,
+                count as f64 * 60.0 / (n as f64 / RATE as f64)
+            );
+        }
+        println!("a hit over steady noise at its own pitch, by how far it stands");
+        println!("over the bed: found of 40, and ms late at the middle and the worst");
+        for hz in [80.0, 250.0, 1000.0, 4000.0, 10_000.0] {
+            let mut row = format!("  {hz:6} Hz:");
+            for over in [6.0, 10.0, 15.0, 25.0] {
+                let mut late: Vec<f64> = Vec::new();
+                for trial in 0..40u64 {
+                    // The bed is the same kind of noise as the hit,
+                    // going on: its level is what a hit holds 0.1 ms
+                    // in, near enough.
+                    let bed = hit(100 + trial, hz, 1e9, 0.02, 30_000);
+                    let level = 0.02 * 10f64.powf(over / 20.0);
+                    let strike = hit(500 + trial, hz, 40.0, level, 6_000);
+                    let at = 20_000 + (trial as usize * 37) % 480;
+                    let sound = mixed(&[(&bed, 0), (&strike, at)], 30_000);
+                    let found = read(&sound, &shape);
+                    if let Some(n) = found[at..at + 2_400].iter().position(|t| t.most > 0.5) {
+                        late.push(n as f64 * 1000.0 / RATE as f64);
+                    }
+                }
+                late.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                row += &match late.len() {
+                    0 => format!(" | {over:2} dB  0"),
+                    n => format!(
+                        " | {over:2} dB {n:2} {:4.1} {:4.1}",
+                        late[n / 2],
+                        late[n - 1]
+                    ),
+                };
+            }
+            println!("{row}");
+        }
+        println!("hits over a chord and hiss, two minutes: F, found, claimed");
+        for spread in [0.0, 20.0, 30.0] {
+            let (mut hits, mut truth, mut found) = (0, 0, 0);
+            for seed in [31u64, 32, 33, 34, 35, 36] {
+                let (_, h, t, f) = scored(seed, 20, spread);
+                hits += h;
+                truth += t;
+                found += f;
+            }
+            let f = 2.0 * hits as f64 / (truth + found) as f64;
+            println!("  as much as {spread:2} dB down: {f:.3}, {hits} of {truth}, {found}");
+        }
+    }
+
+    // `cargo test --release -p kit-dsp what_the_transients_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_the_transients_cost() {
+        let mut noise = Noise(3);
+        let sound: Vec<f32> = (0..RATE as usize).map(|_| 0.3 * noise.next()).collect();
+        let snare = hit(11, 1800.0, 30.0, 0.8, 9_000);
+        let busy: Vec<f32> = (0..RATE as usize).map(|i| snare[i % 9_000]).collect();
+        let cases = [
+            ("steady noise", &sound, true),
+            ("a hit every 190 ms", &busy, true),
+            ("steady noise, one band at a time", &sound, false),
+        ];
+        for (name, sound, abreast) in cases {
+            let mut made = Transients::new(RATE);
+            made.abreast &= abreast;
+            let mut sum = 0.0f32;
+            let mut best = f64::MAX;
+            for _ in 0..20 {
+                let began = std::time::Instant::now();
+                for x in sound.iter() {
+                    sum += made.next(*x, -*x * 0.5).share;
+                }
+                best = best.min(began.elapsed().as_secs_f64());
+            }
+            println!(
+                "{name}: {:.0} ns a sample, {:.2}% of a core at 48 kHz ({sum})",
+                best * 1e9 / sound.len() as f64,
+                best * 100.0
+            );
+        }
+    }
+}

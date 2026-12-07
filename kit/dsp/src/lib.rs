@@ -24,6 +24,7 @@ mod smooth;
 mod stillness;
 mod svf;
 mod transformer;
+mod transient;
 mod tube;
 mod valve_loop;
 
@@ -50,6 +51,7 @@ pub use smooth::Smooth;
 pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
 pub use svf::{Svf, SvfOut};
 pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_slope};
+pub use transient::{TRANSIENT_BANDS, Transient, TransientShape, Transients};
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
 };
