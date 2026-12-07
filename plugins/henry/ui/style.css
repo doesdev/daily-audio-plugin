@@ -1,0 +1,6 @@
+/* Henry's own look, over the kit's. The sheet has six settings in
+   one row, where the kit has four. */
+.kit-values:has(> :nth-child(6)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: 14px;
+}
