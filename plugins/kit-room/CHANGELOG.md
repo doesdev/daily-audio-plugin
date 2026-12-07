@@ -1,5 +1,11 @@
 # Kit Room: what changed
 
+## 0.3.2 (2026-12-07)
+
+- The equalisers' picture can be given the whole window, with the
+  mark at its corner; the band's numbers stay, small, under its row.
+- The pill that names the chosen band stands by its dot.
+
 ## 0.3.1 (2026-12-06)
 
 - The words at the foot of the sheet no longer show the top of a

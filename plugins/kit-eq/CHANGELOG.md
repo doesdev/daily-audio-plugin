@@ -1,5 +1,12 @@
 # Kit EQ: what changed
 
+## 0.4.2 (2026-12-07)
+
+- The pill that names the chosen band stands by its dot, where it
+  was at the top of the picture, far from it.
+- With the picture as large as the window the band's numbers stay,
+  small, in a line under its row, to read and to drag.
+
 ## 0.4.1 (2026-12-06)
 
 - The words at the foot of the sheet no longer show the top of a

@@ -17,7 +17,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, kept, keep
+  eqLinearSays, eqDot, kept, keep, eqPillAt
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1340,6 +1340,26 @@ test('listening to a band is a window at its pitch', (assert) => {
   assert.is(eqHearSays(eqBand({ shape: 3, hz: 45 })), 'Hearing under 45 Hz')
   assert.is(eqHearSays(eqBand({ shape: 2, hz: 11000 })),
     'Hearing over 11 kHz')
+})
+
+test('the pill stands by its dot, and stays on the picture', (assert) => {
+  const size = [600, 250]
+  // Over the dot, centred on it, a little clear of its ring.
+  assert.deepEqual(eqPillAt([300, 120], 80, size), [260, 76])
+  // No room above: under it.
+  assert.deepEqual(eqPillAt([300, 30], 80, size), [260, 50])
+  // At either edge it stays on the picture, and still by the dot.
+  assert.deepEqual(eqPillAt([10, 120], 80, size), [4, 76])
+  assert.deepEqual(eqPillAt([595, 120], 80, size), [516, 76])
+  // Wherever the dot is, the pill is within 20 of it and all on.
+  Array.from({ length: 200 }, (_, i) => [(i * 37) % 600, (i * 91) % 250])
+    .forEach(([px, py]) => {
+      const [left, top] = eqPillAt([px, py], 120, size)
+      assert.true(left >= 4 && left + 120 <= 596)
+      assert.true(top >= 4 && top + 24 <= 246)
+      const gap = Math.min(Math.abs(py - (top + 24)), Math.abs(top - py))
+      assert.true(gap <= 20, `${px} ${py}: ${gap}`)
+    })
 })
 
 test('a button over the picture stands where nothing is drawn', (assert) => {

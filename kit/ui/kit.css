@@ -2208,9 +2208,24 @@ button { cursor: pointer; }
   color: var(--g-soft);
 }
 .kit-eq-grow:hover, .kit-eq-grow[aria-pressed='true'] { color: var(--g-ink); }
-/* With the picture as large as the window the sheet is its row. */
-#app[data-full='true'] .kit-eq-values,
+/* With the picture as large as the window the sheet is its row and
+   the band's numbers, small, in a line under it: still there to read
+   and to drag. */
 #app[data-full='true'] .kit-sheet .kit-foot { display: none; }
+#app[data-full='true'] .kit-eq-values { flex: none; }
+#app[data-full='true'] .kit-eq-values .kit-setting,
+#app[data-full='true'] .kit-eq-values .kit-scrub { gap: 4px; }
+#app[data-full='true'] .kit-eq-values .kit-value {
+  height: 24px;
+  line-height: 24px;
+}
+#app[data-full='true'] .kit-eq-values .kit-number { font-size: 22px; }
+#app[data-full='true'] .kit-eq-values .kit-chooser {
+  font-size: 22px;
+  border-bottom-width: 2px;
+}
+#app[data-full='true'] .kit-eq-values .kit-unit { font-size: 12px; }
+#app[data-full='true'] .kit-eq-values .kit-range { display: none; }
 
 /* A band's power button is filled while the band is on, and its
    listen button wears the colour of a thing held while it listens. */

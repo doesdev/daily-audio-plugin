@@ -477,12 +477,14 @@ shape to the top of hearing, and `docs/eq.md` has how near, why,
 what it costs and where it is under the best.
 
 A plugin takes it in three places. In `PARAMS`, the bands' settings:
-`kit::eq_bands::<N>(EqSet::Main, first_id)` is sixteen settings for
-each of `N / 16` bands, each band keeping twenty ids, and
+`kit::eq_bands::<N>(EqSet::Main, first_id)` is seventeen settings
+for each of `N / 17` bands, each band keeping twenty ids, and
 `kit::joined` puts a plugin's own list and that one together;
 `kit::eq_moves` is a meter a band of how far it has moved, and
-`kit::eq_phase`, `eq_length`, `eq_linear_bands` and `eq_ahead` are
-the four settings of linear phase, for a plugin that offers it. In
+`kit::eq_phase`, `eq_length`, `eq_ahead` and `eq_render` are the
+settings of linear phase, for a plugin that offers it, with
+`kit::eq_linears` a switch a band for whether it is linear as it
+follows the level. In
 `process`, once a block, `eq.set(n, &EqBand::read(at, first + n *
 EQ_BAND_SETTINGS, ahead_ms))` for each band: a band that has not
 moved costs a comparison. On the page, `equaliser(ui, { set })` gives

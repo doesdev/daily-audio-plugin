@@ -48,8 +48,8 @@ to bring the column back.
 ![The column put away](images/away.png)
 
 The mark at a corner of the picture gives the picture the whole
-window: the sheet keeps its row and puts its numbers away, and the
-pill over the chosen band says them. Press it again, or Escape, to
+window: the sheet keeps its row, with the band's numbers small in a
+line under it, still there to drag. Press it again, or Escape, to
 come back. The mark has no ground of its own and stands in whichever
 corner has nothing drawn in it.
 

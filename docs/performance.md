@@ -313,3 +313,10 @@ hiss.
   Windows or in a host, and a host's own cost for each parameter
   change is not something a test here can see.
 - Oversampling's own open ends are in `docs/quality.md`.
+- Seen once, on 5 December 2026, in CI: Stillroom's
+  `is_within_budget` failed on a commit that had not touched it. One
+  block of 16 samples at 96 kHz took 57% of its length on the runner
+  where the mean was 6.6%; the next run passed. The owner's word is
+  to leave the check as it is and look again if it happens a second
+  time. If it does: say so here with the date and the figures, rerun,
+  and bring it to the owner. A check is not weakened to get past it.

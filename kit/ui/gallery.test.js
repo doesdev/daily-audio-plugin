@@ -2069,9 +2069,15 @@ test('the button over the picture has no ground and stands clear of a band', asy
 
     await click(tab, '.kit-eq-grow')
     assert.is(await attr(tab, '#app', 'data-full'), 'true')
-    assert.is(await tab.evaluate(
-      'document.querySelector(".kit-eq-values").getBoundingClientRect().height'),
-    0, 'the sheet keeps its row and puts its numbers away')
+    // The sheet keeps its row and the band's numbers, small; what
+    // it says at the foot is put away.
+    const tall = (sel) => tab.evaluate(
+      `document.querySelector('${sel}').getBoundingClientRect().height`)
+    assert.is(await tall('.kit-sheet .kit-foot'), 0)
+    assert.true(await tall('.kit-eq-values') > 30)
+    assert.true(await tall('.kit-eq-values') < 80, 'small')
+    assert.is(await tab.evaluate('getComputedStyle(document.querySelector(' +
+      '".kit-eq-values .kit-number")).fontSize'), '22px')
     assert.true(await has(tab, '.kit-eq-row'))
     await tab.evaluate(
       'window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))')

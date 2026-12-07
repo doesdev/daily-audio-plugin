@@ -861,6 +861,20 @@ export const eqDot = (ctx, place, [x, y], r, ink, ground) => {
   ctx.fill()
 }
 
+// Where the pill that names the chosen band stands: by its dot, just
+// over it, so the two are read together; under it where there is no
+// room above; and never off the picture. `spot` is the dot's centre,
+// `wide` the pill's width and `size` the picture's. Returns its left
+// and its top.
+const PILL_TALL = 24
+const PILL_OFF = 20
+export const eqPillAt = ([px, py], wide, [width, height]) => {
+  const left = clamp(px - wide / 2, 4, Math.max(4, width - wide - 4))
+  const over = py - PILL_OFF - PILL_TALL
+  const top = over >= 4 ? over : py + PILL_OFF
+  return [left, clamp(top, 4, Math.max(4, height - PILL_TALL - 4))]
+}
+
 // Where a button laid over the picture can stand with nothing drawn
 // under it: the first of the picture's corners that none of `rects`
 // (each `[left, top, right, bottom]`, with `room` to spare) reaches
@@ -5517,14 +5531,9 @@ export const equaliser = (ui, opts = {}) => {
     const named = `Band ${order.indexOf(picked) + 1}`
     const said = listening
       ? eqHearSays(band)
-      : (isHeld || full()
-          // Held, or with the sheet's numbers put away, the pill
-          // says them.
+      : (isHeld
           ? [eqSaysHz(band.hz),
-              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '',
-              full() && !isHeld && !isCut(band.shape)
-                ? `Q ${band.q.toFixed(2)}`
-                : '']
+              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
               .filter(Boolean).join('  ')
           : (down
               ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
@@ -5532,14 +5541,17 @@ export const equaliser = (ui, opts = {}) => {
               : (band.bypass ? `${named}, off` : named)))
     ctx.font = `600 12px ${font}`
     const pill = ctx.measureText(said).width + 26
-    const mid = clamp(x(band.hz), pill / 2 + 4, width - pill / 2 - 4)
-    place([mid - pill / 2, 6, mid + pill / 2, 30])
+    // By its dot, so the two are read together.
+    const [across, up] = eqSpot({ ...now[picked], on: true }, span)
+    const [left, top] = eqPillAt([across * width, (1 - up) * height], pill,
+      [width, height])
+    place([left, top, left + pill, top + PILL_TALL])
     ctx.fillStyle = isHeld ? pen.accent : token('--g-pill')
     ctx.beginPath()
-    ctx.roundRect(mid - pill / 2, 6, pill, 24, 12)
+    ctx.roundRect(left, top, pill, PILL_TALL, 12)
     ctx.fill()
     ctx.fillStyle = isHeld ? token('--glass') : pen.ink
-    ctx.fillText(said, mid - (pill - 26) / 2, 22)
+    ctx.fillText(said, left + 13, top + 16)
   }
   const pic = picture(ui, draw, {
     label: opts.label ?? 'The equaliser: the sound as columns, the curve ' +
@@ -5887,7 +5899,8 @@ export const equaliser = (ui, opts = {}) => {
     picked: () => picked,
     hear,
     hearing: () => alone,
-    grow
+    grow,
+    shrink: () => { if (grow) grown(false) }
   }
 }
 
@@ -5896,8 +5909,8 @@ export const equaliser = (ui, opts = {}) => {
 const eqPhase = (ui) => {
   const [phase, length] = [ui.p.eq_phase, ui.p.eq_length]
   const said = h('span')
-  const rows = [phase, length, ui.p.eq_linear_bands, ui.p.eq_ahead,
-    ui.p.eq_render].filter(Boolean)
+  const rows = [phase, length, ui.p.eq_ahead, ui.p.eq_render]
+    .filter(Boolean)
   // Where each band says for itself whether it is linear as it
   // follows the level, the panel says how many do, in the place the
   // choice of how many used to be.
@@ -5971,6 +5984,7 @@ export const eitherSide = (ui, opts = {}) => {
     const eq = equaliser(ui, {
       set,
       key: opts.key,
+      grow: true,
       label: `The equaliser ${name.toLowerCase()}: ${what}. The sound as ` +
         'columns, the curve over it, and a dot for each band. Drag a dot ' +
         'to move its band, double-click the glass to add one there'
@@ -5994,6 +6008,8 @@ export const eitherSide = (ui, opts = {}) => {
     })
     done.hidden = !set
     eqs.forEach((one) => {
+      // Whichever is shown next starts with the sheet as it was.
+      one.eq.shrink()
       // An equaliser put away is no longer listened to.
       if (one.set !== set && one.eq.hearing() >= 0) one.eq.hear(-1)
       one.parts.forEach((el) => { el.hidden = one.set !== set })

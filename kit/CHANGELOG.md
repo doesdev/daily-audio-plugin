@@ -4,6 +4,18 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-07
+
+- On the equaliser's picture the pill that names the chosen band
+  stands by its dot (`eqPillAt`): over it, under it where there is
+  no room above, and never off the picture.
+- With the picture as large as the window the band's numbers stay
+  in the sheet, small, under its row. `eitherSide` gives its two
+  equalisers the mark that does it.
+- `kit::eq_linear_bands` is gone: how many following bands were
+  linear, lowest first. Each band says for itself (`kit::eq_linears`)
+  and no plugin used the old choice any more.
+
 ## 2026-12-06
 
 - The hint at the foot of the sheet keeps its lines 18 pixels apart

@@ -147,16 +147,42 @@ is a 44.1 kHz session at twice its rate:
 | Band pass | 0.37 | 0.08 | 0.04 | 0.04 |
 | Notch | 0.00 | 0.01 | 0.01 | 0.08 |
 
-So the bands themselves would be three to ten times nearer. But the
-sound has to be taken up to that rate and back, and the kit's
-filters for that (`docs/quality.md`) leave alone only what is under
-0.417 of the rate: 20 kHz at 48 kHz, and 18.4 kHz at 44.1 kHz. A
-bend sends only what it adds through them; an equaliser would send
-the whole sound, and at 44.1 kHz lose its top 1.6 kHz to gain a
-quarter of a dB on a bell. It would also cost the bands twice over
-and the two filters besides, and be late by them. Not measured: that
-cost and that lateness. It is worth building only with filters made
-for the purpose, flat to 20 kHz at 44.1 kHz, and those are long.
+So the bands themselves would be three to ten times nearer.
+
+What it takes to get there was measured on 7 December, with the
+bands inside the kit's oversampler at twice the rate
+(`cargo run --release -p kit-dsp --example eq_twice`). An earlier
+note here said an equaliser would lose its top through the
+oversampler's filters. That was wrong: the oversampler filters only
+what the bands change, and the sound itself goes round them, late
+and whole. So what is lost above the filters' edge is the bands'
+doing, not the sound.
+
+How far from the true curve a band near the top is, in dB, as it is
+and at twice the rate, in a 44.1 kHz session:
+
+| | 10 kHz | 16 kHz | 18 kHz | 19 kHz | 20 kHz |
+|---|---|---|---|---|---|
+| High shelf, +6 at 8 kHz, as it is | 0.02 | 0.01 | 0.01 | 0.00 | 0.01 |
+| at twice | 0.00 | 0.00 | 0.00 | 0.02 | 0.36 |
+| Bell, +6 at 15 kHz, as it is | 0.06 | 0.05 | 0.02 | 0.00 | 0.06 |
+| at twice | 0.00 | 0.00 | 0.00 | 0.01 | 0.20 |
+| Bell, -9 at 18 kHz, as it is | 0.12 | 0.10 | 0.13 | 0.02 | 0.15 |
+| at twice | 0.00 | 0.01 | 0.00 | 0.04 | 0.45 |
+| High cut at 12 kHz, as it is | 0.07 | 0.06 | 0.09 | 0.04 | 0.11 |
+| at twice | 0.00 | 0.00 | 0.00 | 0.00 | 0.21 |
+
+At twice the rate the curve is the true one to 19 kHz, and at 20 kHz
+it is out by up to half a dB, where the oversampler's filters end.
+In a 48 kHz session it is the true one all the way to 20 kHz, within
+0.01 dB. It is late by 39 samples, 0.9 ms, which a host is told. And
+it costs, both sides, 0.55% of a core for one band where it was
+0.07%, and 1.7% for eight where it was 0.33%: most of it the way up
+and back, which is paid once however many bands there are.
+
+So it is worth having for a render, where the cost does not matter,
+and only with the phase as filters: in linear phase the curve is
+already as drawn to the top. It is not built.
 
 What the figures left over a quarter of a dB are:
 
