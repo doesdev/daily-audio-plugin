@@ -1,0 +1,60 @@
+{
+  "plugin": "bifilar",
+  "kind": "Mid/side equaliser in which one half works the other's band",
+  "leaders": [
+    {
+      "who": "Brainworx bx_dynEQ V2",
+      "does": "Paid. A dynamic equaliser of one or two bands with a mid/side mode: separate controls for the middle and the sides, a filter on what triggers each, threshold, attack and release, a cross-feed by which the middle and the sides trigger each other, and a solo of either half and of the trigger",
+      "source": "https://brainworx.audio/products/brainworx/bx-dyneq-v2.html"
+    },
+    {
+      "who": "FabFilter Pro-Q 4",
+      "does": "Paid. Up to 24 bands, each on the whole sound, the middle, the sides, the left or the right, any of them dynamic, with both halves' spectra behind the curve and a solo of what a band hears",
+      "source": "https://www.fabfilter.com/products/pro-q-4-equalizer-plug-in"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "Both bands as set and as the core has them, told apart by the shape of the line and a word at each dot and not by colour, and the core as one bar in two parts. Under Pro-Q, which draws the spectrum of each half behind its curves: this draws none, and its curves are worked out from the core's meters and not measured."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift; a dot and its numbers are the same settings."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Mix; the kit's solo of the middle or the sides and its balance."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot; the bar says in words how full the core is and which half filled it."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities. The window is taller than the kit's usual, to hold the solo, the knob and three meters."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look. Each half moves the other's band by filling a core, with no detector: which moves which depends on where the bands are set, since a coil fills from sound in its own band and a low band far sooner than a high one. bx_dynEQ's trigger has a filter and a threshold of its own. Nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own and five characters of core. One band a half, where bx_dynEQ has two and Pro-Q twenty-four."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "There is no valve in it",
+    "transformer": "Its iron is a coil's core, not a transformer's: the same levers under the coil's own names",
+    "quality": true,
+    "levels": true,
+    "stereo": true,
+    "bands": "Its two bands are its own; a Mix set by band over an equaliser's bands would be two sets of bands on one picture",
+    "follow": "What moves each band is the other half of the same sound, through the core: that is the plugin. A core filled by another track is Ballast",
+    "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend and move, so they are the coil's",
+    "coil": true
+  }
+}

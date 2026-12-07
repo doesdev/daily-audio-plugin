@@ -1,0 +1,9 @@
+[
+  {"name": "editor", "values": {"input": 0.8, "level": 0.82, "mid_level": 0.84, "side_level": 0.6, "full_mid": 0.5, "full_side": 0.1, "core": 0.6}},
+  {"name": "light", "theme": "light", "values": {"input": 0.8, "level": 0.82, "mid_level": 0.6, "side_level": 0.85, "full_mid": 0.12, "full_side": 0.42, "core": 0.6}, "steps": [["click", {"sel": ".kit-tab", "text": "Sides"}], ["away"]]},
+  {"name": "quiet", "values": {"input": 0.5, "level": 0.52, "mid_level": 0.5, "side_level": 0.4, "full_mid": 0, "full_side": 0, "core": 0}},
+  {"name": "held", "values": {"input": 0.8, "level": 0.82, "mid_level": 0.84, "side_level": 0.6, "full_mid": 0.5, "full_side": 0.1, "core": 0.6}, "steps": [["click", {"sel": ".kit-tab", "text": "Core"}], ["press", "[data-key=\"coil_share\"] .kit-scrub", 0]]},
+  {"name": "off", "values": {"input": 0.8, "level": 0.82, "mid_level": 0.84, "side_level": 0.6, "full_mid": 0, "full_side": 0.3, "core": 0.6, "mid_on": 0}, "steps": [["away"]]},
+  {"name": "coil", "values": {"input": 0.8, "level": 0.82, "mid_level": 0.84, "side_level": 0.6, "full_mid": 0.5, "full_side": 0.1, "core": 0.6}, "steps": [["click", ".kit-open-coil"], ["away"]]},
+  {"name": "dense", "values": {"input": 0.8, "level": 0.82, "mid_level": 0.84, "side_level": 0.6, "full_mid": 0.5, "full_side": 0.1, "core": 0.6}, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]]}
+]
