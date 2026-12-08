@@ -734,8 +734,16 @@ impl TransientSplit {
         let share = match key {
             // The sound itself says whether anything is striking.
             None if striking => self.by_what_is_new(Self::sure(&self.reading)),
-            // The key's own strikes: each band's share is the key's.
-            Some((true, true)) => self.by_the_key(&self.key),
+            // The key's own strikes. While the key strikes anywhere,
+            // every band of it is the strike, as with a fitted key:
+            // in the key itself there is nothing else for a band to
+            // hold, and its low bands cannot be seen to rise in
+            // time.
+            Some((true, true)) => {
+                let mut share = [0.0; MOST];
+                share[..self.bands].fill(Self::sure(&self.key));
+                share
+            }
             // A hint says when and where, in place of the sound's
             // own reading. How much is what is new, as without a
             // key, or what the key's strike would be of the band
@@ -1608,7 +1616,7 @@ mod tests {
             "the strikes differ by {apart} with the chord there"
         );
         // And every hit is taken as it would be with nothing under
-        // it: 18 dB of its first 5 ms or more, where the mix alone
+        // it: 16 dB of its first 5 ms or more, where the mix alone
         // gives up 10.5 of the worst.
         for at in starts {
             let left = left_db(&strikes, &hits, late, at, at + 240);

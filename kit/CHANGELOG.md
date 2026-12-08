@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- A key given as within the sound (`TransientKey::Within`) now
+  strikes as a fitted key does: while it strikes anywhere, every
+  band of it is the strike. On a dense recording with its own
+  drums as the key it takes 30 dB of a hit's first 10 ms where it
+  took 11, and 27 where the mix was pushed 12 to 18 dB into a
+  limiter first; nothing else comes with it, as before. No plugin
+  takes a key yet.
 - A plugin can have more than one sidechain: `const KEYS: u32 = 2;`
   beside `KEY_IN` gives it a second, a bus of its own in both
   formats ("Sidechain 2"), read with `Block::key_of(1, ch)` or
