@@ -401,6 +401,10 @@ pub struct TransientSplit {
     key: Transients,
     // The sound itself, as late as the split.
     held: [Wait; 2],
+    // The highest the sound reaches within the split's lateness
+    // either side of the sample now leaving, on each side: neither
+    // part is let stand over it.
+    tops: [Most; 2],
     // In the tests, two things in the sound can be followed through
     // the split, each in bands of its own.
     #[cfg(test)]
@@ -472,6 +476,7 @@ impl TransientSplit {
             },
             key: Transients::new(rate),
             held: [Wait::new(late), Wait::new(late)],
+            tops: [Most::new(2 * late + 1), Most::new(2 * late + 1)],
             #[cfg(test)]
             others: [Ladder::new(&plans, late), Ladder::new(&plans, late)],
             reading,
@@ -523,6 +528,9 @@ impl TransientSplit {
         self.key.reset();
         for held in &mut self.held {
             held.reset();
+        }
+        for top in &mut self.tops {
+            top.reset();
         }
         #[cfg(test)]
         for other in &mut self.others {
@@ -670,11 +678,29 @@ impl TransientSplit {
         let mut parts = TransientParts::default();
         for side in 0..2 {
             let (_, strikes) = self.sides[side].next(fed[side], &self.gains);
-            let strikes = strikes as f32;
+            let dry = self.held[side].swap(sound[side] as f64);
+            // Neither part may stand over the sound around it. What
+            // was foretold can be wrong: a note that stops as a hit
+            // lands is foretold to go on, and would come back in the
+            // rest where the sound no longer has it. So the rest is
+            // kept within the highest the sound reaches nearby, and
+            // within that much of the sound itself, which keeps the
+            // strikes within it too. Where the foretelling is right
+            // this does nothing.
+            let top = self.tops[side].next(sound[side].abs(), self.now) as f64;
+            // A key that is within the sound is trusted as it is:
+            // its strikes are its own, whatever they fell on.
+            let free = dry - strikes;
+            let rest = if matches!(key, Some(TransientKey::Within(_))) {
+                free
+            } else {
+                free.clamp((dry - top).max(-top), (dry + top).min(top))
+            };
+            // Untouched, the strikes are exactly what they were.
+            let strikes = if rest == free { strikes } else { dry - rest } as f32;
             parts.strikes[side] = strikes;
             // The rest is the sound, as late, less the strikes as
             // they leave: the two sum to the sound.
-            let dry = self.held[side].swap(sound[side] as f64);
             parts.rest[side] = (dry - strikes as f64) as f32;
         }
         #[allow(unused_mut)]
@@ -1259,7 +1285,14 @@ mod tests {
         // The strikes are the same whatever the hits fell on: none
         // of the chord is in them.
         let (alone, _, _) = within(&hits, &hits);
-        assert_eq!(strikes, alone);
+        let apart = strikes
+            .iter()
+            .zip(&alone)
+            .fold(0.0f32, |most, (a, b)| most.max((a - b).abs()));
+        assert!(
+            apart == 0.0,
+            "the strikes differ by {apart} with the chord there"
+        );
         // And every hit is taken as it would be with nothing under
         // it: 18 dB of its first 5 ms or more, where the mix alone
         // gives up 10.5 of the worst.
@@ -1315,6 +1348,60 @@ mod tests {
             let (a, b) = (chord[i - late] as f64, hits[i - late] as f64);
             assert!((sums[i][0] - (a + b)).abs() < 1e-6);
             assert!((sums[i][1] - (a + 0.5 * b)).abs() < 1e-6);
+        }
+    }
+
+    // How far a part goes over the sound around it: the most any
+    // sample of it stands over the highest the sound itself reaches
+    // within the split's own lateness either side, as a ratio.
+    fn over_the_sound(part: &[f32], sound: &[f32], late: usize) -> f32 {
+        let mut worst = 0.0f32;
+        for i in 2 * late..sound.len() {
+            let around = sound[i - 2 * late..=i]
+                .iter()
+                .fold(0.0f32, |most, x| most.max(x.abs()));
+            worst = worst.max(part[i].abs() - around);
+        }
+        worst
+    }
+
+    // A note the split expects to go on, that stops or is pulled
+    // down just as a hit lands, was once given back to the rest
+    // where the sound no longer had it: the rest peaked over the
+    // sound it was split from. Found on a finished mix, at a Length
+    // of 60 ms. Neither part may ever stand over the sound around
+    // it, whatever was foretold.
+    #[test]
+    fn neither_part_is_ever_over_the_sound_around_it() {
+        let n = 48_000;
+        let shape = TransientShape {
+            length_ms: 60.0,
+            ..TransientShape::default()
+        };
+        for (name, after) in [
+            ("stops", 0.0f32),
+            ("is pulled down", 0.2),
+            ("turns over", -1.0),
+        ] {
+            for at in [24_000usize, 24_137, 24_301] {
+                let bass = sine(70.0, 0.8, n);
+                let mut sound: Vec<f32> = bass
+                    .iter()
+                    .enumerate()
+                    .map(|(i, x)| if i < at { *x } else { after * x })
+                    .collect();
+                for (i, x) in hit(3, 1500.0, 20.0, 0.5, 4_000).iter().enumerate() {
+                    sound[at + i] += x;
+                }
+                let (strikes, rest, late) = split_with(&sound, &shape);
+                for (part, of) in [(&rest, "the rest"), (&strikes, "the strikes")] {
+                    let over = over_the_sound(part, &sound, late);
+                    assert!(
+                        over <= 1e-6,
+                        "a note that {name} at {at}: {of} is {over} over the sound"
+                    );
+                }
+            }
         }
     }
 
