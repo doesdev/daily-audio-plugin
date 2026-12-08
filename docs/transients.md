@@ -114,7 +114,7 @@ windows.
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
 | 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
-| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Tried twice, not kept; a third way is next |
+| 6 | A foretelling that can never put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next, and first: a fault was found on a finished mix. Two tries at the fit were not kept |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
@@ -674,6 +674,34 @@ They say what the first two recordings said, and three things more.
   hits fall between its phrases, where there is almost no bed to
   come.
 
+## On a finished mix, and a fault it found
+
+The owner's own mix (`docs/limiter.md`, "The first real target"),
+the print a limiter would be handed, its loudest minute. The drums
+and bass in it are the tap of the two together, fitted to the print
+by one fixed filter; the rest is what is left. No audio is kept.
+
+- **The reading strikes at 120 of the 144 hits**, and starts 51
+  strikes a second elsewhere.
+- **The split takes little, because there is little to take.** The
+  strikes are 14.5 dB under the input's power, and taking them out
+  whole lowers its peak by 1.3 dB. The peaks of a mix like this are
+  kick and bass under 200 Hz, which are not strikes as the split
+  means them.
+- **A tap used as a key within the sound does nothing** unless it is
+  fitted first: its strikes are as far from the drums in the print
+  as they are like them.
+- **A fault: with Length at 60 ms the rest peaks 6.7 dB over the
+  sound it was split from.** With no foretelling it peaks 2.1 dB
+  under. A bass note that stops or is pulled down as a hit lands is
+  foretold to go on; what is new then holds the note upside down,
+  the strikes take it, and the rest, which is the sound less the
+  strikes, gets the note back where the sound no longer has it. At
+  15 ms it was not seen (1.3 dB under). The two parts still sum to
+  the sound; one of them is louder than the sound. A limiter fed
+  the rest would see peaks that are not there. It is the first
+  thing to mend, before anything else in the plan.
+
 ## A key
 
 Asked by the owner on 7 December: whether a side input could
@@ -769,6 +797,9 @@ Also asked on 7 December. Three ways were looked at; none is built.
 
 ## Where it is under
 
+- **The rest can peak over the sound**: by 6.7 dB at a Length of
+  60 ms on a finished mix, from a note foretold to go on that did
+  not. Not seen at 15 ms. To be mended first.
 - **On a dense recording, with no key, the split takes little and
   the foretelling adds nothing.** 3 dB of a hit's first 10 ms,
   level with the reference's transients and no better. Only a key

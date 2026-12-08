@@ -61,6 +61,44 @@ none.
 Each is useful when it lands, and none starts until the one before
 is proved. A face is drawn on the design canvas before any is built.
 
+**The first real target, 8 December.** The owner's own mix, among
+his hottest: every buss, the dry mix, and three prints of the master
+chain, one up to the limiter with nothing levelled ("unlimited"),
+one with a multiband clipper added, and the finished master. None
+is kept here. Measured on its loudest minute, the middle of the two
+sides:
+
+- **The job.** From the unlimited print to the master, peak over
+  mean falls from 14.5 dB to 8.0 at the same loudness (+0.2 dB) and
+  nearly the same balance (each band within 1 dB). One fixed filter
+  accounts for all but 3% of the master's power. Inside any one
+  band peak over mean falls only 1 to 3 dB. That is what this
+  limiter is to match on the same input, and then beat.
+- **Where the peaks are.** At the input's 2000 highest samples, 91%
+  of the sample comes from under 200 Hz, 64% of it from 60 to 120
+  Hz, and 97% from the drums and bass together. The owner's word,
+  that half of mastering a mix like this is the drums and half or
+  more the bass, is what the figures say.
+- **What the strikes are worth.** Taken out whole, the kit's
+  strikes lower that input's peak by 1.3 dB. The chain it is to
+  match takes 6.5. Clipping the strikes alone (Stage 2) is not the
+  lever on a mix like this; the low end is, and the stages below
+  are to be read with that in mind.
+- **What a key can be.** The drums and the bass run through one
+  group together before the mix, and the group answers to the two
+  summed: each alone through it is a third of the power away from
+  the two together. So the busses as they leave the drums and the
+  bass do not add up to the mix (6 to 10 dB short of accounting for
+  its low end), and neither do they one at a time through the
+  group. The two together, tapped after the group, account for the
+  mix's low end to 23 dB and for the limiter's input to 12 to 14.
+  A key for this limiter is therefore two kinds of thing: one tap
+  of drums and bass together after whatever they share, as a sound
+  to be fitted to the mix; and the drums and the bass apart, as
+  hints of which of them has the low end at each moment, never as
+  sounds to take away. A key that is in the mix sample for sample
+  does not happen in a real project.
+
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
 that. The split is built too, 1 to 5 ms late and summing exactly,

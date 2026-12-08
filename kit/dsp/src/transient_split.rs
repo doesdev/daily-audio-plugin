@@ -1379,7 +1379,12 @@ mod tests {
             println!("no played sound: set PLAYED");
             return;
         };
-        let starts = onsets(&drums);
+        // Where the hits are, and what the key is, are the drums
+        // themselves unless the recording says otherwise. A key of
+        // its own is not pushed with the mix: only the first lines,
+        // of the mix as recorded, mean anything with one.
+        let starts = onsets(&played_too("hits.f32").unwrap_or(drums.clone()));
+        let own_key = played_too("key.f32");
         println!(
             "{} drum hits found in {:.1} s",
             starts.len(),
@@ -1400,6 +1405,7 @@ mod tests {
                 Some(db) => println!("pushed {db} dB into a limiter: {crest:.1}"),
                 None => println!("as recorded: {crest:.1}"),
             }
+            let key_of = |i: usize, drum: f32| own_key.as_ref().map_or(drum, |key| key[i]);
             for (length, keyed) in [(15.0f32, 0), (60.0, 0), (15.0, 1), (15.0, 2)] {
                 let mut made = TransientSplit::new(RATE, WITHIN_MS);
                 made.foretells = foretelling();
@@ -1413,14 +1419,17 @@ mod tests {
                 let (mut struck, mut was) = (Vec::new(), false);
                 for (i, (a, b)) in rest.iter().zip(&drums).enumerate() {
                     // Keyed, the drums themselves say where they are.
+                    let k = key_of(i, *b);
                     let key = match keyed {
-                        1 => Some(TransientKey::Hint([*b, *b])),
-                        2 => Some(TransientKey::Within([*b, *b])),
+                        1 => Some(TransientKey::Hint([k, k])),
+                        2 => Some(TransientKey::Within([k, k])),
                         _ => None,
                     };
                     let (parts, of) = made.step_keyed(a + b, a + b, key, [*a, *b]);
                     if keyed == 2 {
-                        // The strikes are the key's and nothing else.
+                        // The strikes are the key's and nothing
+                        // else: all of them are counted as the
+                        // drums', right or wrong.
                         of_rest.push(0.0);
                         of_drums.push(parts.strikes[0]);
                     } else {

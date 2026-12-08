@@ -6,6 +6,14 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- A fault found, not yet mended: with Length at 60 ms the split's
+  rest can peak 6.7 dB over the sound it was split from, when a
+  bass note the foretelling expected to go on stops as a hit lands.
+  It was found on a finished mix of the owner's and was not seen at
+  the 15 ms a split starts at. No plugin uses the split yet. The
+  played-sound measure now takes a key and hit markers of their
+  own beside the two files (`key.f32`, `hits.f32`), which is how a
+  tap from a real project is tried.
 - The split takes a key: a second sound, from a plugin's side
   input, that says where the strikes are
   (`TransientSplit::next_keyed`, `TransientKey`;
