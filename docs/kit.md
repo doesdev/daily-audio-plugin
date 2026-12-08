@@ -523,7 +523,9 @@ which sum to the sound exactly. A plugin tells the host the latency
 and delays whatever it mixes the parts with as long. It takes the
 same `TransientShape`; `bands()` and `gain(i)` are what share of each
 band went to the strikes, for a picture; `reading()` is the reading
-it steers by, which is ahead of the parts by the latency. `next_keyed` takes a `TransientKey` as well: a sound from the
+it steers by, which is ahead of the parts by the latency. Neither part ever stands over the
+highest the sound itself reaches within the split's lateness either
+side, whatever was foretold. `next_keyed` takes a `TransientKey` as well: a sound from the
 plugin's side input that says where the strikes are, either as a
 hint or as a thing that is within the sound and whose own strikes
 are to be taken out (`docs/transients.md`, "A key"). Before it

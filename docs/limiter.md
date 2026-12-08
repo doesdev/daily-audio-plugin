@@ -21,6 +21,8 @@ known.
 | Newfangled Elevate | 26 bands spaced as the ear's are, each adapting its own timing, and a clipper that works in the spectrum |
 | Tone Projects Uni-L | New in 2026. One gain on the whole sound, steered by what three bands read, so the tone cannot shift. Slow limiter, fast limiter and clipper share the work, and a strike can be sent to the clipper |
 | Weiss DS1-MK3 | The classic of release: fast after a lone peak, slow following the average, with a hold before it lets go |
+| Soundtheory Kraftur | Not a limiter: a clipper and saturator in three bands, and what does most of the levelling on the owner's own masters. Each band is bent on its own so one band's bending does not stir another, by curves that are not memoryless; a soft clip under a ceiling comes last. No delay. Read from its manual and measured on the owner's mix, below |
+| TDR Limiter 6 GE | The limiter on the owner's own masters. Modules in any order: a compressor, a high frequency limiter, a clipper, a peak limiter and an output stage. Its peak limiter looks ahead and is a brick wall; in its multiband mode three bands are limited and then balanced across each other so the wall still holds, which its manual says is more than a crossover and three limiters. Read from its manual and measured on the owner's mix, below |
 
 They share two things. Every one splits the work in two, the
 strikes from the rest, with separate timing and separate linking for
@@ -60,6 +62,169 @@ none.
 
 Each is useful when it lands, and none starts until the one before
 is proved. A face is drawn on the design canvas before any is built.
+
+**The first real target, 8 December.** The owner's own mix, among
+his hottest: every buss, the dry mix, and three prints of the master
+chain, one up to the limiter with nothing levelled ("unlimited"),
+one with a multiband clipper added, and the finished master. None
+is kept here. Measured on its loudest minute, the middle of the two
+sides:
+
+- **The job.** From the unlimited print to the master, peak over
+  mean falls from 14.5 dB to 8.0 at the same loudness (+0.2 dB) and
+  nearly the same balance (each band within 1 dB). One fixed filter
+  accounts for all but 3% of the master's power. Inside any one
+  band peak over mean falls only 1 to 3 dB. That is what this
+  limiter is to match on the same input, and then beat.
+- **Where the peaks are.** At the input's 2000 highest samples, 91%
+  of the sample comes from under 200 Hz, 64% of it from 60 to 120
+  Hz, and 97% from the drums and bass together. The owner's word,
+  that half of mastering a mix like this is the drums and half or
+  more the bass, is what the figures say.
+- **What the strikes are worth.** Taken out whole, the kit's
+  strikes lower that input's peak by 1.3 dB. The chain it is to
+  match takes 6.5. Clipping the strikes alone (Stage 2) is not the
+  lever on a mix like this; the low end is, and the stages below
+  are to be read with that in mind.
+- **What a key can be.** The drums and the bass run through one
+  group together before the mix, and the group answers to the two
+  summed: each alone through it is a third of the power away from
+  the two together. So the busses as they leave the drums and the
+  bass do not add up to the mix (6 to 10 dB short of accounting for
+  its low end), and neither do they one at a time through the
+  group. The two together, tapped after the group, account for the
+  mix's low end to 23 dB and for the limiter's input to 12 to 14.
+  A key for this limiter is therefore two kinds of thing: one tap
+  of drums and bass together after whatever they share, as a sound
+  to be fitted to the mix; and the drums and the bass apart, as
+  hints of which of them has the low end at each moment, never as
+  sounds to take away. A key that is in the mix sample for sample
+  does not happen in a real project.
+
+**What Kraftur does, as far as it can be read and measured.** It
+is on the owner's masters ahead of the limiter and does most of the
+work there, so it is studied as a reference in its own right, and
+some of what makes it work is meant to end up in this limiter.
+
+From its manual (1.2) and its changelog, in this project's words:
+
+- Three bands, low, mid and high, each bent on its own, because
+  bending the whole at once makes the bass stir everything above
+  it. The bent single band, the bent bands and the dry sound are
+  blended by one three-way control.
+- One Drive into the bending; Offset and Knee shape the curve, the
+  first over a broad stretch of it and the second near the top; a
+  Shift for each band moves that band into the bend while holding
+  its loudness.
+- The curves drawn are only near what it does: the manual says the
+  bending is not a function without memory. The changelog speaks
+  of its "ODE solver", reworked in 1.0.3 to be rid of spurious low
+  content, so the bend is worked out as a thing that moves in time
+  and not looked up sample by sample.
+- It works inside at 392 to 768 kHz and adds no delay. A second
+  edition, Focus, adds 40 to 50 ms to line its output up in phase
+  with the dry sound, for blending in parallel: so the plain one's
+  output is not in phase with what went in.
+- Last comes a soft clip under a ceiling, not shaped by Offset or
+  Knee, with a gain before it that acts as a second drive.
+- It meters its work as how much peak over mean it took off, and
+  shows each band's peaks as a count by level. The manual notes
+  that the short high peaks ahead of a hit may be the sound's own
+  or the overshoot of its own filters, and can mostly be bent with
+  no harm.
+
+As it is set on the owner's mix: 15% dry, none of the single band,
+85% of the three bands; Drive 0.8 dB; Offset 50%, Knee 40%; the low
+band shifted up 4.1 dB, the mid down 0.5, the high up 2.2; the bands
+meeting at 250 Hz and 3500 Hz; the last clip on, its ceiling at 0.0
+dB and its gain at 0.0. So the low band is the one driven hardest.
+
+Measured on the owner's mix, from the unlimited print to the print
+with Kraftur added, the loudest minute, the middle of the two sides:
+
+- **Peak over mean 14.5 dB to 8.0, level +0.2 dB.** The print's
+  highest sample is -1.10 dBFS, with 51,000 samples of the song
+  within 0.05 dB of it, and so is the master's. Kraftur's own
+  ceiling is at 0.0, so that -1.1 is not its doing: either a trim
+  of 1.1 dB follows it, or the limiter's output stage, whose
+  ceiling is -1.1 dB true peak, was still on in that print. Which
+  is not known, and until it is, what is put down to Kraftur here
+  may hold some of the limiter's output stage.
+- **It does turn the phase**, by 90 to 130 degrees under 100 Hz and
+  otherwise all the way round the clock, with levels within 1 dB.
+  **The turning is not where the peaks go**: the input with only
+  those turns put on it has the same peak over mean as before
+  (14.6 dB).
+- **Most of the work is in the low band.** By its own three bands,
+  peak over mean falls 14.8 dB to 9.5 under 250 Hz, 19.7 to 16.4
+  between 250 and 3500, and 27.6 to 24.8 above, with the levels of
+  the three within 1 dB of where they were. (An earlier reading
+  here, by bands that were not Kraftur's, said each band gave up
+  little and the last clip did the rest. That was wrong.)
+- **No bend without memory accounts for a band.** Fitted band by
+  band it leaves as much unexplained as no bend at all, as the
+  manual says it would.
+- **It changes far more than the peaks need.** Plain hard clipping
+  of the same input to the same 8.0 dB touches 1.6% of the samples,
+  costs 0.2 dB of level, and what it adds is 23 dB under the sound.
+  What Kraftur's print holds that one fixed filter on the input
+  does not account for is 15.5 dB under, and more than the plain
+  clip's in every band. So most of what it does to this mix is not
+  taking peaks off.
+- **It works on everything, all the time.** Of what plain clipping
+  adds, 81% is in the loudest twentieth of the time, where it is 17
+  dB under the sound, and 29.5 under elsewhere. What Kraftur's
+  print holds beyond a fixed filter is 15 dB under the sound in the
+  loudest twentieth and 15.4 under everywhere else: only 19% of it
+  is at the loudest moments. That is the broad stretch of the curve
+  the manual's Offset speaks of, and what the owner calls its
+  levelling: a bend that is always working, not a clip that waits
+  for a peak. Whether the ear takes it as fuller or as distorted is
+  not a thing these figures can say.
+- **Turning the phase alone does not buy the peaks back.** Fifty-five
+  filters that only turn the phase, one and two turns from 30 to
+  700 Hz, were tried on the same input: the best took 0.9 dB off its
+  peak over mean on that minute and nothing on two other stretches
+  of the song (+0.0 and +0.1), and the worst added 1.5. Not a lever
+  as a fixed thing.
+
+**The limiter after it, as it is set on the owner's mix.** Only the
+peak limiter and the output stage are on. Peak limiter: Drive 0.0,
+Threshold -1.0 dB, Focus +1.2 dB, the older model (Mk I), multiband
+on, brick wall on, Recovery 1.5 ms, Ahead at its shortest (1x), 30%
+dry. Output: Drive 0.0, the ceiling by true peak at -1.1 dB.
+Quality at its highest ("Insane"). From its manual, in this
+project's words:
+
+- Focus weighs what the limiter answers to: up, the transients of
+  the mids first; down, those of the lows and highs.
+- Recovery is not a plain release time and only partly sets how the
+  gain comes back; short is denser and distorts more.
+- Ahead is the lookahead, and a trade: short distorts the low
+  registers sooner and sounds more open; long keeps the lows clean
+  and can hurt percussive sounds. The owner has it at its shortest.
+- The newer model picks its own release and offers a scale for it.
+- The output stage is a protection limiter for the odd overshoot,
+  by sample or by true peak, and its manual warns that leaning on
+  it costs fidelity.
+- It can play the difference it makes alone, and match loudness on
+  bypass once its output is padded down.
+
+So on this mix the limiter is asked for very little: a threshold a
+tenth of a decibel over the ceiling, on a signal already flat at
+that ceiling. Between the print before it and the master it moves
+about 2% of the power in every band and leaves peak, level and each
+band's level where they were, as measured above.
+
+What this means for the plan. Reaching the same peak over mean is
+not the hard part: a plain clip does it and changes half a percent
+of the power. Which change can be heard is the whole question, and
+a count of power cannot answer it. Before Stage 1 is judged against
+this reference there has to be a measure of how audible a change
+is, band by band, against what the sound itself masks; the kit has
+none yet. And the limiter after it, set as the owner sets it, moves
+the print by about 2% of its power in every band while leaving
+peak, level and each band's level where they were.
 
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
@@ -227,6 +392,15 @@ Waves, TC Electronic, Weiss or Slate.
 
 ## Not verified
 
+- What Kraftur does inside. Only its manual, its changelog and one
+  minute of one mix through it at the owner's settings, written
+  down above. Nothing of its method is known or taken;
+  what is measured is what it did to that minute.
+- Where the -1.1 dBFS ceiling of the print "with Kraftur added"
+  comes from, as said above.
+- The figures on the owner's mix are of the middle of the two sides
+  only. A peak is a matter of each side, and the sides were not
+  measured apart.
 - That any leader holds its ceiling. There are only makers' words
   and forum posts that disagree.
 - The under-reading figures above are worked out from the standard's
@@ -258,6 +432,13 @@ set, at 3, 6 and 10 dB of reduction.
 
 ## Sources
 
+- Soundtheory Kraftur 1.2 Operation Manual (revision 1.1, 31 July
+  2025) and the Kraftur changelog to 1.2.6, given by the owner.
+- TDR Limiter 6 GE manual, Tokyo Dawn's knowledge base, as printed
+  by the owner: https://docs.tokyodawn.net/limiter-6-ge-manual/
+  Read by character recognition from the print, so a word here or
+  there may have been misread.
+- Both plugins' settings on the owner's mix, from his screenshot.
 - FabFilter Pro-L 2 manual:
   https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf
 - FabFilter on oversampling and true peaks:

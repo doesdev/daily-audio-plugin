@@ -549,6 +549,22 @@ pub(crate) mod made {
         Some((drums[..n].to_vec(), rest[..n].to_vec()))
     }
 
+    // One more file beside the two, where a recording has it: where
+    // the hits are (`hits.f32`), when the drums' part of the mix is
+    // not a sound hits can be picked out of, or a key that is not the
+    // drums' part itself (`key.f32`), as a tap taken before the mix
+    // was finished is not.
+    pub fn played_too(name: &str) -> Option<Vec<f32>> {
+        let dir = std::env::var("PLAYED").ok()?;
+        let bytes = std::fs::read(std::path::Path::new(&dir).join(name)).ok()?;
+        Some(
+            bytes
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect(),
+        )
+    }
+
     // Two things as they are in a mix that has been pushed: turned
     // up by `db` and held under full scale by a limiter that gives
     // way at once and lets go over 50 ms. A limiter is one gain on

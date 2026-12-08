@@ -114,7 +114,7 @@ windows.
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
 | 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
-| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Tried twice, not kept; a third way is next |
+| 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak; two tries at the fit were not kept |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
@@ -674,6 +674,47 @@ They say what the first two recordings said, and three things more.
   hits fall between its phrases, where there is almost no bed to
   come.
 
+## On a finished mix, and a fault it found
+
+The owner's own mix (`docs/limiter.md`, "The first real target"),
+the print a limiter would be handed, its loudest minute. The drums
+and bass in it are the tap of the two together, fitted to the print
+by one fixed filter; the rest is what is left. No audio is kept.
+
+- **The reading strikes at 120 of the 144 hits**, and starts 51
+  strikes a second elsewhere.
+- **The split takes little, because there is little to take.** The
+  strikes are 14.5 dB under the input's power, and taking them out
+  whole lowers its peak by 1.3 dB. The peaks of a mix like this are
+  kick and bass under 200 Hz, which are not strikes as the split
+  means them.
+- **A tap used as a key within the sound does nothing** unless it is
+  fitted first: its strikes are as far from the drums in the print
+  as they are like them.
+- **A fault it found, since bounded.** With Length at 60 ms the
+  rest peaked 6.7 dB over the sound it was split from (2.1 dB under
+  with no foretelling). A bass note that stops or is pulled down as
+  a hit lands is foretold to go on; what is new then holds the note
+  upside down, the strikes take it, and the rest, which is the
+  sound less the strikes, got the note back where the sound no
+  longer had it. On the same minute the strikes stood 2.5 of full
+  scale over the sound around them and the rest 2.7.
+
+  Now neither part can. Each side's rest is kept within the highest
+  the sound itself reaches within the split's lateness either side
+  of the sample, and within that much of the sound, which holds the
+  strikes to the same; the two still sum to the sound exactly
+  (`neither_part_is_ever_over_the_sound_around_it`, on made notes
+  that stop, drop or turn over as a hit lands). On that minute both
+  parts now stand 0.000 over. Where the foretelling is right the
+  bound hardly acts: on the made chord and hits it takes 0.03% off
+  the strikes' power, on the owner's mix at 15 ms 2%.
+
+  What it does not do: make the foretelling right. Under the bound
+  the rest can still hold some of a note the sound has let go, as
+  loud as the sound around it and no louder. That is step 6 still.
+  A key within the sound is not bounded: its strikes are its own.
+
 ## A key
 
 Asked by the owner on 7 December: whether a side input could
@@ -769,6 +810,9 @@ Also asked on 7 December. Three ways were looked at; none is built.
 
 ## Where it is under
 
+- **A note foretold to go on, that did not, can still be in the
+  rest**, though no longer over the sound around it: the parts are
+  bounded, the foretelling is not mended.
 - **On a dense recording, with no key, the split takes little and
   the foretelling adds nothing.** 3 dB of a hit's first 10 ms,
   level with the reference's transients and no better. Only a key
