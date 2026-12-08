@@ -117,7 +117,7 @@ windows.
 | 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix. Built beside them on 8 December: the foretelling is used only so far as it has been accounting for the sound, nothing is learned from what has only just begun, and a note carried through striking that does not stop fades. That made it safe on 23 bands; it did not make it fit a pushed mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
-| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. Next: what of a drum bus in hand is its strike, a key's delay, a second side input in the kit |
+| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. Next: a key's delay, a second side input in the kit, a plugin that takes one |
 
 Step 4 was to have been a split by soft masks in the spectrum, 10 to
 25 ms late: the published way, made to fit a shorter wait. It was
@@ -1057,14 +1057,27 @@ is neither drums nor bass.
 - **The quick gain is worth 4 dB** on our chain (10.6 to 14.5 of
   the drums, 11.3 to 15.1 of the bass) and 0.6 dB of the mix on the
   print.
-- **The strikes are another matter.** Of a hit's first 10 ms the
-  strikes hold 4.4 dB (the middle hit) with both keys fitted, where
-  no key takes 1.8 and a hint 2.4. But the drums of the print split
-  alone, with nothing under them, give 5.0. The fit is no longer
-  what holds the strikes back: what the split calls a strike in
-  these drums is, for a kit whose hits are mostly low and long.
-  With the drums themselves in hand that is a far easier question
-  than it was, and it is next.
+- **And the strikes are the key's own.** While a key strikes
+  anywhere, every band of it is the strike: a kick's thump starts
+  with its click, and in the key itself there is nothing else for a
+  band to hold. Of a hit's first 10 ms, the strikes against the
+  drums as they sit in the mix (the middle hit, and every hit
+  together):
+
+  | | No key | Hint | Fitted, both keys |
+  |---|---|---|---|
+  | The print | -1.8, -2.5 | -2.4, -3.1 | -8.8, -8.3 |
+  | Our chain | -2.2, -2.3 | -3.5, -3.0 | -11.9, -8.9 |
+
+  And nothing else in the mix comes with them: they are made of
+  the key and of nothing else, so whatever is wrong in them is in
+  those figures. The first way tried, each band's share being what
+  stands over the key's own bed there, as `Within` does it, gave
+  4.4 dB on both: the low bands of a kick cannot be seen to rise in
+  10 ms even with nothing under them, and the drums of the print
+  split alone give no more than 5.0. The same thing tried on a mix
+  with no key ("Twenty-three bands", common onset) brought the rest
+  along. In a key there is no rest.
 
 **Named, or found.** Asked by the owner on 8 December: should a
 person say which side input is the drums and which the bass, or
@@ -1093,12 +1106,16 @@ Where it is under, plainly:
 - **The kit gives a plugin one side input**, not two. Cubase and
   the VST3 format allow several; the kit's hosts and its tests do
   not yet.
-- **It costs 4.6% to 4.9% of a core with two keys**, 970 to 1020
+- **It costs 4.4% to 5.0% of a core with two keys**, 910 to 1040
   ns a sample, against 2.5% to 2.7% with none: three readings and
   six sets of bands.
 - **One song.** The owner's, one minute of it, and nothing else
   with raw busses to hand. MDB Drums has the drums as they sit and
   not as they left.
+- **A fitted key's strike takes the whole key for as long as it
+  strikes**, the last hit's ring and the room with it. `Within`
+  still takes only what stands over the key's own bed; the two are
+  not yet one.
 - **Nobody has listened** to a fitted key, or to a mix with one
   taken out.
 

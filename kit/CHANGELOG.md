@@ -19,10 +19,12 @@ is in that plugin's own `CHANGELOG.md`.
   truth is known, the drums are found to 14.5 dB and the bass to
   15.1; on his own print of the limiter's input, to as well as the
   truth is known there (`docs/transients.md`, "A key fitted to the
-  mix"). The strikes of a fitted key are no better than the split
-  of those drums alone, which for a kit that is mostly low and
-  long is 5 dB of a hit's first 10 ms: that is next. 4.6% to 4.9%
-  of a core with two keys. No plugin takes one yet, and the kit
+  mix"). While a fitted key strikes anywhere, every band of it is
+  the strike, since a kick's thump starts with its click and in
+  the key there is nothing else: on the print the strikes hold 8.8
+  dB of a hit's first 10 ms where no key gives 1.8 and a hint 2.4,
+  and nothing else in the mix comes with them. 4.4% to 5.0% of a
+  core with two keys. No plugin takes one yet, and the kit
   still gives a plugin one side input.
 - The split's foretelling is now used only so far as it has been
   right, and can no longer run away. Measured on 23 real bands for

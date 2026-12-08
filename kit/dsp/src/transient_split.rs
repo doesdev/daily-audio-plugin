@@ -751,20 +751,15 @@ impl TransientSplit {
         let fitted = &mut self.fitted;
         for (key, heard) in keys.iter().enumerate() {
             let reading = &mut fitted.readings[key];
-            // Each band's share is the key's own strike of the
-            // key's own band.
+            // While a key strikes anywhere, every band of it is the
+            // strike. A kick's thump starts with its click, and its
+            // low bands cannot be seen to rise for tens of
+            // milliseconds; in the key itself there is nothing else
+            // for a band to hold. That cannot be said of a mix,
+            // where it was tried and brought the rest along.
             let mut share = [0.0f32; MOST];
             if reading.next(heard[0], heard[1]).most > 0.0 {
-                let (mut of, mut all) = ([0.0f64; MOST], [0.0f64; MOST]);
-                for b in 0..TRANSIENT_BANDS {
-                    of[self.within[b]] += reading.power(b) * reading.part(b) as f64;
-                    all[self.within[b]] += reading.power(b);
-                }
-                for band in 0..self.bands {
-                    if all[band] > 0.0 {
-                        share[band] = (of[band] / all[band]) as f32;
-                    }
-                }
+                share[..self.bands].fill(Self::sure(reading));
             }
             for (band, opening) in fitted.opens[key].iter_mut().enumerate() {
                 fitted.gains[key][band] = opening.next(share[band], self.now);
@@ -2069,7 +2064,9 @@ mod tests {
             report("the drum and bass keys fitted", &strikes, Some(&sits), late);
         }
         // What the split takes of the drums when they are all there
-        // is: no fit does better than this.
+        // is, by what stands over the drums' own bed in each band:
+        // how a fitted key's strikes were first made, and why they
+        // are not made so now.
         let truth: Vec<f32> = drums[..n].to_vec();
         let (strikes, _, _) = within(&truth, &truth);
         report("the drums alone, split by themselves", &strikes, None, late);
