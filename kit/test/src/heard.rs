@@ -42,6 +42,17 @@ pub struct Heard {
     pub disturbed: f64,
     /// What is new, as dB of the sound after: the plain count.
     pub new_db: f64,
+    /// How much more of the bands that stand by is new when the
+    /// sound is loud than when it is quiet, in dB.
+    /// The loud times are the tenth of the time the sound has most
+    /// power and the quiet times the half it has least; the bands
+    /// that stand by are the ones that hold the least of it when
+    /// loud, a fifth of that power between them, each counting for
+    /// as much of the sound as it holds. A clip the bass drives
+    /// puts what is new into the voice each time the bass peaks:
+    /// that is carried. The same clip of the bass alone is not, and
+    /// nor is anything that is there all the time.
+    pub carried_db: f64,
 }
 
 fn fft(re: &mut [f64], im: &mut [f64], back: bool) {
@@ -248,6 +259,8 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
             })
             .collect()
     };
+    // Each counted frame's bands, kept for what is carried.
+    let mut kept: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
     let (mut total_new, mut total) = (0.0f64, 0.0f64);
     for i in 0..n {
         total_new += (new[i] as f64).powi(2);
@@ -285,6 +298,7 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
             if worst >= 10f64.powf(0.15) {
                 disturbed += 1;
             }
+            kept.push((sound, added));
         }
         at += hop;
     }
@@ -293,8 +307,82 @@ pub fn heard(rate: f32, before: &[f32], after: &[f32]) -> Heard {
         over_mask_db: 10.0 * (sum / frames).max(1e-30).log10(),
         disturbed: disturbed as f64 / frames,
         new_db: 10.0 * (total_new / total.max(1e-300)).max(1e-30).log10(),
+        carried_db: carried(&kept, bands),
     }
 }
+
+// How much more of the bands that stand by is new in the loud frames
+// than in the quiet ones: see `Heard::carried_db`. Each frame is its
+// bands' power and the power of what is new in each.
+fn carried(frames: &[(Vec<f64>, Vec<f64>)], bands: usize) -> f64 {
+    if frames.len() < 20 {
+        return 0.0;
+    }
+    // The loud frames: the tenth with the most power.
+    let power = |frame: &(Vec<f64>, Vec<f64>)| frame.0.iter().sum::<f64>();
+    let mut order: Vec<usize> = (0..frames.len()).collect();
+    order.sort_by(|a, b| power(&frames[*b]).total_cmp(&power(&frames[*a])));
+    let loud = &order[..frames.len() / 10];
+    // And the quiet ones: the half with the least.
+    let mut is_quiet = vec![false; frames.len()];
+    for at in &order[frames.len() / 2..] {
+        is_quiet[*at] = true;
+    }
+    let mut is_loud = vec![false; frames.len()];
+    let mut makes = vec![0.0f64; bands];
+    for at in loud {
+        is_loud[*at] = true;
+        for (b, makes) in makes.iter_mut().enumerate() {
+            *makes += frames[*at].0[b];
+        }
+    }
+    // The bands that stand by: from the one that holds least of
+    // the loud frames up, until they hold a fifth between them.
+    let all: f64 = makes.iter().sum();
+    let mut by_least: Vec<usize> = (0..bands).collect();
+    by_least.sort_by(|a, b| makes[*a].total_cmp(&makes[*b]));
+    let mut stands_by = vec![false; bands];
+    let mut so_far = 0.0;
+    for b in by_least {
+        if so_far + makes[b] > 0.2 * all {
+            break;
+        }
+        so_far += makes[b];
+        stands_by[b] = true;
+    }
+    // What is new in each of them, as a share of what the band
+    // holds, loud and quiet. Each band counts for as much as it
+    // holds when the sound is quiet: that is what is there to be
+    // spoiled. A band that is empty but for what the loud sound
+    // spills into it has nothing of its own, and a clipped bass
+    // note's overtones landing there are the bass's business.
+    let mut share = [0.0f64; 2];
+    let mut weight = 0.0;
+    for b in (0..bands).filter(|b| stands_by[*b]) {
+        let mut sums = [[0.0f64; 2]; 2];
+        for (at, frame) in frames.iter().enumerate() {
+            if is_loud[at] || is_quiet[at] {
+                sums[is_loud[at] as usize][0] += frame.1[b];
+                sums[is_loud[at] as usize][1] += frame.0[b];
+            }
+        }
+        let own = sums[0][1];
+        weight += own;
+        for which in 0..2 {
+            // Never more than the whole band.
+            let of_it = (sums[which][0] / sums[which][1].max(1e-300)).min(1.0);
+            share[which] += own * of_it;
+        }
+    }
+    let share = share.map(|of| of / weight.max(1e-300));
+    // What is new 30 dB under a band's own sound is not counted, so
+    // next to nothing over next to nothing is nothing.
+    10.0 * ((UNCOUNTED + share[1]) / (UNCOUNTED + share[0])).log10()
+}
+
+// The share of a band under which what is new in it is not counted
+// as carried: 30 dB under the band's own sound.
+const UNCOUNTED: f64 = 1e-3;
 
 #[cfg(test)]
 mod tests {
@@ -390,16 +478,71 @@ mod tests {
             return;
         };
         let before = read(&before);
-        println!("each: over the mask (dB), share of the time disturbed, what is new (dB)");
+        println!(
+            "each: over the mask (dB), share of the time disturbed, what is new (dB), how much more of the bands standing by is new when the sound is loud (dB)"
+        );
         for path in after.split(',') {
             let got = heard(RATE, &before, &read(path));
             println!(
-                "  {path}: {:.1}, {:.0}%, {:.1}",
+                "  {path}: {:.1}, {:.0}%, {:.1}, {:.1}",
                 got.over_mask_db,
                 100.0 * got.disturbed,
-                got.new_db
+                got.new_db,
+                got.carried_db
             );
         }
+    }
+
+    // The owner's ear, 8 December, on his own mix clipped plainly
+    // and by the chain he uses: the plain clip is much the harsher,
+    // and its distortion carries across bands, the bass pushing
+    // distorting the voice. The other three figures had the plain
+    // clip the cleaner. This one is what he heard.
+    #[test]
+    fn a_clip_the_bass_drives_carries_into_the_voice_and_a_clip_of_the_bass_alone_does_not() {
+        let n = (4.0 * RATE) as usize;
+        // A low drum struck twice a second, dying away in a few
+        // hundredths of a second, and a quiet voice of two notes
+        // held over it.
+        let bass: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = (i % 24_000) as f64 / RATE as f64;
+                (0.95 * (-t / 0.04).exp() * (2.0 * PI * 60.0 * t).sin()) as f32
+            })
+            .collect();
+        let voice = sum(&[
+            sine(RATE, 4.0, 1_000.0, 0.08),
+            sine(RATE, 4.0, 1_370.0, 0.06),
+        ]);
+        let sound: Vec<f32> = (0..n).map(|i| bass[i] + voice[i]).collect();
+        let whole: Vec<f32> = sound.iter().map(|x| x.clamp(-0.8, 0.8)).collect();
+        let apart: Vec<f32> = (0..n)
+            .map(|i| bass[i].clamp(-0.75, 0.75) + voice[i])
+            .collect();
+        let (whole, apart) = (heard(RATE, &sound, &whole), heard(RATE, &sound, &apart));
+        // 10.1 dB and 0.3.
+        assert!(whole.carried_db >= 8.0, "{whole:?}");
+        assert!(apart.carried_db <= 2.0, "{apart:?}");
+    }
+
+    #[test]
+    fn nothing_changed_and_a_change_that_is_the_same_all_the_time_carry_nothing() {
+        let sound = music();
+        assert!(heard(RATE, &sound, &sound).carried_db.abs() <= 0.1);
+        // Hiss added all the time is new, and no more so when the
+        // sound is loud.
+        let mut state = 9u64;
+        let hissed: Vec<f32> = sound
+            .iter()
+            .map(|x| {
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                x + 0.01 * ((state >> 40) as f32 / (1u64 << 23) as f32 - 1.0)
+            })
+            .collect();
+        let got = heard(RATE, &sound, &hissed);
+        assert!(got.carried_db.abs() <= 3.0, "{got:?}");
     }
 
     #[test]

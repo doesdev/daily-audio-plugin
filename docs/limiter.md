@@ -99,25 +99,34 @@ sides:
   owner listened: the drums very close, the bass clear, some of the
   snare's ring and the cymbals left behind. So a key for this
   limiter is each raw bus, sent to a side input and found.
-- **What the found keys are worth to a clipper: nothing yet.** A
-  first look, on the same minute, by `kit_test::heard`. To bring
-  peak over mean from 14.4 dB to 8.0, the whole mix clipped once
-  scores 3.0 dB under the mask, a quarter of the time disturbed,
-  what is new 24.1 dB down. Clipping first only the drums and bass
-  as found, or only their low end, or only the bass's, at any of
-  four depths, and then the whole the rest of the way, scores worse
-  every time (0.5 dB under the mask to 6.3 over). Two reasons, both
-  measured. What is neither drums nor bass has peaks of its own:
-  1.25 where the mix peaks at 1.82, and a peak over mean of 8.0
-  means 0.87, so the peaks cannot be had from the drums and bass
-  alone. And a part clipped alone gives up level before it gives up
-  the mix's peak, which is a sum. At the mix's 2000 highest samples
-  the keys as found are 80% of the sample (88% by the estimate of
-  the truth), not all of it. This says nothing against the stages
-  below, which do not clip a part alone; it says the parts are a
-  place to look and decide from, and that the measure, which also
-  puts one plain clip ahead of the owner's own chain, wants a
-  listener before it is leaned on.
+- **What the found keys are worth to a clipper.** A first look, on
+  the same minute. To bring peak over mean from 14.4 dB to 8.0:
+  the whole mix clipped once; or first only the drums and bass as
+  found, or only their low end, or only the mix's own low end
+  under 250 Hz, clipped at a peak of 0.5 or 0.35 (the mix peaks at
+  1.82), and then the whole the rest of the way. By the plain count
+  the first step always adds: what is new goes from 24 dB under the
+  sound to 12 to 17 under. By what is carried ("The owner's ear",
+  below), which is what he heard wrong in a plain clip, it helps:
+
+  | The first step | Carried, at 0.5 | at 0.35 |
+  |---|---|---|
+  | None: the whole mix clipped once | 18.3 dB | |
+  | The drums and bass as found | 15.9 | 10.0 |
+  | Their low end | 15.9 | 10.2 |
+  | The bass as found, its low end | 17.3 | 11.9 |
+  | The mix's own low end | 13.8 | 7.5 |
+  | For scale, the owner's chain to Kraftur | 5.2 | |
+
+  So the lever is the low end kept to itself, which is what his
+  chain's crossover at 250 Hz does, and on this mix a plain split
+  of the low end does it better than the keys: the keys as found
+  leave a fifth of the mix's highest samples in what is neither
+  (the keys are 80% of the sample there, 88% by the estimate of the
+  truth), and what is neither has peaks of its own, 1.25 where the
+  mix peaks at 1.82. What the keys could add is telling the kick
+  from the bass inside that low end, which a split by pitch cannot.
+  Not tried.
 
 **What Kraftur does, as far as it can be read and measured.** It
 is on the owner's masters ahead of the limiter and does most of the
@@ -291,6 +300,49 @@ and the same peak. The two files are made for him. The naive three
 bands show the other thing worth knowing: clipping bands apart and
 summing them puts the peaks back, so most of the clipping is done
 twice.
+
+**The owner's ear, 8 December, and what the measure had wrong.** He
+listened to the two files. The plain hard clip is much the harsher,
+and its distortion carries across bands: the bass pushing distorts
+the voice, far more than in his chain. So the measure had it the
+wrong way round, and the three figures above are not to be leaned
+on to choose between a clip and his chain.
+
+What they miss was looked for in what he said. Forgiving a slow
+riding of each band's level, as an ear does, changes nothing: his
+chain's change is still 11 dB more than the clip's. What separates
+the two is when and where the change comes. In the plain clip what
+is new above 250 Hz comes when the low end peaks: 26 dB more of the
+band from 250 Hz to 1 kHz is new in the tenth of the time the low
+end is loudest than in the rest, 17 dB more from 1 to 4 kHz, 9 dB
+more above. In his chain: 5, 2 and 1. His chain's change is there
+all the time, and what is there all the time is not heard as the
+bass doing something to the voice.
+
+So the measure has a fourth figure, `carried_db`: how much more of
+the bands that stand by is new when the sound is loud than when it
+is quiet. The loud times are the tenth of the time with most power
+and the quiet the half with least; the bands that stand by are the
+ones that hold least of the sound when it is loud, a fifth of it
+between them; each counts for as much as it holds when the sound
+is quiet, since that is what is there to be spoiled, and what is
+new 30 dB under a band is not counted. A struck low drum clipped
+with a voice riding on it reads 10 dB; the drum clipped alone and
+the voice laid back over it, 0.3.
+
+| | Carried |
+|---|---|
+| Plain hard clip | 18.2 dB |
+| Soft clip (tanh) | 10.7 dB |
+| Three bands, each hard clipped alike, then a last clip | 2.3 dB |
+| The owner's chain to Kraftur | 5.2 dB |
+| The owner's master | 5.3 dB |
+
+It puts the two he heard the way he heard them. It is one verdict
+on one pair, on one song: it is fitted to nothing, and the naive
+three bands, which nobody has heard, read better than his chain by
+it and far worse by the count of what is new. Neither figure is
+enough alone. A limiter here is to be read by both, and by ear.
 
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only

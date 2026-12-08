@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- The measure of what is heard has a fourth figure, for what the
+  owner's ear caught and its first three missed
+  (`Heard::carried_db`). He listened to his own mix clipped plainly
+  and through the chain he uses: the plain clip is much the
+  harsher, and its distortion carries across bands, the bass
+  pushing distorting the voice. The measure had the plain clip the
+  cleaner. The new figure is how much more of the bands that stand
+  by is new when the sound is loud than when it is quiet: 18.2 dB
+  for the plain clip and 5.2 for his chain. One verdict on one
+  pair; it is fitted to nothing else. Nothing a plugin does has
+  changed.
 - A fitted bass no longer has the voice in it. The owner listened
   to the drums and bass found in his own song and heard some of
   the vocal in the bass. It was the quick gain: worked out from the

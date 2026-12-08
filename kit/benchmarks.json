@@ -1545,15 +1545,17 @@
           "source": "https://aes2.org/publications/elibrary-page/?id=13013"
         }
       ],
-      "ours": "kit_test::heard: the best fixed filter from the sound before to the sound after is found pitch by pitch, after lining the two up, so that level, delay and tone are not counted; what it leaves is set, in bands of the ear's width and frames of a fiftieth of a second, against a threshold made from the sound itself: each band's power spread to its neighbours, 25 dB a band downward and 10 upward, less 10 dB, let go no faster than a tenth in 30 ms, over a floor 80 dB under full scale. It gives the mean of new over threshold, the share of the time some band is over, and the plain count. It orders made changes as the ear is known to: noise at a tone's own pitch 42 dB under the same noise three octaves off, and harder clipping higher",
+      "ours": "kit_test::heard: the best fixed filter from the sound before to the sound after is found pitch by pitch, after lining the two up, so that level, delay and tone are not counted; what it leaves is set, in bands of the ear's width and frames of a fiftieth of a second, against a threshold made from the sound itself: each band's power spread to its neighbours, 25 dB a band downward and 10 upward, less 10 dB, let go no faster than a tenth in 30 ms, over a floor 80 dB under full scale. It gives the mean of new over threshold, the share of the time some band is over, and the plain count. It orders made changes as the ear is known to: noise at a tone's own pitch 42 dB under the same noise three octaves off, and harder clipping higher. A fourth figure, carried_db, added after the owner listened to his own mix clipped plainly and through his chain and found the plain clip much the harsher, its distortion carried from the bass into the voice, where the first three figures had it the cleaner: how much more of the bands that stand by is new when the sound is loud than when it is quiet. 18.2 dB for the plain clip, 5.2 for his chain",
       "verdict": "under",
-      "gap": "Its numbers are round ones from memory, fitted to no listening test, where both leaders are fitted to many. It has no model of loudness, of a tone masking less than noise does, or of how loud the playback is. It has been held to no leader's figures on the same sounds: neither PEAQ nor Rnonlin is built here. On the owner's own mix it ranks a plain hard clip as less heard than the saturator he chose by ear, and whether that is the measure's fault or says something true has not been listened for. One side of the sound only",
+      "gap": "Its numbers are round ones from memory, fitted to no listening test, where both leaders are fitted to many. It has no model of loudness, of a tone masking less than noise does, or of how loud the playback is. It has been held to no leader's figures on the same sounds: neither PEAQ nor Rnonlin is built here. On the owner's own mix it ranks a plain hard clip as less heard than the saturator he chose by ear, and whether that is the measure's fault or says something true has not been listened for. One side of the sound only Its first three figures put a plain hard clip ahead of the owner's own chain, which his ear does not; the fourth agrees with his ear on that one pair and is fitted to nothing else.",
       "next": "docs/limiter.md: the owner's ear on the same minute, hard clipped and through his own chain, at matched loudness; then PEAQ's basic version or Rnonlin built beside it, and the measure fitted to whatever listening there is",
       "proof": [
         "nothing_changed_is_nothing_heard",
         "a_gain_a_delay_and_a_tone_are_not_damage",
         "noise_at_a_tones_own_pitch_is_heard_less_than_the_same_noise_far_from_it",
-        "the_harder_a_sound_is_clipped_the_more_is_heard"
+        "the_harder_a_sound_is_clipped_the_more_is_heard",
+        "a_clip_the_bass_drives_carries_into_the_voice_and_a_clip_of_the_bass_alone_does_not",
+        "nothing_changed_and_a_change_that_is_the_same_all_the_time_carry_nothing"
       ]
     }
   ]
