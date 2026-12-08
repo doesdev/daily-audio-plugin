@@ -114,7 +114,7 @@ windows.
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
 | 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
-| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Next |
+| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Tried twice, not kept; a third way is next |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
@@ -580,6 +580,27 @@ those are hats and ghost notes the measure does not count as hits,
 and some are the bed's own notes starting; how many are neither is
 not known.
 
+Step 6, fitting what was foretold to the level of what arrives,
+was tried twice in the kit on 8 December and neither try is kept.
+
+- **By how the two go together over the last millisecond**, as one
+  gain. A strike goes with the bed by chance over so short a time,
+  and the gain swings with it: with nothing pushed at all, the bass
+  under a kick came with it to 3 dB where it comes to 50, and the
+  chord under a burst to 8 where it comes to 24.
+- **By the band where the sound stands lowest over what was
+  foretold**, since a strike only ever adds to a band. That one
+  does no harm to speak of, and little good: in the piano
+  recording pushed 12 dB, 4 dB less of the bed comes and 1.6 dB
+  less of the hit is taken; left alone, 1.5 dB less of the hit is
+  taken; on the made chord pushed, 5 dB less of the chord comes. It
+  costs a third reading, 0.7% of a core. A wash, so it is out.
+
+What neither can do is know the bed's new level in the first
+millisecond of a hit that fills every band. The split is 4 ms late
+and could look at those 4 ms before it decides, at the price of a
+second set of bands. That is the next try.
+
 Three other things were tried outside the kit on the same
 recordings and are not built.
 
@@ -597,6 +618,61 @@ recordings and are not built.
   a rough count, not a measurement, it would about double the
   split's cost. Step 7, when a recording says it is worth it.
 - **Foretelling each stem alone**, as above.
+
+## The recordings
+
+Asked by the owner on 7 December: open recordings to test on. What
+was found, and what may be used for what.
+
+| Recordings | What they are | Licence | Used here |
+|---|---|---|---|
+| `librosa/data` on GitHub, five of its files | A string orchestra, a jazz combo, an organ, a solo trumpet, and a snare drum hit faster and faster | CC BY 4.0 and public domain, each file's own | Yes: `scripts/played-sounds.js` makes four sets of them, a bed and the snare |
+| StemGMD | Ten drum kits, every drum alone, 1224 hours, made from played MIDI | CC BY 4.0 | Not yet: it is on Zenodo, which the machine the daily run happens on cannot reach |
+| MDB Drums | 23 real bands, about a minute each, with the drums alone and the full mix | CC BY-NC-SA 4.0 | No: non-commercial. The owner's call |
+| MUSDB18, MoisesDB | Hundreds of songs in stems | Education and research only; non-commercial | No, but for the one MUSDB18 sample above, used before this was looked into. The owner's call whether to go on quoting it |
+| Open Multitrack Testbed | Multitracks, each under a Creative Commons licence of its own | Mixed | Not looked through: it is not on a host the daily run can reach |
+
+So what is open and to hand is real beds and a real drum, laid
+together by the script, not a band recorded together. What is
+missing is exactly what a limiter is fed: a dense, finished,
+loud mix with its drums apart, under a licence that lets anyone use
+it. MDB Drums is that and is non-commercial.
+
+To make the sets:
+
+```sh
+git clone --depth 1 https://github.com/librosa/data /somewhere/librosa-data
+node scripts/played-sounds.js --from /somewhere/librosa-data --to /somewhere/sets
+PLAYED=/somewhere/sets/strings cargo test --release -p kit-dsp \
+  to_played_sound -- --ignored --nocapture
+```
+
+The four sets, the same cells as above (of the drum left, of the bed
+come; a hit's first 10 ms, the middle hit), and how many of the
+hits the reading struck at with no key:
+
+| The set | Struck at | No key | Hint | Within |
+|---|---|---|---|---|
+| Strings, as recorded | 43 of 51 | -5.5, -8.9 | -10.9, -5.2 | -13.5, none |
+| Strings, pushed 12 dB | 41 of 51 | -3.2, -14.8 | -8.9, -7.5 | -14.6, none |
+| Combo, as recorded | 27 of 51 | -10.8, -14.9 | -13.0, -12.9 | -13.5, none |
+| Combo, pushed 12 dB | 27 of 51 | -8.0, -16.6 | -11.4, -14.0 | -15.7, none |
+| Organ, as recorded | 38 of 51 | -6.7, -10.8 | -9.9, -7.2 | -13.5, none |
+| Organ, pushed 12 dB | 37 of 51 | -3.2, -17.2 | -7.2, -8.9 | -14.6, none |
+| Trumpet, as recorded | 3 of 13 | -11.7, -2.0 | -25.3, -0.4 | -12.5, none |
+| Trumpet, pushed 12 dB | 2 of 13 | -6.6, -1.1 | -22.7, 0.0 | -13.2, none |
+
+They say what the first two recordings said, and three things more.
+
+- **Under strings the split with no key is poor**: 5.5 dB of a hit
+  taken and only 9 dB of the bed kept out. Bowed strings move and
+  hiss; little of them is foretold.
+- **The reading misses hits**: half of them under the combo, whose
+  own piano and vibraphone strike too, and 10 of 13 under the
+  trumpet. Why under the trumpet is not known.
+- **The trumpet's figures for what comes are of little worth**: the
+  hits fall between its phrases, where there is almost no bed to
+  come.
 
 ## A key
 
@@ -726,10 +802,13 @@ Also asked on 7 December. Three ways were looked at; none is built.
   settled when the limiter takes it (`docs/limiter.md`, Stage 1),
   not guessed here.
 - **It costs 3% of a core.**
-- **Two recordings are not music.** Twelve seconds, one of them
-  coded lossily before it got here, one drummer. No clean guitar,
-  no strings, no synth pad, no finished master, nothing clipped.
-  Every claim about played sound here is about those two.
+- **The reading misses hits under some beds**: half the snare hits
+  under a jazz combo, 10 of 13 under a solo trumpet.
+- **Six sets are not music.** Two short recordings of a band and a
+  piano, and four beds with one snare sample laid over them. No
+  band recorded together under an open licence, no finished master,
+  nothing clipped, one snare, no kick. Every claim about played
+  sound here is about those.
 - **None of the leaders has been measured on any of it.** The
   reference is a paper's method, written here from the paper. Step
   8.
@@ -807,6 +886,15 @@ processing. None of this is a lawyer's opinion.
 
 ## Sources
 
+- The open recordings: https://github.com/librosa/data, each file
+  with its own licence and credit beside it. Used: Brahms,
+  Hungarian Dance no. 5, US Army Strings (public domain); Kevin
+  MacLeod, "Vibe Ace" (CC BY 4.0); Adam Drese, "Jesu geh voran"
+  (CC BY 4.0); Mihai Sorohan, "solo trumpet 06" (CC BY 4.0); Brian
+  McFee, an accelerating snare from a sample by sakebeats (CC BY
+  4.0). None is kept in this repository.
+- StemGMD: https://zenodo.org/records/7860223
+- MDB Drums: https://github.com/CarlSouthall/MDBDrums
 - The rock recording: six seconds of The Easton Ellises, "Falcon
   69", with its drums, bass, other and voice as separate sounds,
   as shipped inside the `stempeg` Python package (a MUSDB18 sample,
