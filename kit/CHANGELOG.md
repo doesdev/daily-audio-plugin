@@ -6,6 +6,27 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- The split's foretelling is now used only so far as it has been
+  right, and can no longer run away. Measured on 23 real bands for
+  the first time (MDB Drums, privately: none of it is kept here),
+  one of them pushed 12 dB into a limiter had 22.6 dB more of
+  everything but the drums in its strikes than there was of it: a
+  note carried through striking that never stopped was foretold
+  from its own foretelling. What is carried now fades after a
+  twelfth of a second of striking. Each bin's foretelling is also
+  judged by how much of the sound it has been accounting for, over
+  what it would by chance, and nothing is learned from a frame far
+  louder than what came before it: nothing is made of noise any
+  more (0.6 dB was), nor of a noise or a note in its first tenth of
+  a second (4.5 and 5.7 dB were). Held notes are foretold as
+  before. On the 23 bands the strikes hold about a decibel less of
+  the rest in a pushed mix, and the same as recorded. What the 23
+  say of the split itself is in `docs/transients.md`,
+  "Twenty-three bands": with no key it takes 2.8 dB of a hit's
+  first 10 ms on a real band, and 5.2 dB given the drums as a hint.
+  Second Wind is built on the split and gets a version for this.
+  A new measure over a folder of recordings at once
+  (`what_the_split_does_to_many_recordings`).
 - A measure of how much of a change to a sound can be heard
   (`kit_test::heard`), for judging limiters and clippers: what is
   new in each of the ear's bands, moment by moment, over a

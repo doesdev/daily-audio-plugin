@@ -37,6 +37,25 @@ const NOTHING: f64 = 1e-24;
 // How much is added to a frame's strength before the sums are
 // solved, as a share of it.
 const SURE: f64 = 1e-4;
+
+// How much of a bin's own power the foretelling must account for,
+// over what it would by chance, before any of it is used: half.
+// Below that, a wrong foretelling does more harm in what is new than
+// a right one does good.
+const TRUSTS: f64 = 0.5;
+
+// And how much it must account for to be used whole: four fifths.
+// A held note accounts for all but a hundredth, and must not lose a
+// hundredth of its foretelling for that. Stricter and looser were
+// both tried on 23 bands: each gives back in hits what it saves in
+// what comes with them, or the other way.
+const WHOLLY: f64 = 0.8;
+
+// How many frames in a row a band may strike in with its notes
+// carried whole: four, a twelfth of a second, which is longer than a
+// strike lasts.
+const CARRIES: u32 = 4;
+
 // What a bin's learning and a bin's foretelling cost, counted in the
 // steps of a transform, so the work of a frame can be dealt out
 // evenly over the samples of the hop that follows it.
@@ -141,6 +160,15 @@ pub(crate) struct Ongoing {
     with: [Vec<(f64, f64)>; 2],
     between: Vec<(f64, f64)>,
     power: [Vec<f64>; 2],
+    // And how strong the frames that were learned from were
+    // themselves, in each bin: what the foretelling is judged
+    // against. Beside it the sum of the squares of what went into
+    // that, which says how many frames the sums are really over:
+    // the one squared over the other.
+    own: Vec<f64>,
+    counted: Vec<f64>,
+    // How many frames in a row each band has struck in.
+    carried: [u32; TRANSIENT_BANDS],
     // Where in the hop the next sample is, where in the ring the
     // frame being worked on starts, and which bands struck in this
     // hop and the last.
@@ -223,6 +251,9 @@ impl Ongoing {
             with: [vec![(0.0, 0.0); bins], vec![(0.0, 0.0); bins]],
             between: vec![(0.0, 0.0); bins],
             power: [vec![0.0; bins], vec![0.0; bins]],
+            own: vec![0.0; bins],
+            counted: vec![0.0; bins],
+            carried: [0; TRANSIENT_BANDS],
             at: 0,
             starts: hop,
             struck: [[false; TRANSIENT_BANDS]; 2],
@@ -256,6 +287,9 @@ impl Ongoing {
         for row in &mut self.power {
             row.fill(0.0);
         }
+        self.own.fill(0.0);
+        self.counted.fill(0.0);
+        self.carried = [0; TRANSIENT_BANDS];
         self.at = 0;
         self.starts = self.hop;
         self.struck = [[false; TRANSIENT_BANDS]; 2];
@@ -312,6 +346,11 @@ impl Ongoing {
             }
             for b in 0..TRANSIENT_BANDS {
                 self.dirty[b] = self.struck[0][b] || self.struck[1][b];
+                self.carried[b] = if self.dirty[b] {
+                    self.carried[b] + 1
+                } else {
+                    0
+                };
             }
             self.struck[0] = self.struck[1];
             self.struck[1] = [false; TRANSIENT_BANDS];
@@ -379,10 +418,12 @@ impl Ongoing {
                 // Frames one to five hops back are at 4, 3, 2, 1, 0:
                 // these are three and four back.
                 let (three, four) = (&side.taken[2], &side.taken[1]);
-                let lean = |into: &mut (f64, f64), re: f64, im: f64| {
-                    into.0 += LEARNS * re - fade * into.0;
-                    into.1 += LEARNS * im - fade * into.1;
+                let lean = |into: &mut (f64, f64), learns: f64, re: f64, im: f64| {
+                    into.0 += learns * re - fade * into.0;
+                    into.1 += learns * im - fade * into.1;
                 };
+                // The sum of the squares lasts half as long.
+                let lasts = fade * (2.0 - fade);
                 for k in from / LEARNING..to / LEARNING {
                     if self.dirty[self.band_of[k]] {
                         continue;
@@ -390,25 +431,41 @@ impl Ongoing {
                     let (re, im) = (side.re[k], side.im[k]);
                     let (a_re, a_im) = (three.re[k], three.im[k]);
                     let (b_re, b_im) = (four.re[k], four.im[k]);
+                    let now = re * re + im * im;
+                    let (a, b) = (a_re * a_re + a_im * a_im, b_re * b_re + b_im * b_im);
+                    // A frame far louder than what it would be
+                    // foretold from is something beginning: there
+                    // was nothing to foretell it from, and whatever
+                    // would fit it is chance. It is learned from
+                    // only so far as there was something.
+                    let learns = LEARNS * (0.5 * (a + b) / (now + NOTHING)).min(1.0);
                     // Each is the one times the other turned back.
                     lean(
                         &mut self.with[0][k],
+                        learns,
                         re * a_re + im * a_im,
                         im * a_re - re * a_im,
                     );
                     lean(
                         &mut self.with[1][k],
+                        learns,
                         re * b_re + im * b_im,
                         im * b_re - re * b_im,
                     );
                     lean(
                         &mut self.between[k],
+                        learns,
                         a_re * b_re + a_im * b_im,
                         a_im * b_re - a_re * b_im,
                     );
-                    let (a, b) = (a_re * a_re + a_im * a_im, b_re * b_re + b_im * b_im);
-                    self.power[0][k] += LEARNS * a - fade * self.power[0][k];
-                    self.power[1][k] += LEARNS * b - fade * self.power[1][k];
+                    self.power[0][k] += learns * a - fade * self.power[0][k];
+                    self.power[1][k] += learns * b - fade * self.power[1][k];
+                    // How strong the frames learned from were, to
+                    // judge the foretelling against, and the sum of
+                    // the squares of the same, which says how many
+                    // frames the sums are really over.
+                    self.own[k] += learns * now - fade * self.own[k];
+                    self.counted[k] += (learns * now).powi(2) - lasts * self.counted[k];
                 }
             }
             Work::Foretell => {
@@ -425,9 +482,22 @@ impl Ongoing {
                     // through the strike from what it was before.
                     // What was foretold for it is at the end now,
                     // not yet written over.
-                    let dirty = self.dirty[self.band_of[k]];
+                    let band = self.band_of[k];
+                    let dirty = self.dirty[band];
                     let (now_re, now_im) = if dirty {
-                        (side.foretold[2].re[k], side.foretold[2].im[k])
+                        // Carried longer than any one strike lasts,
+                        // it is foretold from its own foretelling
+                        // and nothing else, and is let fade: by half
+                        // a frame.
+                        let keeps = if self.carried[band] > CARRIES {
+                            0.5
+                        } else {
+                            1.0
+                        };
+                        (
+                            keeps * side.foretold[2].re[k],
+                            keeps * side.foretold[2].im[k],
+                        )
                     } else {
                         (side.re[k], side.im[k])
                     };
@@ -468,8 +538,26 @@ impl Ongoing {
                         re *= most / is;
                         im *= most / is;
                     }
-                    side.foretold[2].re[k] = re;
-                    side.foretold[2].im[k] = im;
+                    // How much of the frames learned from the sums
+                    // account for. Two unknowns fit two frames
+                    // whatever they hold, so two over the number of
+                    // frames is chance, and is taken off first.
+                    // Where what is over is less than half, nothing
+                    // is foretold, and all of it from four fifths
+                    // up. Noise, and a note that will not hold
+                    // still, are left alone, not foretold a little
+                    // and wrongly.
+                    let told = a.0 * p0.0 + a.1 * p0.1 + b.0 * p1.0 + b.1 * p1.1;
+                    let own = self.own[k] + NOTHING;
+                    let chance = 2.0 * self.counted[k] / (own * own);
+                    let fair = if chance < 1.0 {
+                        ((told / own).min(1.0) - chance) / (1.0 - chance)
+                    } else {
+                        0.0
+                    };
+                    let trust = ((fair - TRUSTS) / (WHOLLY - TRUSTS)).clamp(0.0, 1.0);
+                    side.foretold[2].re[k] = trust * re;
+                    side.foretold[2].im[k] = trust * im;
                 }
                 if to == bins * TELLING {
                     // The foretold frame's bins, whole, for the way
@@ -565,6 +653,94 @@ mod tests {
         // anything else.
         let came = db(energy(&over[48_000..]) / energy(&sound[48_000..]));
         assert!((-0.5..=1.0).contains(&came), "{came} dB of noise is left");
+    }
+
+    // Noise is foretold as nothing at all, not as a little: what is
+    // left of it is the noise to within a fifth of a decibel.
+    #[test]
+    fn nothing_is_made_of_noise() {
+        for seed in [5, 6, 7] {
+            let mut noise = Noise(seed);
+            let sound: Vec<f32> = (0..96_000).map(|_| 0.3 * noise.next()).collect();
+            let over = left(&sound);
+            let came = db(energy(&over[48_000..]) / energy(&sound[48_000..]));
+            assert!(came.abs() <= 0.2, "{came} dB of noise is left");
+        }
+    }
+
+    // What has only just begun has nothing to be foretold from, and
+    // two unknowns will fit one frame of anything. Once that made
+    // 4.5 dB more of a noise in its first tenth of a second, and 5 dB
+    // more of a note: a frame far louder than what it would be
+    // foretold from is now learned from only so far as there was
+    // something, and what a fit by chance would account for is taken
+    // off before the foretelling is trusted.
+    #[test]
+    fn nothing_is_made_of_what_has_only_just_begun() {
+        let n = 96_000;
+        let began = 30_000;
+        let tone = sine(528.0, 0.3, n);
+        for (name, of_tone) in [("noise", 0.0f32), ("a note", 1.0)] {
+            let mut noise = Noise(5);
+            let sound: Vec<f32> = (0..n)
+                .map(|i| {
+                    // Next to nothing first, as a quiet room is.
+                    let hiss = noise.next();
+                    if i < began {
+                        1e-5 * hiss
+                    } else {
+                        of_tone * tone[i] + (1.0 - of_tone) * 0.3 * hiss + 1e-5 * hiss
+                    }
+                })
+                .collect();
+            let over = left(&sound);
+            // In stretches of a thirty-second of a second.
+            for from in (began..n - 1_500).step_by(1_500) {
+                let came =
+                    db(energy(&over[from..from + 1_500]) / energy(&sound[from..from + 1_500]));
+                assert!(came <= 0.5, "{name}, {from}: {came} dB is left of it");
+            }
+            // And a note is foretold a fifth of a second in, as it
+            // was.
+            if of_tone == 1.0 {
+                let came = db(energy(&over[began + 9_600..n]) / energy(&sound[began + 9_600..n]));
+                assert!(came <= -25.0, "{came} dB of the note was not foretold");
+            }
+        }
+    }
+
+    // A note carried through a strike is what it was before, since
+    // nothing is learned while the strike lasts. Carried on and on,
+    // through striking that does not stop, it would be foretold from
+    // its own foretelling without end, and once ran away. So what is
+    // carried fades once it has been carried longer than any one
+    // strike lasts.
+    #[test]
+    fn a_note_under_striking_that_does_not_stop_fades_and_never_grows() {
+        let centres = [440.0f32; TRANSIENT_BANDS];
+        let mut made = Ongoing::new(RATE, &centres, 1, 1);
+        let sound = sine(440.0, 0.25, 192_000);
+        let mut told = Vec::new();
+        for (i, x) in sound.iter().enumerate() {
+            told.push(made.foretold(0));
+            // Everything strikes from the second second on.
+            made.next(&[*x], &[i >= 96_000; TRANSIENT_BANDS]);
+        }
+        let most = |from: usize, to: usize| {
+            told[from..to]
+                .iter()
+                .fold(0.0f64, |most, x| most.max(x.abs()))
+        };
+        assert!(
+            most(96_000, 192_000) <= 0.26,
+            "it grew to {}",
+            most(96_000, 192_000)
+        );
+        assert!(
+            most(144_000, 192_000) <= 0.03,
+            "it was still {}",
+            most(144_000, 192_000)
+        );
     }
 
     #[test]

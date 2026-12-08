@@ -113,8 +113,8 @@ windows.
 | 2 | A split by band: each band's strikes are a share of the band, the rest is the input less those | 1 to 5 ms | Built |
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
-| 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
-| 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix |
+| 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests: two recordings, four sets laid together, the owner's finished mix and 23 bands |
+| 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix. Built beside them on 8 December: the foretelling is used only so far as it has been accounting for the sound, nothing is learned from what has only just begun, and a note carried through striking that does not stop fades. That made it safe on 23 bands; it did not make it fit a pushed mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
@@ -229,11 +229,43 @@ put back together into sound.
 so noise in one goes with nothing in the other, nothing is learned
 of it and nothing foretold. It stays in what is new, as it should.
 
+**It is trusted only so far as it has been right.** Little is not
+nothing: the sums always fit a little of noise by chance, and that
+little, taken off, was 0.6 dB added to the noise. So beside the sums
+each bin keeps how strong the frames it learned from were, and so
+how much of them the sums account for. Two unknowns fit two frames
+of anything, so two over the number of frames the sums are really
+over is chance, and is taken off first. Where what is left is under
+half, nothing is foretold in that bin; from four fifths up, all of
+it. A held note accounts for all but a hundredth and is foretold as
+before. Noise is now left to within 0.2 dB, and a note that will
+not hold still is left alone, not foretold a little and wrongly.
+
+**Nothing is learned from what has only just begun.** A frame far
+louder than the frames it would be foretold from is something
+starting: there was nothing to foretell it from, and whatever fits
+it is chance. Such a frame once taught the sums a fit of exactly
+one frame, and for a tenth of a second the foretelling made 4.5 dB
+more of a noise that had just begun, and 5.7 dB more of a note. A
+frame is now learned from only so far as there was something to
+foretell it from. Nothing is made of either any more (0.3 dB and
+0.0), and the note is foretold from 0.19 s in, as it was.
+
 **A strike is not learned from.** While a band is striking, its
 bins are not learned from, and the frame is taken to be what was
 foretold for it and not what it was. So a note under a strike is
 carried through the strike from what it was before, and the strike
 does not teach the foretelling anything.
+
+**But not for ever.** Carried through striking that does not stop,
+a note is foretold from its own foretelling and nothing else. On
+one of 23 bands, pushed 12 dB into a limiter, where something is
+striking nearly all the time, that ran away: the strikes held 22.6
+dB more of everything but the drums than there was of it. So a
+band that has struck in more than four frames in a row, a twelfth
+of a second and longer than a strike lasts, has what is carried
+halved each frame after. The same band now has 24.9 dB less of the
+rest in its strikes than there is of it.
 
 **Three hops ahead, not two.** Two would foretell less far and so
 better, but the work for a frame would then all fall on one sample.
@@ -668,7 +700,7 @@ was found, and what may be used for what.
 |---|---|---|---|
 | `librosa/data` on GitHub, five of its files | A string orchestra, a jazz combo, an organ, a solo trumpet, and a snare drum hit faster and faster | CC BY 4.0 and public domain, each file's own | Yes: `scripts/played-sounds.js` makes four sets of them, a bed and the snare |
 | StemGMD | Ten drum kits, every drum alone, 1224 hours, made from played MIDI | CC BY 4.0 | Not yet: it is on Zenodo, which the machine the daily run happens on cannot reach |
-| MDB Drums | 23 real bands, about a minute each, with the drums alone and the full mix | CC BY-NC-SA 4.0 | No: non-commercial. The owner's call |
+| MDB Drums | 23 real bands, about a minute each, with the drums alone and the full mix | CC BY-NC-SA 4.0 | Yes, for private testing, on the owner's word of 8 December. Nothing of it is in the repository or in anything released: figures only |
 | MUSDB18, MoisesDB | Hundreds of songs in stems | Education and research only; non-commercial | No, but for the one MUSDB18 sample above, used before this was looked into. The owner's call whether to go on quoting it |
 | Open Multitrack Testbed | Multitracks, each under a Creative Commons licence of its own | Mixed | Not looked through: it is not on a host the daily run can reach |
 
@@ -676,7 +708,8 @@ So what is open and to hand is real beds and a real drum, laid
 together by the script, not a band recorded together. What is
 missing is exactly what a limiter is fed: a dense, finished,
 loud mix with its drums apart, under a licence that lets anyone use
-it. MDB Drums is that and is non-commercial.
+it. MDB Drums is the nearest to that and is non-commercial: it is
+measured on below, and not kept.
 
 To make the sets:
 
@@ -713,6 +746,121 @@ They say what the first two recordings said, and three things more.
 - **The trumpet's figures for what comes are of little worth**: the
   hits fall between its phrases, where there is almost no bed to
   come.
+
+## Twenty-three bands
+
+MDB Drums is 23 excerpts from MedleyDB, each a real band recorded
+together, from jazz to speed metal. For each, the stem that goes
+with its drums-alone track is the drums, and the other stems summed
+are the rest; the first 32 s of each, one channel, at 48 kHz. The
+hits are found in the drums by the tests' own finder, not taken
+from the set's annotations. To run it on a folder of such sets:
+
+```sh
+PLAYED_SETS=/dir cargo test --release -p kit-dsp \
+  to_many_recordings -- --ignored --nocapture
+```
+
+With no key, the split 5 ms late, every setting as a plugin gets
+it. Each band as recorded and then pushed 12 dB into a limiter. In
+dB: of every hit's first 10 ms together, how much of the drums is
+left in the rest and how much of the rest comes with them; and of
+the whole 32 s, how much of the rest is in the strikes. Lower is
+better in all three.
+
+| The band | Struck at | Every hit: left, come | The whole: come | Pushed: struck at | Every hit: left, come | The whole: come |
+|---|---|---|---|---|---|---|
+| 80sRock | 92% | -2.8, -14.0 | -18.1 | 87% | -1.1, -17.4 | -26.4 |
+| Beatles | 87% | -2.0, -14.7 | -22.0 | 83% | -0.9, -19.5 | -27.6 |
+| BebopJazz | 89% | -3.2, -10.9 | -15.1 | 89% | -2.8, -11.9 | -17.1 |
+| Britpop | 76% | -0.7, -16.0 | -22.0 | 77% | -0.7, -20.0 | -27.6 |
+| CoolJazz | 74% | -2.1, -9.2 | -13.1 | 82% | -2.3, -10.7 | -17.7 |
+| Country1 | 77% | -3.6, -11.5 | -15.4 | 86% | -2.8, -14.1 | -21.7 |
+| Disco | 84% | -7.2, -6.8 | -11.5 | 81% | -3.7, -10.2 | -15.6 |
+| FreeJazz | 77% | -1.3, -13.7 | -16.4 | 85% | -1.0, -18.2 | -21.0 |
+| FunkJazz | 81% | -3.7, -5.6 | -12.5 | 80% | -3.3, -5.6 | -14.2 |
+| FusionJazz | 85% | -3.4, -7.1 | -13.6 | 85% | -2.6, -8.4 | -17.0 |
+| Gospel | 63% | -2.1, -12.8 | -17.1 | 64% | -0.9, -14.4 | -17.5 |
+| Grunge | 93% | -4.3, -11.5 | -18.1 | 94% | -1.1, -17.8 | -24.6 |
+| Hendrix | 88% | -1.1, -16.3 | -19.1 | 96% | -0.6, -20.7 | -24.9 |
+| LatinJazz | 86% | -3.0, -9.5 | -14.8 | 86% | -2.9, -9.7 | -15.4 |
+| ModalJazz | 79% | -2.5, -10.9 | -16.7 | 79% | -2.3, -12.1 | -17.5 |
+| Punk | 75% | -0.6, -16.7 | -23.6 | 57% | -0.2, -20.7 | -27.3 |
+| Reggae | 63% | -5.3, -9.0 | -13.0 | 61% | -2.6, -10.1 | -15.5 |
+| Rock | 75% | -1.4, -17.4 | -19.6 | 67% | -1.1, -20.0 | -25.3 |
+| Rockabilly | 71% | -4.0, -11.9 | -16.5 | 78% | -2.0, -16.1 | -22.2 |
+| Shadows | 86% | -8.8, -6.1 | -15.0 | 88% | -2.1, -9.5 | -21.7 |
+| SpeedMetal | 77% | -1.8, -15.6 | -19.7 | 80% | -0.9, -17.2 | -24.0 |
+| SwingJazz | 69% | -2.3, -5.2 | -11.9 | 68% | -2.1, -6.5 | -13.7 |
+| Zeppelin | 93% | -4.1, -13.9 | -19.0 | 93% | -1.4, -23.0 | -25.3 |
+| **The middle** | 79% | -2.8, -11.5 | -16.5 | 82% | -2.0, -14.4 | -21.7 |
+
+Read down the third column: with no key, on a real band, **the
+split takes 0.6 to 8.8 dB of a hit's first 10 ms**, and 2.8 dB in
+the middle case; pushed, 0.2 to 3.7 dB. On made sounds it takes 25
+to 74 dB. A real band is dense, its drums are not the loudest
+thing in most bands most of the time, and a share of a band can
+only take as much of it as the hit is.
+
+**What it could take, were every hit known.** The same, with the
+drums themselves given as a hint: the key says when a hit lands and
+how much of each band it is, and the bands are the same bands.
+
+| The middle of 23 | Every hit: left, come | The whole: come | Pushed: left, come | The whole: come |
+|---|---|---|---|---|
+| No key, no foretelling | -2.0, -13.3 | -17.4 | -1.3, -17.1 | -24.1 |
+| No key | -2.8, -11.5 | -16.5 | -2.0, -14.4 | -21.7 |
+| The drums as a hint | -5.2, -10.3 | -16.2 | -4.4, -12.1 | -18.9 |
+| No key, waiting 1 ms | -1.8, -13.4 | -16.1 | -1.0, -16.8 | -23.0 |
+| The drums as a hint, 1 ms | -2.5, -12.5 | -15.1 | -2.0, -15.2 | -19.7 |
+| No key, waiting 20 ms | -3.6, -10.7 | -16.2 | -2.5, -13.8 | -20.8 |
+| The drums as a hint, 20 ms | -7.3, -9.4 | -15.9 | -5.9, -10.9 | -18.2 |
+
+What that says:
+
+- **Knowing the drums is worth 2.4 dB of the hit**: 5.2 dB of it
+  taken against 2.8, for 1.2 dB more of the rest beside it and no
+  more over the whole. That is the case for
+  a key, on 23 bands and not two recordings.
+- **Waiting longer helps a key and hardly helps without one.** From
+  1 to 20 ms a hint goes from 2.5 dB to 7.3; no key from 1.8 to
+  3.6. Past 20 ms the bands are as narrow as they get and nothing
+  moves. So what holds the split back with no key is not how
+  narrow its bands are. It is not knowing how much of each band is
+  the hit.
+- **It is not knowing when, either.** Given the drums only to say
+  when a hit lands, with the shares still by what is new, 3.2 dB is
+  taken: 0.4 more than with no key at all, though the reading
+  strikes at only 79% of the hits counted.
+- **More than half of a hit's first 10 ms is under 211 Hz**, in the
+  split's lowest band: 48%, 59% and 74% of the drums' power on
+  three of four bands looked at band by band, 23% on the fourth, a
+  disco band. On two of the three the share given there was 0.10
+  and 0.06 where the drums were 0.59 and 0.56 of the band. In 10 ms
+  a 60 Hz band cannot be seen to rise, and much of what the drums
+  hold there is the last kick still ringing, which is not new. No
+  share by what is new will take it.
+- **The foretelling is a small thing on a real band.** It takes 0.8
+  dB more of the hits and brings 1.8 dB more of the rest with them,
+  0.9 dB more over the whole; pushed, 0.7 dB more, 2.7 and 2.4.
+  Under a recorded piano it is still worth 11 dB. Shadows is the
+  one band of the 23 it changes much as recorded: 10.9 dB of the
+  middle hit taken against 5.1.
+- **Sensitivity moves along the same line, not off it.** At 0.8,
+  6.3 dB of the hits and 6.4 dB of the rest with them, and the rest
+  only 8.1 dB down over the whole; at 0.2, nothing.
+
+**Tried on the 23 and not kept.**
+
+- A stricter gate on the foretelling, and a looser one. Each gives
+  back in hits what it saves in what comes with them, or the other
+  way: -2.4, -12.0 and -3.1, -11.2 against -2.8, -11.5.
+- Common onset: once anything strikes, every band gives what has
+  risen in it since, whether or not it rose enough to strike by
+  itself. 1.0 dB more of the hits, 2.8 dB more of the rest with
+  them and 2.4 dB more over the whole. That is what a higher
+  Sensitivity buys, at the same price, and it left the lowest band
+  where it was.
 
 ## On a finished mix, and a fault it found
 
@@ -853,19 +1001,24 @@ Also asked on 7 December. Three ways were looked at; none is built.
 - **A note foretold to go on, that did not, can still be in the
   rest**, though no longer over the sound around it: the parts are
   bounded, the foretelling is not mended.
-- **On a dense recording, with no key, the split takes little and
-  the foretelling adds nothing.** 3 dB of a hit's first 10 ms,
-  level with the reference's transients and no better. Only a key
-  within the sound leaves the line the three sit on. What might
-  without one: knowing what this drum sounded like the last time it
-  was hit. Not tried.
+- **On a real band, with no key, the split takes little of a
+  hit.** 2.8 dB of every hit's first 10 ms in the middle of 23
+  bands, from 0.6 to 8.8 ("Twenty-three bands"). Knowing the drums
+  takes 5.2 dB through the same bands, and knowing only when they
+  land takes 3.2. What is missing is
+  how much of each band is the hit, most of all under 211 Hz. What
+  might supply it without a key: knowing what this drum sounded
+  like the last time it was hit. Not tried.
 - **In a pushed mix the foretelling brings the bed with a hit.**
-  Up to 7.5 dB more of it than no foretelling, at 12 to 18 dB of
-  push. Step 6: what was foretold is fitted in level to what
-  arrives before it is taken off.
+  2.4 to 2.7 dB more of it than no foretelling in the middle of 23
+  bands pushed 12 dB, and up to 7.5 dB on one recording at 12 to 18
+  dB. It is trusted only where it has been right, which made it
+  safe and took off about a decibel; it is still not fitted in
+  level to what arrives. Step 6.
 - **A new note is not foretold for a fifth of a second.** A chord
   that starts with a hit, as chords do, is no better parted from it
-  than before. Step 7.
+  than before. Nothing wrong is made of it in that time any more.
+  Step 7.
 - **Notes that move are not foretold.** Vibrato, tremolo and glides
   are taken out by a few decibels where a steady note is taken out
   by 70. Step 7.
@@ -888,11 +1041,13 @@ Also asked on 7 December. Three ways were looked at; none is built.
 - **It costs 3% of a core.**
 - **The reading misses hits under some beds**: half the snare hits
   under a jazz combo, 10 of 13 under a solo trumpet.
-- **Six sets are not music.** Two short recordings of a band and a
-  piano, and four beds with one snare sample laid over them. No
-  band recorded together under an open licence, no finished master,
-  nothing clipped, one snare, no kick. Every claim about played
-  sound here is about those.
+- **The 23 bands are half a minute each, in one channel**, their
+  hits found by the tests' own finder and not the set's
+  annotations, and pushed by a plain limiter of the tests' own. The
+  hint that stands for what could be taken is the kit's own hint,
+  not a proof of what is possible. The other sets are two short
+  recordings, four beds with one snare laid over them, and one
+  finished mix of the owner's.
 - **None of the leaders has been measured on any of it.** The
   reference is a paper's method, written here from the paper. Step
   8.
@@ -911,7 +1066,9 @@ and its slowest 16 samples 11% to 13% of their time
 (`docs/performance.md`). The reading is built twice, once for any
 processor and once for one that does four doubles at a time (AVX2),
 chosen once as it is made; a test holds the two to the same numbers
-to the last bit.
+to the last bit. With the foretelling judged before it is used, on 8
+December, the split was 527 to 665 ns on the same machine, 2.5% to
+3.2%: no more than the machine's own spread from run to run.
 
 ## What is not taken, and why
 
@@ -964,6 +1121,11 @@ processing. None of this is a lawyer's opinion.
   three things tried outside the kit were tried in a script that is
   not kept here: their figures are a first look, not a measurement
   anyone can run again from this repository.
+- The 23 bands were cut and laid together by a script that is not
+  kept here, since the set may not be passed on: anyone with the
+  set can make them again from what "Twenty-three bands" says, and
+  not otherwise. The two things tried on them and not kept were
+  tried in the kit's own code and taken out again.
 - The hits in a recording are found by a simple rule (5 ms of the
   drums 9 dB over the 20 ms before): it finds kicks and snares and
   misses most hats.
