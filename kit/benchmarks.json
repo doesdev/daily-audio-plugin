@@ -1516,6 +1516,33 @@
         "the_two_parts_of_a_keyed_split_sum_to_the_sound_delayed",
         "neither_part_is_ever_over_the_sound_around_it"
       ]
+    },
+    {
+      "id": "what-is-heard",
+      "what": "Measuring how much of a change to a sound can be heard, to judge limiters and clippers by",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "ITU-R BS.1387 (PEAQ)",
+          "does": "The standard measure of audible damage: an ear model, the noise to mask ratio and the loudness of the disturbance among its outputs, mapped to a grade by a net trained on listening tests. Made for small damage near the threshold, as codecs do",
+          "source": "https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1387-2-202305-I!!MSW-E.docx"
+        },
+        {
+          "who": "Rnonlin (Tan, Moore, Zacharov and Mattila, 2004)",
+          "does": "For nonlinear distortion: how well the sound before and after go together in each of the ear's bands, frame by frame, weighted and averaged; fitted to listeners' ratings of clipped and bent music and speech",
+          "source": "https://aes2.org/publications/elibrary-page/?id=13013"
+        }
+      ],
+      "ours": "kit_test::heard: the best fixed filter from the sound before to the sound after is found pitch by pitch, after lining the two up, so that level, delay and tone are not counted; what it leaves is set, in bands of the ear's width and frames of a fiftieth of a second, against a threshold made from the sound itself: each band's power spread to its neighbours, 25 dB a band downward and 10 upward, less 10 dB, let go no faster than a tenth in 30 ms, over a floor 80 dB under full scale. It gives the mean of new over threshold, the share of the time some band is over, and the plain count. It orders made changes as the ear is known to: noise at a tone's own pitch 42 dB under the same noise three octaves off, and harder clipping higher",
+      "verdict": "under",
+      "gap": "Its numbers are round ones from memory, fitted to no listening test, where both leaders are fitted to many. It has no model of loudness, of a tone masking less than noise does, or of how loud the playback is. It has been held to no leader's figures on the same sounds: neither PEAQ nor Rnonlin is built here. On the owner's own mix it ranks a plain hard clip as less heard than the saturator he chose by ear, and whether that is the measure's fault or says something true has not been listened for. One side of the sound only",
+      "next": "docs/limiter.md: the owner's ear on the same minute, hard clipped and through his own chain, at matched loudness; then PEAQ's basic version or Rnonlin built beside it, and the measure fitted to whatever listening there is",
+      "proof": [
+        "nothing_changed_is_nothing_heard",
+        "a_gain_a_delay_and_a_tone_are_not_damage",
+        "noise_at_a_tones_own_pitch_is_heard_less_than_the_same_noise_far_from_it",
+        "the_harder_a_sound_is_clipped_the_more_is_heard"
+      ]
     }
   ]
 }

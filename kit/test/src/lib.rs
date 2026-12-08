@@ -5,6 +5,7 @@
 
 pub mod budget;
 pub mod checks;
+pub mod heard;
 pub mod signals;
 pub mod wav;
 

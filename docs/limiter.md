@@ -226,6 +226,54 @@ none yet. And the limiter after it, set as the owner sets it, moves
 the print by about 2% of its power in every band while leaving
 peak, level and each band's level where they were.
 
+**A measure of what is heard** (`kit_test::heard`), built 8 December
+because the plan could not go on without one.
+
+Two measures lead. PEAQ (ITU-R BS.1387) is the standard: an ear
+model whose outputs, the noise to mask ratio among them, are mapped
+to a grade by a net trained on listening tests; it was made for the
+small damage codecs do near the threshold, and a 2016 study of
+clipping found its grades went with listeners'. Rnonlin (Tan, Moore,
+Zacharov and Mattila, 2004) was made for nonlinear distortion: how
+well the sounds before and after go together in each of the ear's
+bands; a later study of loudspeakers found it went poorly with
+listeners until it was normalised another way. Neither is built
+here yet. What is built is the plain core both rest on: what is new
+in each of the ear's bands, each fiftieth of a second, over a
+threshold made from the sound itself. Level, delay and any fixed
+tone are taken out first by fitting the best fixed filter, so that
+only what no filter accounts for is counted. Its numbers are round
+ones from memory. It orders changes; it does not grade them.
+
+On the owner's mix, the loudest minute, the middle of the two sides,
+every version brought to the same 8.0 dB of peak over mean from the
+unlimited print. Each: new over the threshold (dB, nought is at the
+threshold), the share of the time some band is over it, and the
+plain count of what is new (dB of the sound):
+
+| | Over the threshold | Time disturbed | New |
+|---|---|---|---|
+| Plain hard clip | -3.0 dB | 26% | -24.0 dB |
+| Soft clip (tanh) | +0.5 dB | 80% | -18.7 dB |
+| Three bands at 250 and 3500 Hz, each hard clipped alike, then a last clip | +12.1 dB | 100% | -7.9 dB |
+| The owner's chain to Kraftur | +1.2 dB | 89% | -15.7 dB |
+| The owner's master | +1.4 dB | 90% | -16.2 dB |
+
+Read plainly: by this measure the plain hard clip is the least heard
+way to that peak over mean on this mix, and the saturator the owner
+chose by ear is level with a soft clip. That is either a thing the
+measure has wrong or a thing worth knowing, and the measure cannot
+say which. What it counts against Kraftur is change that is there
+all the time; the owner hears that chain as the better master, and
+a bend that is always working may be heard as fullness and not as
+damage. A measure with no ear for that will mark it down. So the
+next step is not more figures: it is the owner's ear on the same
+minute, hard clipped and through his chain, at the same loudness
+and the same peak. The two files are made for him. The naive three
+bands show the other thing worth knowing: clipping bands apart and
+summing them puts the peaks back, so most of the clipping is done
+twice.
+
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
 that. The split is built too, 1 to 5 ms late and summing exactly,
@@ -392,6 +440,10 @@ Waves, TC Electronic, Weiss or Slate.
 
 ## Not verified
 
+- The measure of what is heard against any listening, or against
+  PEAQ or Rnonlin on the same sounds. Its spreading, its margin and
+  its floor are from memory. The papers it leans on were read as
+  abstracts.
 - What Kraftur does inside. Only its manual, its changelog and one
   minute of one mix through it at the owner's settings, written
   down above. Nothing of its method is known or taken;
@@ -432,6 +484,17 @@ set, at 3, 6 and 10 dB of reduction.
 
 ## Sources
 
+- Tan, Moore, Zacharov and Mattila, "Predicting the Perceived
+  Quality of Nonlinearly Distorted Music and Speech Signals", 2004:
+  https://aes2.org/publications/elibrary-page/?id=13013 (abstract
+  only read)
+- ITU-R BS.1387, the PEAQ standard:
+  https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1387-2-202305-I!!MSW-E.docx
+  (contents only read)
+- Defraene and others, on clipping and PEAQ against listeners, 2016:
+  https://lirias.kuleuven.be/retrieve/397176 (summary only read)
+- Rnonlin on loudspeakers: https://core.ac.uk/download/43257859.pdf
+  (abstract only read)
 - Soundtheory Kraftur 1.2 Operation Manual (revision 1.1, 31 July
   2025) and the Kraftur changelog to 1.2.6, given by the owner.
 - TDR Limiter 6 GE manual, Tokyo Dawn's knowledge base, as printed
