@@ -360,6 +360,171 @@ fn plan(rate: f64, centres: &[f64], budget: usize) -> Vec<Plan> {
 // are fewer than the reading's bands.
 const MOST: usize = TRANSIENT_BANDS;
 
+// How the bed answers a strike, learned from the strikes before.
+//
+// What is foretold for the moments after a strike is the bed as it
+// was before the strike. In a mix that has been pushed, or one whose
+// bass is pulled down by its kick, the bed that arrives is quieter,
+// and the difference would go to the strikes. Whether the bed went
+// down cannot be read off the waveform: a kick and a bass note go
+// together by chance, hit after hit, as much as the note goes with
+// itself. It can be read off the bands. A strike only ever adds
+// power to a band, so the band where the sound stands lowest over
+// what was foretold, of the bands the bed is in, says the most the
+// bed can be. One strike's reading of that is rough and late. But a
+// mix that ducks does so every time, so each band's power, of the
+// sound and of what was foretold, is summed over the strikes gone
+// by for each stretch of time after a strike begins, and the lowest
+// band's ratio of those sums is the answer for that stretch. It is
+// used only where it is a clear step down, so a mix that does not
+// duck is left exactly as it was.
+#[derive(Debug, Clone)]
+struct Answer {
+    // How many samples one stretch is.
+    every: usize,
+    // This strike's power, band by band, stretch by stretch: of the
+    // sound, and of what was foretold.
+    sound: Vec<[f64; TRANSIENT_BANDS]>,
+    told: Vec<[f64; TRANSIENT_BANDS]>,
+    // The least each band has stood over what was foretold for it,
+    // over the strikes gone by: it falls at once and climbs slowly,
+    // since any strike in a band only adds to it.
+    least: Vec<[f64; TRANSIENT_BANDS]>,
+    // How many stretches late each band's reading is.
+    lags: [usize; TRANSIENT_BANDS],
+    // How much of what was foretold to take, stretch by stretch.
+    fit: [f64; STRETCHES],
+    // How many strikes have been learned from, and how many samples
+    // it is since this one began: past the end, none is under way.
+    heard: usize,
+    at: usize,
+    was: bool,
+}
+
+// How many stretches after a strike are learned, of 2 ms each: an
+// eighth of a second, by which most beds are back.
+const STRETCHES: usize = 64;
+// How much of the gap each new strike closes, once enough have come.
+const ANSWERS: f64 = 1.0 / 6.0;
+// How many strikes must have been heard before the answer is used.
+const ENOUGH: usize = 3;
+// A band counts if it holds this much of what was foretold.
+const HOLDS: f64 = 0.05;
+// And the answer is used only when it is this far under one: a
+// decibel and a half. Nearer than that it is taken as one.
+const STEP: f64 = 0.84;
+
+impl Answer {
+    fn new(rate: f32, reading: &Transients) -> Self {
+        let every = ((rate as f64 * 0.002) as usize).max(1);
+        let mut made = Self::bare(every);
+        for (b, lag) in made.lags.iter_mut().enumerate() {
+            *lag =
+                (reading.follows_in(b) as f64 * 3.0 * rate as f64 / every as f64).round() as usize;
+        }
+        made
+    }
+
+    fn bare(every: usize) -> Self {
+        Self {
+            every,
+            sound: vec![[0.0; TRANSIENT_BANDS]; STRETCHES],
+            told: vec![[0.0; TRANSIENT_BANDS]; STRETCHES],
+            least: vec![[1.0; TRANSIENT_BANDS]; STRETCHES],
+            lags: [0; TRANSIENT_BANDS],
+            fit: [1.0; STRETCHES],
+            heard: 0,
+            at: usize::MAX,
+            was: false,
+        }
+    }
+
+    fn reset(&mut self) {
+        for row in &mut self.least {
+            *row = [1.0; TRANSIENT_BANDS];
+        }
+        self.fit = [1.0; STRETCHES];
+        self.heard = 0;
+        self.at = usize::MAX;
+        self.was = false;
+    }
+
+    // What this strike showed goes into what is known, for as many
+    // stretches as it ran.
+    fn learn(&mut self, ran: usize) {
+        self.heard += 1;
+        let share = ANSWERS.max(1.0 / self.heard as f64);
+        for k in 0..ran {
+            let whole: f64 = self.told[k].iter().sum();
+            let mut least = f64::MAX;
+            for b in 0..TRANSIENT_BANDS {
+                // A band's reading of stretch k came in later.
+                let from = (k + self.lags[b]).min(STRETCHES - 1);
+                if from >= ran {
+                    continue;
+                }
+                if self.told[from][b] > HOLDS * whole && self.told[from][b] > 0.0 {
+                    let stood = self.sound[from][b] / self.told[from][b];
+                    let was = self.least[k][b];
+                    self.least[k][b] = if stood < was {
+                        stood
+                    } else {
+                        was + share * (stood - was)
+                    };
+                    least = least.min(self.least[k][b]);
+                }
+            }
+            let fit = if least == f64::MAX { 1.0 } else { least.sqrt() };
+            self.fit[k] = if self.heard >= ENOUGH && fit < STEP {
+                fit
+            } else {
+                1.0
+            };
+        }
+    }
+
+    // The readings of the sound and of what was foretold, now, and
+    // whether anything is striking: how much of what was foretold to
+    // take.
+    #[inline(always)]
+    fn next(&mut self, striking: bool, sound: &Transients, told: &Transients) -> f64 {
+        let whole = STRETCHES * self.every;
+        if striking && !self.was {
+            // A new strike: what the last one showed so far is kept.
+            if self.at < whole {
+                self.learn(self.at / self.every);
+            }
+            self.at = 0;
+            for row in self.sound.iter_mut().chain(&mut self.told) {
+                *row = [0.0; TRANSIENT_BANDS];
+            }
+        }
+        self.was = striking;
+        if self.at >= whole {
+            return 1.0;
+        }
+        let k = self.at / self.every;
+        for b in 0..TRANSIENT_BANDS {
+            self.sound[k][b] += sound.power(b);
+            self.told[k][b] += told.power(b);
+        }
+        // From one stretch's answer to the next in a line, and back
+        // to all of it after the last.
+        let along = (self.at % self.every) as f64 / self.every as f64;
+        let next = if k + 1 < STRETCHES {
+            self.fit[k + 1]
+        } else {
+            1.0
+        };
+        let fit = self.fit[k] + along * (next - self.fit[k]);
+        self.at += 1;
+        if self.at == whole {
+            self.learn(STRETCHES);
+        }
+        fit
+    }
+}
+
 /// A sound heard alongside that says where the strikes are: the
 /// drums of a mix, say, sent to the side input of whatever is
 /// working on the whole mix.
@@ -389,6 +554,10 @@ pub struct TransientSplit {
     // new and not from the whole.
     ongoing: Ongoing,
     foretells: bool,
+    answer: Answer,
+    // A reading of what was foretold, band by band, to set beside
+    // the reading of the sound.
+    told: Transients,
     // A second reading, of what is new. The first, of the sound
     // itself, says where and when something strikes; this one says
     // how much of each band the strike is, now that the notes it
@@ -469,6 +638,8 @@ impl TransientSplit {
                 2,
             ),
             foretells: true,
+            answer: Answer::new(rate, &reading),
+            told: Transients::new(rate),
             news: {
                 let mut news = Transients::new(rate);
                 news.forgets(8.0);
@@ -524,6 +695,8 @@ impl TransientSplit {
             side.reset();
         }
         self.ongoing.reset();
+        self.answer.reset();
+        self.told.reset();
         self.news.reset();
         self.key.reset();
         for held in &mut self.held {
@@ -650,16 +823,20 @@ impl TransientSplit {
         others: [f32; 2],
     ) -> (TransientParts, [f64; 2]) {
         let sound = [left, right];
-        // What is new: the sound less what was foretold for it.
-        let new: [f64; 2] = std::array::from_fn(|side| {
-            let foretold = if self.foretells {
+        let foretold: [f64; 2] = std::array::from_fn(|side| {
+            if self.foretells {
                 self.ongoing.foretold(side)
             } else {
                 0.0
-            };
-            sound[side] as f64 - foretold
+            }
         });
         let striking = self.reading.next(left, right).most > 0.0;
+        // How much of what was foretold is taken to be there: all of
+        // it, unless the strikes before this one taught otherwise.
+        self.told.next(foretold[0] as f32, foretold[1] as f32);
+        let fit = self.answer.next(striking, &self.reading, &self.told);
+        // What is new: the sound less what was foretold for it.
+        let new: [f64; 2] = std::array::from_fn(|side| sound[side] as f64 - fit * foretold[side]);
         self.news.next(new[0] as f32, new[1] as f32);
         let key_striking = key.map(|key| {
             let (heard, within) = match key {
@@ -712,7 +889,7 @@ impl TransientSplit {
             } else {
                 0.0
             };
-            of_others[i] = other.next(others[i] as f64 - foretold, &self.gains).1;
+            of_others[i] = other.next(others[i] as f64 - fit * foretold, &self.gains).1;
         }
         // What the next samples are foretold from: the sound, and
         // which bands are striking in it now.
@@ -1403,6 +1580,70 @@ mod tests {
                 }
             }
         }
+    }
+
+    // A mix that was pushed pulls its bed down at every hit, and
+    // does so every time. Once a few hits have shown how, what was
+    // foretold is taken down as far before it is taken off.
+    #[test]
+    fn a_pushed_mix_is_parted_better_once_its_hits_have_been_heard() {
+        let (chord, hits, starts) = chord_and_hits();
+        let (chord, hits) = pushed(&chord, &hits, 12.0);
+        let (of_chord, of_hits, late) = followed(&chord, &hits, &TransientShape::default());
+        // From the ninth hit on.
+        let from = starts[8] - 480;
+        let came = share_db(&of_chord, &chord, late, from, chord.len() - late);
+        let mut worst = f64::MIN;
+        for at in &starts[8..] {
+            worst = worst.max(left_db(&of_hits, &hits, late, *at, *at + 240));
+        }
+        // Before the hits had been heard it was 19 dB, and 12.5.
+        assert!(came <= -21.5, "{came} dB of the chord is in the strikes");
+        assert!(worst <= -10.0, "{worst} dB of a hit's first 5 ms is left");
+    }
+
+    // A bass pulled down 12 dB at each kick and let back over 80 ms,
+    // as a compressor keyed from the kick does it.
+    #[test]
+    fn a_bass_that_ducks_at_every_kick_is_left_out_of_the_strikes() {
+        let n = 5 * RATE as usize;
+        let hit = kick(0.9, 12_000);
+        let starts: Vec<usize> = (0..11).map(|k| 14_000 + k * 19_200).collect();
+        let kicks = mixed(
+            &starts
+                .iter()
+                .map(|at| (hit.as_slice(), *at))
+                .collect::<Vec<_>>(),
+            n,
+        );
+        let note: Vec<f32> = (0..n)
+            .map(|i| {
+                let t = i as f64 / RATE as f64;
+                (1..=6)
+                    .map(|h| 0.4 / h as f64 * (2.0 * PI * 110.3 * h as f64 * t + h as f64).sin())
+                    .sum::<f64>() as f32
+            })
+            .collect();
+        let bass: Vec<f32> = note
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                let since = starts.iter().rev().find(|at| **at <= i).map(|at| i - at);
+                let down = since.map_or(0.0, |d| 12.0 * (-(d as f64) / (0.08 * RATE as f64)).exp());
+                x * 10f64.powf(-down / 20.0) as f32
+            })
+            .collect();
+        let (of_bass, _, late) = followed(&bass, &kicks, &TransientShape::default());
+        let (mut come, mut under) = (0.0, 0.0);
+        for at in &starts[8..] {
+            come += energy(&of_bass[at + late..at + 1_440 + late]);
+            under += energy(&bass[*at..at + 1_440]);
+        }
+        let came = db(come / under);
+        // With nothing learned, more of the bass came with the kicks
+        // than there was bass: what was foretold stood 12 dB over
+        // what arrived, and the difference went to the strikes.
+        assert!(came <= -10.0, "{came} dB of the bass came with the kicks");
     }
 
     #[test]
