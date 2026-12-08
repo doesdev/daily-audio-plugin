@@ -155,9 +155,23 @@ with Kraftur added, the loudest minute, the middle of the two sides:
   What Kraftur's print holds that one fixed filter on the input
   does not account for is 15.5 dB under, and more than the plain
   clip's in every band. So most of what it does to this mix is not
-  taking peaks off. What the rest is, levelling by band or
-  distortion or both, has not been told apart: that is the next
-  measurement.
+  taking peaks off.
+- **It works on everything, all the time.** Of what plain clipping
+  adds, 81% is in the loudest twentieth of the time, where it is 17
+  dB under the sound, and 29.5 under elsewhere. What Kraftur's
+  print holds beyond a fixed filter is 15 dB under the sound in the
+  loudest twentieth and 15.4 under everywhere else: only 19% of it
+  is at the loudest moments. That is the broad stretch of the curve
+  the manual's Offset speaks of, and what the owner calls its
+  levelling: a bend that is always working, not a clip that waits
+  for a peak. Whether the ear takes it as fuller or as distorted is
+  not a thing these figures can say.
+- **Turning the phase alone does not buy the peaks back.** Fifty-five
+  filters that only turn the phase, one and two turns from 30 to
+  700 Hz, were tried on the same input: the best took 0.9 dB off its
+  peak over mean on that minute and nothing on two other stretches
+  of the song (+0.0 and +0.1), and the worst added 1.5. Not a lever
+  as a fixed thing.
 
 What this means for the plan. Reaching the same peak over mean is
 not the hard part: a plain clip does it and changes half a percent
