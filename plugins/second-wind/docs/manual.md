@@ -1,0 +1,296 @@
+# Second Wind
+
+Second Wind plays a sound's hit again each time the sound's own ring
+has fallen a set number of decibels. It parts each strike from the
+ring after it, keeps the strike, and follows the ring down: when the
+ring has fallen **Depth** below where it stood highest, the strike is
+played again over it, and the ring is followed from there to the
+next. A ring that dies fast brings its hit back soon; one that hangs
+on brings it back late; one that does not fall never brings it back.
+Nothing sets the pace but the sound.
+
+![The editor, with a line of plucks going through it](images/editor.png)
+
+## Getting started
+
+Put Second Wind on a track of plucks, a drum, a piano, anything that
+is struck and rings. At its defaults each hit comes again four times,
+each time the ring has fallen 9 dB, a little quieter each time.
+Then:
+
+- turn **Depth** down for the hits to come sooner and closer
+  together, up for fewer and later;
+- set **Repeats** to how many times each comes again;
+- set **First** and **Fall** for how loud the first comes back and
+  how much quieter each after it is;
+- for a beat, try two repeats at Depth 9 dB with First and Fall at
+  -6 dB: each drum gets a ghost of itself on its own pace, the kick
+  late, the snare sooner.
+
+A hit comes again over the same ring, so a long note held up by a
+damper pedal or a sustained string can bring its hit back slowly for
+seconds, and a muted or damped note in a quick flurry: the same
+setting does both, and that is the point.
+
+### The picture
+
+The glass shows the last four seconds, the newest at the right. The
+**ring**, dashed, is how loud the sound is once its strikes are taken
+out of it, in dB, with lines at -12 and -36 dB. Each hit heard is a
+dim dashed mark the height of the glass. The solid line under the
+ring is the level the ring must fall to for the hit to come again:
+it starts Depth under where the ring stood highest, and steps down
+Depth each time the hit comes again, until Repeats are used up. Each
+hit played again is a solid column with a dot, rising from where the
+ring stood when it came.
+
+Above it, in words, is how fast the ring has been falling, read from
+the latest stretch between hits long enough to read, and what that
+makes the time between hits at this Depth: "Falling 13 dB a second:
+again every 713 ms".
+
+![A beat through it: two ghosts a drum, each on that drum's pace](images/beat.png)
+
+![The same beat in the light theme](images/beat-light.png)
+
+With nothing playing, the glass shows a ring of its own falling
+15 dB a second, so you can see what Depth and Repeats will do, and
+says so: "(a ring shown)".
+
+![At rest, a ring shown](images/resting.png)
+
+![At rest, in the light theme](images/resting-light.png)
+
+Drag the picture up and down to set Depth.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and the part of the picture
+it shapes turns purple with it: Depth the line the ring falls to and
+the words; Repeats, First, Fall, Length, Tone and Spread the hits
+played again; Sensitivity the hits heard.
+
+![Depth being dragged](images/held.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one: `3k` and `3000 Hz` both work for
+Tone.
+
+![Depth being dragged, in the dark theme](images/held-dark.png)
+
+The settings are on three tabs, **Again**, **Hit** and **Out**, each
+with a small chart of where its settings stand. The foot of the sheet
+says what the control under the pointer does.
+
+![The controls, with the pointer over Depth](images/controls.png)
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, or lock it so a preset leaves it alone. With a
+number selected you can also just start typing digits, and Delete
+puts it back to its default.
+
+At the far right of the top row is **On**. Press it to hear the
+sound without Second Wind: it fades across in a hundredth of a second,
+so it does not click, and it is the same bypass your host's own
+button works.
+
+To put a setting on a knob of your own, right-click its number and
+choose **Learn a controller**, then move the knob. The setting shows
+the controller's number beside its name from then on, and your project
+remembers it. **Forget** in the same menu frees it, and Escape stops
+it waiting.
+
+Beside the name is the preset that is loaded. Press it to open the
+presets: point at one to hear it, press it to keep it, and **Save as
+new** keeps your own, as a file you can copy to another
+machine. A dot beside the name means you have changed
+something since.
+
+At the top right, the arrows undo and redo your changes (Ctrl+Z and
+Ctrl+Shift+Z), and **A B** flips between two sets of settings so you
+can hear which is better: B starts as a copy of A. The stacked bars
+step through three densities, Roomy, Regular and Dense, which trade
+the size of the numbers for room on the glass. The split disc switches
+between the dark and the light theme. The sun opens the settings
+(theme, density, how long a meter holds its peak, motion, fine drag),
+and the question mark turns help on: the foot of the sheet then also
+says each setting's range and where it rests. All of these are kept
+for every plugin of ours in the same host.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Again
+
+**Depth** is how far the ring falls, in dB, below where it last stood
+before the hit comes again, from 1 to 40 dB. It sets the pace: the
+time between hits is Depth over how fast the ring is dying. A note
+dying 20 dB a second at a Depth of 6 dB comes again every 0.3 s; at
+12 dB, every 0.6 s.
+
+The ring is followed from the highest it stands after a strike. For
+a note the split has not heard before, that is a little after the
+strike, as the split takes the first tenth of a second of any new
+note for the strike while it learns it, so the first hit again can
+come up to a tenth of a second later than the sum says. The ones
+after it keep the pace exactly.
+
+**Repeats** is how many times a hit comes again, from 1 to 16. A new
+strike starts the count again, so on a busy part few hits use them
+all.
+
+**First** is how loud the first hit again is against the hit as it
+was played, from -36 to +6 dB.
+
+**Fall** is how much quieter each hit again is than the one before,
+from 0 to -24 dB a hit. At 0 every one is as loud as the first.
+
+### Hit
+
+**Length** is how much of each strike is kept to be played again,
+from 5 to 250 ms, with a millisecond before it so its front is whole.
+The last quarter fades out. Short keeps a click, long keeps the
+whole of a drum's crack and some of its body.
+
+**Tone** is a low-pass on the hits played again, from 500 Hz to
+20 kHz, open at its top. Lower it for the hits to come back softer
+than they went in, like an echo off a far wall.
+
+**Spread** leans the hits played again left and right in turn, the
+first to the left, from 0 to 100%. At 100% the first is in the left
+alone and the next in the right alone.
+
+**Sensitivity** is how small a rise counts as a strike to keep, from
+0 to 100%. It is the kit's split's own sensitivity. A strike must
+also be sudden, its level jumping 15 dB within 3 ms, and no more than
+10 dB under the ring it falls on, so a note that swells in is never
+taken for one.
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the effect in the low mids and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands left or right to move it, and double-click a
+border to take it away. With the keyboard, the arrow keys set a band
+or move a border, Enter cuts a band in two and Delete takes a border
+away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not
+step at a border, it crosses it, and the crossing is the same width
+in Hz wherever the border is: wide to look at in the bass and a hair
+in the treble.
+
+Only what Second Wind adds, the hits played again, is divided into bands. The sound that came
+in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency** on top of the split's (below), and the
+sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
+Wide bands high up need little, and a narrow band low down needs the
+most, because telling 90 Hz from 190 Hz takes a longer look at the
+sound than telling 2 kHz from 5 kHz. The sheet says when a move
+changes it. Your host is told the new figure when you let go, and
+keeps the track in time; expect a short gap in the sound as it does.
+There is no way of doing this with no latency that leaves the dry
+sound untouched, so there is none here: for no latency, keep to one
+band.
+
+While Mix is set by band the Mix number on the main sheet is replaced
+by the bands themselves. Press them, or the button, to open the sheet
+again.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with four bands](images/mix-bands.png)
+
+### Out
+
+**Mix** blends the sound with the hits played again and the sound
+alone. At 100% you hear the sound with every hit again, at 0% the
+sound alone.
+
+**Output** sets the level after everything else, from -24 to +12 dB.
+
+**In** and **Out** on the glass show the peak level before and after.
+If the level going out reaches full scale, the last segment lights
+and stays lit until you click it: bring First or Output down.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right, and your host's own bypass for the plugin: the two are
+the same setting. Going in and out takes a hundredth of a second, so
+it can be automated without a click.
+
+**Match** holds the level going out to the level coming in, so that
+when you add hits you hear what they do to the rhythm and are not
+fooled by it simply being louder. It is the button with two bars
+beside On. It works on the level before Output, so Output is still
+yours to set on top, and it moves slowly, over a few tenths of a
+second, so it never pumps. It reaches at most 24 dB either way.
+
+### Latency
+
+Parting a strike from its ring takes a look a few milliseconds ahead,
+so Second Wind is up to 5 ms late, and tells your host so: the host
+plays the track that much earlier and keeps it in time. The sound
+that comes through is the sound exactly, as late as that; a mix by
+band adds its own on top.
+
+## Troubleshooting
+
+**Nothing comes again.** The ring has to fall. A held organ note, a
+pad or a sustained synth does not, so nothing comes back: that is
+the idea. Lower Depth, or check that there are strikes to keep: a
+sound that swells in has none.
+
+**The hits come again in a rush.** A ring that stops dead falls very
+fast, so all its Repeats come at once. Raise Depth, or lower Repeats.
+
+**It is too busy on a beat.** Each drum's hit brings its own ghosts.
+Lower Repeats to one or two and First to -6 dB or less, or raise
+Depth.
+
+**It costs a lot at 96 kHz.** The split that parts strikes from
+rings is the dearest part of the kit, about 4% of a core at 48 kHz
+and 8% at 96 kHz on the machine it was measured on. At 44.1 or
+48 kHz it costs half as much.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 6 dB is 6 dB everywhere, and a value past another's range
+stops at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project. Each instance is listed by the
+track it is on and then its plugin, as in "Drum Bus, Undertow". Where
+a host does not tell a plugin its track, or two would read alike,
+they are numbered in the order they were added.

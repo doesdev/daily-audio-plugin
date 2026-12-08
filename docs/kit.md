@@ -536,7 +536,10 @@ and brings the split to 3% of a core.
 
 `docs/transients.md` has what both were measured to do, where they
 are under the best and what comes next, and `docs/limiter.md` is
-what they are for. No plugin takes either yet.
+what they are for. Second Wind is the first plugin on the split (its
+strikes kept and played again as the ring falls); it takes the
+sensitivity as a setting of its own and leaves the length and tilt
+at the kit's.
 
 ## Too large for a daily run
 
