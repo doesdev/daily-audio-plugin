@@ -117,6 +117,7 @@ windows.
 | 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix. Built beside them on 8 December: the foretelling is used only so far as it has been accounting for the sound, nothing is learned from what has only just begun, and a note carried through striking that does not stop fades. That made it safe on 23 bands; it did not make it fit a pushed mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
+| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. Next: what of a drum bus in hand is its strike, a key's delay, a second side input in the kit |
 
 Step 4 was to have been a split by soft masks in the spectrum, 10 to
 25 ms late: the published way, made to fit a shorter wait. It was
@@ -960,9 +961,8 @@ Where it is under, plainly:
   sound as given, because something after the tap changed its level
   or its tone (a bus compressor, an equaliser, the limiter that
   pushed the mix), leaves the difference in the rest, upside down.
-  Fitting the key to the sound before it is taken off is the same
-  work as step 6 and is not done. Not measured either: in every row
-  above the key was pushed with the mix.
+  That is what `next_fitted` is for: "A key fitted to the mix",
+  below.
 - **A hint is no cleaner than the bands are narrow.**
 - **Going between kinds of key, or to none, jumps.** The bands are
   fed something else. `reset` first.
@@ -970,6 +970,137 @@ Where it is under, plainly:
   sample by the reading's own cost; not measured in place. Without
   one it costs what it did, to within what this machine can tell.
 - **No plugin takes a key yet**, and none has a face for one.
+
+## A key fitted to the mix
+
+Said by the owner on 7 and 8 December: by the time a mix reaches a
+limiter its drums and bass have been changed, often not linearly,
+and the drums and the bass are most of what a master's level is
+spent on. So a key has to be found in the mix as it sits there, not
+as it left its bus.
+
+`TransientSplit::next_fitted(left, right, keys)` takes up to two
+keys (`TRANSIENT_KEYS`) that are in the sound but changed on the
+way. `fitted(key)` gives each key as it was found to sit in the
+sound, the whole of it; the strikes are each key's own strikes, as
+they sit. The same delay as the split with no key, and no
+foretelling: it is not needed.
+
+**How.** What happens to a bus on its way into a mix is, over a
+second or so, very nearly a filter: so much louder or softer at
+each pitch, and turned so far. An echo canceller finds a room the
+same way: whatever of the sound goes with the key, moment for
+moment, is the key, and whatever does not is everything else,
+however loud. Here it is found in the split's own bands, as a few
+taps of the key's band half a turn of the band's top apart (two in
+most bands, four and eight in the lowest, where a kick and a bass
+note share a band), by least squares over the last 0.7 s. Every key
+is fitted at once, since a kick and the bass note under it start
+together and each would otherwise be taken for some of the other.
+
+**Three things keep it honest.**
+
+- The taps are not used until the sums they come from are over
+  more addings than there are taps, and wholly from four times as
+  many: as many taps fit as many samples of anything.
+- The taps in use were worked out before the sample they are used
+  on. So how the fitted key goes with the sound now is news, and
+  each band's fitted key is scaled by it: used whole where it goes
+  with the sound wholly, and not at all where it goes with nothing.
+  A key that is not in the sound is fitted to 20 dB under the sound
+  or less, and what of it reaches the strikes is 30 dB under.
+- A fit is a filter, found over most of a second; what squeezes a
+  mix moves in milliseconds and moves everything it squeezes
+  together. So one more gain, for all the keys as one, over the
+  last 3 ms, held toward one by how much else is in the sound.
+
+**Measured on the owner's song.** The loudest minute of Colors and
+Light, the middle of the two sides at 48 kHz, the raw drum and bass
+busses as the keys, twice over:
+
+- **The print**: the limiter's input as the owner printed it
+  ("Unlimited"). What the drums and the bass are in it is not
+  known exactly. It was worked out from the renders of each bus
+  through the group, the pre-master and the print, and is off by
+  about 6 dB of the drums and 12 dB of the bass: no figure against
+  it can be trusted past that.
+- **A chain of our own**: the same raw busses, drums and bass
+  squeezed together 4 to 1 (5.8 dB in the middle, 12 at most), the
+  lows lifted, everything squeezed again 2 to 1 and then bent
+  where it peaks (8 dB at most). Every step is a gain that moves or
+  a filter, so what each bus is in the mix is known exactly. In it
+  the bass is 1.6 dB under the mix, the drums 5.3 and everything
+  else 11.4, and the peak is 8.8 dB over the mean: a mix led by its
+  low end, as the song is.
+
+Each key as fitted, against what it is in the mix, in dB of that
+(lower is better); and what is left of the mix once both fitted
+keys are taken out, in dB of the mix, beside how much of the mix
+is neither drums nor bass.
+
+| | Drums: whole | a hit's first 10 ms | its first 50 | Bass: whole | The mix less both | Neither is |
+|---|---|---|---|---|---|---|
+| The print, drum key alone | -6.0 | -9.1 | -6.3 | | | |
+| The print, both keys | -6.8 | -9.3 | -7.4 | -11.0 | -6.5 | -8.2 |
+| Our chain, drum key alone | -9.6 | -9.2 | -9.1 | | | |
+| Our chain, both keys | -14.5 | -11.9 | -13.5 | -15.1 | -10.6 | -11.4 |
+
+- **The keys are found.** Where the truth is known, the drums as
+  fitted are within 14.5 dB of the drums in the mix and the bass
+  within 15.1, through two compressors and a bend. On the print the
+  figures stop at how well the truth is known; the one that needs
+  no truth says the same: taking both fitted keys out leaves 6.5 dB
+  under the mix, where everything that is neither is 8.2 under.
+- **The bass key is worth 5 dB of the drums**, where that can be
+  measured: 9.6 to 14.5. It is not there for its own strikes. It is
+  there so the kick is not taken for the bass.
+- **The quick gain is worth 4 dB** on our chain (10.6 to 14.5 of
+  the drums, 11.3 to 15.1 of the bass) and 0.6 dB of the mix on the
+  print.
+- **The strikes are another matter.** Of a hit's first 10 ms the
+  strikes hold 4.4 dB (the middle hit) with both keys fitted, where
+  no key takes 1.8 and a hint 2.4. But the drums of the print split
+  alone, with nothing under them, give 5.0. The fit is no longer
+  what holds the strikes back: what the split calls a strike in
+  these drums is, for a kit whose hits are mostly low and long.
+  With the drums themselves in hand that is a far easier question
+  than it was, and it is next.
+
+**Named, or found.** Asked by the owner on 8 December: should a
+person say which side input is the drums and which the bass, or
+should the plugin work it out. Nothing here is told. Each key is
+found where it is, whatever it is, and its own reading says when it
+strikes: a bass that only holds notes gives no strikes and still
+keeps the kick from being taken for it, and a bass that is plucked
+hard gives strikes of its own. A name would add nothing the fit
+uses, and would be wrong for the 808 that is both. If a name is
+ever wanted it is for the face (what to call the two meters) and
+for what is done with each part afterwards, which is a plugin's
+business and not the fit's.
+
+Where it is under, plainly:
+
+- **A key that arrives late or early is not found past what the
+  taps reach**: a sample in the top band, more lower down. Three
+  samples late, the made hits are taken to 2 dB where in time they
+  are taken to 11. Hosts do not all line a side input up with the
+  main one. Finding a key's delay first is not built.
+- **What is squeezed within a hit by something with no attack** (a
+  limiter, a clipper) is followed 3 ms behind.
+- **One quick gain for all keys** fits busses squeezed together. A
+  drum bus and a bass bus each with a compressor of its own are
+  not that.
+- **The kit gives a plugin one side input**, not two. Cubase and
+  the VST3 format allow several; the kit's hosts and its tests do
+  not yet.
+- **It costs 4.6% to 4.9% of a core with two keys**, 970 to 1020
+  ns a sample, against 2.5% to 2.7% with none: three readings and
+  six sets of bands.
+- **One song.** The owner's, one minute of it, and nothing else
+  with raw busses to hand. MDB Drums has the drums as they sit and
+  not as they left.
+- **Nobody has listened** to a fitted key, or to a mix with one
+  taken out.
 
 ## Can the sources be told apart crudely
 
@@ -1126,6 +1257,11 @@ processing. None of this is a lawyer's opinion.
   set can make them again from what "Twenty-three bands" says, and
   not otherwise. The two things tried on them and not kept were
   tried in the kit's own code and taken out again.
+- What the drums and bass of the owner's song are in the print the
+  limiter is fed is an estimate, off by about 6 dB of the drums.
+  The chain of our own is exact and is not the owner's chain. The
+  two scripts that made the sets are not kept here, nor is any
+  sound of the song.
 - The hits in a recording are found by a simple rule (5 ms of the
   drums 9 dB over the 20 ms before): it finds kicks and snares and
   misses most hats.

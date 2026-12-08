@@ -25,6 +25,7 @@ mod stillness;
 mod svf;
 mod transformer;
 mod transient;
+mod transient_fit;
 mod transient_ongoing;
 #[cfg(test)]
 mod transient_reference;
@@ -56,6 +57,7 @@ pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
 pub use svf::{Svf, SvfOut};
 pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_slope};
 pub use transient::{TRANSIENT_BANDS, Transient, TransientShape, Transients};
+pub use transient_fit::TRANSIENT_KEYS;
 pub use transient_split::{TransientKey, TransientParts, TransientSplit};
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
