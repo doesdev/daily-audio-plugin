@@ -40,6 +40,13 @@ drums of a recording and the rest of it, each followed through the
 split and through the reference, as recorded and pushed into a
 limiter. No recording is kept here.
 
+**Built: a key.** `TransientSplit::next_keyed` takes a second sound
+that says where the strikes are, in one of two kinds
+(`TransientKey`). It is for whoever wants the best there is and has
+the drums to hand: with them as a key that is within the mix, 11 dB
+of a hit comes out of the dense recording with none of the rest,
+where the mix alone gives 3 dB and brings 18. "A key" below.
+
 **Not built:** a foretelling that holds when the mix has been
 pushed, one that learns a note in less than a fifth of a second,
 one that keeps up with a note that moves, and a way to tell a new
@@ -591,14 +598,107 @@ recordings and are not built.
   split's cost. Step 7, when a recording says it is worth it.
 - **Foretelling each stem alone**, as above.
 
+## A key
+
+Asked by the owner on 7 December: whether a side input could
+condition the detection, as a hint, for those after the most that
+can be had. It can, and one kind of key does far more than hint.
+
+`TransientSplit::next_keyed(left, right, key)` takes a second sound
+alongside the first. The kit already gives a plugin a side input in
+both formats (`docs/kit.md`, `KEY_IN`), one of them; a plugin that
+is given several sums them into one key before the split.
+
+- **`TransientKey::Within`: the key is in the sound**, sample for
+  sample, as a drum bus is in a mix it was summed into with nothing
+  after. The key's own strikes are the strikes, and the rest is the
+  sound less those. Nothing else in the sound can come with them,
+  whatever it is and however loud, because nothing else is ever
+  looked at.
+- **`TransientKey::Hint`: the key only says when and where.** The
+  split strikes when the key does and not otherwise. How much each
+  band gives is what is new in it, as with no key, or what the
+  key's strike would be of the band were it in the sound, whichever
+  is more. Nothing of the key itself reaches either part.
+
+The same two recordings, the drums themselves as the key, the same
+cells as above (of the drums left, of the rest come; a hit's first
+10 ms, the middle hit):
+
+| | No key | Hint | Within |
+|---|---|---|---|
+| Rock band, as recorded | -3.3, -18.3 | -6.1, -12.4 | -11.1, none |
+| Rock band, pushed 12 dB | -3.1, -21.9 | -4.9, -12.7 | -11.1, none |
+| Rock band, pushed 18 dB | -2.6, -23.3 | -4.4, -13.5 | -10.3, none |
+| Piano, as recorded | -15.0, -25.5 | -15.1, -23.0 | -14.1, none |
+| Piano, pushed 12 dB | -10.2, -16.0 | -10.3, -16.4 | -14.8, none |
+| Piano, pushed 18 dB | -7.8, -19.5 | -8.5, -18.6 | -15.0, none |
+
+**A key within the sound leaves the line everything else sits on.**
+Under the dense recording it takes 11 dB of a hit where the mix
+alone gives 3, and brings nothing where the mix brings 18 dB of the
+rest. Pushing does not touch it, as long as the key is pushed with
+the mix. What it leaves of a hit is what the split leaves of drums
+with nothing under them.
+
+**A hint is modest.** Under the dense recording it takes 3 dB more
+and brings 6 dB more: further along the same line, not off it,
+because a share of a band cannot part two things that fill the band
+together, whoever points at it. Where it earns its place is away
+from the hits: with the piano, over the whole recording, 23.6 dB of
+the bed is kept out of the strikes where 12.5 is with no key,
+because nothing strikes unless the key does.
+
+Where it is under, plainly:
+
+- **`Within` trusts the key entirely.** A key that is not in the
+  sound as given, because something after the tap changed its level
+  or its tone (a bus compressor, an equaliser, the limiter that
+  pushed the mix), leaves the difference in the rest, upside down.
+  Fitting the key to the sound before it is taken off is the same
+  work as step 6 and is not done. Not measured either: in every row
+  above the key was pushed with the mix.
+- **A hint is no cleaner than the bands are narrow.**
+- **Going between kinds of key, or to none, jumps.** The bands are
+  fed something else. `reset` first.
+- **With a key the split costs one more reading**, about 150 ns a
+  sample by the reading's own cost; not measured in place. Without
+  one it costs what it did, to within what this machine can tell.
+- **No plugin takes a key yet**, and none has a face for one.
+
+## Can the sources be told apart crudely
+
+Also asked on 7 December. Three ways were looked at; none is built.
+
+- **By where a thing sits between the two sides.** Drums are mostly
+  in the middle and a bed is often wider, and the split uses none
+  of that: it takes one share for both sides. On the rock recording
+  the drums are 99.6% in the middle and the rest 91%: 9% of the bed
+  is at the sides, 20% of it between 2 and 8 kHz. Striking in the
+  middle only would keep that much more of the bed out, under 1 dB
+  here. It costs almost nothing and is worth more the wider the
+  mix; one narrow recording does not say how much.
+- **By what a drum sounded like the last time it was hit.** Drums
+  repeat and beds do not repeat the same way. A picture of each
+  drum's first tens of milliseconds, learned as the song goes,
+  would say how much of a band a hit should be even where the bed
+  hides it. It is the one idea here that could leave the line with
+  no key. Not tried. The published kin are drum splits by learned
+  spectral pictures; none has been read first-hand.
+- **By a small learned model.** As far as is known here, and not
+  checked, it is what parts drums from a mix in the products that
+  truly do. It needs recordings to learn
+  from that may be used for it, and a model small enough to run in
+  a limiter's own delay. Neither is to hand.
+
 ## Where it is under
 
-- **On a dense recording the split takes little and the
-  foretelling adds nothing.** 3 dB of a hit's first 10 ms, level
-  with the reference's transients and no better. Nothing tried
-  here, built or not, leaves the line the three sit on. What might:
-  knowing what this drum sounded like the last time it was hit,
-  which no split here uses. Not tried.
+- **On a dense recording, with no key, the split takes little and
+  the foretelling adds nothing.** 3 dB of a hit's first 10 ms,
+  level with the reference's transients and no better. Only a key
+  within the sound leaves the line the three sit on. What might
+  without one: knowing what this drum sounded like the last time it
+  was hit. Not tried.
 - **In a pushed mix the foretelling brings the bed with a hit.**
   Up to 7.5 dB more of it than no foretelling, at 12 to 18 dB of
   push. Step 6: what was foretold is fitted in level to what
