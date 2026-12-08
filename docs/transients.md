@@ -114,7 +114,7 @@ windows.
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
 | 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
-| 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak; two tries at the fit were not kept |
+| 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
@@ -597,9 +597,49 @@ was tried twice in the kit on 8 December and neither try is kept.
   costs a third reading, 0.7% of a core. A wash, so it is out.
 
 What neither can do is know the bed's new level in the first
-millisecond of a hit that fills every band. The split is 4 ms late
-and could look at those 4 ms before it decides, at the price of a
-second set of bands. That is the next try.
+millisecond of a hit that fills every band. Looking at the split's
+own 4 ms of lateness before deciding was thought of next and set
+aside without being built: 4 ms is a third of one turn of an 80 Hz
+note, and says nothing of whether the note went on.
+
+A third try, the same night, half worked and is kept on a branch
+(`answer`), not in the kit.
+
+- **Learning how the bed answers a strike.** A mix that pulls its
+  bass down at each kick does so every time. So for each 2 ms after
+  a strike begins, over an eighth of a second, the least each band
+  has stood over what was foretold for it is kept across the
+  strikes gone by (it falls at once and climbs slowly, since a
+  strike in a band only adds to it), each band read as late as its
+  own reading is, and the lowest band's answer is how much of what
+  was foretold is taken. Doing the same by how the two waveforms go
+  together failed first: a kick and a bass note go together by
+  chance, alike at every hit, and the chance does not even out.
+- **On made sounds it works.** A bass with overtones, pulled down
+  12 dB at every kick and let back over 80 ms: with nothing learned
+  more of the bass came with the kicks than there was bass (+1.4
+  dB), and after nine hits it came at -12.7. The chord under hits
+  in a mix pushed 12 dB: 19 dB kept out before, 23 after. Every
+  test on sounds that were not pushed passed unchanged.
+- **On recordings it is mixed.** Piano under drums, pushed 12 and
+  18 dB: 3.2 and 2.5 dB less of the piano comes with a hit; pushed
+  6 dB, 2.4 dB more. The combo pushed 12 dB: 1.7 dB less. Organ and
+  the rock band: no change.
+- **On a busy finished mix it is wrong.** On the owner's mix as it
+  is, 1.9 dB more of the rest goes to the strikes over the whole
+  minute (-12.2 for -14.1), and pushed further it runs away. The
+  reading starts 51 strikes a second there, so the eighth of a
+  second after a strike is all of the time, and a least taken over
+  that many rough readings sits well under the truth.
+- **It costs a third reading**, 0.7% of a core, and does its
+  learning in one lump at the end of each stretch, which shows in
+  the slowest 16 samples (14% to 28% of their time for 11% to 13%).
+
+What it would take to bring it in: learning and answering only at
+strikes that are strong and stand apart, a strike's kind told from
+another's, the lump of learning dealt out, and the runaway on a
+pushed busy mix understood. The made bass that ducks at every kick
+is the case to hold it to.
 
 Three other things were tried outside the kit on the same
 recordings and are not built.
