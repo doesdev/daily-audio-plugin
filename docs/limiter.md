@@ -88,18 +88,36 @@ sides:
   are to be read with that in mind.
 - **What a key can be.** The drums and the bass run through one
   group together before the mix, and the group answers to the two
-  summed: each alone through it is a third of the power away from
-  the two together. So the busses as they leave the drums and the
-  bass do not add up to the mix (6 to 10 dB short of accounting for
-  its low end), and neither do they one at a time through the
-  group. The two together, tapped after the group, account for the
-  mix's low end to 23 dB and for the limiter's input to 12 to 14.
-  A key for this limiter is therefore two kinds of thing: one tap
-  of drums and bass together after whatever they share, as a sound
-  to be fitted to the mix; and the drums and the bass apart, as
-  hints of which of them has the low end at each moment, never as
-  sounds to take away. A key that is in the mix sample for sample
-  does not happen in a real project.
+  summed, so the busses as they leave the drums and the bass do not
+  add up to the mix and cannot be taken from it as they are. They
+  can be found in it. The kit's split now fits each raw bus to the
+  mix, both at once, with no word of which is which
+  (`docs/transients.md`, "A key fitted to the mix"): on this print
+  the drums are found to within 6.8 dB of themselves and the bass
+  to 11.1, which is as well as the truth is known, and on the same
+  busses through a chain of the tests' own, to 14.9 and 15.5. The
+  owner listened: the drums very close, the bass clear, some of the
+  snare's ring and the cymbals left behind. So a key for this
+  limiter is each raw bus, sent to a side input and found.
+- **What the found keys are worth to a clipper: nothing yet.** A
+  first look, on the same minute, by `kit_test::heard`. To bring
+  peak over mean from 14.4 dB to 8.0, the whole mix clipped once
+  scores 3.0 dB under the mask, a quarter of the time disturbed,
+  what is new 24.1 dB down. Clipping first only the drums and bass
+  as found, or only their low end, or only the bass's, at any of
+  four depths, and then the whole the rest of the way, scores worse
+  every time (0.5 dB under the mask to 6.3 over). Two reasons, both
+  measured. What is neither drums nor bass has peaks of its own:
+  1.25 where the mix peaks at 1.82, and a peak over mean of 8.0
+  means 0.87, so the peaks cannot be had from the drums and bass
+  alone. And a part clipped alone gives up level before it gives up
+  the mix's peak, which is a sum. At the mix's 2000 highest samples
+  the keys as found are 80% of the sample (88% by the estimate of
+  the truth), not all of it. This says nothing against the stages
+  below, which do not clip a part alone; it says the parts are a
+  place to look and decide from, and that the measure, which also
+  puts one plain clip ahead of the owner's own chain, wants a
+  listener before it is leaned on.
 
 **What Kraftur does, as far as it can be read and measured.** It
 is on the owner's masters ahead of the limiter and does most of the
