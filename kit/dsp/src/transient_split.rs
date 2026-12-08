@@ -1585,6 +1585,150 @@ mod tests {
         }
     }
 
+    // The same over many recordings at once: every folder in the one
+    // `PLAYED_SETS` names is a recording as `PLAYED` has it. One line
+    // each, as recorded and pushed 12 dB, with no key, and the middle
+    // of them all. `HINTED=1` gives the drums themselves as a hint,
+    // which says what the bands could take were every hit known;
+    // `WITHIN=20` lets the split wait 20 ms; `SENSITIVITY=0.8` sets
+    // how little counts; `FORETELL=0` is without the foretelling.
+    // `PLAYED_SETS=/dir cargo test --release -p kit-dsp what_the_split_does_to_many_recordings -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_the_split_does_to_many_recordings() {
+        let Ok(sets) = std::env::var("PLAYED_SETS") else {
+            println!("no recordings: set PLAYED_SETS");
+            return;
+        };
+        let mut folders: Vec<_> = std::fs::read_dir(&sets)
+            .map(|dir| dir.flatten().map(|entry| entry.path()).collect())
+            .unwrap_or_default();
+        folders.sort();
+        let read = |path: std::path::PathBuf| -> Vec<f32> {
+            std::fs::read(path)
+                .unwrap_or_default()
+                .chunks_exact(4)
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect()
+        };
+        println!(
+            "each, as recorded then pushed 12 dB: hits struck at (%) | a hit's first 10 ms, the middle hit: drums left, rest come | every hit's together: the same | the whole: rest come (dB)"
+        );
+        let hinted = std::env::var("HINTED").is_ok_and(|v| v == "1");
+        // How long the split may wait: `WITHIN=20` for 20 ms.
+        let within: f32 = std::env::var("WITHIN")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(WITHIN_MS);
+        let sensitivity: Option<f32> = std::env::var("SENSITIVITY")
+            .ok()
+            .and_then(|v| v.parse().ok());
+        let mut all: Vec<Vec<f64>> = vec![Vec::new(); 12];
+        let line = |row: &[f64]| {
+            row.chunks(6)
+                .map(|r| {
+                    format!(
+                        "{:3.0}% | {:5.1}, {:5.1} | {:5.1}, {:5.1} | {:5.1}",
+                        r[0], r[1], r[2], r[3], r[4], r[5]
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" || ")
+        };
+        for folder in folders {
+            let (drums, rest) = (
+                read(folder.join("drums.f32")),
+                read(folder.join("rest.f32")),
+            );
+            let n = drums.len().min(rest.len());
+            if n < 96_000 {
+                continue;
+            }
+            let (drums, rest) = (drums[..n].to_vec(), rest[..n].to_vec());
+            let starts = onsets(&drums);
+            let mut row = Vec::new();
+            for push in [None, Some(12.0)] {
+                let (drums, rest) = match push {
+                    Some(db) => pushed(&drums, &rest, db),
+                    None => (drums.clone(), rest.clone()),
+                };
+                let mut made = TransientSplit::new(RATE, within);
+                made.foretells = foretelling();
+                if let Some(sensitivity) = sensitivity {
+                    made.set(&TransientShape {
+                        sensitivity,
+                        ..TransientShape::default()
+                    });
+                }
+                let late = made.latency();
+                let (mut of_rest, mut of_drums) = (Vec::new(), Vec::new());
+                let (mut struck, mut was) = (Vec::new(), false);
+                for (i, (a, b)) in rest.iter().zip(&drums).enumerate() {
+                    // The drums themselves as a hint say how much
+                    // the bands could take, were every hit known.
+                    let key = hinted.then_some(TransientKey::Hint([*b, *b]));
+                    let (_, of) = made.step_keyed(a + b, a + b, key, [*a, *b]);
+                    of_rest.push(of[0] as f32);
+                    of_drums.push(of[1] as f32);
+                    let is = (0..TRANSIENT_BANDS).any(|band| made.reading.open(band) > 0.0);
+                    if is && !was {
+                        struck.push(i);
+                    }
+                    was = is;
+                }
+                let (from, to) = (12_000, n - late);
+                let hits: Vec<usize> = starts
+                    .iter()
+                    .copied()
+                    .filter(|at| *at >= from && *at + 480 < to)
+                    .collect();
+                let heard = hits
+                    .iter()
+                    .filter(|at| struck.iter().any(|s| *s + 96 >= **at && *s <= **at + 720))
+                    .count();
+                let mut left: Vec<f64> = hits
+                    .iter()
+                    .map(|at| left_db(&of_drums, &drums, late, *at, *at + 480))
+                    .collect();
+                let mut come: Vec<f64> = hits
+                    .iter()
+                    .map(|at| share_db(&of_rest, &rest, late, *at, *at + 480))
+                    .collect();
+                // And every hit's first 10 ms together, where the
+                // loud hits count for what they are.
+                let together = |part: &[f32], whole: &[f32], left: bool| {
+                    let (mut over, mut under) = (0.0, 0.0);
+                    for at in &hits {
+                        over += if left {
+                            energy(&off(part, whole, late, *at, *at + 480))
+                        } else {
+                            energy(&part[*at + late..*at + late + 480])
+                        };
+                        under += energy(&whole[*at..*at + 480]);
+                    }
+                    db(over / under)
+                };
+                row.extend([
+                    100.0 * heard as f64 / hits.len().max(1) as f64,
+                    middle(&mut left),
+                    middle(&mut come),
+                    together(&of_drums, &drums, true),
+                    together(&of_rest, &rest, false),
+                    share_db(&of_rest, &rest, late, from, to),
+                ]);
+            }
+            let name = folder.file_name().map(|n| n.to_string_lossy().to_string());
+            println!("  {:12} {}", name.unwrap_or_default(), line(&row));
+            for (i, value) in row.iter().enumerate() {
+                if value.is_finite() {
+                    all[i].push(*value);
+                }
+            }
+        }
+        let mid: Vec<f64> = all.iter_mut().map(|v| middle(v)).collect();
+        println!("  {:12} {}", "the middle", line(&mid));
+    }
+
     // What it does, beyond what the tests hold it to: the table in
     // `docs/transients.md`.
     // `cargo test --release -p kit-dsp what_the_split_does -- --ignored --nocapture`
