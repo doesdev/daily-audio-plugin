@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- The split's reset no longer clears what fitted keys need unless
+  keys have been fitted since. Second Wind, which takes none, had
+  been paying for it at every reset since the keys were added, and
+  on the machine that builds the releases its reset ran 89
+  microseconds against the 85 allowed. Nothing a plugin does has
+  changed.
 - The measure of what is heard has a fourth figure, for what the
   owner's ear caught and its first three missed
   (`Heard::carried_db`). He listened to his own mix clipped plainly

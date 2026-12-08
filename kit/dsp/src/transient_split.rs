@@ -427,6 +427,8 @@ struct Fitted {
     fit: Fit,
     // Each key as it sits in the sound, at the sample now leaving.
     sits: [[f32; 2]; TRANSIENT_KEYS],
+    // Whether any of this has been touched since it was last clear.
+    used: bool,
     // For the one quick gain: each band's sums, and how fast the
     // quick ones and the slow ones forget.
     quickly: [Quickly; MOST],
@@ -545,6 +547,7 @@ impl TransientSplit {
             gains: [[0.0; MOST]; TRANSIENT_KEYS],
             fit: Fit::new(rate as f64, &tops),
             sits: [[0.0; 2]; TRANSIENT_KEYS],
+            used: false,
             quickly: [Quickly::default(); MOST],
             quick: 1.0 / (QUICK_S * rate as f64),
             slow: 1.0 / (OF_LATE_S * rate as f64),
@@ -633,19 +636,26 @@ impl TransientSplit {
         }
         self.now = 0;
         self.gains = [0.0; MOST];
-        for reading in &mut self.fitted.readings {
-            reading.reset();
+        // What fitted keys need is cleared only if keys have been
+        // fitted since it was last clear: a plugin that takes none
+        // does not pay for it at every reset, which has to fit in a
+        // small buffer.
+        if self.fitted.used {
+            for reading in &mut self.fitted.readings {
+                reading.reset();
+            }
+            for ladder in self.fitted.ladders.iter_mut().flatten() {
+                ladder.reset();
+            }
+            for opening in self.fitted.opens.iter_mut().flatten() {
+                opening.reset();
+            }
+            self.fitted.gains = [[0.0; MOST]; TRANSIENT_KEYS];
+            self.fitted.fit.reset();
+            self.fitted.sits = [[0.0; 2]; TRANSIENT_KEYS];
+            self.fitted.quickly = [Quickly::default(); MOST];
+            self.fitted.used = false;
         }
-        for ladder in self.fitted.ladders.iter_mut().flatten() {
-            ladder.reset();
-        }
-        for opening in self.fitted.opens.iter_mut().flatten() {
-            opening.reset();
-        }
-        self.fitted.gains = [[0.0; MOST]; TRANSIENT_KEYS];
-        self.fitted.fit.reset();
-        self.fitted.sits = [[0.0; 2]; TRANSIENT_KEYS];
-        self.fitted.quickly = [Quickly::default(); MOST];
     }
 
     // Each band's share by what is new in the sound, given how surely
@@ -764,6 +774,7 @@ impl TransientSplit {
         let sound = [left, right];
         self.reading.next(left, right);
         let fitted = &mut self.fitted;
+        fitted.used = true;
         for (key, heard) in keys.iter().enumerate() {
             let reading = &mut fitted.readings[key];
             // While a key strikes anywhere, every band of it is the
@@ -1779,6 +1790,25 @@ mod tests {
             came <= -30.0,
             "{came} dB of the voice's power is in the bass as found"
         );
+    }
+
+    #[test]
+    fn after_a_reset_fitted_keys_are_fitted_again_as_if_for_the_first_time() {
+        let (chord, within, key, _) = hits_changed_on_the_way_in(5.0);
+        let mix: Vec<f32> = chord.iter().zip(&within).map(|(a, b)| a + b).collect();
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        let run = |made: &mut TransientSplit| -> Vec<f32> {
+            (0..96_000)
+                .map(|i| {
+                    made.next_fitted(mix[i], mix[i], [[key[i]; 2], [0.0; 2]])
+                        .strikes[0]
+                })
+                .collect()
+        };
+        let first = run(&mut made);
+        made.reset();
+        let again = run(&mut made);
+        assert!(first == again, "a reset left something of the keys behind");
     }
 
     #[test]
