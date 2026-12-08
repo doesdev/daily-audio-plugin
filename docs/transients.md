@@ -989,7 +989,16 @@ keys (`TRANSIENT_KEYS`) that are in the sound but changed on the
 way. `fitted(key)` gives each key as it was found to sit in the
 sound, the whole of it; the strikes are each key's own strikes, as
 they sit. The same delay as the split with no key, and no
-foretelling: it is not needed.
+foretelling: it is not needed. `fitted_strikes(key)` is one key's
+strikes alone, for a plugin that does something to one key's hits
+and not the other's, and `squeeze()` is the one quick gain every
+fitted key carries (below, "The voice in the bass"): how much
+louder or quieter the keys sit over the last few milliseconds than
+they have over most of a second, which is what squeezed the mix as
+far as the keys show it. On a bass note under a chord, pulled 6 dB
+down for a tenth of a second, it reads 4.8 dB of the 6: where
+something else is in the note's band it is held toward one, most
+of all as the note's wave crosses nothing.
 
 **How.** What happens to a bus on its way into a mix is, over a
 second or so, very nearly a filter: so much louder or softer at

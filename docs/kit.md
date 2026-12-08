@@ -541,7 +541,13 @@ and brings the split to 3% of a core.
 
 `docs/transients.md` has what both were measured to do, where they
 are under the best and what comes next, and `docs/limiter.md` is
-what they are for. Second Wind is the first plugin on the split (its
+what they are for. `next_fitted` takes up to two keys that are in
+the sound but changed on the way into it, a bus sent to a side input
+of a plugin on the master, and finds each as it sits there:
+`fitted(key)` is the key as found, `fitted_strikes(key)` its hits
+alone, `squeeze()` the one quick gain both carry, and `key_lag(key)`
+how far ahead of the sound the key arrives (Hindsight is the first
+plugin on these). Second Wind is the first plugin on the split (its
 strikes kept and played again as the ring falls); it takes the
 sensitivity as a setting of its own and leaves the length and tilt
 at the kit's.

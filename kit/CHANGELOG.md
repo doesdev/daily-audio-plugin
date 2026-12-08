@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- The split tells a plugin two more things about keys fitted to a
+  mix: each key's own strikes as they sit in it
+  (`TransientSplit::fitted_strikes`), and the one quick gain the
+  keys carry (`squeeze`), which is what squeezed the mix as far as
+  the keys show it. Nothing that was there sounds different.
+  Hindsight, the first plugin on fitted keys, is built on the two.
 - A key given as within the sound (`TransientKey::Within`) now
   strikes as a fitted key does: while it strikes anywhere, every
   band of it is the strike. On a dense recording with its own
