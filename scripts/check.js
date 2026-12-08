@@ -69,6 +69,7 @@ export const STEPS = [
   ['markdown', node('scripts/lib/markdown.test.js')],
   ['scripts', node('scripts/test.js')],
   ['licences', node('scripts/licences.test.js')],
+  ['the played sounds', node('scripts/played-sounds.test.js')],
   ['every licence allows shipping', node('scripts/licences.js')],
   ['the setup reads what the release packs', node('scripts/setup.test.js')],
   ['the setup\'s page', node('setup/ui/test.js')],
