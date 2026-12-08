@@ -1173,9 +1173,19 @@ Where it is under, plainly:
   strikes**, the last hit's ring and the room with it. `Within`
   still takes only what stands over the key's own bed; the two are
   not yet one.
-- **One person has listened, once, to one song**: the owner, on 8
-  December, to the first build. Nothing here has been heard since
-  it was mended, and nobody has compared it with anything.
+- **Above 2 kHz about a tenth of the drums' power is not found.**
+  Band by band the drums as found are off by 7 dB of themselves
+  under 2 kHz and 9 above it on the print, and by 16 dB under 250
+  Hz and 10 to 11 above on our chain, where it is known exactly: a
+  bend at the mix's low peaks moves the cymbals with it, faster
+  than a gain over 3 ms follows. The owner hears it as snare ring
+  and cymbals in what is left. It is not chased further for now, on
+  his word of 8 December that the end is a split and a limiter and
+  not the sources themselves: a strike is found in its first 10 ms,
+  where this matters least.
+- **One person has listened, twice, to one song**: the owner, on 8
+  December. After the mend the bass was clear of the voice. Nobody
+  has compared any of it with anything.
 
 ## Can the sources be told apart crudely
 
