@@ -77,5 +77,16 @@ fn what_they_cost() {
             "the split within {within} ms: {ns:.0} ns a sample, {:.2}% of a core; slowest 16 samples {worst:.1}% of their time",
             ns * RATE as f64 / 1e7
         );
+        // With two keys fitted to the sound: the sound itself, a
+        // little softer, and its other side.
+        let mut split = TransientSplit::new(RATE, within);
+        let (ns, worst) = timed(|x| {
+            let keys = [[0.7 * x, -0.35 * x], [-0.2 * x, 0.4 * x]];
+            split.next_fitted(x, -x * 0.5, keys).strikes[0]
+        });
+        println!(
+            "the split within {within} ms, two keys fitted: {ns:.0} ns a sample, {:.2}% of a core; slowest 16 samples {worst:.1}% of their time",
+            ns * RATE as f64 / 1e7
+        );
     }
 }
