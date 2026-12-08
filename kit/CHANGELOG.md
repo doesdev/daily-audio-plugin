@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- A measure of how much of a change to a sound can be heard
+  (`kit_test::heard`), for judging limiters and clippers: what is
+  new in each of the ear's bands, moment by moment, over a
+  threshold made from the sound itself, with level, delay and tone
+  taken out first. It orders changes as the ear is known to and is
+  fitted to no listening test yet. Nothing a plugin does has
+  changed.
 - Neither part of the split can now stand over the sound it was
   split from. A fault found on a finished mix of the owner's let
   the rest peak 6.7 dB over its own input at a Length of 60 ms,
