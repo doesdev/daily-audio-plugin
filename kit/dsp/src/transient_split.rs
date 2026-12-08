@@ -404,6 +404,9 @@ pub enum TransientKey {
 // worse.
 const QUICK_S: f64 = 0.003;
 
+// How long back "how much of a band the keys are" is taken over.
+const OF_LATE_S: f64 = 0.3;
+
 // And how far it may go: a squeeze of 12 dB, or 3.5 dB the other
 // way.
 const SQUEEZED: [f64; 2] = [0.25, 1.5];
@@ -424,13 +427,26 @@ struct Fitted {
     fit: Fit,
     // Each key as it sits in the sound, at the sample now leaving.
     sits: [[f32; 2]; TRANSIENT_KEYS],
-    // How the keys as fitted, all together, have gone with the
-    // sound over the last few milliseconds, and how strong they
-    // were; and how fast those forget.
+    // For the one quick gain: each band's sums, and how fast the
+    // quick ones and the slow ones forget.
+    quickly: [Quickly; MOST],
+    quick: f64,
+    slow: f64,
+}
+
+// One band's sums for the quick gain. Over the last few
+// milliseconds: how the keys as fitted, all together, have gone
+// with the band's sound, how strong they were, and how strong what
+// is not them was. Over the last third of a second: how strong the
+// keys and what is not them have been, which says how much of the
+// band the keys are.
+#[derive(Debug, Clone, Copy, Default)]
+struct Quickly {
     goes: f64,
     is: f64,
     beside: f64,
-    quick: f64,
+    keys: f64,
+    others: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -529,10 +545,9 @@ impl TransientSplit {
             gains: [[0.0; MOST]; TRANSIENT_KEYS],
             fit: Fit::new(rate as f64, &tops),
             sits: [[0.0; 2]; TRANSIENT_KEYS],
-            goes: 0.0,
-            is: 0.0,
-            beside: 0.0,
+            quickly: [Quickly::default(); MOST],
             quick: 1.0 / (QUICK_S * rate as f64),
+            slow: 1.0 / (OF_LATE_S * rate as f64),
         };
         Self {
             fitted,
@@ -630,7 +645,7 @@ impl TransientSplit {
         self.fitted.gains = [[0.0; MOST]; TRANSIENT_KEYS];
         self.fitted.fit.reset();
         self.fitted.sits = [[0.0; 2]; TRANSIENT_KEYS];
-        (self.fitted.goes, self.fitted.is, self.fitted.beside) = (0.0, 0.0, 0.0);
+        self.fitted.quickly = [Quickly::default(); MOST];
     }
 
     // Each band's share by what is new in the sound, given how surely
@@ -776,39 +791,63 @@ impl TransientSplit {
         }
         let mut strikes = [0.0f64; 2];
         let mut sits = [[0.0f64; 2]; TRANSIENT_KEYS];
+        // The fit is a filter, found over most of a second. What
+        // squeezes a mix moves in milliseconds, and moves everything
+        // it squeezes together. So one more gain, for all the keys
+        // as one: what would best have made the sound of them over
+        // the last few milliseconds.
+        //
+        // It is summed band by band, each band's keys with that
+        // band's sound and no other's. Over so short a time a bass
+        // note in one band goes with a voice in another, a little,
+        // by chance, and a gain worked out from the whole sound at
+        // once wobbled with the voice and put it into the bass: the
+        // owner heard it there. And a band counts for as much as the
+        // keys have lately been of it, twice over, so the gain is
+        // read where the keys are the sound and not where they are
+        // under it.
+        let (mut goes, mut is, mut beside) = (0.0f64, 0.0f64, 0.0f64);
         for band in 0..self.bands {
             let now = std::array::from_fn(|key| [of_keys[key][0][band], of_keys[key][1][band]]);
             let got = fitted
                 .fit
                 .next(band, &now, [of_sound[0][band], of_sound[1][band]]);
+            let mut all = [0.0f64; 2];
             for key in 0..TRANSIENT_KEYS {
                 for side in 0..2 {
                     sits[key][side] += got[key][side];
                     strikes[side] += fitted.gains[key][band] as f64 * got[key][side];
+                    all[side] += got[key][side];
                 }
             }
+            let sums = &mut fitted.quickly[band];
+            for side in 0..2 {
+                let other = of_sound[side][band] - all[side];
+                // The first side lets the sums fade; the second
+                // adds to them.
+                let (quick, slow) = if side == 0 {
+                    (fitted.quick, fitted.slow)
+                } else {
+                    (0.0, 0.0)
+                };
+                sums.goes += of_sound[side][band] * all[side] - quick * sums.goes;
+                sums.is += all[side] * all[side] - quick * sums.is;
+                sums.beside += other * other - quick * sums.beside;
+                sums.keys += all[side] * all[side] - slow * sums.keys;
+                sums.others += other * other - slow * sums.others;
+            }
+            let of_it = sums.keys / (sums.keys + sums.others + f64::MIN_POSITIVE);
+            let counts = of_it * of_it;
+            goes += counts * sums.goes;
+            is += counts * sums.is;
+            beside += counts * sums.beside;
         }
         fitted.fit.turn();
-        // The fit is a filter, found over most of a second. What
-        // squeezes a mix moves in milliseconds, and moves everything
-        // it squeezes together. So one more gain, for all the keys
-        // as one: what would best have made the sound of them over
-        // the last few milliseconds. Where the keys are most of the
-        // sound it follows the squeeze; where they are little of it
-        // the fit's own trust has already let them go.
-        for side in 0..2 {
-            let all: f64 = sits.iter().map(|key| key[side]).sum();
-            let fade = if side == 0 { fitted.quick } else { 0.0 };
-            fitted.goes += dry[side] * all - fade * fitted.goes;
-            fitted.is += all * all - fade * fitted.is;
-            let other = dry[side] - all;
-            fitted.beside += other * other - fade * fitted.beside;
-        }
-        // Whatever else is in the sound goes with the keys a
-        // little, by chance, over so short a time: the more of it
-        // there is beside them, the nearer the gain is held to one.
-        let held = HOLDS * fitted.beside + f64::MIN_POSITIVE;
-        let squeeze = ((fitted.goes + held) / (fitted.is + held)).clamp(SQUEEZED[0], SQUEEZED[1]);
+        // Whatever else is in a band goes with the keys there a
+        // little, by chance: the more of it there is beside them,
+        // the nearer the gain is held to one.
+        let held = HOLDS * beside + f64::MIN_POSITIVE;
+        let squeeze = ((goes + held) / (is + held)).clamp(SQUEEZED[0], SQUEEZED[1]);
         for side in 0..2 {
             strikes[side] *= squeeze;
             for key in sits.iter_mut() {
@@ -1694,6 +1733,54 @@ mod tests {
         );
     }
 
+    // Heard by the owner in his own song: the bass as found had the
+    // voice in it. The quick gain was worked out from the whole
+    // sound at once, and over 3 ms a bass note in one band goes with
+    // a voice in another, a little, by chance; the gain wobbled with
+    // the voice and the bass came out with the voice on it.
+    #[test]
+    fn a_voice_over_a_held_bass_note_does_not_get_into_the_bass_as_found() {
+        let n = 3 * RATE as usize;
+        let key = sine(55.0, 0.5, n);
+        // Bursts of noise about 900 Hz, each dying away over a third
+        // of a second, one after another: as loud as the bass.
+        let one = hit(11, 900.0, 300.0, 0.5, 14_400);
+        let starts: Vec<(&[f32], usize)> = (0..9).map(|i| (&one[..], 2_000 + i * 15_000)).collect();
+        let voice = mixed(&starts, n);
+        let mix: Vec<f32> = key.iter().zip(&voice).map(|(a, b)| 0.6 * a + b).collect();
+        let silent = vec![0.0f32; n];
+        let (_, _, sits, late) = fitted(&mix, [&silent, &key]);
+        // What is in the bass as found that is not the note: the
+        // note at whatever level and turn fits best is taken off,
+        // and what is left is held against the voice.
+        let turned = |i: usize| (2.0 * PI * 55.0 * i as f64 / RATE as f64).cos();
+        let (from, to) = (72_000, n - late);
+        let (mut ss, mut sc, mut cc, mut ws, mut wc) = (0.0f64, 0.0, 0.0, 0.0, 0.0);
+        for i in from..to {
+            let (a, b, w) = (key[i] as f64, turned(i), sits[1][i + late] as f64);
+            ss += a * a;
+            sc += a * b;
+            cc += b * b;
+            ws += w * a;
+            wc += w * b;
+        }
+        let det = ss * cc - sc * sc;
+        let (of_note, of_turned) = ((ws * cc - wc * sc) / det, (wc * ss - ws * sc) / det);
+        let (mut not_note, mut of_voice) = (0.0f64, 0.0f64);
+        for i in from..to {
+            let w = sits[1][i + late] as f64 - of_note * key[i] as f64 - of_turned * turned(i);
+            not_note += w * w;
+            of_voice += (voice[i] as f64).powi(2);
+        }
+        // 33 dB under the voice; 23 with the gain worked out from
+        // the whole sound at once.
+        let came = db(not_note / of_voice);
+        assert!(
+            came <= -30.0,
+            "{came} dB of the voice's power is in the bass as found"
+        );
+    }
+
     #[test]
     fn a_silent_key_lets_nothing_strike() {
         let (chord, hits, _) = chord_and_hits();
@@ -2070,6 +2157,79 @@ mod tests {
         let truth: Vec<f32> = drums[..n].to_vec();
         let (strikes, _, _) = within(&truth, &truth);
         report("the drums alone, split by themselves", &strikes, None, late);
+    }
+
+    // What fitted keys leave between the sides: a mix and its keys in
+    // two sides each, as `mix_l.f32`, `mix_r.f32`, `key_l.f32`,
+    // `key_r.f32` and, if they are there, `key_bass_l.f32` and
+    // `key_bass_r.f32`, in the folder `PLAYED_SIDES` names. No truth
+    // is needed: it says how much of the mix's middle and of its
+    // side is left once the fitted keys are taken out.
+    // `PLAYED_SIDES=/dir cargo test --release -p kit-dsp between_the_sides -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_fitted_keys_leave_between_the_sides() {
+        let Ok(dir) = std::env::var("PLAYED_SIDES") else {
+            println!("no played sound in two sides: set PLAYED_SIDES");
+            return;
+        };
+        let read = |name: &str| -> Option<Vec<f32>> {
+            let bytes = std::fs::read(std::path::Path::new(&dir).join(name)).ok()?;
+            Some(
+                bytes
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect(),
+            )
+        };
+        let pair = |name: &str| {
+            Some([
+                read(&format!("{name}_l.f32"))?,
+                read(&format!("{name}_r.f32"))?,
+            ])
+        };
+        let (Some(mix), Some(key)) = (pair("mix"), pair("key")) else {
+            println!("no mix and key there");
+            return;
+        };
+        let n = mix[0].len();
+        let bass = pair("key_bass").unwrap_or([vec![0.0; n], vec![0.0; n]]);
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        let late = made.latency();
+        // Middle and side of: the mix, the mix less the keys as
+        // found, and each key as found.
+        let mut power = [[0.0f64; 2]; 4];
+        for i in 0..n {
+            made.next_fitted(
+                mix[0][i],
+                mix[1][i],
+                [[key[0][i], key[1][i]], [bass[0][i], bass[1][i]]],
+            );
+            if i < 96_000 + late {
+                continue;
+            }
+            let was = [mix[0][i - late] as f64, mix[1][i - late] as f64];
+            let found = [made.fitted(0), made.fitted(1)].map(|k| k.map(|x| x as f64));
+            let left = [
+                was[0] - found[0][0] - found[1][0],
+                was[1] - found[0][1] - found[1][1],
+            ];
+            for (sums, of) in power.iter_mut().zip([was, left, found[0], found[1]]) {
+                sums[0] += (0.5 * (of[0] + of[1])).powi(2);
+                sums[1] += (0.5 * (of[0] - of[1])).powi(2);
+            }
+        }
+        println!(
+            "the mix's side is {:.1} dB under its middle; the drums as found, {:.1}; the bass as found, {:.1}",
+            db(power[0][1] / power[0][0]),
+            db(power[2][1] / power[2][0]),
+            db(power[3][1] / power[3][0])
+        );
+        println!(
+            "with the keys as found taken out, what is left: {:.1} dB of the middle, {:.1} dB of the side",
+            db(power[1][0] / power[0][0]),
+            db(power[1][1] / power[0][1])
+        );
     }
 
     // The same over many recordings at once: every folder in the one

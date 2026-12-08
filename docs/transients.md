@@ -1012,7 +1012,11 @@ together and each would otherwise be taken for some of the other.
 - A fit is a filter, found over most of a second; what squeezes a
   mix moves in milliseconds and moves everything it squeezes
   together. So one more gain, for all the keys as one, over the
-  last 3 ms, held toward one by how much else is in the sound.
+  last 3 ms, held toward one by how much else is in the sound. It
+  is summed band by band, each band's keys with that band's sound
+  and no other's, and a band counts for as much as the keys have
+  lately been of it, twice over. "The voice in the bass", below, is
+  why.
 
 **Measured on the owner's song.** The loudest minute of Colors and
 Light, the middle of the two sides at 48 kHz, the raw drum and bass
@@ -1040,22 +1044,22 @@ is neither drums nor bass.
 
 | | Drums: whole | a hit's first 10 ms | its first 50 | Bass: whole | The mix less both | Neither is |
 |---|---|---|---|---|---|---|
-| The print, drum key alone | -6.0 | -9.1 | -6.3 | | | |
-| The print, both keys | -6.8 | -9.3 | -7.4 | -11.0 | -6.5 | -8.2 |
-| Our chain, drum key alone | -9.6 | -9.2 | -9.1 | | | |
-| Our chain, both keys | -14.5 | -11.9 | -13.5 | -15.1 | -10.6 | -11.4 |
+| The print, drum key alone | -6.0 | -9.2 | -6.4 | | | |
+| The print, both keys | -6.8 | -9.4 | -7.5 | -11.1 | -6.5 | -8.2 |
+| Our chain, drum key alone | -9.7 | -9.2 | -9.1 | | | |
+| Our chain, both keys | -14.9 | -11.8 | -13.4 | -15.5 | -10.7 | -11.4 |
 
 - **The keys are found.** Where the truth is known, the drums as
-  fitted are within 14.5 dB of the drums in the mix and the bass
-  within 15.1, through two compressors and a bend. On the print the
+  fitted are within 14.9 dB of the drums in the mix and the bass
+  within 15.5, through two compressors and a bend. On the print the
   figures stop at how well the truth is known; the one that needs
   no truth says the same: taking both fitted keys out leaves 6.5 dB
   under the mix, where everything that is neither is 8.2 under.
 - **The bass key is worth 5 dB of the drums**, where that can be
-  measured: 9.6 to 14.5. It is not there for its own strikes. It is
+  measured: 9.7 to 14.9. It is not there for its own strikes. It is
   there so the kick is not taken for the bass.
-- **The quick gain is worth 4 dB** on our chain (10.6 to 14.5 of
-  the drums, 11.3 to 15.1 of the bass) and 0.6 dB of the mix on the
+- **The quick gain is worth 4 dB** on our chain (10.6 to 14.9 of
+  the drums, 11.3 to 15.5 of the bass) and 0.6 dB of the mix on the
   print.
 - **And the strikes are the key's own.** While a key strikes
   anywhere, every band of it is the strike: a kick's thump starts
@@ -1066,8 +1070,8 @@ is neither drums nor bass.
 
   | | No key | Hint | Fitted, both keys |
   |---|---|---|---|
-  | The print | -1.8, -2.5 | -2.4, -3.1 | -8.8, -8.3 |
-  | Our chain | -2.2, -2.3 | -3.5, -3.0 | -11.9, -8.9 |
+  | The print | -1.8, -2.5 | -2.4, -3.1 | -8.9, -8.3 |
+  | Our chain | -2.2, -2.3 | -3.5, -3.0 | -11.9, -8.8 |
 
   And nothing else in the mix comes with them: they are made of
   the key and of nothing else, so whatever is wrong in them is in
@@ -1078,6 +1082,59 @@ is neither drums nor bass.
   split alone give no more than 5.0. The same thing tried on a mix
   with no key ("Twenty-three bands", common onset) brought the rest
   along. In a key there is no rest.
+
+**Heard by the owner, 8 December.** The print, the drums and the
+bass as found in it, and what is left, 28 s of each. The drums:
+generally very close. The bass: sufficient, with some of the voice
+in it. What is left: acceptable, with what remains of the two
+mostly in the sides.
+
+**The voice in the bass.** It was the quick gain. Worked out from
+the whole sound at once, over 3 ms, it saw a bass note in one band
+go with a voice in another, a little, by chance, wobbled with the
+voice and put the voice on the bass. How far the bass as found
+goes with the raw vocal bus, from nothing to one, by band, against
+how far the raw bass bus does:
+
+| | 250 to 500 Hz | 500 to 1000 | 1000 to 2000 | 2000 to 4000 |
+|---|---|---|---|---|
+| The raw bass bus | 0.001 | 0.001 | 0.001 | 0.001 |
+| The bass as found, as first built | 0.165 | 0.265 | 0.272 | 0.213 |
+| With no quick gain at all | 0.001 | 0.001 | 0.001 | 0.001 |
+| The quick gain band by band | 0.012 | 0.002 | 0.001 | 0.001 |
+
+Summed band by band the gain cannot see one band go with another,
+and it lost nothing by it: on our chain the drums are found to 14.9
+dB where they were found to 14.5, and the bass to 15.5 from 15.1.
+On a made bass note under bursts as loud as it, what is in the bass
+as found that is not the note went from 23 dB under the bursts to
+33. Two other things were tried and not kept: the gain worked out
+from the bands above 700 Hz only, which kept the voice out and gave
+back 3 of the gain's 4 dB; and not believing a key where it is far
+quieter than the sound, which changed nothing, the taps not being
+where the voice came in.
+
+**Between the sides.** With both keys as found taken out of the
+print, 6.5 dB under its middle is left, and 0.4 dB under its side:
+next to none of the side goes. But the side of this print is not
+drums and bass left behind. It is not in any bus:
+
+- The vocal bus has no side at all, and the print's side is 4 to 9
+  dB over the pre-master's own side, band by band.
+- No fixed filter of the pre-master's own side and middle, of any
+  length from 11 to 680 ms, accounts for more than 3 dB of the
+  print's side; the same filter accounts for 15 dB of its middle.
+  Nor does a gain that moves, over 2 to 500 ms; nor each side of
+  the pre-master under a moving gain of its own.
+
+So what the master chain does between the pre-master and the print
+makes most of the side anew, and what was heard left in the sides
+is that. A key cannot be found in what it was never in. The middle
+and the side fitted apart, each with taps of its own, is not built:
+on this print it would find nothing more, and its worth on a chain
+that only tones or squeezes the side is not measured. The measure
+is kept (`PLAYED_SIDES=/dir cargo test --release -p kit-dsp
+between_the_sides -- --ignored --nocapture`).
 
 **Named, or found.** Asked by the owner on 8 December: should a
 person say which side input is the drums and which the bass, or
@@ -1106,7 +1163,7 @@ Where it is under, plainly:
 - **The kit gives a plugin one side input**, not two. Cubase and
   the VST3 format allow several; the kit's hosts and its tests do
   not yet.
-- **It costs 4.4% to 5.0% of a core with two keys**, 910 to 1040
+- **It costs 4.9% to 5.0% of a core with two keys**, 1020 to 1030
   ns a sample, against 2.5% to 2.7% with none: three readings and
   six sets of bands.
 - **One song.** The owner's, one minute of it, and nothing else
@@ -1116,8 +1173,9 @@ Where it is under, plainly:
   strikes**, the last hit's ring and the room with it. `Within`
   still takes only what stands over the key's own bed; the two are
   not yet one.
-- **Nobody has listened** to a fitted key, or to a mix with one
-  taken out.
+- **One person has listened, once, to one song**: the owner, on 8
+  December, to the first build. Nothing here has been heard since
+  it was mended, and nobody has compared it with anything.
 
 ## Can the sources be told apart crudely
 
