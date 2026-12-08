@@ -117,7 +117,7 @@ windows.
 | 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix. Built beside them on 8 December: the foretelling is used only so far as it has been accounting for the sound, nothing is learned from what has only just begun, and a note carried through striking that does not stop fades. That made it safe on 23 bands; it did not make it fit a pushed mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
-| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. Next: a key's delay, a second side input in the kit, a plugin that takes one |
+| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. A key's lag is found, and made up for where the key is ahead. Next: a second side input in the kit, a plugin that takes one |
 
 Step 4 was to have been a split by soft masks in the spectrum, 10 to
 25 ms late: the published way, made to fit a shorter wait. It was
@@ -1150,11 +1150,22 @@ business and not the fit's.
 
 Where it is under, plainly:
 
-- **A key that arrives late or early is not found past what the
-  taps reach**: a sample in the top band, more lower down. Three
-  samples late, the made hits are taken to 2 dB where in time they
-  are taken to 11. Hosts do not all line a side input up with the
-  main one. Finding a key's delay first is not built.
+- **A key that arrives behind the sound is said to be late and
+  not made up for.** Hosts do not all line a side input up with the
+  main one, and the taps reach a sample in the top band: three
+  samples out, the made hits are taken to 2 dB where in time they
+  are taken to 11. So each key's lag is looked for, a hundredth of
+  a second either way: the key and the sound, each sharpened to its
+  edges, laid over each other at every lag, a few lags a sample. It
+  is found to the sample (made hits 10 dB under noise, 400 samples
+  ahead to 300 behind, and turned over), after a second to warm and
+  half a second of saying the same thing. A key ahead of the sound
+  is kept back by as much and its hits are taken as if it were in
+  time. A key behind it cannot be without making the sound wait,
+  which is a plugin's to decide: `key_lag` says how far. A key that
+  only holds notes says the same thing at every turn of itself and
+  is not believed, which costs nothing: where it lives the taps
+  reach 16 ms. On the owner's song both lags are nothing.
 - **What is squeezed within a hit by something with no attack** (a
   limiter, a clipper) is followed 3 ms behind.
 - **One quick gain for all keys** fits busses squeezed together. A
@@ -1163,8 +1174,9 @@ Where it is under, plainly:
 - **The kit gives a plugin one side input**, not two. Cubase and
   the VST3 format allow several; the kit's hosts and its tests do
   not yet.
-- **It costs 4.9% to 5.0% of a core with two keys**, 1020 to 1030
-  ns a sample, against 2.5% to 2.7% with none: three readings and
+- **It costs 5.3% to 5.4% of a core with two keys** while their
+  lags are being looked for, 1110 to 1120 ns a sample (less once
+  they are settled, by how much not measured), against 2.5% to 2.7% with none: three readings and
   six sets of bands.
 - **One song.** The owner's, one minute of it, and nothing else
   with raw busses to hand. MDB Drums has the drums as they sit and

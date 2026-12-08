@@ -323,6 +323,220 @@ impl Fit {
     }
 }
 
+// How far either way a key's lag is looked for, in seconds: a
+// hundredth, which is more than a host's buffer at any rate worth
+// working at and far more than the taps reach.
+const LAG_S: f64 = 0.01;
+
+// How many lags are added to at each sample, in turn.
+const LAGS_A_SAMPLE: usize = 32;
+
+// How long the lags' sums remember, in seconds. A lag does not
+// move, and each lag sees one sample in thirty: two seconds of
+// hits four a second, 10 dB under noise, stand clear where half a
+// second of them did not.
+const LAG_REMEMBERS_S: f64 = 2.0;
+
+// A lag is believed when the sum there stands this far over the
+// sums everywhere (as power), and this far over the best sum more
+// than a few samples away from it. A hit says exactly when it is;
+// a held bass note says the same thing at every turn of itself,
+// and is not believed.
+const LAG_STANDS: f64 = 50.0;
+const LAG_ALONE: f64 = 1.5;
+const LAG_NEAR: usize = 4;
+
+// And when it has been the same at every look for this long, in
+// seconds; a look comes once the lags have all been added to again.
+// Nothing is believed in the first second, while the sums are over
+// too little to say anything.
+const LAG_SETTLES_S: f64 = 0.5;
+const LAG_WARMS_S: f64 = 1.0;
+
+// Once a lag is settled, or four seconds have gone by with none,
+// fewer lags are added to at each sample: enough to notice that the
+// lag has moved, which then gets the whole of the work again.
+const LAGS_AT_REST: usize = 4;
+const LAG_BUSY_S: f64 = 4.0;
+
+/// How far ahead of the sound a key arrives, or behind it.
+///
+/// A host does not always line a side input up with the main one,
+/// and the fit's taps reach a sample or two in the high bands,
+/// where a hit's edge is. So the key and the sound are laid over
+/// each other at every lag a hundredth of a second either way, a
+/// few lags a sample in turn, each made sharp first by taking the
+/// sample before from each sample, which leaves the edges and
+/// drops the low notes that would smear the answer over a turn of
+/// themselves.
+#[derive(Debug, Clone)]
+pub(crate) struct Lag {
+    most: usize,
+    // The sound and the key, sharpened, as far back as twice the
+    // most: rings, on each side.
+    sound: [Vec<f64>; 2],
+    key: [Vec<f64>; 2],
+    last: [[f64; 2]; 2],
+    at: usize,
+    // How the sound goes with the key at each lag, from the key
+    // `most` late to the key `most` early, and which is next.
+    sums: Vec<f64>,
+    turn: usize,
+    forgets: f64,
+    // What the last looks said, how many in a row, and what is
+    // settled on.
+    said: Option<isize>,
+    times: u32,
+    found: isize,
+    settles: u32,
+    // How many samples it has heard, how many it waits before it
+    // believes anything, and until when it works at full pace.
+    age: usize,
+    warms: usize,
+    busy: usize,
+    busy_for: usize,
+}
+
+impl Lag {
+    pub(crate) fn new(rate: f64) -> Self {
+        let most = ((LAG_S * rate) as usize).max(8);
+        let ring = 2 * most + 1;
+        let looks = rate * LAGS_A_SAMPLE as f64 / ring as f64;
+        Self {
+            most,
+            sound: [vec![0.0; ring], vec![0.0; ring]],
+            key: [vec![0.0; ring], vec![0.0; ring]],
+            last: [[0.0; 2]; 2],
+            at: 0,
+            sums: vec![0.0; ring],
+            turn: 0,
+            forgets: (1.0 / (LAG_REMEMBERS_S * looks)).min(1.0),
+            said: None,
+            times: 0,
+            found: 0,
+            settles: (LAG_SETTLES_S * looks) as u32,
+            age: 0,
+            warms: (LAG_WARMS_S * rate) as usize,
+            busy: (LAG_BUSY_S * rate) as usize,
+            busy_for: (LAG_BUSY_S * rate) as usize,
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        for ring in self.sound.iter_mut().chain(&mut self.key) {
+            ring.fill(0.0);
+        }
+        self.last = [[0.0; 2]; 2];
+        self.at = 0;
+        self.sums.fill(0.0);
+        self.turn = 0;
+        (self.said, self.times, self.found) = (None, 0, 0);
+        (self.age, self.busy) = (0, self.busy_for);
+    }
+
+    /// How many samples ahead of the sound the key is: under
+    /// nothing, behind it. Nothing until one is believed.
+    pub(crate) fn found(&self) -> isize {
+        self.found
+    }
+
+    /// As far as is looked, either way.
+    pub(crate) fn most(&self) -> usize {
+        self.most
+    }
+
+    /// One sample of the sound and of the key, both sides. True
+    /// when what is found has just changed.
+    #[inline(always)]
+    pub(crate) fn next(&mut self, sound: [f64; 2], key: [f64; 2]) -> bool {
+        let ring = self.sums.len();
+        for side in 0..2 {
+            self.sound[side][self.at] = sound[side] - self.last[0][side];
+            self.key[side][self.at] = key[side] - self.last[1][side];
+        }
+        self.last = [sound, key];
+        // The sound `most` back, against the key from now to twice
+        // that far back: the key `most` late to `most` early.
+        let of_sound = if self.at >= self.most {
+            self.at - self.most
+        } else {
+            self.at + ring - self.most
+        };
+        let mut looked = false;
+        self.age += 1;
+        let lags = if self.age < self.busy {
+            LAGS_A_SAMPLE
+        } else {
+            LAGS_AT_REST
+        };
+        for _ in 0..lags {
+            let of_key = if self.at >= self.turn {
+                self.at - self.turn
+            } else {
+                self.at + ring - self.turn
+            };
+            let goes = self.sound[0][of_sound] * self.key[0][of_key]
+                + self.sound[1][of_sound] * self.key[1][of_key];
+            self.sums[self.turn] += goes - self.forgets * self.sums[self.turn];
+            self.turn += 1;
+            if self.turn == ring {
+                self.turn = 0;
+                looked = true;
+            }
+        }
+        self.at = if self.at + 1 == ring { 0 } else { self.at + 1 };
+        looked && self.look()
+    }
+
+    // Every lag has been added to again: is one of them the lag?
+    fn look(&mut self) -> bool {
+        let (mut best, mut all) = (0usize, 0.0f64);
+        for (i, sum) in self.sums.iter().enumerate() {
+            all += sum * sum;
+            if sum.abs() > self.sums[best].abs() {
+                best = i;
+            }
+        }
+        let top = self.sums[best].abs();
+        let mut next = 0.0f64;
+        for (i, sum) in self.sums.iter().enumerate() {
+            if i.abs_diff(best) > LAG_NEAR {
+                next = next.max(sum.abs());
+            }
+        }
+        let mean = all / self.sums.len() as f64;
+        let believed = self.age >= self.warms
+            && top * top > LAG_STANDS * mean
+            && top > LAG_ALONE * next
+            && mean > 0.0;
+        // At `turn` the key is that many samples back against the
+        // sound `most` back: early by the difference.
+        let says = believed.then_some(best as isize - self.most as isize);
+        // A sample either side of what is settled is the same lag:
+        // the taps reach that far, and a lag of half a sample would
+        // otherwise be found first one way and then the other.
+        let says = match says {
+            Some(lag) if self.found != 0 && lag.abs_diff(self.found) <= 1 => Some(self.found),
+            says => says,
+        };
+        if says.is_some_and(|lag| lag != self.found) {
+            self.busy = self.age + self.busy_for;
+        }
+        if says.is_some() && says == self.said {
+            self.times = self.times.saturating_add(1);
+        } else {
+            (self.said, self.times) = (says, 0);
+        }
+        match says {
+            Some(lag) if self.times >= self.settles && lag != self.found => {
+                self.found = lag;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -362,6 +576,67 @@ mod tests {
     fn noise(seed: u64, n: usize) -> Vec<f32> {
         let mut noise = Noise(seed);
         (0..n).map(|_| 0.3 * noise.next()).collect()
+    }
+
+    // The lag found for a key that is in the sound `early` samples
+    // ahead of where the sound has it (behind, under nothing), at a
+    // third of its level, under noise.
+    fn lag_of(key: &[f32], early: isize, turned_over: bool) -> isize {
+        let n = key.len();
+        let other = noise(8, n);
+        let mut made = Lag::new(RATE);
+        for i in 0..n {
+            let at = i as isize - early;
+            let within = if at >= 0 && (at as usize) < n {
+                key[at as usize] as f64
+            } else {
+                0.0
+            };
+            let level = if turned_over { -0.3 } else { 0.3 };
+            let sound = level * within + 0.5 * other[i] as f64;
+            made.next([sound; 2], [key[i] as f64; 2]);
+        }
+        made.found()
+    }
+
+    // Short bursts of noise, four a second: hits.
+    fn hits(n: usize) -> Vec<f32> {
+        let mut noise = Noise(21);
+        (0..n)
+            .map(|i| {
+                let t = (i % 12_000) as f64 / RATE;
+                (0.8 * (-t / 0.01).exp()) as f32 * noise.next()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_key_that_arrives_early_or_late_is_found_to_the_sample() {
+        let key = hits(240_000);
+        for early in [0isize, 1, 37, 400, -1, -23, -300] {
+            assert_eq!(
+                lag_of(&key, early, false),
+                early,
+                "a key {early} samples early"
+            );
+        }
+        // And turned over, as a bus sometimes is.
+        assert_eq!(lag_of(&key, 37, true), 37);
+    }
+
+    #[test]
+    fn a_held_bass_note_and_a_key_that_is_not_there_say_nothing_of_a_lag() {
+        // A note says the same thing at every turn of itself.
+        let note = sine(55.0, 0.5, 240_000);
+        assert_eq!(lag_of(&note, 37, false), 0);
+        // Hits that are not in the sound at all.
+        let key = hits(240_000);
+        let other = noise(9, 240_000);
+        let mut made = Lag::new(RATE);
+        for i in 0..key.len() {
+            made.next([other[i] as f64; 2], [key[i] as f64; 2]);
+        }
+        assert_eq!(made.found(), 0);
     }
 
     #[test]

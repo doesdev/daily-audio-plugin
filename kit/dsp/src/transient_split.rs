@@ -10,7 +10,7 @@
 //! the strikes are found in, and made from, only what is new.
 
 use crate::transient::{TRANSIENT_BANDS, TransientShape, Transients, hz_at, steps};
-use crate::transient_fit::{Fit, TRANSIENT_KEYS};
+use crate::transient_fit::{Fit, Lag, TRANSIENT_KEYS};
 use crate::transient_ongoing::Ongoing;
 
 /// One sample of each part, left and right.
@@ -425,6 +425,11 @@ struct Fitted {
     opens: [Vec<Opening>; TRANSIENT_KEYS],
     gains: [[f32; MOST]; TRANSIENT_KEYS],
     fit: Fit,
+    // How far ahead of the sound each key arrives, or behind it,
+    // and each key kept back as far as it might be ahead: rings.
+    lags: [Lag; TRANSIENT_KEYS],
+    early: [[Vec<f32>; 2]; TRANSIENT_KEYS],
+    early_at: usize,
     // Each key as it sits in the sound, at the sample now leaving.
     sits: [[f32; 2]; TRANSIENT_KEYS],
     // Whether any of this has been touched since it was last clear.
@@ -546,6 +551,12 @@ impl TransientSplit {
             opens: std::array::from_fn(|_| opens.clone()),
             gains: [[0.0; MOST]; TRANSIENT_KEYS],
             fit: Fit::new(rate as f64, &tops),
+            lags: std::array::from_fn(|_| Lag::new(rate as f64)),
+            early: {
+                let ring = Lag::new(rate as f64).most() + 1;
+                std::array::from_fn(|_| [vec![0.0; ring], vec![0.0; ring]])
+            },
+            early_at: 0,
             sits: [[0.0; 2]; TRANSIENT_KEYS],
             used: false,
             quickly: [Quickly::default(); MOST],
@@ -652,6 +663,13 @@ impl TransientSplit {
             }
             self.fitted.gains = [[0.0; MOST]; TRANSIENT_KEYS];
             self.fitted.fit.reset();
+            for lag in &mut self.fitted.lags {
+                lag.reset();
+            }
+            for ring in self.fitted.early.iter_mut().flatten() {
+                ring.fill(0.0);
+            }
+            self.fitted.early_at = 0;
             self.fitted.sits = [[0.0; 2]; TRANSIENT_KEYS];
             self.fitted.quickly = [Quickly::default(); MOST];
             self.fitted.used = false;
@@ -775,6 +793,38 @@ impl TransientSplit {
         self.reading.next(left, right);
         let fitted = &mut self.fitted;
         fitted.used = true;
+        // A key that arrives ahead of the sound is kept back until
+        // the sound has caught up with it. One that arrives behind
+        // cannot be made up for without making the sound wait: it
+        // is said to be late (`key_lag`) and fitted as far as the
+        // taps reach.
+        let mut keys = keys;
+        let mut moved = false;
+        for (key, heard) in keys.iter_mut().enumerate() {
+            let now = [sound[0] as f64, sound[1] as f64];
+            moved |= fitted.lags[key].next(now, [heard[0] as f64, heard[1] as f64]);
+            let ring = fitted.early[key][0].len();
+            let back = fitted.lags[key].found().clamp(0, ring as isize - 1) as usize;
+            let from = if fitted.early_at >= back {
+                fitted.early_at - back
+            } else {
+                fitted.early_at + ring - back
+            };
+            for (ring, heard) in fitted.early[key].iter_mut().zip(heard.iter_mut()) {
+                ring[fitted.early_at] = *heard;
+                *heard = ring[from];
+            }
+        }
+        fitted.early_at = if fitted.early_at + 1 == fitted.early[0][0].len() {
+            0
+        } else {
+            fitted.early_at + 1
+        };
+        if moved {
+            // What was fitted was fitted to the key where it was.
+            fitted.fit.reset();
+            fitted.quickly = [Quickly::default(); MOST];
+        }
         for (key, heard) in keys.iter().enumerate() {
             let reading = &mut fitted.readings[key];
             // While a key strikes anywhere, every band of it is the
@@ -879,6 +929,19 @@ impl TransientSplit {
         }
         self.now += 1;
         parts
+    }
+
+    /// How many samples ahead of the sound a fitted key was found
+    /// to arrive: under nothing, behind it. A host does not always
+    /// line a side input up with the main one. A key that is ahead
+    /// is kept back by as much, and nothing more need be done. One
+    /// that is behind is fitted only as far as the fit's taps
+    /// reach, a sample or two where a hit's edge is, and the fix is
+    /// the host's or the plugin's: to make the main input wait.
+    /// Nothing until a lag is found, which takes a few hits; a key
+    /// that only holds notes never says.
+    pub fn key_lag(&self, key: usize) -> isize {
+        self.fitted.lags[key].found()
     }
 
     /// A fitted key as it sits in the sound, at the sample `next_fitted`
@@ -1675,6 +1738,45 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_key_that_arrives_early_is_kept_back_and_one_that_arrives_late_is_said_to_be() {
+        let (chord, within, key, starts) = hits_changed_on_the_way_in(5.0);
+        let mix: Vec<f32> = chord.iter().zip(&within).map(|(a, b)| a + b).collect();
+        let n = mix.len();
+        // The key 37 samples ahead of where the mix has it.
+        let ahead: Vec<f32> = (0..n)
+            .map(|i| key.get(i + 37).copied().unwrap_or(0.0))
+            .collect();
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        let late = made.latency();
+        let strikes: Vec<f32> = (0..n)
+            .map(|i| {
+                made.next_fitted(mix[i], mix[i], [[ahead[i]; 2], [0.0; 2]])
+                    .strikes[0]
+            })
+            .collect();
+        assert_eq!(made.key_lag(0), 37);
+        // Once the lag and then the fit have been found, the hits
+        // are taken as they are with the key in time.
+        let mut worst = f64::NEG_INFINITY;
+        for at in starts
+            .into_iter()
+            .filter(|at| *at >= 144_000 && *at + 240 + late < n)
+        {
+            worst = worst.max(left_db(&strikes, &within, late, at, at + 240));
+        }
+        assert!(worst <= -8.0, "{worst} dB of a hit's first 5 ms is left");
+        // And 23 samples behind.
+        let behind: Vec<f32> = (0..n)
+            .map(|i| if i >= 23 { key[i - 23] } else { 0.0 })
+            .collect();
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        for i in 0..n {
+            made.next_fitted(mix[i], mix[i], [[behind[i]; 2], [0.0; 2]]);
+        }
+        assert_eq!(made.key_lag(0), -23);
+    }
+
     // The same key, given as within the sound with no fitting, puts
     // its own hits into the rest upside down: this is what the fit
     // is for.
@@ -2254,6 +2356,11 @@ mod tests {
             db(power[0][1] / power[0][0]),
             db(power[2][1] / power[2][0]),
             db(power[3][1] / power[3][0])
+        );
+        println!(
+            "the drum key is {} samples ahead of the mix and the bass key {} (nothing if none was found)",
+            made.key_lag(0),
+            made.key_lag(1)
         );
         println!(
             "with the keys as found taken out, what is left: {:.1} dB of the middle, {:.1} dB of the side",
