@@ -114,7 +114,7 @@ windows.
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
 | 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
-| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Next |
+| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Tried twice, not kept; a third way is next |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
@@ -579,6 +579,27 @@ hits in the rock recording, and 11 to 15 under the piano. Some of
 those are hats and ghost notes the measure does not count as hits,
 and some are the bed's own notes starting; how many are neither is
 not known.
+
+Step 6, fitting what was foretold to the level of what arrives,
+was tried twice in the kit on 8 December and neither try is kept.
+
+- **By how the two go together over the last millisecond**, as one
+  gain. A strike goes with the bed by chance over so short a time,
+  and the gain swings with it: with nothing pushed at all, the bass
+  under a kick came with it to 3 dB where it comes to 50, and the
+  chord under a burst to 8 where it comes to 24.
+- **By the band where the sound stands lowest over what was
+  foretold**, since a strike only ever adds to a band. That one
+  does no harm to speak of, and little good: in the piano
+  recording pushed 12 dB, 4 dB less of the bed comes and 1.6 dB
+  less of the hit is taken; left alone, 1.5 dB less of the hit is
+  taken; on the made chord pushed, 5 dB less of the chord comes. It
+  costs a third reading, 0.7% of a core. A wash, so it is out.
+
+What neither can do is know the bed's new level in the first
+millisecond of a hit that fills every band. The split is 4 ms late
+and could look at those 4 ms before it decides, at the price of a
+second set of bands. That is the next try.
 
 Three other things were tried outside the kit on the same
 recordings and are not built.
