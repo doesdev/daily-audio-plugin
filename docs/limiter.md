@@ -21,6 +21,8 @@ known.
 | Newfangled Elevate | 26 bands spaced as the ear's are, each adapting its own timing, and a clipper that works in the spectrum |
 | Tone Projects Uni-L | New in 2026. One gain on the whole sound, steered by what three bands read, so the tone cannot shift. Slow limiter, fast limiter and clipper share the work, and a strike can be sent to the clipper |
 | Weiss DS1-MK3 | The classic of release: fast after a lone peak, slow following the average, with a hold before it lets go |
+| Soundtheory Kraftur | Not a limiter: a clipper and saturator in three bands, and what does most of the levelling on the owner's own masters. Each band is bent on its own so one band's bending does not stir another, by curves that are not memoryless; a soft clip under a ceiling comes last. No delay. Read from its manual and measured on the owner's mix, below |
+| TDR Limiter GE | The limiter on the owner's own masters, set there as a gentle maximiser at -1 dB with its multiband shaping. After Kraftur it has little left to do. Measured on the owner's mix, below; its manual has not been read |
 
 They share two things. Every one splits the work in two, the
 strikes from the rest, with separate timing and separate linking for
@@ -98,6 +100,74 @@ sides:
   hints of which of them has the low end at each moment, never as
   sounds to take away. A key that is in the mix sample for sample
   does not happen in a real project.
+
+**What Kraftur does, as far as it can be read and measured.** It
+is on the owner's masters ahead of the limiter and does most of the
+work there, so it is studied as a reference in its own right, and
+some of what makes it work is meant to end up in this limiter.
+
+From its manual (1.2) and its changelog, in this project's words:
+
+- Three bands, low, mid and high, each bent on its own, because
+  bending the whole at once makes the bass stir everything above
+  it. The bent single band, the bent bands and the dry sound are
+  blended by one three-way control.
+- One Drive into the bending; Offset and Knee shape the curve, the
+  first over a broad stretch of it and the second near the top; a
+  Shift for each band moves that band into the bend while holding
+  its loudness.
+- The curves drawn are only near what it does: the manual says the
+  bending is not a function without memory. The changelog speaks
+  of its "ODE solver", reworked in 1.0.3 to be rid of spurious low
+  content, so the bend is worked out as a thing that moves in time
+  and not looked up sample by sample.
+- It works inside at 392 to 768 kHz and adds no delay. A second
+  edition, Focus, adds 40 to 50 ms to line its output up in phase
+  with the dry sound, for blending in parallel: so the plain one's
+  output is not in phase with what went in.
+- Last comes a soft clip under a ceiling, not shaped by Offset or
+  Knee, with a gain before it that acts as a second drive.
+- It meters its work as how much peak over mean it took off, and
+  shows each band's peaks as a count by level. The manual notes
+  that the short high peaks ahead of a hit may be the sound's own
+  or the overshoot of its own filters, and can mostly be bent with
+  no harm.
+
+Measured on the owner's mix, from the unlimited print to the print
+with Kraftur added, the loudest minute, the middle of the two sides:
+
+- **Peak over mean 14.5 dB to 8.0, level +0.2 dB.** The print peaks
+  at -1.1 dBFS exactly: the ceiling of its last clip.
+- **It does turn the phase**, by 90 to 130 degrees under 100 Hz and
+  otherwise all the way round the clock, with levels within 1 dB.
+  **The turning is not where the peaks go**: the input with only
+  those turns put on it has the same peak over mean as before
+  (14.6 dB).
+- **Each band alone gives up little**: 2.9 dB of peak over mean
+  under 120 Hz, 1 to 2 dB in each band above. Most of the 6.5 comes
+  when the bands are summed and clipped last.
+- **No bend without memory accounts for a band.** Fitted band by
+  band it leaves as much unexplained as no bend at all, as the
+  manual says it would.
+- **It changes far more than the peaks need.** Plain hard clipping
+  of the same input to the same 8.0 dB touches 1.6% of the samples,
+  costs 0.2 dB of level, and what it adds is 23 dB under the sound.
+  What Kraftur's print holds that one fixed filter on the input
+  does not account for is 15.5 dB under, and more than the plain
+  clip's in every band. So most of what it does to this mix is not
+  taking peaks off. What the rest is, levelling by band or
+  distortion or both, has not been told apart: that is the next
+  measurement.
+
+What this means for the plan. Reaching the same peak over mean is
+not the hard part: a plain clip does it and changes half a percent
+of the power. Which change can be heard is the whole question, and
+a count of power cannot answer it. Before Stage 1 is judged against
+this reference there has to be a measure of how audible a change
+is, band by band, against what the sound itself masks; the kit has
+none yet. And the limiter after it, set as the owner sets it, moves
+the print by about 2% of its power in every band while leaving
+peak, level and each band's level where they were.
 
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
@@ -265,6 +335,15 @@ Waves, TC Electronic, Weiss or Slate.
 
 ## Not verified
 
+- What Kraftur does inside. Only its manual, its changelog and one
+  minute of one mix through it at the owner's settings, which are
+  not written down here. Nothing of its method is known or taken;
+  what is measured is what it did to that minute.
+- The TDR limiter's manual, and its settings on that mix beyond the
+  owner's description.
+- The figures on the owner's mix are of the middle of the two sides
+  only. A peak is a matter of each side, and the sides were not
+  measured apart.
 - That any leader holds its ceiling. There are only makers' words
   and forum posts that disagree.
 - The under-reading figures above are worked out from the standard's
@@ -296,6 +375,8 @@ set, at 3, 6 and 10 dB of reduction.
 
 ## Sources
 
+- Soundtheory Kraftur 1.2 Operation Manual (revision 1.1, 31 July
+  2025) and the Kraftur changelog to 1.2.6, given by the owner.
 - FabFilter Pro-L 2 manual:
   https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf
 - FabFilter on oversampling and true peaks:
