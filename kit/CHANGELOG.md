@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- The split takes a key: a second sound, from a plugin's side
+  input, that says where the strikes are
+  (`TransientSplit::next_keyed`, `TransientKey`;
+  `docs/transients.md`, "A key"). As a hint it decides when the
+  split strikes and takes a little more. As a thing that is within
+  the sound, the drums of a mix say, its own strikes are taken out
+  and nothing else can come with them: on a dense recording 11 dB
+  of a drum hit with none of the rest, where the mix alone gives up
+  3 dB and brings 18. The key has to be in the sound exactly as
+  given; one tapped before a compressor is not, and is not yet
+  fitted. No plugin takes a key yet.
 - The split and the reference can be measured on a recording: the
   drums and the rest of it as two files, each followed through, as
   recorded and pushed 6, 12 and 18 dB into a limiter

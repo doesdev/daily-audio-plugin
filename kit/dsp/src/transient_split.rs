@@ -360,6 +360,26 @@ fn plan(rate: f64, centres: &[f64], budget: usize) -> Vec<Plan> {
 // are fewer than the reading's bands.
 const MOST: usize = TRANSIENT_BANDS;
 
+/// A sound heard alongside that says where the strikes are: the
+/// drums of a mix, say, sent to the side input of whatever is
+/// working on the whole mix.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TransientKey {
+    /// The key is only a hint of when and where. A band gives the
+    /// strikes no more than the key's own strike would be of it, were
+    /// the key in the sound at the level given. Nothing of the key
+    /// itself reaches either part. What the hint points at is taken
+    /// bed and all, so this is no cleaner than the bands are narrow.
+    Hint([f32; 2]),
+    /// The key is in the sound, sample for sample, as the drums are
+    /// in a mix they were summed into with nothing after. Its own
+    /// strikes are the strikes, and the rest is the sound less
+    /// those: nothing else in the sound can come with them. Given a
+    /// key that is not in the sound like that, the rest will hold
+    /// the key's strikes upside down.
+    Within([f32; 2]),
+}
+
 #[derive(Debug, Clone)]
 pub struct TransientSplit {
     reading: Transients,
@@ -376,6 +396,9 @@ pub struct TransientSplit {
     // strikes of its own: what is left of a note that is still
     // being learned wobbles, and a wobble is not a strike.
     news: Transients,
+    // A reading of the key, where there is one: a sound heard
+    // alongside that says where the strikes are.
+    key: Transients,
     // The sound itself, as late as the split.
     held: [Wait; 2],
     // In the tests, two things in the sound can be followed through
@@ -447,6 +470,7 @@ impl TransientSplit {
                 news.forgets(8.0);
                 news
             },
+            key: Transients::new(rate),
             held: [Wait::new(late), Wait::new(late)],
             #[cfg(test)]
             others: [Ladder::new(&plans, late), Ladder::new(&plans, late)],
@@ -486,6 +510,7 @@ impl TransientSplit {
     pub fn set(&mut self, shape: &TransientShape) {
         self.reading.set(shape);
         self.news.set(shape);
+        self.key.set(shape);
     }
 
     pub fn reset(&mut self) {
@@ -495,6 +520,7 @@ impl TransientSplit {
         }
         self.ongoing.reset();
         self.news.reset();
+        self.key.reset();
         for held in &mut self.held {
             held.reset();
         }
@@ -509,37 +535,79 @@ impl TransientSplit {
         self.gains = [0.0; MOST];
     }
 
-    // Each band's share for the strikes at the sample now leaving.
+    // Each band's share by what is new in the sound, given how surely
+    // something is striking. A band of the split is one or more of
+    // the reading's: its share is theirs, each by its power. What is
+    // new says where the strike is and how much of each band it is,
+    // since it can see the strike in bands where the sound itself
+    // shows only the note the strike fell on.
     #[inline(always)]
-    fn steer(&mut self, striking: bool) {
-        let bands = self.bands;
+    fn by_what_is_new(&self, sure: f32) -> [f32; MOST] {
+        let (mut of, mut all) = ([0.0f64; MOST], [0.0f64; MOST]);
+        for b in 0..TRANSIENT_BANDS {
+            let power = self.news.power(b);
+            let share = sure.min(self.news.part(b));
+            of[self.within[b]] += power * share as f64;
+            all[self.within[b]] += power;
+        }
         let mut share = [0.0f32; MOST];
-        if striking {
-            // A band of the split is one or more of the reading's:
-            // its share is theirs, each by its power.
-            let (mut of, mut all) = ([0.0f64; MOST], [0.0f64; MOST]);
-            // The sound itself says whether anything is striking,
-            // and how surely: the most open any of its bands is.
-            // While something is, what is new says where the strike
-            // is and how much of each band it is, since it can see
-            // the strike in bands where the sound itself shows only
-            // the note the strike fell on.
-            let mut sure = 0.0f32;
-            for b in 0..TRANSIENT_BANDS {
-                sure = sure.max(self.reading.open(b));
-            }
-            for b in 0..TRANSIENT_BANDS {
-                let power = self.news.power(b);
-                let share = sure.min(self.news.part(b));
-                of[self.within[b]] += power * share as f64;
-                all[self.within[b]] += power;
-            }
-            for band in 0..bands {
-                if all[band] > 0.0 {
-                    share[band] = (of[band] / all[band]) as f32;
-                }
+        for band in 0..self.bands {
+            if all[band] > 0.0 {
+                share[band] = (of[band] / all[band]) as f32;
             }
         }
+        share
+    }
+
+    // Each band's share by a key: so much of `whole`'s power in the
+    // band as the key's strike is, and no more than the key has.
+    #[inline(always)]
+    fn by_the_key(&self, whole: &Transients) -> [f32; MOST] {
+        let (mut of, mut all) = ([0.0f64; MOST], [0.0f64; MOST]);
+        for b in 0..TRANSIENT_BANDS {
+            let power = whole.power(b);
+            of[self.within[b]] += self.key.power(b).min(power) * self.key.part(b) as f64;
+            all[self.within[b]] += power;
+        }
+        let mut share = [0.0f32; MOST];
+        for band in 0..self.bands {
+            if all[band] > 0.0 {
+                share[band] = (of[band] / all[band]) as f32;
+            }
+        }
+        share
+    }
+
+    // The most open any band of a reading is: how surely it says
+    // something is striking.
+    #[inline(always)]
+    fn sure(of: &Transients) -> f32 {
+        (0..TRANSIENT_BANDS).fold(0.0, |most, b| most.max(of.open(b)))
+    }
+
+    // Each band's share for the strikes at the sample now leaving.
+    // `key` is whether a key is striking and whether it is within
+    // the sound, where there is a key.
+    #[inline(always)]
+    fn steer(&mut self, striking: bool, key: Option<(bool, bool)>) {
+        let share = match key {
+            // The sound itself says whether anything is striking.
+            None if striking => self.by_what_is_new(Self::sure(&self.reading)),
+            // The key's own strikes: each band's share is the key's.
+            Some((true, true)) => self.by_the_key(&self.key),
+            // A hint says when and where, in place of the sound's
+            // own reading. How much is what is new, as without a
+            // key, or what the key's strike would be of the band
+            // were it in the sound, whichever is more.
+            Some((true, false)) => {
+                let (new, keys) = (
+                    self.by_what_is_new(Self::sure(&self.key)),
+                    self.by_the_key(&self.reading),
+                );
+                std::array::from_fn(|band| new[band].max(keys[band]))
+            }
+            _ => [0.0; MOST],
+        };
         for (band, opening) in self.opens.iter_mut().enumerate() {
             self.gains[band] = opening.next(share[band], self.now);
         }
@@ -550,11 +618,29 @@ impl TransientSplit {
         self.step(left, right, [0.0; 2]).0
     }
 
+    /// The same, steered by a key. Going from one kind of key to
+    /// another, or to none, is a jump in what the bands are fed:
+    /// `reset` first.
+    pub fn next_keyed(&mut self, left: f32, right: f32, key: TransientKey) -> TransientParts {
+        self.step_keyed(left, right, Some(key), [0.0; 2]).0
+    }
+
     // One sample of the sound, and of two things in it that are
     // followed through it (silence, outside the tests): the two
     // parts, and how much of each thing went to the strikes.
     #[inline(always)]
     fn step(&mut self, left: f32, right: f32, others: [f32; 2]) -> (TransientParts, [f64; 2]) {
+        self.step_keyed(left, right, None, others)
+    }
+
+    #[inline(always)]
+    fn step_keyed(
+        &mut self,
+        left: f32,
+        right: f32,
+        key: Option<TransientKey>,
+        others: [f32; 2],
+    ) -> (TransientParts, [f64; 2]) {
         let sound = [left, right];
         // What is new: the sound less what was foretold for it.
         let new: [f64; 2] = std::array::from_fn(|side| {
@@ -567,10 +653,23 @@ impl TransientSplit {
         });
         let striking = self.reading.next(left, right).most > 0.0;
         self.news.next(new[0] as f32, new[1] as f32);
-        self.steer(striking);
+        let key_striking = key.map(|key| {
+            let (heard, within) = match key {
+                TransientKey::Hint(heard) => (heard, false),
+                TransientKey::Within(heard) => (heard, true),
+            };
+            (self.key.next(heard[0], heard[1]).most > 0.0, within)
+        });
+        self.steer(striking, key_striking);
+        // What the bands are fed: what is new in the sound, or the
+        // key itself where the key is in the sound.
+        let fed = match key {
+            Some(TransientKey::Within(heard)) => [heard[0] as f64, heard[1] as f64],
+            _ => new,
+        };
         let mut parts = TransientParts::default();
         for side in 0..2 {
-            let (_, strikes) = self.sides[side].next(new[side], &self.gains);
+            let (_, strikes) = self.sides[side].next(fed[side], &self.gains);
             let strikes = strikes as f32;
             parts.strikes[side] = strikes;
             // The rest is the sound, as late, less the strikes as
@@ -595,6 +694,12 @@ impl TransientSplit {
         if striking {
             for (b, struck) in struck.iter_mut().enumerate() {
                 *struck = self.reading.open(b) > 0.0 || self.news.open(b) > 0.0;
+            }
+        }
+        // Nor is anything learned from a band the key strikes in.
+        if matches!(key_striking, Some((true, _))) {
+            for (b, struck) in struck.iter_mut().enumerate() {
+                *struck |= self.key.open(b) > 0.0;
             }
         }
         let mut all = [0.0f32; 2 + OTHERS];
@@ -1098,6 +1203,121 @@ mod tests {
         }
     }
 
+    // A mixture of two things split by a key: how much of each went
+    // to the strikes, and how late.
+    fn hinted(first: &[f32], second: &[f32], key: &[f32]) -> (Vec<f32>, Vec<f32>, usize) {
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        made.foretells = foretelling();
+        let (mut of_first, mut of_second) = (Vec::new(), Vec::new());
+        for ((a, b), k) in first.iter().zip(second).zip(key) {
+            let key = Some(TransientKey::Hint([*k, *k]));
+            let (_, of) = made.step_keyed(a + b, a + b, key, [*a, *b]);
+            of_first.push(of[0] as f32);
+            of_second.push(of[1] as f32);
+        }
+        (of_first, of_second, made.latency())
+    }
+
+    // The case a key is for: a mix pushed until its hits no longer
+    // stand clear, and the hits alone, heard alongside, to say where
+    // they are.
+    #[test]
+    fn a_hint_in_a_pushed_mix_takes_the_hits_and_keeps_most_of_the_chord_out() {
+        let (chord, hits, starts) = chord_and_hits();
+        let (chord, hits) = pushed(&chord, &hits, 12.0);
+        let (of_chord, of_hits, late) = hinted(&chord, &hits, &hits);
+        let came = share_db(&of_chord, &chord, late, 9_600, chord.len() - late);
+        // With no key, 19 dB of the chord is kept out and 10.5 dB of
+        // the worst hit's first 5 ms is taken. A hint takes a little
+        // more of the hits and lets a little more of the chord come:
+        // it is a hint, and the bands are as wide as they were.
+        assert!(came <= -15.5, "{came} dB of the chord is in the strikes");
+        for at in starts {
+            let left = left_db(&of_hits, &hits, late, at, at + 240);
+            assert!(left <= -10.0, "the hit at {at}: {left} dB of it is left");
+        }
+    }
+
+    // The strikes of a key that is within the sound.
+    fn within(sound: &[f32], key: &[f32]) -> (Vec<f32>, Vec<f32>, usize) {
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        let (mut strikes, mut rest) = (Vec::new(), Vec::new());
+        for (x, k) in sound.iter().zip(key) {
+            let parts = made.next_keyed(*x, *x, TransientKey::Within([*k, *k]));
+            strikes.push(parts.strikes[0]);
+            rest.push(parts.rest[0]);
+        }
+        (strikes, rest, made.latency())
+    }
+
+    #[test]
+    fn a_key_within_the_sound_has_its_strikes_taken_out_and_nothing_else() {
+        let (chord, hits, starts) = chord_and_hits();
+        let (chord, hits) = pushed(&chord, &hits, 12.0);
+        let mix: Vec<f32> = chord.iter().zip(&hits).map(|(a, b)| a + b).collect();
+        let (strikes, rest, late) = within(&mix, &hits);
+        // The strikes are the same whatever the hits fell on: none
+        // of the chord is in them.
+        let (alone, _, _) = within(&hits, &hits);
+        assert_eq!(strikes, alone);
+        // And every hit is taken as it would be with nothing under
+        // it: 18 dB of its first 5 ms or more, where the mix alone
+        // gives up 10.5 of the worst.
+        for at in starts {
+            let left = left_db(&strikes, &hits, late, at, at + 240);
+            assert!(left <= -16.0, "the hit at {at}: {left} dB of it is left");
+        }
+        for i in late..mix.len() {
+            let sum = strikes[i] as f64 + rest[i] as f64;
+            assert!((sum - mix[i - late] as f64).abs() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn a_silent_key_lets_nothing_strike() {
+        let (chord, hits, _) = chord_and_hits();
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        let late = made.latency();
+        let mut rests = Vec::new();
+        for (a, b) in chord.iter().zip(&hits) {
+            let key = if rests.len() % 2 == 0 {
+                TransientKey::Hint([0.0; 2])
+            } else {
+                TransientKey::Within([0.0; 2])
+            };
+            let parts = made.next_keyed(a + b, a - b, key);
+            assert_eq!(parts.strikes, [0.0; 2]);
+            rests.push(parts.rest);
+        }
+        for i in late..chord.len() {
+            let (a, b) = (chord[i - late], hits[i - late]);
+            assert_eq!(rests[i], [a + b, a - b]);
+        }
+    }
+
+    #[test]
+    fn the_two_parts_of_a_keyed_split_sum_to_the_sound_delayed() {
+        let (chord, hits, _) = chord_and_hits();
+        let mut made = TransientSplit::new(RATE, WITHIN_MS);
+        let late = made.latency();
+        let mut sums = Vec::new();
+        let mut any = 0.0f32;
+        for (a, b) in chord.iter().zip(&hits) {
+            let parts = made.next_keyed(a + b, a + 0.5 * b, TransientKey::Hint([*b, 0.5 * b]));
+            any = any.max(parts.strikes[0].abs());
+            sums.push([
+                parts.strikes[0] as f64 + parts.rest[0] as f64,
+                parts.strikes[1] as f64 + parts.rest[1] as f64,
+            ]);
+        }
+        assert!(any > 0.05, "the key took nothing: {any}");
+        for i in late..chord.len() {
+            let (a, b) = (chord[i - late] as f64, hits[i - late] as f64);
+            assert!((sums[i][0] - (a + b)).abs() < 1e-6);
+            assert!((sums[i][1] - (a + 0.5 * b)).abs() < 1e-6);
+        }
+    }
+
     #[test]
     fn silence_in_is_silence_in_both_parts() {
         let mut made = TransientSplit::new(RATE, WITHIN_MS);
@@ -1180,7 +1400,7 @@ mod tests {
                 Some(db) => println!("pushed {db} dB into a limiter: {crest:.1}"),
                 None => println!("as recorded: {crest:.1}"),
             }
-            for length in [15.0f32, 60.0] {
+            for (length, keyed) in [(15.0f32, 0), (60.0, 0), (15.0, 1), (15.0, 2)] {
                 let mut made = TransientSplit::new(RATE, WITHIN_MS);
                 made.foretells = foretelling();
                 made.set(&TransientShape {
@@ -1192,9 +1412,21 @@ mod tests {
                 // Where the reading starts to strike.
                 let (mut struck, mut was) = (Vec::new(), false);
                 for (i, (a, b)) in rest.iter().zip(&drums).enumerate() {
-                    let (_, of) = made.step(a + b, a + b, [*a, *b]);
-                    of_rest.push(of[0] as f32);
-                    of_drums.push(of[1] as f32);
+                    // Keyed, the drums themselves say where they are.
+                    let key = match keyed {
+                        1 => Some(TransientKey::Hint([*b, *b])),
+                        2 => Some(TransientKey::Within([*b, *b])),
+                        _ => None,
+                    };
+                    let (parts, of) = made.step_keyed(a + b, a + b, key, [*a, *b]);
+                    if keyed == 2 {
+                        // The strikes are the key's and nothing else.
+                        of_rest.push(0.0);
+                        of_drums.push(parts.strikes[0]);
+                    } else {
+                        of_rest.push(of[0] as f32);
+                        of_drums.push(of[1] as f32);
+                    }
                     let is = (0..TRANSIENT_BANDS).any(|band| made.reading.open(band) > 0.0);
                     if is && !was {
                         struck.push(i);
@@ -1233,7 +1465,8 @@ mod tests {
                     .map(|at| share_db(&of_rest, &rest, late, *at, *at + 480))
                     .collect();
                 println!(
-                    "  {length} ms | {heard} of {}, {:.1} | {:.1}, {:.1} | {:.1}, {:.1}",
+                    "  {length} ms{} | {heard} of {}, {:.1} | {:.1}, {:.1} | {:.1}, {:.1}",
+                    ["", ", the drums as a hint", ", the drums as a key within"][keyed],
                     hits.len(),
                     away as f32 * RATE / (to - from) as f32,
                     middle(&mut left),
@@ -1243,7 +1476,7 @@ mod tests {
                 );
                 // For a closer look outside: what went to the
                 // strikes of each, as late as the split is.
-                if let (Ok(dir), None) = (std::env::var("PLAYED_OUT"), push) {
+                if let (Ok(dir), None, 0) = (std::env::var("PLAYED_OUT"), push, keyed) {
                     for (name, part) in [("rest", &of_rest), ("drums", &of_drums)] {
                         let bytes: Vec<u8> =
                             part[late..].iter().flat_map(|x| x.to_le_bytes()).collect();

@@ -79,7 +79,11 @@ below: under a dense bed the split takes 3 dB of a drum hit's first
 10 ms, as the published reference does; and in a pushed mix the
 foretelling brings the bed along with a hit, which is the next
 thing to mend. Stage 2 is not to lean on the strikes being clean
-until those figures move.
+until those figures move. The split also takes a key now: with the
+drums at the limiter's side input, as a thing that is within the
+mix, 11 dB of a hit is taken and none of the rest, however dense or
+pushed. That is for whoever has the drums to hand; the limiter with
+no key is what most will use, and is what the figures above are.
 
 **Stage 1. One band, two stages, and the ceiling.**
 A slow stage that follows the level and a fast one that takes the
