@@ -1,0 +1,65 @@
+{
+  "plugin": "second-wind",
+  "kind": "Transient-split effects: the hit parted from the ring and something done to the hit, here played again",
+  "leaders": [
+    {
+      "who": "Eventide Physion Mk II",
+      "does": "Paid. Splits a sound into Transient and Tonal parts that sum back to the sound (Structural Split, with Source Type, Focus, Trans Decay and Smoothing), and puts an effect on each: on the transients a Delay (tempo-synced or free, up to 4 s, with feedback), a Tap Delay of up to 32 taps over 4 s, Dynamics, a Phaser, a Reverb or a Gate and EQ; on the tonal part a Delay, Compressor, Pitch, Chorus, Reverb, Tremolo or EQ. Every repeat of a transient is set by a time or a tempo",
+      "source": "https://www.fullcompass.com/common/files/32104-EventidePhysionUserGuide.pdf"
+    },
+    {
+      "who": "Image-Line Transmitter",
+      "does": "Paid, in FL Studio. Splits the sound into Transient and Sustain paths by a detector (Sensitivity, Mode, and Hold, how long a transient lasts before it counts as sustain), with effects on each path, among them a Bounce of echo taps whose spacing follows a Time Curve and whose loudness an Amp Curve, and a Delay timed in ms or to the tempo",
+      "source": "https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Transmitter.htm"
+    },
+    {
+      "who": "Image-Line Transporter",
+      "does": "Paid, in FL Studio. A real-time relooping effect that triggers loops from transients detected in the sound coming in, with loop lengths set by a least length and a ratio, by the project's tempo, by a Bouncing Rate that changes the length each cycle, or adapted to how often transients come",
+      "source": "https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Transporter.htm"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The ring's level over the last four seconds as a line, the hits heard and the hits played again as marks on it, and the step down the ring must fall before the next comes drawn as a line it is falling toward, so a person sees the pace come out of the decay. Physion shows its two effect chains and the split's settings, Transmitter its two paths and their effects: neither shows when anything will repeat. The picture is drawn from meters a block at a time, so a hit is placed to within a block."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away. Repeats steps by whole hits."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit, and Mix to hear the hits again beside the sound. Forgotten when the editor closes, as everywhere in the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting says at the foot what it does to the hits again; Depth says it is how far the ring falls, which is what sets the pace."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the picture drawn at whatever size its glass is."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look and a repeat none of the three make: one whose time is the sound's own decay. But nobody has listened to it, and the split it reads takes the first tenth of a second of a new note for itself, so on a note it has not heard before the first hit again comes up to a tenth of a second later than the plain sum of Depth over the decay. Physion and Transmitter put a dozen effects on either part; this does one thing."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, each for a kind of sound (drums, plucks, a piano, a wide pick, a long hit). Physion ships a library of presets by instrument and by use."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats the two sides alike: the hits again lean left and right with Spread, but nothing is done to the middle or the sides apart",
+    "tube": "There is no valve in it: the hit is played again as it was",
+    "transformer": "There is no transformer in it: the hit is played again as it was",
+    "quality": "It bends nothing: the hit is played again with a gain and a low-pass, which make no harmonics for an oversampler to keep from folding",
+    "levels": "It bends nothing, so how hard the sound goes in changes no tone; the Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": "The ring it follows and the hit it plays again are one sound's, and that is the idea: each sound's own decay sets its own pace. Another track's ring timing this track's hit would be a trigger, a different plugin, and is written down as a next step in NOVELTY.md",
+    "eq": "Its one tone setting is a low-pass on the hits again; an equaliser's bands would be a second picture with nothing to do with the pace",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+  }
+}

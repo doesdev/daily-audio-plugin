@@ -33,6 +33,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Bifilar (7 December) | 1.5% | 1.9% |
 | Small Hours (7 December) | 2.0% | 4.1% |
 | Tickler (7 December) | 0.70% | 1.4% |
+| Second Wind (8 December) | 3.8% | 8.2% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -376,6 +377,18 @@ every filter; the bands' running means are one chain a side and
 could run the two sides abreast. None tried.
 
 ## Open
+
+- Second Wind (8 December 2026) is the first plugin on the
+  transient split, and the dearest plugin yet at 96 kHz: 7.9% to 8.2%
+  of a core there and 3.8% to 4.3% at 48 kHz, against the suite's
+  ceiling of 10%. Nearly all of it is the split: timed alone the same
+  day it was 3.6% at 48 kHz and 8.5% at 96 kHz on a tone with a hit
+  every fifth of a second, and everything Second Wind adds about
+  0.1%. The split runs at the host's rate however high, where the
+  room runs at half above 64 kHz (`docs/reverb.md`); doing the same
+  for the split, or the shared first filters named above, is what
+  would give a plugin on it room at 96 kHz. A kit change, in its own
+  pull request.
 
 - These numbers are from one Linux machine. Nothing has been timed on
   Windows or in a host, and a host's own cost for each parameter

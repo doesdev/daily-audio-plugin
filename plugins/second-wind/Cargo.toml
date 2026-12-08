@@ -1,0 +1,37 @@
+[package]
+name = "second-wind"
+version = "0.1.0"
+description = "The hit comes again each time the ring has fallen as far as Depth"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Named after the plugin: cargo puts every package's examples in one
+# folder, so a second plugin's `spec` would overwrite this one's.
+[[example]]
+name = "second-wind-spec"
+path = "examples/spec.rs"
+
+[[example]]
+name = "second-wind-demo"
+path = "examples/demo.rs"
+
+# Writes docs/scenes.json: the meters' last four seconds in each scene
+# are the plugin's own, played the sounds the demos play.
+[[example]]
+name = "second-wind-scenes"
+path = "examples/scenes.rs"
+
+[dependencies]
+kit = { workspace = true }
+kit-dsp = { workspace = true }
+kit-vst3 = { workspace = true }
+kit-clap = { workspace = true }
+kit-webui = { workspace = true }
+
+[dev-dependencies]
+kit-test = { workspace = true }

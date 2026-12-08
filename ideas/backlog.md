@@ -43,6 +43,14 @@ follows another track. The same quench as an effect was made on
 of the track; left from it, a tank that follows the note played
 rather than one set by hand.
 
+The run of 2026-12-08 took the transient and sustain lever onto the
+kit's new split, which no plugin had used, and made Second Wind: a
+sound's hit played again each time its own ring has fallen as far as
+Depth. It was not on this list. Left from it and not searched: one
+track's ring timing another track's hit (a sidechain), and the hit
+played again taken from the strike of the moment rather than the
+one that began the ring.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 
