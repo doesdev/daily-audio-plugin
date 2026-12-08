@@ -25,20 +25,25 @@ striking, and how much of the whole sound is.
 and the rest as two sounds, 1 to 5 ms late, that sum to the sound
 exactly. Before it splits anything it takes out of the sound what
 could have been foretold from what the sound was doing: the notes
-already sounding. That is this project's own step, and it is why a
-split 4 ms late now does on most of the sounds here what the best
-published one does with the whole file in hand, and on some does
-more.
+already sounding. That is this project's own step. On the sounds
+the tests make, and on recorded piano notes, it is why a split 4 ms
+late does what the best published one does with the whole file in
+hand, and on some does more. On a dense recording it does nothing,
+and in a mix that has been pushed it can do harm: "What it does to
+played sound, and to a pushed mix" below is the plain account.
 
 **Built, for the tests only: the reference.** The best published
-split, run on the same made sounds: the number to beat.
+split, run on the same sounds: the number to beat.
 
-**Not built:** a foretelling that keeps up with a note that moves
-(vibrato, a glide), and a way to tell a new note from a burst of
-noise in its first few milliseconds. Those are step 5 below. Until
-they are done the split is no better than a share of each band
-where the notes under a strike are unsteady, and a hat's tail is cut
-as short as a note's start.
+**Built, for the tests only: the measure on played sound.** The
+drums of a recording and the rest of it, each followed through the
+split and through the reference, as recorded and pushed into a
+limiter. No recording is kept here.
+
+**Not built:** a foretelling that holds when the mix has been
+pushed, one that learns a note in less than a fifth of a second,
+one that keeps up with a note that moves, and a way to tell a new
+note from a burst of noise. Those are steps 6 to 8 below.
 
 Neither is a tool in `scripts/benchmarks.js`'s `TOOLS` yet. They
 become one when they have settings a plugin takes and a face on the
@@ -101,8 +106,10 @@ windows.
 | 2 | A split by band: each band's strikes are a share of the band, the rest is the input less those | 1 to 5 ms | Built |
 | 3 | The offline reference: the two-resolution soft masks, to measure every quicker split against | A file | Built, for the tests |
 | 4 | Foretelling: what the sound was already doing is carried on and taken out before the split, so a strike is parted from what is new and not from the whole | None added | Built |
-| 5 | A foretelling that keeps up with notes that move, and tells a new note from a burst of noise | None added | Next |
-| 6 | The leaders' own splits measured on the same made sounds, and a listening test | | |
+| 5 | The measure on played sound: the drums of a recording and the rest of it followed through the split, as recorded and pushed into a limiter | | Built, for the tests, on two recordings |
+| 6 | A foretelling that holds in a pushed mix: what was foretold is fitted in level to the sound before it is taken off | None added | Next |
+| 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
+| 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
 
 Step 4 was to have been a split by soft masks in the spectrum, 10 to
 25 ms late: the published way, made to fit a shorter wait. It was
@@ -472,24 +479,144 @@ limiter's own tests and a listener (`docs/limiter.md`, Stage 2).
 **Ahead of a strike the kit's split is cleaner.** The reference's
 short window spreads a strike 5 ms either side of itself.
 
+## What it does to played sound, and to a pushed mix
+
+Everything above is on sounds the tests make. This is on two
+recordings, with the drums and everything else as separate sounds,
+so each can be followed through the split exactly as on the made
+sounds. Neither recording is kept here; "Sources" says where they
+are from and the tests say how to run them
+(`PLAYED=/dir cargo test --release -p kit-dsp to_played_sound -- --ignored --nocapture`).
+
+A mix that reaches a limiter has often been pushed already: loud,
+flat, its hits no longer standing clear of what is under them. So
+each recording is measured as it is and again turned up 6, 12 and
+18 dB into a limiter that gives way at once and lets go over 50 ms.
+A limiter is one gain on the whole mix, so the drums by that gain
+are still the drums' share of it, and can still be followed.
+Clipping cannot be shared out that way and is not measured.
+
+Each cell: of the drums, what is left in the rest; of the rest,
+what comes with the strikes. Both in dB, over a hit's first 10 ms,
+for the middle hit of them all, Length at 15 ms, the split 4.2 ms
+late. Lower is better in both.
+
+**Six seconds of a rock band: bass, guitars with drive, a voice.**
+
+| The mix | Peak over mean | Kit | Kit, no foretelling | Reference, transients | Reference, with its noise |
+|---|---|---|---|---|---|
+| As recorded | 23 dB | -3.3, -18.3 | -3.1, -19.9 | -3.0, -21.6 | -15.1, -5.3 |
+| Pushed 6 dB | 10.6 dB | -3.3, -19.1 | -3.0, -20.8 | -2.6, -23.5 | -15.2, -6.4 |
+| Pushed 12 dB | 8.4 dB | -3.1, -21.9 | -2.8, -22.9 | -2.1, -26.1 | -14.5, -6.1 |
+| Pushed 18 dB | 7.9 dB | -2.6, -23.3 | -2.6, -23.7 | -1.9, -27.4 | -14.2, -5.8 |
+
+**Recorded piano notes, singly and as a chord, under the same drums.**
+
+| The mix | Peak over mean | Kit | Kit, no foretelling | Reference, transients | Reference, with its noise |
+|---|---|---|---|---|---|
+| As recorded | 19.9 dB | -15.0, -25.5 | -3.9, -21.3 | -14.3, -23.8 | -16.2, -14.5 |
+| Pushed 6 dB | 11.4 dB | -13.5, -24.2 | -4.0, -20.9 | -14.3, -22.5 | -16.3, -13.6 |
+| Pushed 12 dB | 9.1 dB | -10.2, -16.0 | -4.2, -23.5 | -11.5, -19.6 | -17.1, -11.1 |
+| Pushed 18 dB | 7.9 dB | -7.8, -19.5 | -3.7, -24.1 | -9.4, -19.5 | -17.0, -9.5 |
+
+What this says, plainly.
+
+**Under a clean bed that holds, the foretelling is worth 11 dB on a
+recording too.** Under the piano the middle hit is taken to 15 dB
+where it was taken to 4, with less of the piano coming along, and
+that is level with the reference's transients, 4 ms late against a
+whole file. The made sounds said 70 dB; a recorded note is foretold
+to about 20, by a copy of the kit's foretelling run outside it.
+
+**Under a dense bed it is worth nothing.** On the rock recording the
+kit with foretelling, the kit without, and the reference's
+transients all take 3 dB of a hit's first 10 ms and bring 18 to 22
+dB of the rest. Band by band, none of the three takes more than a
+decibel or so of the drums under 2 kHz, summed over the hits, where
+the rest is as loud as the drums; over 2 kHz they take 6 to 11. The reference with its
+noise added takes 15 dB and brings half the band with it. All of
+them sit on one line: take more, bring more.
+
+**That is not a fault a better foretelling mends.** How far those
+stems can be foretold at all was tried outside the kit, with far
+more than the kit spends: a sum of the last 256 samples, fitted to
+the 85 ms before, tried on the next 5 ms of each stem alone. The
+middle try left 2.6 dB of the bass unforetold, 3.3 of the guitars,
+5.5 of the voice, 1.5 of the three together. A driven guitar is not
+a sound whose next 5 ms follows from its last 85.
+
+**Pushed, the foretelling gives back what it won, and then
+harms.** A limiter ahead of the split pulls the whole mix down at
+each hit. What was foretold is the bed at the level it had before
+the hit; the bed that arrives is quieter; the difference is a copy
+of the bed, upside down, in what is new, and it goes to the
+strikes. Under the piano at 12 dB of push, 16 dB of the bed comes
+with a hit where 23.5 does with no foretelling at all. Step 6.
+
+**The made sounds say the same, and a test now holds it.** The
+chord under a run of hits, pushed the same way
+(`hits_on_a_chord_pushed_into_a_limiter_still_come_apart_from_it`):
+every hit is still struck at; 22, 19 and 20 dB of the chord is kept
+out of the strikes at 6, 12 and 18 dB of push, where 42 is in a mix
+left alone; of a hit's first 5 ms no more than 18, 10.5 and 8 dB
+is left. With no foretelling the chord is kept out by 28 to 35 dB
+and the hits are hardly taken (5, 1.6 and 1.2 dB). So in a pushed
+mix the foretelling still finds the hits and now pays for them in
+bed. The test holds today's figures so they get no worse; step 6
+is to raise them.
+
+**The reading itself holds.** It strikes at 12 of the 14 hits on
+the rock recording and 11 of 13 on the piano, at every push. It
+also starts a strike 37 to 47 times a second away from any of those
+hits in the rock recording, and 11 to 15 under the piano. Some of
+those are hats and ghost notes the measure does not count as hits,
+and some are the bed's own notes starting; how many are neither is
+not known.
+
+Three other things were tried outside the kit on the same
+recordings and are not built.
+
+- **A finer share.** Bins 94 and 187 Hz wide in place of ten bands,
+  the bed in each taken as the middle of its last 150 ms, looking
+  back only. It lands on the same line as the kit's bands and the
+  reference: at the same 3 dB taken it brings the same 20.
+- **The turn carried on.** Each bin of a 10 ms frame goes on, sample
+  by sample, at the pace and the change of pace it has been turning
+  at, on what the slow foretelling leaves. On made sounds it takes
+  vibrato from 2 dB foretold to 32, tremolo from 8 to 20, a glide
+  from 2 to 28, and a recorded piano note a quarter second old is
+  foretold to 21 dB where the slow foretelling alone has reached 8.
+  On the rock stems it adds 3 dB on the voice and nothing else. By
+  a rough count, not a measurement, it would about double the
+  split's cost. Step 7, when a recording says it is worth it.
+- **Foretelling each stem alone**, as above.
+
 ## Where it is under
 
+- **On a dense recording the split takes little and the
+  foretelling adds nothing.** 3 dB of a hit's first 10 ms, level
+  with the reference's transients and no better. Nothing tried
+  here, built or not, leaves the line the three sit on. What might:
+  knowing what this drum sounded like the last time it was hit,
+  which no split here uses. Not tried.
+- **In a pushed mix the foretelling brings the bed with a hit.**
+  Up to 7.5 dB more of it than no foretelling, at 12 to 18 dB of
+  push. Step 6: what was foretold is fitted in level to what
+  arrives before it is taken off.
+- **A new note is not foretold for a fifth of a second.** A chord
+  that starts with a hit, as chords do, is no better parted from it
+  than before. Step 7.
 - **Notes that move are not foretold.** Vibrato, tremolo and glides
   are taken out by a few decibels where a steady note is taken out
-  by 70.
-  Most music moves. Step 5: shorter frames high up, so a note is
-  foretold less far ahead.
+  by 70. Step 7.
 - **A new note and a burst of noise are shut out alike.** Length
   ends a strike, and has to be short enough to let a new note go. A
-  hat's tail goes with it. Step 5: a new note can be foretold from
-  itself a few frames in and a hat cannot, which is a way to tell
-  them apart.
-- **Over noise it is no better, and half a decibel worse.** What is
-  learned from eight frames of noise is not quite nothing.
+  hat's tail goes with it. Step 8.
+- **The reading is busy on a dense mix**: 37 to 47 strikes a second
+  begun away from the hits counted, on the one such recording.
 - **A faint strike in a busy band is missed about half the time.**
   One 6 dB over steady noise at its own pitch is found 19 to 25
-  times in 40, and one 10 dB over every time. The reading of what
-  is new could find more, and is not yet trusted to.
+  times in 40, and one 10 dB over every time.
 - **Fast sweeps read as strikes.** Above 5 octaves a second a
   sweeping tone begins to, in full by 20.
 - **`most` is full for a faint swell**, as said above.
@@ -499,17 +626,16 @@ short window spreads a strike 5 ms either side of itself.
   settled when the limiter takes it (`docs/limiter.md`, Stage 1),
   not guessed here.
 - **It costs 3% of a core.**
-- **None of the leaders has been measured on these sounds.** The
-  reference is a paper's method, written here from the paper. "Past
-  the best published" is measured; "past Eventide" is not. Step 6.
+- **Two recordings are not music.** Twelve seconds, one of them
+  coded lossily before it got here, one drummer. No clean guitar,
+  no strings, no synth pad, no finished master, nothing clipped.
+  Every claim about played sound here is about those two.
+- **None of the leaders has been measured on any of it.** The
+  reference is a paper's method, written here from the paper. Step
+  8.
 - **Nobody has listened to either part.** Every figure here is a
   sum. Whether the strikes sound like strikes is not known, nor
   what the foretelling's mistakes sound like.
-- **Real recordings were not used.** The sets the papers use (IDMT,
-  ENST, MUSDB18) are licensed for research only, so the tests make
-  their own sounds. Made sounds are steadier than played ones, and
-  steadiness is exactly what the foretelling lives on: on recordings
-  it will do less well than here, and how much less is not known.
 
 ## What it costs
 
@@ -571,8 +697,22 @@ processing. None of this is a lawyer's opinion.
   Torrésani, Fastl and Zwicker directly.
 - Every threshold in the tests is this project's own, drawn from
   what the ear masks. None is an industry's.
+- The figures on played sound are from two short recordings, and the
+  three things tried outside the kit were tried in a script that is
+  not kept here: their figures are a first look, not a measurement
+  anyone can run again from this repository.
+- The hits in a recording are found by a simple rule (5 ms of the
+  drums 9 dB over the 20 ms before): it finds kicks and snares and
+  misses most hats.
 
 ## Sources
+
+- The rock recording: six seconds of The Easton Ellises, "Falcon
+  69", with its drums, bass, other and voice as separate sounds,
+  as shipped inside the `stempeg` Python package (a MUSDB18 sample,
+  coded as AAC). The piano notes: the test sounds shipped inside the
+  `simpleaudio` Python package. Both were used on the machine that
+  ran the tests and neither is in this repository.
 
 - Fierro and Välimäki, "Enhanced Fuzzy Decomposition of Sound Into
   Sines, Transients, and Noise", JAES 71(7/8), 2023:

@@ -69,8 +69,17 @@ takes the notes already sounding out of the sound before it splits,
 by foretelling them from what they were, and on notes that hold
 still it now leaves less of them with a strike than the best
 published split does with the whole file in hand. Where the notes
-move it is no better than a share of each band, and that is next,
-with the leaders' own baselines, alongside Stages 1 to 3.
+move it is no better than a share of each band.
+
+A limiter is fed mixes that are already loud, flat and crowded, so
+the split is now measured on recordings, as they are and pushed
+into a limiter first (`docs/transients.md`, "What it does to played
+sound, and to a pushed mix"). What that showed bears on every stage
+below: under a dense bed the split takes 3 dB of a drum hit's first
+10 ms, as the published reference does; and in a pushed mix the
+foretelling brings the bed along with a hit, which is the next
+thing to mend. Stage 2 is not to lean on the strikes being clean
+until those figures move.
 
 **Stage 1. One band, two stages, and the ceiling.**
 A slow stage that follows the level and a fast one that takes the

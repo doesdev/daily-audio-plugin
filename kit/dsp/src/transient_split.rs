@@ -1052,6 +1052,52 @@ mod tests {
         }
     }
 
+    // A limiter is fed mixes that have been pushed already: turned
+    // up into another limiter, so that the hits no longer stand
+    // clear and everything under a hit is pulled down as it lands.
+    // The hits are still struck at and still mostly taken. The chord
+    // is not kept out as it is in a mix left alone (42 dB there, 19
+    // here): what was foretold for it is louder than what arrives
+    // once the mix is pulled down, and the difference goes to the
+    // strikes. These are what it does today, held so it gets no
+    // worse; `docs/transients.md`, step 6, is to make it better.
+    #[test]
+    fn hits_on_a_chord_pushed_into_a_limiter_still_come_apart_from_it() {
+        let (chord, hits, starts) = chord_and_hits();
+        for push in [6.0, 12.0, 18.0] {
+            let (chord, hits) = pushed(&chord, &hits, push);
+            let mut made = TransientSplit::new(RATE, WITHIN_MS);
+            made.foretells = foretelling();
+            let late = made.latency();
+            let (mut of_chord, mut of_hits, mut struck) = (Vec::new(), Vec::new(), Vec::new());
+            for (a, b) in chord.iter().zip(&hits) {
+                let (_, of) = made.step(a + b, a + b, [*a, *b]);
+                of_chord.push(of[0] as f32);
+                of_hits.push(of[1] as f32);
+                struck.push((0..TRANSIENT_BANDS).any(|band| made.reading.open(band) > 0.0));
+            }
+            let n = chord.len() - late;
+            let came = share_db(&of_chord, &chord, late, 9_600, n);
+            let mut worst = f64::MIN;
+            for at in &starts {
+                // The reading strikes within 15 ms of every hit.
+                assert!(
+                    struck[*at..*at + 720].iter().any(|s| *s),
+                    "pushed {push} dB: the hit at {at} was not struck at"
+                );
+                worst = worst.max(left_db(&of_hits, &hits, late, *at, *at + 240));
+            }
+            assert!(
+                came <= -17.0,
+                "pushed {push} dB: {came} dB of the chord is in the strikes"
+            );
+            assert!(
+                worst <= -6.0,
+                "pushed {push} dB: {worst} dB of a hit's first 5 ms is left"
+            );
+        }
+    }
+
     #[test]
     fn silence_in_is_silence_in_both_parts() {
         let mut made = TransientSplit::new(RATE, WITHIN_MS);
@@ -1097,6 +1143,117 @@ mod tests {
             rest.push(parts.rest[0]);
         }
         (strikes, rest, made.latency())
+    }
+
+    // What it does to played sound, where there is some to hand: the
+    // drums of a recording, and everything else in it, as two files
+    // of one side each at 48 kHz, 32 bit floats, in the directory
+    // `PLAYED` names (`drums.f32` and `rest.f32`). None is kept here.
+    // The same again pushed into a limiter, as a mix is that reaches
+    // one: louder, flatter, its hits no longer standing clear.
+    // `PLAYED=/dir cargo test --release -p kit-dsp what_the_split_does_to_played_sound -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_the_split_does_to_played_sound() {
+        let Some((drums, rest)) = played() else {
+            println!("no played sound: set PLAYED");
+            return;
+        };
+        let starts = onsets(&drums);
+        println!(
+            "{} drum hits found in {:.1} s",
+            starts.len(),
+            drums.len() as f32 / RATE
+        );
+        println!(
+            "each line: peak over mean of the mix (dB) | hits the reading struck at, strikes a second away from any hit | over a hit's first 10 ms, the middle hit of them all: drums left in the rest, the rest come with the strikes (dB) | over the whole: left, come"
+        );
+        for push in [None, Some(6.0), Some(12.0), Some(18.0)] {
+            let (drums, rest) = match push {
+                Some(db) => pushed(&drums, &rest, db),
+                None => (drums.clone(), rest.clone()),
+            };
+            let mix: Vec<f32> = drums.iter().zip(&rest).map(|(a, b)| a + b).collect();
+            let peak = mix.iter().fold(0.0f32, |most, x| most.max(x.abs())) as f64;
+            let crest = db(peak * peak * mix.len() as f64 / energy(&mix));
+            match push {
+                Some(db) => println!("pushed {db} dB into a limiter: {crest:.1}"),
+                None => println!("as recorded: {crest:.1}"),
+            }
+            for length in [15.0f32, 60.0] {
+                let mut made = TransientSplit::new(RATE, WITHIN_MS);
+                made.foretells = foretelling();
+                made.set(&TransientShape {
+                    length_ms: length,
+                    ..TransientShape::default()
+                });
+                let late = made.latency();
+                let (mut of_rest, mut of_drums) = (Vec::new(), Vec::new());
+                // Where the reading starts to strike.
+                let (mut struck, mut was) = (Vec::new(), false);
+                for (i, (a, b)) in rest.iter().zip(&drums).enumerate() {
+                    let (_, of) = made.step(a + b, a + b, [*a, *b]);
+                    of_rest.push(of[0] as f32);
+                    of_drums.push(of[1] as f32);
+                    let is = (0..TRANSIENT_BANDS).any(|band| made.reading.open(band) > 0.0);
+                    if is && !was {
+                        struck.push(i);
+                    }
+                    was = is;
+                }
+                let (from, to) = (12_000, drums.len() - late);
+                let hits: Vec<usize> = starts
+                    .iter()
+                    .copied()
+                    .filter(|at| *at >= from && *at + 480 < to)
+                    .collect();
+                // A hit is struck at if the reading starts within
+                // 2 ms before it and 15 ms after.
+                let heard = hits
+                    .iter()
+                    .filter(|at| struck.iter().any(|s| *s + 96 >= **at && *s <= **at + 720))
+                    .count();
+                let away = struck
+                    .iter()
+                    .filter(|s| **s >= from && **s < to)
+                    .filter(|s| {
+                        !starts
+                            .iter()
+                            .any(|at| **s + 240 >= *at && **s <= *at + 2_880)
+                    })
+                    .count();
+                // Hit by hit, and the middle one of them: one loud
+                // hit does not speak for the rest.
+                let mut left: Vec<f64> = hits
+                    .iter()
+                    .map(|at| left_db(&of_drums, &drums, late, *at, *at + 480))
+                    .collect();
+                let mut come: Vec<f64> = hits
+                    .iter()
+                    .map(|at| share_db(&of_rest, &rest, late, *at, *at + 480))
+                    .collect();
+                println!(
+                    "  {length} ms | {heard} of {}, {:.1} | {:.1}, {:.1} | {:.1}, {:.1}",
+                    hits.len(),
+                    away as f32 * RATE / (to - from) as f32,
+                    middle(&mut left),
+                    middle(&mut come),
+                    left_db(&of_drums, &drums, late, from, to),
+                    share_db(&of_rest, &rest, late, from, to),
+                );
+                // For a closer look outside: what went to the
+                // strikes of each, as late as the split is.
+                if let (Ok(dir), None) = (std::env::var("PLAYED_OUT"), push) {
+                    for (name, part) in [("rest", &of_rest), ("drums", &of_drums)] {
+                        let bytes: Vec<u8> =
+                            part[late..].iter().flat_map(|x| x.to_le_bytes()).collect();
+                        let path =
+                            std::path::Path::new(&dir).join(format!("of_{name}_{length}.f32"));
+                        std::fs::write(path, bytes).ok();
+                    }
+                }
+            }
+        }
     }
 
     // What it does, beyond what the tests hold it to: the table in

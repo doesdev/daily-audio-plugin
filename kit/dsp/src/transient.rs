@@ -531,6 +531,79 @@ pub(crate) mod made {
             .collect()
     }
 
+    // Played sound, where there is some: the drums of a recording
+    // and the rest of it, from the directory `PLAYED` names.
+    pub fn played() -> Option<(Vec<f32>, Vec<f32>)> {
+        let dir = std::env::var("PLAYED").ok()?;
+        let read = |name: &str| -> Option<Vec<f32>> {
+            let bytes = std::fs::read(std::path::Path::new(&dir).join(name)).ok()?;
+            Some(
+                bytes
+                    .chunks_exact(4)
+                    .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                    .collect(),
+            )
+        };
+        let (drums, rest) = (read("drums.f32")?, read("rest.f32")?);
+        let n = drums.len().min(rest.len());
+        Some((drums[..n].to_vec(), rest[..n].to_vec()))
+    }
+
+    // Two things as they are in a mix that has been pushed: turned
+    // up by `db` and held under full scale by a limiter that gives
+    // way at once and lets go over 50 ms. A limiter is one gain on
+    // the whole mix, so each thing by that gain is still its share
+    // of the mix, and can be followed through whatever comes after.
+    // Clipping cannot be shared out this way.
+    pub fn pushed(first: &[f32], second: &[f32], db: f64) -> (Vec<f32>, Vec<f32>) {
+        let drive = 10f64.powf(db / 20.0);
+        let lets_go = (-1.0 / (0.05 * RATE as f64)).exp();
+        let mut over = 1.0f64;
+        first
+            .iter()
+            .zip(second)
+            .map(|(a, b)| {
+                let (a, b) = (drive * *a as f64, drive * *b as f64);
+                over = (1.0 + (over - 1.0) * lets_go).max((a + b).abs());
+                ((a / over) as f32, (b / over) as f32)
+            })
+            .unzip()
+    }
+
+    // The middle of some numbers.
+    pub fn middle(of: &mut [f64]) -> f64 {
+        of.sort_by(f64::total_cmp);
+        if of.is_empty() {
+            f64::NAN
+        } else {
+            of[of.len() / 2]
+        }
+    }
+
+    // Where the hits in a sound of drums alone start: where 5 ms of
+    // it is 9 dB over the 20 ms before, and loud enough to count.
+    pub fn onsets(drums: &[f32]) -> Vec<usize> {
+        let power = |from: usize, to: usize| -> f64 {
+            drums[from..to]
+                .iter()
+                .map(|x| (*x as f64).powi(2))
+                .sum::<f64>()
+                / (to - from) as f64
+        };
+        let whole = power(0, drums.len());
+        let (mut found, mut at) = (Vec::new(), 960);
+        while at + 240 < drums.len() {
+            let (now, before) = (power(at, at + 240), power(at - 960, at));
+            if now > 8.0 * before && now > 0.1 * whole {
+                found.push(at);
+                at += 2_400;
+            } else {
+                at += 48;
+            }
+        }
+        found
+    }
+
     // A hit: a burst of noise through a pitch, dying away. `hz` is
     // where it is brightest and `ms` how long it takes to fall to a
     // third.

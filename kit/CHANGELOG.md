@@ -4,6 +4,21 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-08
+
+- The split and the reference can be measured on a recording: the
+  drums and the rest of it as two files, each followed through, as
+  recorded and pushed 6, 12 and 18 dB into a limiter
+  (`docs/transients.md`, "What it does to played sound, and to a
+  pushed mix"). Nothing a plugin does has changed. What the first
+  two recordings showed has: under recorded piano the foretelling
+  is worth 11 dB of a drum hit, under a dense rock band nothing,
+  and in a mix pushed hard it brings up to 7.5 dB more of the bed
+  along with a hit than no foretelling would. A test on made
+  sounds now holds the split to what it does in a pushed mix, so
+  it gets no worse while that is mended. The plan in
+  `docs/transients.md` is reordered round that.
+
 ## 2026-12-07
 
 - The split now takes the notes already sounding out of a sound

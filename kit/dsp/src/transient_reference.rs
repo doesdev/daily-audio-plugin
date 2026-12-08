@@ -355,6 +355,69 @@ mod tests {
         })
     }
 
+    // Played sound through the reference, as the split's own test of
+    // the same name has it.
+    // `PLAYED=/dir cargo test --release -p kit-dsp what_the_reference_does_to_played_sound -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_the_reference_does_to_played_sound() {
+        let Some((drums, rest)) = played() else {
+            println!("no played sound: set PLAYED");
+            return;
+        };
+        let starts = onsets(&drums);
+        println!(
+            "each line, as transients alone | as transients and noise: over a hit's first 10 ms, the middle hit of them all: drums left, the rest come (dB); over the whole: left, come"
+        );
+        for push in [None, Some(6.0), Some(12.0), Some(18.0)] {
+            let (drums, rest) = match push {
+                Some(db) => pushed(&drums, &rest, db),
+                None => (drums.clone(), rest.clone()),
+            };
+            let [of_rest, of_drums] = followed(&rest, &drums);
+            let (from, to) = (12_000, drums.len());
+            let mut row = match push {
+                Some(db) => format!("  pushed {db} dB:"),
+                None => "  as recorded:".to_string(),
+            };
+            for (kind, (of_rest, of_drums)) in
+                [(&of_rest.0, &of_drums.0), (&of_rest.1, &of_drums.1)]
+                    .into_iter()
+                    .enumerate()
+            {
+                if let (Ok(dir), None) = (std::env::var("PLAYED_OUT"), push) {
+                    for (name, part) in [("rest", of_rest), ("drums", of_drums)] {
+                        let bytes: Vec<u8> = part.iter().flat_map(|x| x.to_le_bytes()).collect();
+                        let path =
+                            std::path::Path::new(&dir).join(format!("ref{kind}_of_{name}.f32"));
+                        std::fs::write(path, bytes).ok();
+                    }
+                }
+                let hits: Vec<usize> = starts
+                    .iter()
+                    .copied()
+                    .filter(|at| *at >= from && *at + 480 < to)
+                    .collect();
+                let mut left: Vec<f64> = hits
+                    .iter()
+                    .map(|at| left_db(of_drums, &drums, *at, *at + 480))
+                    .collect();
+                let mut come: Vec<f64> = hits
+                    .iter()
+                    .map(|at| share_db(of_rest, &rest, *at, *at + 480))
+                    .collect();
+                row += &format!(
+                    " {:.1}, {:.1}; {:.1}, {:.1} |",
+                    crate::transient::made::middle(&mut left),
+                    crate::transient::made::middle(&mut come),
+                    left_db(of_drums, &drums, from, to),
+                    share_db(of_rest, &rest, from, to),
+                );
+            }
+            println!("{row}");
+        }
+    }
+
     // The same sounds as the split's own table, through the
     // reference: `docs/transients.md` sets the two side by side.
     // `cargo test --release -p kit-dsp what_the_reference_does -- --ignored --nocapture`
