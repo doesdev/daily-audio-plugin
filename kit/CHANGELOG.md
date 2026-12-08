@@ -6,6 +6,15 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- A plugin can have more than one sidechain: `const KEYS: u32 = 2;`
+  beside `KEY_IN` gives it a second, a bus of its own in both
+  formats ("Sidechain 2"), read with `Block::key_of(1, ch)` or
+  `Block::keyed_io_of(1, ch)`. It is for the drums and the bass of
+  a mix sent to whatever works on the whole mix, each to be found
+  in it (`TransientSplit::next_fitted`). A host that gives only
+  the first leaves the second silent. Every plugin there is has
+  one or none and is as it was. No real host has been tried with
+  two.
 - A fitted key that reaches the plugin ahead of the sound, or
   behind it, is found out (`TransientSplit::key_lag`). Hosts do not
   all line a side input up with the main one, and three samples

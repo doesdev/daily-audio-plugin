@@ -16,6 +16,10 @@ use vst3::{Class, ComRef};
 // Smallest meter change worth reporting: a tenth of a dB or so.
 const METER_STEP: f64 = 0.0005;
 
+// The most sidechains a plugin may have: each has its arrangement
+// kept.
+const MOST_KEYS: usize = 4;
+
 /// How often, at most, a meter is told to the host: an editor draws
 /// no faster. Every one told is a parameter change the host must
 /// queue on the audio thread and carry to another, so a meter that
@@ -33,7 +37,7 @@ pub struct Processor<P: Plugin> {
     // Speaker arrangements in force, input then output.
     arrangement: [AtomicU64; 2],
     // And the sidechain's, for a plugin that has one.
-    key: AtomicU64,
+    key: [AtomicU64; MOST_KEYS],
     // Meter values last reported to the host.
     reported: Box<[AtomicU64]>,
     // Samples between tellings of the meters, and since the last.
@@ -62,10 +66,15 @@ impl<P: Plugin> Processor<P> {
         unsafe { self.read_param_changes(data.inputParameterChanges) };
         let n = data.numSamples.max(0) as usize;
         let ins = unsafe { channels::<T>(data.inputs, data.numInputs) };
-        // The sidechain is the second input bus, when the host gives it.
-        let key = match data.numInputs > 1 && self.spec.key_in > 0 {
-            true => unsafe { channels::<T>(data.inputs.add(1), 1) },
-            false => &[],
+        // The sidechains are the input buses after the first, as many
+        // as the host gives of them.
+        let width = (self.spec.key_in as usize).max(1);
+        let given = (data.numInputs.max(1) as usize - 1).min(self.spec.keys as usize);
+        let key_of = |input: usize| -> &[*mut T] {
+            match input < given {
+                true => unsafe { channels::<T>(data.inputs.add(1 + input), 1) },
+                false => &[],
+            }
         };
         let main = self.spec.info.audio_in as usize;
         let outs = unsafe { channels::<T>(data.outputs, data.numOutputs) };
@@ -102,7 +111,10 @@ impl<P: Plugin> Processor<P> {
             |ch, start, into| {
                 let src = match ch < main {
                     true => ins.get(ch).or(ins.last()),
-                    false => key.get(ch - main).or(key.last()),
+                    false => {
+                        let key = key_of((ch - main) / width);
+                        key.get((ch - main) % width).or(key.last())
+                    }
                 }
                 .filter(|p| !p.is_null());
                 match src {
@@ -138,9 +150,12 @@ impl<P: Plugin> Processor<P> {
         kResultOk
     }
 
-    // Whether buses of this kind and direction include a sidechain.
-    fn keyed(&self, media: MediaType, input: bool) -> bool {
-        input && media as MediaTypes == MediaTypes_::kAudio && self.spec.key_in > 0
+    // How many sidechains buses of this kind and direction include.
+    fn keyed(&self, media: MediaType, input: bool) -> i32 {
+        match input && media as MediaTypes == MediaTypes_::kAudio {
+            true => self.spec.keys as i32,
+            false => 0,
+        }
     }
 }
 
@@ -204,7 +219,7 @@ impl<P: Plugin> Processor<P> {
                 AtomicU64::new(speakers(spec.info.audio_in)),
                 AtomicU64::new(speakers(spec.info.audio_out)),
             ],
-            key: AtomicU64::new(speakers(spec.key_in)),
+            key: std::array::from_fn(|_| AtomicU64::new(speakers(spec.key_in))),
             reported: spec.meters.iter().map(|_| AtomicU64::new(0)).collect(),
             meter_every: AtomicU32::new(1600),
             // Due at once: the first block tells where the meters are.
@@ -359,7 +374,7 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
     unsafe fn getBusCount(&self, media: MediaType, dir: BusDirection) -> i32 {
         let input = dir as BusDirections == BusDirections_::kInput;
         let main = bus(&self.spec, media as MediaTypes, input).map_or(0, |_| 1);
-        main + i32::from(self.keyed(media, input))
+        main + self.keyed(media, input)
     }
 
     unsafe fn getBusInfo(
@@ -370,13 +385,22 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         info: *mut BusInfo,
     ) -> tresult {
         let input = dir as BusDirections == BusDirections_::kInput;
-        // The sidechain: a second audio input, marked as one, which
-        // the host leaves off until something is routed to it.
-        if let (true, 1, Some(info)) = (self.keyed(media, input), index, unsafe { info.as_mut() }) {
+        // A sidechain: an audio input after the first, marked as
+        // one, which the host leaves off until something is routed
+        // to it.
+        let keys = self.keyed(media, input);
+        if let (true, Some(info)) = (index >= 1 && index <= keys, unsafe { info.as_mut() }) {
             info.mediaType = media;
             info.direction = dir;
-            info.channelCount = self.key.load(Ordering::Relaxed).count_ones() as i32;
-            copy_wstring("Sidechain", &mut info.name);
+            let key = &self.key[index as usize - 1];
+            info.channelCount = key.load(Ordering::Relaxed).count_ones() as i32;
+            let name = match index {
+                1 => "Sidechain",
+                2 => "Sidechain 2",
+                3 => "Sidechain 3",
+                _ => "Sidechain 4",
+            };
+            copy_wstring(name, &mut info.name);
             info.busType = BusTypes_::kAux as BusType;
             info.flags = 0;
             return kResultOk;
@@ -517,20 +541,24 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
     ) -> tresult {
         let info = self.spec.info;
         let wants_in = i32::from(info.audio_in > 0);
-        // A host may leave the sidechain out or name it.
-        let with_key = wants_in + i32::from(self.spec.key_in > 0);
-        if !(num_ins == wants_in || num_ins == with_key) || num_outs != 1 || outputs.is_null() {
+        // A host may leave the sidechains out or name some or all.
+        let keys = self.spec.keys as i32;
+        let named = num_ins - wants_in;
+        if !(0..=keys).contains(&named) || num_outs != 1 || outputs.is_null() {
             return kResultFalse;
         }
         if num_ins > 0 && inputs.is_null() {
             return kResultFalse;
         }
-        // The sidechain may be mono, as wide as built, or off.
-        let key = match num_ins {
-            2 => unsafe { *inputs.add(1) },
-            _ => self.key.load(Ordering::Relaxed),
-        };
-        if ![0, SpeakerArr::kMono, speakers(self.spec.key_in)].contains(&key) {
+        // Each sidechain may be mono, as wide as built, or off.
+        let key: [u64; MOST_KEYS] = std::array::from_fn(|k| match (k as i32) < named {
+            true => unsafe { *inputs.add(wants_in as usize + k) },
+            false => self.key[k].load(Ordering::Relaxed),
+        });
+        if key
+            .iter()
+            .any(|key| ![0, SpeakerArr::kMono, speakers(self.spec.key_in)].contains(key))
+        {
             return kResultFalse;
         }
 
@@ -547,7 +575,9 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         }
         self.arrangement[0].store(input, Ordering::Relaxed);
         self.arrangement[1].store(output, Ordering::Relaxed);
-        self.key.store(key, Ordering::Relaxed);
+        for (held, key) in self.key.iter().zip(key) {
+            held.store(key, Ordering::Relaxed);
+        }
         kResultTrue
     }
 
@@ -561,8 +591,8 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
             return kInvalidArgument;
         };
         let input = dir as BusDirections == BusDirections_::kInput;
-        if index == 1 && input && self.spec.key_in > 0 {
-            *arr = self.key.load(Ordering::Relaxed);
+        if input && index >= 1 && index <= self.spec.keys as i32 {
+            *arr = self.key[index as usize - 1].load(Ordering::Relaxed);
             return kResultOk;
         }
         if index != 0 {

@@ -117,7 +117,7 @@ windows.
 | 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix. Built beside them on 8 December: the foretelling is used only so far as it has been accounting for the sound, nothing is learned from what has only just begun, and a note carried through striking that does not stop fades. That made it safe on 23 bands; it did not make it fit a pushed mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
-| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. A key's lag is found, and made up for where the key is ahead. Next: a second side input in the kit, a plugin that takes one |
+| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. A key's lag is found, and made up for where the key is ahead. The kit gives a plugin a second side input. Next: a plugin that takes them, in a host |
 
 Step 4 was to have been a split by soft masks in the spectrum, 10 to
 25 ms late: the published way, made to fit a shorter wait. It was
@@ -1171,9 +1171,12 @@ Where it is under, plainly:
 - **One quick gain for all keys** fits busses squeezed together. A
   drum bus and a bass bus each with a compressor of its own are
   not that.
-- **The kit gives a plugin one side input**, not two. Cubase and
-  the VST3 format allow several; the kit's hosts and its tests do
-  not yet.
+- **No host has been tried with two side inputs.** The kit gives
+  a plugin as many as it asks for (`Plugin::KEYS`, `docs/kit.md`),
+  each a bus of its own in both formats, and the kit's own test
+  hosts feed each and see it arrive. Cubase is said to take
+  several; that it takes these is not known until a plugin with two
+  is loaded in it.
 - **It costs 5.3% to 5.4% of a core with two keys** while their
   lags are being looked for, 1110 to 1120 ns a sample (less once
   they are settled, by how much not measured), against 2.5% to 2.7% with none: three readings and

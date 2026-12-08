@@ -27,7 +27,7 @@ unsafe extern "C" fn audio_count(plugin: *const clap_plugin, is_input: bool) -> 
     let Some(core) = (unsafe { Core::from(plugin) }) else {
         return 0;
     };
-    u32::from(channels(core, is_input) > 0) + u32::from(is_input && core.spec.key_in > 0)
+    u32::from(channels(core, is_input) > 0) + if is_input { core.spec.keys } else { 0 }
 }
 
 // Every port takes a host's doubles as well as its singles, and all
@@ -44,7 +44,7 @@ unsafe extern "C" fn audio_get(
     let (Some(core), Some(info)) = (unsafe { Core::from(plugin) }, unsafe { info.as_mut() }) else {
         return false;
     };
-    let key = is_input && index == 1 && core.spec.key_in > 0;
+    let key = is_input && index >= 1 && index <= core.spec.keys;
     let count = match key {
         true => core.spec.key_in,
         false => channels(core, is_input),
@@ -59,8 +59,14 @@ unsafe extern "C" fn audio_get(
     };
     // The sidechain: not the main port, and never processed in place.
     if key {
-        info.id = 1;
-        copy(c"Sidechain", &mut info.name);
+        info.id = index;
+        let name = match index {
+            1 => c"Sidechain",
+            2 => c"Sidechain 2",
+            3 => c"Sidechain 3",
+            _ => c"Sidechain 4",
+        };
+        copy(name, &mut info.name);
         info.flags = FINE;
         info.channel_count = count;
         info.port_type = stereo_or_mono;

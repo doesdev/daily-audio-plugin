@@ -245,7 +245,12 @@ and the picture can tell when it is held.
   the input and output. `kit::key(id)` is the one Sidechain switch,
   off by default, since a host hands over an unrouted sidechain as
   silence. In a test, the channels past the plugin's own input are
-  its sidechain.
+  its sidechain. A plugin that needs more than one says how many
+  with `const KEYS: u32 = 2;`: each is `KEY_IN` channels wide, a
+  bus of its own in both formats ("Sidechain", "Sidechain 2"), and
+  the second is read with `block.key_of(1, ch)` or
+  `block.keyed_io_of(1, ch)`. A host that knows of only one gives
+  the first and the rest are silent. Up to four.
 - What a sidechain plugin follows goes through `kit_dsp::Follow`,
   and no plugin filters it itself. Four settings go with `kit::key`:
   `kit::key_of` (Stereo, Middle or Sides, for an effect each side of

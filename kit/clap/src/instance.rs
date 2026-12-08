@@ -475,9 +475,12 @@ unsafe fn channels<'a, T: Held>(
 unsafe fn pass<P: Plugin, T: Held>(core: &Core, runner: &mut Runner<P>, process: &clap_process) {
     let n = process.frames_count as usize;
     let ins = unsafe { channels::<T>(process.audio_inputs, process.audio_inputs_count) };
-    // The sidechain is the second input port, when the host gives it.
-    let key = match process.audio_inputs_count > 1 && core.spec.key_in > 0 {
-        true => unsafe { channels::<T>(process.audio_inputs.add(1), 1) },
+    // The sidechains are the input ports after the first, as many
+    // as the host gives of them.
+    let width = (core.spec.key_in as usize).max(1);
+    let given = (process.audio_inputs_count.max(1) as usize - 1).min(core.spec.keys as usize);
+    let key_of = |input: usize| match input < given {
+        true => unsafe { channels::<T>(process.audio_inputs.add(1 + input), 1) },
         false => &[],
     };
     let main = core.spec.info.audio_in as usize;
@@ -491,7 +494,10 @@ unsafe fn pass<P: Plugin, T: Held>(core: &Core, runner: &mut Runner<P>, process:
         |ch, start, into| {
             let src = match ch < main {
                 true => ins.get(ch).or(ins.last()),
-                false => key.get(ch - main).or(key.last()),
+                false => {
+                    let key = key_of((ch - main) / width);
+                    key.get((ch - main) % width).or(key.last())
+                }
             }
             .filter(|p| !p.is_null());
             match src {
