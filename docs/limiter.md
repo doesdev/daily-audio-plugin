@@ -124,9 +124,21 @@ sides:
   leave a fifth of the mix's highest samples in what is neither
   (the keys are 80% of the sample there, 88% by the estimate of the
   truth), and what is neither has peaks of its own, 1.25 where the
-  mix peaks at 1.82. What the keys could add is telling the kick
-  from the bass inside that low end, which a split by pitch cannot.
-  Not tried.
+  mix peaks at 1.82.
+
+  Telling the kick from the bass inside that low end, which the
+  keys can and a split by pitch cannot, was tried the plain way and
+  bought nothing: each one's low end clipped alone, then the whole,
+  carries 16.8 and 11.1 dB at the two depths where the mix's low
+  end clipped as one carries 13.8 and 7.5. Two things did help. A
+  higher crossover: under 400 Hz, 13.3 and 6.7; under 150, 15.0 and
+  11.3. And a bend in place of the clip: the mix's low end through
+  a smooth curve to the same two depths carries 12.6 and 10.3 with
+  4 dB less that is new than the clip (19.9 and 16.6 dB under the
+  sound against 15.6 and 12.2), and at the gentler depth is the
+  only two-step way here that is under the threshold by the old
+  figure too (2.1 dB under). His chain is a bend, in bands, with a
+  crossover at 250.
 
 **What Kraftur does, as far as it can be read and measured.** It
 is on the owner's masters ahead of the limiter and does most of the
