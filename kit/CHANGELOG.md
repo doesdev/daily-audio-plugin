@@ -6,6 +6,20 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- A fitted bass no longer has the voice in it. The owner listened
+  to the drums and bass found in his own song and heard some of
+  the vocal in the bass. It was the quick gain: worked out from the
+  whole sound at once, over 3 ms, it wobbled with the voice. It is
+  now summed band by band, each band's keys with that band's sound
+  only, and a band counts for as much as the keys have lately been
+  of it. How far the bass as found goes with the raw vocal bus fell
+  from 0.27 to 0.001 between 1 and 2 kHz, where the raw bass bus
+  is 0.001, and nothing was lost: the drums are found to 14.9 dB
+  where the truth is known, from 14.5. He also heard what was left
+  of the two mostly in the sides. That is measured now
+  (`what_fitted_keys_leave_between_the_sides`) and is not the fit's:
+  the side of his print is made by his master chain and is in no
+  bus (`docs/transients.md`, "Between the sides").
 - The split takes keys that have been changed on their way into
   the mix (`TransientSplit::next_fitted`, up to `TRANSIENT_KEYS`
   of them, two). A drum bus sent to a side input is not the drums
@@ -24,7 +38,7 @@ is in that plugin's own `CHANGELOG.md`.
   the key there is nothing else: on the print the strikes hold 8.8
   dB of a hit's first 10 ms where no key gives 1.8 and a hint 2.4,
   and nothing else in the mix comes with them. 4.4% to 5.0% of a
-  core with two keys. No plugin takes one yet, and the kit
+  core with two keys as first built, 4.9% to 5.0% since. No plugin takes one yet, and the kit
   still gives a plugin one side input.
 - The split's foretelling is now used only so far as it has been
   right, and can no longer run away. Measured on 23 real bands for
