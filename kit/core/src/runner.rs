@@ -32,6 +32,7 @@ pub struct Block<'a> {
     frames: usize,
     ins: &'a [Vec<f32>],
     keys: &'a [Vec<f32>],
+    key_in: usize,
     outs: &'a mut [Vec<f32>],
     params: &'a [f64],
     spec: &'static [Param],
@@ -71,7 +72,15 @@ impl Block<'_> {
     /// host has routed to it, silent if nothing is. A mono sidechain
     /// answers for every channel. `None` for a plugin without one.
     pub fn key(&self, ch: usize) -> Option<&[f32]> {
-        let buf = self.keys.get(ch).or(self.keys.last())?;
+        self.key_of(0, ch)
+    }
+
+    /// Channel `ch` of sidechain `input`, counted from nought, for
+    /// a plugin with more than one (`Plugin::KEYS`). As `key`.
+    pub fn key_of(&self, input: usize, ch: usize) -> Option<&[f32]> {
+        let width = self.key_in.max(1);
+        let all = self.keys.get(input * width..(input + 1) * width)?;
+        let buf = all.get(ch).or(all.last())?;
         Some(&buf[..self.frames])
     }
 
@@ -117,7 +126,29 @@ impl Block<'_> {
         }
         (
             of(self.ins, ch, frames),
-            of(self.keys, ch, frames),
+            of(&self.keys[..self.key_in.min(self.keys.len())], ch, frames),
+            &mut self.outs[ch][..frames],
+        )
+    }
+
+    /// The same for sidechain `input`, counted from nought, of a
+    /// plugin with more than one (`Plugin::KEYS`).
+    pub fn keyed_io_of(&mut self, input: usize, ch: usize) -> (&[f32], &[f32], &mut [f32]) {
+        let frames = self.frames;
+        let width = self.key_in.max(1);
+        let key = self
+            .keys
+            .get(input * width..(input + 1) * width)
+            .and_then(|all| all.get(ch).or(all.last()));
+        (
+            match self.ins.get(ch).or(self.ins.last()) {
+                Some(buf) => &buf[..frames],
+                None => &[],
+            },
+            match key {
+                Some(buf) => &buf[..frames],
+                None => &[],
+            },
             &mut self.outs[ch][..frames],
         )
     }
@@ -283,7 +314,7 @@ impl<P: Plugin> Runner<P> {
             rate,
             max,
             ins: buffers_of(P::INFO.audio_in, max),
-            keys: buffers_of(Spec::of::<P>().key_in, max),
+            keys: buffers_of(Spec::of::<P>().key_in * Spec::of::<P>().keys, max),
             outs: buffers_of(P::INFO.audio_out, max),
             settled: P::latency_key(&params),
             params,
@@ -587,6 +618,7 @@ impl<P: Plugin> Runner<P> {
             frames: n,
             ins: &self.ins,
             keys: &self.keys,
+            key_in: Spec::of::<P>().key_in as usize,
             outs: &mut self.outs,
             params: &self.params,
             spec: P::PARAMS,

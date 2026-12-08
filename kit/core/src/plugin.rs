@@ -159,6 +159,10 @@ pub trait Plugin: Send + 'static {
     /// another track to, read with `Block::key`. 0 for none. Only an
     /// effect has one.
     const KEY_IN: u32 = 0;
+    /// How many sidechains, each of `KEY_IN` channels: the second is
+    /// read with `Block::key_of(1, ch)`. A host that knows only of
+    /// one gives the first and leaves the rest silent.
+    const KEYS: u32 = 1;
     /// What kind of thing it is, for a host's menus. Every plugin in
     /// `plugins/` says: the suite fails one that leaves it at `Other`
     /// or names an instrument's kind for an effect.
@@ -216,8 +220,10 @@ pub struct Spec {
     pub params: &'static [Param],
     pub meters: &'static [Param],
     pub assets: &'static [Asset],
-    /// Channels of the sidechain input, 0 for none.
+    /// Channels of each sidechain input, 0 for none.
     pub key_in: u32,
+    /// How many sidechain inputs, 0 for none.
+    pub keys: u32,
     /// What kind of thing it is, for a host's menus.
     pub category: Category,
 }
@@ -232,6 +238,16 @@ impl Spec {
             key_in: match P::INFO.audio_in {
                 0 => 0,
                 _ => P::KEY_IN,
+            },
+            keys: match (P::INFO.audio_in, P::KEY_IN) {
+                (0, _) | (_, 0) => 0,
+                _ => {
+                    if P::KEYS > 1 {
+                        P::KEYS
+                    } else {
+                        1
+                    }
+                }
             },
             category: P::CATEGORY,
         }

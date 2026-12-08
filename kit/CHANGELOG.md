@@ -6,6 +6,33 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-08
 
+- A key given as within the sound (`TransientKey::Within`) now
+  strikes as a fitted key does: while it strikes anywhere, every
+  band of it is the strike. On a dense recording with its own
+  drums as the key it takes 30 dB of a hit's first 10 ms where it
+  took 11, and 27 where the mix was pushed 12 to 18 dB into a
+  limiter first; nothing else comes with it, as before. No plugin
+  takes a key yet.
+- A plugin can have more than one sidechain: `const KEYS: u32 = 2;`
+  beside `KEY_IN` gives it a second, a bus of its own in both
+  formats ("Sidechain 2"), read with `Block::key_of(1, ch)` or
+  `Block::keyed_io_of(1, ch)`. It is for the drums and the bass of
+  a mix sent to whatever works on the whole mix, each to be found
+  in it (`TransientSplit::next_fitted`). A host that gives only
+  the first leaves the second silent. Every plugin there is has
+  one or none and is as it was. No real host has been tried with
+  two.
+- A fitted key that reaches the plugin ahead of the sound, or
+  behind it, is found out (`TransientSplit::key_lag`). Hosts do not
+  all line a side input up with the main one, and three samples
+  out the hits of a fitted key were taken to 2 dB where in time
+  they are taken to 11. The lag is looked for a hundredth of a
+  second either way and found to the sample after about a second
+  and a half of hits. A key that is ahead is kept back by as much,
+  with nothing for a plugin to do. One that is behind is only said
+  to be: making the sound wait is a plugin's to decide. A key that
+  only holds notes does not say, and does not need to. Two keys
+  fitted cost 5.3% to 5.4% of a core while it looks.
 - The split's reset no longer clears what fitted keys need unless
   keys have been fitted since. Second Wind, which takes none, had
   been paying for it at every reset since the keys were added, and

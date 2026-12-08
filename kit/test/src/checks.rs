@@ -137,7 +137,7 @@ pub fn output_is_finite<P: Plugin>() {
 /// the top, its Dark at the top and its Moving at the bottom, which
 /// "everything up" and "everything down" above never put together.
 pub fn settings_at_their_ends_stay_finite<P: Plugin>() {
-    let channels = (P::INFO.audio_in + P::KEY_IN) as usize;
+    let channels = (P::INFO.audio_in + P::KEY_IN * Spec::of::<P>().keys) as usize;
     let mut wild = signals::noise(23);
     // A xorshift for which end each setting is at, seeded, so a
     // failure is found again on the next run.

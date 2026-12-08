@@ -235,7 +235,7 @@ impl Host {
         let buffers = |n: u32| -> Vec<Vec<f32>> { (0..n).map(|_| vec![0.0; block]).collect() };
         let mut input = buffers(spec.info.audio_in);
         let mut output = buffers(spec.info.audio_out);
-        let mut key = buffers(spec.key_in);
+        let mut key = buffers(spec.key_in * spec.keys);
         Self {
             key_ptrs: key.iter_mut().map(|b| b.as_mut_ptr()).collect(),
             key,
@@ -354,16 +354,18 @@ impl Host {
             ctx,
             try_push: Some(out_push),
         };
-        let buffer = |ptrs: &mut Vec<*mut f32>| clap_audio_buffer {
+        let buffer = |ptrs: &mut [*mut f32]| clap_audio_buffer {
             data32: ptrs.as_mut_ptr(),
             data64: std::ptr::null_mut(),
             channel_count: ptrs.len() as u32,
             latency: 0,
             constant_mask: 0,
         };
-        // The input, then the sidechain if the plugin has one.
-        let audio_in = [buffer(&mut self.in_ptrs), buffer(&mut self.key_ptrs)];
-        let given = u32::from(!self.in_ptrs.is_empty()) + u32::from(!self.key_ptrs.is_empty());
+        // The input, then each sidechain the plugin has.
+        let width = (self.spec.key_in as usize).max(1);
+        let mut audio_in = vec![buffer(&mut self.in_ptrs)];
+        audio_in.extend(self.key_ptrs.chunks_mut(width).map(buffer));
+        let given = u32::from(!self.in_ptrs.is_empty()) + audio_in.len() as u32 - 1;
         let mut audio_out = buffer(&mut self.out_ptrs);
         let process = clap_process {
             steady_time: -1,
@@ -444,15 +446,17 @@ impl Host {
                 ctx,
                 try_push: Some(out_push),
             };
-            let buffer = |ptrs: &mut Vec<*mut f64>| clap_audio_buffer {
+            let buffer = |ptrs: &mut [*mut f64]| clap_audio_buffer {
                 data32: std::ptr::null_mut(),
                 data64: ptrs.as_mut_ptr(),
                 channel_count: ptrs.len() as u32,
                 latency: 0,
                 constant_mask: 0,
             };
-            let audio_in = [buffer(&mut in_ptrs), buffer(&mut key_ptrs)];
-            let given = u32::from(!in_ptrs.is_empty()) + u32::from(!key_ptrs.is_empty());
+            let width = (self.spec.key_in as usize).max(1);
+            let mut audio_in = vec![buffer(&mut in_ptrs)];
+            audio_in.extend(key_ptrs.chunks_mut(width).map(buffer));
+            let given = u32::from(!in_ptrs.is_empty()) + audio_in.len() as u32 - 1;
             let mut audio_out = buffer(&mut out_ptrs);
             let process = clap_process {
                 steady_time: -1,
@@ -591,14 +595,14 @@ pub fn conforms<P: Plugin>() {
 
     // The input, and after it a sidechain that is not the main port.
     let ports = host.extension::<clap_plugin_audio_ports>(CLAP_EXT_AUDIO_PORTS);
-    let wanted = u32::from(spec.info.audio_in > 0) + u32::from(spec.key_in > 0);
+    let wanted = u32::from(spec.info.audio_in > 0) + spec.keys;
     assert_eq!(
         unsafe { ports.count.expect("count")(host.plugin, true) },
         wanted
     );
-    if spec.key_in > 0 {
+    for index in 1..=spec.keys {
         let mut port: clap_audio_port_info = unsafe { std::mem::zeroed() };
-        assert!(unsafe { ports.get.expect("get")(host.plugin, 1, true, &mut port) });
+        assert!(unsafe { ports.get.expect("get")(host.plugin, index, true, &mut port) });
         assert_eq!(port.flags & CLAP_AUDIO_PORT_IS_MAIN, 0, "a sidechain");
         assert_eq!(port.channel_count, spec.key_in);
         assert_eq!(port.in_place_pair, clap_sys::id::CLAP_INVALID_ID);

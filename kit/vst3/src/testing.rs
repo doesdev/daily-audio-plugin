@@ -385,7 +385,7 @@ impl Host {
         let buffers = |n: u32| -> Vec<Vec<f32>> { (0..n).map(|_| vec![0.0; block]).collect() };
         let mut input = buffers(spec.info.audio_in);
         let mut output = buffers(spec.info.audio_out);
-        let mut key = buffers(spec.key_in);
+        let mut key = buffers(spec.key_in * spec.keys);
         let key_ptrs = key.iter_mut().map(|b| b.as_mut_ptr()).collect();
         let in_ptrs = input.iter_mut().map(|b| b.as_mut_ptr()).collect();
         let out_ptrs = output.iter_mut().map(|b| b.as_mut_ptr()).collect();
@@ -453,16 +453,18 @@ impl Host {
 
     /// Plays `frames` of `input` into `output`. No allocation.
     pub fn block(&mut self, frames: usize) {
-        let bus = |ptrs: &mut Vec<*mut f32>| AudioBusBuffers {
+        let bus = |ptrs: &mut [*mut f32]| AudioBusBuffers {
             numChannels: ptrs.len() as i32,
             silenceFlags: 0,
             __field0: AudioBusBuffers__type0 {
                 channelBuffers32: ptrs.as_mut_ptr(),
             },
         };
-        // The input, then the sidechain if the plugin has one.
-        let mut inputs = [bus(&mut self.in_ptrs), bus(&mut self.key_ptrs)];
-        let given = i32::from(!self.in_ptrs.is_empty()) + i32::from(!self.key_ptrs.is_empty());
+        // The input, then each sidechain the plugin has.
+        let width = (self.spec.key_in as usize).max(1);
+        let mut inputs = vec![bus(&mut self.in_ptrs)];
+        inputs.extend(self.key_ptrs.chunks_mut(width).map(bus));
+        let given = i32::from(!self.in_ptrs.is_empty()) + inputs.len() as i32 - 1;
         let mut output = AudioBusBuffers {
             numChannels: self.out_ptrs.len() as i32,
             silenceFlags: 0,
@@ -554,15 +556,17 @@ impl Host {
                     None => buf[..n].fill(0.0),
                 }
             }
-            let bus = |ptrs: &mut Vec<*mut f64>| AudioBusBuffers {
+            let bus = |ptrs: &mut [*mut f64]| AudioBusBuffers {
                 numChannels: ptrs.len() as i32,
                 silenceFlags: 0,
                 __field0: AudioBusBuffers__type0 {
                     channelBuffers64: ptrs.as_mut_ptr(),
                 },
             };
-            let mut inputs = [bus(&mut in_ptrs), bus(&mut key_ptrs)];
-            let given = i32::from(!in_ptrs.is_empty()) + i32::from(!key_ptrs.is_empty());
+            let width = (self.spec.key_in as usize).max(1);
+            let mut inputs = vec![bus(&mut in_ptrs)];
+            inputs.extend(key_ptrs.chunks_mut(width).map(bus));
+            let given = i32::from(!in_ptrs.is_empty()) + inputs.len() as i32 - 1;
             let mut output = bus(&mut out_ptrs);
             self.changes_out.0.used.set(0);
             self.notes_out.0.0.borrow_mut().clear();
@@ -715,12 +719,12 @@ pub fn conforms<P: Plugin>() {
     // The input, and after it a sidechain marked as one.
     let audio = MediaTypes_::kAudio as MediaType;
     let into = BusDirections_::kInput as BusDirection;
-    let wanted = i32::from(spec.info.audio_in > 0) + i32::from(spec.key_in > 0);
+    let wanted = i32::from(spec.info.audio_in > 0) + spec.keys as i32;
     assert_eq!(unsafe { host.component.getBusCount(audio, into) }, wanted);
-    if spec.key_in > 0 {
+    for index in 1..=spec.keys as i32 {
         let mut bus: BusInfo = unsafe { std::mem::zeroed() };
         assert_eq!(
-            unsafe { host.component.getBusInfo(audio, into, 1, &mut bus) },
+            unsafe { host.component.getBusInfo(audio, into, index, &mut bus) },
             kResultOk
         );
         assert_eq!(bus.busType, BusTypes_::kAux as BusType, "a sidechain");

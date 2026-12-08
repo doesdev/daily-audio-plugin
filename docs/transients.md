@@ -117,7 +117,7 @@ windows.
 | 6 | A foretelling that does not put into the rest what the sound does not hold, and that holds in a pushed mix: what was foretold is fitted to the sound before it is taken off | None added | Next. Both parts are now bounded by the sound around them, so the fault found on a finished mix cannot raise a peak. Three tries at the fit: two not kept, a third (learning how the bed answers a strike) kept on a branch until it holds on a busy mix. Built beside them on 8 December: the foretelling is used only so far as it has been accounting for the sound, nothing is learned from what has only just begun, and a note carried through striking that does not stop fades. That made it safe on 23 bands; it did not make it fit a pushed mix |
 | 7 | A foretelling that learns a note in a few hundredths of a second and keeps up with one that moves | None added | Tried outside the kit, not built |
 | 8 | Telling a new note from a burst of noise; the leaders' own splits on the same sounds; a listening test | | |
-| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. Next: a key's delay, a second side input in the kit, a plugin that takes one |
+| 9 | Keys fitted to the mix: a bus sent to a side input, found in the mix as it sits there after whatever was done to it | The split's | Built for two keys, measured on the owner's song. A key's lag is found, and made up for where the key is ahead. The kit gives a plugin a second side input. Closed on 8 December as far as the kit goes: what is left is a plugin that takes the keys, tried in a host, and what is listed under "A key fitted to the mix" as not built |
 
 Step 4 was to have been a split by soft masks in the spectrum, 10 to
 25 ms late: the published way, made to fit a shorter wait. It was
@@ -727,14 +727,14 @@ hits the reading struck at with no key:
 
 | The set | Struck at | No key | Hint | Within |
 |---|---|---|---|---|
-| Strings, as recorded | 43 of 51 | -5.5, -8.9 | -10.9, -5.2 | -13.5, none |
-| Strings, pushed 12 dB | 41 of 51 | -3.2, -14.8 | -8.9, -7.5 | -14.6, none |
-| Combo, as recorded | 27 of 51 | -10.8, -14.9 | -13.0, -12.9 | -13.5, none |
-| Combo, pushed 12 dB | 27 of 51 | -8.0, -16.6 | -11.4, -14.0 | -15.7, none |
-| Organ, as recorded | 38 of 51 | -6.7, -10.8 | -9.9, -7.2 | -13.5, none |
-| Organ, pushed 12 dB | 37 of 51 | -3.2, -17.2 | -7.2, -8.9 | -14.6, none |
-| Trumpet, as recorded | 3 of 13 | -11.7, -2.0 | -25.3, -0.4 | -12.5, none |
-| Trumpet, pushed 12 dB | 2 of 13 | -6.6, -1.1 | -22.7, 0.0 | -13.2, none |
+| Strings, as recorded | 43 of 51 | -5.5, -8.9 | -10.9, -5.2 | all, none |
+| Strings, pushed 12 dB | 41 of 51 | -3.2, -14.8 | -8.9, -7.5 | all, none |
+| Combo, as recorded | 27 of 51 | -10.8, -14.9 | -13.0, -12.9 | all, none |
+| Combo, pushed 12 dB | 27 of 51 | -8.0, -16.6 | -11.4, -14.0 | all, none |
+| Organ, as recorded | 38 of 51 | -6.7, -10.8 | -9.9, -7.2 | all, none |
+| Organ, pushed 12 dB | 37 of 51 | -3.2, -17.2 | -7.2, -8.9 | all, none |
+| Trumpet, as recorded | 3 of 13 | -11.7, -2.0 | -25.3, -0.4 | all, none |
+| Trumpet, pushed 12 dB | 2 of 13 | -6.6, -1.1 | -22.7, 0.0 | all, none |
 
 They say what the first two recordings said, and three things more.
 
@@ -933,19 +933,24 @@ cells as above (of the drums left, of the rest come; a hit's first
 
 | | No key | Hint | Within |
 |---|---|---|---|
-| Rock band, as recorded | -3.3, -18.3 | -6.1, -12.4 | -11.1, none |
-| Rock band, pushed 12 dB | -3.1, -21.9 | -4.9, -12.7 | -11.1, none |
-| Rock band, pushed 18 dB | -2.6, -23.3 | -4.4, -13.5 | -10.3, none |
-| Piano, as recorded | -15.0, -25.5 | -15.1, -23.0 | -14.1, none |
-| Piano, pushed 12 dB | -10.2, -16.0 | -10.3, -16.4 | -14.8, none |
-| Piano, pushed 18 dB | -7.8, -19.5 | -8.5, -18.6 | -15.0, none |
+| Rock band, as recorded | -3.3, -18.3 | -6.1, -12.4 | -30.4, none |
+| Rock band, pushed 12 dB | -3.1, -21.9 | -4.9, -12.7 | -27.6, none |
+| Rock band, pushed 18 dB | -2.6, -23.3 | -4.4, -13.5 | -27.0, none |
+| Piano, as recorded | -15.0, -25.5 | -15.1, -23.0 | -30.4, none |
+| Piano, pushed 12 dB | -10.2, -16.0 | -10.3, -16.4 | -27.0, none |
+| Piano, pushed 18 dB | -7.8, -19.5 | -8.5, -18.6 | -26.1, none |
 
 **A key within the sound leaves the line everything else sits on.**
-Under the dense recording it takes 11 dB of a hit where the mix
+Under the dense recording it takes 30 dB of a hit where the mix
 alone gives 3, and brings nothing where the mix brings 18 dB of the
-rest. Pushing does not touch it, as long as the key is pushed with
-the mix. What it leaves of a hit is what the split leaves of drums
-with nothing under them.
+rest. Pushing costs it 3 dB, as long as the key is pushed with the
+mix. It took 11 dB until 8 December, when each band's share was
+what stood over the key's own bed there; now, as with a fitted key,
+every band of the key is the strike while the key strikes anywhere
+("A key fitted to the mix"), and what is left of a hit is its edge,
+before the bands have opened. Under the four sets laid together,
+where the key is one snare, all of it is taken ("all" in that
+table: 160 dB or more).
 
 **A hint is modest.** Under the dense recording it takes 3 dB more
 and brings 6 dB more: further along the same line, not off it,
@@ -1150,29 +1155,43 @@ business and not the fit's.
 
 Where it is under, plainly:
 
-- **A key that arrives late or early is not found past what the
-  taps reach**: a sample in the top band, more lower down. Three
-  samples late, the made hits are taken to 2 dB where in time they
-  are taken to 11. Hosts do not all line a side input up with the
-  main one. Finding a key's delay first is not built.
+- **A key that arrives behind the sound is said to be late and
+  not made up for.** Hosts do not all line a side input up with the
+  main one, and the taps reach a sample in the top band: three
+  samples out, the made hits are taken to 2 dB where in time they
+  are taken to 11. So each key's lag is looked for, a hundredth of
+  a second either way: the key and the sound, each sharpened to its
+  edges, laid over each other at every lag, a few lags a sample. It
+  is found to the sample (made hits 10 dB under noise, 400 samples
+  ahead to 300 behind, and turned over), after a second to warm and
+  half a second of saying the same thing. A key ahead of the sound
+  is kept back by as much and its hits are taken as if it were in
+  time. A key behind it cannot be without making the sound wait,
+  which is a plugin's to decide: `key_lag` says how far. A key that
+  only holds notes says the same thing at every turn of itself and
+  is not believed, which costs nothing: where it lives the taps
+  reach 16 ms. On the owner's song both lags are nothing.
 - **What is squeezed within a hit by something with no attack** (a
   limiter, a clipper) is followed 3 ms behind.
 - **One quick gain for all keys** fits busses squeezed together. A
   drum bus and a bass bus each with a compressor of its own are
   not that.
-- **The kit gives a plugin one side input**, not two. Cubase and
-  the VST3 format allow several; the kit's hosts and its tests do
-  not yet.
-- **It costs 4.9% to 5.0% of a core with two keys**, 1020 to 1030
-  ns a sample, against 2.5% to 2.7% with none: three readings and
+- **No host has been tried with two side inputs.** The kit gives
+  a plugin as many as it asks for (`Plugin::KEYS`, `docs/kit.md`),
+  each a bus of its own in both formats, and the kit's own test
+  hosts feed each and see it arrive. Cubase is said to take
+  several; that it takes these is not known until a plugin with two
+  is loaded in it.
+- **It costs 5.3% to 5.4% of a core with two keys** while their
+  lags are being looked for, 1110 to 1120 ns a sample (less once
+  they are settled, by how much not measured), against 2.5% to 2.7% with none: three readings and
   six sets of bands.
 - **One song.** The owner's, one minute of it, and nothing else
   with raw busses to hand. MDB Drums has the drums as they sit and
   not as they left.
-- **A fitted key's strike takes the whole key for as long as it
-  strikes**, the last hit's ring and the room with it. `Within`
-  still takes only what stands over the key's own bed; the two are
-  not yet one.
+- **A key's strike takes the whole key for as long as it
+  strikes**, the last hit's ring and the room with it, fitted or
+  given as within the sound. How long that is, is Length.
 - **Above 2 kHz about a tenth of the drums' power is not found.**
   Band by band the drums as found are off by 7 dB of themselves
   under 2 kHz and 9 above it on the print, and by 16 dB under 250

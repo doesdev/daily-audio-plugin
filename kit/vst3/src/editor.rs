@@ -321,6 +321,7 @@ mod tests {
             "import { mount, auto } from './kit/kit.js'\nmount(auto)\n",
         )],
         key_in: 0,
+        keys: 0,
         category: kit::Category::Other,
     };
 

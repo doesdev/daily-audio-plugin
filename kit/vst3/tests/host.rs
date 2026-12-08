@@ -35,6 +35,7 @@ impl Plugin for Gain {
     ];
     const METERS: &'static [Param] = &[meter(12, "out", "Output")];
     const KEY_IN: u32 = 2;
+    const KEYS: u32 = 2;
 
     fn new() -> Self {
         Self(false)
@@ -62,6 +63,12 @@ impl Plugin for Gain {
                 .zip(input)
                 .zip(key)
                 .for_each(|((o, i), k)| *o = i * gain + k);
+            // And half of whatever is on its second.
+            let (_, second, output) = block.keyed_io_of(1, ch);
+            output
+                .iter_mut()
+                .zip(second)
+                .for_each(|(o, k)| *o += 0.5 * k);
             peak = level::peak(output).max(peak);
         }
         for i in 0..block.events.len() {
@@ -176,6 +183,49 @@ fn a_sidechain_arrives_on_its_own_input_and_is_silent_when_not_fed() {
     let want: Vec<f32> = ramp.iter().map(|s| s + 0.25).collect();
     assert_eq!(fed[0], want);
     assert_eq!(fed[1], want);
+}
+
+#[test]
+fn a_second_sidechain_arrives_on_its_own_input_and_is_not_taken_for_the_first() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let ramp: Vec<f32> = (0..200).map(|i| i as f32 / 200.0).collect();
+    let (first, second) = (vec![0.25_f32; 200], vec![0.5_f32; 200]);
+    let silent = vec![0.0_f32; 200];
+
+    // The second alone: the first is silence, and the plugin adds
+    // half of its second.
+    let fed = host.render(
+        &[
+            ramp.clone(),
+            ramp.clone(),
+            silent.clone(),
+            silent,
+            second.clone(),
+            second.clone(),
+        ],
+        200,
+        64,
+    );
+    let want: Vec<f32> = ramp.iter().map(|s| s + 0.25).collect();
+    assert!(fed[0] == want && fed[1] == want);
+
+    // Both, each on its own.
+    let fed = host.render(
+        &[
+            ramp.clone(),
+            ramp.clone(),
+            first.clone(),
+            first,
+            second.clone(),
+            second,
+        ],
+        200,
+        64,
+    );
+    // The first added and then half the second, as the plugin
+    // does it: to the last bit.
+    let want: Vec<f32> = ramp.iter().map(|s| (s + 0.25) + 0.25).collect();
+    assert!(fed[0] == want && fed[1] == want);
 }
 
 #[test]
