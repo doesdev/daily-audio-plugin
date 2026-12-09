@@ -68,6 +68,15 @@ plan, the clipper before the ceiling and middle and side among them,
 and loudness readings and dither on its face; and not searched, a
 limiter that knows the buses through the fitted keys.
 
+The run of 2026-12-09, on its own, dropped a split of a sound's odd
+and even harmonics to left and right (below) and made Lamina on the
+transformer lever: the core's magnetostriction, its stretch played by
+the bass at twice its pitch, rung by a stack of plates and rattled by
+loose ones. It was not on this list. Left from it and not searched:
+the iron's voice on the middle alone, or the sides alone, so a bass in
+the middle sings out on the sides; and a valve's own mechanical voice
+beside it (Shiver has its wire shaken, not singing on its own).
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 
@@ -181,3 +190,4 @@ what kinds of idea they rated: it is the best guide to the next one.
 | A delay moved by the sound's own low end, the whole sound bending with its bass | Logic's Phase Distortion moves a delay by a low-passed copy of its own input, Kilohearts' Phase Distortion lets a signal move its own phase, and EffeTune's Doppler Distortion models each channel's own cone. Made instead with one half riding a cone the other fills (Cone Rider) | plugins/cone-rider/NOVELTY.md |
 | A reverse echo that plays each note backwards once the next note starts, the note's whole length, so the reversed hit lands about where the next would | US 6,479,740 (Schwartz and Hohl, 2000, lapsed) reverses a series of notes, each played back after the end of the note is detected; Mirror, Skew, Reverser and RP-Reverse reverse fixed or tempo-set chunks | https://patents.google.com/patent/US6479740 |
 | A delay whose feedback builds while a note holds its pitch and drops when the pitch moves, so held notes ring on in echoes and runs get one | Blue Cat AcouFiend brings in its simulated feedback as soon as it detects a sustained note, and its Pitch sensitivity makes it disappear when a note is bent: the same trigger on a sustain effect. Made instead as a width (Stillwide), which nothing found steers by the notes | https://www.bluecataudio.com/Doc/Product_AcouFiend/ |
+| Odd harmonics of a note to one side and even to the other, by a delay of half the detected period put on the sides alone, so mono is the sound as it came in | A Nord Modular G2 patch, Harmonic Disperser (PseudoStereo3), seems to do it by its name (its page could not be read, so dropped rather than claimed), and CombOver (runagate, 2008) already tunes comb filters by "input audio pitch detection" | https://electro-music.com/forum/topic-8704.html |

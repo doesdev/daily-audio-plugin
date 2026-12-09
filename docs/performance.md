@@ -36,6 +36,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Second Wind (8 December) | 3.8% | 8.2% |
 | Hindsight (9 December) | 4.2% | 4.9% |
 | Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
+| Lamina (9 December) | 1.25% | 3.35% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once

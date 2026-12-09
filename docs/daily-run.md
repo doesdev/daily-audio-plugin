@@ -223,6 +223,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no |
 | Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no |
 | Brimful | no | yes | no | no | no | no | yes | no | no | no | no |
+| Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.

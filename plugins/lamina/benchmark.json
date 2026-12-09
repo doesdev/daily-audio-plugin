@@ -1,0 +1,60 @@
+{
+  "plugin": "lamina",
+  "kind": "Transformer saturation with a voice of its own: a core and the sound it makes as an object",
+  "leaders": [
+    {
+      "who": "Kazrog True Iron",
+      "does": "Transformer saturation with six voicings (108X, 4001B, V178, 111C, 1166, O-12): Crush with a x2, Strength, Morph, DNA, Mix and Out Gain, two preset slots per instance with copy between A and B, tooltips that can be shown or hidden, a window resized from its corner, nested preset folders",
+      "source": "https://m.barryrudolph.com/recall/manuals/kazrog_true_iron.pdf"
+    },
+    {
+      "who": "Wavesfactory SnareBuzz 2.0",
+      "does": "Adds the sympathetic rattle of a snare's wires to whatever plays near it: five snares and five studios to choose from, mic distance, a VU meter and a resizable window",
+      "source": "https://rekkerd.org/wavesfactory-updates-snarebuzz-snare-rattle-simulator-to-v2-0/"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The iron's butterfly, how far the core stretches against how full it is, with the sound's own flux walked along it, and beside it the stack of plates spreading with the stretch and the loose one thrown inside the gap Loose opens. True Iron shows its knobs and SnareBuzz a VU meter; neither draws what it does."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with fine, wheel and arrows, a default one double-click away, typed values such as 1.2k for Stack. Neither leader's page names typed values."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as True Iron's two slots; SnareBuzz's release names neither."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about shown at the foot of the sheet as the pointer moves, as True Iron's tooltips do."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window and has three densities, as True Iron's corner resize and SnareBuzz 2.0's resizable window do."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the walk turns purple while Sing or Drive is held, the butterfly while Drive or Iron is, and the loose plate while Loose is."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, and a person's are files to copy and share. SnareBuzz has five snares in five rooms and True Iron nested folders of presets. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It works on left and right: each side has its own core and its own stack, and nothing in it splits the sound into mid and side",
+    "tube": "Its colour and its voice are a transformer's; there is no valve in it",
+    "transformer": true,
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true,
+    "eq": "It makes a core's colour and its voice; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+  }
+}
