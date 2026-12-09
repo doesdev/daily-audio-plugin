@@ -56,6 +56,7 @@
     "follow": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of",
     "eq": "An instrument: its tone is the string's own, set where the string is set. An equaliser after it is another plugin in the chain, and the kit's is one alone",
     "coil": "An instrument with no equaliser in it; there is no band for a coil to make",
-    "render": "Nothing in it is made cheaper while playing: its strings are worked the same in a render, and its sixteen voices are sixteen either way"
+    "render": "Nothing in it is made cheaper while playing: its strings are worked the same in a render, and its sixteen voices are sixteen either way",
+    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file"
   }
 }

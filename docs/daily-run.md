@@ -199,36 +199,36 @@ day's new plugin.
 
 The line-up as it stands, by `tools` in each `benchmark.json`:
 
-| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil | Render |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no | yes |
-| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no | yes |
-| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | yes |
-| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes |
-| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no | no |
-| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no |
-| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes |
-| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes |
-| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no |
-| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes |
-| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes |
-| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no |
-| Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no |
-| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes |
-| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes |
-| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes |
-| Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes |
-| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes |
-| Henry | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes |
-| Ballast | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes |
-| Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes |
-| Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes |
-| Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes |
-| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes |
-| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes |
-| Brimful | no | yes | no | no | no | no | yes | no | no | no | no | yes |
-| Template | yes | yes | no | no | no | no | no | no | yes | no | no | no |
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil | Render | Dither |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no | yes | no |
+| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no | yes | no |
+| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | yes | no |
+| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no |
+| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no | no |
+| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no |
+| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no |
+| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no |
+| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no |
+| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
+| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no | no |
+| Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no |
+| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no |
+| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
+| Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes | no |
+| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no |
+| Henry | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
+| Ballast | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
+| Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes | no |
+| Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes | no |
+| Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
+| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
+| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
+| Brimful | no | yes | no | no | no | no | yes | no | no | no | no | yes | no |
+| Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 

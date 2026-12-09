@@ -435,6 +435,49 @@ pub const fn renders_best(render: usize, rendering: bool) -> bool {
     rendering && render == 0
 }
 
+/// For a plugin that is the last thing before a file, a mastering
+/// limiter above all: the word length it dithers to, last of all, or
+/// Off (`kit_dsp::Dither`). A plugin with it holds whatever ceiling it
+/// has lower by the dither's headroom, so the ceiling holds with the
+/// dither in.
+pub const fn dither(id: u32) -> Param {
+    list(
+        id,
+        "dither",
+        "Dither",
+        "Dither",
+        &["Off", "24 bits", "22 bits", "20 bits", "18 bits", "16 bits"],
+        0,
+    )
+    .about("Last of all, rounds to the word length of the file being made, with a little hiss so the quietest sound is kept and not cut into steps. Off for a file of 32 bits")
+}
+
+/// How `dither`'s hiss is shaped (`kit_dsp::DitherShape`): Flat, Gentle
+/// or Strong, Strong by default.
+pub const fn dither_shape(id: u32) -> Param {
+    list(
+        id,
+        "dither_shape",
+        "Shape",
+        "Dither",
+        &["Flat", "Gentle", "Strong"],
+        2,
+    )
+    .about("How far the dither's hiss is moved to where the ear hears least, worked out for the session's rate. Flat leaves it even")
+}
+
+/// The word length `dither`'s choice stands for, or none for Off.
+pub const fn dither_bits(choice: usize) -> Option<u32> {
+    match choice {
+        0 => None,
+        1 => Some(24),
+        2 => Some(22),
+        3 => Some(20),
+        4 => Some(18),
+        _ => Some(16),
+    }
+}
+
 /// The rate a bend should run at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rate {
@@ -951,6 +994,33 @@ mod tests {
                 "{choice}, {rendering}"
             );
         }
+    }
+
+    // Each row: the choice, what it says, and the word length.
+    #[test]
+    fn dither_offers_off_and_the_word_lengths_a_master_is_made_at() {
+        let shown = dither(9);
+        assert_eq!(
+            (shown.key, shown.title, shown.default),
+            ("dither", "Dither", 0.0)
+        );
+        let Kind::List(names) = shown.kind else {
+            panic!("dither is a list")
+        };
+        for (choice, said, bits) in [
+            (0, "Off", None),
+            (1, "24 bits", Some(24)),
+            (2, "22 bits", Some(22)),
+            (3, "20 bits", Some(20)),
+            (4, "18 bits", Some(18)),
+            (5, "16 bits", Some(16)),
+        ] {
+            assert_eq!((names[choice], dither_bits(choice)), (said, bits));
+        }
+        let shape = dither_shape(10);
+        assert_eq!((shape.key, shape.group), ("dither_shape", "Dither"));
+        assert!(matches!(shape.kind, Kind::List(names) if names == ["Flat", "Gentle", "Strong"]));
+        assert_eq!(shape.default, 2.0);
     }
 
     #[test]

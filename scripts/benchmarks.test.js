@@ -85,7 +85,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     follow: none,
     eq: none,
     coil: none,
-    render: none
+    render: none,
+    dither: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -117,7 +118,8 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
     follow: 'No',
     eq: 'No',
     coil: 'No',
-    render: 'No'
+    render: 'No',
+    dither: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -166,6 +168,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
       eq: no,
       coil: no,
       render: no,
+      dither: no,
       ...tools
     }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
@@ -208,21 +211,22 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
     'echo: tools.follow must be true, or say why it makes no sense here',
     'echo: tools.eq must be true, or say why it makes no sense here',
     'echo: tools.coil must be true, or say why it makes no sense here',
-    'echo: tools.render must be true, or say why it makes no sense here'
+    'echo: tools.render must be true, or say why it makes no sense here',
+    'echo: tools.dither must be true, or say why it makes no sense here'
   ])
   assert.deepEqual(
     said({
       ...older, quality: no, levels: no, stereo: no, bands: no, follow: no,
-      eq: no, coil: no, render: no
+      eq: no, coil: no, render: no, dither: no
     }, ''), [])
   assert.deepEqual(
     said({
       ...older, quality: true, levels: true, stereo: true, bands: true,
-      follow: true, eq: true, coil: true, render: true
+      follow: true, eq: true, coil: true, render: true, dither: true
     },
     'kit::oversampling(21), kit::level_link(24), kit::sides_from(26), ' +
       'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),' +
-      ' kit::coil_drive(50), kit::render_best(51),'),
+      ' kit::coil_drive(50), kit::render_best(51), kit::dither(52),'),
   [])
   // And saying yes is not having it.
   assert.true(said({
@@ -251,7 +255,8 @@ test('what is made cheaper for playing is whole in a render, by a setting', (ass
     bands: no,
     follow: no,
     eq: no,
-    coil: no
+    coil: no,
+    dither: no
   }
   const said = (render, source) => pluginProblems('echo', {
     plugin: 'echo',
