@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1901,7 +1901,7 @@ dependencies = [
 
 [[package]]
 name = "stillroom"
-version = "0.4.0"
+version = "0.4.1"
 dependencies = [
  "kit",
  "kit-clap",

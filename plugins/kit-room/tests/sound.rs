@@ -296,3 +296,48 @@ fn a_band_that_follows_the_level_says_how_far_it_has_moved() {
     // A band that does not follow has not moved.
     assert!((runner.meters()[MOVED_AFTER + 1] - 0.5).abs() < 1e-6);
 }
+
+// Playing at 96 kHz it is the kit's room, run at half the rate; in a
+// render it is the kit's room run whole, sample for sample both ways.
+#[test]
+fn rendering_it_is_the_kit_s_room_run_whole_and_playing_halved() {
+    let rate = 96_000.0;
+    let input = signals::sung(rate);
+    let room = Room {
+        size: 1.4,
+        decay: [3.1, 2.6, 1.9, 1.2, 0.6].into(),
+        wander: 0.3,
+        frozen: false,
+    };
+    for rendering in [false, true] {
+        let mut runner = Runner::<KitRoom>::new(rate, 256);
+        let settings = [
+            times([3.1, 2.6, 1.9, 1.2, 0.6]),
+            vec![(SIZE, 140.0), (WANDER, 30.0), (MIX, 100.0), (OUTPUT, 0.0)],
+        ]
+        .concat();
+        for (index, plain) in settings {
+            runner.params[index] = KitRoom::PARAMS[index].normalized(plain);
+        }
+        runner.set_rendering(rendering);
+        let lead = rate as usize / 2;
+        runner.render(&[vec![0.0; lead], vec![0.0; lead]], lead, 256);
+        let whole: Vec<f32> = input.iter().copied().chain(vec![0.0; lead]).collect();
+        let out = runner.render(&[whole.clone(), whole.clone()], whole.len(), 256);
+
+        let mut reverb = match rendering {
+            true => Reverb::whole(rate),
+            false => Reverb::new(rate),
+        };
+        reverb.set(&room);
+        (0..lead).for_each(|_| {
+            reverb.next(0.0, 0.0);
+        });
+        let worst = whole
+            .iter()
+            .zip(&out[0])
+            .map(|(x, got)| (reverb.next(*x, *x).0 - got).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "rendering {rendering}: off by up to {worst}");
+    }
+}

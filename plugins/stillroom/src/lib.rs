@@ -255,6 +255,9 @@ fn eq_bands(at: impl Fn(usize) -> f32, first: usize) -> [EqBand; EQ_EACH] {
 
 pub struct Stillroom {
     rate: f32,
+    // Whether the host is rendering to a file: the room then runs at
+    // the host's own rate, which playing halves over 64 kHz.
+    rendering: bool,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
@@ -339,6 +342,7 @@ impl Plugin for Stillroom {
             follow: Follow::new(rate),
             pitch: Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
             stillness: Stillness::new(rate),
+            rendering: false,
             reverb: Reverb::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
@@ -378,6 +382,10 @@ impl Plugin for Stillroom {
         BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
@@ -389,7 +397,10 @@ impl Plugin for Stillroom {
         self.follow = Follow::new(rate);
         self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
         self.stillness = Stillness::new(rate);
-        self.reverb = Reverb::new(rate);
+        self.reverb = match self.rendering {
+            true => Reverb::whole(rate),
+            false => Reverb::new(rate),
+        };
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
         for (eq, start) in [&mut self.before, &mut self.after]

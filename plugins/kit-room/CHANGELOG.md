@@ -1,5 +1,12 @@
 # Kit Room: what changed
 
+## 0.4.1 (2026-12-09)
+
+- A render to a file at 88.2 kHz and up runs the room at your
+  session's own rate, where playing runs it at half or a quarter: it
+  falls in the same time, starts a little sooner and keeps what is
+  over 24 kHz. Playing is as it was.
+
 ## 0.4.0 (2026-12-07)
 
 - Listening to a band: a click on the headphones stays, and a hold
