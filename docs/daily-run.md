@@ -227,7 +227,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
 | Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
 | Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
-| Brimful | no | yes | no | no | no | no | yes | no | no | no | no | yes | no |
+| Brimful | no | yes | no | no | no | no | yes | no | no | no | no | yes | yes |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.

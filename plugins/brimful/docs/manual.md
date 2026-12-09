@@ -7,7 +7,9 @@ a ceiling that nothing passes, between the samples too. Each band is
 pushed into its ride as hard as you choose, so the low end, where the
 peaks of a loud mix are, can be worked hardest. Riding the bands apart
 moves the balance of the mix, and Brimful shows you how far, band by
-band, and gives as much of it back as you want with **Hold**.
+band, and gives as much of it back as you want with **Hold**. Under
+it all, how loud the master is against the loudness you aim for, and
+last of all, if you ask, dither to the word length of the file.
 
 ![The editor, with a made mix driven 9 dB into it](images/editor.png)
 
@@ -26,11 +28,16 @@ band, and gives as much of it back as you want with **Hold**.
    ridden towards. Under the bands, what the ceiling takes after them.
 5. If the top of the mix comes forward more than you like, turn up
    **Hold** on the Bands tab.
+6. On the Finish tab, set **Target** to the loudness you aim for, and
+   play the song through: the integrated loudness under the ceiling
+   counts from when you press play. If you are making a file of 16 or
+   24 bits, set **Dither** to it, and turn your host's own dither off.
 
 ### The picture
 
 The glass has a lane for each band, newest at the right and four
-seconds across, and a strip under them for the ceiling.
+seconds across, a strip under them for the ceiling, and under that a
+lane for how loud the master is.
 
 - In each lane the dim column is the band as it came in, after the
   drive, and the solid column in front of it is the band as it went on
@@ -45,9 +52,19 @@ seconds across, and a strip under them for the ceiling.
 - The strip under the lanes hangs from the ceiling: how many dB the
   ceiling took at each moment, down to 6 dB at its foot, with the
   ceiling and how much it is taking now written over it.
+- The loudness lane: the thin line is how loud the master is now
+  (over 400 ms), the solid line how loud it has been over the last
+  three seconds (short term), and the dashed line is **Target**. Over
+  it, on the left, the short term in LUFS; on the right, the
+  integrated loudness of the whole pass, how far it is over or under
+  the target, how far the loudness has moved (its range, in LU), and
+  the highest true peak, as much of that as fits. Drag the picture up
+  or down to set the target.
 - While you hold **Ride**, what it takes off each band turns purple.
   While you hold a band's push or **Ceiling**, the marks turn purple.
-  While you hold **Hold**, the words on the balance do.
+  While you hold **Hold**, the words on the balance do; while you hold
+  **Target**, the target's line and words; and while you hold
+  **Dither** or **Shape**, the ceiling's words.
 
 ![Ride held at 90%: what it takes off each band is purple](images/ride.png)
 
@@ -64,7 +81,7 @@ With nothing playing, the lanes are empty and say so.
 Drag a number up or down to change it; hold Shift for fine moves;
 double-click it to type a value, or its line to go back to the
 default. While you hold a setting its range and default are shown
-under it. The settings are on three tabs under the glass, and Hear is
+under it. The settings are on four tabs under the glass, and Hear is
 at the foot.
 
 ![The Ride tab, pointed at](images/controls.png)
@@ -156,6 +173,40 @@ by default.
 
 ![The Ceiling tab, Ceiling held: the marks and the ceiling are purple](images/ceiling.png)
 
+### Finish
+
+**Target** is the loudness you aim for, from -36 to -6 LUFS: -14 by
+default, which is what most streaming services turn music to. It
+changes nothing in the sound: it is the dashed line on the loudness
+lane, and what the integrated loudness is told against. The loudness
+is measured as a broadcaster measures it (ITU-R BS.1770 and EBU
+R 128), on what goes out before Match turns it down for a listen.
+
+**Dither** is the last thing Brimful does, and only if you ask: Off,
+or 24, 22, 20, 18 or 16 bits. Set it to the word length of the file
+you are making. Each sample is rounded to that length with a little
+hiss added, so the quietest sound fades into the hiss instead of
+breaking into steps. With dither on, the ceiling is held lower by
+the most the dither can move a sample, a few thousandths of a dB, so
+the ceiling still holds with the dither in. Silence stays silent. For
+it to work, nothing may change the sound after Brimful: no fader, no
+other plugin, and your host's own dither off. Leave it Off for a file
+of 32 bits, or when another plugin comes after Brimful.
+
+**Shape** is how the dither's hiss is spread: **Flat** evenly across
+the pitch range; **Gentle** and **Strong**, moved out of the middle
+of the range, where the ear hears best, to the top, where it hears
+least, worked out for the sample rate the session runs at. Strong,
+the default, makes the hiss about 16 dB quieter where it is heard at
+44.1 kHz and about 25 dB at 96 kHz, and puts more of it above 15 kHz.
+
+![The Finish tab, Target held: the target's line and words are purple](images/finish.png)
+
+![The Finish tab in the light theme, dithered to 16 bits](images/finish-light.png)
+
+**Restart** counts the loudness again from now: flip it either way.
+Starting to play counts again too, and stopping keeps what was read.
+
 ### Hear
 
 **Hear** chooses what you hear: **Out**, what Brimful makes;
@@ -227,7 +278,13 @@ and nothing after Brimful.
 
 **It costs more than most.** About 5% of a core at 48 kHz and at 96
 kHz: the three bands, and the true peak reading. With true peak off
-the ceiling itself costs next to nothing.
+the ceiling itself costs next to nothing. The loudness reading and
+dither add about a twentieth to that.
+
+**The integrated loudness changed when I played again.** It counts
+from when play starts, so a second pass is counted on its own. To
+count across several passes, play them in one go, or read it before
+you play again.
 
 ## Linking
 

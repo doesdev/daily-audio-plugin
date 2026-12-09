@@ -434,6 +434,13 @@ same moves takes 31%, against 17% with nothing moved.
   bit (a test reads them both ways at every 97th sample). Found when
   Brimful took the meter on its output and ran 10% to 13% of a core
   at 96 kHz in 16-sample blocks against 6.6% in long ones.
+- Brimful 0.1.3, with its loudness reading and 16-bit Strong dither
+  on: 15,617 instructions a sample at 48 kHz in 512-sample blocks
+  under callgrind, from 14,594 before them (7.0% more; 5.0% with
+  dither off), and 15,984 from 14,903 in 16-sample blocks (7.3%):
+  about 0.4% of a core. Its timings in the budget check on the daily
+  machine ran from 5% to 11% of a core across runs of the same build,
+  the noise noted above, so the count is the figure to trust here.
 - A render to a file is not held to the budget, and gets what playing
   makes cheaper at high rates whole, at the owner's word on 9 December
   2026: the rooms (Kit Room, Stillroom) run at the host's own rate,

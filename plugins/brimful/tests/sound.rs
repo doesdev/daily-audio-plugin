@@ -3,11 +3,13 @@
 
 use brimful::RENDER;
 use brimful::{
-    AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT, HEAR_TAKEN, HOLD,
-    LEAN, MATCH, OUTPUT, PUSH, RIDE, ROUND, TRUE_PEAK, lean_told,
+    AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
+    HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MOMENTARY,
+    OUTPUT, PEAK_SPAN, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM, TARGET,
+    TRUE_PEAK, lean_told, read,
 };
 use kit::level::fraction_to_db;
-use kit::{Param, Plugin, Runner};
+use kit::{Param, Plugin, Runner, Transport};
 use kit_dsp::Loudness;
 
 const RATE: f32 = 48_000.0;
@@ -88,6 +90,32 @@ fn db(x: f64) -> f64 {
 
 fn render(runner: &mut Runner<Brimful>, input: &[f32]) -> Vec<Vec<f32>> {
     runner.render(&[input.to_vec(), input.to_vec()], input.len(), BLOCK)
+}
+
+// The same, with the host's transport playing or stopped throughout.
+fn played(runner: &mut Runner<Brimful>, input: &[f32], playing: bool) -> Vec<Vec<f32>> {
+    let mut out = vec![vec![0.0; input.len()]; 2];
+    let mut start = 0;
+    while start < input.len() {
+        let n = (input.len() - start).min(BLOCK);
+        let at = start;
+        runner.run(
+            n,
+            Transport {
+                playing,
+                ..Transport::default()
+            },
+            |_, s, into| into.copy_from_slice(&input[at + s..at + s + into.len()]),
+            |ch, s, from| out[ch][at + s..at + s + from.len()].copy_from_slice(from),
+            |_| {},
+        );
+        start += n;
+    }
+    out
+}
+
+fn integrated(runner: &Runner<Brimful>) -> f32 {
+    read(runner.meters()[INTEGRATED], LOUDNESS_SPAN).expect("an integrated loudness")
 }
 
 #[test]
@@ -405,4 +433,120 @@ fn rendering_as_playing_is_what_is_heard_to_the_bit() {
         out(false) == out(true),
         "a render at As playing is not what is heard"
     );
+}
+
+// Each reading, sent to the page as a share of its span, is what a
+// loudness meter reads of what goes out.
+#[test]
+fn the_loudness_going_out_is_told_as_a_meter_reads_it() {
+    let input = made_mix(8.0)
+        .into_iter()
+        .map(|v| v * 0.5)
+        .collect::<Vec<_>>();
+    let mut runner = with(&[(GAIN_IN, 9.0)]);
+    let out = render(&mut runner, &input);
+    let mut meter = Loudness::new(RATE);
+    out[0]
+        .iter()
+        .zip(&out[1])
+        .for_each(|(l, r)| meter.next(*l, *r));
+    let m = runner.meters();
+    for (name, at, span, want) in [
+        ("momentary", MOMENTARY, LOUDNESS_SPAN, meter.momentary()),
+        ("short term", SHORT_TERM, LOUDNESS_SPAN, meter.short_term()),
+        ("integrated", INTEGRATED, LOUDNESS_SPAN, meter.integrated()),
+        ("range", LOUDNESS_RANGE, RANGE_SPAN, meter.range()),
+        ("true peak", HIGHEST, PEAK_SPAN, meter.true_peak()),
+    ] {
+        let got = read(m[at], span).expect(name);
+        assert!((got - want).abs() < 0.1, "{name}: told {got}, read {want}");
+    }
+    assert!(read(0.0, LOUDNESS_SPAN).is_none());
+    assert_eq!(Brimful::PARAMS[TARGET].default, -14.0);
+}
+
+// Integrated counts a pass from when the host starts playing, holds
+// what it read once stopped, and starts again at Restart, either way.
+#[test]
+fn the_count_starts_again_when_the_host_plays_and_when_restart_is_flipped() {
+    // Quiet enough that nothing is ridden: what goes out is what came
+    // in, so the quieter pass reads 12 dB under the louder.
+    let loud = made_mix(4.0)
+        .into_iter()
+        .map(|v| v * 0.1)
+        .collect::<Vec<_>>();
+    let quiet: Vec<f32> = loud.iter().map(|v| v * 0.25).collect();
+    let silence = vec![0.0; RATE as usize];
+    let mut runner = with(&[]);
+    played(&mut runner, &loud, true);
+    let first = integrated(&runner);
+    // Stopping counts nothing again: it reads as it would had the
+    // host played on into the same silence.
+    let mut on = with(&[]);
+    played(&mut on, &loud, true);
+    played(&mut on, &silence, true);
+    played(&mut runner, &silence, false);
+    assert_eq!(integrated(&runner), integrated(&on), "held when stopped");
+    played(&mut runner, &quiet, true);
+    let second = integrated(&runner);
+    assert!(
+        (first - second - 12.04).abs() < 0.3,
+        "the second pass alone: {first} then {second}"
+    );
+    runner.params[RESTART] = 1.0;
+    played(&mut runner, &loud, true);
+    assert!(
+        (integrated(&runner) - first).abs() < 0.05,
+        "from Restart: {}",
+        integrated(&runner)
+    );
+}
+
+// Off unless asked. Asked, every sample goes out on the word length,
+// and the ceiling still holds, dither and all.
+#[test]
+fn dithered_every_sample_lands_on_the_word_length_and_the_ceiling_still_holds() {
+    assert_eq!(Brimful::PARAMS[DITHER].default, 0.0);
+    let input = made_mix(4.0);
+    for (choice, bits) in [(1.0, 24), (5.0, 16)] {
+        for shape in [0.0, 2.0] {
+            let mut runner = with(&[(GAIN_IN, 12.0), (DITHER, choice), (SHAPE, shape)]);
+            let out = render(&mut runner, &input);
+            let top = (1u64 << (bits - 1)) as f64;
+            for side in &out {
+                for v in side {
+                    let steps = *v as f64 * top;
+                    assert_eq!(steps, steps.round(), "{bits} bits, shape {shape}");
+                }
+            }
+            let mut meter = Loudness::new(RATE);
+            out[0]
+                .iter()
+                .zip(&out[1])
+                .for_each(|(l, r)| meter.next(*l, *r));
+            assert!(
+                meter.true_peak() <= -1.0,
+                "{bits} bits, shape {shape}: {:.4} dB true peak",
+                meter.true_peak()
+            );
+        }
+    }
+}
+
+#[test]
+fn dithered_digital_silence_comes_out_silent() {
+    let mut input = vec![0.0; RATE as usize];
+    input.extend(tone(440.0, 0.5, RATE as usize / 2));
+    input.extend(vec![0.0; RATE as usize]);
+    let mut runner = with(&[(DITHER, 5.0)]);
+    let out = render(&mut runner, &input);
+    let ends = [
+        0..RATE as usize,
+        input.len() - RATE as usize / 2..input.len(),
+    ];
+    for side in &out {
+        for end in ends.clone() {
+            assert!(side[end].iter().all(|v| *v == 0.0));
+        }
+    }
 }
