@@ -146,8 +146,11 @@ restart the plugin to take it.
 them, as a meter 32 times finer than the standard one reads them, and
 as the standard meter reads them too. To do that it first takes off
 what lies above 92% of the way to the top of the sample rate, which is
-above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz, and at 88.2 kHz and
-over what lies above 22 kHz. Off, the ceiling holds at the samples,
+above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. At 88.2 kHz and
+over, while playing, it takes off what lies above 22 kHz, which saves
+the processor; in a render to a file it takes off only what lies
+above 92% of the way to the top there too, as at 48 kHz. Off, the
+ceiling holds at the samples,
 and under the ceiling the sound comes through to the sample. It is on
 by default.
 
@@ -186,7 +189,8 @@ the plugin.
 
 The bands take 20 ms, and the ceiling its lookahead, and with true
 peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96
-kHz).
+kHz while playing, and about 2.3 ms in a render, which tells your
+host its own latency).
 At the defaults at 48 kHz Brimful is 27.7 ms late, and tells your host
 so: the host plays the track that much earlier and keeps it in time.
 
