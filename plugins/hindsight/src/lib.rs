@@ -601,13 +601,17 @@ impl Seen {
     }
 }
 
-// Over this rate everything is worked out at half of it. Finding two
-// buses in a mix costs by the sample, and nothing it finds or gives
-// back is over 20 kHz: at 96 kHz it would cost a core twice what it
-// does at 48 for no more. The mix itself never goes through the
-// filters that halve the rate: it waits, whole, and what was worked
-// out is added to it.
-const HALVES_OVER: f32 = 64_000.0;
+// From this rate up everything is worked out at half of it. Finding
+// two buses in a mix costs by the sample: at 96 kHz whole it is 1.9
+// times the work of 48 kHz, over the suite's budget. Halved there, a
+// bus turned down is turned down to within 0.02 dB to 20 kHz, with
+// what is left beside it 40 dB under where whole it is 60. The mix
+// itself never goes through the filters that halve the rate: it waits,
+// whole, and what was worked out is added to it. Not at 88.2 kHz: the
+// filters would leave 19.5 kHz 0.6 dB and 20 kHz 1.9 dB too loud, as
+// they did until 0.1.1, and a mastering plugin works whole there, at
+// the same 1.9 times the work of 48 kHz.
+const HALVES_FROM: f32 = 92_000.0;
 
 // What working at half the rate needs: each sound that is read
 // brought down, each that is made brought back up, the first of each
@@ -649,8 +653,8 @@ impl Lower {
     }
 }
 
-/// `Seen` at the host's rate, or at half of it where the host's is
-/// over 64 kHz: the same in, the same out, and how late it is.
+/// `Seen` at the host's rate, or at half of it from 96 kHz up: the
+/// same in, the same out, and how late it is.
 pub struct Paced {
     seen: Seen,
     lower: Option<Box<Lower>>,
@@ -658,7 +662,7 @@ pub struct Paced {
 
 impl Paced {
     pub fn new(rate: f32) -> Self {
-        if rate <= HALVES_OVER {
+        if rate < HALVES_FROM {
             return Self {
                 seen: Seen::new(rate),
                 lower: None,

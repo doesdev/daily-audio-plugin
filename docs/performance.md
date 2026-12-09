@@ -434,10 +434,21 @@ same moves takes 31%, against 17% with nothing moved.
   three of the four. Not at 88.2 kHz, where the round trip through
   the filters is 0.74 dB down at 20 kHz and 0.04 dB at 19 kHz; at 96
   kHz it is flat within 0.003 dB to 20 kHz. Hindsight, which has
-  halved from 64 kHz up since it shipped, has that 0.74 dB at 20 kHz
-  at 88.2 kHz in what it adds back. It is left as it is for now, and
-  brought to the owner: working whole there would cost it about as
-  much more as 88.2 is over 48, untimed.
+  halved from 64 kHz up since it shipped, had that 0.74 dB at 20 kHz
+  at 88.2 kHz in what it adds back. Brought to the owner, who chose
+  the full rate for a mastering plugin: Hindsight 0.1.1 works whole
+  at 88.2 kHz. Measured on a bus that is the whole mix turned 12 dB
+  down, with tones from 16 to 20 kHz in it: halved at 88.2 kHz, 19.5
+  kHz came out 0.6 dB and 20 kHz 1.9 dB too loud, with 22 and 12 dB
+  beside them; whole, all within 0.01 dB, with 64 dB or more. Halved
+  at 96 kHz, all within 0.02 dB, with 40 to 44 dB beside them, where
+  whole it is 60 to 69. Counted in instructions over the same two
+  seconds in the check's build, whole at 88.2 kHz is 1.90 times the
+  work of 48 kHz, as whole at 96 kHz would be (1.92), and halved at 96
+  kHz 1.18: the split's frames double from 69 kHz up, so 88.2 costs
+  what 96 does. From Hindsight's 6% to 7% at 48 kHz on CI that is 11%
+  to 13% at 88.2 kHz, over the 10% the suite holds at the rates it
+  times, of which 88.2 kHz is not one.
 - Second Wind (8 December 2026) is the first plugin on the
   transient split, and the dearest plugin yet at 96 kHz: 7.9% to 8.2%
   of a core there and 3.8% to 4.3% at 48 kHz, against the suite's
