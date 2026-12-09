@@ -653,16 +653,26 @@ impl Lower {
     }
 }
 
-/// `Seen` at the host's rate, or at half of it from 96 kHz up: the
-/// same in, the same out, and how late it is.
+/// `Seen` at the host's rate, or while playing at half of it from
+/// 96 kHz up: the same in, the same out, and how late it is.
 pub struct Paced {
     seen: Seen,
     lower: Option<Box<Lower>>,
 }
 
 impl Paced {
+    /// For playing, halved from 96 kHz up.
     pub fn new(rate: f32) -> Self {
-        if rate < HALVES_FROM {
+        Self::made(rate, false)
+    }
+
+    /// For a render, which has no hurry: whole at any rate.
+    pub fn whole(rate: f32) -> Self {
+        Self::made(rate, true)
+    }
+
+    fn made(rate: f32, whole: bool) -> Self {
+        if whole || rate < HALVES_FROM {
             return Self {
                 seen: Seen::new(rate),
                 lower: None,
@@ -766,6 +776,9 @@ pub const READS_AS_STRIKES: f64 = 0.02;
 pub struct Hindsight {
     seen: Paced,
     rate: f32,
+    // Whether the host is rendering to a file: the buses are then found
+    // and given back at the full rate however high.
+    rendering: bool,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
@@ -912,6 +925,7 @@ impl Plugin for Hindsight {
         Self {
             seen: Paced::new(rate),
             rate,
+            rendering: false,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
@@ -929,9 +943,16 @@ impl Plugin for Hindsight {
         BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
-        self.seen = Paced::new(rate);
+        self.seen = match self.rendering {
+            true => Paced::whole(rate),
+            false => Paced::new(rate),
+        };
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
