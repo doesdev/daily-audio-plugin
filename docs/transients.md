@@ -989,7 +989,22 @@ keys (`TRANSIENT_KEYS`) that are in the sound but changed on the
 way. `fitted(key)` gives each key as it was found to sit in the
 sound, the whole of it; the strikes are each key's own strikes, as
 they sit. The same delay as the split with no key, and no
-foretelling: it is not needed.
+foretelling: it is not needed. `fitted_strikes(key)` is one key's
+strikes alone, for a plugin that does something to one key's hits
+and not the other's, and `squeeze()` is the one quick gain every
+fitted key carries (below, "The voice in the bass"): how much
+louder or quieter the keys sit over the last few milliseconds than
+they have over most of a second, which is what squeezed the mix as
+far as the keys show it. On a bass note under a chord, pulled 6 dB
+down for a tenth of a second, it reads 4.8 dB of the 6: where
+something else is in the note's band it is held toward one, most
+of all as the note's wave crosses nothing. That one gain is the
+loudest key's, though: while a kick sounds it is the kick's.
+`squeeze_of(key)` is a gain for each key by itself, the two fitted
+at once over 20 ms so that a kick and the bass note under it are
+told apart, and it is applied to nothing: it is for a plugin that
+asks what squeezed one key ("Where it is under", below, on why
+that has to be a key that holds).
 
 **How.** What happens to a bus on its way into a mix is, over a
 second or so, very nearly a filter: so much louder or softer at
@@ -1182,10 +1197,26 @@ Where it is under, plainly:
   hosts feed each and see it arrive. Cubase is said to take
   several; that it takes these is not known until a plugin with two
   is loaded in it.
-- **It costs 5.3% to 5.4% of a core with two keys** while their
-  lags are being looked for, 1110 to 1120 ns a sample (less once
-  they are settled, by how much not measured), against 2.5% to 2.7% with none: three readings and
-  six sets of bands.
+- **It costs 4.2% to 4.4% of a core with two keys**, 880 to 920 ns
+  a sample once settled, against 2.5% with none: two readings and six
+  sets of bands. The sound's own reading is not taken with fitted
+  keys, since the keys' readings are what say where the strikes are:
+  that was a seventh of the cost. A plugin that wants a key found
+  and not its strikes turns them off (`strikes_of`), and that key's
+  reading and openings are not kept: Hindsight, with both off, costs
+  4.2% of a core from a cold start, the lags still being looked for.
+  The lags are taken four abreast and the six ladders run abreast,
+  each to the same last bit as alone.
+- **A key that only strikes cannot say what is taken off its
+  strikes.** Its fit was found on its hits, pulled down as they
+  were, so against that fit they read as not pulled down at all.
+  What squeezes a mix shows in a key that holds, which was fitted
+  between the hits and dips under them: `squeeze_of` is each key's
+  own quick gain, and on made sounds a held note reads 5.0 dB of
+  the 6 dB it is pulled down under another key's hits. It is worked
+  out over 20 ms, so it is that far behind; Hindsight makes
+  everything wait as long. With no key that holds, what a chain
+  takes off the hits is not known.
 - **One song.** The owner's, one minute of it, and nothing else
   with raw busses to hand. MDB Drums has the drums as they sit and
   not as they left.

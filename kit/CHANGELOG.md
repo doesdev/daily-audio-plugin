@@ -4,8 +4,42 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-09
+
+- A plugin can turn a fitted key's strikes off
+  (`TransientSplit::strikes_of`): the key is then found whole and
+  nothing of it strikes, and its own reading and its bands' openings
+  are not kept, which is a third of what a key costs. Hindsight turns
+  them on only for Edge.
+- The fitted split's lag finder takes its lags four abreast, and its
+  ladders run the sound and both keys abreast: the same numbers to the
+  last bit, held so by tests against one at a time. With the strikes
+  off as well, two keys cost 4.2% of a core where they cost 5.1, and
+  a cold start is no longer twice the cost of a settled one. Nothing
+  sounds different.
+- `kit_dsp::Halved` brings a sound down to half the rate and back
+  up, for work that costs by the sample and has nothing to say over
+  20 kHz in a plugin run at 88.2 kHz or more. Hindsight finds its
+  buses that way over 64 kHz, and costs at 96 kHz what it costs at
+  48.
+- Each key fitted to a mix has a quick gain of its own
+  (`TransientSplit::squeeze_of`), the two worked out together over
+  20 ms. A bass note under a kick shows by it how far it is pulled
+  down; the one gain for all keys is the kick's while the kick
+  sounds. It is applied to nothing.
+- With fitted keys the split no longer takes a reading of the
+  sound itself, which nothing was steered by: two keys cost 5.1% of
+  a core where they cost 5.6. `reading()` then stays as it was.
+  Nothing sounds different.
+
 ## 2026-12-08
 
+- The split tells a plugin two more things about keys fitted to a
+  mix: each key's own strikes as they sit in it
+  (`TransientSplit::fitted_strikes`), and the one quick gain the
+  keys carry (`squeeze`), which is what squeezed the mix as far as
+  the keys show it. Nothing that was there sounds different.
+  Hindsight, the first plugin on fitted keys, is built on the two.
 - A key given as within the sound (`TransientKey::Within`) now
   strikes as a fitted key does: while it strikes anywhere, every
   band of it is the strike. On a dense recording with its own

@@ -221,6 +221,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes |
 | Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes |
 | Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no |
+| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.

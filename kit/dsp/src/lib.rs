@@ -48,7 +48,7 @@ pub use inductor::{
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
-pub use oversample::{Bend, FLOOR, MOST, Need, Oversampled, Twice, dot};
+pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Twice, dot};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{Decay, Point, Reverb, Room};
 pub use shift::{SHIFT, Shift};

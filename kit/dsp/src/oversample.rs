@@ -472,6 +472,59 @@ impl<T: Bend> Oversampled<T> {
     }
 }
 
+/// One sound brought down to half the rate, for something that is
+/// worked out there, and what was made there brought back up: the
+/// other way round from everything else here. It is for work that
+/// costs by the sample and has nothing to say above 20 kHz, in a
+/// plugin run at 88.2 kHz or more: the sound itself is not sent
+/// through it, only what the work reads and what the work adds.
+/// `down` takes two samples and gives one; `up` takes one and gives
+/// two. A sound that goes down and comes back up is `Halved::DELAY`
+/// samples late at the full rate, the same to 20 kHz at 96 kHz, and
+/// what would fold is held 80 dB down.
+#[derive(Clone, Copy)]
+pub struct Halved {
+    taps: Taps,
+    half: Half,
+}
+
+impl Halved {
+    /// How late a sound is that has gone down and come back up, in
+    /// samples at the full rate.
+    pub fn delay(&self) -> usize {
+        4 * self.taps.m + 2
+    }
+
+    pub fn new() -> Self {
+        Self {
+            taps: design(0, PLAYING_DB),
+            half: Half::new(),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.half = Half::new();
+    }
+
+    /// Two samples at the full rate in, one at half the rate out.
+    #[inline]
+    pub fn down(&mut self, first: f32, second: f32) -> f32 {
+        self.half.fall(&self.taps, first, second)
+    }
+
+    /// One sample at half the rate in, two at the full rate out.
+    #[inline]
+    pub fn up(&mut self, x: f32) -> (f32, f32) {
+        self.half.rise(&self.taps, x)
+    }
+}
+
+impl Default for Halved {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Two sounds taken to twice the rate together and brought back,
 /// for what works on a pair at once and bends nothing: an equaliser
 /// whose bands may be on the middle or the sides, whose curve is
@@ -672,6 +725,51 @@ mod tests {
         (0..n)
             .map(|i| (std::f64::consts::TAU * hz as f64 * i as f64 / RATE as f64).sin() as f32)
             .collect()
+    }
+
+    #[test]
+    fn a_sound_brought_to_half_the_rate_and_back_is_itself_late_as_far_up_as_is_heard() {
+        // The full rate here is 96 kHz: tones to 20 kHz come back as
+        // they went, `delay` samples late.
+        // 71 dB under itself at 20 kHz is the worst of them, and 62
+        // samples the delay.
+        let mut worst = f64::NEG_INFINITY;
+        for hz in [50.0, 1000.0, 10_000.0, 19_000.0, 20_000.0] {
+            let mut halved = Halved::new();
+            let late = halved.delay();
+            let n = 9600;
+            let x: Vec<f32> = (0..n)
+                .map(|i| (std::f64::consts::TAU * hz * i as f64 / 96_000.0).sin() as f32)
+                .collect();
+            let mut out = Vec::with_capacity(n);
+            for pair in x.chunks_exact(2) {
+                let low = halved.down(pair[0], pair[1]);
+                let (a, b) = halved.up(low);
+                out.extend([a, b]);
+            }
+            let (mut off, mut was) = (0.0f64, 0.0f64);
+            for i in 2000..n {
+                off += (out[i] as f64 - x[i - late] as f64).powi(2);
+                was += (x[i - late] as f64).powi(2);
+            }
+            worst = worst.max(10.0 * (off / was).log10());
+        }
+        assert!(worst <= -60.0, "a tone comes back {worst} dB off itself");
+        // And a tone that would fold is held down: 30 kHz at 96 kHz
+        // would come back as 18 kHz.
+        let mut halved = Halved::new();
+        let (mut left, mut was) = (0.0f64, 0.0f64);
+        for i in 0..4800 {
+            let at =
+                |k: usize| (std::f64::consts::TAU * 30_000.0 * k as f64 / 96_000.0).sin() as f32;
+            let low = halved.down(at(2 * i), at(2 * i + 1));
+            if i >= 1000 {
+                left += (low as f64).powi(2);
+                was += 0.5;
+            }
+        }
+        let folded = 10.0 * (left / was).log10();
+        assert!(folded <= -75.0, "what would fold is {folded} dB down");
     }
 
     #[test]

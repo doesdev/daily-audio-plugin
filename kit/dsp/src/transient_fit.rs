@@ -157,7 +157,11 @@ impl Band {
             for tap in 0..self.taps {
                 for (key, fitted) in fitted.iter_mut().enumerate() {
                     let x = self.kept[key][side][back];
-                    self.seen[key * self.taps + tap] = x;
+                    // What was seen is only summed when the sums are
+                    // added to.
+                    if adds {
+                        self.seen[key * self.taps + tap] = x;
+                    }
                     fitted[side] += self.fit[key * self.taps + tap] * x;
                 }
                 back = if back >= self.apart {
@@ -373,7 +377,9 @@ const LAG_BUSY_S: f64 = 4.0;
 pub(crate) struct Lag {
     most: usize,
     // The sound and the key, sharpened, as far back as twice the
-    // most: rings, on each side.
+    // most: rings, on each side. The key's runs backward and twice
+    // over, so the lags taken in turn at a sample are side by side
+    // in it, newest first, and a processor can take four at once.
     sound: [Vec<f64>; 2],
     key: [Vec<f64>; 2],
     last: [[f64; 2]; 2],
@@ -405,7 +411,7 @@ impl Lag {
         Self {
             most,
             sound: [vec![0.0; ring], vec![0.0; ring]],
-            key: [vec![0.0; ring], vec![0.0; ring]],
+            key: [vec![0.0; 2 * ring], vec![0.0; 2 * ring]],
             last: [[0.0; 2]; 2],
             at: 0,
             sums: vec![0.0; ring],
@@ -450,9 +456,14 @@ impl Lag {
     #[inline(always)]
     pub(crate) fn next(&mut self, sound: [f64; 2], key: [f64; 2]) -> bool {
         let ring = self.sums.len();
+        // Where the key now goes, running backward: the key `turn`
+        // samples back is `turn` on from it.
+        let back = ring - 1 - self.at;
         for side in 0..2 {
             self.sound[side][self.at] = sound[side] - self.last[0][side];
-            self.key[side][self.at] = key[side] - self.last[1][side];
+            let sharp = key[side] - self.last[1][side];
+            self.key[side][back] = sharp;
+            self.key[side][back + ring] = sharp;
         }
         self.last = [sound, key];
         // The sound `most` back, against the key from now to twice
@@ -469,20 +480,28 @@ impl Lag {
         } else {
             LAGS_AT_REST
         };
-        for _ in 0..lags {
-            let of_key = if self.at >= self.turn {
-                self.at - self.turn
-            } else {
-                self.at + ring - self.turn
-            };
-            let goes = self.sound[0][of_sound] * self.key[0][of_key]
-                + self.sound[1][of_sound] * self.key[1][of_key];
-            self.sums[self.turn] += goes - self.forgets * self.sums[self.turn];
-            self.turn += 1;
+        let (heard, forgets) = (
+            [self.sound[0][of_sound], self.sound[1][of_sound]],
+            self.forgets,
+        );
+        let mut left = lags;
+        while left > 0 {
+            // As many as come before the sums wrap round, abreast.
+            let n = left.min(ring - self.turn);
+            let from = back + self.turn;
+            let keys = self.key[0][from..from + n]
+                .iter()
+                .zip(&self.key[1][from..from + n]);
+            for (sum, (first, second)) in self.sums[self.turn..self.turn + n].iter_mut().zip(keys) {
+                let goes = heard[0] * first + heard[1] * second;
+                *sum += goes - forgets * *sum;
+            }
+            self.turn += n;
             if self.turn == ring {
                 self.turn = 0;
                 looked = true;
             }
+            left -= n;
         }
         self.at = if self.at + 1 == ring { 0 } else { self.at + 1 };
         looked && self.look()
@@ -498,12 +517,10 @@ impl Lag {
             }
         }
         let top = self.sums[best].abs();
-        let mut next = 0.0f64;
-        for (i, sum) in self.sums.iter().enumerate() {
-            if i.abs_diff(best) > LAG_NEAR {
-                next = next.max(sum.abs());
-            }
-        }
+        // The best more than a few lags away, either side of it.
+        let most = |sums: &[f64]| sums.iter().fold(0.0f64, |most, sum| most.max(sum.abs()));
+        let next = most(&self.sums[..best.saturating_sub(LAG_NEAR)])
+            .max(most(self.sums.get(best + LAG_NEAR + 1..).unwrap_or(&[])));
         let mean = all / self.sums.len() as f64;
         let believed = self.age >= self.warms
             && top * top > LAG_STANDS * mean
@@ -622,6 +639,71 @@ mod tests {
         }
         // And turned over, as a bus sometimes is.
         assert_eq!(lag_of(&key, 37, true), 37);
+    }
+
+    // The lags taken one at a time, as they were before they were
+    // taken abreast: the same sums to the last bit is the test.
+    fn one_at_a_time(lag: &mut Lag, key_ring: &mut [Vec<f64>; 2], sound: [f64; 2], key: [f64; 2]) {
+        let ring = lag.sums.len();
+        for side in 0..2 {
+            lag.sound[side][lag.at] = sound[side] - lag.last[0][side];
+            key_ring[side][lag.at] = key[side] - lag.last[1][side];
+        }
+        lag.last = [sound, key];
+        let of_sound = (lag.at + ring - lag.most) % ring;
+        lag.age += 1;
+        let lags = if lag.age < lag.busy {
+            LAGS_A_SAMPLE
+        } else {
+            LAGS_AT_REST
+        };
+        let mut looked = false;
+        for _ in 0..lags {
+            let of_key = (lag.at + ring - lag.turn) % ring;
+            let goes = lag.sound[0][of_sound] * key_ring[0][of_key]
+                + lag.sound[1][of_sound] * key_ring[1][of_key];
+            lag.sums[lag.turn] += goes - lag.forgets * lag.sums[lag.turn];
+            lag.turn += 1;
+            if lag.turn == ring {
+                lag.turn = 0;
+                looked = true;
+            }
+        }
+        lag.at = (lag.at + 1) % ring;
+        if looked {
+            lag.look();
+        }
+    }
+
+    #[test]
+    fn the_lags_taken_abreast_are_the_lags_taken_one_at_a_time_to_the_last_bit() {
+        let n = 6 * RATE as usize;
+        let one = hit(5, 3000.0, 20.0, 0.5, 4_000);
+        let places: Vec<(&[f32], usize)> = (0..40).map(|k| (&one[..], 2_000 + k * 7_001)).collect();
+        let hits = mixed(&places, n);
+        let mut seed = 7u64;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        let (mut abreast, mut alone) = (Lag::new(RATE), Lag::new(RATE));
+        let ring = alone.sums.len();
+        let mut key_ring = [vec![0.0; ring], vec![0.0; ring]];
+        for i in 0..n {
+            let key = hits.get(i + 13).copied().unwrap_or(0.0) as f64;
+            let sound = [
+                hits[i] as f64 + 0.02 * noise(),
+                0.5 * hits[i] as f64 + 0.02 * noise(),
+            ];
+            abreast.next(sound, [key, -key]);
+            one_at_a_time(&mut alone, &mut key_ring, sound, [key, -key]);
+            if i % 997 == 0 {
+                assert!(abreast.sums == alone.sums, "the sums part at sample {i}");
+            }
+        }
+        assert!(abreast.sums == alone.sums);
+        assert_eq!(abreast.found(), alone.found());
+        assert_eq!(abreast.found(), 13);
     }
 
     #[test]
