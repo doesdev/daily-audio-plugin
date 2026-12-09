@@ -371,7 +371,19 @@ settings that show what is new about it.
   editor closes.
 - More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
-  Linux; the editor is Windows only.
+  Linux; the editor is Windows only. The owner's order, 9 December
+  2026, after the plugins were first shown in public (GroupDIY, where
+  formats were the first thing asked): CLAP, which has shipped from
+  the start, is now said on every release page. macOS waits until
+  someone offers to pay for Apple's Developer Program, which
+  notarizing needs, and to test on a Mac. Then VST3 and CLAP first
+  (the editor through `wry`'s WebKit view, the builds for both kinds
+  of Mac), and an Audio Unit of the kit's own, as its VST3 and CLAP
+  are, for Logic. AAX after that, on Windows first: it needs Avid's
+  approval and PACE's signing on an iLok, a thin layer in C++ over
+  Avid's SDK, which stays out of this repository, and Pro Tools gives
+  a plugin one mono key, so the plugins that take a stereo key would
+  hear it summed.
 
 Each is a kit change with its own tests when a plugin first needs it.
 

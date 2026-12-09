@@ -132,8 +132,8 @@ with a console, for a terminal and the checks:
 | Downloads only what changed | Yes | Under: carries everything, about 4 MB |
 | No admin needed | No: all three ask | Yes |
 | Code signed | Yes | Under: unsigned, so SmartScreen warns |
-| macOS | Yes | Under: Windows only, as the plugins are |
-| Formats | VST3, AAX, AU, CLAP | VST3 and CLAP |
+| macOS | Yes | Under: Windows only, as the plugins are; waits on Apple's Developer Program (`docs/kit.md`) |
+| Formats | VST3, AAX, AU, CLAP | Under: VST3 and CLAP; AU comes with macOS, AAX after |
 
 Checking online and signing are the two that matter most to someone
 installing, and both wait on the split into a paid catalogue.
