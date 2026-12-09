@@ -84,7 +84,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     bands: none,
     follow: none,
     eq: none,
-    coil: none
+    coil: none,
+    render: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
@@ -115,7 +116,8 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
     bands: 'No',
     follow: 'No',
     eq: 'No',
-    coil: 'No'
+    coil: 'No',
+    render: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -163,6 +165,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
       follow: no,
       eq: no,
       coil: no,
+      render: no,
       ...tools
     }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
@@ -204,25 +207,63 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
     'echo: tools.bands must be true, or say why it makes no sense here',
     'echo: tools.follow must be true, or say why it makes no sense here',
     'echo: tools.eq must be true, or say why it makes no sense here',
-    'echo: tools.coil must be true, or say why it makes no sense here'
+    'echo: tools.coil must be true, or say why it makes no sense here',
+    'echo: tools.render must be true, or say why it makes no sense here'
   ])
   assert.deepEqual(
     said({
       ...older, quality: no, levels: no, stereo: no, bands: no, follow: no,
-      eq: no, coil: no
+      eq: no, coil: no, render: no
     }, ''), [])
   assert.deepEqual(
     said({
       ...older, quality: true, levels: true, stereo: true, bands: true,
-      follow: true, eq: true, coil: true
+      follow: true, eq: true, coil: true, render: true
     },
     'kit::oversampling(21), kit::level_link(24), kit::sides_from(26), ' +
       'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),' +
-      ' kit::coil_drive(50),'),
+      ' kit::coil_drive(50), kit::render_best(51),'),
   [])
   // And saying yes is not having it.
   assert.true(said({
     ...older, quality: no, levels: true, stereo: no, bands: no, follow: no
   }, '')
     .some((problem) => problem.includes('says it has levels')))
+})
+
+test('what is made cheaper for playing is whole in a render, by a setting', (assert) => {
+  // The owner's standing rule: a plugin that makes anything cheaper
+  // while playing ships a When rendering setting that starts at Best.
+  // The kit's, a bend's own (whose first two choices are the same) or
+  // an equaliser's all count.
+  const points = Object.fromEntries(
+    POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
+  const no = 'Nothing in it is made cheaper while playing'
+  const tools = {
+    mix: true,
+    match: true,
+    mid_side: no,
+    tube: no,
+    transformer: no,
+    quality: no,
+    levels: no,
+    stereo: no,
+    bands: no,
+    follow: no,
+    eq: no,
+    coil: no
+  }
+  const said = (render, source) => pluginProblems('echo', {
+    plugin: 'echo',
+    kind: 'Delay',
+    leaders: [leader, leader],
+    points,
+    tools: { ...tools, render }
+  }, 'kit::mix(3), kit::level_match(8), ' + source)
+
+  ;['kit::render_best(30),', 'kit::render_quality(22),', 'kit::eq_render(9),']
+    .forEach((source) => assert.deepEqual(said(true, source), [], source))
+  assert.deepEqual(said(no, ''), [])
+  assert.true(said(true, '').some((p) => p.includes('says it has render')))
+  assert.true(said(undefined, '').some((p) => p.includes('tools.render must')))
 })

@@ -156,6 +156,26 @@ mod tests {
         spec.params[index].index(shared.value(index).unwrap())
     }
 
+    // A render default kept from a plugin that oversamples, whose
+    // render has more choices, reaches one that has only Best and As
+    // playing: Best as Best, and anything else, which is not Best, as
+    // As playing.
+    #[test]
+    fn a_render_kept_with_more_choices_than_this_has_lands_on_the_nearest() {
+        static ONE: Info = info("One");
+        const FEWER: &[Param] = &[bypass(1), crate::render_best(3)];
+        let fewer = Spec {
+            params: FEWER,
+            ..spec(&ONE)
+        };
+        let dir = fresh("fewer");
+        for (kept, lands) in [(0.0, 0), (1.0, 1), (2.0, 1), (4.0, 1), (6.0, 1)] {
+            keep(&dir, None, "render", kept).unwrap();
+            assert_eq!(starts(&dir, &fewer, 1), lands, "kept {kept}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_new_instance_starts_from_what_was_kept_and_the_last_said_holds() {
         static ONE: Info = info("One");
