@@ -1641,6 +1641,7 @@
         "both_sides_are_ridden_by_one_gain_so_the_picture_does_not_move",
         "a_border_moved_while_playing_is_crossed_to_without_a_click",
         "a_moved_border_is_worked_out_a_part_at_a_time_so_no_block_pays_for_all_of_it",
+        "at_any_rate_a_host_may_ask_for_it_makes_sound_and_nothing_else",
         "new_speeds_keep_the_level_it_has_reached",
         "held_a_band_is_given_back_its_place_in_the_balance_over_a_few_seconds",
         "the_lean_of_each_band_is_read_against_the_whole",

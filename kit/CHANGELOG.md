@@ -6,6 +6,16 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- Every plugin is held to a new check, `plays_at_any_rate_a_host_may_ask_for`:
+  it is started and played at rates from 1 kHz to 768 kHz, and at
+  rates with fractions, and must neither stop nor give anything but
+  numbers. clap-validator does this in CI on Windows, and it stopped
+  Brimful there after every check here had passed; now the daily run
+  finds the same on Linux. All 28 plugins pass it.
+- The ridden bands play at any rate a host asks for. Under about 2.2
+  kHz a border kept above 1 kHz and under the top of the rate had no
+  room between the two, and the plugin stopped; now the top of the
+  rate wins.
 - Moving a border of the ridden bands while playing no longer risks a
   dropout at a small buffer. Its new filter is worked out over the
   next few blocks, where one block did all of it, and was done again

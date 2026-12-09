@@ -358,10 +358,11 @@ impl BandRide {
     }
 
     // A border as the shape has it, kept above the lowest and under
-    // the top of the rate.
+    // the top of the rate. At a rate too low for the lowest, the top
+    // wins: there is nothing over it to keep apart.
     fn border(&self, which: usize) -> f32 {
         let lowest = [LOWEST_BORDER_HZ, LOWEST_SECOND_HZ][which];
-        self.shape.borders[which].clamp(lowest, 0.45 * self.rate)
+        self.shape.borders[which].max(lowest).min(0.45 * self.rate)
     }
 
     // Works on a low-pass whose border has moved, a part at a time so
@@ -756,6 +757,34 @@ mod tests {
         assert!(most <= WORK_PART, "one go took {most} steps");
         assert!(gone > 2, "the work was done in {gone} goes");
         assert_eq!(moved.made[0], 500.0);
+    }
+
+    #[test]
+    fn at_any_rate_a_host_may_ask_for_it_makes_sound_and_nothing_else() {
+        // From a rate too low for any border to stand where it is set,
+        // to far over the usual: nothing stops it, and what comes out
+        // is a number.
+        for rate in [1000.0f32, 1234.5678, 8000.0, 22_050.0, 384_000.0, 768_000.0] {
+            let mut ride = BandRide::new(rate, &RideShape::default());
+            let mut shape = RideShape {
+                borders: [1000.0, 12_000.0],
+                hold: 1.0,
+                ..RideShape::default()
+            };
+            let n = rate as usize / 4;
+            for i in 0..n {
+                if i == 100 || i == n / 2 {
+                    ride.set(&shape);
+                    shape.borders = [40.0, 1000.0];
+                }
+                if i % 64 == 0 {
+                    ride.tend();
+                }
+                let v = 2.0 * (i as f32 * 0.3).sin();
+                let (l, r) = ride.next(v, -v);
+                assert!(l.is_finite() && r.is_finite(), "{rate} Hz at {i}");
+            }
+        }
     }
 
     #[test]

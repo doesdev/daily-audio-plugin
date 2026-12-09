@@ -58,6 +58,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 |-------|---------------|
 | `spec_is_sound` | A reused id or key, a default out of range, text that does not read back |
 | `output_is_finite` | NaN, infinity or a peak over 16, at any settings, on silence, a voice, noise or an impulse |
+| `plays_at_any_rate_a_host_may_ask_for` | Stopping, or any sample not a number, at rates from 1 kHz to 768 kHz and rates with fractions, at the defaults and with everything up, as clap-validator plays them |
 | `settings_at_their_ends_stay_finite` | Any sample not a number with every setting at one end or the other, the ends changed every block, as clap-validator fuzzes them |
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
