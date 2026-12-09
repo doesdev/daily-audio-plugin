@@ -33,27 +33,35 @@
 //! changed: worked out as the change and not as three bands summed,
 //! so with nothing over its mark the sound comes back to the sample.
 //!
-//! The filters are summed by the kit's mix by band (`Bands::shaped`).
+//! The filters are summed by the kit's mix by band (`Bands::shaped`):
+//! the low-pass at the first border 20 ms either way, and the one at
+//! the second, which is never under 1 kHz and whose shape falls away in
+//! a fraction of that, 5 ms, then made to wait the rest.
 //! A border moved while playing is worked out afresh and crossed to
 //! over 20 ms: `tend` once a block carries that on. Everything is
 //! allocated in `new`.
 
 use crate::bands::Fft;
-use crate::{Bands, Follower};
+use crate::{Bands, Delay, Follower};
 
 /// How many bands are ridden.
 pub const RIDE_BANDS: usize = 3;
 
-// The bands' filters reach this far either way.
+// The bands' filters reach this far either way: the low-pass at the
+// first border all of it, and the one at the second, whose shape falls
+// away sooner, a quarter, then made to wait the rest.
 const LATENCY_MS: u32 = 20;
+const SECOND_MS: u32 = 5;
 // Past its border the shape falls as a filter of this order would,
 // with no turn of phase: 6 dB an octave each.
 const ORDER: i32 = 4;
 // The filters are worked out on a transform this long, in seconds: long
 // enough that what folds round it from the lowest border is gone.
 const WORKED_OVER: f32 = 0.08;
-// No border is lower.
+// No border is lower; and the second is no lower than this, where its
+// shorter filter still holds the shape.
 const LOWEST_BORDER_HZ: f32 = 40.0;
+const LOWEST_SECOND_HZ: f32 = 1000.0;
 /// Over how long a band's place in the balance is read, for Hold and
 /// the lean, in seconds.
 pub const HOLD_S: f32 = 3.0;
@@ -115,7 +123,9 @@ pub struct BandRide {
     fft: Fft,
     re: Vec<f64>,
     im: Vec<f64>,
-    window: Vec<f64>,
+    windows: [Vec<f64>; 2],
+    // The second low-pass on each side, made to wait as long as the first.
+    catch_up: [Delay; 2],
     followers: [Follower; RIDE_BANDS],
     gains: [f32; RIDE_BANDS],
     // Each band's power over the last few seconds, both sides: as it
@@ -141,19 +151,9 @@ impl BandRide {
     /// Allocates.
     pub fn new(rate: f32, shape: &RideShape) -> Self {
         let size = ((WORKED_OVER * rate) as usize).next_power_of_two();
-        let half = (LATENCY_MS as f32 * 0.001 * rate).round() as usize;
-        let mut ride = Self {
-            rate,
-            shape: *shape,
-            lows: [
-                Bands::shaped(rate, LATENCY_MS, |n| (n == 0) as u8 as f64),
-                Bands::shaped(rate, LATENCY_MS, |n| (n == 0) as u8 as f64),
-            ],
-            made: [0.0; 2],
-            fft: Fft::new(size),
-            re: vec![0.0; size],
-            im: vec![0.0; size],
-            window: (0..=half)
+        let half = |ms: u32| (ms as f32 * 0.001 * rate).round() as usize;
+        let window = |half: usize| -> Vec<f64> {
+            (0..=half)
                 .map(|n| {
                     let x = n as f64 / half as f64;
                     match x < WHOLE {
@@ -163,7 +163,21 @@ impl BandRide {
                         }
                     }
                 })
-                .collect(),
+                .collect()
+        };
+        let mut ride = Self {
+            rate,
+            shape: *shape,
+            lows: [
+                Bands::shaped(rate, LATENCY_MS, |n| (n == 0) as u8 as f64),
+                Bands::shaped(rate, SECOND_MS, |n| (n == 0) as u8 as f64),
+            ],
+            made: [0.0; 2],
+            fft: Fft::new(size),
+            re: vec![0.0; size],
+            im: vec![0.0; size],
+            windows: [window(half(LATENCY_MS)), window(half(SECOND_MS))],
+            catch_up: std::array::from_fn(|_| Delay::new(half(LATENCY_MS) - half(SECOND_MS) + 1)),
             followers: [Follower::new(shape.attack_ms, shape.release_ms, rate); RIDE_BANDS],
             gains: [1.0; RIDE_BANDS],
             heard: [QUIET_POWER; RIDE_BANDS],
@@ -175,11 +189,11 @@ impl BandRide {
             #[cfg(test)]
             last: [0.0; RIDE_BANDS],
         };
-        for which in 0..2 {
+        for (which, ms) in [LATENCY_MS, SECOND_MS].into_iter().enumerate() {
             let border = ride.border(which);
-            ride.work_out(border);
-            let (re, window) = (&ride.re, &ride.window);
-            ride.lows[which] = Bands::shaped(rate, LATENCY_MS, |n| re[n] * window[n]);
+            ride.work_out(border, which);
+            let (re, window) = (&ride.re, &ride.windows[which]);
+            ride.lows[which] = Bands::shaped(rate, ms, |n| re[n] * window[n]);
             ride.made[which] = border;
         }
         ride
@@ -211,6 +225,7 @@ impl BandRide {
     /// Forgets the sound, not the settings.
     pub fn reset(&mut self) {
         self.lows.iter_mut().for_each(Bands::reset);
+        self.catch_up.iter_mut().for_each(Delay::reset);
         self.followers.iter_mut().for_each(Follower::reset);
         self.gains = [1.0; RIDE_BANDS];
         self.heard = [QUIET_POWER; RIDE_BANDS];
@@ -255,7 +270,13 @@ impl BandRide {
         // Each side late, and its low-passes at the two borders.
         let late = [first.wait(0, left), first.wait(1, right)];
         let under_first = [first.next(0, 0.0, left), first.next(1, 0.0, right)];
-        let under_second = [second.next(0, 0.0, left), second.next(1, 0.0, right)];
+        // The second low-pass is shorter, so it waits to be as late.
+        let extra = (first.delay() - second.delay()) as f32 + 1.0;
+        let mut under_second = [0.0f32; 2];
+        for (side, x) in [left, right].into_iter().enumerate() {
+            self.catch_up[side].write(second.next(side, 0.0, x));
+            under_second[side] = self.catch_up[side].read(extra);
+        }
         let shape = &self.shape;
         let mut gains = [1.0f32; RIDE_BANDS];
         for (band, gain) in gains.iter_mut().enumerate() {
@@ -314,7 +335,8 @@ impl BandRide {
     // A border as the shape has it, kept above the lowest and under
     // the top of the rate.
     fn border(&self, which: usize) -> f32 {
-        self.shape.borders[which].clamp(LOWEST_BORDER_HZ, 0.45 * self.rate)
+        let lowest = [LOWEST_BORDER_HZ, LOWEST_SECOND_HZ][which];
+        self.shape.borders[which].clamp(lowest, 0.45 * self.rate)
     }
 
     // Starts working out a low-pass whose border has moved, if the one
@@ -325,8 +347,8 @@ impl BandRide {
             if border == self.made[which] {
                 continue;
             }
-            self.work_out(border);
-            let (re, window) = (&self.re, &self.window);
+            self.work_out(border, which);
+            let (re, window) = (&self.re, &self.windows[which]);
             if self.lows[which].reshape(|n| re[n] * window[n]) {
                 self.made[which] = border;
             }
@@ -336,7 +358,7 @@ impl BandRide {
     // The low-pass at `hz`, its taps from the middle out at the start
     // of `re`: the gentle shape with no turn of phase, back from the
     // transform, made to pass a steady level whole once windowed.
-    fn work_out(&mut self, hz: f32) {
+    fn work_out(&mut self, hz: f32, which: usize) {
         let size = self.re.len();
         let step = self.rate as f64 / size as f64;
         for k in 0..=size / 2 {
@@ -348,9 +370,10 @@ impl BandRide {
         }
         self.im.fill(0.0);
         self.fft.run(&mut self.re, &mut self.im, true);
-        let half = self.window.len() - 1;
+        let window = &self.windows[which];
+        let half = window.len() - 1;
         let whole: f64 = (0..=half)
-            .map(|n| self.re[n] * self.window[n] * if n == 0 { 1.0 } else { 2.0 })
+            .map(|n| self.re[n] * window[n] * if n == 0 { 1.0 } else { 2.0 })
             .sum();
         for n in 0..=half {
             self.re[n] /= whole;

@@ -569,14 +569,16 @@ rising as fast after it. By the sample, nothing over and the very
 samples back when nothing needs it; by true peak, nothing over on a
 meter far finer than the standard one nor on the standard one
 itself, with what lies above 92% of the way to the top of the rate
-taken off first and the ceiling held 0.01 dB under what was set
+(above 22 kHz at double rates and over) taken off first and the
+ceiling held 0.01 dB under what was set
 (`CEILING_MARGIN_DB`). `gain()` is the gain on what last came out and
 `clamped()` counts what a last clamp caught, which is nought or a
 fault. The delay is fixed when it is made: a plugin tells its host
 and makes what it mixes with wait as long.
 
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
-bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's) that
+bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the
+second no lower than 1 kHz) that
 sum to it to the sample, and rides each down towards its mark
 (`marks`) by `how_far` of the way, following its level in
 `attack_ms` and `release_ms`; `dry` of the sound goes round. Both

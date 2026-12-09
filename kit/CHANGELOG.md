@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- The ceiling by true peak costs less: its two filters are summed folded,
+  each tap once, and at double rates and over it takes off what lies
+  above 22 kHz, where a reading an eighth as long holds it. Below 22
+  kHz nothing it lets through has changed, and it holds as before. The
+  ridden bands' filter at the second border is a quarter as long, and
+  waits to be as late. A limiter on both now costs about as much at
+  96 kHz as at 48.
 - `RideShape::hold` gives each ridden band back its place in the
   balance over a few seconds, from none (the low end leans down, as the
   owner heard) to all of it; at nought the sound is as before, to the

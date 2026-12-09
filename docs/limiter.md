@@ -420,8 +420,8 @@ tests:
   core at 48 kHz.
 - `kit_dsp::Ceiling`: the limiter that looks ahead, as below, by the
   sample or by true peak. 3 ms ahead at 48 kHz it is 3 ms late by
-  the sample and 7.7 ms by true peak. 0.05% of a core by the sample,
-  1.9% by true peak.
+  the sample and 7.7 ms by true peak. 0.1% of a core by the sample,
+  about 2% by true peak at 48 and 96 kHz.
 
 The two in a row on the same minute, as a plugin would run them,
 come out within 56 to 67 dB of the sketch he heard, with the same
@@ -505,13 +505,17 @@ it found:
   clipped 24 dB with no oversampling 0.11 and 0.07. So with true peak
   on, the top is taken off first: everything passes to 92% of the way
   to the top of the rate and nothing from 96% (20.3 and 21.2 kHz at
-  44.1 kHz), 100 dB down. What is left is read eight times between
-  each two samples through a filter that passes it whole, with a
-  parabola through the highest three points, and held 0.01 dB under
-  the ceiling for what the reading can still miss. On every sound
-  built to defeat it, at 44.1, 48 and 96 kHz, a meter 32 times finer
-  with no limit on its length reads it 0.008 to 0.013 dB under the
-  ceiling.
+  44.1 kHz), 100 dB down. At double rates and over, everything to 20
+  kHz passes and nothing from 24 kHz: nobody hears it, and a sound
+  that narrow is read whole by a filter an eighth as long, which is
+  what keeps the ceiling as cheap at 96 kHz as at 48. What is left is
+  read eight times between each two samples through a filter that
+  passes it whole, with a parabola through the highest three points,
+  and held 0.01 dB under the ceiling for what the reading can still
+  miss. On every sound built to defeat it, at 44.1, 48 and 96 kHz, a
+  meter 32 times finer with no limit on its length reads it 0.008 to
+  0.013 dB under the ceiling, or further under where most of the sound
+  was above what is taken off.
 - The standard meter's short reading puts sound near the top higher
   than it is: a sweep to the top of the rate read 0.08 dB over a
   ceiling that the fine meter found held. A ceiling a meter shows
