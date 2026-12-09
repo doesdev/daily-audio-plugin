@@ -78,8 +78,9 @@ of the magnetisation, and rung by a body with a pitch of its own.
   up on the way, as did a split of a sound's odd and even harmonics
   to left and right, which was this run's first idea: a Nord Modular
   G2 patch called Harmonic Disperser (PseudoStereo3) seems to do it,
-  its page could not be read, and the idea was dropped rather than
-  claimed (`ideas/backlog.md`, Dropped).
+  and its page could not be read. The idea was set aside rather than
+  claimed, and waits in `ideas/backlog.md` with the patch as the bar a
+  build of it must go past.
 
 ## Where I looked
 
