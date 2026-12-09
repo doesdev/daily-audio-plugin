@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- `RideShape::hold` gives each ridden band back its place in the
+  balance over a few seconds, from none (the low end leans down, as the
+  owner heard) to all of it; at nought the sound is as before, to the
+  sample. `BandRide::lean` says where each band sits against the
+  whole now against where it came in, `band_peaks` each band's highest
+  coming in and going on, and `bands` each band as it went on, for a
+  plugin to draw and to play alone.
 - `kit_dsp::Ceiling`, a ceiling the sound never passes: it looks
   ahead, brings both sides down by one gain over the whole lookahead
   and back as fast, and by true peak holds on a meter 32 times finer

@@ -14,6 +14,20 @@
 //! under its mark touched. Both sides take each band's one gain, so
 //! the picture between them does not move.
 //!
+//! Hold gives each band back its place in the balance, slowly: each
+//! band's power coming in and after its gain are followed over a few
+//! seconds (`HOLD_S`), and the band is raised by `hold` of the
+//! difference, in dB. Ridden, the band driven hardest sits lower in the
+//! balance, which on the owner's mix the ear took as the top coming
+//! forward; held all the way, each band sits where it came in, on the
+//! whole, and the peaks it was ridden down for are left to what
+//! follows. `lean` reads where each band sits against the whole now,
+//! against where it sat coming in, for a picture. This is Vickers's
+//! spectral balance compensation for multiband compressors (AES 129,
+//! 2010), whose patent, US 8,634,578, lapsed for an unpaid fee on 21
+//! January 2026, as its divisional US 9,673,770 did on 6 June 2025
+//! (`docs/limiter.md`, "What is not taken, and why").
+//!
 //! What comes out is the sound late by the bands' filters, which are
 //! `delay()` samples long either way, plus `1 - dry` of what the gains
 //! changed: worked out as the change and not as three bands summed,
@@ -40,6 +54,11 @@ const ORDER: i32 = 4;
 const WORKED_OVER: f32 = 0.08;
 // No border is lower.
 const LOWEST_BORDER_HZ: f32 = 40.0;
+/// Over how long a band's place in the balance is read, for Hold and
+/// the lean, in seconds.
+pub const HOLD_S: f32 = 3.0;
+// Hold gives a band back no more than this, as a gain.
+const MOST_GIVEN: f32 = 4.0;
 // The filters are left whole for this share of their reach and eased
 // to nothing over the rest: a window that tapers from the middle
 // smears the border by tens of hertz, and the shape falls away fast
@@ -63,6 +82,10 @@ pub struct RideShape {
     pub how_far: f32,
     /// How much of the sound goes round the bands untouched.
     pub dry: f32,
+    /// How much of its place in the balance each band is given back,
+    /// over a few seconds: 0 none, so the bands ridden hardest sit
+    /// lower, 1 all of it.
+    pub hold: f32,
 }
 
 impl Default for RideShape {
@@ -74,6 +97,7 @@ impl Default for RideShape {
             release_ms: 120.0,
             how_far: 0.75,
             dry: 0.15,
+            hold: 0.0,
         }
     }
 }
@@ -94,9 +118,24 @@ pub struct BandRide {
     window: Vec<f64>,
     followers: [Follower; RIDE_BANDS],
     gains: [f32; RIDE_BANDS],
+    // Each band's power over the last few seconds, both sides: as it
+    // came in, after its gain, and after what Hold gave it; and how
+    // fast they follow.
+    heard: [f64; RIDE_BANDS],
+    ridden: [f64; RIDE_BANDS],
+    given: [f64; RIDE_BANDS],
+    slow: f64,
+    // Each band's highest coming in and going on, and each band as it
+    // went on in the last frame.
+    peaks: [[f32; 2]; RIDE_BANDS],
+    last_bands: [[f32; 2]; RIDE_BANDS],
     #[cfg(test)]
     last: [f32; RIDE_BANDS],
 }
+
+// Where the powers start: alike, so nothing is given or leant before
+// there is sound.
+const QUIET_POWER: f64 = 1e-30;
 
 impl BandRide {
     /// Allocates.
@@ -127,6 +166,12 @@ impl BandRide {
                 .collect(),
             followers: [Follower::new(shape.attack_ms, shape.release_ms, rate); RIDE_BANDS],
             gains: [1.0; RIDE_BANDS],
+            heard: [QUIET_POWER; RIDE_BANDS],
+            ridden: [QUIET_POWER; RIDE_BANDS],
+            given: [QUIET_POWER; RIDE_BANDS],
+            slow: (-1.0 / (HOLD_S as f64 * rate as f64)).exp(),
+            peaks: [[0.0; 2]; RIDE_BANDS],
+            last_bands: [[0.0; 2]; RIDE_BANDS],
             #[cfg(test)]
             last: [0.0; RIDE_BANDS],
         };
@@ -168,11 +213,38 @@ impl BandRide {
         self.lows.iter_mut().for_each(Bands::reset);
         self.followers.iter_mut().for_each(Follower::reset);
         self.gains = [1.0; RIDE_BANDS];
+        self.heard = [QUIET_POWER; RIDE_BANDS];
+        self.ridden = [QUIET_POWER; RIDE_BANDS];
+        self.given = [QUIET_POWER; RIDE_BANDS];
+        self.peaks = [[0.0; 2]; RIDE_BANDS];
+        self.last_bands = [[0.0; 2]; RIDE_BANDS];
     }
 
     /// The gain on each band, low first: 1 is none.
     pub fn gain(&self, band: usize) -> f32 {
         self.gains[band]
+    }
+
+    /// Where each band sits in the balance now against where it sat
+    /// coming in, over the last few seconds, in dB: below nought it is
+    /// lower against the whole than it was.
+    pub fn lean(&self, band: usize) -> f32 {
+        let all_heard: f64 = self.heard.iter().sum();
+        let all_given: f64 = self.given.iter().sum();
+        let own = self.given[band] / self.heard[band];
+        (10.0 * (own / (all_given / all_heard)).log10()) as f32
+    }
+
+    /// Each band's highest, coming in and going on, both sides, since
+    /// this was last asked.
+    pub fn band_peaks(&mut self) -> [[f32; 2]; RIDE_BANDS] {
+        std::mem::replace(&mut self.peaks, [[0.0; 2]; RIDE_BANDS])
+    }
+
+    /// Each band as it went on in the last frame, left and right, before
+    /// any share goes round it dry: for hearing one band alone.
+    pub fn bands(&self) -> [[f32; 2]; RIDE_BANDS] {
+        self.last_bands
     }
 
     /// One sample of each side in, and one of each out, `delay()`
@@ -196,11 +268,31 @@ impl BandRide {
             {
                 self.last[band] = side(0);
             }
-            let level = self.followers[band].next(side(0).abs().max(side(1).abs()));
+            let (l, r) = (side(0), side(1));
+            let level = self.followers[band].next(l.abs().max(r.abs()));
             let mark = shape.marks[band];
             if level > mark {
                 *gain = (mark / level).powf(shape.how_far);
             }
+            // Its power coming in and after the gain, and what Hold
+            // gives it back: worked out so that a gain of one is given
+            // nothing, to the bit.
+            let power = l as f64 * l as f64 + r as f64 * r as f64;
+            let (slow, fast) = (self.slow, 1.0 - self.slow);
+            let ridden = (*gain * *gain) as f64 * power;
+            self.heard[band] = slow * self.heard[band] + fast * power;
+            self.ridden[band] = slow * self.ridden[band] + fast * ridden;
+            if shape.hold > 0.0 {
+                let given = (self.heard[band] / self.ridden[band]) as f32;
+                *gain *= given.powf(0.5 * shape.hold).min(MOST_GIVEN);
+            }
+            let went = [*gain * l, *gain * r];
+            self.given[band] = slow * self.given[band]
+                + fast * (went[0] as f64 * went[0] as f64 + went[1] as f64 * went[1] as f64);
+            let peaks = &mut self.peaks[band];
+            peaks[0] = peaks[0].max(l.abs()).max(r.abs());
+            peaks[1] = peaks[1].max(went[0].abs()).max(went[1].abs());
+            self.last_bands[band] = went;
         }
         self.gains = gains;
         // The change, worked out so that gains of one change nothing:
@@ -339,15 +431,19 @@ mod tests {
 
     #[test]
     fn with_nothing_over_its_mark_the_bands_give_back_the_sound_late_to_the_sample() {
-        for dry in [0.0, 0.15, 1.0] {
-            let shape = RideShape { dry, ..untouched() };
+        for (dry, hold) in [(0.0, 0.0), (0.15, 0.0), (1.0, 0.0), (0.15, 1.0)] {
+            let shape = RideShape {
+                dry,
+                hold,
+                ..untouched()
+            };
             let mut ride = BandRide::new(RATE, &shape);
             let x = sum(
                 &sum(&tone(55.0, 0.4, 9600), &tone(1000.0, 0.3, 9600)),
                 &tone(9000.0, 0.2, 9600),
             );
             let out = through(&mut ride, &x);
-            assert_eq!(out, x, "dry {dry}");
+            assert_eq!(out, x, "dry {dry}, hold {hold}");
             assert!(ride.delay() > 0);
         }
     }
@@ -514,5 +610,98 @@ mod tests {
         // And it did move: the tone is ridden down after.
         let left: Vec<f32> = out.iter().map(|o| o.0).collect();
         assert!(level_of(&left, 320.0, 40_000, x.len() - ride.delay()) < 0.6);
+    }
+
+    #[test]
+    fn held_a_band_is_given_back_its_place_in_the_balance_over_a_few_seconds() {
+        // The low band 12 dB over its mark is ridden 9 dB down; held all
+        // the way it comes back to where it was on the whole, held half
+        // way to half as far down in dB. The middle is left alone.
+        for (hold, want) in [(0.0f32, -8.7), (0.5, -4.35), (1.0, 0.0)] {
+            let shape = RideShape {
+                marks: [0.5, 0.5, 0.5],
+                dry: 0.0,
+                hold,
+                ..RideShape::default()
+            };
+            let mut ride = BandRide::new(RATE, &shape);
+            let n = 20 * RATE as usize;
+            let x = sum(&tone(60.0, 2.0, n), &tone(1000.0, 0.3, n));
+            let out = through(&mut ride, &x);
+            let to = x.len() - ride.delay();
+            let low = db(level_of(&out, 60.0, to - 48_000, to) / 2.0);
+            let mid = db(level_of(&out, 1000.0, to - 48_000, to) / 0.3);
+            assert!(
+                (low - want).abs() < 0.4,
+                "hold {hold}: the low band {low:.2} dB"
+            );
+            assert!(mid.abs() < 0.05, "hold {hold}: the middle {mid:.3} dB");
+        }
+    }
+
+    #[test]
+    fn the_lean_of_each_band_is_read_against_the_whole() {
+        // Ridden 9 dB, the low band sits lower in the balance and the
+        // middle higher; since the low band is most of the whole, the
+        // whole falls nearly as far, so the low band leans a little
+        // and the middle a lot. Held, each sits where it was.
+        for (hold, leans) in [(0.0f32, true), (1.0, false)] {
+            let shape = RideShape {
+                marks: [0.5, 0.5, 0.5],
+                dry: 0.0,
+                hold,
+                ..RideShape::default()
+            };
+            let mut ride = BandRide::new(RATE, &shape);
+            let n = 20 * RATE as usize;
+            let x = sum(&tone(60.0, 2.0, n), &tone(1000.0, 0.3, n));
+            let late = ride.delay();
+            through(&mut ride, &x[..n - 2 * late]);
+            let (low, mid) = (ride.lean(0), ride.lean(1));
+            if leans {
+                assert!(
+                    (-1.5..-0.3).contains(&low) && mid > 6.0,
+                    "{low:.2} {mid:.2}"
+                );
+            } else {
+                assert!(low.abs() < 0.2 && mid.abs() < 0.2, "{low:.2} {mid:.2}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_band_is_told_as_it_came_in_and_as_it_went_on() {
+        let shape = RideShape {
+            marks: [0.5, 0.5, 0.5],
+            dry: 0.0,
+            ..RideShape::default()
+        };
+        let mut ride = BandRide::new(RATE, &shape);
+        let x = sum(&tone(60.0, 2.0, 48_000), &tone(1000.0, 0.3, 48_000));
+        let late = ride.delay();
+        let mut worst = 0.0f32;
+        for (i, &v) in x.iter().enumerate() {
+            let (l, _) = ride.next(v, v);
+            // With nothing dry, the bands as told add up to what goes out.
+            let told: f32 = ride.bands().iter().map(|b| b[0]).sum();
+            worst = worst.max((told - l).abs());
+            if i == 24_000 {
+                ride.band_peaks();
+            }
+        }
+        assert!(worst < 1e-5, "{worst}");
+        let peaks = ride.band_peaks();
+        assert!((peaks[0][0] - 2.0).abs() < 0.02, "{:?}", peaks[0]);
+        assert!(
+            (db((peaks[0][1] / peaks[0][0]) as f64) + 9.0).abs() < 0.5,
+            "{:?}",
+            peaks[0]
+        );
+        assert!(
+            (peaks[1][0] - 0.3).abs() < 0.01 && peaks[1][0] == peaks[1][1],
+            "{:?}",
+            peaks[1]
+        );
+        assert!(late > 0);
     }
 }

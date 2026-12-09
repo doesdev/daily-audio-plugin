@@ -583,7 +583,12 @@ sum to it to the sample, and rides each down towards its mark
 sides take each band's one gain. `next(left, right)` is 20 ms late
 (`delay()`); `gain(band)` is each band's gain for a picture; `set`
 takes a new shape, and a moved border is crossed to over the next
-blocks while `tend()` is called once a block. The two in a row,
+blocks while `tend()` is called once a block. `hold` gives each band back
+its place in the balance over `HOLD_S` seconds; `lean(band)` is where
+it sits against the whole against where it came in, in dB;
+`band_peaks()` each band's highest coming in and going on since last
+asked, and `bands()` each band as it went on, to be heard alone. The
+two in a row,
 bands then ceiling, are the shape the owner heard
 (`docs/limiter.md`, "The owner's ear on a limiter").
 

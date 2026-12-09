@@ -405,7 +405,11 @@ most of what the riding bought: carried rises to 5.8 to 6.8 dB, the
 drive to the same peak over mean falls from 3.6 to 5.1 dB to 1.6, and
 the ceiling does most of the work. So much of what the riding does on
 this mix is to lean the low end down; a lean is a choice, and how
-much of it is wanted is the owner's to hear.
+much of it is wanted is the owner's to hear. He chose to keep both:
+Hold is a setting of the plugin (`RideShape::hold`), from the lean he
+heard at nought to the balance held at all of it. The kit's bands held
+all the way on the same minute read -7.9 dB, 27%, -16.5 dB and 5.7 dB
+carried, where the sketch of them read -8.0, 26%, -16.6 and 5.8.
 
 **What is built from it.** Both halves, in the kit, each with its
 tests:
@@ -457,8 +461,8 @@ first; then gain reduction over time, by band and of the ceiling,
 loudness (momentary, short, whole), true peak and loudness range on
 the page; listening at matched level and to the difference alone;
 dither. Tests 1 to 5 and 16 to 18 hold the ceiling now; 17 and 18
-come with the plugin. A choice between leaning the low end down, as
-heard, and holding the balance, is for the owner to hear first.
+come with the plugin, Brimful, whose face the owner chose on the
+design canvas on 9 December (`design/canvas/brimful`).
 
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a
@@ -607,6 +611,14 @@ That is why Stage 5 has a preview and no claim.
   picking the best** is iZotope's (US 9,225,310 B1, filed 2013, so
   to about November 2033). Stage 5 poses one problem with one best
   answer, which is a different thing and is published.
+- **Hold is taken, and is not ours.** Giving each band of a
+  multiband compressor back its long-term level by a slow gain is Earl
+  Vickers's spectral balance compensation (AES 129th Convention, 2010,
+  paper 8211), patented as US 8,634,578 by STMicroelectronics. The
+  patent's record shows its 12th-year fee unpaid and the patent lapsed
+  from 21 January 2026, and its divisional US 9,673,770 lapsed on 6
+  June 2025; the divisional between them was abandoned. So it is used
+  here as published, with his name on it. Not a lawyer's opinion.
 - **Eventide's and Fraunhofer's ways of splitting**, as
   `docs/transients.md` says.
 - **A neural limiter.** None has been shown to beat a classical one
@@ -725,6 +737,13 @@ set, at 3, 6 and 10 dB of reduction.
   https://aaltodoc.aalto.fi/server/api/core/bitstreams/e4bf0f6f-cf73-4311-bd9f-69c0f484064d/content
 - Holters on what the method costs in delay and top, DAFx-19:
   https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2020/10/DAFx2019_paper_4.pdf
+- Vickers, "The Non-Flat and Continually Changing Frequency Response
+  of Multiband Compressors", AES 129th Convention, 2010:
+  https://aes2.org/publications/elibrary-page/?id=15633 (abstract only
+  read)
+- US 8,634,578 and its legal events (lapsed 21 January 2026):
+  https://patents.google.com/patent/US8634578B2/en; US 9,673,770
+  (lapsed 6 June 2025): https://patents.google.com/patent/US9673770
 - Defraene and others, clipping as a convex problem, 2012:
   https://ftp.esat.kuleuven.be/pub/sista/vanwaterschoot/reports/13-239.pdf
 - iZotope's patent, US 9,225,310 B1:
