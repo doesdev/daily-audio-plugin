@@ -34,6 +34,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Small Hours (7 December) | 2.0% | 4.1% |
 | Tickler (7 December) | 0.70% | 1.4% |
 | Second Wind (8 December) | 3.8% | 8.2% |
+| Second Wind 0.1.2, at half the rate from 96 kHz (9 December) | 4.4% to 6.0% | 4.4% to 7.6% |
 | Hindsight (9 December) | 4.2% | 4.9% |
 | Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
 
@@ -419,6 +420,24 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- Closed 9 December 2026, for Second Wind: from 96 kHz up it finds,
+  keeps and plays the strikes at half the rate, between
+  `kit_dsp::Halved`'s filters, and Tone and the sound itself stay at
+  the session's rate. In the check's build, three runs on the daily
+  machine: 4.3% to 4.6% at 96 kHz when the machine was quiet, up to
+  7.6% when it was not, from about 8%. Before it was done, the split
+  whole and at half the rate were scored at 96 and 192 kHz on a kick
+  on a bass note, a hat on a bass note, a burst in a chord and a
+  click on a tone, by how much of the hit stayed in the rest and how
+  far the strikes were from the hit, both under 20 kHz: the same to
+  half a decibel, and at 96 kHz a little better at half the rate in
+  three of the four. Not at 88.2 kHz, where the round trip through
+  the filters is 0.74 dB down at 20 kHz and 0.04 dB at 19 kHz; at 96
+  kHz it is flat within 0.003 dB to 20 kHz. Hindsight, which has
+  halved from 64 kHz up since it shipped, has that 0.74 dB at 20 kHz
+  at 88.2 kHz in what it adds back. It is left as it is for now, and
+  brought to the owner: working whole there would cost it about as
+  much more as 88.2 is over 48, untimed.
 - Second Wind (8 December 2026) is the first plugin on the
   transient split, and the dearest plugin yet at 96 kHz: 7.9% to 8.2%
   of a core there and 3.8% to 4.3% at 48 kHz, against the suite's

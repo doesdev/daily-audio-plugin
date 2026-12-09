@@ -256,7 +256,9 @@ Parting a strike from its ring takes a look a few milliseconds ahead,
 so Second Wind is up to 5 ms late, and tells your host so: the host
 plays the track that much earlier and keeps it in time. The sound
 that comes through is the sound exactly, as late as that; a mix by
-band adds its own on top.
+band adds its own on top. At 96 kHz and up the strikes are found and
+played again at half the rate (see below), which makes it 4.8 ms
+late at 96 kHz and 4.1 ms at 192 kHz.
 
 ## Troubleshooting
 
@@ -272,10 +274,16 @@ fast, so all its Repeats come at once. Raise Depth, or lower Repeats.
 Lower Repeats to one or two and First to -6 dB or less, or raise
 Depth.
 
-**It costs a lot at 96 kHz.** The split that parts strikes from
+**It costs more at a high rate.** The split that parts strikes from
 rings is the dearest part of the kit, about 4% of a core at 48 kHz
-and 8% at 96 kHz on the machine it was measured on. At 44.1 or
-48 kHz it costs half as much.
+on the machine it was measured on. At 96 kHz and up it finds, keeps
+and plays the strikes at half your session's rate, so it costs about
+what it does at 48 kHz. What it takes and leaves under 20 kHz is the
+same either way, to half a decibel, and Tone still works at your
+session's rate; only what is over 20 kHz is not played again, which
+Tone at its top already takes most of. At 88.2 kHz it works at the
+full rate, as before: there the filters that halve the rate would
+take 0.7 dB off the hits at 20 kHz.
 
 ## Linking
 
