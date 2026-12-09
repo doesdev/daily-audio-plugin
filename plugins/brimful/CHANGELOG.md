@@ -7,6 +7,8 @@
   way to the top, where playing there takes off everything over
   22 kHz to save the processor. A tone at 30 kHz under the ceiling
   now comes through a render untouched; the ceiling holds the same.
+- A When rendering setting, in Settings, starting at Best: As
+  playing renders exactly what you hear while playing.
 
 ## 0.1.0 (2026-12-09)
 

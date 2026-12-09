@@ -60,6 +60,7 @@
     "bands": true,
     "follow": true,
     "eq": "Its work is a delay moved by a sound; shaping the tone before or after it is an equaliser's work, and the kit's is a plugin of its own beside this one",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }

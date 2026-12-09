@@ -431,6 +431,17 @@ loudness of what came in, so adding the room does not make the track
 louder. It follows slowly, over about a second, so it never pumps.
 Output is still yours on top of it.
 
+### When rendering
+
+**When rendering**, in Settings (the button with two sliders), is what
+an export to a file gets. **Best**, where it starts, runs the room at
+your session's own rate whatever it is, whatever that costs, since
+nobody is waiting on a render in time. **As playing** renders just
+what you hear while playing, which over 64 kHz runs the room at half
+or a quarter of the rate to save the processor. At 44.1 and 48 kHz
+the two are the same. **Keep as default**, under it, makes it where
+every new Kit Room starts.
+
 ### Left and right
 
 The room is one stereo room: what goes in on the left is heard on

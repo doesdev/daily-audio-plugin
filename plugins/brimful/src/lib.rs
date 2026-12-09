@@ -31,6 +31,8 @@ pub const GAIN_IN: usize = 14;
 pub const LINK: usize = 15;
 pub const BYPASS: usize = 16;
 pub const MATCH: usize = 17;
+// What a render to a file gets: Best, the full path, or As playing.
+pub const RENDER: usize = 18;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -107,6 +109,9 @@ pub struct Brimful {
     // Whether the host is rendering to a file: the ceiling then keeps
     // the design of the plain rates at any rate (`Ceiling::finest`).
     rendering: bool,
+    // The When rendering setting as it was when the plugin was last
+    // started: Best takes the full path in a render.
+    render: usize,
     ride: BandRide,
     ceiling: Ceiling,
     drive: Smooth,
@@ -238,6 +243,7 @@ impl Plugin for Brimful {
         kit::level_link(15),
         kit::bypass(16),
         kit::level_match(17),
+        kit::render_best(30),
     ];
 
     const METERS: &'static [Param] = &[
@@ -268,6 +274,7 @@ impl Plugin for Brimful {
             rate,
             ahead_ms: 3.0,
             rendering: false,
+            render: 0,
             true_peak: true,
             ride,
             ceiling,
@@ -282,6 +289,7 @@ impl Plugin for Brimful {
     // The latency follows how far the ceiling looks ahead and whether
     // it holds by true peak, as they stood when it was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         (self.ahead_ms, self.true_peak) = ahead_of(settings);
     }
 
@@ -298,7 +306,7 @@ impl Plugin for Brimful {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        self.ceiling = match self.rendering {
+        self.ceiling = match kit::renders_best(self.render, self.rendering) {
             true => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
             false => Ceiling::new(rate, self.ahead_ms, self.true_peak),
         };

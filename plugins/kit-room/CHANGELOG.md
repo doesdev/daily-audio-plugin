@@ -6,6 +6,8 @@
   session's own rate, where playing runs it at half or a quarter: it
   falls in the same time, starts a little sooner and keeps what is
   over 24 kHz. Playing is as it was.
+- A When rendering setting, in Settings, starting at Best: As
+  playing renders exactly what you hear while playing.
 
 ## 0.4.0 (2026-12-07)
 

@@ -55,6 +55,7 @@
     "bands": true,
     "follow": true,
     "eq": true,
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }

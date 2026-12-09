@@ -30,6 +30,8 @@ pub const OUTPUT: usize = 11;
 pub const BYPASS: usize = 12;
 pub const MATCH: usize = 13;
 pub const BANDS: usize = 14;
+// What a render to a file gets: Best, the full path, or As playing.
+pub const RENDER: usize = 26;
 // Indexes into METERS. Each key's nine follow in the same order.
 pub const OUT: usize = 0;
 pub const INPUT: usize = 1;
@@ -779,6 +781,9 @@ pub struct Hindsight {
     // Whether the host is rendering to a file: the buses are then found
     // and given back at the full rate however high.
     rendering: bool,
+    // The When rendering setting as it was when the plugin was last
+    // started: Best takes the full path in a render.
+    render: usize,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
@@ -889,6 +894,7 @@ impl Plugin for Hindsight {
         kit::band_mix(43, 4),
         kit::band_mix(44, 5),
         kit::band_mix(45, 6),
+        kit::render_best(46),
     ];
 
     const METERS: &'static [Param] = &[
@@ -926,6 +932,7 @@ impl Plugin for Hindsight {
             seen: Paced::new(rate),
             rate,
             rendering: false,
+            render: 0,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
@@ -934,6 +941,7 @@ impl Plugin for Hindsight {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -949,7 +957,7 @@ impl Plugin for Hindsight {
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
-        self.seen = match self.rendering {
+        self.seen = match kit::renders_best(self.render, self.rendering) {
             true => Paced::whole(rate),
             false => Paced::new(rate),
         };

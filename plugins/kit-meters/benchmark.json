@@ -55,6 +55,7 @@
     "bands": "It has no Mix to set by band",
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
     "eq": "It measures the sound and changes nothing",
-    "coil": "It measures the sound and changes nothing"
+    "coil": "It measures the sound and changes nothing",
+    "render": "It changes no sound: it reads what passes, the same in a render"
   }
 }

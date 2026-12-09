@@ -7,6 +7,8 @@
   it: what is left beside a bus turned down is 60 dB under it, as at
   48 kHz, where playing leaves it 40 dB under, and nothing over 20 kHz
   is left out. Playing is as it was.
+- A When rendering setting, in Settings, starting at Best: As
+  playing renders exactly what you hear while playing.
 
 ## 0.1.1 (2026-12-09)
 

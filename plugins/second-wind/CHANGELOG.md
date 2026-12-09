@@ -6,6 +6,8 @@
   again at your session's own rate, so what is played again keeps its
   top over 20 kHz. Playing still works at half the rate there, to save
   the processor.
+- A When rendering setting, in Settings, starting at Best: As
+  playing renders exactly what you hear while playing.
 
 ## 0.1.2 (2026-12-09)
 
