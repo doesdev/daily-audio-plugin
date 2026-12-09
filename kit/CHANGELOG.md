@@ -6,6 +6,15 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- A render no longer gets what is made cheaper for playing at high
+  rates. `Reverb::whole` runs a room at the host's own rate however
+  high, where playing halves it over 64 kHz: in a render at 88.2, 96
+  and 192 kHz it falls in the time asked, as loud within a decibel,
+  and starts sooner, with nothing over 24 kHz left out.
+  `Ceiling::finest` keeps a ceiling's design of the plain rates at any
+  rate, where playing over 64 kHz takes off everything over 22 kHz and
+  reads between the samples with an eighth of the taps: it holds the
+  same, and keeps a tone at 30 kHz that playing takes off.
 - The check that plays every plugin at any rate a host may ask for
   plays the same 8,192 samples at each rate, where it played a
   quarter of a second: under a second of work where it was 3 to 6,

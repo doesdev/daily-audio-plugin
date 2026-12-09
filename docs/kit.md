@@ -435,7 +435,8 @@ the plugin's, and Wispidi is where those are worked out (see
 
 ### Reverberation
 
-`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, decay,
+`kit_dsp::Reverb::new(rate)` (or `Reverb::whole(rate)` for a render,
+which never halves the rate), `reverb.set(&Room { size, decay,
 wander, frozen })` as often as once a block, and `reverb.next(left,
 right)` each sample, which gives the room alone: the plugin mixes it
 with the sound and adds any delay before it. `decay` is seconds to
@@ -575,7 +576,9 @@ at the kit's.
 
 ### A ceiling, and bands ridden into it
 
-`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` holds a ceiling
+`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or
+`Ceiling::finest` for a render, with the plain rates' design at any
+rate) holds a ceiling
 (`set_ceiling`, a gain: 1 is full scale) that nothing passes:
 `next(left, right)` gives both sides back `delay()` samples late, the
 one gain on both, falling over the whole lookahead before a peak and

@@ -74,6 +74,15 @@ struct Design {
 }
 
 impl Design {
+    // The design of the plain rates, at any rate: for a render.
+    fn finest() -> Self {
+        Self {
+            top_half: TOP_HALF,
+            top_cut: TOP_CUT,
+            read_taps: READ_TAPS,
+        }
+    }
+
     fn at(rate: f32) -> Self {
         if rate <= DOUBLE_RATES {
             return Self {
@@ -265,11 +274,22 @@ impl Ceiling {
     /// A ceiling at full scale that looks `look_ms` ahead, holding the
     /// true peak or the samples. Allocates.
     pub fn new(rate: f32, look_ms: f32, true_peak: bool) -> Self {
+        Self::designed(rate, look_ms, true_peak, Design::at(rate))
+    }
+
+    /// For a render, which has no hurry: at 88.2 kHz and over the
+    /// design of the plain rates, the top taken off over 92% of the way
+    /// up and not over 22 kHz, each point between the samples read with
+    /// 128 taps and not 16. Later, and dearer, for it.
+    pub fn finest(rate: f32, look_ms: f32, true_peak: bool) -> Self {
+        Self::designed(rate, look_ms, true_peak, Design::finest())
+    }
+
+    fn designed(rate: f32, look_ms: f32, true_peak: bool, design: Design) -> Self {
         let look = ((look_ms * 0.001 * rate).round() as usize).max(2);
         let first = look / 2 + 1;
         let second = look + 2 - first;
         let waits = look.max(1);
-        let design = Design::at(rate);
         let mut ceiling = Self {
             look,
             true_peak,
@@ -816,6 +836,68 @@ mod tests {
                 db(worst / 0.5)
             );
             assert_eq!(ceiling.gain(), 1.0);
+        }
+    }
+
+    // A render has no hurry: at double rates the finest ceiling has
+    // the design it has at the plain rates, the top taken off over
+    // 92% of the way up and not over 22 kHz, each point read with
+    // 128 taps and not 16. It holds the same, keeps a tone at 30 kHz
+    // that playing takes off, and is as late as it says.
+    #[test]
+    fn the_finest_ceiling_at_double_rates_holds_the_same_and_keeps_the_top() {
+        for rate in [96_000.0f32, 192_000.0] {
+            for (name, x) in defeating(rate) {
+                let mut ceiling = Ceiling::finest(rate, 3.0, true);
+                let c = 10f32.powf(-1.0 / 20.0);
+                ceiling.set_ceiling(c);
+                let out = through(&mut ceiling, &x);
+                let mut standard = Loudness::new(rate);
+                out.iter().for_each(|&(l, r)| standard.next(l, r));
+                let wave: Vec<f32> = out.iter().map(|&(l, _)| l).collect();
+                let finest = db(finest_peak(&wave));
+                assert!(finest <= -1.0, "{name} at {rate} Hz: {finest:.4} dB");
+                assert!(standard.true_peak() <= -1.0, "{name} at {rate} Hz");
+                assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
+            }
+            let x: Vec<f64> = faded(
+                (0..LONG / 2)
+                    .map(|i| {
+                        [50.0, 10_000.0, 19_000.0, 30_000.0]
+                            .iter()
+                            .map(|hz| (TAU * hz * i as f64 / rate as f64).sin() * 0.1)
+                            .sum::<f64>()
+                    })
+                    .collect(),
+                rate,
+            );
+            let worst = |mut ceiling: Ceiling| {
+                ceiling.set_ceiling(1.0);
+                let edge = (0.005 * rate) as usize + ceiling.delay();
+                let out = through(&mut ceiling, &x);
+                (edge..x.len() - edge)
+                    .map(|i| (out[i].0 as f64 - x[i]).abs())
+                    .fold(0.0f64, f64::max)
+            };
+            let (finest, playing) = (
+                worst(Ceiling::finest(rate, 3.0, true)),
+                worst(Ceiling::new(rate, 3.0, true)),
+            );
+            assert!(
+                db(finest / 0.4) < -100.0,
+                "{rate} Hz: {:.1} dB",
+                db(finest / 0.4)
+            );
+            assert!(db(playing / 0.4) > -20.0, "playing takes 30 kHz off");
+            let mut ceiling = Ceiling::finest(rate, 3.0, true);
+            let mut x = vec![0.0f64; 4 * ceiling.delay() + 1000];
+            x[500] = 0.25;
+            let late = ceiling.delay();
+            let out: Vec<f32> = x.iter().map(|&v| ceiling.next(v as f32, 0.0).0).collect();
+            let at = (0..out.len())
+                .max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()))
+                .unwrap();
+            assert_eq!(at, 500 + late, "{rate} Hz");
         }
     }
 
