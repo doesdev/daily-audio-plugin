@@ -4,6 +4,23 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-09
+
+- `kit_dsp::Halved` brings a sound down to half the rate and back
+  up, for work that costs by the sample and has nothing to say over
+  20 kHz in a plugin run at 88.2 kHz or more. Hindsight finds its
+  buses that way over 64 kHz, and costs at 96 kHz what it costs at
+  48.
+- Each key fitted to a mix has a quick gain of its own
+  (`TransientSplit::squeeze_of`), the two worked out together over
+  20 ms. A bass note under a kick shows by it how far it is pulled
+  down; the one gain for all keys is the kick's while the kick
+  sounds. It is applied to nothing.
+- With fitted keys the split no longer takes a reading of the
+  sound itself, which nothing was steered by: two keys cost 5.1% of
+  a core where they cost 5.6. `reading()` then stays as it was.
+  Nothing sounds different.
+
 ## 2026-12-08
 
 - The split tells a plugin two more things about keys fitted to a
