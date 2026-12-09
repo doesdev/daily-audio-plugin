@@ -42,7 +42,7 @@ const GATE: f64 = 10.0;
 const RANGE_GATE: f64 = 20.0;
 // The taps of each of the filters that fill a wave in between its
 // samples for the true peak.
-const TAPS: usize = 12;
+pub(crate) const TAPS: usize = 12;
 
 fn lufs(energy: f64) -> f64 {
     OFFSET + 10.0 * energy.max(1e-30).log10()
@@ -104,6 +104,23 @@ fn weighting(rate: f64) -> [Stage; 2] {
     [shelf, high]
 }
 
+// How many points to a sample the standard reading fills in at a
+// rate: four at ordinary rates, two at double rates, and at four times
+// the rate the samples are near enough.
+fn points_at(rate: f32) -> usize {
+    match rate {
+        r if r < 80_000.0 => 4,
+        r if r < 160_000.0 => 2,
+        _ => 1,
+    }
+}
+
+// The standard reading's filters at a rate, for whatever else holds
+// a peak to what this meter reads.
+pub(crate) fn standard_fills(rate: f32) -> Vec<[f32; TAPS]> {
+    fills(points_at(rate))
+}
+
 // The filters that fill a wave in: for each point between two
 // samples, a short windowed sinc that says what the wave was there.
 // The first is the sample itself.
@@ -161,13 +178,7 @@ pub struct Loudness {
 
 impl Loudness {
     pub fn new(rate: f32) -> Self {
-        // Four points to a sample at ordinary rates; at double rates
-        // two, and at four times the rate the samples are near enough.
-        let points = match rate {
-            r if r < 80_000.0 => 4,
-            r if r < 160_000.0 => 2,
-            _ => 1,
-        };
+        let points = points_at(rate);
         Self {
             weights: [weighting(rate as f64); 2],
             step: ((rate / STEPS_A_SECOND).round() as usize).max(1),

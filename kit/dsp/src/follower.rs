@@ -23,6 +23,13 @@ impl Follower {
         self.level = 0.0;
     }
 
+    /// New speeds, keeping the level it has reached, so a setting
+    /// moved while playing is not heard as a jump.
+    pub fn retune(&mut self, attack_ms: f32, release_ms: f32, rate: f32) {
+        self.attack = pole(attack_ms, rate);
+        self.release = pole(release_ms, rate);
+    }
+
     pub fn get(&self) -> f32 {
         self.level
     }
@@ -64,5 +71,26 @@ mod tests {
         assert!(risen > 0.79, "{risen}");
         assert!(held > 0.7, "still most of the way up: {held}");
         assert!(f.get() < 0.01, "{}", f.get());
+    }
+
+    #[test]
+    fn new_speeds_keep_the_level_it_has_reached() {
+        let rate = 48_000.0;
+        let mut f = Follower::new(1.0, 100.0, rate);
+        for _ in 0..480 {
+            f.next(0.5);
+        }
+        let reached = f.get();
+        f.retune(0.1, 10.0, rate);
+        assert_eq!(f.get(), reached);
+        // And falls at the new speed: 63% of the way in 10 ms.
+        for _ in 0..480 {
+            f.next(0.0);
+        }
+        assert!(
+            (f.get() / reached - (-1.0f32).exp()).abs() < 0.01,
+            "{}",
+            f.get()
+        );
     }
 }

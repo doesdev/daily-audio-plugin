@@ -559,6 +559,34 @@ strikes kept and played again as the ring falls); it takes the
 sensitivity as a setting of its own and leaves the length and tilt
 at the kit's.
 
+### A ceiling, and bands ridden into it
+
+`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` holds a ceiling
+(`set_ceiling`, a gain: 1 is full scale) that nothing passes:
+`next(left, right)` gives both sides back `delay()` samples late, the
+one gain on both, falling over the whole lookahead before a peak and
+rising as fast after it. By the sample, nothing over and the very
+samples back when nothing needs it; by true peak, nothing over on a
+meter far finer than the standard one nor on the standard one
+itself, with what lies above 92% of the way to the top of the rate
+taken off first and the ceiling held 0.01 dB under what was set
+(`CEILING_MARGIN_DB`). `gain()` is the gain on what last came out and
+`clamped()` counts what a last clamp caught, which is nought or a
+fault. The delay is fixed when it is made: a plugin tells its host
+and makes what it mixes with wait as long.
+
+`kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
+bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's) that
+sum to it to the sample, and rides each down towards its mark
+(`marks`) by `how_far` of the way, following its level in
+`attack_ms` and `release_ms`; `dry` of the sound goes round. Both
+sides take each band's one gain. `next(left, right)` is 20 ms late
+(`delay()`); `gain(band)` is each band's gain for a picture; `set`
+takes a new shape, and a moved border is crossed to over the next
+blocks while `tend()` is called once a block. The two in a row,
+bands then ceiling, are the shape the owner heard
+(`docs/limiter.md`, "The owner's ear on a limiter").
+
 ## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
@@ -573,5 +601,5 @@ idea that needs one waits for it.
   above).
 - Limiting, and the splitting of a sound into what strikes and what
   sustains that it is built on (`docs/limiter.md`,
-  `docs/transients.md`): the reading and the split above are the
-  first two steps.
+  `docs/transients.md`): the reading and the split, the ceiling and
+  the ridden bands above are the first steps.

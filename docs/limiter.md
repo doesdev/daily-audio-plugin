@@ -1,6 +1,8 @@
 # The limiter
 
-A plan, with its first stage begun. Nothing here limits anything yet.
+A plan, with its first two pieces built in the kit: a ceiling that
+holds by true peak (`kit_dsp::Ceiling`) and three bands ridden into it
+(`kit_dsp::BandRide`). No plugin limits anything yet.
 
 The owner asked on 7 December 2026 for the kit's next piece to be
 limiting: true peak limiting, a clipping and saturation stage
@@ -356,6 +358,72 @@ three bands, which nobody has heard, read better than his chain by
 it and far worse by the count of what is new. Neither figure is
 enough alone. A limiter here is to be read by both, and by ear.
 
+**The owner's ear on a limiter, 9 December.** With the measure
+mended, ways to the same 8.0 dB of peak over mean on the same minute
+were tried, each set beside his chain, and seven files of them made
+for him at the same loudness: the print with nothing levelled, his
+chain to Kraftur, a plain hard clip, a plain limiter alone, and three
+of a shape the figures picked out.
+
+Bends in Kraftur's three bands first, at his settings (his borders,
+his shifts, 15% dry, a last soft clip): a hard clip, a soft one,
+curves softer still, and a bend with memory worked out as a diode and
+a capacitor would. None beat his chain by every figure; the softer
+the curve, the less was carried and the more was new. Then, in place
+of a bend, a gain in each band that follows that band's level, rising
+in a fraction of a millisecond and falling over 120 ms, bringing it
+three quarters of the way back to a mark, with the shifts setting each
+band's mark; and in place of the last soft clip, a limiter that looks
+3 ms ahead and holds its ceiling by the sample. Each figure as before:
+
+| | Over the threshold | Time disturbed | New | Carried |
+|---|---|---|---|---|
+| His chain to Kraftur | +1.2 dB | 89% | -15.7 dB | 5.2 dB |
+| A plain hard clip | -3.0 | 26% | -24.0 | 18.2 |
+| A plain limiter alone, 3 ms ahead | -9.2 | 18% | -19.7 | 11.1 |
+| Bands ridden gently (rising in 1 ms), then the limiter | -6.3 | 38% | -16.1 | 4.3 |
+| Bands ridden (rising in 0.3 ms), then the limiter | -5.6 | 43% | -15.8 | 3.6 |
+| The same with no dry share | -3.5 | 61% | -14.0 | 1.8 |
+
+So riding the bands into a limiter reads better than his chain on
+every figure, and the harder the bands work the less is carried and
+the more is new. The figures had his chain and the clip the wrong way
+round once, so he listened. All three ridden versions sound
+technically superior to his chain. The gentlest is the nearest to his
+master's timbre; the other two let more of the top come forward, a
+shift of timbre but not for the worse, and which is better there is
+a matter of taste.
+
+The shift is measured. Each band's level against the whole, from the
+print with nothing levelled: his master has the low band 0.1 dB down,
+the middle 0.5 up and the top 0.8 up; the gentlest ride 0.3 down, 1.5
+and 1.9 up; the hardest 0.6 down, 2.3 and 3.1 up. The low band is
+driven hardest, so it is ridden down most, and the rest stands up. A
+slow gain in each band that gives it back its level over three
+seconds holds the balance to 0.1 dB at every strength, and gives up
+most of what the riding bought: carried rises to 5.8 to 6.8 dB, the
+drive to the same peak over mean falls from 3.6 to 5.1 dB to 1.6, and
+the ceiling does most of the work. So much of what the riding does on
+this mix is to lean the low end down; a lean is a choice, and how
+much of it is wanted is the owner's to hear.
+
+**What is built from it.** Both halves, in the kit, each with its
+tests:
+
+- `kit_dsp::BandRide`: the three bands, cut with the gentle shape he
+  heard and with no turn of phase, summing to the sound to the
+  sample, each with its own follower and gain. 20 ms late. 1.1% of a
+  core at 48 kHz.
+- `kit_dsp::Ceiling`: the limiter that looks ahead, as below, by the
+  sample or by true peak. 3 ms ahead at 48 kHz it is 3 ms late by
+  the sample and 7.7 ms by true peak. 0.05% of a core by the sample,
+  1.9% by true peak.
+
+The two in a row on the same minute, as a plugin would run them,
+come out within 56 to 67 dB of the sketch he heard, with the same
+four figures to the tenth. With true peak on: -5.5 dB, 44%, -15.7 dB,
+3.6 dB carried, against -5.6, 43%, -15.8 and 3.6 by the sample.
+
 **Stage 0. Transients** (`docs/transients.md`).
 The reading is built: twenty bands, no delay. Stage 1 needs only
 that. The split is built too, 1 to 5 ms late and summing exactly,
@@ -380,13 +448,17 @@ mix, 11 dB of a hit is taken and none of the rest, however dense or
 pushed. That is for whoever has the drums to hand; the limiter with
 no key is what most will use, and is what the figures above are.
 
-**Stage 1. One band, two stages, and the ceiling.**
-A slow stage that follows the level and a fast one that takes the
-peaks, both looking ahead, each with its own link across the sides.
-Peaks found on an oversampled copy; the ceiling held as below. Gain
-reduction over time, loudness (momentary, short, whole), true peak
-and loudness range on the page. Listening at matched level and to
-the difference alone. Dither. Tests 1 to 5 and 16 to 18.
+**Stage 1. Bands ridden into a ceiling.** Reordered by the owner's
+ear (above): on the mixes this is for, the low end is the lever, so
+the slow stage that follows the level works band by band from the
+start, and the fast stage is the ceiling. Both are built in the kit.
+What is left is the plugin: its face drawn on the design canvas
+first; then gain reduction over time, by band and of the ceiling,
+loudness (momentary, short, whole), true peak and loudness range on
+the page; listening at matched level and to the difference alone;
+dither. Tests 1 to 5 and 16 to 18 hold the ceiling now; 17 and 18
+come with the plugin. A choice between leaning the low end down, as
+heard, and holding the balance, is for the owner to hear first.
 
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a
@@ -403,14 +475,12 @@ The links for the fast and the slow stage, detection weighted by
 middle and side, and the low end held together across the sides
 below a pitch, using the kit's guard. Tests 13 and 14.
 
-**Stage 4. Bands.**
-First steering by band with one gain on the whole (as Uni-L), which
-cannot shift the tone. Then limiting by band, on filters made as
-the kit's Mix by band makes them (`docs/multiband.md`), which add
-up to exactly one, with one control for how far the bands may part
-and a cap on it. A last
-limiter on the whole after the bands are summed, always, since
-summed bands can pass the ceiling. Tests 11 and 12.
+**Stage 4. More of the bands.**
+Three bands ridden into a last limiter on the whole are built (Stage
+1). Left from the first plan: steering by band with one gain on the
+whole (as Uni-L), which cannot shift the tone; more bands than three;
+one control for how far the bands may part, and a cap on it. Tests
+11 and 12.
 
 **Stage 5. The gentlest gain, and what a codec does.**
 For rendering: the gain worked out over the whole lookahead as a
@@ -421,6 +491,38 @@ since a master at -1 dB true peak can come out of a codec over
 full scale.
 
 ## How the ceiling is held
+
+As planned below, and built (`kit_dsp::Ceiling`), with what building
+it found:
+
+- Near the top of the rate no reading of a length worth having can
+  say what the wave does: noise clipped to its sign was read 0.85 dB
+  short with 128 taps to a point and 0.57 with 256, and a mix hard
+  clipped 24 dB with no oversampling 0.11 and 0.07. So with true peak
+  on, the top is taken off first: everything passes to 92% of the way
+  to the top of the rate and nothing from 96% (20.3 and 21.2 kHz at
+  44.1 kHz), 100 dB down. What is left is read eight times between
+  each two samples through a filter that passes it whole, with a
+  parabola through the highest three points, and held 0.01 dB under
+  the ceiling for what the reading can still miss. On every sound
+  built to defeat it, at 44.1, 48 and 96 kHz, a meter 32 times finer
+  with no limit on its length reads it 0.008 to 0.013 dB under the
+  ceiling.
+- The standard meter's short reading puts sound near the top higher
+  than it is: a sweep to the top of the rate read 0.08 dB over a
+  ceiling that the fine meter found held. A ceiling a meter shows
+  passed is passed for whoever reads it, so the ceiling reads the
+  stretch as the standard meter does as well, and holds to the higher
+  of the two.
+- Step 3, a second pass on what comes out, found nothing to do on any
+  of those sounds: a gain that falls over the whole lookahead moves
+  too slowly to make peaks of its own that the margin does not hold.
+  It is not built. Step 4 does not arise: nothing is worked at a
+  higher rate and brought back down. The last clamp is counted, and
+  has never acted.
+- The release is the lookahead: the gain rises as fast as it fell.
+  That is what was heard after the ridden bands, and the bands are
+  the slow stage; a release of its own is for a ceiling used alone.
 
 1. Find the peaks between the samples on an oversampled copy: eight
    times while playing, sixteen or thirty-two when rendering. For
@@ -522,6 +624,14 @@ Waves, TC Electronic, Weiss or Slate.
 
 ## Not verified
 
+- The ceiling and the ridden bands in a plugin, in a host, or by ear
+  past the one minute: only the kit's tests and the same minute run
+  through both in a row.
+- The ceiling against any leader's on the same sounds; the figures
+  for theirs are their makers' words.
+- The ridden bands on any mix but the owner's one. Their speeds, how
+  far, and the shifts that set the marks are his settings and one
+  sketch's.
 - The measure of what is heard against any listening, or against
   PEAQ or Rnonlin on the same sounds. Its spreading, its margin and
   its floor are from memory. The papers it leans on were read as

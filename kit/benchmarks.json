@@ -1568,6 +1568,80 @@
         "a_clip_the_bass_drives_carries_into_the_voice_and_a_clip_of_the_bass_alone_does_not",
         "nothing_changed_and_a_change_that_is_the_same_all_the_time_carry_nothing"
       ]
+    },
+    {
+      "id": "a-ceiling-that-holds",
+      "what": "Holding a ceiling that nothing passes, by the sample or by true peak, with a lookahead",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-L 2",
+          "does": "True peak limiting with oversampling up to 32 times, a lookahead of up to 5 ms, and a fast and a slow stage linked across the sides by knob",
+          "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+        },
+        {
+          "who": "Tokyo Dawn Labs Limiter 6 GE",
+          "does": "A peak limiter that looks ahead as a brick wall, and an output stage that holds by the sample or by true peak, which its manual warns costs fidelity when leaned on",
+          "source": "https://docs.tokyodawn.net/limiter-6-ge-manual/"
+        },
+        {
+          "who": "ITU-R BS.1770",
+          "does": "The standard true peak meter, four times over, which reads a tone near 20 kHz as much as 0.47 dB under its peak",
+          "source": "https://service-tcgroup.tcelectronic.com/media/Level_paper_AES109.pdf"
+        }
+      ],
+      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96%, since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as the standard meter reads it, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter 32 times finer with no limit on its length reads 0.008 to 0.013 dB under the ceiling, the standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.05% of a core by the sample and 1.9% by true peak at 48 kHz. Under in two respects: its release is its lookahead, where the leaders shape a release of their own, and both sides always take the one gain, where the leaders let them part by a knob. Next are both, for a ceiling used alone; after the ridden bands, which are its slow stage, it was heard as it is.",
+      "verdict": "meets",
+      "proof": [
+        "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
+        "no_sample_passes_the_ceiling_and_the_last_clamp_never_acts",
+        "under_the_ceiling_it_gives_back_the_sound_late_and_untouched",
+        "the_delay_it_tells_is_the_delay_it_has",
+        "a_lone_peak_is_met_by_a_gain_that_falls_over_the_lookahead_and_rises_as_fast",
+        "both_sides_take_the_one_gain_so_the_picture_does_not_move",
+        "a_lower_ceiling_is_held_for_all_that_arrives_after_it_is_set",
+        "silence_stays_silent_and_a_number_that_is_not_one_goes_no_further",
+        "the_finest_meter_reads_a_tone_between_its_samples"
+      ]
+    },
+    {
+      "id": "bands-ridden",
+      "what": "Taking a mix's peaks down band by band before the ceiling",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "iZotope Ozone 12 (IRC 5)",
+          "does": "Limits in four bands with different timing in each, to pump less",
+          "source": "https://www.izotope.com/en/learn/inside-ozone-12"
+        },
+        {
+          "who": "DMG Limitless",
+          "does": "Up to six linear phase bands, a transient limiter and a dynamics limiter in each, and one control for how far the bands may go their own way",
+          "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
+        },
+        {
+          "who": "Tokyo Dawn Labs Limiter 6 GE",
+          "does": "Three bands limited and balanced across each other so the brick wall still holds",
+          "source": "https://docs.tokyodawn.net/limiter-6-ge-manual/"
+        },
+        {
+          "who": "Soundtheory Kraftur",
+          "does": "Three bands bent apart and a last soft clip, with no delay: what levels the owner's own masters, at 250 Hz and 3.5 kHz with the low band driven 4.1 dB harder"
+        }
+      ],
+      "ours": "kit_dsp::BandRide: three bands cut with no turn of phase, the low at the first border, the middle between, the top the rest, so the three sum to the sound to the sample; each border 3 dB down and 24 dB an octave past it, within 0.05 dB of that shape for borders from 120 Hz. Each band has a follower and a gain that brings it back towards a mark of its own, by how far of the way in dB; both sides take each band's one gain; a dry share goes round; a moved border is crossed to over 20 ms. 20 ms late, 1.1% of a core at 48 kHz. Ridden into kit_dsp::Ceiling on the owner's loudest minute to the same peak over mean as his chain of Kraftur and Limiter 6, it carries 1.8 to 4.3 dB of distortion from the loud bands into the rest against his chain's 5.2 and a plain limiter's 11.1, and he heard all three strengths as technically superior to his chain, the gentlest nearest his master's timbre.",
+      "verdict": "under",
+      "gap": "One mix and one listener. No leader has been measured on the same sounds, and the leaders' own figures are their makers' words. Three bands, where Limitless has six and Ozone four; the timing is the same in each band, where Ozone's differs; and how far the bands may part has no control of its own. On that mix it leans the low end down by up to 0.6 dB and lifts the top up to 3 dB, which he heard as a shift of timbre, not a fault; giving each band its level back holds the balance to 0.1 dB and gives up most of what it bought.",
+      "next": "The limiter plugin on it, its face drawn on the design canvas first; the owner's ear on leaning against holding the balance; more mixes; the leaders measured on the same sounds.",
+      "proof": [
+        "with_nothing_over_its_mark_the_bands_give_back_the_sound_late_to_the_sample",
+        "each_band_holds_what_its_borders_say",
+        "a_band_over_its_mark_is_brought_back_by_its_share_and_the_others_are_left_alone",
+        "a_band_falls_within_its_attack_and_comes_back_within_its_release",
+        "both_sides_are_ridden_by_one_gain_so_the_picture_does_not_move",
+        "a_border_moved_while_playing_is_crossed_to_without_a_click",
+        "new_speeds_keep_the_level_it_has_reached"
+      ]
     }
   ]
 }

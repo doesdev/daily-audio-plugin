@@ -304,7 +304,7 @@ impl Fft {
     }
 
     // In place, unscaled; `back` is the way home.
-    fn run(&self, re: &mut [Bin], im: &mut [Bin], back: bool) {
+    pub(crate) fn run(&self, re: &mut [Bin], im: &mut [Bin], back: bool) {
         let (re, im) = (&mut re[..self.size], &mut im[..self.size]);
         for &(i, j) in &self.swaps {
             re.swap(i as usize, j as usize);
