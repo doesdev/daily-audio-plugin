@@ -420,6 +420,12 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- A render to a file is not held to the budget, and gets what playing
+  makes cheaper at high rates whole, at the owner's word on 9 December
+  2026: the rooms (Kit Room, Stillroom) run at the host's own rate,
+  Hindsight and Second Wind find what they find at the full rate, and
+  Brimful's ceiling keeps the design of the plain rates
+  (`docs/quality.md`, Rendering). Playing keeps every boundary below.
 - Closed 9 December 2026, for Second Wind: from 96 kHz up it finds,
   keeps and plays the strikes at half the rate, between
   `kit_dsp::Halved`'s filters, and Tone and the sound itself stay at

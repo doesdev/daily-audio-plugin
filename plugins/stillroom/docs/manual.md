@@ -161,7 +161,10 @@ one pitch rings on in a long tail.
 
 **Pre-delay** is how long after the sound the room begins, from 0 to
 200 ms. At sample rates over 64 kHz the room starts about a
-millisecond later than this.
+millisecond later than this while playing, where it runs at half or a
+quarter of your session's rate to save the processor. In a render to
+a file it runs at your session's own rate, starts within a
+millisecond of the pre-delay and keeps what is over 24 kHz.
 
 ### Sidechain
 

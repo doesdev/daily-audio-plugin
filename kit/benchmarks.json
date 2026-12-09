@@ -1151,6 +1151,7 @@
         "every_line_falls_at_the_rate_asked_at_the_five_pitches",
         "between_the_five_the_time_runs_smoothly_from_one_to_the_next",
         "between_the_five_every_line_still_falls_at_one_rate",
+        "rendering_the_room_runs_at_the_hosts_own_rate_and_sounds_the_same",
         "the_room_as_heard_falls_in_the_time_asked",
         "the_room_is_smooth_within_a_tenth_of_a_second_and_stays_so",
         "no_pitch_outlasts_the_rest",
@@ -1595,6 +1596,7 @@
       "proof": [
         "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
         "no_sample_passes_the_ceiling_and_the_last_clamp_never_acts",
+        "the_finest_ceiling_at_double_rates_holds_the_same_and_keeps_the_top",
         "under_the_ceiling_it_gives_back_the_sound_late_and_untouched",
         "the_delay_it_tells_is_the_delay_it_has",
         "a_lone_peak_is_met_by_a_gain_that_falls_over_the_lookahead_and_rises_as_fast",

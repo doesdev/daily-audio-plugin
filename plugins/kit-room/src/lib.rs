@@ -130,6 +130,9 @@ fn bands(at: impl Fn(usize) -> f32, first: usize) -> [EqBand; EQ_EACH] {
 
 pub struct KitRoom {
     rate: f32,
+    // Whether the host is rendering to a file: the room then runs at
+    // the host's own rate, which playing halves over 64 kHz.
+    rendering: bool,
     reverb: Reverb,
     // What is let into the room and what is let out of it.
     before: Eq,
@@ -187,6 +190,7 @@ impl Plugin for KitRoom {
         let rate = 48_000.0;
         Self {
             rate,
+            rendering: false,
             reverb: Reverb::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
@@ -224,10 +228,17 @@ impl Plugin for KitRoom {
         BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.reverb = Reverb::new(rate);
+        self.reverb = match self.rendering {
+            true => Reverb::whole(rate),
+            false => Reverb::new(rate),
+        };
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
         for (eq, start) in [&mut self.before, &mut self.after]

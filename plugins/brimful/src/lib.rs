@@ -104,6 +104,9 @@ pub struct Brimful {
     // follows them.
     ahead_ms: f32,
     true_peak: bool,
+    // Whether the host is rendering to a file: the ceiling then keeps
+    // the design of the plain rates at any rate (`Ceiling::finest`).
+    rendering: bool,
     ride: BandRide,
     ceiling: Ceiling,
     drive: Smooth,
@@ -264,6 +267,7 @@ impl Plugin for Brimful {
         Self {
             rate,
             ahead_ms: 3.0,
+            rendering: false,
             true_peak: true,
             ride,
             ceiling,
@@ -286,11 +290,18 @@ impl Plugin for Brimful {
         (ahead * 10.0).round() as u32 * 2 + true_peak as u32
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        self.ceiling = Ceiling::new(rate, self.ahead_ms, self.true_peak);
+        self.ceiling = match self.rendering {
+            true => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
+            false => Ceiling::new(rate, self.ahead_ms, self.true_peak),
+        };
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
         let late = self.latency_samples();

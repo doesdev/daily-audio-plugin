@@ -438,7 +438,11 @@ both sides, as in a real one, and the two sides of its tail are
 unlike. Kit Room never splits the sound into middle and sides.
 
 Kit Room adds no latency unless Mix is set by band. It tells your
-host how long it rings, so a render does not cut the tail short.
+host how long it rings, so a render does not cut the tail short. At
+sample rates over 64 kHz it runs the room at half or a quarter of
+your session's rate while playing, to save the processor, and at the
+session's own rate in a render to a file, where nothing over 24 kHz
+is left out.
 
 ## Troubleshooting
 

@@ -788,10 +788,23 @@ pub struct Reverb {
 }
 
 impl Reverb {
+    /// A room for playing: above 64 kHz it runs at a half or a quarter
+    /// of the host's rate (`HIGHEST_OWN_RATE`).
     pub fn new(host_rate: f32) -> Self {
+        Self::halving(host_rate, MOST_HALVINGS)
+    }
+
+    /// A room for a render, which has no hurry: it runs at the host's
+    /// own rate however high, with nothing over 24 kHz left out and no
+    /// filters to wait for.
+    pub fn whole(host_rate: f32) -> Self {
+        Self::halving(host_rate, 0)
+    }
+
+    fn halving(host_rate: f32, most: usize) -> Self {
         let mut halvings = 0;
         let mut rate = host_rate;
-        while rate > HIGHEST_OWN_RATE && halvings < MOST_HALVINGS {
+        while rate > HIGHEST_OWN_RATE && halvings < most {
             rate *= 0.5;
             halvings += 1;
         }
@@ -1077,7 +1090,10 @@ mod tests {
 
     // What a room gives back for a click on both sides.
     fn rung(rate: f32, room: &Room, secs: f32) -> (Vec<f32>, Vec<f32>) {
-        let mut reverb = Reverb::new(rate);
+        rung_in(Reverb::new(rate), rate, room, secs)
+    }
+
+    fn rung_in(mut reverb: Reverb, rate: f32, room: &Room, secs: f32) -> (Vec<f32>, Vec<f32>) {
         reverb.set(room);
         reverb.reset();
         (0..(rate * secs) as usize)
@@ -1548,6 +1564,62 @@ mod tests {
             let all: f64 = left.iter().map(|s| (*s as f64).powi(2)).sum();
             let over = 10.0 * (high / all).log10();
             assert!(over < -60.0, "{rate}: {over} dB over 34 kHz");
+        }
+    }
+
+    #[test]
+    fn rendering_the_room_runs_at_the_hosts_own_rate_and_sounds_the_same() {
+        // A render has no hurry: at 88.2, 96 and 192 kHz the room is
+        // run at the host's own rate, and falls in the time asked at
+        // each pitch, as loud as at the rate it runs at when playing
+        // within a decibel, and starts sooner than when playing, with
+        // no filters to wait for.
+        let room = Room {
+            decay: ROOMS[1].into(),
+            wander: 0.0,
+            ..Room::default()
+        };
+        let level =
+            |x: &[f32], rate: f32| (band(x, rate, 1000.0).iter().sum::<f64>() * rate as f64).sqrt();
+        let onset = |x: &[f32], rate: f32| {
+            let all: f32 = x.iter().map(|s| s * s).sum();
+            let mut so_far = 0.0;
+            x.iter()
+                .position(|s| {
+                    so_far += s * s;
+                    so_far > all * 0.05
+                })
+                .unwrap_or(0) as f32
+                / rate
+        };
+        for (rate, own) in [
+            (88_200.0, 44_100.0),
+            (96_000.0, 48_000.0),
+            (192_000.0, 48_000.0),
+        ] {
+            let (plain, _) = rung(own, &room, 1.6);
+            let (left, right) = rung_in(Reverb::whole(rate), rate, &room, 1.6);
+            for (hz, want) in DECAY_AT.iter().zip(ROOMS[1]).take(4) {
+                let got = (t60(&band(&left, rate, *hz), rate)
+                    + t60(&band(&right, rate, *hz), rate))
+                    / 2.0;
+                assert!(
+                    (got / want - 1.0).abs() < 0.05,
+                    "{rate}: {got} s at {hz} Hz, asked {want}"
+                );
+            }
+            let db = 20.0 * (level(&left, rate) / level(&plain, own)).log10();
+            assert!(db.abs() < 1.0, "{rate}: {db} dB from {own}");
+            // Within a millisecond of the room at its own rate, which
+            // is built in samples of that rate, and never later than
+            // the same room halved, which waits for its filters.
+            let late = onset(&left, rate) - onset(&plain, own);
+            let (halved, _) = rung(rate, &room, 1.6);
+            let halved_late = onset(&halved, rate) - onset(&plain, own);
+            assert!(
+                late.abs() < 0.001 && late < halved_late,
+                "{rate}: starts {late} s later, halved {halved_late}"
+            );
         }
     }
 

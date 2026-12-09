@@ -88,6 +88,15 @@ At **Best** a render gets 16 times the rate, the steeper filters,
 and the finest of whatever else a plugin solves by steps: a valve's
 feedback is found in 8 turns of Newton's method, not 3.
 
+What is made cheaper above a rate for playing is whole in a render,
+at the owner's word on 9 December 2026: a room runs at the host's own
+rate however high (`Reverb::whole`), Hindsight and Second Wind find
+what they find at the full rate and not at half of it, and a ceiling
+held by true peak keeps the design of the plain rates
+(`Ceiling::finest`). Playing keeps its boundaries. None of these has
+a "When rendering" setting of its own: a render is told by the host,
+and gets the full rate.
+
 A plugin with the guard for bass on the sides also does that with no
 turn of phase in a render at Best, where playing it turns the middle
 to match the sides (`docs/mid-side.md`). It adds latency to the

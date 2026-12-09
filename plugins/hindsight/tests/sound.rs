@@ -742,13 +742,9 @@ fn phasor(x: &[f32], hz: f32, rate: f32) -> (f64, f64) {
 }
 
 // A bus that is the whole mix, turned 12 dB down, with tones at the
-// top of hearing in it: at 88.2 kHz they are turned down with the rest
-// and line up with it, as at 48. At 88.2 kHz it works at the full
-// rate: the filters that halve the rate would leave 20 kHz 1.9 dB too
-// loud, as they did until 0.1.1.
-#[test]
-fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
-    let rate = 88_200.0f32;
+// top of hearing in it, at `rate`, playing or rendering: for each tone
+// how far it is from where it should be and what is beside it, in dB.
+fn top_of_hearing(rate: f32, rendering: bool) -> Vec<(f32, f64, f64)> {
     let tones = [16_000.0f32, 19_000.0, 19_500.0, 20_000.0];
     let n = 4 * rate as usize;
     let mut seed = 0x9E37_79B9u32;
@@ -773,6 +769,7 @@ fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
     let silent = vec![0.0f32; n];
     let mut runner = Runner::<Hindsight>::new(rate, 256);
     runner.params[LEVEL] = Hindsight::PARAMS[LEVEL].normalized(-12.0);
+    runner.set_rendering(rendering);
     let input: Vec<Vec<f32>> = [&mix, &mix, &mix, &mix, &silent, &silent]
         .iter()
         .map(|x| x.to_vec())
@@ -784,14 +781,40 @@ fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
         .iter()
         .map(|x| 0.2512 * x)
         .collect();
-    for hz in tones {
-        let (o, w) = (phasor(&out[from..], hz, rate), phasor(&wanted, hz, rate));
-        let power = |p: (f64, f64)| p.0 * p.0 + p.1 * p.1;
-        let level = 10.0 * (power(o) / power(w)).log10();
-        let off = db(power((o.0 - w.0, o.1 - w.1)) / power(w));
+    tones
+        .iter()
+        .map(|&hz| {
+            let (o, w) = (phasor(&out[from..], hz, rate), phasor(&wanted, hz, rate));
+            let power = |p: (f64, f64)| p.0 * p.0 + p.1 * p.1;
+            let level = 10.0 * (power(o) / power(w)).log10();
+            (hz, level, db(power((o.0 - w.0, o.1 - w.1)) / power(w)))
+        })
+        .collect()
+}
+
+// At 88.2 kHz the top of hearing is turned down with the rest and
+// lines up with it, as at 48. It works at the full rate there: the
+// filters that halve the rate would leave 20 kHz 1.9 dB too loud, as
+// they did until 0.1.1.
+#[test]
+fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
+    for (hz, level, off) in top_of_hearing(88_200.0, false) {
         assert!(
             level.abs() <= 0.05 && off <= -50.0,
             "{hz} Hz is {level:+.2} dB from where it should be, with {off:.0} dB beside it"
+        );
+    }
+}
+
+// A render has no hurry: at 96 kHz it works at the full rate too, and
+// what is beside the top of hearing is as far under as at 88.2, where
+// playing at half the rate leaves it 40 dB under.
+#[test]
+fn rendering_at_96_khz_it_works_at_the_full_rate() {
+    for (hz, level, off) in top_of_hearing(96_000.0, true) {
+        assert!(
+            level.abs() <= 0.05 && off <= -50.0,
+            "rendering, {hz} Hz is {level:+.2} dB off, with {off:.0} dB beside it"
         );
     }
 }

@@ -1,5 +1,13 @@
 # Hindsight: what changed
 
+## 0.1.2 (2026-12-09)
+
+- A render to a file at 96 kHz and up finds the buses and gives back
+  at your session's own rate, where playing there works at half of
+  it: what is left beside a bus turned down is 60 dB under it, as at
+  48 kHz, where playing leaves it 40 dB under, and nothing over 20 kHz
+  is left out. Playing is as it was.
+
 ## 0.1.1 (2026-12-09)
 
 - At 88.2 kHz the top of hearing is turned with the rest. Hindsight

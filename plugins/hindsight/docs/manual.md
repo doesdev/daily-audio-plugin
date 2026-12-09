@@ -238,14 +238,15 @@ first second or so it plays with the mix, and again whenever the host
 starts the plugin afresh. Until then the lanes say what they can.
 
 **It costs more than most.** Finding two buses in a mix is about 4% of
-a core at 48 kHz, and about 5% at 96 kHz and up, where it works at
-half your session's rate: a bus turned down is turned down to within
+a core at 48 kHz, and about 5% at 96 kHz and up, where while playing
+it works at half your session's rate: a bus turned down is turned down to within
 0.02 dB all the way to 20 kHz, and what it leaves beside the mix is
 40 dB under it, where at the full rate it is 60. At 88.2 kHz it
 works at the full rate, which is nearly twice the work of 48 kHz:
 there, halving the rate would leave the top of hearing a little too
-loud. Edge on a bus costs about a sixth more: the bus's hits are then
-worked out as well as the bus.
+loud. A render to a file has no hurry, and works at the full rate at
+every rate. Edge on a bus costs about a sixth more: the bus's hits
+are then worked out as well as the bus.
 
 ## Linking
 

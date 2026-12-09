@@ -300,3 +300,76 @@ fn the_lean_of_each_band_is_told_to_the_page() {
         }
     }
 }
+
+// A render has no hurry: at 96 kHz, with true peak on, the ceiling
+// keeps the design of the plain rates, so a tone at 30 kHz well under
+// it comes through, where playing takes off all over 22 kHz. It holds
+// the ceiling the same, and is as late as it says.
+#[test]
+fn rendering_at_96_khz_the_ceiling_keeps_the_top_and_holds() {
+    let rate = 96_000.0f32;
+    let at_rate = |rendering: bool, ceiling_db: f64| {
+        let mut runner = Runner::<Brimful>::new(rate, BLOCK);
+        runner.params[OUTPUT] = Brimful::PARAMS[OUTPUT].normalized(ceiling_db);
+        runner.params[TRUE_PEAK] = Brimful::PARAMS[TRUE_PEAK].normalized(1.0);
+        runner.set_rendering(rendering);
+        runner.settle();
+        runner
+    };
+    // How strong a tone at `hz` is in `x`, as a peak.
+    let strength = |x: &[f32], hz: f64| {
+        let (mut s, mut c) = (0.0, 0.0);
+        for (i, v) in x.iter().enumerate() {
+            let a = std::f64::consts::TAU * hz * i as f64 / rate as f64;
+            s += *v as f64 * a.sin();
+            c += *v as f64 * a.cos();
+        }
+        2.0 * (s * s + c * c).sqrt() / x.len() as f64
+    };
+    let n = rate as usize;
+    let high: Vec<f32> = (0..n)
+        .map(|i| (0.05 * (std::f64::consts::TAU * 30_000.0 * i as f64 / rate as f64).sin()) as f32)
+        .collect();
+    let kept = |rendering: bool| {
+        let mut runner = at_rate(rendering, 0.0);
+        let out = runner.render(&[high.clone(), high.clone()], n, BLOCK);
+        db(strength(&out[0][n / 2..], 30_000.0) / 0.05)
+    };
+    let (rendered, played) = (kept(true), kept(false));
+    assert!(
+        rendered.abs() < 0.01,
+        "rendering, 30 kHz came out at {rendered:.3} dB"
+    );
+    assert!(played < -60.0, "playing, 30 kHz came out at {played:.1} dB");
+
+    // Driven hard, the ceiling holds by true peak in the render too.
+    let loud: Vec<f32> = (0..2 * n)
+        .map(|i| {
+            let t = i as f64 / rate as f64;
+            let beat = (t * 4.0).fract() / 4.0;
+            let kick = (std::f64::consts::TAU * 55.0 * beat).sin() * (-beat * 30.0).exp();
+            (2.0 * (kick + 0.5 * (std::f64::consts::TAU * 41.2 * t).sin())) as f32
+        })
+        .collect();
+    let mut runner = at_rate(true, -1.0);
+    let out = runner.render(&[loud.clone(), loud], 2 * n, BLOCK);
+    let mut meter = Loudness::new(rate);
+    for (l, r) in out[0].iter().zip(&out[1]) {
+        meter.next(*l, *r);
+    }
+    assert!(
+        meter.true_peak() <= -1.0,
+        "{:.3} dB true peak",
+        meter.true_peak()
+    );
+
+    let mut runner = at_rate(true, 0.0);
+    let late = runner.latency() as usize;
+    let mut input = vec![0.0f32; late + 4096];
+    input[100] = 0.25;
+    let out = runner.render(&[input.clone(), input], late + 4096, BLOCK);
+    let at = (0..out[0].len())
+        .max_by(|&a, &b| out[0][a].abs().total_cmp(&out[0][b].abs()))
+        .unwrap();
+    assert_eq!(at, 100 + late, "rendering");
+}
