@@ -42,6 +42,11 @@ export const SETUP_TAG = 'setup'
 export const SETUP_URL = 'https://github.com/doesdev/daily-audio-plugin/' +
   `releases/download/${SETUP_TAG}/dap-setup.exe`
 
+// Which formats, on which system: said near the top of every page,
+// as it was the first thing asked when the plugins were first shown.
+export const FORMATS = '**Formats:** VST3 and CLAP, for Windows 11 x64. ' +
+  'Not yet macOS, AU or AAX.'
+
 // What the release says: what the plugin is, what is new about it,
 // and how to install it.
 export const notes = (name, readme, novelty, zip, changed = '') => {
@@ -55,6 +60,8 @@ export const notes = (name, readme, novelty, zip, changed = '') => {
     `# ${name}`,
     '',
     about,
+    '',
+    FORMATS,
     // What this version changed comes before what the plugin is
     // about: it is what someone who already has it came to read.
     ...(changed ? ['', changed] : []),
@@ -162,6 +169,8 @@ export const setupNotes = ([made, ...plugins], sums) => [
   'Plugin. Run `dap-setup.exe`, tick what you want and press the',
   'button. Run a newer one to update; open Daily Audio Plugin from',
   'Installed apps or the Start menu to change or remove anything.',
+  '',
+  FORMATS + ' The setup installs both formats.',
   '',
   'Everything goes in your own account\'s plugin folders and nothing',
   'asks for an administrator, unless you tick the box that also puts',
