@@ -51,6 +51,15 @@ track's ring timing another track's hit (a sidechain), and the hit
 played again taken from the strike of the moment rather than the
 one that began the ring.
 
+The run of 2026-12-09, with the owner, put the kit's fitted keys into
+a plugin: Hindsight, on the master with the drum and bass buses sent
+to it, which finds each in the finished mix and gives back what the
+chain took. It was not on this list. Left from it and not searched:
+what the chain did to a bus's tone, which the fit knows, shown and
+given back; a reading of the squeeze from the mix around the hits,
+for when no bus that holds is sent; and the limiter the fitted keys
+were built for, which knows the buses and so need not take them back.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 

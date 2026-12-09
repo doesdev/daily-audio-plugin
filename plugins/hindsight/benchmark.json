@@ -1,0 +1,65 @@
+{
+  "plugin": "hindsight",
+  "kind": "Rebalancing a finished mix: one bus's level in the mix moved after everything else has been done to it",
+  "leaders": [
+    {
+      "who": "iZotope Ozone Master Rebalance and Stem EQ",
+      "does": "Paid, in Ozone Advanced. Finds vocals, bass and drums in a stereo mix by trained networks and moves the level of one (Master Rebalance, up to 8 dB either way, with twin spectra of the track before and after) or equalises each of four stems (Stem EQ, in real time with about 85 ms of latency in one review). It has only the mix: what the stems were before the master chain is not known to it",
+      "source": "https://www.izotope.com/en/products/ozone/features/master-rebalance"
+    },
+    {
+      "who": "Zynaptiq UNMIX::DRUMS",
+      "does": "Paid. Boosts drums in a finished mix by up to 18 dB or takes them nearly out, in real time, by source separation, with a threshold and release that can follow pitch on curves, two boost modes, a sub-bass resynthesiser, mid/side and an output limiter. It too has only the mix",
+      "source": "https://www.pluginboutique.com/product/3-Studio-Tools/80-Drum-Tools/2708-UNMIX-DRUMS"
+    },
+    {
+      "who": "iZotope Ozone 12 Unlimiter",
+      "does": "Paid, in Ozone Advanced. Puts back peaks a limiter took off a mix, by machine learning, with a threshold set or learnt, an Amount and a Delta to hear what it changes; one review heard a couple of dB come back on drum transients. It guesses what the peaks were from the mix alone",
+      "source": "https://www.soundonsound.com/reviews/izotope-ozone-12-advanced"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Each bus over the last four seconds as it was sent, dim, behind the same bus as it goes out, solid, so the dim that shows is what the master chain took, moment by moment; what Back gives again turns purple and Edge's lifted hits stand on stalks. Each lane says in words whether the bus strikes or holds, whether it is in time, and how many dB more the chain takes off the hits or how far the held bus dips under them. Master Rebalance shows spectra before and after, UNMIX::DRUMS an analyser, Unlimiter peaks coming back: none can show what the chain did to a bus, since none has the bus as it was sent."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away. Back steps by whole percent and Above by a tenth of a kilohertz."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit, Mix to set how much goes out, and Hear on each bus: the mix, the bus as found, as sent, or everything without it. Match rests while one bus is heard alone. Forgotten when the editor closes, as everywhere in the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting says at the foot what it does to the bus. The lanes say in words what each bus reads as and what the chain does to it, and say plainly when a side input is empty, when a bus is late and not made up for, and when what the chain takes off hits cannot be known for want of a bus that holds."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the lanes drawn at whatever size the glass is, the words of a lane taking a second line where they would run into each other."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and something none of the three does: it knows each bus as it was sent. But nobody has listened to it, it has been measured on made sounds and one song, and a bus that only strikes cannot say what the chain took off its hits: that is read from a bus that holds, so with no bass sent Back gives the drums next to nothing. Two side inputs have not been tried in a real host. The leaders work on any mix, with nothing routed."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own, each for a use (the hits as sent, the bass filled in under the kick, an edge with no more peak). The leaders ship libraries of presets by genre and use."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "Each bus is found in the mix on both sides at once, and given back as it sits; finding the middle and the sides apart was measured in the kit and gained nothing, and what a chain makes anew between the sides is in no bus (docs/transients.md, Between the sides)",
+    "tube": "There is no valve in it: each bus is given back as it was",
+    "transformer": "There is no transformer in it: each bus is given back as it was",
+    "quality": "It bends nothing: Back and Level are gains on a bus and Edge a shelf on its hits, which make no harmonics for an oversampler to keep from folding",
+    "levels": "It bends nothing, so how hard the mix comes in changes no tone; Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": "Its side inputs are not followed: each is a bus found whole in the mix, at every pitch, and to take only a part of it would find only that part. Hear on each bus plays it as sent, as found, or the mix without it, which is what Hear among the following settings is for",
+    "eq": "Its one pitch is where Edge lifts the hits; an equaliser of bands on a bus as found is a next step in NOVELTY.md",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+  }
+}

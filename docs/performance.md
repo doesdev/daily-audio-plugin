@@ -34,6 +34,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Small Hours (7 December) | 2.0% | 4.1% |
 | Tickler (7 December) | 0.70% | 1.4% |
 | Second Wind (8 December) | 3.8% | 8.2% |
+| Hindsight (9 December) | 4.2% | 4.9% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -389,6 +390,25 @@ could run the two sides abreast. None tried.
   for the split, or the shared first filters named above, is what
   would give a plugin on it room at 96 kHz. A kit change, in its own
   pull request.
+- Hindsight (9 December 2026) is the first plugin on the split with
+  two keys fitted to a mix, which costs by the sample. Its first full
+  check failed the budget: in the check's own build (`profile.dev`,
+  optimised with debug assertions) it was 7% to 10% of a core from a
+  cold start, where the release build had said 6%, and nothing in it
+  was one hot spot. Counted by instructions, a cold start was twice a
+  settled one, the lag finder working at full pace for its first four
+  seconds. What took it to 4% to 6% in the check's build, each by
+  its own test: the lags taken four abreast and the six ladders
+  (the mix's two sides and each key's) run abreast, both to the same
+  last bit as before; the sound's own reading not taken with fitted
+  keys, which nothing steered by; and a key's strikes turned off when
+  nothing uses them (`strikes_of`), which Hindsight does unless Edge
+  is up. In the release build, from a cold start with both buses
+  playing: 4.2% at 48 kHz, 4.8% with Edge on one bus and 5.7% on
+  both. Over 64 kHz it brings what it reads down to half the rate and
+  what it makes back up (`kit_dsp::Halved`): 4.9% to 6.1% at 96 kHz,
+  where it would have cost twice the 48 kHz figure. The mix itself
+  waits whole and never goes through those filters.
 
 - These numbers are from one Linux machine. Nothing has been timed on
   Windows or in a host, and a host's own cost for each parameter
