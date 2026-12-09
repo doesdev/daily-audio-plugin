@@ -40,8 +40,8 @@ pub use param::{
     coil_iron, coil_key, coil_on, coil_share, coil_size, input_level, iron_drive, iron_grip,
     iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
     key_of, key_to, level_link, level_match, list, listen, meter, mix, output_level, oversampling,
-    quality, range, render_quality, sides_from, toggle, tube_bias, tube_bloom, tube_feedback,
-    tube_glow, tube_grid, tube_sag, tube_stage,
+    quality, range, render_best, render_quality, renders_best, sides_from, toggle, tube_bias,
+    tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};

@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- A plugin that makes anything cheaper while playing now ships a When
+  rendering setting, Best or As playing, starting at Best, and a
+  render at Best takes the full path: the owner's standing rule. It
+  is shown in the Settings panel beside the oversampling plugins' own,
+  whose first two choices it shares, and a default kept for one
+  reaches the other. Every plugin now says whether it has it or makes
+  nothing cheaper, and the check holds it to that.
 - A render no longer gets what is made cheaper for playing at high
   rates. `Reverb::whole` runs a room at the host's own rate however
   high, where playing halves it over 64 kHz: in a render at 88.2, 96

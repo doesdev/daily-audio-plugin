@@ -62,6 +62,12 @@ npm run gallery                    # the kit's own pictures, both themes
   tests and both validators.
 - What a plugin costs is measured, not assumed, and speed is never
   bought with quality (`docs/performance.md`).
+- Anything a plugin makes cheaper while playing, at any cost to the
+  sound however small, is whole in a render: the plugin ships the
+  kit's When rendering setting (`kit::render_best`, Best by default)
+  and takes the full path at Best. Every plugin says in its
+  `benchmark.json` that it has it, or that it makes nothing cheaper
+  (`docs/quality.md`, "Rendering").
 - Every change is written down: a plugin's in its `CHANGELOG.md`
   under the version that ships it, the kit's in `kit/CHANGELOG.md`
   under the day. Say what a person will notice, not what was edited.
