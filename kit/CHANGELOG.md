@@ -6,6 +6,10 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- The loudness meter costs under a third of what it did, and far less
+  again in small blocks, and reads the same to the bit: Kit Meters, and
+  any plugin that meters its loudness, is that much lighter on the
+  processor.
 - Dither, for a plugin that ends a chain: Off or 24, 22, 20, 18 or 16
   bits, last of all, with the hiss Flat, Gentle or Strong. Strong
   moves the hiss out of where the ear hears best by a filter worked

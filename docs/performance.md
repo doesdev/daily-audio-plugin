@@ -420,6 +420,20 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- Closed 9 December 2026: the loudness meter (`kit_dsp::Loudness`)
+  read its true peak through a ring of the last twelve samples, with
+  a remainder for every tap. It now keeps each sample twice, twelve
+  apart, so the last twelve are always side by side: 198 ns a sample
+  at 44.1 kHz in a release build on the daily machine, now 56, and the
+  same reading to the bit (a test reads it both ways). And its
+  integrated figure and range, each a walk over 751 bins (the range
+  with a power for each), were worked out whenever asked: a plugin
+  that sends them every block paid that 6,000 times a second at
+  96 kHz in 16-sample blocks. They change only when a 100 ms step
+  ends, so they are worked out then and kept, again the same to the
+  bit (a test reads them both ways at every 97th sample). Found when
+  Brimful took the meter on its output and ran 10% to 13% of a core
+  at 96 kHz in 16-sample blocks against 6.6% in long ones.
 - A render to a file is not held to the budget, and gets what playing
   makes cheaper at high rates whole, at the owner's word on 9 December
   2026: the rooms (Kit Room, Stillroom) run at the host's own rate,
