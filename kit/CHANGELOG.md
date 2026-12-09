@@ -6,6 +6,15 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- The check that plays every plugin at any rate a host may ask for
+  plays the same 8,192 samples at each rate, where it played a
+  quarter of a second: under a second of work where it was 3 to 6,
+  most of it at 384 and 768 kHz. It ran beside the first rates the
+  budget times, and on CI's Windows machine Hindsight read 10.5% of a
+  core at 44.1 kHz in runs where it read 6% at 48, and failed two
+  pull requests that had not touched it. It still stops a plugin that
+  fails at a kilohertz, and one whose sums go wrong only at 768 kHz:
+  the suite's own teeth now hold it to both.
 - A transient split's reset no longer risks a dropout at a small
   buffer. Its reading of what is going on emptied about 400 kilobytes
   at once on a reset at 96 kHz; it now marks them empty and empties
