@@ -472,9 +472,9 @@ impl Lower {
     }
 }
 
-/// `Again` at the host's rate, or at half of it from 96 kHz up, and
-/// Tone after it at the host's rate: the same in, the same out, and
-/// how late it is.
+/// `Again` at the host's rate, or while playing at half of it from
+/// 96 kHz up, and Tone after it at the host's rate: the same in, the
+/// same out, and how late it is.
 pub struct Paced {
     again: Again,
     tone: Tone,
@@ -482,9 +482,19 @@ pub struct Paced {
 }
 
 impl Paced {
+    /// For playing, halved from 96 kHz up.
     pub fn new(rate: f32) -> Self {
+        Self::made(rate, false)
+    }
+
+    /// For a render, which has no hurry: whole at any rate.
+    pub fn whole(rate: f32) -> Self {
+        Self::made(rate, true)
+    }
+
+    fn made(rate: f32, whole: bool) -> Self {
         let tone = Tone::new(rate);
-        if rate < HALVES_FROM {
+        if whole || rate < HALVES_FROM {
             return Self {
                 again: Again::new(rate),
                 tone,
@@ -583,6 +593,9 @@ fn fall_of(depth_db: f32) -> f64 {
 pub struct SecondWind {
     again: Paced,
     rate: f32,
+    // Whether the host is rendering to a file: the strikes are then
+    // found, kept and played again at the full rate however high.
+    rendering: bool,
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
@@ -679,6 +692,7 @@ impl Plugin for SecondWind {
         Self {
             again: Paced::new(rate),
             rate,
+            rendering: false,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
@@ -696,9 +710,16 @@ impl Plugin for SecondWind {
         BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
-        self.again = Paced::new(rate);
+        self.again = match self.rendering {
+            true => Paced::whole(rate),
+            false => Paced::new(rate),
+        };
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);

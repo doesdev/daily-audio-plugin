@@ -1,5 +1,12 @@
 # Second Wind: what changed
 
+## 0.1.3 (2026-12-09)
+
+- A render to a file at 96 kHz and up finds, keeps and plays the hits
+  again at your session's own rate, so what is played again keeps its
+  top over 20 kHz. Playing still works at half the rate there, to save
+  the processor.
+
 ## 0.1.2 (2026-12-09)
 
 - At 96 kHz and up it costs about half what it did, about what it

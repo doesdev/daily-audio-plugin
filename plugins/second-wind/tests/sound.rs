@@ -344,10 +344,20 @@ fn pluck_at(rate: f32, seconds: f32, bright: bool) -> Vec<f32> {
 // What was played again, at `rate`, and where each starts and how
 // strong its first 10 ms are, as an RMS.
 fn played_again_at(rate: f32, input: &[f32], settings: &[(usize, f64)]) -> Vec<f32> {
+    played_again_as(rate, input, settings, false)
+}
+
+fn played_again_as(
+    rate: f32,
+    input: &[f32],
+    settings: &[(usize, f64)],
+    rendering: bool,
+) -> Vec<f32> {
     let mut runner = Runner::<SecondWind>::new(rate, 256);
     for &(index, plain) in settings {
         runner.params[index] = SecondWind::PARAMS[index].normalized(plain);
     }
+    runner.set_rendering(rendering);
     let lead = vec![vec![0.0; rate as usize / 2]];
     runner.render(&lead, lead[0].len(), 256);
     let out = runner.render(&[input.to_vec()], input.len(), 256).remove(0);
@@ -451,4 +461,31 @@ fn at_96_khz_dry_is_the_input_as_late_as_it_says() {
     let added = played_again_at(96_000.0, &input, &plain(&[(MIX, 0.0)]));
     let worst = added.iter().fold(0.0f32, |m, x| m.max(x.abs()));
     assert!(worst < 1e-4, "off the dry signal by up to {worst}");
+}
+
+// A render has no hurry: at 96 kHz what comes again is made at the
+// full rate and keeps the hit's top, the dry sound is the input as
+// late as it says, and the hits come back when they do playing.
+#[test]
+fn rendering_at_96_khz_the_hits_are_made_whole() {
+    let rate = 96_000.0;
+    let settings = plain(&[(DEPTH, 6.0), (REPEATS, 1.0)]);
+    let input = pluck_at(rate, 2.0, true);
+    let added = played_again_as(rate, &input, &settings, true);
+    let found = comebacks_at(&added, rate);
+    assert_eq!(found.len(), 1, "{found:?}");
+    let from = (found[0].0 * rate) as usize;
+    let top = over_db(&added[from..from + 2048], rate, 26_000.0);
+    assert!(top > -50.0, "rendering, {top} dB of it is over 26 kHz");
+    let played = comebacks_at(&played_again_at(rate, &input, &settings), rate);
+    assert!(
+        (played[0].0 - found[0].0).abs() < 0.004,
+        "{played:?} playing, {found:?} rendering"
+    );
+    let dry = played_again_as(rate, &input, &plain(&[(MIX, 0.0)]), true);
+    let worst = dry.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    assert!(
+        worst < 1e-4,
+        "rendering, off the dry signal by up to {worst}"
+    );
 }
