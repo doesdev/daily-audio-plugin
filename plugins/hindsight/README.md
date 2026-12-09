@@ -11,7 +11,8 @@ chain did to each, moment by moment, and gives some of it back.
 - `src/lib.rs`: the spec and the sound: the kit's split with fitted
   keys (`kit_dsp::TransientSplit::next_fitted`), what the chain takes
   read from each bus's own quick gain, and Back, Edge, Level and Hear.
-  Over 64 kHz it works at half the rate (`kit_dsp::Halved`).
+  From 96 kHz up it works at half the rate (`kit_dsp::Halved`); at
+  88.2 kHz, whole.
 - `ui/main.js`, `ui/style.css`: the editor: a lane for each bus, as
   sent and as it goes out, over the last four seconds.
 - `ui/seen.js`, `ui/test.js`: what the page works out from the

@@ -1,5 +1,16 @@
 # Hindsight: what changed
 
+## 0.1.1 (2026-12-09)
+
+- At 88.2 kHz the top of hearing is turned with the rest. Hindsight
+  worked at half the rate over 64 kHz, and at 88.2 kHz the filters
+  that halve it left a bus turned down 12 dB some 0.6 dB too loud at
+  19.5 kHz and 1.9 dB at 20 kHz. It now works at the full rate there,
+  as a mastering plugin should: to within 0.01 dB, with what is left
+  beside the mix 64 dB under it. That is nearly twice the work of
+  48 kHz. From 96 kHz up it still works at half the rate, where a bus
+  is turned to within 0.02 dB to 20 kHz.
+
 ## 0.1.0 (2026-12-09)
 
 - First release: on the master, after whatever squeezes the mix, with
