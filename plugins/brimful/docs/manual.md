@@ -1,0 +1,233 @@
+# Brimful
+
+Brimful is a limiter for a loud mix, the last thing on the master. It
+cuts the sound into three bands where Kraftur cuts them on the owner's
+masters, rides each band down towards a mark of its own, and then holds
+a ceiling that nothing passes, between the samples too. Each band is
+pushed into its ride as hard as you choose, so the low end, where the
+peaks of a loud mix are, can be worked hardest. Riding the bands apart
+moves the balance of the mix, and Brimful shows you how far, band by
+band, and gives as much of it back as you want with **Hold**.
+
+![The editor, with a made mix driven 9 dB into it](images/editor.png)
+
+## Getting started
+
+1. Put Brimful last on the master.
+2. Set **Ceiling**, on the Ceiling tab, to where the master may reach:
+   -1.0 dB is the default, which is what streaming services ask for.
+3. Play, and turn the **Level** knob on the glass up. With its two
+   rings linked, the drive goes up and the ceiling comes down by as
+   much, so you hear how much harder it works at the same loudness.
+   Unlink them (the round button) to drive harder and keep the ceiling
+   where it is.
+4. Watch each band. Where its solid column stands under the dim one,
+   its gain has ridden it down; the dashed line is the mark it is
+   ridden towards. Under the bands, what the ceiling takes after them.
+5. If the top of the mix comes forward more than you like, turn up
+   **Hold** on the Bands tab.
+
+### The picture
+
+The glass has a lane for each band, newest at the right and four
+seconds across, and a strip under them for the ceiling.
+
+- In each lane the dim column is the band as it came in, after the
+  drive, and the solid column in front of it is the band as it went on
+  into the ceiling. What shows of the dim column over the solid one is
+  what the band's gain took.
+- The dashed line is the band's mark: the ceiling, less the band's
+  push. A band over its mark is ridden down towards it.
+- Over each lane, on the left, where the band reaches and how hard it
+  is pushed; on the right, where it now sits in the balance of the
+  whole against where it sat coming in, over the last few seconds:
+  "0.3 dB higher in the balance", or "in its place".
+- The strip under the lanes hangs from the ceiling: how many dB the
+  ceiling took at each moment, down to 6 dB at its foot, with the
+  ceiling and how much it is taking now written over it.
+- While you hold **Ride**, what it takes off each band turns purple.
+  While you hold a band's push or **Ceiling**, the marks turn purple.
+  While you hold **Hold**, the words on the balance do.
+
+![Ride held at 90%: what it takes off each band is purple](images/ride.png)
+
+![The same in the light theme](images/ride-light.png)
+
+With nothing playing, the lanes are empty and say so.
+
+![At rest](images/resting.png)
+
+![At rest in the light theme](images/resting-light.png)
+
+### Setting things
+
+Drag a number up or down to change it; hold Shift for fine moves;
+double-click it to type a value, or its line to go back to the
+default. While you hold a setting its range and default are shown
+under it. The settings are on three tabs under the glass, and Hear is
+at the foot.
+
+![The Ride tab, pointed at](images/controls.png)
+
+## The settings
+
+### Ride
+
+**Ride** is how far a band over its mark is brought back towards it,
+from 0 to 100%. At 75%, the default and what the owner heard, a band
+12 dB over its mark comes out 3 dB over, and the ceiling takes the
+rest. At 0 the bands are left alone and the ceiling does all the
+work, a plain limiter. Each band is ridden by one gain for both sides,
+so the picture between the speakers does not move.
+
+**Round** is how much of the sound goes round the bands untouched,
+straight into the ceiling, from 0 to 100%. It is the dry share
+Kraftur calls its mix: 15% by default. Less makes the bands do more of
+the work and leaves less for the ceiling; it also lets more of the top
+come forward. Since it goes in before the ceiling, the ceiling holds
+whatever it is set to.
+
+**Rise** is how soon a band's gain follows it down, from 0.05 to 10
+ms: 0.3 ms by default. Slower lets the first moments of a hit through
+to the ceiling, which is gentler on the bass and leaves the ceiling
+more to do.
+
+**Fall** is how soon a band's gain comes back up once the band is
+under its mark again, from 10 to 1000 ms: 120 ms by default. Shorter
+is denser and can be heard moving on held bass notes.
+
+![A plain ceiling: Ride at 0 and everything round the bands](images/plain.png)
+
+### Bands
+
+**Low**, **Middle** and **Top** are how much harder each band is
+pushed into its ride, from -5 to +10 dB. A band's mark is that far
+under the ceiling, so a band pushed 4 dB is ridden down from 4 dB under
+the ceiling. The defaults are Kraftur's on the owner's mix: the low
+band +4.1 dB, the middle -0.5 and the top +2.2. A loud mix has most of
+its peaks in the low end, so that is the band to push.
+
+**Low to** is where the low band meets the middle, from 60 to 1000
+Hz: 250 Hz by default. **Middle to** is where the middle meets the
+top, from 1000 to 12,000 Hz: 3,500 Hz by default. Each border is a
+gentle one, 3 dB down at the border and 24 dB an octave past it, with
+no turn of phase: the three bands add up to the sound exactly, so
+with no band over its mark the sound comes through untouched, to the
+sample. A border moved while playing is crossed to over 20 ms.
+
+**Hold** is how much of its place in the balance each band is given
+back, from 0 to 100%. Riding a band down lowers it against the rest:
+the band pushed hardest sits lower, and the others stand forward. At 0,
+the default, that is left as it is, which is what the owner heard as
+the top coming forward a little. At 100 each band is raised, slowly,
+over a few seconds, to sit where it came in on the whole, while it is
+still ridden moment by moment; the peaks it was ridden down for are
+then left more to the ceiling. Between, some of each. This is Earl
+Vickers's spectral balance compensation, published in 2010.
+
+![The Bands tab, Hold held at 100%: each band in its place](images/hold.png)
+
+### Ceiling
+
+**Ceiling** is the level nothing goes past, from -24 to 0 dB: -1.0 dB
+by default. It is also the outer ring of the Level knob. The ceiling
+looks ahead, and its gain falls over the whole of that before a peak
+and rises as fast after it, so it never overshoots: it is held by how
+it is built, not by a clip after it. With true peak on it is held
+0.01 dB under what you set, for what the reading between the samples
+can still miss.
+
+**Ahead** is how far the ceiling looks ahead, from 0.5 to 10 ms: 3 ms
+by default. Shorter is more open and moves faster; longer is gentler
+on the bass. Changing it changes Brimful's latency, so your host may
+restart the plugin to take it.
+
+**True peak** holds the ceiling between the samples as well as at
+them, as a meter 32 times finer than the standard one reads them, and
+as the standard meter reads them too. To do that it first takes off
+what lies above 92% of the way to the top of the sample rate, which is
+above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz, and at 88.2 kHz and
+over what lies above 22 kHz. Off, the ceiling holds at the samples,
+and under the ceiling the sound comes through to the sample. It is on
+by default.
+
+![The Ceiling tab, Ceiling held: the marks and the ceiling are purple](images/ceiling.png)
+
+### Hear
+
+**Hear** chooses what you hear: **Out**, what Brimful makes;
+**Taken**, only what the bands and the ceiling took off, at the level
+it went, so you can hear what the limiting does with the music gone;
+or **Low**, **Middle** or **Top**, one band alone as it went on into the
+ceiling. Only Out is held under the ceiling.
+
+### Level
+
+**Input** and **Link levels** are the knob on the glass, under
+"Level". The inner ring is Input: how hard the sound is driven into the
+bands and the ceiling, from -24 to +24 dB. The outer ring is Ceiling.
+Each fills from the top. **Link levels** is the round button at the
+foot of the knob, and starts on: with it on, the knob is one control,
+and turning it up drives harder and brings the ceiling down by the
+same, so you hear more limiting at the same loudness. Turn it off and
+each ring is its own. The link is the editor's: automation of Input
+from your host moves Input alone.
+
+**Match** holds the level going out to the level coming in, so you
+hear what the limiting does and are not fooled by its being louder.
+It only ever turns the sound down, so the ceiling still holds, and it
+rests while you hear anything but Out.
+
+**Bypass** passes the sound through unchanged, as late as Brimful is.
+It is the On button at the top right and your host's own bypass for
+the plugin.
+
+### Latency
+
+The bands take 20 ms, and the ceiling its lookahead, and with true
+peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96
+kHz).
+At the defaults at 48 kHz Brimful is 27.7 ms late, and tells your host
+so: the host plays the track that much earlier and keeps it in time.
+
+## Troubleshooting
+
+**The top of the mix comes forward.** The low band is pushed hardest,
+so it is ridden down most and the rest stands up. Turn up **Hold**,
+or push the low band less, or let more round the bands with
+**Round**.
+
+**The bass sounds as if it is moving.** **Fall** is short for a held
+bass note: lengthen it. Or lower **Low** so the low band is ridden
+less, and leave more to the ceiling.
+
+**A meter shows the output over the ceiling.** Brimful holds the
+ceiling with true peak on to within what a meter 32 times finer than
+the standard one reads. A meter whose filters are shorter can read a
+little high for sound near the top of the band; Brimful reads as the
+standard meter does as well, and holds to that. If your meter still
+reads over, it reads more than the sound has; check with Hear on Out
+and nothing after Brimful.
+
+**It costs more than most.** About 5% of a core at 48 kHz and at 96
+kHz: the three bands, and the true peak reading. With true peak off
+the ceiling itself costs next to nothing.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 3 dB is 3 dB everywhere, and a value past another's range stops
+at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project.
+
+![The editor at its densest, in the light theme](images/dense.png)
+
+![The editor in the light theme](images/light.png)

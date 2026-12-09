@@ -6,6 +6,37 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- Every plugin is held to a new check, `plays_at_any_rate_a_host_may_ask_for`:
+  it is started and played at rates from 1 kHz to 768 kHz, and at
+  rates with fractions, and must neither stop nor give anything but
+  numbers. clap-validator does this in CI on Windows, and it stopped
+  Brimful there after every check here had passed; now the daily run
+  finds the same on Linux. All 28 plugins pass it.
+- The ridden bands play at any rate a host asks for. Under about 2.2
+  kHz a border kept above 1 kHz and under the top of the rate had no
+  room between the two, and the plugin stopped; now the top of the
+  rate wins.
+- Moving a border of the ridden bands while playing no longer risks a
+  dropout at a small buffer. Its new filter is worked out over the
+  next few blocks, where one block did all of it, and was done again
+  every block while the last move was still being crossed: at 96 kHz
+  in blocks of 16 that block took more than its own length, and now
+  the worst takes under a third. The border arrives a few blocks
+  later, and the filter it arrives at is the same.
+- The ceiling by true peak costs less: its two filters are summed folded,
+  each tap once, and at double rates and over it takes off what lies
+  above 22 kHz, where a reading an eighth as long holds it. Below 22
+  kHz nothing it lets through has changed, and it holds as before. The
+  ridden bands' filter at the second border is a quarter as long, and
+  waits to be as late. A limiter on both now costs about as much at
+  96 kHz as at 48.
+- `RideShape::hold` gives each ridden band back its place in the
+  balance over a few seconds, from none (the low end leans down, as the
+  owner heard) to all of it; at nought the sound is as before, to the
+  sample. `BandRide::lean` says where each band sits against the
+  whole now against where it came in, `band_peaks` each band's highest
+  coming in and going on, and `bands` each band as it went on, for a
+  plugin to draw and to play alone.
 - `kit_dsp::Ceiling`, a ceiling the sound never passes: it looks
   ahead, brings both sides down by one gain over the whole lookahead
   and back as fast, and by true peak holds on a meter 32 times finer

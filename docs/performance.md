@@ -35,6 +35,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Tickler (7 December) | 0.70% | 1.4% |
 | Second Wind (8 December) | 3.8% | 8.2% |
 | Hindsight (9 December) | 4.2% | 4.9% |
+| Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -377,6 +378,45 @@ time; the filters are in doubles, as `docs/quality.md` asks of
 every filter; the bands' running means are one chain a side and
 could run the two sides abreast. None tried.
 
+## The ceiling and the ridden bands
+
+Brimful (9 December 2026) is the kit's ceiling (`kit_dsp::Ceiling`)
+after its three ridden bands (`kit_dsp::BandRide`). Its first check
+failed the budget at 96 kHz, 10% to 11% of a core in the check's own
+build. What took it to 4% to 8% there, each kept to the same sound by
+the kit's tests:
+
+- The bands' two filters are worked out once and folded: a filter that
+  is the same forwards and back costs half its taps. The second, whose
+  border is never under 1 kHz, is a quarter the length of the first
+  (5 ms against 20), with a plain delay to bring it level.
+- The ceiling's own filters are folded the same way, and its eight
+  readings between samples are taken in pairs that share their taps.
+- Over 64 kHz the true peak reading takes off what lies above 22 kHz,
+  not 92% of the way to the top, so its filter is as short in time as
+  at 48 kHz, and reads with 16 taps a point where it reads with 128 at
+  the plain rates: there is nothing between the samples up there that
+  fewer taps miss.
+- The waits are plain rings that are read where they are written, not
+  a delay line that works out its place by remainder each sample.
+
+In the release build, timed three times the same afternoon on a
+machine that was busy: 3.3% to 5.6% at 48 kHz in blocks of 64, and
+4.2% to 5.3% at 96 kHz in blocks of 4,096. Timed alone at 48 kHz the
+bands are about 1.1% and the ceiling with true peak about 2%; with
+true peak off the ceiling is next to nothing.
+
+The budget check never moves a setting, and moving one is where the
+bands were dear. A border moved while playing had its new filter
+worked out in one block, an inverse transform of 8,192 points at 96
+kHz, and again in every block while the last move was still being
+crossed to. Timed as the check times, each block the middle of five
+runs, in the check's build, with the low border moved every 400
+blocks of 16 at 96 kHz: the block of the move took 118% of its
+length, a dropout. The filter is now worked out a part a block, the
+same to the bit (`kit_dsp::BandRide`), and the worst block with the
+same moves takes 31%, against 17% with nothing moved.
+
 ## Open
 
 - Second Wind (8 December 2026) is the first plugin on the
@@ -410,6 +450,12 @@ could run the two sides abreast. None tried.
   where it would have cost twice the 48 kHz figure. The mix itself
   waits whole and never goes through those filters.
 
+- The suite's budget check plays every plugin with its settings still,
+  and the reset check times a reset; nothing times a setting moved
+  while playing, which is where Brimful's bands were found to drop a
+  block (above), and by hand. A check that moves each setting and
+  times the block it lands in, held to the same worst block, is next,
+  in its own pull request: other plugins may be found by it.
 - These numbers are from one Linux machine. Nothing has been timed on
   Windows or in a host, and a host's own cost for each parameter
   change is not something a test here can see.
@@ -421,6 +467,31 @@ could run the two sides abreast. None tried.
   to leave the check as it is and look again if it happens a second
   time. If it does: say so here with the date and the figures, rerun,
   and bring it to the owner. A check is not weakened to get past it.
+- Seen a second time, on 9 December 2026, on the Linux machine the
+  daily run uses, in the full check for Brimful: Second Wind's
+  `is_within_budget` failed on a commit that had not touched it (the
+  kit's changes that day were to the ceiling and the ridden bands,
+  which it does not use). In blocks of 16 at 96 kHz its mean was
+  10.5%, the worst block 23.5%; timed alone twice straight after, the
+  mean was 8.3% and 8.4%, the worst block 26%. Nothing else was
+  running beside the check. Second Wind has the least room of any
+  plugin at 96 kHz (above), so its noise reaches the line first. The
+  check was run again as it stands and brought to the owner; the cure
+  named above, the split at half the rate over 64 kHz, is a kit
+  change of its own.
+- Seen on 9 December 2026, on the Linux machine the daily run uses,
+  in the full checks for Brimful: Hindsight's
+  `a_reset_fits_in_a_small_buffer` failed twice, at 104 and 124
+  microseconds against 85, on commits that had not touched it. Timed
+  alone it failed in five of eight runs on this branch and three of
+  six on main as it stood, at 90 to 118 microseconds, nothing else
+  running; it passed earlier the same day and in CI. This is not the
+  machine alone: under a profiler the kit's split is nine tenths of
+  the reset, and two thirds of that is its ongoing reading
+  (`transient_ongoing.rs`) filling about 400 kilobytes of rows with
+  naught at 96 kHz, where the check's own rule is that what must be
+  cleared is marked as empty, not emptied. That is the repair, a kit
+  change in its own pull request, and it is brought to the owner.
 - Seen on 7 December 2026, on the Linux machine the daily run uses,
   with other builds running beside it: Aftersound's
   `a_reset_fits_in_a_small_buffer` took 112 microseconds where a

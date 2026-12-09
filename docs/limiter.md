@@ -405,7 +405,11 @@ most of what the riding bought: carried rises to 5.8 to 6.8 dB, the
 drive to the same peak over mean falls from 3.6 to 5.1 dB to 1.6, and
 the ceiling does most of the work. So much of what the riding does on
 this mix is to lean the low end down; a lean is a choice, and how
-much of it is wanted is the owner's to hear.
+much of it is wanted is the owner's to hear. He chose to keep both:
+Hold is a setting of the plugin (`RideShape::hold`), from the lean he
+heard at nought to the balance held at all of it. The kit's bands held
+all the way on the same minute read -7.9 dB, 27%, -16.5 dB and 5.7 dB
+carried, where the sketch of them read -8.0, 26%, -16.6 and 5.8.
 
 **What is built from it.** Both halves, in the kit, each with its
 tests:
@@ -416,8 +420,8 @@ tests:
   core at 48 kHz.
 - `kit_dsp::Ceiling`: the limiter that looks ahead, as below, by the
   sample or by true peak. 3 ms ahead at 48 kHz it is 3 ms late by
-  the sample and 7.7 ms by true peak. 0.05% of a core by the sample,
-  1.9% by true peak.
+  the sample and 7.7 ms by true peak. 0.1% of a core by the sample,
+  about 2% by true peak at 48 and 96 kHz.
 
 The two in a row on the same minute, as a plugin would run them,
 come out within 56 to 67 dB of the sketch he heard, with the same
@@ -457,8 +461,12 @@ first; then gain reduction over time, by band and of the ceiling,
 loudness (momentary, short, whole), true peak and loudness range on
 the page; listening at matched level and to the difference alone;
 dither. Tests 1 to 5 and 16 to 18 hold the ceiling now; 17 and 18
-come with the plugin. A choice between leaning the low end down, as
-heard, and holding the balance, is for the owner to hear first.
+come with the plugin, Brimful, whose face the owner chose on the
+design canvas on 9 December (`design/canvas/brimful`). Brimful 0.1.0
+has the gain over time by band and of the ceiling, listening at
+matched level (Match) and to the difference alone (Hear, Taken), and
+is held to tests 17 and 18 by the kit's suite. Left of this stage:
+loudness and loudness range on its face, and dither.
 
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a
@@ -501,13 +509,17 @@ it found:
   clipped 24 dB with no oversampling 0.11 and 0.07. So with true peak
   on, the top is taken off first: everything passes to 92% of the way
   to the top of the rate and nothing from 96% (20.3 and 21.2 kHz at
-  44.1 kHz), 100 dB down. What is left is read eight times between
-  each two samples through a filter that passes it whole, with a
-  parabola through the highest three points, and held 0.01 dB under
-  the ceiling for what the reading can still miss. On every sound
-  built to defeat it, at 44.1, 48 and 96 kHz, a meter 32 times finer
-  with no limit on its length reads it 0.008 to 0.013 dB under the
-  ceiling.
+  44.1 kHz), 100 dB down. At double rates and over, everything to 20
+  kHz passes and nothing from 24 kHz: nobody hears it, and a sound
+  that narrow is read whole by a filter an eighth as long, which is
+  what keeps the ceiling as cheap at 96 kHz as at 48. What is left is
+  read eight times between each two samples through a filter that
+  passes it whole, with a parabola through the highest three points,
+  and held 0.01 dB under the ceiling for what the reading can still
+  miss. On every sound built to defeat it, at 44.1, 48 and 96 kHz, a
+  meter 32 times finer with no limit on its length reads it 0.008 to
+  0.013 dB under the ceiling, or further under where most of the sound
+  was above what is taken off.
 - The standard meter's short reading puts sound near the top higher
   than it is: a sweep to the top of the rate read 0.08 dB over a
   ceiling that the fine meter found held. A ceiling a meter shows
@@ -607,6 +619,14 @@ That is why Stage 5 has a preview and no claim.
   picking the best** is iZotope's (US 9,225,310 B1, filed 2013, so
   to about November 2033). Stage 5 poses one problem with one best
   answer, which is a different thing and is published.
+- **Hold is taken, and is not ours.** Giving each band of a
+  multiband compressor back its long-term level by a slow gain is Earl
+  Vickers's spectral balance compensation (AES 129th Convention, 2010,
+  paper 8211), patented as US 8,634,578 by STMicroelectronics. The
+  patent's record shows its 12th-year fee unpaid and the patent lapsed
+  from 21 January 2026, and its divisional US 9,673,770 lapsed on 6
+  June 2025; the divisional between them was abandoned. So it is used
+  here as published, with his name on it. Not a lawyer's opinion.
 - **Eventide's and Fraunhofer's ways of splitting**, as
   `docs/transients.md` says.
 - **A neural limiter.** None has been shown to beat a classical one
@@ -725,6 +745,13 @@ set, at 3, 6 and 10 dB of reduction.
   https://aaltodoc.aalto.fi/server/api/core/bitstreams/e4bf0f6f-cf73-4311-bd9f-69c0f484064d/content
 - Holters on what the method costs in delay and top, DAFx-19:
   https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2020/10/DAFx2019_paper_4.pdf
+- Vickers, "The Non-Flat and Continually Changing Frequency Response
+  of Multiband Compressors", AES 129th Convention, 2010:
+  https://aes2.org/publications/elibrary-page/?id=15633 (abstract only
+  read)
+- US 8,634,578 and its legal events (lapsed 21 January 2026):
+  https://patents.google.com/patent/US8634578B2/en; US 9,673,770
+  (lapsed 6 June 2025): https://patents.google.com/patent/US9673770
 - Defraene and others, clipping as a convex problem, 2012:
   https://ftp.esat.kuleuven.be/pub/sista/vanwaterschoot/reports/13-239.pdf
 - iZotope's patent, US 9,225,310 B1:

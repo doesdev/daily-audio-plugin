@@ -23,7 +23,9 @@
 //! noise clipped to its sign read 0.85 dB short with 128 taps to a
 //! point, and 0.57 with 256. So with true peak on, what lies there is
 //! taken off first, by a filter that passes all to 92% of the way and
-//! is 100 dB down from 96% (20.3 and 21.2 kHz at 44.1 kHz), and the
+//! is 100 dB down from 96% (20.3 and 21.2 kHz at 44.1 kHz; at double
+//! rates and over, from 20 to 24 kHz, which needs a reading an eighth as
+//! long), and the
 //! ceiling is held 0.01 dB under what was set, for what the reading
 //! can still miss (0.003 dB at most, measured). The standard meter's
 //! own short reading (`Loudness::true_peak`) is taken beside it, since
@@ -46,12 +48,50 @@ pub const CEILING_MARGIN_DB: f32 = 0.01;
 
 // Points read between each two samples with true peak on.
 const POINTS: usize = 8;
-// The reading's taps for each point.
+// The reading's taps for each point, and the filter that takes off the
+// top: how far it reaches either side and where it cuts, as a share of
+// the way to the top of the rate. At ordinary rates the top is taken
+// off from 92% of the way up, which is 20.3 kHz at 44.1. At double rates
+// and over, everything from 22 kHz is: nobody hears it, what is left is
+// a quarter of the band or less, and a reading of a sound that narrow
+// needs a sixteenth of the taps (`Design::at`).
 const READ_TAPS: usize = 128;
-// The filter that takes off the top reaches this far either side.
+const READ_TAPS_DOUBLE: usize = 16;
 const TOP_HALF: usize = 160;
-// Where it cuts, as a share of the way to the top of the rate.
 const TOP_CUT: f64 = 0.94;
+const DOUBLE_RATES: f32 = 64_000.0;
+const DOUBLE_CUT_HZ: f64 = 22_000.0;
+const DOUBLE_WIDTH_HZ: f64 = 4_000.0;
+// The most a reading's window is, halved.
+const MOST_HALF: usize = READ_TAPS / 2;
+
+// The sizes of the two filters at a rate.
+#[derive(Clone, Copy)]
+struct Design {
+    top_half: usize,
+    top_cut: f64,
+    read_taps: usize,
+}
+
+impl Design {
+    fn at(rate: f32) -> Self {
+        if rate <= DOUBLE_RATES {
+            return Self {
+                top_half: TOP_HALF,
+                top_cut: TOP_CUT,
+                read_taps: READ_TAPS,
+            };
+        }
+        // As long as a Kaiser window needs for 100 dB over the width,
+        // in eights so it sums by eights.
+        let taps = (100.0 - 8.0) / (2.285 * std::f64::consts::TAU * DOUBLE_WIDTH_HZ / rate as f64);
+        Self {
+            top_half: ((taps / 2.0).ceil() as usize).div_ceil(8) * 8,
+            top_cut: DOUBLE_CUT_HZ / (rate as f64 / 2.0),
+            read_taps: READ_TAPS_DOUBLE,
+        }
+    }
+}
 // Kaiser windows: 100 dB for the top's filter, 80 for the reading.
 const TOP_BETA: f64 = 10.06;
 const READ_BETA: f64 = 8.0;
@@ -193,8 +233,13 @@ pub struct Ceiling {
     true_peak: bool,
     target: f64,
     // The filter that takes off the top, and each side's latest.
+    // Folded: the filter is the same either side of its middle, so each
+    // tap is summed once with the two samples it meets added first.
+    design: Design,
     top: Vec<f32>,
+    top_middle: f32,
     tops: [Kept; 2],
+    folded: Vec<f32>,
     // The reading: for each point between two samples but the first,
     // its taps, oldest sample's first; each side's latest after the
     // top's filter; the last point of the stretch before; and the
@@ -224,15 +269,22 @@ impl Ceiling {
         let first = look / 2 + 1;
         let second = look + 2 - first;
         let waits = look.max(1);
+        let design = Design::at(rate);
         let mut ceiling = Self {
             look,
             true_peak,
             target: 1.0,
-            top: top_taps(),
-            tops: [Kept::new(top_len()), Kept::new(top_len())],
-            read: read_taps(),
+            design,
+            top: top_taps(design),
+            top_middle: top_middle(design),
+            tops: [
+                Kept::new(2 * design.top_half + 1),
+                Kept::new(2 * design.top_half + 1),
+            ],
+            folded: vec![0.0; design.top_half],
+            read: read_taps(design),
             standard: standard_fills(rate).into_iter().skip(1).collect(),
-            reads: [Kept::new(READ_TAPS), Kept::new(READ_TAPS)],
+            reads: [Kept::new(design.read_taps), Kept::new(design.read_taps)],
             last_point: [0.0; 2],
             last_stretch: 0.0,
             waiting: [vec![0.0; waits], vec![0.0; waits]],
@@ -263,7 +315,7 @@ impl Ceiling {
     /// long.
     pub fn delay(&self) -> usize {
         match self.true_peak {
-            true => TOP_HALF + READ_TAPS / 2 + self.look,
+            true => self.design.top_half + self.design.read_taps / 2 + self.look,
             false => self.look,
         }
     }
@@ -338,20 +390,40 @@ impl Ceiling {
     fn read_between(&mut self, left: f32, right: f32) -> ([f32; 2], f32) {
         let mut now = [0.0f32; 2];
         let mut stretch = 0.0f32;
+        let (taps, top) = (self.design.read_taps, self.design.top_half);
+        let half = taps / 2;
         for (side, x) in [left, right].into_iter().enumerate() {
             self.tops[side].push(x);
-            let s = dot(&self.top, self.tops[side].recent());
+            let kept = self.tops[side].recent();
+            for (n, f) in self.folded.iter_mut().enumerate() {
+                *f = kept[n] + kept[2 * top - n];
+            }
+            let s = dot(&self.top, &self.folded) + self.top_middle * kept[top];
             self.reads[side].push(s);
             let recent = self.reads[side].recent();
-            let mut points = [0.0f32; POINTS];
-            points[0] = recent[READ_TAPS / 2 - 1];
-            for (p, taps) in self.read.chunks_exact(READ_TAPS).enumerate() {
-                points[p + 1] = dot(taps, recent);
+            // The point `p` eighths past the sample and the one `8 - p`
+            // eighths past it read the same taps in the opposite order:
+            // so each pair is one sum over what is the same about the
+            // two ends of the window and one over what differs.
+            let (mut same, mut differ) = ([0.0f32; MOST_HALF], [0.0f32; MOST_HALF]);
+            for q in 0..half {
+                let (a, b) = (recent[q], recent[taps - 1 - q]);
+                (same[q], differ[q]) = (a + b, a - b);
             }
-            let after = recent[READ_TAPS / 2];
+            let (same, differ) = (&same[..half], &differ[..half]);
+            let mut points = [0.0f32; POINTS];
+            points[0] = recent[half - 1];
+            let mut taps = self.read.chunks_exact(half);
+            for p in 1..POINTS / 2 {
+                let (even, odd) = (taps.next().unwrap_or(&[]), taps.next().unwrap_or(&[]));
+                let (e, o) = (dot(even, same), dot(odd, differ));
+                (points[p], points[POINTS - p]) = (e + o, e - o);
+            }
+            points[POINTS / 2] = dot(taps.next().unwrap_or(&[]), same);
+            let after = recent[half];
             stretch = stretch.max(highest(&points, self.last_point[side], after));
             // And as the standard meter reads the same stretch.
-            let from = READ_TAPS / 2 - STANDARD_TAPS / 2;
+            let from = half - STANDARD_TAPS / 2;
             let near = &recent[from..from + STANDARD_TAPS];
             for taps in &self.standard {
                 let v: f32 = taps.iter().zip(near).map(|(t, x)| t * x).sum();
@@ -396,52 +468,69 @@ fn highest(points: &[f32; POINTS], before: f32, after: f32) -> f32 {
     most
 }
 
-// The filter that takes off the top, made to a length that sums by
-// eights: its taps oldest first, the oldest few nought.
-fn top_len() -> usize {
-    (2 * TOP_HALF + 1).div_ceil(8) * 8
-}
-
-fn top_taps() -> Vec<f32> {
-    let len = top_len();
-    let raw: Vec<f64> = (0..=2 * TOP_HALF)
+// The filter that takes off the top: its taps from the far end to the
+// one next to the middle, and the middle's own.
+fn top_raw(design: Design) -> Vec<f64> {
+    let (half, cut) = (design.top_half, design.top_cut);
+    let raw: Vec<f64> = (0..=2 * half)
         .map(|k| {
-            let n = k as f64 - TOP_HALF as f64;
-            let x = n / TOP_HALF as f64;
+            let n = k as f64 - half as f64;
+            let x = n / half as f64;
             let window = bessel(TOP_BETA * (1.0 - x * x).max(0.0).sqrt()) / bessel(TOP_BETA);
-            TOP_CUT * sinc(TOP_CUT * n) * window
+            cut * sinc(cut * n) * window
         })
         .collect();
     let sum: f64 = raw.iter().sum();
-    let mut taps = vec![0.0f32; len];
-    for (k, h) in raw.iter().enumerate() {
-        taps[len - 1 - k] = (h / sum) as f32;
-    }
-    taps
+    raw.into_iter().map(|h| h / sum).collect()
 }
 
-// For each point `p` eighths past a sample but the first, the taps of
-// a reading `READ_TAPS` long, oldest sample's first. The sample read
-// past is `READ_TAPS / 2` back, so its tap is `sinc(p / 8)`.
-fn read_taps() -> Vec<f32> {
-    let reach = (POINTS * READ_TAPS / 2) as f64;
-    (1..POINTS)
-        .flat_map(|p| {
-            let raw: Vec<f64> = (0..READ_TAPS)
-                .map(|q| {
-                    let tau =
-                        (POINTS * (READ_TAPS / 2 - 1)) as f64 - (POINTS * q) as f64 + p as f64;
-                    let x = tau / reach;
-                    let window =
-                        bessel(READ_BETA * (1.0 - x * x).max(0.0).sqrt()) / bessel(READ_BETA);
-                    sinc(tau / POINTS as f64) * window
-                })
-                .collect();
-            // Each point reads a steady level as itself.
-            let sum: f64 = raw.iter().sum();
-            raw.into_iter().map(move |h| (h / sum) as f32)
-        })
+fn top_taps(design: Design) -> Vec<f32> {
+    top_raw(design)[..design.top_half]
+        .iter()
+        .map(|&h| h as f32)
         .collect()
+}
+
+fn top_middle(design: Design) -> f32 {
+    top_raw(design)[design.top_half] as f32
+}
+
+// For each point `p` eighths past a sample, the taps of a reading
+// `taps` long, oldest sample's first. The sample read past is
+// `taps / 2` back, so its tap is `sinc(p / 8)`.
+fn point_taps(p: usize, taps: usize) -> Vec<f64> {
+    let reach = (POINTS * taps / 2) as f64;
+    let raw: Vec<f64> = (0..taps)
+        .map(|q| {
+            let tau = (POINTS * (taps / 2 - 1)) as f64 - (POINTS * q) as f64 + p as f64;
+            let x = tau / reach;
+            let window = bessel(READ_BETA * (1.0 - x * x).max(0.0).sqrt()) / bessel(READ_BETA);
+            sinc(tau / POINTS as f64) * window
+        })
+        .collect();
+    // Each point reads a steady level as itself.
+    let sum: f64 = raw.iter().sum();
+    raw.into_iter().map(|h| h / sum).collect()
+}
+
+// The point `8 - p` eighths past reads the taps of point `p` backwards.
+// So for each `p` under the middle, what its taps have the same at both
+// ends of the window and what they have opposite, each half as long;
+// and for the middle point, whose taps are the same both ways, the
+// first alone.
+fn read_taps(design: Design) -> Vec<f32> {
+    let length = design.read_taps;
+    let half = length / 2;
+    let mut taps = Vec::with_capacity(POINTS / 2 * length);
+    for p in 1..=POINTS / 2 {
+        let c = point_taps(p, length);
+        let end = |q: usize| c[length - 1 - q];
+        taps.extend((0..half).map(|q| (0.5 * (c[q] + end(q))) as f32));
+        if p < POINTS / 2 {
+            taps.extend((0..half).map(|q| (0.5 * (c[q] - end(q))) as f32));
+        }
+    }
+    taps
 }
 
 fn sinc(x: f64) -> f64 {
@@ -690,19 +779,19 @@ mod tests {
     #[test]
     fn under_the_ceiling_it_gives_back_the_sound_late_and_untouched() {
         for rate in RATES {
-            // Tones to 84% of the way to the top, 6 dB under it.
+            // Tones to 19 kHz, 6 dB under it.
             let x: Vec<f64> = faded(
                 (0..LONG / 2)
                     .map(|i| {
-                        [0.001, 0.05, 0.21, 0.3, 0.42]
+                        [50.0, 2400.0, 10_000.0, 15_000.0, 19_000.0]
                             .iter()
-                            .map(|part| (TAU * part * i as f64).sin() * 0.1)
+                            .map(|hz| (TAU * hz * i as f64 / rate as f64).sin() * 0.1)
                             .sum::<f64>()
                     })
                     .collect(),
                 rate,
             );
-            let edge = (0.005 * rate) as usize + 2 * TOP_HALF;
+            let edge = (0.005 * rate) as usize + Ceiling::new(rate, 3.0, true).delay();
             // With true peak off, the very samples.
             let mut ceiling = Ceiling::new(rate, 3.0, false);
             ceiling.set_ceiling(1.0);
@@ -711,9 +800,10 @@ mod tests {
                 let want = x.get(i).copied().unwrap_or(0.0) as f32;
                 assert_eq!((l, r), (want, want), "at {i}, {rate} Hz");
             }
-            // With it on, what lies above 92% of the way to the top is
-            // taken off, and under it the sound is itself to 100 dB:
-            // away from the fades, which spread a little up there.
+            // With it on, what lies above 92% of the way to the top, or
+            // above 22 kHz at double rates, is taken off, and under it
+            // the sound is itself to 100 dB: away from the fades, which
+            // spread a little up there.
             let mut ceiling = Ceiling::new(rate, 3.0, true);
             ceiling.set_ceiling(1.0);
             let out = through(&mut ceiling, &x);

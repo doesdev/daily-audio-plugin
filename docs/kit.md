@@ -58,6 +58,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 |-------|---------------|
 | `spec_is_sound` | A reused id or key, a default out of range, text that does not read back |
 | `output_is_finite` | NaN, infinity or a peak over 16, at any settings, on silence, a voice, noise or an impulse |
+| `plays_at_any_rate_a_host_may_ask_for` | Stopping, or any sample not a number, at rates from 1 kHz to 768 kHz and rates with fractions, at the defaults and with everything up, as clap-validator plays them |
 | `settings_at_their_ends_stay_finite` | Any sample not a number with every setting at one end or the other, the ends changed every block, as clap-validator fuzzes them |
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
@@ -569,21 +570,29 @@ rising as fast after it. By the sample, nothing over and the very
 samples back when nothing needs it; by true peak, nothing over on a
 meter far finer than the standard one nor on the standard one
 itself, with what lies above 92% of the way to the top of the rate
-taken off first and the ceiling held 0.01 dB under what was set
+(above 22 kHz at double rates and over) taken off first and the
+ceiling held 0.01 dB under what was set
 (`CEILING_MARGIN_DB`). `gain()` is the gain on what last came out and
 `clamped()` counts what a last clamp caught, which is nought or a
 fault. The delay is fixed when it is made: a plugin tells its host
 and makes what it mixes with wait as long.
 
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
-bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's) that
+bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the
+second no lower than 1 kHz) that
 sum to it to the sample, and rides each down towards its mark
 (`marks`) by `how_far` of the way, following its level in
 `attack_ms` and `release_ms`; `dry` of the sound goes round. Both
 sides take each band's one gain. `next(left, right)` is 20 ms late
 (`delay()`); `gain(band)` is each band's gain for a picture; `set`
-takes a new shape, and a moved border is crossed to over the next
-blocks while `tend()` is called once a block. The two in a row,
+takes a new shape, and a moved border is worked out a part at a time
+and crossed to over the next blocks while `tend()` is called once a
+block, so that no block pays for the whole of it. `hold` gives each band back
+its place in the balance over `HOLD_S` seconds; `lean(band)` is where
+it sits against the whole against where it came in, in dB;
+`band_peaks()` each band's highest coming in and going on since last
+asked, and `bands()` each band as it went on, to be heard alone. The
+two in a row,
 bands then ceiling, are the shape the owner heard
 (`docs/limiter.md`, "The owner's ear on a limiter").
 

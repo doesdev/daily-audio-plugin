@@ -31,6 +31,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn plays_at_any_rate_a_host_may_ask_for() {
+            $crate::checks::plays_at_any_rate_a_host_may_ask_for::<$plugin>();
+        }
+
+        #[test]
         fn settings_at_their_ends_stay_finite() {
             $crate::checks::settings_at_their_ends_stay_finite::<$plugin>();
         }

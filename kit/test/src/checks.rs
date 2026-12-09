@@ -127,6 +127,37 @@ pub fn output_is_finite<P: Plugin>() {
     }
 }
 
+/// At any rate a host may ask for, from 1 kHz to 768 kHz and rates
+/// with fractions, it starts, plays and stays a number. It is what
+/// clap-validator's `process-varying-sample-rates` does on Windows,
+/// here where the daily run is: Brimful 0.1.0 passed every check here
+/// and was stopped by that test in CI, a border kept between 1 kHz
+/// and less than half of a 1 kHz rate.
+pub fn plays_at_any_rate_a_host_may_ask_for<P: Plugin>() {
+    let rates = [
+        1000.0f32, 1234.5678, 10_000.0, 22_050.0, 32_000.0, 44_100.0, 48_000.0, 88_200.0, 96_000.0,
+        192_000.0, 384_000.0, 768_000.0,
+    ];
+    let settings: Vec<(&str, Vec<f64>)> = vec![
+        ("the defaults", Spec::of::<P>().defaults()),
+        ("everything up", all_at::<P>(|_| 1.0)),
+    ];
+    for rate in rates {
+        let audio = signals::white(rate, 0.25);
+        for (which, values) in &settings {
+            for block in [1, 512] {
+                let mut runner = Runner::<P>::new(rate, block);
+                runner.params.copy_from_slice(values);
+                let out = play(&mut runner, &audio, &notes::<P>(rate), block);
+                assert!(
+                    out.iter().all(|s| s.is_finite()),
+                    "{rate} Hz, {which}, blocks of {block}"
+                );
+            }
+        }
+    }
+}
+
 /// With every setting at one end of its range or the other, and the
 /// ends changed every block, every sample out is a number. How loud
 /// is left to `output_is_finite`: ends such as Input and Output both
