@@ -56,6 +56,7 @@
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
     "eq": "It measures the sound and changes nothing",
     "coil": "It measures the sound and changes nothing",
-    "render": "It changes no sound: it reads what passes, the same in a render"
+    "render": "It changes no sound: it reads what passes, the same in a render",
+    "dither": "It measures and changes nothing: dither is done once, last of all, by the last thing that changes the sound"
   }
 }

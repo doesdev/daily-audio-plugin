@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- The loudness meter costs under a third of what it did, and far less
+  again in small blocks, and reads the same to the bit: Kit Meters, and
+  any plugin that meters its loudness, is that much lighter on the
+  processor.
+- Dither, for a plugin that ends a chain: Off or 24, 22, 20, 18 or 16
+  bits, last of all, with the hiss Flat, Gentle or Strong. Strong
+  moves the hiss out of where the ear hears best by a filter worked
+  out for the session's rate, so at 96 kHz it goes above hearing
+  where a shape made for 44.1 kHz would not. A ceiling set lower by
+  the dither's headroom still holds with the dither in, between the
+  samples too; digital silence stays silent; and a render made twice
+  is the same to the bit. Every plugin says whether it takes it.
 - A plugin that makes anything cheaper while playing now ships a When
   rendering setting, Best or As playing, starting at Best, and a
   render at Best takes the full path: the owner's standing rule. It

@@ -66,6 +66,7 @@
     "follow": "It is worked by its settings and the sound itself: the core is what follows, and it follows the sound going through it",
     "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend, so they are the coil's and not the equaliser's",
     "coil": true,
-    "render": true
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
   }
 }

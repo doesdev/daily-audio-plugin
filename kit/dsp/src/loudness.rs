@@ -171,9 +171,16 @@ pub struct Loudness {
     // For the true peak: the filters, each side's last samples, where
     // the newest is, and the highest the filled-in wave has reached.
     fills: Vec<[f32; TAPS]>,
-    recent: [[f32; TAPS]; 2],
+    // Each sample is kept twice, a filter's length apart, so the last
+    // samples are always side by side and no read wraps round.
+    recent: [[f32; 2 * TAPS]; 2],
     newest: usize,
     peak: f32,
+    // The integrated figure and the range, worked out when a step ends,
+    // which is the only time either can change: a plugin may ask for
+    // them every block, and each is a walk over every bin.
+    integrated: f32,
+    range: f32,
 }
 
 impl Loudness {
@@ -190,9 +197,11 @@ impl Loudness {
             blocks: vec![(0, 0.0); BINS].into_boxed_slice(),
             stretches: vec![0; BINS].into_boxed_slice(),
             fills: fills(points),
-            recent: [[0.0; TAPS]; 2],
+            recent: [[0.0; 2 * TAPS]; 2],
             newest: 0,
             peak: 0.0,
+            integrated: SILENT,
+            range: 0.0,
         }
     }
 
@@ -207,8 +216,9 @@ impl Loudness {
         self.steps = [0.0; SHORT];
         self.blocks.iter_mut().for_each(|bin| *bin = (0, 0.0));
         self.stretches.iter_mut().for_each(|bin| *bin = 0);
-        self.recent = [[0.0; TAPS]; 2];
+        self.recent = [[0.0; 2 * TAPS]; 2];
         self.peak = 0.0;
+        (self.integrated, self.range) = (SILENT, 0.0);
     }
 
     // The mean square of the last `count` steps, or of as many as
@@ -230,13 +240,13 @@ impl Loudness {
         // the ones before it.
         self.newest = (self.newest + 1) % TAPS;
         for (side, x) in [left, right].into_iter().enumerate() {
-            self.recent[side][self.newest] = x;
+            let recent = &mut self.recent[side];
+            recent[self.newest] = x;
+            recent[self.newest + TAPS] = x;
+            // Oldest first, as the filters are laid out.
+            let last = &recent[self.newest + 1..self.newest + 1 + TAPS];
             for taps in &self.fills {
-                let filled: f32 = taps
-                    .iter()
-                    .enumerate()
-                    .map(|(k, tap)| tap * self.recent[side][(self.newest + 1 + k) % TAPS])
-                    .sum();
+                let filled: f32 = taps.iter().zip(last).map(|(tap, x)| tap * x).sum();
                 self.peak = self.peak.max(filled.abs());
             }
         }
@@ -268,6 +278,8 @@ impl Loudness {
         {
             self.stretches[bin] += 1;
         }
+        self.integrated = self.integrated_now();
+        self.range = self.range_now();
     }
 
     fn said(energy: Option<f64>) -> f32 {
@@ -291,6 +303,18 @@ impl Loudness {
     /// gated out: first whatever is under -70, then whatever is more
     /// than 10 under the figure that leaves.
     pub fn integrated(&self) -> f32 {
+        self.integrated
+    }
+
+    /// How far the short term figure has moved, in loudness units:
+    /// from the level it was over nine tenths of the time to the
+    /// level it was over one twentieth of it, of the stretches no
+    /// more than 20 under their average.
+    pub fn range(&self) -> f32 {
+        self.range
+    }
+
+    fn integrated_now(&self) -> f32 {
         let over = |from: usize| {
             let (count, energy) = self.blocks[from..]
                 .iter()
@@ -307,11 +331,7 @@ impl Loudness {
         Self::said(over(from))
     }
 
-    /// How far the short term figure has moved, in loudness units:
-    /// from the level it was over nine tenths of the time to the
-    /// level it was over one twentieth of it, of the stretches no
-    /// more than 20 under their average.
-    pub fn range(&self) -> f32 {
+    fn range_now(&self) -> f32 {
         let total: u64 = self.stretches.iter().map(|n| *n as u64).sum();
         if total == 0 {
             return 0.0;
@@ -438,6 +458,64 @@ mod tests {
         }
         // One level throughout is no range at all.
         assert!(fed(48_000.0, &[(20.0, -23.0)]).range() < 0.2);
+    }
+
+    // Kept twice so no read wraps round, the history reads to the bit
+    // as a ring read the long way round does.
+    // Worked out when each step ends, the integrated figure and the
+    // range are what a walk over the bins would give, read at any
+    // sample, and a reset forgets them.
+    #[test]
+    fn the_integrated_figure_and_the_range_read_at_any_sample_are_those_worked_out_afresh() {
+        let mut meter = Loudness::new(48_000.0);
+        for i in 0..48_000 * 12 {
+            // A tone that steps louder each second and quieter after six.
+            let level = 0.02 * (1 + (i / 48_000) % 6) as f32;
+            let x = level * (i as f32 * 0.0654).sin();
+            meter.next(x, x * 0.5);
+            if i % 97 == 0 {
+                assert_eq!(
+                    meter.integrated().to_bits(),
+                    meter.integrated_now().to_bits()
+                );
+                assert_eq!(meter.range().to_bits(), meter.range_now().to_bits());
+            }
+        }
+        assert!(meter.range() > 3.0);
+        meter.reset();
+        assert_eq!((meter.integrated(), meter.range()), (SILENT, 0.0));
+    }
+
+    #[test]
+    fn the_true_peak_reads_the_same_to_the_bit_as_a_ring_read_the_long_way_round() {
+        for rate in [44_100.0, 96_000.0, 192_000.0] {
+            let mut meter = Loudness::new(rate);
+            let fills = fills(points_at(rate));
+            let mut ring = [[0.0f32; TAPS]; 2];
+            let (mut newest, mut peak) = (0, 0.0f32);
+            let mut seed = 99u32;
+            for i in 0..20_000 {
+                seed ^= seed << 13;
+                seed ^= seed >> 17;
+                seed ^= seed << 5;
+                let x = seed as f32 / u32::MAX as f32 - 0.5;
+                let y = (i as f32 * 0.37).sin() * 0.8;
+                meter.next(x, y);
+                newest = (newest + 1) % TAPS;
+                for (side, v) in [x, y].into_iter().enumerate() {
+                    ring[side][newest] = v;
+                    for taps in &fills {
+                        let filled: f32 = taps
+                            .iter()
+                            .enumerate()
+                            .map(|(k, tap)| tap * ring[side][(newest + 1 + k) % TAPS])
+                            .sum();
+                        peak = peak.max(filled.abs());
+                    }
+                }
+                assert_eq!(meter.peak, peak, "{rate}: sample {i}");
+            }
+        }
     }
 
     #[test]

@@ -612,6 +612,25 @@ two in a row,
 bands then ceiling, are the shape the owner heard
 (`docs/limiter.md`, "The owner's ear on a limiter").
 
+### Dither
+
+For a plugin that ends a chain, a limiter above all: `kit::dither(id)`
+(Off, or 24, 22, 20, 18 or 16 bits; `kit::dither_bits(choice)` turns
+its choice into a word length) and `kit::dither_shape(id)` (Flat,
+Gentle or Strong, Strong by default; `DitherShape::from_choice`).
+`kit_dsp::Dither::new(rate)` works the shapes out for the rate, then
+`set(bits, shape)` and `next(left, right)` a sample, last of all, after
+any gain or match. Each output lands on the word length with
+triangular noise of a step either way; shaped, each rounding's error
+is fed back through a filter of twelve taps made from the threshold of
+hearing at that rate. `headroom()` is how far an output can land from
+its input, full scale being one: a plugin with a ceiling sets it that
+much lower while dither is on, and the ceiling still holds with the
+dither in. It adds nothing to silence, from the start and after 64
+exact noughts on both sides, and
+`reset()` starts the noise where it began, so a render made twice is
+the same to the bit. No latency.
+
 ## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on

@@ -61,6 +61,7 @@
     "follow": "The track goes into the tank and is what the tone is made from, not something that steers it: another track in its place would be a second instrument, not a key",
     "eq": "Its one tuned tank is the filter; an equaliser's bands would be a second picture of pitches with nothing to do with the pulse",
     "coil": "Its tank is tuned by a ring, not wound on a core that fills",
-    "render": true
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
   }
 }

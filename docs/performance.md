@@ -420,6 +420,27 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- Closed 9 December 2026: the loudness meter (`kit_dsp::Loudness`)
+  read its true peak through a ring of the last twelve samples, with
+  a remainder for every tap. It now keeps each sample twice, twelve
+  apart, so the last twelve are always side by side: 198 ns a sample
+  at 44.1 kHz in a release build on the daily machine, now 56, and the
+  same reading to the bit (a test reads it both ways). And its
+  integrated figure and range, each a walk over 751 bins (the range
+  with a power for each), were worked out whenever asked: a plugin
+  that sends them every block paid that 6,000 times a second at
+  96 kHz in 16-sample blocks. They change only when a 100 ms step
+  ends, so they are worked out then and kept, again the same to the
+  bit (a test reads them both ways at every 97th sample). Found when
+  Brimful took the meter on its output and ran 10% to 13% of a core
+  at 96 kHz in 16-sample blocks against 6.6% in long ones.
+- Brimful 0.1.3, with its loudness reading and 16-bit Strong dither
+  on: 15,617 instructions a sample at 48 kHz in 512-sample blocks
+  under callgrind, from 14,594 before them (7.0% more; 5.0% with
+  dither off), and 15,984 from 14,903 in 16-sample blocks (7.3%):
+  about 0.4% of a core. Its timings in the budget check on the daily
+  machine ran from 5% to 11% of a core across runs of the same build,
+  the noise noted above, so the count is the figure to trust here.
 - A render to a file is not held to the budget, and gets what playing
   makes cheaper at high rates whole, at the owner's word on 9 December
   2026: the rooms (Kit Room, Stillroom) run at the host's own rate,

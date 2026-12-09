@@ -11,6 +11,7 @@ mod bands;
 mod ceiling;
 mod correlation;
 mod delay;
+mod dither;
 mod eq;
 mod follow;
 mod follower;
@@ -40,6 +41,7 @@ pub use bands::{BandMix, Bands, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARR
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling};
 pub use correlation::Correlation;
 pub use delay::Delay;
+pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use eq::{
     EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, Eq, EqBand, EqDynamic, MOST_EQ_BANDS,
     Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db,

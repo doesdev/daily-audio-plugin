@@ -56,6 +56,7 @@
     "follow": "That nothing follows is the plugin: the core is filled by the sound going through it",
     "eq": "The clean equaliser promises that the curve drawn is the sound; these lifts bend and give way, so they are the coil's",
     "coil": true,
-    "render": true
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
   }
 }

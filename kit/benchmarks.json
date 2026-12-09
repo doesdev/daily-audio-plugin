@@ -1252,7 +1252,7 @@
           "source": "https://blog.dubspot.com/es/plugins/compare/voxengo-span-vs-youlean-loudness-meter-2"
         }
       ],
-      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 within a tenth of a unit, case 15's true peak within its tolerance, and Tech 3342 cases 1 to 3 within one unit. Nothing allocates after it is made.",
+      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 within a tenth of a unit, case 15's true peak within its tolerance, and Tech 3342 cases 1 to 3 within one unit. Nothing allocates after it is made. Not verified: any leader's dither measured on the same sounds, any listening, and a host writing the file at the word length with no rounding or gain of its own after the plugin.",
       "verdict": "under",
       "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The true peak's filter is twelve taps a point, inside the EBU's tolerance on its test tone and not the forty-eight tap filter the standard draws. Only the nine EBU cases above are tried, of twenty-three and six.",
       "next": "The rest of the EBU's cases as tests, then 5.1 when a plugin wants it.",
@@ -1264,6 +1264,44 @@
         "silence_is_silent_and_a_reset_forgets",
         "one_side_alone_reads_three_under_both",
         "deep_bass_counts_for_less_and_the_top_for_more"
+      ]
+    },
+    {
+      "id": "dither",
+      "what": "Dither: the last rounding to a file's word length, with its hiss shaped to the ear",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-L 2",
+          "does": "Paid. Dither inside the limiter to 24, 22, 20, 18 or 16 bits, with three noise shapes: Basic, Optimized, and Weighted, which is made for 44.1 kHz. Its manual says nothing of silence or of the ceiling with dither on",
+          "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+        },
+        {
+          "who": "iZotope Ozone Dither",
+          "does": "Paid. MBIT+ to 24, 20, 16, 12 or 8 bits, an amount from none to high, noise shaping from off to about 14 dB of audible noise taken away, Limit Peaks for the peaks that shaping makes, and auto-blanking on silence",
+          "source": "https://s3.amazonaws.com/izotopedownloads/docs/ozone9/en/dither/index.html"
+        },
+        {
+          "who": "DMG Limitless",
+          "does": "Paid. Dither at its output to a chosen word length, with shaping from plain TPDF at 0% through a classic curve at 100% to 200%. Its manual says nothing of silence or of the ceiling with dither on",
+          "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
+        }
+      ],
+      "ours": "kit::dither and kit::dither_shape give a plugin that ends a chain Off or 24, 22, 20, 18 or 16 bits, as Pro-L 2 has, and Flat, Gentle or Strong; kit_dsp::Dither does the work. Each sample lands exactly on the word length, with triangular noise of a step either way, so the error is the same hiss wherever the sound sits between two steps and a tone a third of a step high comes through as a tone. Shaped, the error is fed back through a filter of twelve taps worked out at the session's own rate from the threshold of hearing: Strong takes 16 dB off the hiss weighted by that threshold at 44.1 kHz, 17 at 48 and 25 at 96 (4, 5 and 15 dB by ITU-R 468); Ozone gives about 14 at its most, measured its own way. Gentle takes 7, 7 and 10. Past the leaders: the shapes are made for the rate in use, where Pro-L 2's Weighted is made for 44.1 kHz alone; no output moves further from its input than a headroom it tells, so a ceiling set that much lower holds with the dither in, on the finest meter as well as by the sample, at 16 bits and Strong, where Ozone offers a switch that suppresses the peaks; and digital silence stays silent, as Ozone's auto-blanking does. The noise starts the same each time, so a render made twice is the same to the bit. Nothing allocates after it is made. Not verified: any leader's dither measured on the same sounds, any listening, and a host writing the file at the word length with no rounding or gain of its own after the plugin.",
+      "verdict": "meets",
+      "proof": [
+        "off_it_leaves_every_sample_as_it_was",
+        "every_sample_lands_on_the_word_length_it_is_dithered_to",
+        "the_error_is_the_same_hiss_wherever_the_sound_sits_between_two_steps",
+        "a_tone_under_the_last_bit_comes_through_as_a_tone_in_the_hiss",
+        "shaped_the_hiss_moves_from_where_the_ear_hears_best_to_where_it_hears_least",
+        "no_output_lands_further_from_its_input_than_its_headroom",
+        "dithered_after_it_with_the_dithers_headroom_taken_off_the_ceiling_still_holds",
+        "digital_silence_stays_silent_and_the_sound_after_it_is_dithered_again",
+        "the_two_sides_get_as_much_hiss_and_none_of_it_shared",
+        "at_any_rate_a_host_may_ask_for_the_shapes_hold_and_stay_within_their_headroom",
+        "a_new_word_length_mid_stream_starts_clean_and_a_reset_repeats_itself",
+        "dither_offers_off_and_the_word_lengths_a_master_is_made_at"
       ]
     },
     {

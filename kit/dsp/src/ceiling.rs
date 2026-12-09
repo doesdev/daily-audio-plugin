@@ -563,8 +563,8 @@ fn sinc(x: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Loudness;
     use crate::bands::Fft;
+    use crate::{Dither, DitherShape, Loudness};
     use std::f64::consts::{PI, TAU};
 
     const RATES: [f32; 3] = [44_100.0, 48_000.0, 96_000.0];
@@ -766,6 +766,46 @@ mod tests {
                     standard.true_peak()
                 );
                 assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
+            }
+        }
+    }
+
+    // A master dithered after the ceiling, with the ceiling set lower
+    // by the dither's headroom, still holds: no sample can be carried
+    // past it, and between the samples the finest meter finds none
+    // over either, at the shortest word length and the strongest shape,
+    // where the hiss reaches furthest. At full scale too, once, where
+    // the last word of the file is the top.
+    #[test]
+    fn dithered_after_it_with_the_dithers_headroom_taken_off_the_ceiling_still_holds() {
+        for rate in RATES {
+            for (name, x) in defeating(rate) {
+                let tops: &[f32] = if rate == 48_000.0 {
+                    &[-1.0, 0.0]
+                } else {
+                    &[-1.0]
+                };
+                for &ceiling_db in tops {
+                    let c = 10f32.powf(ceiling_db / 20.0);
+                    let mut dither = Dither::new(rate);
+                    dither.set(Some(16), DitherShape::Strong);
+                    let mut ceiling = Ceiling::new(rate, 3.0, true);
+                    ceiling.set_ceiling(c - dither.headroom());
+                    let out: Vec<(f32, f32)> = through(&mut ceiling, &x)
+                        .into_iter()
+                        .map(|(l, r)| dither.next(l, r))
+                        .collect();
+                    for side in [0, 1] {
+                        let wave: Vec<f32> = out.iter().map(|&(l, r)| [l, r][side]).collect();
+                        let most = wave.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                        assert!(most <= c, "{name} at {rate} Hz, {ceiling_db} dB: {most}");
+                        let finest = db(finest_peak(&wave));
+                        assert!(
+                            finest <= ceiling_db as f64,
+                            "{name} at {rate} Hz, {ceiling_db} dB: {finest:.4} dB on the finest meter"
+                        );
+                    }
+                }
             }
         }
     }

@@ -21,7 +21,7 @@
   "points": {
     "picture": {
       "verdict": "exceeds",
-      "note": "Each of its three bands over the last four seconds, as it came in, dim, and as it went on, solid, with its mark dashed across it; beside each, in words, where it now sits in the balance against where it came in; and under them what the ceiling took. What Ride takes turns purple while it is held, the marks while a push or the ceiling is, and the words on the balance while Hold is. Pro-L 2 shows the whole's level and gain reduction, Limitless peak level by pitch; none shows what the bands do to the balance. Under them in one respect: no loudness readings on the face yet."
+      "note": "Each of its three bands over the last four seconds, as it came in, dim, and as it went on, solid, with its mark dashed across it; beside each, in words, where it now sits in the balance against where it came in; and under them what the ceiling took. What Ride takes turns purple while it is held, the marks while a push or the ceiling is, and the words on the balance while Hold is. Pro-L 2 shows the whole's level and gain reduction, Limitless peak level by pitch; none shows what the bands do to the balance. Under the ceiling, the loudness now and over three seconds against a target, across the same four seconds, with the integrated loudness, its range and the true peak in words: Pro-L 2 and Limitless draw loudness over time too, but neither beside what each band is doing."
     },
     "precision": {
       "verdict": "meets",
@@ -61,6 +61,7 @@
     "follow": "It is worked by the sound it limits: a key from another track is a later stage, with the kit's fitted keys (docs/limiter.md)",
     "eq": "Its bands ride the mix, they do not shape it: each is given back its place with Hold, and an equaliser would be another plugin before it",
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
-    "render": true
+    "render": true,
+    "dither": true
   }
 }

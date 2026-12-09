@@ -56,6 +56,7 @@
     "follow": "What moves each band is the other half of the same sound, through the core: that is the plugin. A core filled by another track is Ballast",
     "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend and move, so they are the coil's",
     "coil": true,
-    "render": true
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
   }
 }

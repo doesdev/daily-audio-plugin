@@ -4,7 +4,7 @@
 //! them, a block of a thirtieth of a second at a time, playing the
 //! made mix the demos play.
 
-use brimful::{Brimful, GAIN_IN, HOLD, RIDE, ROUND};
+use brimful::{Brimful, DITHER, GAIN_IN, HOLD, RIDE, ROUND};
 use kit::level::fraction_to_db;
 use kit::{Plugin, Runner};
 use std::fmt::Write;
@@ -56,6 +56,7 @@ fn main() -> std::fmt::Result {
     let ride = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 90.0)]);
     let hold = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (HOLD, 100.0)]);
     let plain = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 0.0), (ROUND, 100.0)]);
+    let dithered = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (DITHER, 5.0)]);
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",0]"#);
     let tab = |n: usize| format!(r#"["click",".kit-tab:nth-child({n})"]"#);
     let mut out = String::new();
@@ -82,6 +83,15 @@ fn main() -> std::fmt::Result {
         ),
         format!(
             r#"{{"name":"plain","values":{{"gain_in":9,"ride":0,"round":100}},"steps":[{plain}]}}"#
+        ),
+        format!(
+            r#"{{"name":"finish","values":{{"gain_in":9,"dither":5}},"steps":[{dithered},{},{}]}}"#,
+            tab(4),
+            press("target")
+        ),
+        format!(
+            r#"{{"name":"finish-light","theme":"light","values":{{"gain_in":9,"dither":5}},"steps":[{dithered},{}]}}"#,
+            tab(4)
         ),
         r#"{"name":"resting","values":{}}"#.to_string(),
         r#"{"name":"resting-light","theme":"light","values":{}}"#.to_string(),
