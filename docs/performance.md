@@ -480,6 +480,23 @@ same moves takes 31%, against 17% with nothing moved.
   check was run again as it stands and brought to the owner; the cure
   named above, the split at half the rate over 64 kHz, is a kit
   change of its own.
+- Seen a third time, later on 9 December 2026, on the Linux machine
+  the daily run uses, in three full checks for Lamina, which touches
+  no other plugin and nothing in the kit: `is_within_budget` failed
+  for Brimful (48 kHz in blocks of 32, a mean of 10.3% to 10.6%),
+  then with every crate run (`--no-fail-fast`) for Brimful, Hindsight
+  (96 kHz in blocks of 64, 10.2%) and Second Wind (96 kHz in blocks
+  of 32, 11.7%). Each failed again run alone in the check's build with
+  nothing else running (load under 1.2): Brimful's own figures that
+  time ran from 5.8% to 12.3% between rows of the same check, the
+  worst block at 96 kHz in blocks of 16 44%. Earlier the same day,
+  Hindsight alone in the release build passed at 5.6%. So the three
+  dearest plugins now sit on the line on this machine, and its noise
+  decides the day. Lamina was handed over as a draft for it, as the
+  daily run's rule asks; the check was not weakened. Brought to the
+  owner: the three made cheaper (the split at half the rate over
+  64 kHz, above, would reach two of them), or a decision on how the
+  budget is measured on a shared machine.
 - Seen on 9 December 2026, on the Linux machine the daily run uses,
   in the full checks for Brimful: Hindsight's
   `a_reset_fits_in_a_small_buffer` failed twice, at 104 and 124
