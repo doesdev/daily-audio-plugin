@@ -411,6 +411,30 @@ pub const fn render_quality(id: u32) -> Param {
     .about("What a render to a file gets. Best is the highest rate and the finest of everything, whatever it costs")
 }
 
+/// For a plugin that makes anything cheaper while playing, at a cost
+/// to the sound however small: what a render to a file gets. At Best,
+/// its default, the full path; at As playing, what is heard. The
+/// owner's standing rule (`docs/quality.md`): such a plugin ships this
+/// and takes the full path in a render. A plugin that bends the sound
+/// has `render_quality`, whose first two choices are these.
+pub const fn render_best(id: u32) -> Param {
+    list(
+        id,
+        "render",
+        "When rendering",
+        "Quality",
+        &["Best", "As playing"],
+        0,
+    )
+    .about("What a render to a file gets. Best takes the full path for all this plugin makes cheaper while playing")
+}
+
+/// Whether a host's render takes the full path, from `render_best`'s
+/// choice (or `render_quality`'s).
+pub const fn renders_best(render: usize, rendering: bool) -> bool {
+    rendering && render == 0
+}
+
 /// The rate a bend should run at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rate {
@@ -876,6 +900,7 @@ mod tests {
             key_hear(0),
             oversampling(0),
             render_quality(0),
+            render_best(0),
             tube_stage(0),
             tube_bias(0),
             tube_grid(0),
@@ -893,6 +918,38 @@ mod tests {
         ];
         for p in shared {
             assert_eq!(p.plain(p.default_norm()), p.default, "{}", p.key);
+        }
+    }
+
+    // A plugin that makes something cheaper while playing ships this:
+    // a render takes the full path at Best, its default, and is what
+    // is heard at As playing; playing is never the full path. Its key
+    // and its first two choices are the oversampling plugins' own, so
+    // the Settings panel shows it with them and a default kept for one
+    // reaches the other.
+    #[test]
+    fn a_render_at_best_takes_the_full_path_and_as_playing_takes_what_is_heard() {
+        let render = render_best(7);
+        assert_eq!(
+            (render.key, render.title, render.group),
+            ("render", "When rendering", "Quality")
+        );
+        assert!(matches!(render.kind, Kind::List(names) if names == ["Best", "As playing"]));
+        assert_eq!(render.default, 0.0);
+        assert!(
+            matches!(render_quality(7).kind, Kind::List(names) if names[..2] == ["Best", "As playing"])
+        );
+        for (choice, rendering, full) in [
+            (0, true, true),
+            (1, true, false),
+            (0, false, false),
+            (1, false, false),
+        ] {
+            assert_eq!(
+                renders_best(choice, rendering),
+                full,
+                "{choice}, {rendering}"
+            );
         }
     }
 

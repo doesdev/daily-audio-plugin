@@ -511,6 +511,17 @@ goes in on its own side, and the room's two sides are unlike each
 other, as a real room's are. The note is listened to in the middle
 of the sound, or as the Sidechain sheet says.
 
+### When rendering
+
+**When rendering**, in Settings (the button with two sliders), is what
+an export to a file gets. **Best**, where it starts, runs the room at
+your session's own rate whatever it is, whatever that costs, since
+nobody is waiting on a render in time. **As playing** renders just
+what you hear while playing, which over 64 kHz runs the room at half
+or a quarter of the rate to save the processor. At 44.1 and 48 kHz
+the two are the same. **Keep as default**, under it, makes it where
+every new Stillroom starts.
+
 ## Troubleshooting
 
 **The room never grows.** The note is not holding still enough:

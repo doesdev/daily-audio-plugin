@@ -3,6 +3,7 @@
 //! it a note that dies away at a set number of decibels a second.
 
 use kit::{Param, Plugin, Runner};
+use second_wind::RENDER;
 use second_wind::{
     DEPTH, FALL, FIRST, LENGTH, MATCH, MIX, OUTPUT, REPEATS, SPREAD, SecondWind, TONE,
 };
@@ -487,5 +488,37 @@ fn rendering_at_96_khz_the_hits_are_made_whole() {
     assert!(
         worst < 1e-4,
         "rendering, off the dry signal by up to {worst}"
+    );
+}
+
+// A render at As playing is what is heard, to the bit, at 96 kHz,
+// where playing makes things cheaper and a render at Best does not.
+#[test]
+fn rendering_as_playing_is_what_is_heard_to_the_bit() {
+    let rate = 96_000.0f32;
+    let n = rate as usize;
+    let mut seed = 0x2545_F491u32;
+    let busy: Vec<f32> = (0..n)
+        .map(|i| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let t = i as f32 / rate;
+            let beat = (t * 4.0).fract() / 4.0;
+            let hit = (-beat * 60.0).exp() * (seed as f32 / u32::MAX as f32 - 0.5);
+            let note = 0.2 * (std::f32::consts::TAU * 220.0 * t).sin();
+            let top = 0.02 * (std::f32::consts::TAU * 30_000.0 * t).sin();
+            hit + note + top
+        })
+        .collect();
+    let out = |rendering: bool| {
+        let mut runner = Runner::<SecondWind>::new(rate, 256);
+        runner.params[RENDER] = SecondWind::PARAMS[RENDER].normalized(1.0);
+        runner.set_rendering(rendering);
+        runner.render(&[busy.clone(), busy.clone()], n, 256)
+    };
+    assert!(
+        out(false) == out(true),
+        "a render at As playing is not what is heard"
     );
 }

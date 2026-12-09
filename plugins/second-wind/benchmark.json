@@ -60,6 +60,7 @@
     "bands": true,
     "follow": "The ring it follows and the hit it plays again are one sound's, and that is the idea: each sound's own decay sets its own pace. Another track's ring timing this track's hit would be a trigger, a different plugin, and is written down as a next step in NOVELTY.md",
     "eq": "Its one tone setting is a low-pass on the hits again; an equaliser's bands would be a second picture with nothing to do with the pace",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }

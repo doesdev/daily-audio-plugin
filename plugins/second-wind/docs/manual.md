@@ -250,6 +250,17 @@ beside On. It works on the level before Output, so Output is still
 yours to set on top, and it moves slowly, over a few tenths of a
 second, so it never pumps. It reaches at most 24 dB either way.
 
+### When rendering
+
+**When rendering**, in Settings (the button with two sliders), is what
+an export to a file gets. **Best**, where it starts, finds, keeps and
+plays the hits again at your session's full rate whatever it is,
+whatever that costs, since nobody is waiting on a render in time.
+**As playing** renders just what you hear while playing, which at
+96 kHz and up works at half the rate to save the processor. Below
+96 kHz the two are the same. **Keep as default**, under it, makes it
+where every new Second Wind starts.
+
 ### Latency
 
 Parting a strike from its ring takes a look a few milliseconds ahead,

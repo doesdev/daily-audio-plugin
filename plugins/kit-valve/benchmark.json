@@ -60,6 +60,7 @@
     "bands": true,
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
     "eq": "It is the kit's valve alone, as Kit EQ is the kit's equaliser alone",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }

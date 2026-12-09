@@ -60,6 +60,7 @@
     "bands": "It is an instrument: there is no sound coming in for a Mix to blend it with, so there is no Mix to set by band",
     "follow": "What its notes follow is their own grid's charge, which is the instrument: there is no other sound for a sidechain to bring in",
     "eq": "An instrument: its tone is the tank's and the valve's, set by Ring and the tube window. An equaliser after it is another plugin in the chain, and the kit's is one alone",
-    "coil": "Its tank is tuned to each note and is the oscillator itself, not a band of an equaliser: there is no band for a coil to make"
+    "coil": "Its tank is tuned to each note and is the oscillator itself, not a band of an equaliser: there is no band for a coil to make",
+    "render": true
   }
 }

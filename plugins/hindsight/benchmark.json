@@ -60,6 +60,7 @@
     "bands": true,
     "follow": "Its side inputs are not followed: each is a bus found whole in the mix, at every pitch, and to take only a part of it would find only that part. Hear on each bus plays it as sent, as found, or the mix without it, which is what Hear among the following settings is for",
     "eq": "Its one pitch is where Edge lifts the hits; an equaliser of bands on a bus as found is a next step in NOVELTY.md",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }

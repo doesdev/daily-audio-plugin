@@ -185,6 +185,18 @@ rests while you hear anything but Out.
 It is the On button at the top right and your host's own bypass for
 the plugin.
 
+### When rendering
+
+**When rendering**, in Settings (the button with two sliders), is what
+an export to a file gets. **Best**, where it starts, holds the ceiling
+with true peak at 88.2 kHz and over as it does at 48 kHz, taking off
+only what lies over 92% of the way to the top, whatever that costs,
+since nobody is waiting on a render in time. **As playing** renders
+just what you hear while playing, which at those rates takes off
+everything over 22 kHz to save the processor. At 44.1 and 48 kHz the
+two are the same. **Keep as default**, under it, makes it where every
+new Brimful starts.
+
 ### Latency
 
 The bands take 20 ms, and the ceiling its lookahead, and with true
