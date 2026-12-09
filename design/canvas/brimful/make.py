@@ -153,9 +153,11 @@ def pill(t, name, on=False):
     if on: return f'<button style="height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: {t["ink"]}; color: {t["sheet"]}; font-size: 13px; font-weight: 500; white-space: nowrap">{name}</button>'
     return f'<button style="height: 36px; padding: 0 14px; border: 1px solid {t["pill"]}; border-radius: 18px; background: transparent; color: {t["ink"]}; font-size: 13px; font-weight: 500; white-space: nowrap">{name}</button>'
 
-def board(title, t, name, lanes, tabs, values, hear, hint, meters, knob_html, foot):
-    svg = f'<svg role="img" aria-label="{title}" viewBox="0 0 {W} 256" style="width: {W}px; height: 256px; flex-shrink: 0">' + ''.join(lanes) + \
-          f'<text x="0" y="254" fill="{t["gsoft"]}" font-size="12">{foot}</text></svg>'
+def board(title, t, name, lanes, tabs, values, hear, hint, meters, knob_html, foot, sh=256):
+    # sh: the picture's height. The first boards are 256 tall; a fourth
+    # lane makes it taller, into the room the sheet leaves.
+    svg = f'<svg role="img" aria-label="{title}" viewBox="0 0 {W} {sh}" style="width: {W}px; height: {sh}px; flex-shrink: 0">' + ''.join(lanes) + \
+          f'<text x="0" y="{sh - 2}" fill="{t["gsoft"]}" font-size="12">{foot}</text></svg>'
     return f'''<!doctype html>
 <html lang="en">
 <head>
@@ -250,18 +252,145 @@ make('Quiet', 'Nothing over its mark: nothing touched', DARK, quiet=True, meters
      hint='No band is over its mark: what comes out is what went in, to the sample, 27.7 ms late.')
 make('Light', 'Light theme: the sheet turns, the glass stays', LIGHT)
 
+
+# The second round, 9 December: loudness and dither, which the first
+# boards left out. Three ways to show loudness (a lane, numbers by the
+# meters, words alone) and two places for dither (a tab of its own, or
+# the Ceiling tab), for the owner to choose.
+
+TARGET = -14.0
+
+def momentary_levels():
+    # Loudness over each 400 ms, every 62.5 ms for four seconds: a loud
+    # master around -9.6 LUFS, lifting on each kick.
+    random.seed(13); out = []
+    for i in range(N):
+        b = i % BEAT
+        out.append(-9.9 + {0: 1.7, 1: 1.3, 2: 0.7}.get(b, -0.4) + random.uniform(-0.3, 0.3))
+    return out
+
+def short_levels(moment):
+    # Over the last three seconds: 48 columns, the ones before the
+    # picture taken as like the first.
+    hist = [sum(moment[:16]) / 16] * 48 + moment
+    return [sum(hist[i + 1:i + 49]) / 48 for i in range(N)]
+
+def loud_words(t, y, touched=None):
+    held = touched == 'target'
+    right = f'-9.9 integrated, {-9.9 - TARGET:.1f} over {TARGET:.0f}, range 3.8 LU'
+    return (f'<text x="0" y="{y+11}" fill="{t["gink"]}" font-size="12" font-weight="500">Loudness</text>'
+            f'<text x="66" y="{y+11}" fill="{t["gsoft"]}" font-size="12">-9.6 short term</text>'
+            f'<text x="{W}" y="{y+11}" fill="{t["gtouch"] if held else t["gsoft"]}" font-size="12" text-anchor="end">{right}</text>')
+
+def loud_lane(t, y, touched=None, h=30):
+    # Loudness now (over 400 ms) as a thin line, over three seconds as a
+    # solid one, and the target dashed: a line, not bars, so it reads as
+    # a level that moves and not as one more band.
+    o = [loud_words(t, y, touched)]
+    top, base = y + 18, y + 18 + h
+    hi, lo = -6.0, -16.0
+    ypx = lambda l: top + (hi - max(lo, min(hi, l))) * h / (hi - lo)
+    o.append(f'<path d="M0 {base+0.5}H{W}" stroke="{t["gline"]}" stroke-width="1"/>')
+    step = W / N
+    moment = momentary_levels()
+    path = lambda vs: ' '.join(f'{"M" if i == 0 else "L"}{i * step + step / 2:.1f} {ypx(v):.1f}' for i, v in enumerate(vs))
+    o.append(f'<path d="{path(moment)}" fill="none" stroke="{t["gsoft"]}" stroke-width="1" stroke-linejoin="round"/>')
+    o.append(f'<path d="{path(short_levels(moment))}" fill="none" stroke="{t["gink"]}" stroke-width="2" stroke-linejoin="round"/>')
+    mark = t['gtouch'] if touched == 'target' else t['gsoft']
+    o.append(f'<path d="M0 {ypx(TARGET):.1f}H{W}" stroke="{mark}" stroke-width="{2 if touched == "target" else 1}" stroke-dasharray="3 3"/>')
+    return ''.join(o)
+
+def loud_column(t):
+    return f'''<div style="display: flex; flex-direction: column; gap: 2px; width: 104px">
+<div style="font-size: 12px; color: {t['gsoft']}">Short term</div>
+<div style="font-size: 26px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; color: {t['gink']}">-9.6<span style="font-size: 12px; color: {t['gsoft']}"> LUFS</span></div>
+<div style="font-size: 12px; color: {t['gink']}; margin-top: 6px">Integrated -9.9</div>
+<div style="font-size: 12px; color: {t['gsoft']}">4.1 over -14</div>
+<div style="font-size: 12px; color: {t['gink']}; margin-top: 4px">Range 3.8 LU</div></div>'''
+
+def chooser(t, name, said, touched=False):
+    # The kit's menu, for a list of more than four: what is chosen, and
+    # a chevron that opens the list.
+    c = t['touch'] if touched else t['ink']
+    return f'''<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: {t['touch'] if touched else t['soft']}">{name}</div>
+<button aria-label="{name}: {said}" style="display: flex; align-items: center; gap: 8px; height: 34px; padding: 0; border: 0; background: transparent; color: {c}; font-size: 24px; font-weight: 500; letter-spacing: -0.02em; white-space: nowrap">{said}<svg aria-hidden="true" viewBox="0 0 16 16" style="width: 14px; height: 14px"><path d="M3 6l5 5 5-5" fill="none" stroke="{t['soft']}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<div style="height: 3px"></div></div>'''
+
+def make2(file, title, t, loud='lane', tab_on='Ride', touched=None, hint=None, dither=None, where='finish', meters=(-3, -1)):
+    hf = 0.75
+    notes = {'low': 'sits 0.6 dB under where it was', 'middle': 'sits 2.3 dB over', 'top': 'sits 3.1 dB over'}
+    lanes = []
+    bands = [('Low', 'to 250 Hz, pushed 4.1 dB', 'low', 3), ('Middle', 'to 3.5 kHz, pulled 0.5 dB', 'middle', 5), ('Top', 'pushed 2.2 dB', 'top', 7)]
+    lane_h, gap = (36, 58) if loud == 'lane' else (44, 66)
+    for k, (nm, reads, kind, seed) in enumerate(bands):
+        drawn, _ = lane(t, k * gap, nm, reads, notes[kind], kind, seed, hf, h=lane_h)
+        lanes.append(drawn)
+    held = f', dithered to {dither}' if dither else ''
+    at = 2 * gap + 18 + lane_h + 6
+    lanes.append(ceiling_strip(t, at, f'-1.0 dB, true peak{held}: never over', touched=touched))
+    sh = 256
+    if loud == 'lane':
+        lanes.append(loud_lane(t, at + 50, touched))
+        sh = at + 50 + 18 + 30 + 24
+    elif loud == 'words':
+        lanes.append(loud_words(t, at + 52, touched))
+        sh = at + 52 + 34
+    tabs = [tab(t, 'Ride', tab_on == 'Ride', (4, 12, 7, 10)), tab(t, 'Bands', tab_on == 'Bands', (12, 8, 5)),
+            tab(t, 'Ceiling', tab_on == 'Ceiling', (3, 3, 12))]
+    if where == 'finish':
+        tabs.append(tab(t, 'Finish', tab_on == 'Finish', (6, 9, 12)))
+    if tab_on == 'Ride':
+        values = [value(t, 'Ride', '75', '%', 75), value(t, 'Round', '15', '%', 15),
+                  value(t, 'Rise', '0.30', 'ms', 20), value(t, 'Fall', '120', 'ms', 45)]
+    elif tab_on == 'Finish':
+        values = [value(t, 'Target', f'{TARGET:.0f}', 'LUFS', 73, touched == 'target'),
+                  chooser(t, 'Dither', dither or 'Off', touched == 'dither'), chooser(t, 'Shape', 'Strong'),
+                  switch(t, 'Restart', False, 'Count again')]
+    else:
+        values = [value(t, 'Ceiling', '-1.0', 'dB', 85), value(t, 'Ahead', '3.0', 'ms', 30),
+                  switch(t, 'True peak', True, 'On'), chooser(t, 'Dither', dither or 'Off', touched == 'dither'),
+                  chooser(t, 'Shape', 'Strong')]
+    hears = [pill(t, n, i == 0) for i, n in enumerate(['Out', 'Taken', 'Low', 'Middle', 'Top'])]
+    m = meter(t, 'In', meters[0]) + meter(t, 'Out', meters[1])
+    if loud == 'column':
+        m = loud_column(t) + m
+    foot = 'Dim: as each band comes in. Solid: as it goes on. Dashed: its mark.'
+    if loud == 'lane':
+        foot = 'Dim: as each band comes in. Solid: as it goes on. Dashed: its mark, or the target.'
+    html = board(title, t, NAME, lanes, tabs, values, hears, hint or HELP, m, knob(t, 3.9, -1.0), foot, sh=sh)
+    if loud == 'column':
+        html = html.replace('gap: 14px; padding-top: 22px', 'gap: 10px; padding-top: 0px')
+    open(f'project/{file}.dc.html', 'w').write(html)
+
+TARGET_HINT = 'Target: the loudness you aim for, dashed on the loudness lane, and what integrated is told against. Drag the lane for it.'
+DITHER_HINT = 'Dither: off, or to 24, 22, 20, 18 or 16 bits, last of all. The ceiling still holds, dither included.'
+make2('A-Lane', 'A. Loudness as a lane under the bands', DARK)
+make2('B-Column', 'B. Loudness as numbers beside the meters', DARK, loud='column')
+make2('C-Words', 'C. Loudness in words alone, under the ceiling', DARK, loud='words')
+make2('Finish', 'A fourth tab, Finish: Target held', DARK, tab_on='Finish', touched='target', dither='16 bits', hint=TARGET_HINT)
+make2('Ceiling-Dither', 'Or no fourth tab: dither on the Ceiling tab', DARK, tab_on='Ceiling', touched='dither', dither='16 bits', where='ceiling', hint=DITHER_HINT)
+make2('A-Lane-Light', 'A, light theme', LIGHT)
+
 boards = [("Main", "At rest: three bands ridden, then the ceiling"), ("Ride", "Ride held: purple for what it takes"),
           ("Hold", "Bands tab, Hold held: the balance given back"), ("Ceiling", "Ceiling held, by true peak"),
           ("Taken", "Hear what it takes, alone"), ("Quiet", "Nothing over its mark"), ("Light", "Light theme")]
+second = [("A-Lane", "A. Loudness as a lane under the bands"), ("B-Column", "B. Loudness as numbers beside the meters"),
+          ("C-Words", "C. Loudness in words alone, under the ceiling"), ("Finish", "A fourth tab, Finish, with Target held"),
+          ("Ceiling-Dither", "Or no fourth tab: dither on the Ceiling tab"), ("A-Lane-Light", "A, light theme")]
 canvas = {"v": 3, "createdOnFiles": {"v": 1, "at": "2026-12-09T05:20:00Z"}, "title": "Brimful: bands ridden into a ceiling that holds",
   "launch": {"view": "canvas"}, "pages": [],
-  "boards": {f"{n}.dc.html": {"x": (i % 4) * 940, "y": (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(boards)},
-  "order": [f"{n}.dc.html" for n, _ in boards],
+  "boards": {**{f"{n}.dc.html": {"x": (i % 4) * 940, "y": (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(boards)},
+             **{f"{n}.dc.html": {"x": (i % 4) * 940, "y": 2700 + (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(second)}},
+  "order": [f"{n}.dc.html" for n, _ in boards] + [f"{n}.dc.html" for n, _ in second],
   "notes": {
     "head": {"x": 0, "y": -300, "text": "Brimful: bands ridden into a ceiling that holds", "kind": "title1", "maxW": 3680},
     "n1": {"x": 0, "y": 1480, "w": 560, "text": "What you heard as better than your chain, made a plugin. The sound is cut where Kraftur cuts it, at 250 Hz and 3.5 kHz, with no turn of phase; each band has a gain that rides it towards a mark of its own, set by the push you gave each band in Kraftur; then a ceiling that looks 3 ms ahead and holds by true peak. The picture is the three bands over the last four seconds, each as it comes in and as it goes on, with its mark, and under them what the ceiling took. Each band says where it now sits in the balance, which is what you heard move."},
     "n2": {"x": 640, "y": 1480, "w": 560, "text": "The settings. Level, the kit's one knob: In is the drive into it, Out the ceiling, and linked they move as one, so pushing harder plays at the same loudness to compare. Ride is how far a band is brought back (75% is what you heard); Round is how much goes round the bands untouched (15%, Kraftur's dry); Rise and Fall the bands' speeds. Bands: each band's push, and Hold, how much of the balance it is given back, from your lean to none. Ceiling: the ceiling, how far it looks ahead, true peak, and the latency it costs. Hear plays the result, what was taken alone, or one band."},
-    "n3": {"x": 1280, "y": 1480, "w": 560, "text": "Decided by the owner, 9 December 2026: the name is Brimful; Hold stays; the borders are set on the Bands tab, beside each band's push. Still to come, and not drawn: loudness (momentary, short, whole) and loudness range, and dither."}},
+    "n3": {"x": 1280, "y": 1480, "w": 560, "text": "Decided by the owner, 9 December 2026: the name is Brimful; Hold stays; the borders are set on the Bands tab, beside each band's push. Still to come: loudness (momentary, short, whole) and loudness range, and dither, drawn below on 9 December for you to choose."},
+    "head2": {"x": 0, "y": 2400, "text": "Loudness and dither: three ways to show loudness, two places for dither", "kind": "title1", "maxW": 3680},
+    "n4": {"x": 0, "y": 4180, "w": 560, "text": "Three ways to show loudness. A, a lane under the ceiling: loudness now as a thin line and over three seconds as a solid one, across the same four seconds as the bands, your target dashed, and in words the short term, the integrated against the target, and the range. Pro-L 2 and Limitless both draw loudness over time; neither draws it beside what each band is doing. B, numbers beside the meters: the picture as it is, with short term large and integrated and range under it. C, words alone: A's line of words under the ceiling, with no lane."},
+    "n5": {"x": 640, "y": 4180, "w": 560, "text": "Two places for the settings. A fourth tab, Finish: Target, Dither (off, or 24, 22, 20, 18 or 16 bits, as Pro-L 2 offers), Shape (Flat, Gentle or Strong: how far the hiss is moved to where the ear hears least, worked out for the rate the session runs at) and Restart. Or no fourth tab: Dither and Shape join the Ceiling tab, and the target is set by dragging across the loudness on the picture. Either way the ceiling still holds with dither on, dither included, and its line says it is dithered. Dither stops on digital silence. Integrated counts from when the host starts playing, or from Restart."}},
   "designSystems": []}
 json.dump(canvas, open('project/canvas.json', 'w'))
 print('made', sorted(os.listdir('project')))
