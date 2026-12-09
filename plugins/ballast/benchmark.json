@@ -60,6 +60,7 @@
     "bands": "Its three bands are its own; a Mix set by band over an equaliser's bands would be two sets of bands on one picture",
     "follow": true,
     "eq": "The clean equaliser promises that the curve drawn is the sound; these bands bend and move, so they are the coil's",
-    "coil": true
+    "coil": true,
+    "render": true
   }
 }

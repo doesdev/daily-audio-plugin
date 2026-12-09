@@ -55,6 +55,7 @@
     "bands": "Its two lifts are its own; a Mix set by band over them would be two sets of bands on one picture",
     "follow": "That nothing follows is the plugin: the core is filled by the sound going through it",
     "eq": "The clean equaliser promises that the curve drawn is the sound; these lifts bend and give way, so they are the coil's",
-    "coil": true
+    "coil": true,
+    "render": true
   }
 }

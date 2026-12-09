@@ -60,6 +60,7 @@
     "bands": "Its own three bands are what it is, with borders of their own on the Bands tab; a mix by band after the ceiling would pass the ceiling",
     "follow": "It is worked by the sound it limits: a key from another track is a later stage, with the kit's fitted keys (docs/limiter.md)",
     "eq": "Its bands ride the mix, they do not shape it: each is given back its place with Hold, and an equaliser would be another plugin before it",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }

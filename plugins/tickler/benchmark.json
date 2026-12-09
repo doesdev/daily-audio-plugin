@@ -60,6 +60,7 @@
     "bands": "What it makes is one tone at one pitch: a Mix by band would cut a single note in pieces",
     "follow": "The track goes into the tank and is what the tone is made from, not something that steers it: another track in its place would be a second instrument, not a key",
     "eq": "Its one tuned tank is the filter; an equaliser's bands would be a second picture of pitches with nothing to do with the pulse",
-    "coil": "Its tank is tuned by a ring, not wound on a core that fills"
+    "coil": "Its tank is tuned by a ring, not wound on a core that fills",
+    "render": true
   }
 }

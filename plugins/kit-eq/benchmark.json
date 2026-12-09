@@ -65,6 +65,7 @@
     "bands": "The Mix by band is for a plugin with a Mix; this one's bands are its own",
     "follow": "A band that follows the level has its own way of listening, to its own part of the spectrum or to the sidechain; the kit's follow pills are for a plugin with one thing that follows",
     "eq": true,
-    "coil": "The clean equaliser promises that the curve drawn is the sound, and a band that bends cannot; the coil is kept out of it on purpose"
+    "coil": "The clean equaliser promises that the curve drawn is the sound, and a band that bends cannot; the coil is kept out of it on purpose",
+    "render": true
   }
 }

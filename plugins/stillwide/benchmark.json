@@ -60,6 +60,7 @@
     "bands": true,
     "follow": true,
     "eq": "It widens by what it hears; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "Nothing in it is made cheaper while playing: it reads the pitch and makes its sides the same way in a render, from 100 Hz up, the range of the voices it is for"
   }
 }

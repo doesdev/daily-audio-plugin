@@ -1,5 +1,11 @@
 # Second Wind: what changed
 
+## 0.1.4 (2026-12-09)
+
+- A When rendering setting, in Settings, starting at Best. Best is what
+  a render already got; As playing renders exactly what you hear
+  while playing, for when a render must be what was heard.
+
 ## 0.1.3 (2026-12-09)
 
 - A render to a file at 96 kHz and up finds, keeps and plays the hits

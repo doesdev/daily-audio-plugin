@@ -25,6 +25,8 @@ pub const OUTPUT: usize = 9;
 pub const BYPASS: usize = 10;
 pub const MATCH: usize = 11;
 pub const BANDS: usize = 12;
+// What a render to a file gets: Best, the full path, or As playing.
+pub const RENDER: usize = 24;
 // Indexes into METERS.
 pub const OUT: usize = 0;
 pub const INPUT: usize = 1;
@@ -596,6 +598,9 @@ pub struct SecondWind {
     // Whether the host is rendering to a file: the strikes are then
     // found, kept and played again at the full rate however high.
     rendering: bool,
+    // The When rendering setting as it was when the plugin was last
+    // started: Best takes the full path in a render.
+    render: usize,
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
@@ -671,6 +676,7 @@ impl Plugin for SecondWind {
         kit::band_mix(26, 4),
         kit::band_mix(27, 5),
         kit::band_mix(28, 6),
+        kit::render_best(29),
     ];
 
     const METERS: &'static [Param] = &[
@@ -693,6 +699,7 @@ impl Plugin for SecondWind {
             again: Paced::new(rate),
             rate,
             rendering: false,
+            render: 0,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
@@ -701,6 +708,7 @@ impl Plugin for SecondWind {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -716,7 +724,7 @@ impl Plugin for SecondWind {
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
-        self.again = match self.rendering {
+        self.again = match kit::renders_best(self.render, self.rendering) {
             true => Paced::whole(rate),
             false => Paced::new(rate),
         };

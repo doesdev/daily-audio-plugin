@@ -65,6 +65,7 @@
     "bands": true,
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
     "eq": true,
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true
   }
 }
