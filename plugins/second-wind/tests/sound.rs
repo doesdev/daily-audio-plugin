@@ -317,3 +317,138 @@ fn matched_it_goes_out_as_loud_as_it_came_in() {
     assert!(loose > came * 1.2, "the hits again add {loose} to {came}");
     assert!((held / came - 1.0).abs() < 0.08, "{held} for {came}");
 }
+
+// The same pluck at any rate: a note falling 20 dB a second, and on
+// it a short ring at 3 kHz, which has the same sound at every rate.
+fn pluck_at(rate: f32, seconds: f32, bright: bool) -> Vec<f32> {
+    let mut out = vec![0.0; (seconds * rate) as usize];
+    let start = (0.25 * rate) as usize;
+    let mut n = noise(7);
+    for (i, x) in out.iter_mut().enumerate().skip(start) {
+        let t = (i - start) as f32 / rate;
+        let fade = 10f32.powf(-20.0 * t / 20.0);
+        *x += 0.3 * fade * (2.0 * std::f32::consts::PI * 220.0 * t).sin();
+        if t < 0.01 {
+            // Bright, it is noise as wide as the rate allows.
+            let strike = if bright {
+                n()
+            } else {
+                (2.0 * std::f32::consts::PI * 3000.0 * t).sin()
+            };
+            *x += 0.8 * strike * (-t / 0.002).exp();
+        }
+    }
+    out
+}
+
+// What was played again, at `rate`, and where each starts and how
+// strong its first 10 ms are, as an RMS.
+fn played_again_at(rate: f32, input: &[f32], settings: &[(usize, f64)]) -> Vec<f32> {
+    let mut runner = Runner::<SecondWind>::new(rate, 256);
+    for &(index, plain) in settings {
+        runner.params[index] = SecondWind::PARAMS[index].normalized(plain);
+    }
+    let lead = vec![vec![0.0; rate as usize / 2]];
+    runner.render(&lead, lead[0].len(), 256);
+    let out = runner.render(&[input.to_vec()], input.len(), 256).remove(0);
+    let late = runner.latency() as usize;
+    out.iter()
+        .enumerate()
+        .map(|(i, o)| o - if i >= late { input[i - late] } else { 0.0 })
+        .collect()
+}
+
+fn comebacks_at(added: &[f32], rate: f32) -> Vec<(f32, f32)> {
+    let step = (rate / 1000.0) as usize;
+    let power = |w: usize| rms(&added[w * step..(w + 1) * step]).powi(2);
+    let windows = added.len() / step;
+    let loudest = (0..windows).map(power).fold(0.0f32, f32::max);
+    let (on, off) = (loudest * 0.01, loudest * 0.0001);
+    let (mut found, mut quiet_for, mut busy) = (Vec::new(), 0, false);
+    for w in 0..windows {
+        let p = power(w);
+        if !busy && p > on {
+            let from = w * step;
+            let to = (from + step * 10).min(added.len());
+            found.push((from as f32 / rate, rms(&added[from..to])));
+            busy = true;
+            quiet_for = 0;
+        } else if busy {
+            quiet_for = if p < off { quiet_for + 1 } else { 0 };
+            busy = quiet_for < 10;
+        }
+    }
+    found
+}
+
+// The share of a stretch's power over `hz`, in dB, by its spectrum.
+fn over_db(x: &[f32], rate: f32, hz: f32) -> f32 {
+    let n = x.len();
+    let (mut over, mut all) = (0.0f64, 0.0f64);
+    for k in 1..n / 2 {
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (i, s) in x.iter().enumerate() {
+            let w = 0.5 - 0.5 * (2.0 * std::f64::consts::PI * i as f64 / n as f64).cos();
+            let turn = 2.0 * std::f64::consts::PI * (k * i % n) as f64 / n as f64;
+            re += w * *s as f64 * turn.cos();
+            im -= w * *s as f64 * turn.sin();
+        }
+        let p = re * re + im * im;
+        all += p;
+        if k as f32 * rate / n as f32 > hz {
+            over += p;
+        }
+    }
+    (10.0 * (over / all.max(1e-30)).log10()) as f32
+}
+
+// At 96 kHz the hits come back when they do at 48, as loud, and as
+// much themselves: what is worked out at half the rate over 88.2 kHz
+// is the same to 20 kHz.
+#[test]
+fn at_96_khz_the_hits_come_back_when_and_as_loud_as_they_do_at_48() {
+    let settings = plain(&[(DEPTH, 6.0), (REPEATS, 3.0)]);
+    let at = |rate: f32| {
+        let input = pluck_at(rate, 2.5, false);
+        comebacks_at(&played_again_at(rate, &input, &settings), rate)
+    };
+    let (low, high) = (at(48_000.0), at(96_000.0));
+    assert_eq!(low.len(), 3, "{low:?}");
+    assert_eq!(high.len(), 3, "{high:?}");
+    for (a, b) in low.iter().zip(&high) {
+        assert!((a.0 - b.0).abs() < 0.004, "{low:?} at 48, {high:?} at 96");
+        let db = 20.0 * (b.1 / a.1).log10();
+        assert!(
+            db.abs() < 0.5,
+            "{db} dB apart: {low:?} at 48, {high:?} at 96"
+        );
+    }
+}
+
+// Over 88.2 kHz what is played again is made at half the rate, where
+// it costs what it does at 48 kHz and holds nothing over 24 kHz, which
+// no one hears. At 88.2 kHz itself it is made whole: halving the rate
+// there would take 0.7 dB off what is played again at 20 kHz.
+#[test]
+fn over_88_khz_what_comes_again_is_made_at_half_the_rate_and_at_88_whole() {
+    let settings = plain(&[(DEPTH, 6.0), (REPEATS, 1.0)]);
+    let over = |rate: f32| {
+        let input = pluck_at(rate, 2.0, true);
+        let added = played_again_at(rate, &input, &settings);
+        let found = comebacks_at(&added, rate);
+        assert_eq!(found.len(), 1, "{rate} Hz: {found:?}");
+        let from = (found[0].0 * rate) as usize;
+        over_db(&added[from..from + 2048], rate, 26_000.0)
+    };
+    let (whole, halved) = (over(88_200.0), over(96_000.0));
+    assert!(whole > -50.0, "at 88.2 kHz {whole} dB of it is over 26 kHz");
+    assert!(halved < -65.0, "at 96 kHz {halved} dB of it is over 26 kHz");
+}
+
+#[test]
+fn at_96_khz_dry_is_the_input_as_late_as_it_says() {
+    let input = pluck_at(96_000.0, 1.5, true);
+    let added = played_again_at(96_000.0, &input, &plain(&[(MIX, 0.0)]));
+    let worst = added.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+    assert!(worst < 1e-4, "off the dry signal by up to {worst}");
+}
