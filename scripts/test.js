@@ -20,7 +20,9 @@ import {
   pageTests, pascal, pending, plugins, ships, snake, tagOf, versionOf
 } from './lib/plugins.js'
 import { classId, create, rewrite } from './new.js'
-import { notes, releaseArgs, zip, zipEntries, zipName } from './release.js'
+import {
+  FORMATS, notes, releaseArgs, setupNotes, zip, zipEntries, zipName
+} from './release.js'
 
 test('finds every em and en dash by line', (assert) => {
   const text = `fine - line\nan em${EM_DASH}dash\n\n2${EN_DASH}3 and ${EM_DASH}`
@@ -250,6 +252,12 @@ test('a bundle is laid out as hosts expect', (assert) => {
   assert.is(folders.vst3.replace(/\\/g, '/'), 'L/Programs/Common/VST3')
 })
 
+test('the setup says which formats it installs', (assert) => {
+  const made = setupNotes(['Made 9 December 2026', 'Brimful 0.1.0'], 'abc')
+  assert.contains(made, FORMATS)
+  assert.true(made.indexOf(FORMATS) < made.indexOf('not code signed'))
+})
+
 test('release notes say what it is, what is new and how to install', (assert) => {
   const readme = '# Tape Bloom\n\n![x](y.png)\n\nA delay that blooms.\n\nMore.'
   const novelty = '## What is new\n\nIt blooms.\n\n## Where I looked\n\nKVR.'
@@ -259,6 +267,9 @@ test('release notes say what it is, what is new and how to install', (assert) =>
   assert.contains(made, '## What is new about it\n\nIt blooms.')
   assert.contains(made, 'Unzip `tape-bloom-0.1.0.zip`')
   assert.contains(made, 'releases/download/setup/dap-setup.exe')
+  // Which formats and system it is for, up front, before what is new:
+  // the first thing asked when it was first shown in public.
+  assert.contains(made, 'A delay that blooms.\n\n' + FORMATS + '\n')
   assert.doesNotContain(notes('T', readme, null, 'z'), 'What is new')
   // What the version changed is quoted, ahead of what the plugin is
   // about, and left out where there is nothing to quote.
