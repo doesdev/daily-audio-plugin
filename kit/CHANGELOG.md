@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- A plugin can turn a fitted key's strikes off
+  (`TransientSplit::strikes_of`): the key is then found whole and
+  nothing of it strikes, and its own reading and its bands' openings
+  are not kept, which is a third of what a key costs. Hindsight turns
+  them on only for Edge.
+- The fitted split's lag finder takes its lags four abreast, and its
+  ladders run the sound and both keys abreast: the same numbers to the
+  last bit, held so by tests against one at a time. With the strikes
+  off as well, two keys cost 4.2% of a core where they cost 5.1, and
+  a cold start is no longer twice the cost of a settled one. Nothing
+  sounds different.
 - `kit_dsp::Halved` brings a sound down to half the rate and back
   up, for work that costs by the sample and has nothing to say over
   20 kHz in a plugin run at 88.2 kHz or more. Hindsight finds its

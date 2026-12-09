@@ -1197,12 +1197,16 @@ Where it is under, plainly:
   hosts feed each and see it arrive. Cubase is said to take
   several; that it takes these is not known until a plugin with two
   is loaded in it.
-- **It costs 5.1% of a core with two keys** while their
-  lags are being looked for, 1050 to 1070 ns a sample (less once
-  they are settled, by how much not measured), against 2.5% to 2.7% with none: two readings and
-  six sets of bands. The sound's own reading is not taken with
-  fitted keys, since the keys' readings are what say where the
-  strikes are: that was a seventh of the cost.
+- **It costs 4.2% to 4.4% of a core with two keys**, 880 to 920 ns
+  a sample once settled, against 2.5% with none: two readings and six
+  sets of bands. The sound's own reading is not taken with fitted
+  keys, since the keys' readings are what say where the strikes are:
+  that was a seventh of the cost. A plugin that wants a key found
+  and not its strikes turns them off (`strikes_of`), and that key's
+  reading and openings are not kept: Hindsight, with both off, costs
+  4.2% of a core from a cold start, the lags still being looked for.
+  The lags are taken four abreast and the six ladders run abreast,
+  each to the same last bit as alone.
 - **A key that only strikes cannot say what is taken off its
   strikes.** Its fit was found on its hits, pulled down as they
   were, so against that fit they read as not pulled down at all.

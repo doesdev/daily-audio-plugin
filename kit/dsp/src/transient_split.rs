@@ -281,8 +281,9 @@ impl Ladder {
     }
 
     // The sound, late, and each of its bands from the top down:
-    // added up they are the sound.
-    #[inline(always)]
+    // added up they are the sound. A fitted split takes them abreast
+    // (`Ladders`); this is what each of its lanes is held to.
+    #[cfg(test)]
     fn bands(&mut self, x: f64, bands: &mut [f64; MOST]) -> f64 {
         let dry = self.dry.swap(x);
         let (mut above, mut smooth) = (dry, x);
@@ -306,6 +307,133 @@ impl Ladder {
         self.dry.reset();
     }
 }
+
+// What is kept for several sounds at once, abreast: the same waits,
+// means and crossovers as one sound's, the numbers in each place side
+// by side. Each sound goes through as it would alone, to the last bit;
+// what is saved is keeping the place, which costs more than the sums.
+#[derive(Debug, Clone)]
+struct Waits<const N: usize> {
+    held: Vec<[f64; N]>,
+    at: usize,
+}
+
+impl<const N: usize> Waits<N> {
+    fn new(samples: usize) -> Self {
+        Self {
+            held: vec![[0.0; N]; samples],
+            at: 0,
+        }
+    }
+
+    #[inline(always)]
+    fn swap(&mut self, x: [f64; N]) -> [f64; N] {
+        if self.held.is_empty() {
+            return x;
+        }
+        let out = std::mem::replace(&mut self.held[self.at], x);
+        self.at += 1;
+        if self.at == self.held.len() {
+            self.at = 0;
+        }
+        out
+    }
+
+    fn reset(&mut self) {
+        self.held.fill([0.0; N]);
+        self.at = 0;
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Means<const N: usize> {
+    last: Waits<N>,
+    sum: [f64; N],
+    over: f64,
+}
+
+impl<const N: usize> Means<N> {
+    fn new(samples: usize) -> Self {
+        Self {
+            last: Waits::new(samples),
+            sum: [0.0; N],
+            over: 1.0 / samples as f64,
+        }
+    }
+
+    #[inline(always)]
+    fn next(&mut self, x: [f64; N]) -> [f64; N] {
+        let gone = self.last.swap(x);
+        for lane in 0..N {
+            self.sum[lane] += x[lane] - gone[lane];
+        }
+        self.sum.map(|sum| sum * self.over)
+    }
+
+    fn reset(&mut self) {
+        self.last.reset();
+        self.sum = [0.0; N];
+    }
+}
+
+#[derive(Debug, Clone)]
+struct Rungs<const N: usize> {
+    means: [Means<N>; 2],
+    level: Waits<N>,
+}
+
+#[derive(Debug, Clone)]
+struct Ladders<const N: usize> {
+    rungs: Vec<Rungs<N>>,
+    dry: Waits<N>,
+}
+
+impl<const N: usize> Ladders<N> {
+    fn new(plans: &[Plan], late: usize) -> Self {
+        Self {
+            rungs: plans
+                .iter()
+                .map(|rung| Rungs {
+                    means: [Means::new(rung.means[0]), Means::new(rung.means[1])],
+                    level: Waits::new(late - rung.late),
+                })
+                .collect(),
+            dry: Waits::new(late),
+        }
+    }
+
+    // `Ladder::bands` for each sound: band `r` of sound `lane` is
+    // `bands[r][lane]`.
+    #[inline(always)]
+    fn bands(&mut self, x: [f64; N], bands: &mut [[f64; N]; MOST]) -> [f64; N] {
+        let dry = self.dry.swap(x);
+        let (mut above, mut smooth) = (dry, x);
+        for (r, rung) in self.rungs.iter_mut().enumerate() {
+            let once = rung.means[0].next(smooth);
+            smooth = rung.means[1].next(once);
+            let level = rung.level.swap(smooth);
+            for lane in 0..N {
+                bands[r][lane] = above[lane] - level[lane];
+            }
+            above = level;
+        }
+        bands[self.rungs.len()] = above;
+        dry
+    }
+
+    fn reset(&mut self) {
+        for rung in &mut self.rungs {
+            rung.means[0].reset();
+            rung.means[1].reset();
+            rung.level.reset();
+        }
+        self.dry.reset();
+    }
+}
+
+// The sound's two sides and each key's: the lanes of the ladders a
+// fitted split runs abreast.
+const ABREAST: usize = 2 + 2 * TRANSIENT_KEYS;
 
 // The plan of one rung: its two means' lengths, how late everything
 // down to it is, and the pitch it passes half of.
@@ -427,7 +555,9 @@ const EACH_S: f64 = 0.02;
 #[derive(Debug, Clone)]
 struct Fitted {
     readings: [Transients; TRANSIENT_KEYS],
-    ladders: [[Ladder; 2]; TRANSIENT_KEYS],
+    // The sound's ladders and each key's, abreast: the sound's two
+    // sides, then each key's two.
+    ladders: Ladders<ABREAST>,
     opens: [Vec<Opening>; TRANSIENT_KEYS],
     gains: [[f32; MOST]; TRANSIENT_KEYS],
     fit: Fit,
@@ -445,6 +575,8 @@ struct Fitted {
     // Each key's own quick gain, and how fast its sums forget.
     squeezes: [f64; TRANSIENT_KEYS],
     each: f64,
+    // Whether each key's strikes are worked out (`strikes_of`).
+    wants: [bool; TRANSIENT_KEYS],
     // Whether any of this has been touched since it was last clear.
     used: bool,
     // For the one quick gain: each band's sums, and how fast the
@@ -567,9 +699,7 @@ impl TransientSplit {
             .collect();
         let fitted = Fitted {
             readings: std::array::from_fn(|_| Transients::new(rate)),
-            ladders: std::array::from_fn(|_| {
-                [Ladder::new(&plans, late), Ladder::new(&plans, late)]
-            }),
+            ladders: Ladders::new(&plans, late),
             opens: std::array::from_fn(|_| opens.clone()),
             gains: [[0.0; MOST]; TRANSIENT_KEYS],
             fit: Fit::new(rate as f64, &tops),
@@ -584,6 +714,7 @@ impl TransientSplit {
             squeeze: 1.0,
             squeezes: [1.0; TRANSIENT_KEYS],
             each: 1.0 / (EACH_S * rate as f64),
+            wants: [true; TRANSIENT_KEYS],
             used: false,
             quickly: [Quickly::default(); MOST],
             quick: 1.0 / (QUICK_S * rate as f64),
@@ -683,9 +814,7 @@ impl TransientSplit {
             for reading in &mut self.fitted.readings {
                 reading.reset();
             }
-            for ladder in self.fitted.ladders.iter_mut().flatten() {
-                ladder.reset();
-            }
+            self.fitted.ladders.reset();
             for opening in self.fitted.opens.iter_mut().flatten() {
                 opening.reset();
             }
@@ -867,6 +996,9 @@ impl TransientSplit {
             fitted.quickly = [Quickly::default(); MOST];
         }
         for (key, heard) in keys.iter().enumerate() {
+            if !fitted.wants[key] {
+                continue;
+            }
             let reading = &mut fitted.readings[key];
             // While a key strikes anywhere, every band of it is the
             // strike. A kick's thump starts with its click, and its
@@ -882,13 +1014,27 @@ impl TransientSplit {
                 fitted.gains[key][band] = opening.next(share[band], self.now);
             }
         }
+        // The sound's bands and each key's, all through one ladder
+        // abreast. The sound's own ladders are not used here: a split
+        // is fitted or it is not.
+        let mut lanes = [0.0f64; ABREAST];
+        lanes[0] = sound[0] as f64;
+        lanes[1] = sound[1] as f64;
+        for (key, heard) in keys.iter().enumerate() {
+            lanes[2 + 2 * key] = heard[0] as f64;
+            lanes[3 + 2 * key] = heard[1] as f64;
+        }
+        let mut abreast = [[0.0f64; ABREAST]; MOST];
+        let late = fitted.ladders.bands(lanes, &mut abreast);
+        let dry = [late[0], late[1]];
         let mut of_sound = [[0.0f64; MOST]; 2];
         let mut of_keys = [[[0.0f64; MOST]; 2]; TRANSIENT_KEYS];
-        let mut dry = [0.0f64; 2];
-        for side in 0..2 {
-            dry[side] = self.sides[side].bands(sound[side] as f64, &mut of_sound[side]);
-            for (key, heard) in keys.iter().enumerate() {
-                fitted.ladders[key][side].bands(heard[side] as f64, &mut of_keys[key][side]);
+        for (band, lanes) in abreast.iter().enumerate().take(self.bands) {
+            for side in 0..2 {
+                of_sound[side][band] = lanes[side];
+                for (key, of_key) in of_keys.iter_mut().enumerate() {
+                    of_key[side][band] = lanes[2 + 2 * key + side];
+                }
             }
         }
         let mut strikes = [0.0f64; 2];
@@ -910,6 +1056,9 @@ impl TransientSplit {
         // read where the keys are the sound and not where they are
         // under it.
         let (mut goes, mut is, mut beside) = (0.0f64, 0.0f64, 0.0f64);
+        // With no key's strikes wanted there are none to squeeze, and
+        // the one gain is not worked out.
+        let striking = fitted.wants.iter().any(|wants| *wants);
         // And a gain for each key by itself, which is what a plugin
         // that asks what squeezed one key wants. The one gain for
         // all is the loudest key's: while a kick sounds it is the
@@ -930,10 +1079,14 @@ impl TransientSplit {
             for key in 0..TRANSIENT_KEYS {
                 for side in 0..2 {
                     sits[key][side] += got[key][side];
-                    let hit = fitted.gains[key][band] as f64 * got[key][side];
-                    struck[key][side] += hit;
-                    strikes[side] += hit;
                     all[side] += got[key][side];
+                }
+                if fitted.wants[key] {
+                    for side in 0..2 {
+                        let hit = fitted.gains[key][band] as f64 * got[key][side];
+                        struck[key][side] += hit;
+                        strikes[side] += hit;
+                    }
                 }
             }
             let sums = &mut fitted.quickly[band];
@@ -946,9 +1099,11 @@ impl TransientSplit {
                 } else {
                     (0.0, 0.0)
                 };
-                sums.goes += of_sound[side][band] * all[side] - quick * sums.goes;
-                sums.is += all[side] * all[side] - quick * sums.is;
-                sums.beside += other * other - quick * sums.beside;
+                if striking {
+                    sums.goes += of_sound[side][band] * all[side] - quick * sums.goes;
+                    sums.is += all[side] * all[side] - quick * sums.is;
+                    sums.beside += other * other - quick * sums.beside;
+                }
                 sums.keys += all[side] * all[side] - slow * sums.keys;
                 sums.others += other * other - slow * sums.others;
                 // Each key's own: what is neither key is the sound
@@ -995,7 +1150,11 @@ impl TransientSplit {
         // little, by chance: the more of it there is beside them,
         // the nearer the gain is held to one.
         let held = HOLDS * beside + f64::MIN_POSITIVE;
-        let squeeze = ((goes + held) / (is + held)).clamp(SQUEEZED[0], SQUEEZED[1]);
+        let squeeze = if striking {
+            ((goes + held) / (is + held)).clamp(SQUEEZED[0], SQUEEZED[1])
+        } else {
+            1.0
+        };
         for side in 0..2 {
             strikes[side] *= squeeze;
             for key in sits.iter_mut() {
@@ -1057,6 +1216,26 @@ impl TransientSplit {
     /// fitted key and its strikes already carry it.
     pub fn squeeze(&self) -> f32 {
         self.fitted.squeeze
+    }
+
+    /// Whether one fitted key's strikes are worked out: on unless
+    /// told otherwise. Off, the key is found whole and none of it
+    /// strikes (`fitted_strikes` is nothing, and so are the strikes
+    /// the split gives, as far as that key goes); its own reading and
+    /// the openings of its bands are not kept, which is a third of
+    /// what a key costs. With neither key's, the one quick gain is
+    /// not worked out either and `squeeze` is one. Turned on again,
+    /// the key's reading and openings start afresh.
+    pub fn strikes_of(&mut self, key: usize, wanted: bool) {
+        let fitted = &mut self.fitted;
+        if wanted && !fitted.wants[key] {
+            fitted.readings[key].reset();
+            fitted.opens[key].iter_mut().for_each(Opening::reset);
+        }
+        if !wanted {
+            fitted.gains[key] = [0.0; MOST];
+        }
+        fitted.wants[key] = wanted;
     }
 
     /// One fitted key's own quick gain: how much louder or quieter
@@ -1994,6 +2173,85 @@ mod tests {
             down.abs() <= 0.3 && up.abs() <= 0.3,
             "left alone, it reads {down} and {up} dB"
         );
+    }
+
+    #[test]
+    fn sounds_through_ladders_abreast_come_out_as_each_would_alone_to_the_last_bit() {
+        let rate = 48_000.0;
+        let reading = Transients::new(rate as f32);
+        let centres: Vec<f64> = (0..TRANSIENT_BANDS)
+            .map(|b| reading.centre(b) as f64)
+            .collect();
+        let plans = plan(rate, &centres, (0.005 * rate) as usize);
+        let late = plans.last().map_or(0, |low| low.late);
+        let mut alone: Vec<Ladder> = (0..ABREAST).map(|_| Ladder::new(&plans, late)).collect();
+        let mut abreast = Ladders::<ABREAST>::new(&plans, late);
+        let mut seed = 11u64;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 11) as f64 / (1u64 << 53) as f64 - 0.5
+        };
+        for i in 0..20_000 {
+            let x: [f64; ABREAST] = std::array::from_fn(|lane| noise() * (1.0 + lane as f64));
+            let mut bands = [[0.0; ABREAST]; MOST];
+            let dry = abreast.bands(x, &mut bands);
+            for lane in 0..ABREAST {
+                let mut one = [0.0; MOST];
+                let own = alone[lane].bands(x[lane], &mut one);
+                assert!(own == dry[lane], "sample {i}, sound {lane}");
+                for band in 0..MOST {
+                    assert!(
+                        one[band] == bands[band][lane],
+                        "sample {i}, sound {lane}, band {band}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_key_whose_strikes_are_not_wanted_is_found_the_same_and_strikes_nothing() {
+        let (chord, hits, _) = chord_and_hits();
+        let n = chord.len();
+        let bass = sine(55.0, 0.5, n);
+        let mix: Vec<f32> = (0..n)
+            .map(|i| chord[i] + 0.5 * hits[i] + 0.6 * bass[i])
+            .collect();
+        let run = |wants: [bool; TRANSIENT_KEYS]| {
+            let mut made = TransientSplit::new(RATE, WITHIN_MS);
+            for (key, wanted) in wants.iter().enumerate() {
+                made.strikes_of(key, *wanted);
+            }
+            let mut out = Vec::with_capacity(n);
+            for i in 0..n {
+                let parts = made.next_fitted(mix[i], mix[i], [[hits[i]; 2], [bass[i]; 2]]);
+                out.push((
+                    parts.strikes[0],
+                    made.fitted(0)[0] / made.squeeze(),
+                    made.fitted(1)[1] / made.squeeze(),
+                    made.fitted_strikes(0)[0],
+                    made.fitted_strikes(1)[0],
+                    made.squeeze_of(1),
+                ));
+            }
+            out
+        };
+        let (all, none, first) = (run([true; 2]), run([false; 2]), run([true, false]));
+        for i in 0..n {
+            // Each key as found, before the one gain, and each key's
+            // own gain, are the same whether strikes are wanted or not.
+            for (a, b) in [(all[i], none[i]), (all[i], first[i])] {
+                assert!(
+                    (a.1 - b.1).abs() <= 1e-6 && (a.2 - b.2).abs() <= 1e-6,
+                    "sample {i}"
+                );
+                assert!(a.5 == b.5, "sample {i}");
+            }
+            // With none wanted nothing strikes; with the first, the
+            // second strikes nothing.
+            assert!(none[i].0 == 0.0 && none[i].3 == 0.0 && none[i].4 == 0.0);
+            assert!(first[i].4 == 0.0);
+        }
     }
 
     #[test]
