@@ -1,0 +1,854 @@
+//! A ceiling the sound never passes (`docs/limiter.md`, "How the
+//! ceiling is held").
+//!
+//! Each sample wants a gain: the most that keeps it under the
+//! ceiling, and with true peak on, whatever the wave reaches between
+//! it and its neighbours as well. The gain used is the least wanted
+//! anywhere in the next `look` samples, then a running mean of that,
+//! then a running mean of the mean, the two as long together as the
+//! lookahead and two over (Hämäläinen, 2002). Every number in both
+//! means for a sample was taken over a stretch that holds that sample,
+//! and a mean of numbers at or under a mark is at or under it: so the
+//! gain never stands over what any sample wants, falls over the whole
+//! lookahead before a peak and rises as fast after it, and nothing
+//! overshoots. Both sides take the one gain, so the picture between
+//! them does not move. A last clamp is counted, and the tests fail if
+//! it ever acts.
+//!
+//! True peak. What the wave does between the samples is read on a
+//! copy filled in eight times over, through a filter that passes
+//! everything to 96% of the way to the top of the rate, with a
+//! parabola through the highest three points. Sound nearer the top
+//! than that cannot be read by any filter of a length worth having:
+//! noise clipped to its sign read 0.85 dB short with 128 taps to a
+//! point, and 0.57 with 256. So with true peak on, what lies there is
+//! taken off first, by a filter that passes all to 92% of the way and
+//! is 100 dB down from 96% (20.3 and 21.2 kHz at 44.1 kHz), and the
+//! ceiling is held 0.01 dB under what was set, for what the reading
+//! can still miss (0.003 dB at most, measured). The standard meter's
+//! own short reading (`Loudness::true_peak`) is taken beside it, since
+//! a filter that short reads sound near the top higher than it is (a
+//! sweep to the top of the rate 0.08 dB over), and a ceiling a meter
+//! shows passed is passed for whoever reads it. The same keeps
+//! anything the moving gain adds from folding: it has 4% of the band
+//! to spread into. The delay is the two filters' and the lookahead,
+//! told by `delay`.
+//!
+//! Everything is allocated in `new`; `next` only does arithmetic.
+
+use crate::bands::bessel;
+use crate::dot;
+use crate::loudness::{TAPS as STANDARD_TAPS, standard_fills};
+
+/// Left under the ceiling with true peak on, in dB, for what the
+/// reading between the samples can still miss.
+pub const CEILING_MARGIN_DB: f32 = 0.01;
+
+// Points read between each two samples with true peak on.
+const POINTS: usize = 8;
+// The reading's taps for each point.
+const READ_TAPS: usize = 128;
+// The filter that takes off the top reaches this far either side.
+const TOP_HALF: usize = 160;
+// Where it cuts, as a share of the way to the top of the rate.
+const TOP_CUT: f64 = 0.94;
+// Kaiser windows: 100 dB for the top's filter, 80 for the reading.
+const TOP_BETA: f64 = 10.06;
+const READ_BETA: f64 = 8.0;
+// With true peak off, the ceiling is held this little under what was
+// set, so no rounding on the way out can put a sample over it.
+const ROUNDING: f64 = 1e-9;
+
+// The latest samples of one signal, kept twice over so the last `len`
+// are always side by side, oldest first.
+#[derive(Clone)]
+struct Kept {
+    buf: Vec<f32>,
+    at: usize,
+}
+
+impl Kept {
+    fn new(len: usize) -> Self {
+        Self {
+            buf: vec![0.0; 2 * len],
+            at: 0,
+        }
+    }
+
+    #[inline]
+    fn push(&mut self, x: f32) {
+        let len = self.buf.len() / 2;
+        self.buf[self.at] = x;
+        self.buf[self.at + len] = x;
+        self.at = if self.at + 1 == len { 0 } else { self.at + 1 };
+    }
+
+    #[inline]
+    fn recent(&self) -> &[f32] {
+        let len = self.buf.len() / 2;
+        &self.buf[self.at..self.at + len]
+    }
+
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+        self.at = 0;
+    }
+}
+
+// A running mean of the last `len` numbers, in doubles and summed
+// again from scratch each time round so it cannot drift.
+#[derive(Clone)]
+struct Mean {
+    ring: Vec<f64>,
+    at: usize,
+    sum: f64,
+}
+
+impl Mean {
+    fn new(len: usize) -> Self {
+        Self {
+            ring: vec![1.0; len],
+            at: 0,
+            sum: len as f64,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, x: f64) -> f64 {
+        self.sum += x - self.ring[self.at];
+        self.ring[self.at] = x;
+        self.at += 1;
+        if self.at == self.ring.len() {
+            self.at = 0;
+            self.sum = self.ring.iter().sum();
+        }
+        self.sum / self.ring.len() as f64
+    }
+
+    fn clear(&mut self) {
+        self.ring.fill(1.0);
+        (self.at, self.sum) = (0, self.ring.len() as f64);
+    }
+}
+
+// The least of the last `len` numbers, by a queue that holds only
+// those that could still be the least: what it costs does not grow
+// with the length.
+#[derive(Clone)]
+struct Least {
+    ring: Vec<(u64, f64)>,
+    head: usize,
+    count: usize,
+    len: u64,
+    seen: u64,
+}
+
+impl Least {
+    fn new(len: usize) -> Self {
+        Self {
+            ring: vec![(0, 1.0); len],
+            head: 0,
+            count: 0,
+            len: len as u64,
+            seen: 0,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, x: f64) -> f64 {
+        let size = self.ring.len();
+        // The front leaves once it would be older than the window,
+        // before the newest comes in, so there is always room.
+        if self.count > 0 && self.seen - self.ring[self.head].0 >= self.len {
+            self.head = if self.head + 1 == size {
+                0
+            } else {
+                self.head + 1
+            };
+            self.count -= 1;
+        }
+        // Those at the back that are no less than the newest can never
+        // be the least again.
+        while self.count > 0 {
+            let back = (self.head + self.count - 1) % size;
+            if self.ring[back].1 < x {
+                break;
+            }
+            self.count -= 1;
+        }
+        self.ring[(self.head + self.count) % size] = (self.seen, x);
+        self.count += 1;
+        self.seen += 1;
+        self.ring[self.head].1
+    }
+
+    fn clear(&mut self) {
+        (self.head, self.count, self.seen) = (0, 0, 0);
+    }
+}
+
+#[derive(Clone)]
+pub struct Ceiling {
+    look: usize,
+    true_peak: bool,
+    target: f64,
+    // The filter that takes off the top, and each side's latest.
+    top: Vec<f32>,
+    tops: [Kept; 2],
+    // The reading: for each point between two samples but the first,
+    // its taps, oldest sample's first; each side's latest after the
+    // top's filter; the last point of the stretch before; and the
+    // highest of the stretch before, of both sides.
+    read: Vec<f32>,
+    // The standard meter's points past the first, and their taps.
+    standard: Vec<[f32; STANDARD_TAPS]>,
+    reads: [Kept; 2],
+    last_point: [f32; 2],
+    last_stretch: f32,
+    // The sound, waiting for its gain.
+    waiting: [Vec<f32>; 2],
+    wait_at: usize,
+    least: Least,
+    first: Mean,
+    second: Mean,
+    gain: f32,
+    clamped: u32,
+    ceiling: f32,
+}
+
+impl Ceiling {
+    /// A ceiling at full scale that looks `look_ms` ahead, holding the
+    /// true peak or the samples. Allocates.
+    pub fn new(rate: f32, look_ms: f32, true_peak: bool) -> Self {
+        let look = ((look_ms * 0.001 * rate).round() as usize).max(2);
+        let first = look / 2 + 1;
+        let second = look + 2 - first;
+        let waits = look.max(1);
+        let mut ceiling = Self {
+            look,
+            true_peak,
+            target: 1.0,
+            top: top_taps(),
+            tops: [Kept::new(top_len()), Kept::new(top_len())],
+            read: read_taps(),
+            standard: standard_fills(rate).into_iter().skip(1).collect(),
+            reads: [Kept::new(READ_TAPS), Kept::new(READ_TAPS)],
+            last_point: [0.0; 2],
+            last_stretch: 0.0,
+            waiting: [vec![0.0; waits], vec![0.0; waits]],
+            wait_at: 0,
+            least: Least::new(look + 1),
+            first: Mean::new(first),
+            second: Mean::new(second),
+            gain: 1.0,
+            clamped: 0,
+            ceiling: 1.0,
+        };
+        ceiling.set_ceiling(1.0);
+        ceiling
+    }
+
+    /// The ceiling, as a gain: 1 is full scale. Held for every sample
+    /// that arrives from now on.
+    pub fn set_ceiling(&mut self, linear: f32) {
+        self.ceiling = linear;
+        self.target = match self.true_peak {
+            true => linear as f64 * 10f64.powf(-CEILING_MARGIN_DB as f64 / 20.0),
+            false => linear as f64 * (1.0 - ROUNDING),
+        };
+    }
+
+    /// How late what comes out is, in samples, always: the plugin
+    /// tells its host this and makes whatever it mixes with wait as
+    /// long.
+    pub fn delay(&self) -> usize {
+        match self.true_peak {
+            true => TOP_HALF + READ_TAPS / 2 + self.look,
+            false => self.look,
+        }
+    }
+
+    /// Forgets the sound, not the settings.
+    pub fn reset(&mut self) {
+        self.tops.iter_mut().for_each(Kept::clear);
+        self.reads.iter_mut().for_each(Kept::clear);
+        (self.last_point, self.last_stretch) = ([0.0; 2], 0.0);
+        self.waiting.iter_mut().for_each(|w| w.fill(0.0));
+        self.wait_at = 0;
+        self.least.clear();
+        self.first.clear();
+        self.second.clear();
+        (self.gain, self.clamped) = (1.0, 0);
+    }
+
+    /// The gain on what last came out: 1 is none.
+    pub fn gain(&self) -> f32 {
+        self.gain
+    }
+
+    /// How many samples the last clamp has caught since the start.
+    /// Nought, always, or the ceiling has a fault.
+    pub fn clamped(&self) -> u32 {
+        self.clamped
+    }
+
+    /// One sample of each side in, and one of each out, `delay()`
+    /// samples late.
+    #[inline]
+    pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let finite = |x: f32| if x.is_finite() { x } else { 0.0 };
+        let (left, right) = (finite(left), finite(right));
+        let (now, highest) = match self.true_peak {
+            true => self.read_between(left, right),
+            false => ([left, right], left.abs().max(right.abs())),
+        };
+        let want = match highest as f64 > self.target {
+            true => self.target / highest as f64,
+            false => 1.0,
+        };
+        let gain = self.second.next(self.first.next(self.least.next(want)));
+        let at = self.wait_at;
+        let sound = [self.waiting[0][at], self.waiting[1][at]];
+        (self.waiting[0][at], self.waiting[1][at]) = (now[0], now[1]);
+        self.wait_at = if at + 1 == self.waiting[0].len() {
+            0
+        } else {
+            at + 1
+        };
+        self.gain = gain as f32;
+        let ceiling = self.ceiling;
+        let mut out = [0.0f32; 2];
+        for (o, s) in out.iter_mut().zip(sound) {
+            let v = (s as f64 * gain) as f32;
+            *o = match v.abs() > ceiling {
+                true => {
+                    self.clamped += 1;
+                    v.clamp(-ceiling, ceiling)
+                }
+                false => v,
+            };
+        }
+        (out[0], out[1])
+    }
+
+    // The top taken off each side, and the highest the wave reaches
+    // either side of the sample half the reading's length back, which
+    // is the one returned.
+    #[inline]
+    fn read_between(&mut self, left: f32, right: f32) -> ([f32; 2], f32) {
+        let mut now = [0.0f32; 2];
+        let mut stretch = 0.0f32;
+        for (side, x) in [left, right].into_iter().enumerate() {
+            self.tops[side].push(x);
+            let s = dot(&self.top, self.tops[side].recent());
+            self.reads[side].push(s);
+            let recent = self.reads[side].recent();
+            let mut points = [0.0f32; POINTS];
+            points[0] = recent[READ_TAPS / 2 - 1];
+            for (p, taps) in self.read.chunks_exact(READ_TAPS).enumerate() {
+                points[p + 1] = dot(taps, recent);
+            }
+            let after = recent[READ_TAPS / 2];
+            stretch = stretch.max(highest(&points, self.last_point[side], after));
+            // And as the standard meter reads the same stretch.
+            let from = READ_TAPS / 2 - STANDARD_TAPS / 2;
+            let near = &recent[from..from + STANDARD_TAPS];
+            for taps in &self.standard {
+                let v: f32 = taps.iter().zip(near).map(|(t, x)| t * x).sum();
+                stretch = stretch.max(v.abs());
+            }
+            self.last_point[side] = points[POINTS - 1];
+            now[side] = points[0];
+        }
+        let either = self.last_stretch.max(stretch);
+        self.last_stretch = stretch;
+        (now, either)
+    }
+}
+
+// The highest of a stretch from a sample to the next: the highest of
+// its points, raised to the top of a parabola through it and its two
+// neighbours. `before` is the last point of the stretch before and
+// `after` the next sample.
+#[inline]
+fn highest(points: &[f32; POINTS], before: f32, after: f32) -> f32 {
+    let (at, most) = points
+        .iter()
+        .enumerate()
+        .fold((0, 0.0f32), |(at, most), (p, v)| match v.abs() > most {
+            true => (p, v.abs()),
+            false => (at, most),
+        });
+    let a = if at == 0 { before } else { points[at - 1] }.abs();
+    let c = if at == POINTS - 1 {
+        after
+    } else {
+        points[at + 1]
+    }
+    .abs();
+    let bend = a - 2.0 * most + c;
+    if bend < 0.0 {
+        let off = 0.5 * (a - c) / bend;
+        if off.abs() < 1.0 {
+            return most - 0.25 * (a - c) * off;
+        }
+    }
+    most
+}
+
+// The filter that takes off the top, made to a length that sums by
+// eights: its taps oldest first, the oldest few nought.
+fn top_len() -> usize {
+    (2 * TOP_HALF + 1).div_ceil(8) * 8
+}
+
+fn top_taps() -> Vec<f32> {
+    let len = top_len();
+    let raw: Vec<f64> = (0..=2 * TOP_HALF)
+        .map(|k| {
+            let n = k as f64 - TOP_HALF as f64;
+            let x = n / TOP_HALF as f64;
+            let window = bessel(TOP_BETA * (1.0 - x * x).max(0.0).sqrt()) / bessel(TOP_BETA);
+            TOP_CUT * sinc(TOP_CUT * n) * window
+        })
+        .collect();
+    let sum: f64 = raw.iter().sum();
+    let mut taps = vec![0.0f32; len];
+    for (k, h) in raw.iter().enumerate() {
+        taps[len - 1 - k] = (h / sum) as f32;
+    }
+    taps
+}
+
+// For each point `p` eighths past a sample but the first, the taps of
+// a reading `READ_TAPS` long, oldest sample's first. The sample read
+// past is `READ_TAPS / 2` back, so its tap is `sinc(p / 8)`.
+fn read_taps() -> Vec<f32> {
+    let reach = (POINTS * READ_TAPS / 2) as f64;
+    (1..POINTS)
+        .flat_map(|p| {
+            let raw: Vec<f64> = (0..READ_TAPS)
+                .map(|q| {
+                    let tau =
+                        (POINTS * (READ_TAPS / 2 - 1)) as f64 - (POINTS * q) as f64 + p as f64;
+                    let x = tau / reach;
+                    let window =
+                        bessel(READ_BETA * (1.0 - x * x).max(0.0).sqrt()) / bessel(READ_BETA);
+                    sinc(tau / POINTS as f64) * window
+                })
+                .collect();
+            // Each point reads a steady level as itself.
+            let sum: f64 = raw.iter().sum();
+            raw.into_iter().map(move |h| (h / sum) as f32)
+        })
+        .collect()
+}
+
+fn sinc(x: f64) -> f64 {
+    match x == 0.0 {
+        true => 1.0,
+        false => (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Loudness;
+    use crate::bands::Fft;
+    use std::f64::consts::{PI, TAU};
+
+    const RATES: [f32; 3] = [44_100.0, 48_000.0, 96_000.0];
+    // Every made sound is this long, silence after it included, so the
+    // finest meter is one transform.
+    const LONG: usize = 1 << 14;
+
+    fn db(x: f64) -> f64 {
+        20.0 * x.log10()
+    }
+
+    // A sound that starts and stops over 5 ms, so the edges are not
+    // what is measured.
+    fn faded(mut x: Vec<f64>, rate: f32) -> Vec<f64> {
+        let edge = (0.005 * rate) as usize;
+        let n = x.len();
+        for i in 0..edge.min(n / 2) {
+            let w = 0.5 - 0.5 * (PI * i as f64 / edge as f64).cos();
+            x[i] *= w;
+            x[n - 1 - i] *= w;
+        }
+        x
+    }
+
+    // The same for little: a generator of numbers that is the same on
+    // every machine.
+    fn noise(seed: u64) -> impl FnMut() -> f64 {
+        let mut s = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        move || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+        }
+    }
+
+    // Sounds made to defeat a ceiling: their samples and their true
+    // peaks disagree, or there is nothing but peaks. Each is mono,
+    // played on both sides, `LONG / 2` samples and then silence.
+    fn defeating(rate: f32) -> Vec<(&'static str, Vec<f64>)> {
+        let n = LONG / 2;
+        let t = |i: usize| i as f64 / rate as f64;
+        let tone = |part: f64, phase: f64| -> Vec<f64> {
+            (0..n)
+                .map(|i| (PI * 2.0 * part * i as f64 + phase).sin())
+                .collect()
+        };
+        let mut rng = noise(3);
+        // Signs that add up between two samples: 6.6 dB over them.
+        let built: Vec<f64> = (0..n)
+            .map(|i| {
+                let k = (i % 64) as f64 - 31.5;
+                match k.abs() < 4.0 {
+                    true => (PI * k).sin().signum() * k.signum(),
+                    false => 0.0,
+                }
+            })
+            .collect();
+        let made_mix: Vec<f64> = (0..n)
+            .map(|i| {
+                let beat = (t(i) * 4.0).fract() / 4.0;
+                let kick = (TAU * 55.0 * beat).sin() * (-beat * 30.0).exp();
+                let bass = 0.5 * (TAU * 41.2 * t(i)).sin();
+                let hats = 0.2 * rng() * (-((t(i) * 8.0).fract()) * 40.0).exp();
+                let keys = 0.2 * ((TAU * 440.0 * t(i)).sin() + (TAU * 659.3 * t(i)).sin());
+                kick + bass + hats + keys
+            })
+            .collect();
+        let peak = made_mix.iter().fold(0.0f64, |m, x| m.max(x.abs()));
+        let mut rng = noise(7);
+        vec![
+            ("a quarter of the rate at 45 degrees", tone(0.25, PI / 4.0)),
+            (
+                "a sixth of the rate at 90 degrees",
+                tone(1.0 / 6.0, PI / 2.0),
+            ),
+            (
+                "an eighth of the rate at 67 degrees",
+                tone(0.125, 67.0 / 180.0 * PI),
+            ),
+            ("signs built to add up between the samples", built),
+            (
+                "a square wave",
+                (0..n)
+                    .map(|i| (TAU * 997.0 * t(i)).sin().signum())
+                    .collect(),
+            ),
+            (
+                "noise clipped to nothing but its sign",
+                (0..n).map(|_| rng().signum()).collect(),
+            ),
+            (
+                "a sweep to the top of the rate",
+                (0..n)
+                    .scan(0.0, |angle, i| {
+                        let hz = 20.0 * (0.49 * rate as f64 / 20.0).powf(i as f64 / n as f64);
+                        *angle += TAU * hz / rate as f64;
+                        Some(angle.sin())
+                    })
+                    .collect(),
+            ),
+            (
+                "a mix driven 24 dB",
+                made_mix.iter().map(|x| x / peak * 15.85).collect(),
+            ),
+        ]
+        .into_iter()
+        .map(|(name, x)| (name, faded(x, rate)))
+        .collect()
+    }
+
+    // What comes out of a ceiling fed `x` on both sides, long enough
+    // that all of it has come out.
+    fn through(ceiling: &mut Ceiling, x: &[f64]) -> Vec<(f32, f32)> {
+        let late = ceiling.delay();
+        (0..x.len() + late + 64)
+            .map(|i| {
+                let v = x.get(i).copied().unwrap_or(0.0) as f32;
+                ceiling.next(v, v)
+            })
+            .skip(late)
+            .collect()
+    }
+
+    // The highest the wave reaches, between the samples as well as at
+    // them, filled in 32 times over by the whole of its transform:
+    // what a reconstruction with no limit on its length makes of it.
+    // A meter far finer than any that plays.
+    fn finest_peak(x: &[f32]) -> f64 {
+        let n = x.len().next_power_of_two().max(2 * LONG);
+        let up = 32 * n;
+        let mut re = vec![0.0f64; up];
+        let mut im = vec![0.0f64; up];
+        let short = Fft::new(n);
+        for (i, v) in x.iter().enumerate() {
+            re[i] = *v as f64;
+        }
+        short.run(&mut re[..n], &mut im[..n], false);
+        // Spread the lower half to the bottom of the long transform and
+        // the upper half to its top; the one at the middle is split.
+        let half = n / 2;
+        for k in (half + 1..n).rev() {
+            re[up - n + k] = re[k];
+            im[up - n + k] = im[k];
+            re[k] = 0.0;
+            im[k] = 0.0;
+        }
+        re[half] *= 0.5;
+        im[half] *= 0.5;
+        re[up - half] = re[half];
+        im[up - half] = -im[half];
+        Fft::new(up).run(&mut re, &mut im, true);
+        re.iter().fold(0.0f64, |m, v| m.max(v.abs())) / n as f64
+    }
+
+    #[test]
+    fn the_finest_meter_reads_a_tone_between_its_samples() {
+        // A tone at a quarter of the rate whose samples are each 3 dB
+        // under its peak, and one at a sixth whose samples touch it.
+        let rate = 48_000.0;
+        for (part, phase, peak) in [(0.25, PI / 4.0, 1.0), (1.0 / 6.0, PI / 2.0, 1.0)] {
+            let x: Vec<f32> = faded(
+                (0..LONG / 2)
+                    .map(|i| (TAU * part * i as f64 + phase).sin())
+                    .collect(),
+                rate,
+            )
+            .into_iter()
+            .map(|v| v as f32)
+            .collect();
+            let samples = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let read = finest_peak(&x);
+            assert!((read - peak).abs() < 1e-4, "read {read} for {peak}");
+            assert!(read >= samples as f64 - 1e-6);
+        }
+    }
+
+    #[test]
+    fn nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard() {
+        for rate in RATES {
+            for (name, x) in defeating(rate) {
+                let mut ceiling = Ceiling::new(rate, 3.0, true);
+                let c = 10f32.powf(-1.0 / 20.0);
+                ceiling.set_ceiling(c);
+                let out = through(&mut ceiling, &x);
+                let mut standard = Loudness::new(rate);
+                out.iter().for_each(|&(l, r)| standard.next(l, r));
+                for side in [0, 1] {
+                    let wave: Vec<f32> = out.iter().map(|&(l, r)| [l, r][side]).collect();
+                    let finest = db(finest_peak(&wave));
+                    assert!(
+                        finest <= -1.0,
+                        "{name} at {rate} Hz: {finest:.4} dB on the finest meter"
+                    );
+                }
+                assert!(
+                    standard.true_peak() <= -1.0,
+                    "{name} at {rate} Hz: {:.4} dB on the standard meter",
+                    standard.true_peak()
+                );
+                assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
+            }
+        }
+    }
+
+    #[test]
+    fn no_sample_passes_the_ceiling_and_the_last_clamp_never_acts() {
+        for rate in RATES {
+            for ceiling_db in [0.0f32, -1.0, -6.02] {
+                let c = 10f32.powf(ceiling_db / 20.0);
+                let mut sounds = defeating(rate);
+                sounds.push(("a lone sample at 20", {
+                    let mut x = vec![0.0; LONG / 4];
+                    x[300] = 20.0;
+                    x
+                }));
+                sounds.push(("a step to full scale and over", vec![1.7; LONG / 4]));
+                for (name, x) in sounds {
+                    let mut ceiling = Ceiling::new(rate, 3.0, false);
+                    ceiling.set_ceiling(c);
+                    let out = through(&mut ceiling, &x);
+                    let most = out
+                        .iter()
+                        .fold(0.0f32, |m, &(l, r)| m.max(l.abs()).max(r.abs()));
+                    assert!(most <= c, "{name} at {rate} Hz: {most} over {c}");
+                    assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn under_the_ceiling_it_gives_back_the_sound_late_and_untouched() {
+        for rate in RATES {
+            // Tones to 84% of the way to the top, 6 dB under it.
+            let x: Vec<f64> = faded(
+                (0..LONG / 2)
+                    .map(|i| {
+                        [0.001, 0.05, 0.21, 0.3, 0.42]
+                            .iter()
+                            .map(|part| (TAU * part * i as f64).sin() * 0.1)
+                            .sum::<f64>()
+                    })
+                    .collect(),
+                rate,
+            );
+            let edge = (0.005 * rate) as usize + 2 * TOP_HALF;
+            // With true peak off, the very samples.
+            let mut ceiling = Ceiling::new(rate, 3.0, false);
+            ceiling.set_ceiling(1.0);
+            let out = through(&mut ceiling, &x);
+            for (i, &(l, r)) in out.iter().enumerate() {
+                let want = x.get(i).copied().unwrap_or(0.0) as f32;
+                assert_eq!((l, r), (want, want), "at {i}, {rate} Hz");
+            }
+            // With it on, what lies above 92% of the way to the top is
+            // taken off, and under it the sound is itself to 100 dB:
+            // away from the fades, which spread a little up there.
+            let mut ceiling = Ceiling::new(rate, 3.0, true);
+            ceiling.set_ceiling(1.0);
+            let out = through(&mut ceiling, &x);
+            let worst = (edge..x.len() - edge)
+                .map(|i| (out[i].0 as f64 - x[i]).abs())
+                .fold(0.0f64, f64::max);
+            assert!(
+                db(worst / 0.5) < -100.0,
+                "{rate} Hz: {:.1} dB",
+                db(worst / 0.5)
+            );
+            assert_eq!(ceiling.gain(), 1.0);
+        }
+    }
+
+    #[test]
+    fn the_delay_it_tells_is_the_delay_it_has() {
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            for look_ms in [0.5f32, 3.0, 10.0] {
+                for true_peak in [false, true] {
+                    let mut ceiling = Ceiling::new(rate, look_ms, true_peak);
+                    let mut x = vec![0.0f64; 4 * ceiling.delay() + 1000];
+                    x[500] = 0.25;
+                    let late = ceiling.delay();
+                    let out: Vec<f32> = x.iter().map(|&v| ceiling.next(v as f32, 0.0).0).collect();
+                    let at = (0..out.len())
+                        .max_by(|&a, &b| out[a].abs().total_cmp(&out[b].abs()))
+                        .unwrap();
+                    assert_eq!(at, 500 + late, "{rate} Hz, {look_ms} ms, {true_peak}");
+                    assert!(late >= (look_ms * 0.001 * rate) as usize);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_lone_peak_is_met_by_a_gain_that_falls_over_the_lookahead_and_rises_as_fast() {
+        let rate = 48_000.0;
+        let mut ceiling = Ceiling::new(rate, 3.0, false);
+        ceiling.set_ceiling(1.0);
+        let look = (0.003 * rate) as usize;
+        let mut x = vec![0.25f64; 2000];
+        x[1000] = 2.0;
+        let late = ceiling.delay();
+        let gains: Vec<f32> = (0..x.len() + late)
+            .map(|i| {
+                ceiling.next(x.get(i).copied().unwrap_or(0.0) as f32, 0.0);
+                ceiling.gain()
+            })
+            .skip(late)
+            .collect();
+        // Untouched until the lookahead before it, and as soon after.
+        assert!(gains[..1000 - look].iter().all(|&g| g == 1.0));
+        assert!(gains[1000 + look + 2..].iter().all(|&g| g == 1.0));
+        // Falling all the way to it, and rising all the way after.
+        assert!(gains[1000 - look..=1000].windows(2).all(|w| w[1] <= w[0]));
+        assert!(
+            gains[1000..1000 + look + 2]
+                .windows(2)
+                .all(|w| w[1] >= w[0])
+        );
+        // At it, what it needs and no less than a part in a million.
+        assert!((gains[1000] - 0.5).abs() < 1e-6, "{}", gains[1000]);
+    }
+
+    #[test]
+    fn both_sides_take_the_one_gain_so_the_picture_does_not_move() {
+        let rate = 48_000.0;
+        let mut ceiling = Ceiling::new(rate, 3.0, false);
+        ceiling.set_ceiling(1.0);
+        let late = ceiling.delay();
+        let x: Vec<f64> = faded(
+            (0..LONG / 2)
+                .map(|i| 3.0 * (TAU * 60.0 * i as f64 / rate as f64).sin())
+                .collect(),
+            rate,
+        );
+        for i in 0..x.len() + late {
+            let v = x.get(i).copied().unwrap_or(0.0) as f32;
+            let (l, r) = ceiling.next(v, 0.1 * v);
+            assert!(
+                (r - 0.1 * l).abs() <= 1e-6 * l.abs().max(1e-6),
+                "at {i}: {l} {r}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_lower_ceiling_is_held_for_all_that_arrives_after_it_is_set() {
+        let rate = 48_000.0;
+        let mut ceiling = Ceiling::new(rate, 3.0, false);
+        ceiling.set_ceiling(1.0);
+        let late = ceiling.delay();
+        let x: Vec<f64> = (0..LONG / 2)
+            .map(|i| 1.5 * (TAU * 100.0 * i as f64 / rate as f64).sin())
+            .collect();
+        for i in 0..x.len() + late {
+            if i == 3000 {
+                ceiling.set_ceiling(0.5);
+            }
+            let v = x.get(i).copied().unwrap_or(0.0) as f32;
+            let (l, _) = ceiling.next(v, v);
+            let arrived = i as i64 - late as i64;
+            let held = if arrived >= 3000 { 0.5 } else { 1.0 };
+            assert!(l.abs() <= held, "at {arrived}: {l}");
+        }
+    }
+
+    #[test]
+    fn silence_stays_silent_and_a_number_that_is_not_one_goes_no_further() {
+        for true_peak in [false, true] {
+            let rate = 48_000.0;
+            let mut ceiling = Ceiling::new(rate, 3.0, true_peak);
+            let late = ceiling.delay();
+            for _ in 0..4 * late + 100 {
+                assert_eq!(ceiling.next(0.0, 0.0), (0.0, 0.0));
+            }
+            let x: Vec<f32> = (0..20 * late + 4000)
+                .map(|i| match i {
+                    1000 => f32::NAN,
+                    1001 => f32::INFINITY,
+                    1002 => f32::NEG_INFINITY,
+                    _ => 0.5 * (i as f32 * 0.01).sin(),
+                })
+                .collect();
+            let out: Vec<(f32, f32)> = x.iter().map(|&v| ceiling.next(v, v)).collect();
+            assert!(out.iter().all(|(l, r)| l.is_finite() && r.is_finite()));
+            // Once what was not a number has passed, the sound again,
+            // untouched with true peak off.
+            if !true_peak {
+                for i in 1003 + 2 * late..x.len() {
+                    assert_eq!(out[i].0, x[i - late], "at {i}");
+                }
+            }
+            assert_eq!(ceiling.gain(), 1.0);
+        }
+    }
+}

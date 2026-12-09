@@ -6,6 +6,21 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- `kit_dsp::Ceiling`, a ceiling the sound never passes: it looks
+  ahead, brings both sides down by one gain over the whole lookahead
+  and back as fast, and by true peak holds on a meter 32 times finer
+  than the standard one and on the standard one too, 0.01 dB under
+  what was set. What lies above 92% of the way to the top of the rate
+  is taken off first in that mode, since nothing that near the top
+  can be read. Under the ceiling, by the sample, the sound comes back
+  to the sample. 1.9% of a core by true peak.
+- `kit_dsp::BandRide` cuts a sound into three bands with no turn of
+  phase, which sum back to it to the sample, and rides each towards a
+  mark of its own. Into the ceiling, on the owner's loudest minute,
+  it is what he heard as better than his own chain.
+- `Follower::retune` takes new speeds and keeps the level reached, so
+  a speed moved while playing is not heard as a jump.
+
 - A plugin can turn a fitted key's strikes off
   (`TransientSplit::strikes_of`): the key is then found whole and
   nothing of it strikes, and its own reading and its bands' openings

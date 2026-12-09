@@ -172,7 +172,8 @@ const RUST = [
   'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
   'kit/dsp/src/transient.rs', 'kit/dsp/src/transient_split.rs',
   'kit/dsp/src/transient_reference.rs', 'kit/dsp/src/transient_ongoing.rs',
-  'kit/dsp/src/transient_fit.rs'
+  'kit/dsp/src/transient_fit.rs', 'kit/dsp/src/ceiling.rs',
+  'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs'
 ]
 
 export const allProblems = () => {

@@ -6,7 +6,9 @@
 //! another plugin could use, it goes in here with its own tests, not
 //! in the plugin.
 
+mod band_ride;
 mod bands;
+mod ceiling;
 mod correlation;
 mod delay;
 mod eq;
@@ -33,7 +35,9 @@ mod transient_split;
 mod tube;
 mod valve_loop;
 
+pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{BandMix, Bands, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS};
+pub use ceiling::{CEILING_MARGIN_DB, Ceiling};
 pub use correlation::Correlation;
 pub use delay::Delay;
 pub use eq::{
