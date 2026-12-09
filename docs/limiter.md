@@ -462,7 +462,11 @@ loudness (momentary, short, whole), true peak and loudness range on
 the page; listening at matched level and to the difference alone;
 dither. Tests 1 to 5 and 16 to 18 hold the ceiling now; 17 and 18
 come with the plugin, Brimful, whose face the owner chose on the
-design canvas on 9 December (`design/canvas/brimful`).
+design canvas on 9 December (`design/canvas/brimful`). Brimful 0.1.0
+has the gain over time by band and of the ceiling, listening at
+matched level (Match) and to the difference alone (Hear, Taken), and
+is held to tests 17 and 18 by the kit's suite. Left of this stage:
+loudness and loudness range on its face, and dither.
 
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a

@@ -1,0 +1,267 @@
+# The boards of the limiter's editor, in the house hand (design/canvas): one
+# .dc.html a board, 860 by 600, written to project/ beside this file.
+import json, math, os, random
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+DARK = dict(ground='#0B0B0D', glass='#17171A', edge='#25252A', sheet='#28282D', ink='#F4F4F6', soft='#A3A3AE', track='#3D3D45',
+            touch='#B3A1FF', gink='#F4F4F6', gsoft='#9494A0', gline='#34343B', gdim='#5A5A64', gtouch='#B3A1FF',
+            shadow='0 -12px 30px -10px rgba(0,0,0,0.7), 0 0 0 1px #34343B', pill='#4A4A53',
+            green='#3FBF7F', yellow='#E8C547', orange='#E8893A', red='#E5534B', zoff='#3A3A40')
+LIGHT = dict(DARK, ground='#D9D9DE', glass='#151518', edge='transparent', sheet='#F6F6F8', ink='#151518', soft='#5B5B66', track='#DADAE0',
+             touch='#6142D6', shadow='0 -10px 30px -12px rgba(0,0,0,0.45)', pill='#B9B9C2')
+
+W = 500      # the picture's width
+N = 64       # columns: 62.5 ms each, the last four seconds
+BEAT = 8     # columns to a beat: 120 a minute
+
+def band_levels(seed, kind):
+    # A band's peak level in each 50 ms, in dB against its mark: a made bar
+    # of a loud mix, as the owner's loudest minute is shaped.
+    random.seed(seed); out = []
+    for i in range(N):
+        b = i % BEAT; beat = (i // BEAT) % 4
+        if kind == 'low':
+            # a kick on every beat over a bass that holds
+            v = {0: 8.5, 1: 5.0, 2: 2.0}.get(b, -1.0 + 1.6 * math.sin(i / 4.0)) + random.uniform(-0.8, 0.8)
+        elif kind == 'middle':
+            # a snare on two and four over a voice
+            snare = beat in (1, 3)
+            v = ({0: 5.5, 1: 2.0}.get(b, -6.0) if snare else -7.0 + 2.5 * math.sin(i / 3.0)) + random.uniform(-1.0, 1.0)
+        else:
+            # hats on the half beat
+            v = ({0: 3.5, 4: 2.5}.get(b, -9.0)) + random.uniform(-1.2, 1.2)
+        out.append(v)
+    return out
+
+def ride(levels, how_far, fall_db=3.2):
+    # what the band's gain leaves of it: its follower falls about 2.6 dB a
+    # column at a 120 ms release, and the gain brings what is over the mark
+    # back by how far of the way
+    env, outs, taken = -99.0, [], []
+    for v in levels:
+        env = max(v, env - fall_db)
+        cut = how_far * max(0.0, env)
+        outs.append(v - cut); taken.append(cut)
+    return outs, taken
+
+def lane(t, y, name, reads, note, kind, seed, how_far, touched=None, hold=0.0, h=44, quiet=False):
+    o = []
+    note_c = t['gtouch'] if touched == 'hold' else t['gsoft']
+    o.append(f'<text x="0" y="{y+11}" fill="{t["gink"]}" font-size="12" font-weight="500">{name}</text>')
+    o.append(f'<text x="{len(name) * 7.2 + 8:.0f}" y="{y+11}" fill="{t["gsoft"]}" font-size="12">{reads}</text>')
+    o.append(f'<text x="{W}" y="{y+11}" fill="{note_c}" font-size="12" text-anchor="end">{note}</text>')
+    top, base = y + 18, y + 18 + h
+    levels = band_levels(seed, kind)
+    if quiet:
+        levels = [v - 11.0 for v in levels]
+    outs, taken = ride(levels, how_far)
+    # 0 dB is the mark; the lane runs from 10 dB over it to 20 under
+    ypx = lambda db: top + (10.0 - max(-20.0, min(10.0, db))) * h / 30.0
+    o.append(f'<path d="M0 {base+0.5}H{W}" stroke="{t["gline"]}" stroke-width="1"/>')
+    step = W / N
+    for i, (v, out) in enumerate(zip(levels, outs)):
+        x = i * step
+        o.append(f'<rect x="{x:.1f}" y="{ypx(v):.1f}" width="{step - 2:.1f}" height="{max(0.5, base - ypx(v)):.1f}" fill="{t["gdim"]}"/>')
+        c = t['gink']
+        o.append(f'<rect x="{x:.1f}" y="{ypx(out):.1f}" width="{step - 2:.1f}" height="{max(0.5, base - ypx(out)):.1f}" fill="{c}"/>')
+        if touched == 'ride' and v - out > 0.3:
+            o.append(f'<rect x="{x:.1f}" y="{ypx(v):.1f}" width="{step - 2:.1f}" height="{ypx(out) - ypx(v):.1f}" fill="{t["gtouch"]}"/>')
+    mark = t['gtouch'] if touched == 'mark' else t['gsoft']
+    o.append(f'<path d="M0 {ypx(0):.1f}H{W}" stroke="{mark}" stroke-width="1" stroke-dasharray="3 3"/>')
+    return ''.join(o), sum(taken[-3:]) / 3
+
+def ceiling_strip(t, y, note, touched=None, h=24, quiet=False):
+    # what the ceiling takes, hanging from its line: a little at each kick
+    o = []
+    c = t['gtouch'] if touched == 'ceiling' else t['gink']
+    o.append(f'<text x="0" y="{y+11}" fill="{t["gink"]}" font-size="12" font-weight="500">Ceiling</text>')
+    o.append(f'<text x="{W}" y="{y+11}" fill="{t["gsoft"]}" font-size="12" text-anchor="end">{note}</text>')
+    top = y + 19
+    o.append(f'<path d="M0 {top-0.5}H{W}" stroke="{c}" stroke-width="1.5"/>')
+    random.seed(11); step = W / N
+    for i in range(N):
+        b = i % BEAT
+        took = {0: 1.4, 1: 0.4}.get(b, 0.0) + (random.uniform(0.0, 0.3) if b in (0, 1) else 0.0)
+        if took > 0.05 and not quiet:
+            o.append(f'<rect x="{i * step:.1f}" y="{top + 1:.1f}" width="{step - 2:.1f}" height="{took / 3.0 * h:.1f}" fill="{t["gink"]}"/>')
+    return ''.join(o)
+
+def knob(t, drive, out_db, touched=False, linked=True):
+    # the kit's one knob: input inside, output outside, each from the top
+    def arc(r, turn):
+        a = turn * 0.75 * math.pi
+        x, y = 100 + r * math.sin(a), 100 - r * math.cos(a)
+        large = 1 if abs(a) > math.pi else 0
+        sweep = 1 if turn > 0 else 0
+        return f'M100 {100 - r} A{r} {r} 0 {large} {sweep} {x:.1f} {y:.1f}', (x, y)
+    def track(r):
+        a = 0.75 * math.pi
+        return f'M{100 + r * math.sin(-a):.1f} {100 - r * math.cos(-a):.1f} A{r} {r} 0 1 1 {100 + r * math.sin(a):.1f} {100 - r * math.cos(a):.1f}'
+    ci = t['gtouch'] if touched else t['gink']
+    pin, dot_in = arc(56, drive / 24.0)
+    pout, dot_out = arc(80, out_db / 24.0)
+    return f'''<div style="display: flex; flex-direction: column; align-items: center; gap: 2px; width: 146px">
+<div style="font-size: 13px; color: {t['gsoft']}">Level</div>
+<svg viewBox="8 8 184 184" style="width: 132px; height: 132px">
+<path d="{track(80)}" fill="none" stroke="{t['gline']}" stroke-width="9" stroke-linecap="round"/>
+<path d="{track(56)}" fill="none" stroke="{t['gline']}" stroke-width="9" stroke-linecap="round"/>
+<path d="{pout}" fill="none" stroke="{t['gsoft']}" stroke-width="9" stroke-linecap="round"/>
+<path d="{pin}" fill="none" stroke="{ci}" stroke-width="9" stroke-linecap="round"/>
+<circle cx="{dot_out[0]:.1f}" cy="{dot_out[1]:.1f}" r="7" fill="{t['gsoft']}"/><circle cx="{dot_in[0]:.1f}" cy="{dot_in[1]:.1f}" r="7" fill="{ci}"/>
+<path d="M100 8V18M100 34V40" stroke="{t['gsoft']}" stroke-width="2"/>
+<text x="100" y="94" text-anchor="middle" font-size="15" fill="{t['gsoft']}">In</text>
+<text x="100" y="118" text-anchor="middle" font-size="24" font-weight="500" fill="{ci}">{drive:+.1f}</text>
+<circle cx="100" cy="166" r="17" fill="{t['gink'] if linked else 'none'}" stroke="{t['gline']}"/>
+<path d="M94 166h12M92 161a5 5 0 0 0 0 10M108 161a5 5 0 0 1 0 10" stroke="{t['glass'] if linked else t['gink']}" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg></div>'''
+
+def meter(t, name, db):
+    zones = [(-24, t['gink']), (-12, t['green']), (-6, t['green']), (-3, t['yellow']), (0, t['orange']), (99, t['red'])]
+    lit = lambda z: db >= [-99, -24, -12, -6, -3, 0][z]
+    segs = ''.join(f'<div style="flex: {f}; height: 6px; border-radius: 3px; background: {c if lit(i) else t["zoff"]}"></div>'
+                   for i, (f, (_, c)) in enumerate(zip([7, 3, 2, 1.5, 1, 0.6], zones)))
+    col = t['gink'] if db < -6 else (t['yellow'] if db < -3 else t['orange'])
+    return f'''<div style="display: flex; flex-direction: column; gap: 4px; width: 104px">
+<div style="font-size: 12px; color: {t['gsoft']}">{name}</div>
+<div style="font-size: 26px; font-weight: 500; letter-spacing: -0.03em; line-height: 1; color: {col}">{db:.0f}<span style="font-size: 12px; color: {t['gsoft']}"> dB</span></div>
+<div style="display: flex; gap: 3px">{segs}</div></div>'''
+
+def value(t, name, number, unit, fill, touched=False, bipolar=None, soft=False):
+    c = t['touch'] if touched else (t['soft'] if soft else t['ink'])
+    bar = (f'<div style="position: absolute; left: {min(fill, bipolar)}%; width: {abs(fill - bipolar)}%; height: 3px; border-radius: 2px; background: {c}"></div><div style="position: absolute; left: {bipolar}%; top: -3px; width: 1px; height: 9px; background: {t["soft"]}"></div>'
+           if bipolar is not None else f'<div style="position: absolute; left: 0; width: {fill}%; height: 3px; border-radius: 2px; background: {c}"></div>')
+    return f'''<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: {t['touch'] if touched else t['soft']}; font-weight: 400">{name}</div>
+<div style="font-size: 34px; font-weight: 500; letter-spacing: -0.04em; line-height: 1; color: {c}; white-space: nowrap">{number}<span style="font-size: 13px; letter-spacing: 0"> {unit}</span></div>
+<div style="position: relative; height: 3px; border-radius: 2px; background: {t['track']}">{bar}</div>
+</div>'''
+
+def switch(t, name, on, said):
+    return f'''<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 13px; color: {t['soft']}">{name}</div>
+<div style="display: flex; align-items: center; gap: 10px; height: 34px"><div style="width: 44px; height: 26px; border-radius: 13px; background: {t['touch'] if on else t['track']}; position: relative"><div style="position: absolute; top: 3px; left: {21 if on else 3}px; width: 20px; height: 20px; border-radius: 10px; background: {t['sheet']}"></div></div>
+<div style="font-size: 14px; color: {t['ink']}">{said}</div></div>
+<div style="height: 3px"></div></div>'''
+
+def tab(t, name, on, bars):
+    c = t['ink'] if on else t['soft']
+    icon = ''.join(f'<div style="width: 4px; height: {b}px; border-radius: 2px; background: {c}; opacity: {1 if on else 0.6}"></div>' for b in bars)
+    return f'''<div style="display: flex; flex-direction: column; gap: 5px; flex: 1"><div style="display: flex; align-items: flex-end; gap: 3px; height: 14px">{icon}</div>
+<div style="font-size: 14px; font-weight: 500; color: {c}">{name}</div><div style="height: 3px; border-radius: 2px; background: {t['ink'] if on else t['track']}"></div></div>'''
+
+def pill(t, name, on=False):
+    if on: return f'<button style="height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: {t["ink"]}; color: {t["sheet"]}; font-size: 13px; font-weight: 500; white-space: nowrap">{name}</button>'
+    return f'<button style="height: 36px; padding: 0 14px; border: 1px solid {t["pill"]}; border-radius: 18px; background: transparent; color: {t["ink"]}; font-size: 13px; font-weight: 500; white-space: nowrap">{name}</button>'
+
+def board(title, t, name, lanes, tabs, values, hear, hint, meters, knob_html, foot):
+    svg = f'<svg role="img" aria-label="{title}" viewBox="0 0 {W} 256" style="width: {W}px; height: 256px; flex-shrink: 0">' + ''.join(lanes) + \
+          f'<text x="0" y="254" fill="{t["gsoft"]}" font-size="12">{foot}</text></svg>'
+    return f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{title}</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600&display=swap" rel="stylesheet">
+<style>
+body{{margin:0}}
+button{{font:inherit;cursor:pointer}}
+</style>
+</helmet>
+<div style="width: 860px; height: 600px; box-sizing: border-box; background: {t['ground']}; font-family: 'Bricolage Grotesque', sans-serif; color: {t['gink']}; position: relative; overflow: hidden">
+<div style="position: absolute; left: 18px; top: 18px; width: 824px; height: 394px; box-sizing: border-box; border-radius: 28px; background: {t['glass']}; border: 1px solid {t['edge']}; color: {t['gink']}; padding: 14px 22px 76px; display: flex; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px; width: 270px; flex-shrink: 0">
+<div style="display: flex; flex-direction: column; align-items: flex-start; height: 58px">
+<div style="font-size: 30px; font-weight: 600; letter-spacing: -0.03em; font-style: italic; line-height: 1">DAP</div>
+<div style="font-size: 14px; font-weight: 500; color: {t['gtouch']}">{name}</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-start">{knob_html}<div style="display: flex; flex-direction: column; gap: 14px; padding-top: 22px">{meters}</div></div>
+</div>
+{svg}
+</div>
+<div style="position: absolute; left: 44px; top: 344px; width: 772px; height: 236px; box-sizing: border-box; border-radius: 26px; background: {t['sheet']}; color: {t['ink']}; padding: 14px 26px 14px; display: flex; flex-direction: column; gap: 10px; box-shadow: {t['shadow']}">
+<div style="display: flex; gap: 22px">{''.join(tabs)}</div>
+<div style="display: grid; grid-template-columns: repeat({len(values)}, minmax(0, 1fr)); gap: {22 if len(values) < 5 else 16}px; flex-grow: 1; align-items: center">{''.join(values)}</div>
+<div style="display: flex; align-items: center; gap: 8px; min-height: 36px"><div style="font-size: 13px; color: {t['soft']}; margin-right: 4px">Hear</div>{''.join(hear)}<div style="flex-grow: 1; font-size: 12px; color: {t['soft']}; line-height: 1.35; margin-left: 10px">{hint}</div></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{{"$preview":{{"width":860,"height":600}}}}'>
+class Component extends DCLogic {{
+renderVals() {{
+return {{}};
+}}
+}}
+</script>
+</body>
+</html>
+'''
+
+NAME = 'Brimful'
+HELP = 'Drag a number to change it. Shift for fine. Double-click it to type one, or its line for the default.'
+
+def make(file, title, t, tab_on='Ride', how_far=75, hold=0, touched=None, hint=None, hear=0, quiet=False,
+         ceiling=-1.0, drive=3.9, true_peak=True, meters=(-3, -1)):
+    hf = how_far / 100.0
+    notes = {
+        'low': 'sits 0.6 dB under where it was' if hold < 50 else 'given back its place: 0.1 dB under',
+        'middle': 'sits 2.3 dB over' if hold < 50 else '0.2 dB over',
+        'top': 'sits 3.1 dB over' if hold < 50 else '0.3 dB over'}
+    if quiet:
+        notes = dict(low='', middle='', top='')
+    lanes, offs = [], []
+    for k, (nm, reads, kind, seed) in enumerate([('Low', 'to 250 Hz, pushed 4.1 dB', 'low', 3),
+                                                  ('Middle', 'to 3.5 kHz, pulled 0.5 dB', 'middle', 5),
+                                                  ('Top', 'pushed 2.2 dB', 'top', 7)]):
+        drawn, off = lane(t, k * 66, nm, reads, notes[kind], kind, seed, hf, touched=touched, quiet=quiet)
+        lanes.append(drawn); offs.append(off)
+    tp = 'true peak' if true_peak else 'by the sample'
+    lanes.append(ceiling_strip(t, 200, f'{ceiling:.1f} dB, {tp}: held to -1.01, never over' if not quiet else 'nothing to take', touched=touched, quiet=quiet))
+    tabs = [tab(t, 'Ride', tab_on == 'Ride', (4, 12, 7, 10)), tab(t, 'Bands', tab_on == 'Bands', (12, 8, 5)), tab(t, 'Ceiling', tab_on == 'Ceiling', (3, 3, 12))]
+    if tab_on == 'Ride':
+        values = [value(t, 'Ride', f'{how_far}', '%', how_far, touched == 'ride'), value(t, 'Round', '15', '%', 15),
+                  value(t, 'Rise', '0.30', 'ms', 20), value(t, 'Fall', '120', 'ms', 45)]
+    elif tab_on == 'Bands':
+        values = [value(t, 'Low', '+4.1', 'dB', 67, touched == 'mark', bipolar=50), value(t, 'Middle', '-0.5', 'dB', 48, bipolar=50),
+                  value(t, 'Top', '+2.2', 'dB', 59, bipolar=50), value(t, 'Low to', '250', 'Hz', 38),
+                  value(t, 'Middle to', '3.5', 'kHz', 40), value(t, 'Hold', f'{hold}', '%', hold, touched == 'hold')]
+    else:
+        values = [value(t, 'Ceiling', f'{ceiling:.1f}', 'dB', 85, touched == 'ceiling'), value(t, 'Ahead', '3.0', 'ms', 30),
+                  switch(t, 'True peak', true_peak, 'On' if true_peak else 'Off'), value(t, 'Latency', '27.7', 'ms', 0, soft=True)]
+    hears = [pill(t, n, i == hear) for i, n in enumerate(['Out', 'Taken', 'Low', 'Middle', 'Top'])]
+    m = meter(t, 'In', meters[0]) + meter(t, 'Out', meters[1])
+    foot = 'Dim: as each band comes in. Solid: as it goes on. Dashed: its mark.' if touched != 'ride' else 'Purple: what Ride takes off each band, as it is set now.'
+    open(f'project/{file}.dc.html', 'w').write(board(title, t, NAME, lanes, tabs, values, hears, hint or HELP, m, knob(t, drive, ceiling, touched == 'drive'), foot))
+
+make('Main', 'At rest: three bands ridden, then the ceiling', DARK)
+make('Ride', 'Ride held: what it takes off each band, in purple', DARK, how_far=90, touched='ride',
+     hint='Ride: how far a band over its mark is brought back. At 75%, a band 12 dB over comes out 3 dB over.')
+make('Hold', 'Bands, with Hold held: the balance given back', DARK, tab_on='Bands', hold=100, touched='hold',
+     hint='Hold: how much of its place in the balance each band is given back. At 0 the low end leans down; at 100 it holds.')
+make('Ceiling', 'Ceiling held, by true peak', DARK, tab_on='Ceiling', touched='ceiling', ceiling=-1.0,
+     hint='Ceiling: nothing passes it, between the samples either, on a meter 32 times finer nor on the standard one.')
+make('Taken', 'Hearing what it takes, alone', DARK, hear=1,
+     hint='Taken: only what the bands and the ceiling took, at the level it went, with the music gone.')
+make('Quiet', 'Nothing over its mark: nothing touched', DARK, quiet=True, meters=(-18, -14),
+     hint='No band is over its mark: what comes out is what went in, to the sample, 27.7 ms late.')
+make('Light', 'Light theme: the sheet turns, the glass stays', LIGHT)
+
+boards = [("Main", "At rest: three bands ridden, then the ceiling"), ("Ride", "Ride held: purple for what it takes"),
+          ("Hold", "Bands tab, Hold held: the balance given back"), ("Ceiling", "Ceiling held, by true peak"),
+          ("Taken", "Hear what it takes, alone"), ("Quiet", "Nothing over its mark"), ("Light", "Light theme")]
+canvas = {"v": 3, "createdOnFiles": {"v": 1, "at": "2026-12-09T05:20:00Z"}, "title": "Brimful: bands ridden into a ceiling that holds",
+  "launch": {"view": "canvas"}, "pages": [],
+  "boards": {f"{n}.dc.html": {"x": (i % 4) * 940, "y": (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(boards)},
+  "order": [f"{n}.dc.html" for n, _ in boards],
+  "notes": {
+    "head": {"x": 0, "y": -300, "text": "Brimful: bands ridden into a ceiling that holds", "kind": "title1", "maxW": 3680},
+    "n1": {"x": 0, "y": 1480, "w": 560, "text": "What you heard as better than your chain, made a plugin. The sound is cut where Kraftur cuts it, at 250 Hz and 3.5 kHz, with no turn of phase; each band has a gain that rides it towards a mark of its own, set by the push you gave each band in Kraftur; then a ceiling that looks 3 ms ahead and holds by true peak. The picture is the three bands over the last four seconds, each as it comes in and as it goes on, with its mark, and under them what the ceiling took. Each band says where it now sits in the balance, which is what you heard move."},
+    "n2": {"x": 640, "y": 1480, "w": 560, "text": "The settings. Level, the kit's one knob: In is the drive into it, Out the ceiling, and linked they move as one, so pushing harder plays at the same loudness to compare. Ride is how far a band is brought back (75% is what you heard); Round is how much goes round the bands untouched (15%, Kraftur's dry); Rise and Fall the bands' speeds. Bands: each band's push, and Hold, how much of the balance it is given back, from your lean to none. Ceiling: the ceiling, how far it looks ahead, true peak, and the latency it costs. Hear plays the result, what was taken alone, or one band."},
+    "n3": {"x": 1280, "y": 1480, "w": 560, "text": "Decided by the owner, 9 December 2026: the name is Brimful; Hold stays; the borders are set on the Bands tab, beside each band's push. Still to come, and not drawn: loudness (momentary, short, whole) and loudness range, and dither."}},
+  "designSystems": []}
+json.dump(canvas, open('project/canvas.json', 'w'))
+print('made', sorted(os.listdir('project')))

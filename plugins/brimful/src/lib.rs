@@ -1,0 +1,389 @@
+//! Brimful: a limiter for a loud mix. The sound is driven into three
+//! bands cut where the owner's Kraftur cuts them, each with a gain that
+//! rides it towards a mark of its own, and then into a ceiling that
+//! looks ahead and holds by true peak (`docs/limiter.md`, "The owner's
+//! ear on a limiter"). Each band's push sets how far under the ceiling
+//! its mark is; Hold gives each band back its place in the balance,
+//! which the riding moves. The editor draws each band as it came in and
+//! as it went on, its mark, where it now sits in the balance, and what
+//! the ceiling took.
+
+use kit::level::{db_to_gain, peak, to_fraction};
+use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
+use kit_dsp::{BandRide, Ceiling, Match, RIDE_BANDS, RideShape, Smooth};
+
+// Indexes into PARAMS, for `Block`.
+pub const RIDE: usize = 0;
+pub const ROUND: usize = 1;
+pub const RISE: usize = 2;
+pub const FALL: usize = 3;
+/// The three pushes, low first.
+pub const PUSH: usize = 4;
+pub const LOW_TO: usize = 7;
+pub const MIDDLE_TO: usize = 8;
+pub const HOLD: usize = 9;
+/// The ceiling, which is the outer ring of the level knob.
+pub const OUTPUT: usize = 10;
+pub const AHEAD: usize = 11;
+pub const TRUE_PEAK: usize = 12;
+pub const HEAR: usize = 13;
+pub const GAIN_IN: usize = 14;
+pub const LINK: usize = 15;
+pub const BYPASS: usize = 16;
+pub const MATCH: usize = 17;
+
+// What Hear plays.
+pub const HEAR_OUT: usize = 0;
+pub const HEAR_TAKEN: usize = 1;
+/// The low band alone; the middle and the top follow it.
+pub const HEAR_LOW: usize = 2;
+
+// Indexes into METERS.
+pub const INPUT: usize = 0;
+pub const LEVEL: usize = 1;
+/// Each band's highest as it came in and as it went on, low first, in
+/// pairs.
+pub const BAND_LEVELS: usize = 2;
+/// The gain on what the ceiling let out: its least in the block.
+pub const CEILING_GAIN: usize = 8;
+/// Where each band sits in the balance against where it came in,
+/// low first (`lean_told`).
+pub const LEAN: usize = 9;
+
+/// How far a lean is told either way, in dB: the meter's fraction is
+/// `(lean + LEAN_DB) / (2 * LEAN_DB)`.
+pub const LEAN_DB: f32 = 12.0;
+
+/// A lean in dB as its meter tells it.
+pub fn lean_told(db: f32) -> f64 {
+    (((db + LEAN_DB) / (2.0 * LEAN_DB)).clamp(0.0, 1.0)) as f64
+}
+
+// How fast a moved drive is followed, in ms.
+const EASE_MS: f32 = 20.0;
+
+// A sound made to wait a fixed number of samples: what went in that
+// long ago comes out. Wrapped by a compare, which costs a great deal
+// less than a remainder at every sample.
+struct Waiting {
+    ring: Vec<f32>,
+    at: usize,
+}
+
+impl Waiting {
+    fn new(late: usize) -> Self {
+        Self {
+            ring: vec![0.0; late],
+            at: 0,
+        }
+    }
+
+    #[inline]
+    fn next(&mut self, x: f32) -> f32 {
+        if self.ring.is_empty() {
+            return x;
+        }
+        let out = std::mem::replace(&mut self.ring[self.at], x);
+        self.at = if self.at + 1 == self.ring.len() {
+            0
+        } else {
+            self.at + 1
+        };
+        out
+    }
+
+    fn reset(&mut self) {
+        self.ring.fill(0.0);
+    }
+}
+
+pub struct Brimful {
+    rate: f32,
+    // How far ahead the ceiling looks and whether it holds by true
+    // peak, as they were when the plugin was last started: the latency
+    // follows them.
+    ahead_ms: f32,
+    true_peak: bool,
+    ride: BandRide,
+    ceiling: Ceiling,
+    drive: Smooth,
+    matcher: Match,
+    // The sound as driven, waiting as long as what comes out, for
+    // Taken; each band as it went on, waiting as long as the ceiling
+    // takes, to be heard alone; and what came in, waiting as long, for
+    // matching.
+    driven: [Waiting; 2],
+    bands: [[Waiting; 2]; RIDE_BANDS],
+    heard: Waiting,
+}
+
+impl Brimful {
+    fn shape(block: &Block) -> RideShape {
+        let ceiling = db_to_gain(block.value(OUTPUT));
+        RideShape {
+            borders: [block.value(LOW_TO), block.value(MIDDLE_TO)],
+            marks: std::array::from_fn(|band| ceiling * db_to_gain(-block.value(PUSH + band))),
+            attack_ms: block.value(RISE),
+            release_ms: block.value(FALL),
+            how_far: block.value(RIDE) / 100.0,
+            dry: block.value(ROUND) / 100.0,
+            hold: block.value(HOLD) / 100.0,
+        }
+    }
+
+    fn latency_samples(&self) -> usize {
+        self.ride.delay() + self.ceiling.delay()
+    }
+}
+
+// The settings that the latency follows, read from a host's list.
+fn ahead_of(settings: &[f64]) -> (f32, bool) {
+    let at = |i: usize| Brimful::PARAMS[i].plain(settings[i]);
+    (at(AHEAD) as f32, at(TRUE_PEAK) >= 0.5)
+}
+
+impl Plugin for Brimful {
+    const CATEGORY: kit::Category = kit::Category::Mastering;
+    const INFO: &'static Info = &Info {
+        name: "Brimful",
+        vendor: kit::VENDOR,
+        url: "https://github.com/doesdev/daily-audio-plugin",
+        description: "Three bands ridden into a ceiling that holds",
+        version: env!("CARGO_PKG_VERSION"),
+        // Fixed for good: hosts save projects by these three.
+        clap_id: "dev.doesdev.brimful",
+        vst3_processor: [0x82A9_5801, 0x27A8_EAF7, 0x25E8_FB3F, 0x3117_2051],
+        vst3_controller: [0x5A21_DBC9, 0xCE10_7D4A, 0x2B1E_BB16, 0x480D_49CB],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        // Larger than most: three bands and the ceiling share the glass.
+        size: (1000, 660),
+        min_size: (750, 495),
+    };
+
+    // The ids are fixed for good too. A new setting takes the next id
+    // and goes wherever it reads best; none is ever reused.
+    const PARAMS: &'static [Param] = &[
+        range(0, "ride", "Ride", "Ride", (0.0, 100.0, 75.0), "%")
+            .step(1.0)
+            .decimals(0)
+            .about("How far a band over its mark is brought back towards it: at 75%, a band 12 dB over comes out 3 dB over, for the ceiling"),
+        range(1, "round", "Round", "Ride", (0.0, 100.0, 15.0), "%")
+            .step(1.0)
+            .decimals(0)
+            .about("How much of the sound goes round the bands untouched, into the ceiling"),
+        range(2, "rise", "Rise", "Ride", (0.05, 10.0, 0.3), "ms")
+            .skew(3.0)
+            .step(0.01)
+            .decimals(2)
+            .about("How soon a band's gain follows it down"),
+        range(3, "fall", "Fall", "Ride", (10.0, 1000.0, 120.0), "ms")
+            .skew(3.0)
+            .step(1.0)
+            .decimals(0)
+            .about("How soon a band's gain comes back up once it is under its mark"),
+        range(4, "push_low", "Low", "Bands", (-5.0, 10.0, 4.1), "dB")
+            .step(0.1)
+            .decimals(1)
+            .about("How much harder the low band is pushed into its ride: its mark is this far under the ceiling"),
+        range(5, "push_middle", "Middle", "Bands", (-5.0, 10.0, -0.5), "dB")
+            .step(0.1)
+            .decimals(1)
+            .about("How much harder the middle band is pushed into its ride: its mark is this far under the ceiling"),
+        range(6, "push_top", "Top", "Bands", (-5.0, 10.0, 2.2), "dB")
+            .step(0.1)
+            .decimals(1)
+            .about("How much harder the top band is pushed into its ride: its mark is this far under the ceiling"),
+        range(7, "low_to", "Low to", "Bands", (60.0, 1000.0, 250.0), "Hz")
+            .skew(3.0)
+            .step(1.0)
+            .decimals(0)
+            .about("Where the low band meets the middle"),
+        range(8, "middle_to", "Middle to", "Bands", (1000.0, 12_000.0, 3500.0), "Hz")
+            .skew(3.0)
+            .step(1.0)
+            .decimals(0)
+            .about("Where the middle band meets the top"),
+        range(9, "hold", "Hold", "Bands", (0.0, 100.0, 0.0), "%")
+            .step(1.0)
+            .decimals(0)
+            .about("How much of its place in the balance each band is given back. At 0 the band ridden hardest sits lower; at 100 each sits where it came in"),
+        range(10, "output", "Ceiling", "Ceiling", (-24.0, 0.0, -1.0), "dB")
+            .step(0.1)
+            .decimals(1)
+            .about("Nothing goes past it, between the samples either with true peak on"),
+        range(11, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 3.0), "ms")
+            .skew(2.0)
+            .step(0.1)
+            .decimals(1)
+            .about("How far the ceiling looks ahead: its gain falls over this long before a peak and rises as fast after"),
+        toggle(12, "true_peak", "True peak", "Ceiling", true)
+            .about("Hold the ceiling between the samples too, as a meter 32 times finer reads them; the top 4% of the band is taken off first"),
+        list(
+            13,
+            "hear",
+            "Hear",
+            "Ceiling",
+            &["Out", "Taken", "Low", "Middle", "Top"],
+            HEAR_OUT,
+        )
+        .about("Play what goes out, what was taken off alone, or one band as it went on"),
+        kit::input_level(14).about("How hard the sound is driven into the bands and the ceiling"),
+        kit::level_link(15),
+        kit::bypass(16),
+        kit::level_match(17),
+    ];
+
+    const METERS: &'static [Param] = &[
+        meter(18, "input", "In"),
+        meter(19, "level", "Out"),
+        meter(20, "low_in", "Low in"),
+        meter(21, "low_out", "Low out"),
+        meter(22, "middle_in", "Middle in"),
+        meter(23, "middle_out", "Middle out"),
+        meter(24, "top_in", "Top in"),
+        meter(25, "top_out", "Top out"),
+        meter(26, "taken", "Ceiling"),
+        meter(27, "lean_low", "Low lean"),
+        meter(28, "lean_middle", "Middle lean"),
+        meter(29, "lean_top", "Top lean"),
+    ];
+
+    const ASSETS: &'static [Asset] = &[
+        ("/main.js", "text/javascript", include_str!("../ui/main.js")),
+        ("/style.css", "text/css", include_str!("../ui/style.css")),
+    ];
+
+    fn new() -> Self {
+        let rate = 48_000.0;
+        let ride = BandRide::new(rate, &RideShape::default());
+        let ceiling = Ceiling::new(rate, 3.0, true);
+        Self {
+            rate,
+            ahead_ms: 3.0,
+            true_peak: true,
+            ride,
+            ceiling,
+            drive: Smooth::new(1.0, EASE_MS, rate),
+            matcher: Match::new(rate),
+            driven: std::array::from_fn(|_| Waiting::new(0)),
+            bands: std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(0))),
+            heard: Waiting::new(0),
+        }
+    }
+
+    // The latency follows how far the ceiling looks ahead and whether
+    // it holds by true peak, as they stood when it was last started.
+    fn settle(&mut self, settings: &[f64]) {
+        (self.ahead_ms, self.true_peak) = ahead_of(settings);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let (ahead, true_peak) = ahead_of(settings);
+        (ahead * 10.0).round() as u32 * 2 + true_peak as u32
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        let at = |index: usize| Self::PARAMS[index].default as f32;
+        self.rate = rate;
+        self.ride = BandRide::new(rate, &RideShape::default());
+        self.ceiling = Ceiling::new(rate, self.ahead_ms, self.true_peak);
+        self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
+        self.matcher = Match::new(rate);
+        let late = self.latency_samples();
+        let ceiling_late = self.ceiling.delay();
+        self.driven = std::array::from_fn(|_| Waiting::new(late));
+        self.bands = std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(ceiling_late)));
+        self.heard = Waiting::new(late);
+    }
+
+    fn latency(&self) -> u32 {
+        self.latency_samples() as u32
+    }
+
+    fn reset(&mut self) {
+        self.ride.reset();
+        self.ceiling.reset();
+        self.matcher.reset();
+        self.driven.iter_mut().for_each(Waiting::reset);
+        self.bands.iter_mut().flatten().for_each(Waiting::reset);
+        self.heard.reset();
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let shape = Self::shape(block);
+        self.ride.set(&shape);
+        self.ride.tend();
+        let ceiling = db_to_gain(block.value(OUTPUT));
+        self.ceiling.set_ceiling(ceiling);
+        let drive = db_to_gain(block.value(GAIN_IN));
+        let hear = block.choice(HEAR);
+        // Matching rests while something other than the result is
+        // heard, and only ever turns it down, so the ceiling holds.
+        let matching = block.choice(MATCH) == 1 && hear == HEAR_OUT;
+        let sides = block.outputs().min(2);
+
+        let mut heard = 0.0f32;
+        for ch in 0..block.inputs().min(2) {
+            heard = heard.max(peak(block.input(ch)));
+        }
+        let mut least = 1.0f32;
+        for i in 0..block.frames() {
+            let drive = self.drive.next(drive);
+            let input = |ch: usize| {
+                let ch = ch.min(block.inputs().saturating_sub(1));
+                block.input(ch).get(i).copied().unwrap_or(0.0)
+            };
+            let (left, right) = (input(0), input(1));
+            let (l, r) = (left * drive, right * drive);
+            let ridden = self.ride.next(l, r);
+            let (out_l, out_r) = self.ceiling.next(ridden.0, ridden.1);
+            least = least.min(self.ceiling.gain());
+            // What came in, as late as what goes out: for matching, and
+            // for Taken.
+            let heard_now = self.heard.next(left * left + right * right);
+            let driven = [self.driven[0].next(l), self.driven[1].next(r)];
+            // Each band as it went on, as late as the ceiling, to be
+            // heard alone.
+            let alone = self.ride.bands();
+            let mut band_late = [0.0f32; 2];
+            for (band, both) in alone.iter().enumerate() {
+                for (ch, x) in both.iter().enumerate() {
+                    let y = self.bands[band][ch].next(*x);
+                    if hear == HEAR_LOW + band {
+                        band_late[ch] = y;
+                    }
+                }
+            }
+            let out = [out_l, out_r];
+            let made = out_l * out_l + out_r * out_r;
+            let gain = self.matcher.next(heard_now, made, matching).min(1.0);
+            for (ch, out) in out.iter().enumerate().take(sides) {
+                block.output(ch)[i] = match hear {
+                    HEAR_OUT => out * gain,
+                    HEAR_TAKEN => driven[ch] - out,
+                    _ => band_late[ch],
+                };
+            }
+        }
+
+        let mut loudest = 0.0f32;
+        for ch in 0..block.outputs() {
+            loudest = loudest.max(peak(block.output(ch)));
+        }
+        block.meter(INPUT, to_fraction(heard));
+        block.meter(LEVEL, to_fraction(loudest));
+        for (band, [came, went]) in self.ride.band_peaks().into_iter().enumerate() {
+            block.meter(BAND_LEVELS + 2 * band, to_fraction(came));
+            block.meter(BAND_LEVELS + 2 * band + 1, to_fraction(went));
+            block.meter(LEAN + band, lean_told(self.ride.lean(band)));
+        }
+        block.meter(CEILING_GAIN, to_fraction(least));
+    }
+}
+
+kit_vst3::export!(Brimful);
+kit_clap::export!(Brimful);

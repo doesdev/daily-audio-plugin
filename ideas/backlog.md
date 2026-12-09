@@ -60,6 +60,14 @@ given back; a reading of the squeeze from the mix around the hits,
 for when no bus that holds is sent; and the limiter the fitted keys
 were built for, which knows the buses and so need not take them back.
 
+The run of 2026-12-09, with the owner, made the first stage of that
+limiter's plan (`docs/limiter.md`): Brimful, three bands ridden into a
+ceiling held by true peak, which shows how far the bands move the
+balance and gives it back with Hold. Left from it: the rest of that
+plan, the clipper before the ceiling and middle and side among them,
+and loudness readings and dither on its face; and not searched, a
+limiter that knows the buses through the fitted keys.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 

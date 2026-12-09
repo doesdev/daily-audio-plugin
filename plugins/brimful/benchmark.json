@@ -1,0 +1,65 @@
+{
+  "plugin": "brimful",
+  "kind": "Mastering limiting: a loud mix brought under a ceiling it never passes",
+  "leaders": [
+    {
+      "who": "FabFilter Pro-L 2",
+      "does": "Paid. One band with a fast and a slow stage and eight styles, lookahead to 5 ms, true peak limiting with oversampling to 32 times, level and gain reduction over time on its face, loudness meters, audition at matched level and of the difference",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+    },
+    {
+      "who": "iZotope Ozone 12 Maximizer",
+      "does": "Paid. IRC 5 limits in four bands with different timing in each, a transient emphasis and a soft clip before it, and gain reduction over time; sold inside a mastering suite",
+      "source": "https://www.izotope.com/en/learn/inside-ozone-12"
+    },
+    {
+      "who": "DMG Limitless",
+      "does": "Paid. Up to six bands, each with a fast and a slow limiter, and Separation for how far the bands go their own way; a clipper, dither, and a picture of peak level across the spectrum with what is taken shaded",
+      "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Each of its three bands over the last four seconds, as it came in, dim, and as it went on, solid, with its mark dashed across it; beside each, in words, where it now sits in the balance against where it came in; and under them what the ceiling took. What Ride takes turns purple while it is held, the marks while a push or the ceiling is, and the words on the balance while Hold is. Pro-L 2 shows the whole's level and gain reduction, Limitless peak level by pitch; none shows what the bands do to the balance. Under them in one respect: no loudness readings on the face yet."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away. The pushes step by a tenth of a dB, the borders by the hertz."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Match only ever turns it down, so the ceiling holds while comparing. The level knob's two rings, linked, push harder in and bring the ceiling down as far, for a fair listen. Hear plays what was taken off alone, as Pro-L 2's difference does, or any one band as it went on."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting says at the foot what it does, and each band says in words where it reaches, how hard it is pushed and where it sits in the balance. The ceiling says what it holds to and how much it is taking now."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the lanes drawn at whatever size the glass is and the words under them made smaller within reason where it is narrow."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and the balance in words, which is its own. But one person has heard it, on one mix of his own; the leaders are proven on many. Not tried in a real host here."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Seven of its own, by use: Kraftur's bands ridden, ridden gently, ridden hard, the balance held, half the lean, a plain ceiling, the low end kept down. The leaders ship many by genre."
+    }
+  },
+  "tools": {
+    "mix": "A mix of the dry sound after the ceiling would pass the ceiling, which is the one thing a limiter must not do. Round is its mix: how much of the sound goes round the bands untouched, into the ceiling, which still holds",
+    "match": true,
+    "mid_side": "Not yet: the bands and the ceiling take each side alike, linked, so the picture between the speakers does not move. Middle and side are the limiter plan's third stage (docs/limiter.md)",
+    "tube": "There is no valve in it: it rides gains and holds a ceiling",
+    "transformer": "There is no transformer in it: it rides gains and holds a ceiling",
+    "quality": "It bends nothing: each band's gain moves over a fraction of a millisecond or more, and the ceiling's over its lookahead, and with true peak on what lies over 92% of the way to the top is taken off first, so what a moving gain adds has room and does not fold. Oversampling would buy nothing for its cost",
+    "levels": true,
+    "stereo": "It never splits the sound into middle and side, so there is no side to keep bass off",
+    "bands": "Its own three bands are what it is, with borders of their own on the Bands tab; a mix by band after the ceiling would pass the ceiling",
+    "follow": "It is worked by the sound it limits: a key from another track is a later stage, with the kit's fitted keys (docs/limiter.md)",
+    "eq": "Its bands ride the mix, they do not shape it: each is given back its place with Hold, and an equaliser would be another plugin before it",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+  }
+}
