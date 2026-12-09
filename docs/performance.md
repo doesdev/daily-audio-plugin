@@ -532,6 +532,20 @@ same moves takes 31%, against 17% with nothing moved.
   blocks of 16 and 32 both went over 10% in some rounds. The cure
   named above for Second Wind, its split at half the rate over 64
   kHz, would take both off the line; it is brought to the owner.
+- Seen on 9 December 2026 on CI's Windows machine, on two pull
+  requests that touched no plugin: Hindsight's budget at 44.1 kHz,
+  the first rate timed, read 10.1% to 10.5% in blocks of 64 and
+  4,096, where 48 kHz read 6% to 7% in the same runs and 44.1 kHz in
+  blocks of 16, timed first of all, 6%. What ran beside those first
+  seconds was the check added the day before that plays every plugin
+  at every rate a host may ask for: a quarter of a second at each, 3
+  to 6 seconds of work, most of it at 384 and 768 kHz. It now plays
+  the same 8,192 samples at each rate, under a second. The budget's
+  lock keeps only the allocation counts from running beside a pass,
+  not the other checks that play; holding it for all of them was
+  tried, and on the daily machine timings read no better for it, so
+  it was left. If a timing is seen high again at the first rate only,
+  that is the next thing to look at.
 - Seen on 7 December 2026, on the Linux machine the daily run uses,
   with other builds running beside it: Aftersound's
   `a_reset_fits_in_a_small_buffer` took 112 microseconds where a
