@@ -545,9 +545,14 @@ what they are for. `next_fitted` takes up to two keys that are in
 the sound but changed on the way into it, a bus sent to a side input
 of a plugin on the master, and finds each as it sits there:
 `fitted(key)` is the key as found, `fitted_strikes(key)` its hits
-alone, `squeeze()` the one quick gain both carry, and `key_lag(key)`
-how far ahead of the sound the key arrives (Hindsight is the first
-plugin on these). Second Wind is the first plugin on the split (its
+alone, `squeeze()` the one quick gain both carry, `squeeze_of(key)`
+each key's own, and `key_lag(key)` how far ahead of the sound the
+key arrives (Hindsight is the first plugin on these). The split with
+two keys is 5% of a core at 48 kHz and costs by the sample, so over
+64 kHz Hindsight works at half the rate: `kit_dsp::Halved` brings
+one sound down (`down`, two samples in and one out) or back up
+(`up`), `delay()` samples late for the round trip, and the sound
+itself waits beside it and never goes through it. Second Wind is the first plugin on the split (its
 strikes kept and played again as the ring falls); it takes the
 sensitivity as a setting of its own and leaves the length and tilt
 at the kit's.
