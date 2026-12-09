@@ -490,8 +490,29 @@ same moves takes 31%, against 17% with nothing moved.
   the reset, and two thirds of that is its ongoing reading
   (`transient_ongoing.rs`) filling about 400 kilobytes of rows with
   naught at 96 kHz, where the check's own rule is that what must be
-  cleared is marked as empty, not emptied. That is the repair, a kit
-  change in its own pull request, and it is brought to the owner.
+  cleared is marked as empty, not emptied. Repaired the same day, at
+  the owner's word: the ongoing reading now marks what comes out as
+  not yet made, and empties the rows its frames read over the hop
+  after a reset, a little a sample, before anything reads them; it
+  carries on to the bit as one made new. Hindsight's reset, timed
+  alone as the check times it, three runs: 36, 40 and 44
+  microseconds, from 90 to 124. What is left is the split's other
+  rows and the fitted keys' rings, which are emptied at once and
+  could be marked the same way if it is ever near the line again.
+  In that repair's own full check Hindsight's `is_within_budget`
+  failed once, 10.3% at 96 kHz in blocks of 32. Timed four times
+  more with the reading as it was on main and as repaired, in turns:
+  both read 5.4% to 11%, main's highest 10.4%, with no difference
+  between them past the spread. Hindsight is near the line at 96 kHz
+  on this machine, as Second Wind is, and the check was run again.
+  Run again, every test passed but three timings: Brimful's budget at
+  15% (it has no split, and passed alone straight after), Quench's
+  tail and Second Wind's budget. Second Wind failed alone as well;
+  timed three times each way in turns, at 96 kHz in blocks of 4,096
+  it read 7.6% to 8.4% repaired and 8.1% to 8.3% as on main, and in
+  blocks of 16 and 32 both went over 10% in some rounds. The cure
+  named above for Second Wind, its split at half the rate over 64
+  kHz, would take both off the line; it is brought to the owner.
 - Seen on 7 December 2026, on the Linux machine the daily run uses,
   with other builds running beside it: Aftersound's
   `a_reset_fits_in_a_small_buffer` took 112 microseconds where a

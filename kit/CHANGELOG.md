@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- A transient split's reset no longer risks a dropout at a small
+  buffer. Its reading of what is going on emptied about 400 kilobytes
+  at once on a reset at 96 kHz; it now marks them empty and empties
+  them over the next hop, before they are read, and sounds as a new
+  one would, to the bit. Hindsight's reset, the slowest, went from 90
+  to 124 microseconds on the daily machine to about 40, where the
+  check allows 85; Second Wind's falls as well.
 - Every plugin is held to a new check, `plays_at_any_rate_a_host_may_ask_for`:
   it is started and played at rates from 1 kHz to 768 kHz, and at
   rates with fractions, and must neither stop nor give anything but
