@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- Moving a border of the ridden bands while playing no longer risks a
+  dropout at a small buffer. Its new filter is worked out over the
+  next few blocks, where one block did all of it, and was done again
+  every block while the last move was still being crossed: at 96 kHz
+  in blocks of 16 that block took more than its own length, and now
+  the worst takes under a third. The border arrives a few blocks
+  later, and the filter it arrives at is the same.
 - The ceiling by true peak costs less: its two filters are summed folded,
   each tap once, and at double rates and over it takes off what lies
   above 22 kHz, where a reading an eighth as long holds it. Below 22

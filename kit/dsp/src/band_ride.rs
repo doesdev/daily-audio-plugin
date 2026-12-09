@@ -65,6 +65,10 @@ const LOWEST_SECOND_HZ: f32 = 1000.0;
 /// Over how long a band's place in the balance is read, for Hold and
 /// the lean, in seconds.
 pub const HOLD_S: f32 = 3.0;
+// How many steps of working out a moved border are done in one go: a
+// step is one point of the shape, one step of the transform or one
+// tap, about as much work as the kit's band filters cut in one go.
+const WORK_PART: usize = 4096;
 // Hold gives a band back no more than this, as a gain.
 const MOST_GIVEN: f32 = 4.0;
 // The filters are left whole for this share of their reach and eased
@@ -116,9 +120,12 @@ pub struct BandRide {
     shape: RideShape,
     // The low-passes at the two borders, each on both sides.
     lows: [Bands; 2],
-    // The borders they were made for, and what is waiting to be
-    // worked out while the last change is still being crossed to.
+    // The borders they were made for; a moved border being worked out,
+    // a part each block; and which was last, so that two moving at
+    // once take turns.
     made: [f32; 2],
+    working: Option<Working>,
+    last_worked: usize,
     // Where a low-pass is worked out, by transform.
     fft: Fft,
     re: Vec<f64>,
@@ -141,6 +148,20 @@ pub struct BandRide {
     last_bands: [[f32; 2]; RIDE_BANDS],
     #[cfg(test)]
     last: [f32; RIDE_BANDS],
+    // The steps of working out a border the last go took.
+    #[cfg(test)]
+    steps: usize,
+}
+
+// A moved border being worked out: which low-pass, for what border,
+// and how many steps are done, counting the shape's points, then the
+// transform's steps, then making it pass a steady level whole, then
+// handing it over.
+#[derive(Clone, Copy)]
+struct Working {
+    which: usize,
+    hz: f32,
+    at: usize,
 }
 
 // Where the powers start: alike, so nothing is given or leant before
@@ -173,6 +194,8 @@ impl BandRide {
                 Bands::shaped(rate, SECOND_MS, |n| (n == 0) as u8 as f64),
             ],
             made: [0.0; 2],
+            working: None,
+            last_worked: 1,
             fft: Fft::new(size),
             re: vec![0.0; size],
             im: vec![0.0; size],
@@ -188,6 +211,8 @@ impl BandRide {
             last_bands: [[0.0; 2]; RIDE_BANDS],
             #[cfg(test)]
             last: [0.0; RIDE_BANDS],
+            #[cfg(test)]
+            steps: 0,
         };
         for (which, ms) in [LATENCY_MS, SECOND_MS].into_iter().enumerate() {
             let border = ride.border(which);
@@ -200,7 +225,8 @@ impl BandRide {
     }
 
     /// Takes a new shape. Speeds, marks and how far at once; a border
-    /// moved is crossed to over the next blocks (`tend`).
+    /// moved is worked out and crossed to over the next blocks
+    /// (`tend`).
     pub fn set(&mut self, shape: &RideShape) {
         if shape.attack_ms != self.shape.attack_ms || shape.release_ms != self.shape.release_ms {
             self.followers
@@ -208,7 +234,6 @@ impl BandRide {
                 .for_each(|f| f.retune(shape.attack_ms, shape.release_ms, self.rate));
         }
         self.shape = *shape;
-        self.tend_borders();
     }
 
     /// Once a block: carries on the crossing to a moved border.
@@ -339,37 +364,99 @@ impl BandRide {
         self.shape.borders[which].clamp(lowest, 0.45 * self.rate)
     }
 
-    // Starts working out a low-pass whose border has moved, if the one
-    // before has been crossed to.
+    // Works on a low-pass whose border has moved, a part at a time so
+    // that no one block pays for the whole transform, and hands it
+    // over once the one before has been crossed to.
     fn tend_borders(&mut self) {
-        for which in 0..2 {
-            let border = self.border(which);
-            if border == self.made[which] {
-                continue;
-            }
-            self.work_out(border, which);
-            let (re, window) = (&self.re, &self.windows[which]);
-            if self.lows[which].reshape(|n| re[n] * window[n]) {
-                self.made[which] = border;
-            }
+        #[cfg(test)]
+        {
+            self.steps = 0;
         }
+        // A border moved back to where it was needs nothing.
+        if let Some(w) = self.working
+            && self.border(w.which) == self.made[w.which]
+        {
+            self.working = None;
+        }
+        if self.working.is_none() {
+            let first = self.last_worked ^ 1;
+            let moved = [first, first ^ 1]
+                .into_iter()
+                .find(|&which| self.border(which) != self.made[which]);
+            let Some(which) = moved else {
+                return;
+            };
+            let hz = self.border(which);
+            self.working = Some(Working { which, hz, at: 0 });
+            self.last_worked = which;
+        }
+        let Some(mut w) = self.working else {
+            return;
+        };
+        let (points, steps) = (self.re.len() / 2 + 1, self.fft.steps());
+        let done = if w.at < points {
+            let to = (w.at + WORK_PART).min(points);
+            self.respond(w.hz, w.at, to);
+            to - w.at
+        } else if w.at < points + steps {
+            let (from, to) = (w.at - points, (w.at - points + WORK_PART).min(steps));
+            self.fft.part(&mut self.re, &mut self.im, true, from, to);
+            to - from
+        } else if w.at == points + steps {
+            self.make_whole(w.which);
+            1
+        } else {
+            let (re, window) = (&self.re, &self.windows[w.which]);
+            if self.lows[w.which].reshape(|n| re[n] * window[n]) {
+                self.made[w.which] = w.hz;
+                self.working = None;
+            }
+            #[cfg(test)]
+            {
+                self.steps = window.len();
+            }
+            return;
+        };
+        #[cfg(test)]
+        {
+            self.steps = match w.at == points + steps {
+                true => self.windows[w.which].len(),
+                false => done,
+            };
+        }
+        w.at += done;
+        self.working = Some(w);
     }
 
     // The low-pass at `hz`, its taps from the middle out at the start
     // of `re`: the gentle shape with no turn of phase, back from the
-    // transform, made to pass a steady level whole once windowed.
+    // transform, made to pass a steady level whole once windowed. All
+    // at once, for before the sound starts.
     fn work_out(&mut self, hz: f32, which: usize) {
+        self.respond(hz, 0, self.re.len() / 2 + 1);
+        self.fft.run(&mut self.re, &mut self.im, true);
+        self.make_whole(which);
+    }
+
+    // Points `from` to `to` of the gentle shape at `hz`, from the
+    // bottom to the middle of the transform, mirrored above it.
+    fn respond(&mut self, hz: f32, from: usize, to: usize) {
         let size = self.re.len();
         let step = self.rate as f64 / size as f64;
-        for k in 0..=size / 2 {
+        for k in from..to {
             let gain = 1.0 / (1.0 + (k as f64 * step / hz as f64).powi(2 * ORDER)).sqrt();
             self.re[k] = gain;
+            self.im[k] = 0.0;
             if k > 0 && k < size / 2 {
                 self.re[size - k] = gain;
+                self.im[size - k] = 0.0;
             }
         }
-        self.im.fill(0.0);
-        self.fft.run(&mut self.re, &mut self.im, true);
+    }
+
+    // The taps back from the transform, made to pass a steady level
+    // whole once windowed.
+    fn make_whole(&mut self, which: usize) {
         let window = &self.windows[which];
         let half = window.len() - 1;
         let whole: f64 = (0..=half)
@@ -633,6 +720,42 @@ mod tests {
         // And it did move: the tone is ridden down after.
         let left: Vec<f32> = out.iter().map(|o| o.0).collect();
         assert!(level_of(&left, 320.0, 40_000, x.len() - ride.delay()) < 0.6);
+    }
+
+    #[test]
+    fn a_moved_border_is_worked_out_a_part_at_a_time_so_no_block_pays_for_all_of_it() {
+        // Nothing over its mark, so each band is what its filters make.
+        let before = RideShape {
+            marks: [8.0; 3],
+            ..RideShape::default()
+        };
+        let after = RideShape {
+            borders: [500.0, 3500.0],
+            ..before
+        };
+        let mut moved = BandRide::new(RATE, &before);
+        let mut fresh = BandRide::new(RATE, &after);
+        moved.set(&after);
+        let x = sum(&tone(320.0, 0.6, 48_000), &tone(2000.0, 0.3, 48_000));
+        let (mut most, mut gone) = (moved.steps, 0);
+        for (i, v) in x.iter().enumerate() {
+            if i % 16 == 0 {
+                moved.tend();
+                fresh.tend();
+                most = most.max(moved.steps);
+                gone += (moved.steps > 0) as usize;
+            }
+            moved.next(*v, 0.5 * v);
+            fresh.next(*v, 0.5 * v);
+            // Long after, the border has arrived, and the bands are
+            // those of one made with it from the start, to the bit.
+            if i >= 40_000 {
+                assert_eq!(moved.bands(), fresh.bands(), "at {i}");
+            }
+        }
+        assert!(most <= WORK_PART, "one go took {most} steps");
+        assert!(gone > 2, "the work was done in {gone} goes");
+        assert_eq!(moved.made[0], 500.0);
     }
 
     #[test]
