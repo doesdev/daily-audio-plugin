@@ -1,5 +1,17 @@
 # Brimful: what changed
 
+## 0.1.4 (2026-12-10)
+
+- It opens, and Init leaves it, doing nothing to a sound under full
+  scale: no band is pushed and the ceiling is at 0 dB, where it used
+  to open pushed for a loud mix with the ceiling at -1 dB. Songs you
+  have saved keep their settings. The old opening is the first preset.
+- The first preset is now called A loud mix, ridden, and each preset
+  sets its own pushes and ceiling.
+- A Mix on the Ride tab, plain or by band: how much of the ridden
+  bands is heard against the sound as it was driven in. It comes
+  before the ceiling and the dither, so the ceiling holds at any mix.
+
 ## 0.1.3 (2026-12-09)
 
 - How loud the master is, under the ceiling: a lane with the loudness

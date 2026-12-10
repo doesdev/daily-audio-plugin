@@ -45,11 +45,11 @@
     },
     "presets": {
       "verdict": "under",
-      "note": "Seven of its own, by use: Kraftur's bands ridden, ridden gently, ridden hard, the balance held, half the lean, a plain ceiling, the low end kept down. The leaders ship many by genre."
+      "note": "Seven of its own, by use: a loud mix ridden, ridden gently, ridden hard, the balance held, half the lean, a plain ceiling, the low end kept down. The leaders ship many by genre. Init is the plugin as it opens: nothing pushed, the ceiling at full scale, and a sound under full scale left as it came."
     }
   },
   "tools": {
-    "mix": "A mix of the dry sound after the ceiling would pass the ceiling, which is the one thing a limiter must not do. Round is its mix: how much of the sound goes round the bands untouched, into the ceiling, which still holds",
+    "mix": true,
     "match": true,
     "mid_side": "Not yet: the bands and the ceiling take each side alike, linked, so the picture between the speakers does not move. Middle and side are the limiter plan's third stage (docs/limiter.md)",
     "tube": "There is no valve in it: it rides gains and holds a ceiling",
@@ -57,7 +57,7 @@
     "quality": "It bends nothing: each band's gain moves over a fraction of a millisecond or more, and the ceiling's over its lookahead, and with true peak on what lies over 92% of the way to the top is taken off first, so what a moving gain adds has room and does not fold. Oversampling would buy nothing for its cost",
     "levels": true,
     "stereo": "It never splits the sound into middle and side, so there is no side to keep bass off",
-    "bands": "Its own three bands are what it is, with borders of their own on the Bands tab; a mix by band after the ceiling would pass the ceiling",
+    "bands": true,
     "follow": "It is worked by the sound it limits: a key from another track is a later stage, with the kit's fitted keys (docs/limiter.md)",
     "eq": "Its bands ride the mix, they do not shape it: each is given back its place with Hold, and an equaliser would be another plugin before it",
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",

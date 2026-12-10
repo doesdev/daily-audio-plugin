@@ -4,7 +4,7 @@
 //! them, a block of a thirtieth of a second at a time, playing the
 //! made mix the demos play.
 
-use brimful::{Brimful, DITHER, GAIN_IN, HOLD, RIDE, ROUND};
+use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PUSH, RIDE, ROUND};
 use kit::level::fraction_to_db;
 use kit::{Plugin, Runner};
 use std::fmt::Write;
@@ -24,7 +24,7 @@ fn tells(until: f32, louder: f32, settings: &[(usize, f64)]) -> String {
     let gain = 10f32.powf(louder / 20.0);
     let mix: Vec<f32> = made_mix(until).into_iter().map(|v| v * gain).collect();
     let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
-    for &(index, plain) in settings {
+    for &(index, plain) in LOUD_SET.iter().chain(settings) {
         runner.params[index] = Brimful::PARAMS[index].normalized(plain);
     }
     runner.settle();
@@ -49,6 +49,16 @@ fn tells(until: f32, louder: f32, settings: &[(usize, f64)]) -> String {
     said.join(",")
 }
 
+// The first preset's pushes and ceiling, which the scenes are drawn
+// at: as it opens nothing is pushed, and there is little to see.
+const LOUD: &str = r#""push_low":4.1,"push_middle":-0.5,"push_top":2.2,"output":-1"#;
+const LOUD_SET: [(usize, f64); 4] = [
+    (PUSH, 4.1),
+    (PUSH + 1, -0.5),
+    (PUSH + 2, 2.2),
+    (OUTPUT, -1.0),
+];
+
 fn main() -> std::fmt::Result {
     // The made mix 6 dB down, driven 9 dB into it: louder than it came,
     // as a limiter is for.
@@ -56,42 +66,47 @@ fn main() -> std::fmt::Result {
     let ride = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 90.0)]);
     let hold = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (HOLD, 100.0)]);
     let plain = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 0.0), (ROUND, 100.0)]);
+    let mixed = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (MIX, 60.0)]);
     let dithered = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (DITHER, 5.0)]);
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",0]"#);
     let tab = |n: usize| format!(r#"["click",".kit-tab:nth-child({n})"]"#);
     let mut out = String::new();
     let scenes = [
-        format!(r#"{{"name":"editor","values":{{"gain_in":9}},"steps":[{rest}]}}"#),
-        format!(r#"{{"name":"light","theme":"light","values":{{"gain_in":9}},"steps":[{rest}]}}"#),
+        format!(r#"{{"name":"editor","values":{{{LOUD},"gain_in":9}},"steps":[{rest}]}}"#),
+        format!(r#"{{"name":"light","theme":"light","values":{{{LOUD},"gain_in":9}},"steps":[{rest}]}}"#),
         format!(
-            r#"{{"name":"ride","values":{{"gain_in":9,"ride":90}},"steps":[{ride},{}]}}"#,
+            r#"{{"name":"ride","values":{{{LOUD},"gain_in":9,"ride":90}},"steps":[{ride},{}]}}"#,
             press("ride")
         ),
         format!(
-            r#"{{"name":"ride-light","theme":"light","values":{{"gain_in":9,"ride":90}},"steps":[{ride},{}]}}"#,
+            r#"{{"name":"ride-light","theme":"light","values":{{{LOUD},"gain_in":9,"ride":90}},"steps":[{ride},{}]}}"#,
             press("ride")
         ),
         format!(
-            r#"{{"name":"hold","values":{{"gain_in":9,"hold":100}},"steps":[{hold},{},{}]}}"#,
+            r#"{{"name":"hold","values":{{{LOUD},"gain_in":9,"hold":100}},"steps":[{hold},{},{}]}}"#,
             tab(2),
             press("hold")
         ),
         format!(
-            r#"{{"name":"ceiling","values":{{"gain_in":9}},"steps":[{rest},{},{}]}}"#,
+            r#"{{"name":"ceiling","values":{{{LOUD},"gain_in":9}},"steps":[{rest},{},{}]}}"#,
             tab(3),
             press("output")
         ),
         format!(
-            r#"{{"name":"plain","values":{{"gain_in":9,"ride":0,"round":100}},"steps":[{plain}]}}"#
+            r#"{{"name":"plain","values":{{{LOUD},"gain_in":9,"ride":0,"round":100}},"steps":[{plain}]}}"#
         ),
         format!(
-            r#"{{"name":"finish","values":{{"gain_in":9,"dither":5}},"steps":[{dithered},{},{}]}}"#,
+            r#"{{"name":"finish","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{},{}]}}"#,
             tab(4),
             press("target")
         ),
         format!(
-            r#"{{"name":"finish-light","theme":"light","values":{{"gain_in":9,"dither":5}},"steps":[{dithered},{}]}}"#,
+            r#"{{"name":"finish-light","theme":"light","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{}]}}"#,
             tab(4)
+        ),
+        format!(
+            r#"{{"name":"mix","values":{{{LOUD},"gain_in":9,"mix":60}},"steps":[{mixed},{}]}}"#,
+            press("mix")
         ),
         r#"{"name":"resting","values":{}}"#.to_string(),
         r#"{"name":"resting-light","theme":"light","values":{}}"#.to_string(),

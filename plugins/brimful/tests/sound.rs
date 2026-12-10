@@ -4,9 +4,9 @@
 use brimful::RENDER;
 use brimful::{
     AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
-    HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MOMENTARY,
-    OUTPUT, PEAK_SPAN, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM, TARGET,
-    TRUE_PEAK, lean_told, read,
+    HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MIX,
+    MOMENTARY, OUTPUT, PEAK_SPAN, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM,
+    TARGET, TRUE_PEAK, lean_told, read,
 };
 use kit::level::fraction_to_db;
 use kit::{Param, Plugin, Runner, Transport};
@@ -17,9 +17,19 @@ const BLOCK: usize = 256;
 
 // A runner with each named setting at a value in its own terms, started
 // as a host would start it, so the latency is what they ask for.
+// The settings these tests were written at, and the first preset's:
+// each band pushed as a loud mix wants, and the ceiling 1 dB down. A
+// test's own settings come after and win.
+const LOUD: [(usize, f64); 4] = [
+    (PUSH, 4.1),
+    (PUSH + 1, -0.5),
+    (PUSH + 2, 2.2),
+    (OUTPUT, -1.0),
+];
+
 fn with(settings: &[(usize, f64)]) -> Runner<Brimful> {
     let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
-    for &(index, plain) in settings {
+    for &(index, plain) in LOUD.iter().chain(settings) {
         let p: &Param = &Brimful::PARAMS[index];
         runner.params[index] = p.normalized(plain);
     }
@@ -548,5 +558,117 @@ fn dithered_digital_silence_comes_out_silent() {
         for end in ends.clone() {
             assert!(side[end].iter().all(|v| *v == 0.0));
         }
+    }
+}
+
+// As it opens, and at Init, nothing is pushed and the ceiling is at
+// full scale: a sound that stays under full scale goes through as it
+// came, only later. Tones, all under 20 kHz: reading true peak, the
+// ceiling leaves out what is over 22 kHz, which is not a change heard.
+#[test]
+fn as_it_opens_nothing_is_pushed_and_a_sound_under_full_scale_goes_through_as_it_came() {
+    for index in [GAIN_IN, PUSH, PUSH + 1, PUSH + 2, OUTPUT, HOLD, DITHER] {
+        let p = &Brimful::PARAMS[index];
+        assert_eq!(p.default, 0.0, "{}", p.key);
+    }
+    let n = 2 * RATE as usize;
+    let mut input = vec![0.0f32; n];
+    for (hz, level) in [
+        (55.0, 0.4),
+        (440.0, 0.2),
+        (3000.0, 0.15),
+        (9000.0, 0.1),
+        (17_000.0, 0.05),
+    ] {
+        for (v, t) in input.iter_mut().zip(tone(hz, level, n)) {
+            *v += t;
+        }
+    }
+    let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
+    runner.settle();
+    let late = runner.latency() as usize;
+    let out = render(&mut runner, &input);
+    let (mut off, mut was) = (0.0f64, 0.0f64);
+    for i in late..n {
+        off += (out[0][i] as f64 - input[i - late] as f64).powi(2);
+        was += (input[i - late] as f64).powi(2);
+    }
+    let db = 10.0 * (off / was).log10();
+    assert!(db < -70.0, "changed by {db:.1} dB of the sound");
+}
+
+// How far `a` is from `b`, in dB of `b`, from `from` on.
+fn apart(a: &[f32], b: &[f32], from: usize) -> f64 {
+    let (mut off, mut was) = (0.0f64, 0.0f64);
+    for i in from..a.len().min(b.len()) {
+        off += (a[i] as f64 - b[i] as f64).powi(2);
+        was += (b[i] as f64).powi(2);
+    }
+    10.0 * (off / was).log10()
+}
+
+// The Mix is of the ridden bands with the sound as it was driven in,
+// and it comes before the ceiling: under the ceiling, half a mix is
+// half way between none and all of it.
+#[test]
+fn the_mix_is_of_the_ridden_bands_with_the_sound_driven_in_before_the_ceiling() {
+    // Pushed 10 dB with the ceiling at full scale, the mix is ridden
+    // and never reaches the ceiling, which holds by the sample here so
+    // that under it the sound is left to the sample.
+    let input: Vec<f32> = made_mix(4.0).into_iter().map(|v| v * 0.7).collect();
+    let pushed = [
+        (PUSH, 10.0),
+        (PUSH + 1, 10.0),
+        (PUSH + 2, 10.0),
+        (OUTPUT, 0.0),
+        (TRUE_PEAK, 0.0),
+    ];
+    let at = |mix: f64| {
+        let mut settings = pushed.to_vec();
+        settings.push((MIX, mix));
+        let mut runner = with(&settings);
+        let out = render(&mut runner, &input);
+        assert!(fraction_to_db(runner.meters()[CEILING_GAIN]) > -0.01);
+        (out[0].clone(), runner.latency() as usize)
+    };
+    let (none, late) = at(0.0);
+    let (half, _) = at(50.0);
+    let (all, _) = at(100.0);
+    let came: Vec<f32> = vec![0.0; late]
+        .into_iter()
+        .chain(input.iter().copied())
+        .collect();
+    let kept = apart(&none, &came, late);
+    assert!(
+        kept < -100.0,
+        "no mix is the sound driven in: {kept:.1} dB off"
+    );
+    let ridden = apart(&all, &came, late);
+    assert!(
+        ridden > -30.0,
+        "all of it is ridden: {ridden:.1} dB from what came"
+    );
+    let between: Vec<f32> = none.iter().zip(&all).map(|(a, b)| 0.5 * (a + b)).collect();
+    let off = apart(&half, &between, late);
+    assert!(off < -80.0, "half a mix is {off:.1} dB from half way");
+}
+
+// Whatever the Mix, the ceiling comes after it and holds.
+#[test]
+fn at_any_mix_the_ceiling_still_holds() {
+    let input = made_mix(4.0);
+    for mix in [0.0, 35.0, 100.0] {
+        let mut runner = with(&[(GAIN_IN, 12.0), (MIX, mix)]);
+        let out = render(&mut runner, &input);
+        let mut meter = Loudness::new(RATE);
+        out[0]
+            .iter()
+            .zip(&out[1])
+            .for_each(|(l, r)| meter.next(*l, *r));
+        assert!(
+            meter.true_peak() <= -1.0,
+            "mix {mix}: {:.4} dB true peak",
+            meter.true_peak()
+        );
     }
 }

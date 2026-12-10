@@ -119,5 +119,6 @@ The best of its kind are Pro-L 2, Ozone's Maximizer and Limitless
 - **Fits the screen.** Scales whole, three densities. Meets.
 - **Character.** The house look; the balance in words is its own.
   Under: one person has heard it, on one mix.
-- **Presets.** Seven of its own, by use. Under: the leaders ship many
-  by genre.
+- **Presets.** Seven of its own, by use, and an Init that does
+  nothing to a sound under full scale. Under: the leaders ship many by
+  genre.
