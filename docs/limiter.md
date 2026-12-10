@@ -478,6 +478,48 @@ December, Brimful 0.1.4 opens with nothing pushed and the ceiling at
 full scale, the loud mix's pushes moved to its first preset, and has
 the kit's Mix, plain or by band, before the ceiling and the dither.
 
+**What is left to win on the owner's mix, measured 9 December.** With
+Brimful built, each later stage was tried first on the same minute,
+the same way: Brimful's chain in the kit, or a sketch of it that reads
+the same four figures to the tenth, brought to 8.0 dB of peak over
+mean and scored by `kit_test::heard`. Brimful as it ships reads -5.4
+over the threshold, 44% of the time disturbed, -15.7 dB new and 3.5
+carried. Every way tried moves along one line: less carried for more
+of the other three, as riding harder does. Measured by how far off
+that line each lies:
+
+| Tried | Over | Time | New | Carried | Against the line |
+|---|---|---|---|---|---|
+| Brimful as it ships | -5.4 | 44% | -15.7 | 3.5 | on it |
+| Ride 60% / 90% | -6.8 / -3.9 | 33% / 58% | -16.9 / -14.5 | 5.0 / 2.1 | the line itself |
+| Ahead 6 ms / 10 ms | -4.4 / -2.2 | 48% / 70% | -14.8 / -13.7 | 2.0 / 0.9 | a little past it: 6 ms beats Ride 90% on all four |
+| The ridden low band bent, tanh to the ceiling / to 0.8 of it | -3.2 / -2.0 | 69% / 80% | -14.8 / -14.3 | 2.6 / 2.2 | behind it: Ahead 6 ms beats both on all four |
+| The low band bent above half its knee, to 0.6 | -1.5 | 81% | -14.2 | 3.1 | behind it |
+| The whole bent above half its knee, at the ceiling | -2.3 | 58% | -16.8 | 5.4 | behind it on all but new |
+| A fourth band under 100 Hz, pushed as the low | -7.9 | 27% | -17.4 | 7.6 | behind it |
+| Six bands (60, 120, 250, 1000, 3500 Hz) | -9.4 | 19% | -19.4 | 10.4 | behind it |
+| A fourth band in the middle or the top | as Brimful | | | | nothing there is ever over its mark |
+| Brimful sketched with its ceiling held by the sample, as the two below are | -5.6 | 43% | -15.8 | 3.6 | on it |
+| The ceiling's gain coming back in 2 ms, slowing to 60 ms once held down 15 ms | -5.7 | 43% | -15.7 | 3.3 | past it |
+| The same in 5 ms, slowing to 60 ms after 30 ms | -5.3 | 43% | -15.4 | 2.7 | past it |
+
+So on a mix like his, Stage 2 as a bend is not the lever: a bend
+before the ceiling, on the low band or the whole, does what a longer
+lookahead does, worse. More bands than three are worse too, and a
+band in the middle or the top has nothing to do. Stage 3 has little to
+work on: in his print, under 120 Hz the side is 23 dB under the
+middle, and at the 2000 highest samples of left or right the side is
+5% of the sample. The one thing that moves the line is the release
+the leaders agree on ("Release", below): fast after a short dip and
+slow once it has lasted. Two settings of it are past the line, the
+first within a tenth of its own sketch of Brimful on every figure but
+carried, which is 0.3 dB less. These are small, and whether they are heard is the
+owner's to say: three files of the minute, as Brimful ships and with
+the two releases, all at the same peak and loudness, were made for
+him. The releases were sketched with a ceiling held by the sample;
+the kit's holds by true peak, which the sketch matches on these
+figures to two tenths. Not tried: any of this on another mix.
+
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a
 strike is distortion the strike itself hides, where a limiter would
@@ -583,7 +625,10 @@ turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the
 slow stage stays at 50 ms and up when the low end is heavy, until
 Stage 4 can treat the low band apart. DMG's manual says plainly that
 there is no theory of release. It is tuned by ear, and that is one
-of the questions a listening test is for.
+of the questions a listening test is for. A sketch of two speeds on
+the owner's minute, after Brimful's bands, is the one change tried
+that reads better than the ceiling Brimful ships ("What is left to
+win on the owner's mix", above), and by little.
 
 ## The proofs
 

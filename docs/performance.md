@@ -37,6 +37,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Second Wind 0.1.2, at half the rate from 96 kHz (9 December) | 4.4% to 6.0% | 4.4% to 7.6% |
 | Hindsight (9 December) | 4.2% | 4.9% |
 | Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
+| Lamina (9 December) | 1.25% | 3.35% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -420,6 +421,32 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- Hindsight on the budget's line on CI's Windows machine (10 December
+  2026): three pull requests that did not touch it failed on its
+  budget at 44.1 kHz, one block size of the four reading 10.05% to
+  11.5% of a core while the others read 6% to 7.5%. Timing noise on a
+  plugin too near the line, so the plugin was made lighter and no
+  check was touched. Counted under callgrind over the check's own
+  pass (the sung sound on every input, from a cold start, in the
+  check's build), a sample cost 16,330 instructions at 44.1 kHz and
+  now costs 13,090; 17,920 and 14,250 at 48 kHz; 10,620 and 8,770 at
+  96 kHz, where it works at half the rate. A fifth less, and on the
+  daily machine 3.75% of a core became 3.1%. All of it is in the fit
+  of keys to a mix (`kit_dsp` `transient_fit`), and all of it gives
+  the same sound to the last bit, each change held to the code as
+  first written by a test: a band's taps read from one ring holding
+  every key's two sides at each place; the sums added a row at a
+  time, both sides in one visit; what is due counted, where it was
+  divided for at every sample; and a lag's look searching for the
+  runner-up only when the strongest lag stands out. Tried and not
+  kept: reading each lag as it is added to, which cost more than the
+  look it saved. What is left is spread evenly: ten bands' fits
+  (29%), the six ladders (12%), the two lags (12%, and an eighth of
+  that once four seconds have gone by, which the check never
+  reaches), the sums a band keeps for the squeeze, and Hindsight's
+  own. If CI's noise reaches past this, the next lever is not free:
+  the lag finder's first four seconds at full pace, which is how
+  soon a key that arrives early is found.
 - Closed 9 December 2026: the loudness meter (`kit_dsp::Loudness`)
   read its true peak through a ring of the last twelve samples, with
   a remainder for every tap. It now keeps each sample twice, twelve
@@ -536,6 +563,23 @@ same moves takes 31%, against 17% with nothing moved.
   check was run again as it stands and brought to the owner; the cure
   named above, the split at half the rate over 64 kHz, is a kit
   change of its own.
+- Seen a third time, later on 9 December 2026, on the Linux machine
+  the daily run uses, in three full checks for Lamina, which touches
+  no other plugin and nothing in the kit: `is_within_budget` failed
+  for Brimful (48 kHz in blocks of 32, a mean of 10.3% to 10.6%),
+  then with every crate run (`--no-fail-fast`) for Brimful, Hindsight
+  (96 kHz in blocks of 64, 10.2%) and Second Wind (96 kHz in blocks
+  of 32, 11.7%). Each failed again run alone in the check's build with
+  nothing else running (load under 1.2): Brimful's own figures that
+  time ran from 5.8% to 12.3% between rows of the same check, the
+  worst block at 96 kHz in blocks of 16 44%. Earlier the same day,
+  Hindsight alone in the release build passed at 5.6%. So the three
+  dearest plugins now sit on the line on this machine, and its noise
+  decides the day. Lamina was handed over as a draft for it, as the
+  daily run's rule asks; the check was not weakened. Brought to the
+  owner: the three made cheaper (the split at half the rate over
+  64 kHz, above, would reach two of them), or a decision on how the
+  budget is measured on a shared machine.
 - Seen on 9 December 2026, on the Linux machine the daily run uses,
   in the full checks for Brimful: Hindsight's
   `a_reset_fits_in_a_small_buffer` failed twice, at 104 and 124
