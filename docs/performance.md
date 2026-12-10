@@ -421,6 +421,32 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- Hindsight on the budget's line on CI's Windows machine (10 December
+  2026): three pull requests that did not touch it failed on its
+  budget at 44.1 kHz, one block size of the four reading 10.05% to
+  11.5% of a core while the others read 6% to 7.5%. Timing noise on a
+  plugin too near the line, so the plugin was made lighter and no
+  check was touched. Counted under callgrind over the check's own
+  pass (the sung sound on every input, from a cold start, in the
+  check's build), a sample cost 16,330 instructions at 44.1 kHz and
+  now costs 13,090; 17,920 and 14,250 at 48 kHz; 10,620 and 8,770 at
+  96 kHz, where it works at half the rate. A fifth less, and on the
+  daily machine 3.75% of a core became 3.1%. All of it is in the fit
+  of keys to a mix (`kit_dsp` `transient_fit`), and all of it gives
+  the same sound to the last bit, each change held to the code as
+  first written by a test: a band's taps read from one ring holding
+  every key's two sides at each place; the sums added a row at a
+  time, both sides in one visit; what is due counted, where it was
+  divided for at every sample; and a lag's look searching for the
+  runner-up only when the strongest lag stands out. Tried and not
+  kept: reading each lag as it is added to, which cost more than the
+  look it saved. What is left is spread evenly: ten bands' fits
+  (29%), the six ladders (12%), the two lags (12%, and an eighth of
+  that once four seconds have gone by, which the check never
+  reaches), the sums a band keeps for the squeeze, and Hindsight's
+  own. If CI's noise reaches past this, the next lever is not free:
+  the lag finder's first four seconds at full pace, which is how
+  soon a key that arrives early is found.
 - Closed 9 December 2026: the loudness meter (`kit_dsp::Loudness`)
   read its true peak through a ring of the last twelve samples, with
   a remainder for every tap. It now keeps each sample twice, twelve

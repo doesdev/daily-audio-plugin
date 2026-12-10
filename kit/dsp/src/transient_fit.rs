@@ -25,6 +25,8 @@
 pub const TRANSIENT_KEYS: usize = 2;
 
 const KEYS: usize = TRANSIENT_KEYS;
+// The fit's inner loop takes the two keys' taps side by side.
+const _: () = assert!(KEYS == 2);
 
 // How long the sums remember: seven tenths of a second. Shorter was
 // tried on a finished mix and followed the squeezing no better;
@@ -68,9 +70,14 @@ struct Band {
     every: usize,
     forgets: f64,
     // Each key's band on each side, kept back as far as the taps
-    // reach: a ring.
-    kept: [[Vec<f64>; 2]; KEYS],
+    // reach: a ring, each place holding every key's two sides side by
+    // side, so a tap is one place read.
+    kept: Vec<[[f64; 2]; KEYS]>,
     at: usize,
+    // How many samples until the sums are next added to, and how much
+    // what a fit has borne forgets each sample.
+    due: usize,
+    slowly: f64,
     // The taps' strengths with each other, the upper half of a
     // square laid in a row, and with the sound.
     sums: Vec<f64>,
@@ -78,6 +85,8 @@ struct Band {
     // The taps in use, and room to solve in.
     fit: Vec<f64>,
     room: Vec<f64>,
+    // What each tap saw at the last adding: the first side's, then
+    // the second's.
     seen: Vec<f64>,
     // How each key as fitted has gone with the sound since, and how
     // strong it was: the one over the other is how far the fit has
@@ -108,13 +117,15 @@ impl Band {
             apart,
             every,
             forgets: (every as f64 / (REMEMBERS_S * rate)).min(1.0),
-            kept: std::array::from_fn(|_| [vec![0.0; ring], vec![0.0; ring]]),
+            kept: vec![[[0.0; 2]; KEYS]; ring],
             at: 0,
+            due: 0,
+            slowly: (every as f64 / (REMEMBERS_S * rate)).min(1.0) / every as f64,
             sums: vec![0.0; m * m],
             with: vec![0.0; m],
             fit: vec![0.0; m],
             room: vec![0.0; m * m],
-            seen: vec![0.0; m],
+            seen: vec![0.0; 2 * m],
             borne: [0.0; KEYS],
             made: [0.0; KEYS],
             strong: 0.0,
@@ -124,12 +135,9 @@ impl Band {
     }
 
     fn reset(&mut self) {
-        for key in &mut self.kept {
-            for side in key {
-                side.fill(0.0);
-            }
-        }
+        self.kept.fill([[0.0; 2]; KEYS]);
         self.at = 0;
+        self.due = 0;
         self.sums.fill(0.0);
         self.with.fill(0.0);
         self.fit.fill(0.0);
@@ -140,54 +148,38 @@ impl Band {
 
     // One sample: each key's band on each side in, and the sound's
     // band on each side; each key's band as it sits in the sound
-    // out.
+    // out. It is called once for every sample since the last reset,
+    // which is how it knows when the sums are due.
     #[inline(always)]
-    fn next(&mut self, keys: &[[f64; 2]; KEYS], sound: [f64; 2], now: usize) -> [[f64; 2]; KEYS] {
-        let ring = self.kept[0][0].len();
-        for (kept, key) in self.kept.iter_mut().zip(keys) {
-            kept[0][self.at] = key[0];
-            kept[1][self.at] = key[1];
-        }
-        let m = KEYS * self.taps;
+    fn next(&mut self, keys: &[[f64; 2]; KEYS], sound: [f64; 2]) -> [[f64; 2]; KEYS] {
+        let ring = self.kept.len();
+        let (taps, apart) = (self.taps, self.apart);
+        self.kept[self.at] = *keys;
+        // The taps, newest first: each key's on each side summed in
+        // that order, all four at once from the one place.
         let mut fitted = [[0.0; 2]; KEYS];
-        let adds = now.is_multiple_of(self.every);
-        for side in 0..2 {
-            // The taps, newest first, for each key in turn.
-            let mut back = self.at;
-            for tap in 0..self.taps {
-                for (key, fitted) in fitted.iter_mut().enumerate() {
-                    let x = self.kept[key][side][back];
-                    // What was seen is only summed when the sums are
-                    // added to.
-                    if adds {
-                        self.seen[key * self.taps + tap] = x;
-                    }
-                    fitted[side] += self.fit[key * self.taps + tap] * x;
-                }
-                back = if back >= self.apart {
-                    back - self.apart
-                } else {
-                    back + ring - self.apart
-                };
-            }
-            if adds {
-                // The first side lets the sums fade; the second adds
-                // to them.
-                let fade = if side == 0 { self.forgets } else { 0.0 };
-                if side == 0 {
-                    let now: f64 = self.seen.iter().map(|x| x * x).sum();
-                    self.strong += now - fade * self.strong;
-                    self.counted += now * now - fade * (2.0 - fade) * self.counted;
-                }
-                for i in 0..m {
-                    let x = self.seen[i];
-                    self.with[i] += x * sound[side] - fade * self.with[i];
-                    for j in i..m {
-                        let sum = &mut self.sums[i * m + j];
-                        *sum += x * self.seen[j] - fade * *sum;
-                    }
-                }
-            }
+        let (first, second) = self.fit.split_at(taps);
+        let mut back = self.at;
+        for (a, b) in first.iter().zip(second) {
+            let heard = &self.kept[back];
+            fitted[0][0] += a * heard[0][0];
+            fitted[0][1] += a * heard[0][1];
+            fitted[1][0] += b * heard[1][0];
+            fitted[1][1] += b * heard[1][1];
+            back = if back >= apart {
+                back - apart
+            } else {
+                back + ring - apart
+            };
+        }
+        let adds = self.due == 0;
+        self.due = if self.due + 1 == self.every {
+            0
+        } else {
+            self.due + 1
+        };
+        if adds {
+            self.add(sound);
         }
         self.at = if self.at + 1 == ring { 0 } else { self.at + 1 };
         // Taps fitted to the hits gone by will fit a key that is
@@ -202,9 +194,8 @@ impl Band {
         for (key, fitted) in fitted.iter_mut().enumerate() {
             fitted[0] *= self.enough;
             fitted[1] *= self.enough;
-            let rate = self.forgets / self.every as f64;
             for side in 0..2 {
-                let fade = if side == 0 { rate } else { 0.0 };
+                let fade = if side == 0 { self.slowly } else { 0.0 };
                 self.borne[key] += fitted[side] * sound[side] - fade * self.borne[key];
                 self.made[key] += fitted[side] * fitted[side] - fade * self.made[key];
             }
@@ -213,6 +204,58 @@ impl Band {
             fitted[1] *= trust;
         }
         fitted
+    }
+
+    // The sums are added to: what each tap saw now, with each other
+    // tap and with the sound, on each side. The first side lets the
+    // sums fade and the second adds to them, each sum taking both in
+    // one visit, in that order.
+    fn add(&mut self, sound: [f64; 2]) {
+        let ring = self.kept.len();
+        let (taps, apart) = (self.taps, self.apart);
+        let m = KEYS * taps;
+        let (first, second) = self.seen.split_at_mut(m);
+        {
+            // Each key's taps on each side, newest first.
+            let (first_a, first_b) = first.split_at_mut(taps);
+            let (second_a, second_b) = second.split_at_mut(taps);
+            let firsts = first_a.iter_mut().zip(first_b);
+            let seconds = second_a.iter_mut().zip(second_b);
+            let mut back = self.at;
+            for ((a, b), (c, d)) in firsts.zip(seconds) {
+                let heard = &self.kept[back];
+                (*a, *b) = (heard[0][0], heard[1][0]);
+                (*c, *d) = (heard[0][1], heard[1][1]);
+                back = if back >= apart {
+                    back - apart
+                } else {
+                    back + ring - apart
+                };
+            }
+        }
+        let (first, second) = (&*first, &*second);
+        let fade = self.forgets;
+        // Nothing fades on the second side: written as it is done, a
+        // sum less none of itself, so the last bit is as it was when
+        // each side had a visit of its own.
+        let none = 0.0;
+        let now: f64 = first.iter().map(|x| x * x).sum();
+        self.strong += now - fade * self.strong;
+        self.counted += now * now - fade * (2.0 - fade) * self.counted;
+        // A row of the square for each tap, from its own place on.
+        let rows = self.sums.chunks_exact_mut(m).zip(&mut self.with);
+        let (mut ys, mut ws) = (first, second);
+        for (row, with) in rows {
+            let (x, z) = (ys[0], ws[0]);
+            *with += x * sound[0] - fade * *with;
+            *with += z * sound[1] - none * *with;
+            let from = m - ys.len();
+            for ((sum, y), w) in row[from..].iter_mut().zip(ys).zip(ws) {
+                *sum += x * y - fade * *sum;
+                *sum += z * w - none * *sum;
+            }
+            (ys, ws) = (&ys[1..], &ws[1..]);
+        }
     }
 
     // The taps that would best have made the sound's band of the
@@ -312,7 +355,7 @@ impl Fit {
         keys: &[[f64; 2]; KEYS],
         sound: [f64; 2],
     ) -> [[f64; 2]; KEYS] {
-        self.bands[band].next(keys, sound, self.now)
+        self.bands[band].next(keys, sound)
     }
 
     /// The sample is done: one band, in its turn, has its taps
@@ -509,23 +552,27 @@ impl Lag {
 
     // Every lag has been added to again: is one of them the lag?
     fn look(&mut self) -> bool {
-        let (mut best, mut all) = (0usize, 0.0f64);
+        // The strongest, the first of any that tie, and its strength
+        // kept beside it so no sum is read twice.
+        let (mut best, mut top, mut all) = (0usize, self.sums[0].abs(), 0.0f64);
         for (i, sum) in self.sums.iter().enumerate() {
             all += sum * sum;
-            if sum.abs() > self.sums[best].abs() {
-                best = i;
+            let strong = sum.abs();
+            if strong > top {
+                (best, top) = (i, strong);
             }
         }
-        let top = self.sums[best].abs();
-        // The best more than a few lags away, either side of it.
-        let most = |sums: &[f64]| sums.iter().fold(0.0f64, |most, sum| most.max(sum.abs()));
-        let next = most(&self.sums[..best.saturating_sub(LAG_NEAR)])
-            .max(most(self.sums.get(best + LAG_NEAR + 1..).unwrap_or(&[])));
         let mean = all / self.sums.len() as f64;
-        let believed = self.age >= self.warms
-            && top * top > LAG_STANDS * mean
-            && top > LAG_ALONE * next
-            && mean > 0.0;
+        // It must stand over the sums everywhere, which most rounds it
+        // does not; only then is the best more than a few lags away,
+        // either side of it, looked for.
+        let stands = self.age >= self.warms && top * top > LAG_STANDS * mean && mean > 0.0;
+        let believed = stands && {
+            let most = |sums: &[f64]| sums.iter().fold(0.0f64, |most, sum| most.max(sum.abs()));
+            let next = most(&self.sums[..best.saturating_sub(LAG_NEAR)])
+                .max(most(self.sums.get(best + LAG_NEAR + 1..).unwrap_or(&[])));
+            top > LAG_ALONE * next
+        };
         // At `turn` the key is that many samples back against the
         // sound `most` back: early by the difference.
         let says = believed.then_some(best as isize - self.most as isize);
@@ -627,6 +674,143 @@ mod tests {
             .collect()
     }
 
+    // A band's sample as it was first written, a side, a tap and a
+    // key at a time with each key's sides in rings of their own: what
+    // the band's quicker loop is held to, to the last bit.
+    struct Plainly {
+        kept: [[Vec<f64>; 2]; KEYS],
+        at: usize,
+        sums: Vec<f64>,
+        with: Vec<f64>,
+        seen: Vec<f64>,
+        borne: [f64; KEYS],
+        made: [f64; KEYS],
+        strong: f64,
+        counted: f64,
+    }
+
+    impl Plainly {
+        fn like(band: &Band) -> Self {
+            let m = KEYS * band.taps;
+            let ring = (band.taps - 1) * band.apart + 1;
+            Self {
+                kept: std::array::from_fn(|_| [vec![0.0; ring], vec![0.0; ring]]),
+                at: 0,
+                sums: vec![0.0; m * m],
+                with: vec![0.0; m],
+                seen: vec![0.0; m],
+                borne: [0.0; KEYS],
+                made: [0.0; KEYS],
+                strong: 0.0,
+                counted: 0.0,
+            }
+        }
+
+        fn next(
+            &mut self,
+            band: &Band,
+            keys: &[[f64; 2]; KEYS],
+            sound: [f64; 2],
+            now: usize,
+        ) -> [[f64; 2]; KEYS] {
+            let (taps, apart) = (band.taps, band.apart);
+            let ring = self.kept[0][0].len();
+            for (kept, key) in self.kept.iter_mut().zip(keys) {
+                kept[0][self.at] = key[0];
+                kept[1][self.at] = key[1];
+            }
+            let m = KEYS * taps;
+            let mut fitted = [[0.0; 2]; KEYS];
+            let adds = now.is_multiple_of(band.every);
+            for side in 0..2 {
+                let mut back = self.at;
+                for tap in 0..taps {
+                    for (key, fitted) in fitted.iter_mut().enumerate() {
+                        let x = self.kept[key][side][back];
+                        if adds {
+                            self.seen[key * taps + tap] = x;
+                        }
+                        fitted[side] += band.fit[key * taps + tap] * x;
+                    }
+                    back = if back >= apart {
+                        back - apart
+                    } else {
+                        back + ring - apart
+                    };
+                }
+                if adds {
+                    let fade = if side == 0 { band.forgets } else { 0.0 };
+                    if side == 0 {
+                        let now: f64 = self.seen.iter().map(|x| x * x).sum();
+                        self.strong += now - fade * self.strong;
+                        self.counted += now * now - fade * (2.0 - fade) * self.counted;
+                    }
+                    for i in 0..m {
+                        let x = self.seen[i];
+                        self.with[i] += x * sound[side] - fade * self.with[i];
+                        for j in i..m {
+                            let sum = &mut self.sums[i * m + j];
+                            *sum += x * self.seen[j] - fade * *sum;
+                        }
+                    }
+                }
+            }
+            self.at = if self.at + 1 == ring { 0 } else { self.at + 1 };
+            for (key, fitted) in fitted.iter_mut().enumerate() {
+                fitted[0] *= band.enough;
+                fitted[1] *= band.enough;
+                let rate = band.forgets / band.every as f64;
+                for side in 0..2 {
+                    let fade = if side == 0 { rate } else { 0.0 };
+                    self.borne[key] += fitted[side] * sound[side] - fade * self.borne[key];
+                    self.made[key] += fitted[side] * fitted[side] - fade * self.made[key];
+                }
+                let trust = (self.borne[key] / (self.made[key] + NOTHING)).clamp(0.0, 1.0);
+                fitted[0] *= trust;
+                fitted[1] *= trust;
+            }
+            fitted
+        }
+    }
+
+    // Each row: taps, and how far apart they are.
+    #[test]
+    fn a_band_taken_a_tap_at_a_time_is_the_band_as_first_written_to_the_last_bit() {
+        for (taps, apart) in [(2, 1), (2, 3), (4, 7), (8, 16), (16, 40), (5, 24)] {
+            let mut band = Band::new(taps, apart, 44_100.0);
+            let mut plainly = Plainly::like(&band);
+            let key = [noise(3, 30_000), noise(5, 30_000)];
+            let other = noise(7, 30_000);
+            let bits = |x: [[f64; 2]; KEYS]| x.map(|k| k.map(f64::to_bits));
+            for now in 0..30_000 {
+                // Two keys, each a little apart on its sides, in a
+                // sound that is one of them later, and something else.
+                let keys = [
+                    [key[0][now] as f64, 0.7 * key[0][now] as f64],
+                    [key[1][now] as f64, -0.4 * key[1][now] as f64],
+                ];
+                let was = key[0][now.saturating_sub(apart)] as f64;
+                let sound = [0.5 * was + 0.3 * other[now] as f64, 0.4 * was];
+                let wanted = plainly.next(&band, &keys, sound, now);
+                let got = band.next(&keys, sound);
+                assert_eq!(
+                    bits(got),
+                    bits(wanted),
+                    "{taps} taps {apart} apart, sample {now}"
+                );
+                if now % 61 == 0 {
+                    band.solve();
+                }
+            }
+            let same =
+                |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits());
+            assert!(same(&band.sums, &plainly.sums) && same(&band.with, &plainly.with));
+            assert_eq!(band.strong.to_bits(), plainly.strong.to_bits());
+            assert_eq!(band.counted.to_bits(), plainly.counted.to_bits());
+            assert!(band.fit.iter().any(|t| *t != 0.0) && band.enough > 0.0);
+        }
+    }
+
     #[test]
     fn a_key_that_arrives_early_or_late_is_found_to_the_sample() {
         let key = hits(240_000);
@@ -700,6 +884,12 @@ mod tests {
             if i % 997 == 0 {
                 assert!(abreast.sums == alone.sums, "the sums part at sample {i}");
             }
+            // And what each look said, and how many times running.
+            assert_eq!(
+                (abreast.said, abreast.times, abreast.found, abreast.busy),
+                (alone.said, alone.times, alone.found, alone.busy),
+                "sample {i}"
+            );
         }
         assert!(abreast.sums == alone.sums);
         assert_eq!(abreast.found(), alone.found());

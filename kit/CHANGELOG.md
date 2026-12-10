@@ -4,6 +4,12 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-10
+
+- Finding buses in a mix costs a fifth less of the processor, and
+  gives the same sound to the last bit: Hindsight is that much
+  lighter.
+
 ## 2026-12-09
 
 - The loudness meter costs under a third of what it did, and far less
