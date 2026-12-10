@@ -77,6 +77,14 @@ the iron's voice on the middle alone, or the sides alone, so a bass in
 the middle sings out on the sides; and a valve's own mechanical voice
 beside it (Shiver has its wire shaken, not singing on its own).
 
+The run of 2026-12-10 took the instrument direction onto the kit's
+coil and made Wound Bells: struck coils with every key on one core,
+so loud notes ring sharp and pull the others up. It was not on this
+list. Left from it and not searched: the keys spread across the
+stereo field, or the middle and sides on two cores that lean on each
+other; a strike with the noise of a hit in it; and a key that sounds
+the core's own hum (Lamina's plates) as well as its coil.
+
 ### Waiting, with a bar to clear: the parity split
 
 Odd harmonics of a note to one side and even to the other: the

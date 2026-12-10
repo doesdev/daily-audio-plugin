@@ -631,6 +631,26 @@ exact noughts on both sides, and
 `reset()` starts the noise where it began, so a render made twice is
 the same to the bit. No latency.
 
+### A coil
+
+`kit_dsp::Inductor` is one band made by a coil and a capacitor whose
+core fills (`docs/tone.md`), and `kit_dsp::Coils` winds several on one
+core. `set(&CoilBand { .. }, &CoilShape { .. })` and `next(x)` a
+sample; `next_beside(x, beside)` with the `felt()` of other coils on
+the same core fills it from beside. A band can be as narrow as
+`MOST_Q`, 4,000: an equaliser's bands stop at 10, and a coil struck
+and left to ring as an instrument's are needs the rest to ring for
+seconds at a few kilohertz. `next_among(x, around)` fills the core around a coil by how much
+other coils have lately swung, eased, on the scale of `felt`: it moves
+the band up as their flux would and leans it neither way. Struck coils
+left to ring on one core take each other this way, since filled by
+each other's swing as it happens one pumps another as a swing pumped
+at twice its pitch grows. `coil_push(coil, hz)` is how hard a band at `hz` is pushed: a flux
+of one there stands where the core starts to give way, which is what
+an oversampling rate is chosen by before the sound comes. A bell rung with nothing through it gives
+its lift times the current in the coil, so what it adds over its
+lift is the current itself (Wound Bells).
+
 ## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
