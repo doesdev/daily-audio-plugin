@@ -92,6 +92,12 @@ impl Default for CoilBand {
     }
 }
 
+/// The narrowest a band can be. An equaliser's bands stop far under
+/// it; a coil and a capacitor struck and left to ring, as an
+/// instrument's are, need this much to ring for seconds at a few
+/// kilohertz, as a struck bar does.
+pub const MOST_Q: f64 = 4000.0;
+
 /// How much of its inductance a coil keeps when its core is full:
 /// what the winding has with no core to help it.
 pub const COIL_FLOOR: f32 = 0.15;
@@ -205,7 +211,7 @@ impl Inductor {
         (self.band, self.coil) = (*band, *coil);
         let hz = (band.hz as f64).clamp(10.0, 0.45 * self.rate);
         let amp = 10f64.powf(band.gain_db.clamp(-30.0, 30.0) as f64 / 40.0);
-        let q = (band.q as f64).clamp(0.1, 40.0);
+        let q = (band.q as f64).clamp(0.1, MOST_Q);
         let g = (PI * hz / self.rate).tan();
         // The kit's filter's own three (after Simper): a shelf moves
         // its corner by the root of its gain so that its middle
@@ -1227,5 +1233,35 @@ mod tests {
         let (was, is) = (cut(0.0), cut(0.7));
         assert!(was < -7.0, "at rest it cuts {was}");
         assert!(is - was > 1.5, "{was} then {is}");
+    }
+
+    #[test]
+    fn a_narrow_coil_struck_rings_for_seconds_as_a_bar_does() {
+        // A bell at 2 kHz as narrow as a struck bar, damped to fall
+        // 60 dB in two seconds, set by its Q alone and not stopped
+        // short at an equaliser's narrowest.
+        let (hz, seconds) = (2000.0f32, 2.0f64);
+        let amp = 10f64.powf(12.0 / 40.0);
+        let k = 13.8 / (2.0 * PI * hz as f64 * seconds);
+        let mut made = Inductor::new(RATE);
+        made.set(
+            &bell(hz, 12.0, (1.0 / (k * amp)) as f32),
+            &CoilShape::default(),
+        );
+        let n = RATE as usize;
+        let ring: Vec<f64> = (0..3 * n)
+            .map(|i| {
+                let x = if i == 0 { 1.0 } else { 0.0 };
+                (made.next(x) - x) as f64
+            })
+            .collect();
+        let peak = |from: usize| {
+            ring[from..from + n / 10]
+                .iter()
+                .fold(0.0f64, |m, s| m.max(s.abs()))
+        };
+        let fall = 20.0 * (peak(2 * n) / peak(0)).log10();
+
+        assert!((fall + 60.0).abs() < 1.0, "fell {fall} dB in two seconds");
     }
 }

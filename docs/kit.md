@@ -631,6 +631,19 @@ exact noughts on both sides, and
 `reset()` starts the noise where it began, so a render made twice is
 the same to the bit. No latency.
 
+### A coil
+
+`kit_dsp::Inductor` is one band made by a coil and a capacitor whose
+core fills (`docs/tone.md`), and `kit_dsp::Coils` winds several on one
+core. `set(&CoilBand { .. }, &CoilShape { .. })` and `next(x)` a
+sample; `next_beside(x, beside)` with the `felt()` of other coils on
+the same core fills it from beside. A band can be as narrow as
+`MOST_Q`, 4,000: an equaliser's bands stop at 10, and a coil struck
+and left to ring as an instrument's are needs the rest to ring for
+seconds at a few kilohertz. A bell rung with nothing through it gives
+its lift times the current in the coil, so what it adds over its
+lift is the current itself (Wound Bells).
+
 ## Too large for a daily run
 
 These are built in a session with the owner, not by a daily run on
