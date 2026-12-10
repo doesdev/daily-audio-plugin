@@ -1,5 +1,10 @@
 # Brimful: what changed
 
+## 0.1.5 (2026-12-10)
+
+- The manual says where the bands are cut in its own words, and names
+  no other product.
+
 ## 0.1.4 (2026-12-10)
 
 - It opens, and Init leaves it, doing nothing to a sound under full

@@ -77,6 +77,14 @@ where you looked, what would change the answer, and how its editor
 will stand against the best of its kind (`docs/design.md`, "The
 bar").
 
+What ships names no other product. "What is new" says what the plugin
+does in its own words, since a release's notes quote it, as they do
+the README's first paragraph; the products go under "Nearest existing
+things" and in `benchmark.json`. The manual, the changelog, the
+editor, the presets and each setting's words name none either. A
+maker or product named in a register for the first time goes in
+`OTHERS` in `scripts/names.js`, which is the check.
+
 - It already exists: write it in the backlog under Dropped with the
   link, and choose again.
 - A patent that looks in force seems to cover the technique: do not

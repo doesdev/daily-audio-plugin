@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "brimful"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1821,7 +1821,7 @@ dependencies = [
 
 [[package]]
 name = "shiver"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "kit",
  "kit-clap",

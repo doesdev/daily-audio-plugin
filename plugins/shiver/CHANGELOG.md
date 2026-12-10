@@ -1,5 +1,9 @@
 # Shiver: what changed
 
+## 0.2.3 (2026-12-10)
+
+- The manual names no maker of amplifiers.
+
 ## 0.2.2 (2026-12-06)
 
 - The words at the foot of the sheet no longer show the top of a

@@ -80,6 +80,8 @@ export const STEPS = [
   ['held to the best of the field', node('scripts/benchmarks.js')],
   ['changelogs', node('scripts/changelog.test.js')],
   ['every change is written down', node('scripts/changelog.js')],
+  ['the rule on naming other products', node('scripts/names.test.js')],
+  ['nothing that ships names another product', node('scripts/names.js')],
   ['manuals', docs],
   ['scenes', scenes]
 ]

@@ -6,7 +6,7 @@ damps it. Stand the valve near the loudspeaker it feeds and the
 sound shakes the wire, which rings at a few thousand hertz; as it
 moves, the gap between the wire and the cathode changes, and with it
 the valve's gain. That is microphony, the fault an EF86 in an old
-Vox is known for. Shiver plays it on purpose.
+guitar amplifier is known for. Shiver plays it on purpose.
 
 What comes out of Shiver is the loudspeaker. Each hit shakes the
 wire, and the notes after it shimmer as the wire pulls the valve's

@@ -75,6 +75,13 @@ npm run gallery                    # the kit's own pictures, both themes
   line.
 - The brand is Daily Audio Plugin, DAP for short (`docs/brand.md`).
   Every plugin's vendor is `kit::VENDOR`.
+- What ships names no other product. The products a plugin was
+  measured against or took its bearings from are named where the
+  comparison is kept (`benchmark.json`, `kit/benchmarks.json`, the
+  rest of `NOVELTY.md`, `docs/`), and never in a manual, a changelog,
+  an editor, a preset, a setting's words, or what a release's notes
+  quote (a README's first paragraph, and "What is new" in
+  `NOVELTY.md`). `scripts/names.js` has the names and the check.
 - No em or en dashes in any doc.
 
 ## Style

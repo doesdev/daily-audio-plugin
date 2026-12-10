@@ -1,9 +1,9 @@
 # Brimful
 
 Brimful is a limiter for a loud mix, the last thing on the master. It
-cuts the sound into three bands where Kraftur cuts them on the owner's
-masters, rides each band down towards a mark of its own, and then holds
-a ceiling that nothing passes, between the samples too. Each band is
+cuts the sound into three bands, at 250 Hz and 3.5 kHz unless you move
+them, rides each band down towards a mark of its own, and then holds a
+ceiling that nothing passes, between the samples too. Each band is
 pushed into its ride as hard as you choose, so the low end, where the
 peaks of a loud mix are, can be worked hardest. Riding the bands apart
 moves the balance of the mix, and Brimful shows you how far, band by
