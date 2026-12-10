@@ -673,11 +673,13 @@ pub fn at_no_mix_it_gives_back_what_it_was_given<P: Plugin>() {
         return;
     }
     // A level is a level: where the plugin has its own, they are put
-    // at nought so that only the path is in question.
+    // at nought so that only the path is in question. So is whatever
+    // the plugin says comes after its Mix, put at rest as it says.
     let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
     let at_rest: Vec<(usize, f64)> = std::iter::once(mix)
         .chain(levels)
         .map(|i| (i, 0.0))
+        .chain(past_the_mix::<P>())
         .collect();
     let (in_l, in_r, out_l, out_r) = settled::<P>(&at_rest);
     let off = |a: &[f32], b: &[f32]| {
@@ -747,6 +749,20 @@ pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
     );
 }
 
+// What the plugin says puts the stage after its Mix at rest
+// (`Plugin::PAST_THE_MIX`), by index. A key it does not have is a
+// mistake in the plugin, and is said.
+fn past_the_mix<P: Plugin>() -> Vec<(usize, f64)> {
+    P::PAST_THE_MIX
+        .iter()
+        .map(|(key, plain)| {
+            let index = setting::<P>(key)
+                .unwrap_or_else(|| panic!("PAST_THE_MIX names {key}, which is not a setting"));
+            (index, *plain)
+        })
+        .collect()
+}
+
 // The settings of a mix by band, where the plugin has one: the count,
 // then each border and each band's mix as given, in the plugin's own
 // terms. None for a plugin without one, or with one channel.
@@ -776,6 +792,7 @@ fn banded<P: Plugin>(borders: &[f64], mixes: &[f64]) -> Option<Vec<(usize, f64)>
                     .map(|(k, mix)| (first + 6 + k, *mix)),
             )
             .chain(rest)
+            .chain(past_the_mix::<P>())
             .collect(),
     )
 }
@@ -798,15 +815,28 @@ pub fn with_every_band_at_nought_it_gives_back_what_it_was_given<P: Plugin>() {
         let Some(settings) = banded::<P>(borders, &mixes) else {
             return;
         };
-        let plain = Runner::<P>::new(RATE, 256).latency();
+        // The same settings with one band: what it is late by before
+        // the bands add theirs, whatever else its latency follows.
+        let first = setting::<P>(kit::BANDS).expect("a band count");
+        let mut one = Runner::<P>::new(RATE, 256);
         let mut runner = Runner::<P>::new(RATE, 256);
+        for &(index, value) in &settings {
+            let value = if index == first { 1.0 } else { value };
+            one.params[index] = P::PARAMS[index].normalized(value);
+        }
         for &(index, value) in &settings {
             runner.params[index] = P::PARAMS[index].normalized(value);
         }
+        one.settle();
         runner.settle();
-        let ms = P::latency_key(&runner.params);
+        let plain = one.latency();
+        // What the bands need, worked out here from the settings, and
+        // a key that tells the host it has changed.
+        let at = |i: usize| P::PARAMS[i].plain(runner.params[i]) as f32;
+        let mix = setting::<P>("mix").expect("a mix");
+        let ms = kit_dsp::BandMix::read(at, mix, first).latency_ms();
         assert!(
-            ms > 0,
+            P::latency_key(&runner.params) != P::latency_key(&one.params),
             "more than one band, and it says it needs no latency"
         );
         assert_eq!(

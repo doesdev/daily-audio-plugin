@@ -374,6 +374,68 @@ fn a_path_that_is_not_the_sound_at_no_mix_is_caught() {
     checks::at_no_mix_it_gives_back_what_it_was_given::<Smeared>();
 }
 
+// With a Mix and a stage after it that is not the sound's own path: a
+// thousandth quieter while its switch is on. It says the switch off
+// puts that stage at rest, and with it off the Mix's path is the sound.
+struct Capped;
+
+impl Plugin for Capped {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.capped", 320);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::toggle(2, "cap", "Cap", "Main", true)];
+    const PAST_THE_MIX: &'static [(&'static str, f64)] = &[("cap", 0.0)];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        let cap = if block.on(1) { 0.999 } else { 1.0 };
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            for (o, i) in output.iter_mut().zip(input) {
+                *o = i * cap;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stage_after_the_mix_put_at_rest_as_the_plugin_says_leaves_the_mix_to_be_judged() {
+    checks::at_no_mix_it_gives_back_what_it_was_given::<Capped>();
+}
+
+// The same, saying a setting it does not have puts the stage at rest.
+struct Miscapped;
+
+impl Plugin for Miscapped {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.miscapped", 321);
+    const PARAMS: &'static [Param] = &[kit::mix(1)];
+    const PAST_THE_MIX: &'static [(&'static str, f64)] = &[("cap", 0.0)];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output.copy_from_slice(input);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "which is not a setting")]
+fn a_stage_after_the_mix_put_at_rest_by_a_setting_it_does_not_have_is_caught() {
+    checks::at_no_mix_it_gives_back_what_it_was_given::<Miscapped>();
+}
+
 // Offers the middle alone and gives the whole sound.
 struct Leaky;
 

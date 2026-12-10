@@ -4,6 +4,14 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-10
+
+- A plugin whose Mix sits before a last stage of its own, a limiter's
+  ceiling, can now ship the kit's Mix and Mix by band: it says which
+  setting puts that stage at rest, and the suite holds the Mix's own
+  path to the sample as it does for every other plugin. The suite now
+  works out what a Mix by band should add to the latency itself.
+
 ## 2026-12-09
 
 - The loudness meter costs under a third of what it did, and far less

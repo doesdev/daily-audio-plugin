@@ -167,6 +167,13 @@ pub trait Plugin: Send + 'static {
     /// `plugins/` says: the suite fails one that leaves it at `Other`
     /// or names an instrument's kind for an effect.
     const CATEGORY: Category = Category::Other;
+    /// For a plugin with something after its Mix that is not the
+    /// effect being mixed, a ceiling above all: the settings, by key
+    /// and plain value, that put that stage at rest, so that the suite
+    /// can hold the Mix's own path to the sample (`docs/kit.md`). The
+    /// plugin's own tests then say what the stage does at no mix.
+    /// Empty for a plugin whose Mix is the last thing it does.
+    const PAST_THE_MIX: &'static [(&'static str, f64)] = &[];
 
     fn new() -> Self;
 

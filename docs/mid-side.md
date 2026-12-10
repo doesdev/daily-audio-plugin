@@ -96,6 +96,10 @@ exactly one.
   its own levels at nought, what comes out is what went in, as late
   as the plugin says, on both sides, to 120 dB. A path a sample out,
   a filter left on a half, or a dry sound not made to wait fails it.
+  A plugin with a stage of its own after the Mix, a limiter's ceiling,
+  names in `Plugin::PAST_THE_MIX` the settings that put that stage at
+  rest, and the check is made with them so; the plugin's own tests
+  then say what the stage does at no mix (Brimful's do).
 - `a_half_heard_alone_is_that_half_alone`: the middle alone is the
   same on both sides and the sides alone opposite, to 100 dB.
 - `block_size_is_not_heard`, which was already there.
