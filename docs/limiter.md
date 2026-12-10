@@ -613,6 +613,54 @@ of what encoding does to the peak, worked out off the audio thread,
 since a master at -1 dB true peak can come out of a codec over
 full scale.
 
+Sketched on 10 December, outside the kit, to see what is there before
+anything is built. After Brimful's ridden bands, the ceiling held not
+by a gain but by the least change that holds it: frame by frame of
+1024 samples, the output nearest the input with no sample over,
+each part of the spectrum weighed by one over the frame's own
+smoothed spectrum, so the change goes where the sound is loud enough
+to hide it; frames laid together under a window that sums to one, so
+the whole holds as each frame does. Weighed all alike it is a hard
+clip. On the owner's minute at 8.0 dB of peak over mean:
+
+| The ceiling | Over | Time | New | Carried |
+|---|---|---|---|---|
+| The kit's shape, by the sample (the sketch's own Brimful) | -5.6 | 43% | -15.8 | 3.6 |
+| A hard clip | -2.3 | 42% | -17.6 | 5.7 |
+| The least change, weighed by what hides it, 150 turns a frame | -6.9 | 43% | -14.7 | 3.8 |
+| The same, 400 turns | -7.2 | 44% | -13.8 | 3.0 |
+| Frames of 512 / 2048 | -6.4 / -6.7 | 44% / 48% | -15.3 / -13.6 | 4.9 / 3.1 |
+| The weights held within 25 dB / 60 dB of each other, not 40 | -5.9 / -6.3 | 47% / 35% | -14.5 / -17.0 | 3.1 / 5.7 |
+
+It is the first thing tried that is less over the mask and carries
+less at once: 1.6 dB less over and 0.6 less carried than its own
+Brimful for as much of the time, paid for with 2 dB more new sound in
+all, put where the measure says it is hidden. On three of the other
+mixes, at 150 turns against the same sketch of Brimful, it is not
+that clear:
+
+| Mix | Brimful's shape | The least change |
+|---|---|---|
+| Funk jazz | -6.2, 33%, -16.4, 6.6 | -8.2, 29%, -16.9, 11.2 |
+| Disco | -5.4, 55%, -15.8, 6.5 | -6.3, 56%, -15.4, 7.5 |
+| Reggae | -2.0, 87%, -12.1, 2.8 | -3.1, 81%, -12.1, 3.2 |
+
+One to two decibels less over on each, and more carried on each, by
+0.4 to 4.6 dB. That is along those mixes' own lines more than past
+them.
+
+Three things stand between this and a build. The weights and the
+measure are kin: both say a change is hidden under a spectrum like
+the sound's own, so the measure was always going to like it, and
+only an ear can say whether it is right to. It holds by the sample:
+the stereo file made for the owner reads 1.0 dB over full scale
+between the samples, where the kit's ceiling reads 0.00, and holding
+the true peak will cost some of what it won. And it is dear: hundreds
+of transforms a frame, which is a render's work and nothing a host
+can play. So it is not built. Next is the owner's ear on the one
+file, and if it is worth having, the same with the peak between the
+samples held.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
