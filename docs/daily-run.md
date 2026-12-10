@@ -237,6 +237,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
 | Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | yes |
 | Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
+| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no |
 
 Each "no" has its reason in that plugin's `benchmark.json`.

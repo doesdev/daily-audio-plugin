@@ -38,6 +38,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Hindsight (9 December) | 4.2% | 4.9% |
 | Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
 | Lamina (9 December) | 1.25% | 3.35% |
+| Wound Bells (10 December), three notes of the played phrase | 4.2% to 5.4% | 4.3% to 5.1% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -316,6 +317,24 @@ pay, untried: running the two sides of a note abreast in one lane,
 as is said above of Aftersound's strings, and
 leaving a quenched oscillator at the plain rate while it sits at the
 hiss.
+
+## Wound Bells, three coils a note
+
+Wound Bells, measured on 10 December, is now the dearest instrument
+for what it holds: each ringing note is up to three of the kit's
+coils, 71 ns a sample each, and the whole bank runs through one
+oversampler. The suite's three notes of a bar cost 4.2% to 5.4% at
+48 kHz in blocks of 64, at twice the rate, and 4.3% to 5.1% at
+96 kHz in blocks of 4096, at the plain rate; all eight notes would
+be about two and a half times that. Three things were done, none
+heard: Auto picks its rate from the settings alone, as the hardest
+note on any key of a piano would want it, where reading the sound
+picked twice the rate at 96 kHz too (10.9% there, over the ceiling);
+two exponentials a sample went into the coil's retune; and an upper
+partial that has rung down 115 dB under a full strike is let go
+while playing (a render at Best keeps every one). What would pay,
+untried: running the coils of eight notes abreast in vectors, since
+each does the same sums.
 
 ## The transient reading and split, and the first routine built twice
 
