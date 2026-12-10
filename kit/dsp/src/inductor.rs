@@ -238,10 +238,10 @@ impl Inductor {
     }
 
     // How full the core is at a flux, with `beside` already in it
-    // from other windings.
+    // from other windings and `around` filling it either way alike.
     #[inline]
-    fn fill(&self, flux: f64, beside: f64) -> f64 {
-        coil_fill((flux * self.push + beside) as f32, self.iron) as f64
+    fn fill(&self, flux: f64, beside: f64, around: f64) -> f64 {
+        coil_fill((flux * self.push + beside).hypot(around) as f32, self.iron) as f64
     }
 
     /// One sample through the band.
@@ -266,7 +266,26 @@ impl Inductor {
     /// never easier, so the band stays a coil whatever is beside it.
     #[inline]
     pub fn next_beside(&mut self, x: f32, beside: f32) -> f32 {
-        let (x, beside) = (x as f64, beside as f64);
+        self.step(x as f64, beside as f64, 0.0)
+    }
+
+    /// One sample through the band with the core filled `around` it:
+    /// how far other coils' swings have lately filled it, on the same
+    /// scale as `felt`, which fills it as this coil's own flux does
+    /// but leans it neither way. Where `next_beside` adds another
+    /// winding's flux as it swings, this takes how much there is of
+    /// it, eased: struck coils left to ring on one core would pump
+    /// one another by the swing of their fluxes, as a swing pumped at
+    /// twice its pitch grows, and a fill that moves no faster than
+    /// the others' rings never does. With nothing around it, it is
+    /// `next` to the sample.
+    #[inline]
+    pub fn next_among(&mut self, x: f32, around: f32) -> f32 {
+        self.step(x as f64, 0.0, (around as f64).abs())
+    }
+
+    #[inline]
+    fn step(&mut self, x: f64, beside: f64, around: f64) -> f32 {
         let (g, floor) = (self.g, COIL_FLOOR as f64);
         // Steel's play, in flux, and how stiff the core is inside it.
         // Nickel has neither. With no drive the play is without end
@@ -293,7 +312,7 @@ impl Inductor {
             let k = self.k + STEEL_LOSS * iron * full;
             flux =
                 (g * (x - self.charge - (k + g) * held) + self.flux) / (1.0 + g * hard * (k + g));
-            full = self.fill(flux, beside);
+            full = self.fill(flux, beside, around);
             lag = self.lag.clamp(flux - play, flux + play);
             current = hard * flux - stiff * lag / (1.0 + stiff);
         }
@@ -303,7 +322,7 @@ impl Inductor {
         self.full = full;
         self.lag = lag;
         self.at = flux;
-        self.reach = (flux * self.push + beside).abs();
+        self.reach = (flux * self.push + beside).hypot(around);
         let plain = self.through * x + self.lift * current + self.low * across;
         let out = match self.tapped {
             // Through a second winding: what the band adds comes by
@@ -1263,5 +1282,123 @@ mod tests {
         let fall = 20.0 * (peak(2 * n) / peak(0)).log10();
 
         assert!((fall + 60.0).abs() < 1.0, "fell {fall} dB in two seconds");
+    }
+
+    // How hard the pair below is struck and pushed.
+    const STRUCK: f32 = 0.5;
+    const DRIVEN: f32 = 0.8;
+    // Two coils struck on one core, each filled by the other: by its
+    // flux as it swings (`beside`) or by how much of it there lately
+    // is (`around`). How loud both ring over their last tenth of a
+    // second against their first.
+    fn struck_pair(among: bool) -> f64 {
+        let amp = 10f64.powf(12.0 / 40.0);
+        let coil = CoilShape {
+            drive: DRIVEN,
+            size: 1000.0,
+            iron: 0.0,
+        };
+        let mut pair = [220.0f32, 330.0].map(|hz| {
+            let k = 13.8 / (2.0 * PI * hz as f64 * 3.0);
+            let mut made = Inductor::new(RATE);
+            made.set(&bell(hz, 12.0, (1.0 / (k * amp)) as f32), &coil);
+            made
+        });
+        let mut eased = [0.0f64; 2];
+        let ease = 1.0 - (-1.0 / (0.02 * RATE as f64)).exp();
+        let n = RATE as usize;
+        let rung: Vec<f64> = (0..n)
+            .map(|i| {
+                let x = if i < 40 { STRUCK } else { 0.0 };
+                let felt = [pair[0].felt() as f64, pair[1].felt() as f64];
+                for (e, f) in eased.iter_mut().zip(felt) {
+                    *e += ease * (f * f - *e);
+                }
+                (0..2)
+                    .map(|c| {
+                        let other = 1 - c;
+                        let y = match among {
+                            true => pair[c].next_among(x, (2.0 * eased[other]).sqrt() as f32),
+                            false => pair[c].next_beside(x, felt[other] as f32),
+                        };
+                        (y - x) as f64
+                    })
+                    .sum::<f64>()
+            })
+            .collect();
+        let loud = |from: usize| {
+            rung[from..from + n / 10]
+                .iter()
+                .fold(0.0f64, |m, s| m.max(s.abs()))
+        };
+        loud(n - n / 10) / loud(0)
+    }
+
+    #[test]
+    fn struck_coils_filling_one_another_around_ring_down_and_never_grow() {
+        let around = struck_pair(true);
+
+        assert!(around < 0.5, "around, the pair is at {around} of its start");
+        // What this is for: filled by each other's swing the same pair
+        // pumps itself up past where it was struck.
+        assert!(struck_pair(false) > 1.0, "beside, the pair grows");
+    }
+
+    #[test]
+    fn with_nothing_around_it_a_coil_is_the_plain_coil() {
+        let band = bell(300.0, 9.0, 2.0);
+        let coil = CoilShape {
+            drive: 0.8,
+            size: 200.0,
+            iron: 0.6,
+        };
+        let (mut plain, mut among) = (Inductor::new(RATE), Inductor::new(RATE));
+        plain.set(&band, &coil);
+        among.set(&band, &coil);
+        for i in 0..4800 {
+            let x = 0.7 * (2.0 * PI * 90.0 * i as f64 / RATE as f64).sin() as f32;
+            assert_eq!(plain.next(x), among.next_among(x, 0.0), "at {i}");
+        }
+    }
+
+    #[test]
+    fn a_core_filled_around_a_coil_moves_its_band_up_and_leans_it_neither_way() {
+        let band = bell(1000.0, 12.0, 4.0);
+        let coil = CoilShape {
+            drive: 0.6,
+            size: 1000.0,
+            iron: 0.0,
+        };
+        // A quiet tone a little over the band, through a coil with the
+        // core filled around it and one with it filled beside it.
+        let run = |around: f32, beside: f32| {
+            let mut made = Inductor::new(RATE);
+            made.set(&band, &coil);
+            let n = RATE as usize;
+            let mut sums = [[0.0f64; 2]; 3];
+            for i in 0..2 * n {
+                let at = 2.0 * PI * 1200.0 * i as f64 / RATE as f64;
+                let x = 0.01 * at.sin() as f32;
+                let y = match around > 0.0 {
+                    true => made.next_among(x, around),
+                    false => made.next_beside(x, beside),
+                } as f64;
+                if i >= n {
+                    for (h, sum) in sums.iter_mut().enumerate() {
+                        let a = at * (h + 1) as f64;
+                        sum[0] += y * a.sin();
+                        sum[1] += y * a.cos();
+                    }
+                }
+            }
+            sums.map(|[s, c]| 2.0 * s.hypot(c) / n as f64)
+        };
+        let alone = run(0.0, 0.0);
+        let around = run(0.5, 0.0);
+        let beside = run(0.0, 0.5);
+
+        assert!(around[0] > alone[0] * 1.2, "the band moves up to the tone");
+        assert!(around[1] < around[0] * 1e-4, "no second harmonic around");
+        assert!(beside[1] > around[0] * 1e-3, "beside, the core leans");
     }
 }

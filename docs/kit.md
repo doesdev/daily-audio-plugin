@@ -640,7 +640,12 @@ sample; `next_beside(x, beside)` with the `felt()` of other coils on
 the same core fills it from beside. A band can be as narrow as
 `MOST_Q`, 4,000: an equaliser's bands stop at 10, and a coil struck
 and left to ring as an instrument's are needs the rest to ring for
-seconds at a few kilohertz. A bell rung with nothing through it gives
+seconds at a few kilohertz. `next_among(x, around)` fills the core around a coil by how much
+other coils have lately swung, eased, on the scale of `felt`: it moves
+the band up as their flux would and leans it neither way. Struck coils
+left to ring on one core take each other this way, since filled by
+each other's swing as it happens one pumps another as a swing pumped
+at twice its pitch grows. A bell rung with nothing through it gives
 its lift times the current in the coil, so what it adds over its
 lift is the current itself (Wound Bells).
 

@@ -10,6 +10,10 @@ is in that plugin's own `CHANGELOG.md`.
   struck, as a bar or a bell does, where it stopped at the narrowest
   an equaliser needs. No plugin already out sets a band that narrow,
   so none of them sounds any different.
+- Coils struck and left to ring on one core can now fill it for one
+  another by how much each is ringing, which moves them all up
+  without one note pumping another louder, as filling it by each
+  other's swing did. Nothing already out uses it.
 - Nothing that ships names another maker's product any more: manuals,
   changelogs and release notes say what a plugin does in its own
   words, and the check holds every plugin to it.
