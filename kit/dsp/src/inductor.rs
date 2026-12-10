@@ -125,6 +125,17 @@ pub fn coil_fill(u: f32, iron: f32) -> f32 {
     (nickel + (steel - nickel) * iron.clamp(0.0, 1.0) as f64) as f32
 }
 
+/// How hard a coil set as `coil` is pushed by a band at `hz`: a
+/// flux of one at this push stands at the point the core starts to
+/// give way (`reach`). It is what a plugin needs to know before the
+/// sound comes, such as the oversampling rate the hardest note it
+/// could play would want.
+pub fn coil_push(coil: &CoilShape, hz: f64) -> f64 {
+    let drive = coil.drive.clamp(0.0, 1.0) as f64;
+    let under = (coil.size.max(1.0) as f64 / hz.max(1.0)).clamp(1.0 / MOST_UNDER, MOST_UNDER);
+    MOST_PUSH * drive * drive * under
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Inductor {
     rate: f64,
@@ -231,9 +242,7 @@ impl Inductor {
                 (g * amp.sqrt(), k, amp * amp, lift, 1.0 - amp * amp)
             }
         };
-        let drive = coil.drive.clamp(0.0, 1.0) as f64;
-        let under = (coil.size.max(1.0) as f64 / hz).clamp(1.0 / MOST_UNDER, MOST_UNDER);
-        self.push = MOST_PUSH * drive * drive * under;
+        self.push = coil_push(coil, hz);
         self.iron = coil.iron.clamp(0.0, 1.0);
     }
 
@@ -1400,5 +1409,33 @@ mod tests {
         assert!(around[0] > alone[0] * 1.2, "the band moves up to the tone");
         assert!(around[1] < around[0] * 1e-4, "no second harmonic around");
         assert!(beside[1] > around[0] * 1e-3, "beside, the core leans");
+    }
+
+    #[test]
+    fn a_coils_push_is_the_reach_of_a_flux_of_one() {
+        let coil = CoilShape {
+            drive: 0.5,
+            size: 400.0,
+            iron: 0.0,
+        };
+        let cases = [
+            (400.0, 1.0),
+            (100.0, 4.0),
+            (1600.0, 0.25),
+            (10.0, 8.0),
+            (20_000.0, 0.125),
+        ];
+        for (hz, under) in cases {
+            let want = 4.0 * 0.25 * under;
+            let got = coil_push(&coil, hz);
+            assert!((got - want).abs() < 1e-9, "at {hz} Hz: {got}");
+        }
+        // And it is what the band itself is pushed by: struck and
+        // left to ring quietly, its reach is its flux times the push.
+        let mut made = Inductor::new(RATE);
+        made.set(&bell(400.0, 12.0, 20.0), &coil);
+        made.next(0.01);
+        let felt = made.felt();
+        assert!((made.reach() - felt.abs()).abs() < 1e-6, "felt {felt}");
     }
 }

@@ -50,6 +50,7 @@ pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, 
 pub use follower::Follower;
 pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
+    coil_push,
 };
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};

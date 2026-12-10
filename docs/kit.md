@@ -645,7 +645,9 @@ other coils have lately swung, eased, on the scale of `felt`: it moves
 the band up as their flux would and leans it neither way. Struck coils
 left to ring on one core take each other this way, since filled by
 each other's swing as it happens one pumps another as a swing pumped
-at twice its pitch grows. A bell rung with nothing through it gives
+at twice its pitch grows. `coil_push(coil, hz)` is how hard a band at `hz` is pushed: a flux
+of one there stands where the core starts to give way, which is what
+an oversampling rate is chosen by before the sound comes. A bell rung with nothing through it gives
 its lift times the current in the coil, so what it adds over its
 lift is the current itself (Wound Bells).
 

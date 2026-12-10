@@ -14,6 +14,9 @@ is in that plugin's own `CHANGELOG.md`.
   another by how much each is ringing, which moves them all up
   without one note pumping another louder, as filling it by each
   other's swing did. Nothing already out uses it.
+- A plugin can ask how hard a coil will be pushed at a pitch before
+  any sound comes, so it can choose its oversampling from its
+  settings alone. Nothing sounds any different.
 - Nothing that ships names another maker's product any more: manuals,
   changelogs and release notes say what a plugin does in its own
   words, and the check holds every plugin to it.
