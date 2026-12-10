@@ -236,8 +236,43 @@ impl Least {
     }
 }
 
+/// How the gain comes back up after it has been held down
+/// (`docs/limiter.md`, "Release"). With none set it comes back as fast
+/// as it fell, over the lookahead. With one there are two gains: a
+/// slow one that sinks towards what is wanted over `after_ms` and
+/// comes back over `slow_ms`, and the one used, which falls at once
+/// and comes back over `fast_ms` as far as the slow one stands, then
+/// with it. A strike hardly moves the slow gain, so it is let go at
+/// once; a loud stretch takes it down, and is let go slowly, not
+/// pumped by every wave of its bass. Each time is the time to cover
+/// all but 1/e of the way. `after_ms` far longer than anything played
+/// leaves the fast speed alone; `fast_ms` the same as `slow_ms` leaves
+/// one speed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Release {
+    pub fast_ms: f32,
+    pub slow_ms: f32,
+    pub after_ms: f32,
+}
+
+// A release as `next` uses it: the share of the way taken each sample
+// by the gain coming back fast, by the slow gain coming back, and by
+// the slow gain sinking.
+#[derive(Clone, Copy)]
+struct Back {
+    fast: f64,
+    slow: f64,
+    sink: f64,
+}
+
+// Nearer than this to what is wanted is there: a part in a thousand
+// million, which is nothing heard, and without it a gain coming back
+// to one would get nearer for ever and never arrive.
+const ARRIVED: f64 = 1e-9;
+
 #[derive(Clone)]
 pub struct Ceiling {
+    rate: f32,
     look: usize,
     true_peak: bool,
     target: f64,
@@ -268,6 +303,10 @@ pub struct Ceiling {
     gain: f32,
     clamped: u32,
     ceiling: f32,
+    // The release, the gain it holds, and its slow gain.
+    back: Option<Back>,
+    held: f64,
+    slow: f64,
 }
 
 impl Ceiling {
@@ -291,6 +330,7 @@ impl Ceiling {
         let second = look + 2 - first;
         let waits = look.max(1);
         let mut ceiling = Self {
+            rate,
             look,
             true_peak,
             target: 1.0,
@@ -315,6 +355,9 @@ impl Ceiling {
             gain: 1.0,
             clamped: 0,
             ceiling: 1.0,
+            back: None,
+            held: 1.0,
+            slow: 1.0,
         };
         ceiling.set_ceiling(1.0);
         ceiling
@@ -328,6 +371,23 @@ impl Ceiling {
             true => linear as f64 * 10f64.powf(-CEILING_MARGIN_DB as f64 / 20.0),
             false => linear as f64 * (1.0 - ROUNDING),
         };
+    }
+
+    /// How the gain comes back, or `None` for as fast as it fell,
+    /// which is how a ceiling starts. Never louder for it: the gain
+    /// with a release is at or under the gain without at every sample,
+    /// so the ceiling holds as it did, and the delay is the same.
+    pub fn set_release(&mut self, release: Option<Release>) {
+        let share = |ms: f32| match ms > 0.0 {
+            true => 1.0 - (-1.0 / (ms as f64 * 0.001 * self.rate as f64)).exp(),
+            false => 1.0,
+        };
+        self.back = release.map(|r| Back {
+            fast: share(r.fast_ms),
+            slow: share(r.slow_ms),
+            sink: share(r.after_ms),
+        });
+        (self.held, self.slow) = (self.gain as f64, self.gain as f64);
     }
 
     /// How late what comes out is, in samples, always: the plugin
@@ -351,6 +411,7 @@ impl Ceiling {
         self.first.clear();
         self.second.clear();
         (self.gain, self.clamped) = (1.0, 0);
+        (self.held, self.slow) = (1.0, 1.0);
     }
 
     /// The gain on what last came out: 1 is none.
@@ -379,6 +440,10 @@ impl Ceiling {
             false => 1.0,
         };
         let gain = self.second.next(self.first.next(self.least.next(want)));
+        let gain = match self.back {
+            None => gain,
+            Some(back) => self.released(back, gain),
+        };
         let at = self.wait_at;
         let sound = [self.waiting[0][at], self.waiting[1][at]];
         (self.waiting[0][at], self.waiting[1][at]) = (now[0], now[1]);
@@ -401,6 +466,31 @@ impl Ceiling {
             };
         }
         (out[0], out[1])
+    }
+
+    // The gain with a release: down at once to what the lookahead
+    // gives, and back up no faster than the release, never past what
+    // the lookahead gives. It comes back fast towards the slow gain,
+    // and no slower than the slow gain itself comes back, so once the
+    // two meet they rise together.
+    #[inline]
+    fn released(&mut self, back: Back, wanted: f64) -> f64 {
+        self.slow += match wanted < self.slow {
+            true => (wanted - self.slow) * back.sink,
+            false => (1.0 - self.slow) * back.slow,
+        };
+        if wanted <= self.held {
+            self.held = wanted;
+            return wanted;
+        }
+        let fast = self.held + (self.slow - self.held) * back.fast;
+        let slow = self.held + (1.0 - self.held) * back.slow;
+        let up = fast.max(slow);
+        self.held = match up >= wanted - ARRIVED {
+            true => wanted,
+            false => up,
+        };
+        self.held
     }
 
     // The top taken off each side, and the highest the wave reaches
@@ -989,6 +1079,202 @@ mod tests {
         );
         // At it, what it needs and no less than a part in a million.
         assert!((gains[1000] - 0.5).abs() < 1e-6, "{}", gains[1000]);
+    }
+
+    // Two releases worth having, and one made of extremes.
+    const RELEASES: [Release; 3] = [
+        Release {
+            fast_ms: 2.0,
+            slow_ms: 60.0,
+            after_ms: 15.0,
+        },
+        Release {
+            fast_ms: 5.0,
+            slow_ms: 60.0,
+            after_ms: 30.0,
+        },
+        Release {
+            fast_ms: 0.0,
+            slow_ms: 1000.0,
+            after_ms: 0.0,
+        },
+    ];
+
+    // The gain on each sample that comes out of a ceiling by the
+    // sample fed `x`, with a release or none.
+    fn gains(rate: f32, release: Option<Release>, x: &[f64]) -> Vec<f32> {
+        let mut ceiling = Ceiling::new(rate, 3.0, false);
+        ceiling.set_release(release);
+        let late = ceiling.delay();
+        (0..x.len() + late)
+            .map(|i| {
+                let v = x.get(i).copied().unwrap_or(0.0) as f32;
+                ceiling.next(v, v);
+                ceiling.gain()
+            })
+            .skip(late)
+            .collect()
+    }
+
+    // How long after `from` the gain is three quarters of the way back
+    // from half to one, in decibels, in milliseconds.
+    fn back_in(gains: &[f32], from: usize, rate: f32) -> f32 {
+        let home = 10f32.powf(-1.505 / 20.0);
+        let n = gains[from..].iter().position(|&g| g >= home);
+        n.map_or(f32::INFINITY, |n| n as f32 / rate * 1000.0)
+    }
+
+    #[test]
+    fn with_a_release_nothing_between_the_samples_passes_the_ceiling_either() {
+        for rate in RATES {
+            for release in RELEASES {
+                for (name, x) in defeating(rate) {
+                    let mut ceiling = Ceiling::new(rate, 3.0, true);
+                    ceiling.set_release(Some(release));
+                    ceiling.set_ceiling(10f32.powf(-1.0 / 20.0));
+                    let out = through(&mut ceiling, &x);
+                    let mut standard = Loudness::new(rate);
+                    out.iter().for_each(|&(l, r)| standard.next(l, r));
+                    let wave: Vec<f32> = out.iter().map(|&(l, _)| l).collect();
+                    let finest = db(finest_peak(&wave));
+                    assert!(
+                        finest <= -1.0,
+                        "{name} at {rate} Hz, {release:?}: {finest:.4} dB on the finest meter"
+                    );
+                    assert!(
+                        standard.true_peak() <= -1.0,
+                        "{name} at {rate} Hz, {release:?}: {:.4} dB on the standard meter",
+                        standard.true_peak()
+                    );
+                    assert_eq!(ceiling.clamped(), 0, "{name} at {rate} Hz, {release:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn with_a_release_the_gain_is_never_over_the_gain_without_and_differs_from_it() {
+        for rate in RATES {
+            for release in RELEASES {
+                for (name, x) in defeating(rate) {
+                    let plain = gains(rate, None, &x);
+                    let released = gains(rate, Some(release), &x);
+                    assert!(
+                        plain.iter().zip(&released).all(|(p, r)| r <= p),
+                        "{name} at {rate} Hz, {release:?}"
+                    );
+                    // The mix is over the ceiling and under it in turn,
+                    // so a release has something to do there.
+                    if name == "a mix driven 24 dB" {
+                        assert!(plain != released, "{rate} Hz, {release:?} did nothing");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_ceiling_told_no_release_is_the_ceiling_as_it_was_to_the_last_bit() {
+        let rate = 48_000.0;
+        for (name, x) in defeating(rate) {
+            let mut plain = Ceiling::new(rate, 3.0, true);
+            let mut told = Ceiling::new(rate, 3.0, true);
+            told.set_release(Some(RELEASES[0]));
+            told.set_release(None);
+            let same = through(&mut plain, &x)
+                .iter()
+                .zip(through(&mut told, &x))
+                .all(|(a, b)| a.0.to_bits() == b.0.to_bits() && a.1.to_bits() == b.1.to_bits());
+            assert!(same, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_strike_is_let_go_at_the_fast_speed_and_a_loud_stretch_at_the_slow() {
+        let rate = 48_000.0;
+        let at = 24_000;
+        // One sample at twice the ceiling in a quiet sound.
+        let mut strike = vec![0.25f64; 48_000];
+        strike[at] = 2.0;
+        // Half a second at twice the ceiling, then quiet.
+        let mut stretch = vec![0.25f64; 96_000];
+        stretch[..at].fill(2.0);
+        // Three quarters of the way back from half is 1.15 times the
+        // release: 69 ms of the slow. The fast is quicker than the
+        // lookahead lets the gain rise at all, so the strike is back as
+        // the lookahead allows. The strike does take the slow gain a
+        // little way down in passing, under a decibel here, and that
+        // last part comes back slowly.
+        for (release, short, long) in [
+            (RELEASES[0], 0.0..4.0, 66.0..72.0),
+            (RELEASES[1], 0.0..8.0, 66.0..72.0),
+        ] {
+            let struck = back_in(&gains(rate, Some(release), &strike), at, rate);
+            let held = back_in(&gains(rate, Some(release), &stretch), at, rate);
+            assert!(
+                short.contains(&struck),
+                "the strike was back in {struck} ms"
+            );
+            assert!(long.contains(&held), "the stretch was back in {held} ms");
+        }
+        // And with none, both are back within the lookahead.
+        let plain = back_in(&gains(rate, None, &stretch), at, rate);
+        assert!(plain <= 3.1, "{plain} ms");
+    }
+
+    #[test]
+    fn strikes_a_quarter_of_a_second_apart_are_each_let_go_fast() {
+        let rate = 48_000.0;
+        let apart = 12_000;
+        let mut x = vec![0.25f64; 20 * apart];
+        (1..20).for_each(|n| x[n * apart] = 2.0);
+        let g = gains(rate, Some(RELEASES[0]), &x);
+        for n in 1..20 {
+            let back = back_in(&g, n * apart, rate);
+            assert!(
+                (0.0..4.0).contains(&back),
+                "strike {n} was back in {back} ms"
+            );
+        }
+    }
+
+    #[test]
+    fn a_release_with_one_speed_or_a_slow_gain_that_never_sinks_comes_back_at_that_speed() {
+        let rate = 48_000.0;
+        let at = 24_000;
+        let mut stretch = vec![0.25f64; 96_000];
+        stretch[..at].fill(2.0);
+        let one = |fast_ms, slow_ms, after_ms| {
+            let release = Release {
+                fast_ms,
+                slow_ms,
+                after_ms,
+            };
+            back_in(&gains(rate, Some(release), &stretch), at, rate)
+        };
+        // 1.15 times the release, as above.
+        let both = one(10.0, 10.0, 15.0);
+        let never = one(10.0, 60.0, 1e9);
+        assert!((11.0..12.5).contains(&both), "{both} ms");
+        assert!((11.0..12.5).contains(&never), "{never} ms");
+    }
+
+    #[test]
+    fn with_a_release_the_gain_comes_all_the_way_back_to_one_and_reset_forgets_it() {
+        let rate = 48_000.0;
+        let mut stretch = vec![0.25f64; 96_000];
+        stretch[..4800].fill(2.0);
+        let g = gains(rate, Some(RELEASES[0]), &stretch);
+        assert_eq!(*g.last().unwrap_or(&0.0), 1.0);
+        let mut ceiling = Ceiling::new(rate, 3.0, false);
+        ceiling.set_release(Some(RELEASES[0]));
+        (0..4800).for_each(|_| {
+            ceiling.next(2.0, 2.0);
+        });
+        assert!(ceiling.gain() < 0.51);
+        ceiling.reset();
+        ceiling.next(0.25, 0.25);
+        assert_eq!(ceiling.gain(), 1.0);
     }
 
     #[test]

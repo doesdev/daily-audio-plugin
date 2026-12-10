@@ -6,6 +6,9 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-10
 
+- The ceiling can be given a release of its own: how fast its gain
+  comes back after a strike, and how slowly after a loud stretch.
+  Nothing sets one yet, so no plugin sounds any different.
 - A coil can now be narrow enough to ring for seconds on its own when
   struck, as a bar or a bell does, where it stopped at the narrowest
   an equaliser needs. No plugin already out sets a band that narrow,

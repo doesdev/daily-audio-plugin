@@ -500,8 +500,8 @@ that line each lies:
 | Six bands (60, 120, 250, 1000, 3500 Hz) | -9.4 | 19% | -19.4 | 10.4 | behind it |
 | A fourth band in the middle or the top | as Brimful | | | | nothing there is ever over its mark |
 | Brimful sketched with its ceiling held by the sample, as the two below are | -5.6 | 43% | -15.8 | 3.6 | on it |
-| The ceiling's gain coming back in 2 ms, slowing to 60 ms once held down 15 ms | -5.7 | 43% | -15.7 | 3.3 | past it |
-| The same in 5 ms, slowing to 60 ms after 30 ms | -5.3 | 43% | -15.4 | 2.7 | past it |
+| The ceiling's gain coming back in 2 ms (see the correction below) | -5.7 | 43% | -15.7 | 3.3 | past it |
+| The same in 5 ms | -5.3 | 43% | -15.4 | 2.7 | past it |
 
 So on a mix like his, Stage 2 as a bend is not the lever: a bend
 before the ceiling, on the low band or the whole, does what a longer
@@ -509,16 +509,79 @@ lookahead does, worse. More bands than three are worse too, and a
 band in the middle or the top has nothing to do. Stage 3 has little to
 work on: in his print, under 120 Hz the side is 23 dB under the
 middle, and at the 2000 highest samples of left or right the side is
-5% of the sample. The one thing that moves the line is the release
-the leaders agree on ("Release", below): fast after a short dip and
-slow once it has lasted. Two settings of it are past the line, the
-first within a tenth of its own sketch of Brimful on every figure but
-carried, which is 0.3 dB less. These are small, and whether they are heard is the
-owner's to say: three files of the minute, as Brimful ships and with
-the two releases, all at the same peak and loudness, were made for
-him. The releases were sketched with a ceiling held by the sample;
-the kit's holds by true peak, which the sketch matches on these
-figures to two tenths. Not tried: any of this on another mix.
+5% of the sample. The one thing that moves the line is a release of
+the ceiling's own ("Release", below). Two settings of it are past the
+line, the first within a tenth of its own sketch of Brimful on every
+figure but carried, which is 0.3 dB less. These are small, and
+whether they are heard is the owner's to say: three files of the
+minute, as Brimful ships and with the two releases, all at the same
+peak and loudness, were made for him. The releases were sketched with
+a ceiling held by the sample; the kit's holds by true peak, which the
+sketch matches on these figures to two tenths.
+
+**A correction, 10 December.** Those two rows were written up as two
+speeds, fast after a short dip and slowing to 60 ms once the gain had
+been held down. They were not. The sketch started its count of time
+held down afresh whenever the gain caught up with what was wanted,
+which in music is every few samples, so the slow speed took no part:
+measured, it was used for none of the samples on which the gain was
+rising, and the same sketch with both speeds at 2 ms gives the same
+file. What was measured, and what the owner was sent as "two-speed",
+is one speed: 2 ms and 5 ms. The figures stand; the name did not.
+
+**The release built, and all of it on other mixes, 10 December.** The
+release is now in the kit's ceiling (`Ceiling::set_release`), unset
+in every plugin: a gain that comes back fast, riding a slow one that
+sinks only under a stretch that lasts, so one speed and two are the
+same code. It never stands over the gain without it, so the ceiling
+holds by true peak as before, and the tests say so. Measured through
+the kit's own true peak ceiling after Brimful's bands, on the owner's
+minute at 8.0 dB:
+
+| The kit's ceiling | Over | Time | New | Carried |
+|---|---|---|---|---|
+| No release (as Brimful ships) | -5.5 | 44% | -15.7 | 3.5 |
+| One speed, 5 ms | -5.2 | 44% | -15.4 | 2.6 |
+| One speed, 10 ms | -4.4 | 48% | -14.9 | 2.0 |
+| 2 ms riding 60 ms, sinking over 60 ms | -5.0 | 45% | -15.4 | 2.6 |
+| 5 ms riding 30 ms, sinking over 30 ms | -4.4 | 48% | -15.0 | 1.9 |
+| 2 ms riding 60 ms, sinking over 15 ms | -4.0 | 51% | -14.9 | 1.7 |
+| 5 ms riding 60 ms, sinking over 30 ms | -3.9 | 52% | -14.8 | 1.6 |
+
+One speed at 10 ms reads as Ahead at 6 ms does, to a tenth, and adds
+no delay. One speed at 5 ms takes 0.9 dB off what is carried for 0.3
+dB more new and no more time disturbed, where riding harder pays 0.9
+over and a tenth more of the time for the same. Two speeds lie along
+the same curve as one, further along it: by these four figures
+nothing separates them. What two speeds are for, a loud stretch not
+pumped by its own bass, is not something these figures weigh, so
+which it is to be is for the ear.
+
+Then everything above was run again on six mixes that are not his:
+the loudest half minute (less where the piece is shorter) of a rock,
+a disco, a reggae, a speed metal, a funk jazz and a country mix from
+MDB Drums, kept privately and never committed. Each was brought 6.5
+dB down in peak over mean, which is heavy, and scored against its own
+line of Ride at 60%, as shipped, and 90%. A seventh, a gospel mix,
+could not be brought that far by any setting and is left out; on the
+rock mix Ahead at 6 ms could not be either.
+
+| Tried | Against each mix's own line |
+|---|---|
+| One speed, 5 ms | past it on five: 0.5 to 2.8 dB less carried than as shipped for 0.4 to 0.6 dB more over, and the time disturbed within 5 points. On the rock mix, 12 seconds and the densest, 0.7 less carried for 1.3 more over, which is no better than its line |
+| One speed, 10 ms | past it on the same five; level with Ahead at 6 ms or better on the four where the two came out comparable |
+| 5 ms riding 60 ms, sinking over 30 ms | along the same curve as one speed and further; on the two densest mixes it wants 4 to 17 dB more drive for the same peak over mean |
+| Ahead 6 ms | past it on three and on it on the country mix; on the two densest it wants 7 dB more drive or cannot get there |
+| The ridden low band bent | on it or behind it on all six, never past |
+| A fourth band under 100 Hz, and six bands | on it or a little behind on all six: not the loss they are on his minute, and no gain |
+| The whole bent at the ceiling | behind it on all but new, on all six |
+
+So what his minute said holds elsewhere, and the release more
+strongly than on his: a bend before the ceiling and more bands buy
+nothing, and a short release of the ceiling's own is the one lever
+found, worth more on five of these mixes than on his. Not done: any of it by
+ear. These are a measure's figures on seven mixes, and the measure
+has only been checked against his ears on his minute.
 
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a
@@ -617,7 +680,8 @@ separation, with a cap on how far a band may stray.
 
 ## Release
 
-What the leaders agree on, and what is built first: two speeds, fast
+What the leaders agree on, and what is built
+(`Ceiling::set_release`, which no plugin sets yet): two speeds, fast
 after a lone peak and slow when the reduction is sustained; a hold
 before letting go; and a pace that follows the sound, quicker when
 the peaks are far over the average. A release shorter than a few
@@ -625,10 +689,13 @@ turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the
 slow stage stays at 50 ms and up when the low end is heavy, until
 Stage 4 can treat the low band apart. DMG's manual says plainly that
 there is no theory of release. It is tuned by ear, and that is one
-of the questions a listening test is for. A sketch of two speeds on
-the owner's minute, after Brimful's bands, is the one change tried
-that reads better than the ceiling Brimful ships ("What is left to
-win on the owner's mix", above), and by little.
+of the questions a listening test is for. A release of one speed, 5
+to 10 ms, after Brimful's bands, is the one change tried that reads
+better than the ceiling Brimful ships, on the owner's minute by
+little and on five of six other mixes by more; two speeds read no better and
+no worse than one ("What is left to win on the owner's mix", above).
+The hold before letting go and the pace that follows the sound are
+not built.
 
 ## The proofs
 
