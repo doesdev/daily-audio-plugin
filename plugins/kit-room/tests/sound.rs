@@ -3,6 +3,7 @@
 
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Reverb, Room};
+use kit_room::RENDER;
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SIZE, WANDER};
 use kit_test::signals;
 
@@ -295,4 +296,81 @@ fn a_band_that_follows_the_level_says_how_far_it_has_moved() {
     );
     // A band that does not follow has not moved.
     assert!((runner.meters()[MOVED_AFTER + 1] - 0.5).abs() < 1e-6);
+}
+
+// Playing at 96 kHz it is the kit's room, run at half the rate; in a
+// render it is the kit's room run whole, sample for sample both ways.
+#[test]
+fn rendering_it_is_the_kit_s_room_run_whole_and_playing_halved() {
+    let rate = 96_000.0;
+    let input = signals::sung(rate);
+    let room = Room {
+        size: 1.4,
+        decay: [3.1, 2.6, 1.9, 1.2, 0.6].into(),
+        wander: 0.3,
+        frozen: false,
+    };
+    for rendering in [false, true] {
+        let mut runner = Runner::<KitRoom>::new(rate, 256);
+        let settings = [
+            times([3.1, 2.6, 1.9, 1.2, 0.6]),
+            vec![(SIZE, 140.0), (WANDER, 30.0), (MIX, 100.0), (OUTPUT, 0.0)],
+        ]
+        .concat();
+        for (index, plain) in settings {
+            runner.params[index] = KitRoom::PARAMS[index].normalized(plain);
+        }
+        runner.set_rendering(rendering);
+        let lead = rate as usize / 2;
+        runner.render(&[vec![0.0; lead], vec![0.0; lead]], lead, 256);
+        let whole: Vec<f32> = input.iter().copied().chain(vec![0.0; lead]).collect();
+        let out = runner.render(&[whole.clone(), whole.clone()], whole.len(), 256);
+
+        let mut reverb = match rendering {
+            true => Reverb::whole(rate),
+            false => Reverb::new(rate),
+        };
+        reverb.set(&room);
+        (0..lead).for_each(|_| {
+            reverb.next(0.0, 0.0);
+        });
+        let worst = whole
+            .iter()
+            .zip(&out[0])
+            .map(|(x, got)| (reverb.next(*x, *x).0 - got).abs())
+            .fold(0.0f32, f32::max);
+        assert!(worst < 1e-5, "rendering {rendering}: off by up to {worst}");
+    }
+}
+
+// A render at As playing is what is heard, to the bit, at 96 kHz,
+// where playing makes things cheaper and a render at Best does not.
+#[test]
+fn rendering_as_playing_is_what_is_heard_to_the_bit() {
+    let rate = 96_000.0f32;
+    let n = rate as usize;
+    let mut seed = 0x2545_F491u32;
+    let busy: Vec<f32> = (0..n)
+        .map(|i| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let t = i as f32 / rate;
+            let beat = (t * 4.0).fract() / 4.0;
+            let hit = (-beat * 60.0).exp() * (seed as f32 / u32::MAX as f32 - 0.5);
+            let note = 0.2 * (std::f32::consts::TAU * 220.0 * t).sin();
+            let top = 0.02 * (std::f32::consts::TAU * 30_000.0 * t).sin();
+            hit + note + top
+        })
+        .collect();
+    let out = |rendering: bool| {
+        let mut runner = Runner::<KitRoom>::new(rate, 256);
+        runner.params[RENDER] = KitRoom::PARAMS[RENDER].normalized(1.0);
+        runner.set_rendering(rendering);
+        runner.render(&[busy.clone(), busy.clone()], n, 256)
+    };
+    assert!(
+        out(false) == out(true),
+        "a render at As playing is not what is heard"
+    );
 }

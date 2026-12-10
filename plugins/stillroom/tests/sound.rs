@@ -4,6 +4,7 @@
 use kit::{Param, Plugin, Runner};
 use kit_dsp::PitchRead;
 use kit_test::signals;
+use stillroom::RENDER;
 use stillroom::{
     AS_HELD, AS_MOVING, BLOOM, HELD, KEEP, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT, PREDELAY,
     SETTLE, STEADY, STILL, Stillness, Stillroom, decay_at, feed, note_fraction, room_fraction,
@@ -441,5 +442,78 @@ fn the_equalisers_shape_the_room_and_not_the_sound_or_what_the_pitch_is_read_fro
         runner.meters()[STILL] > 0.9,
         "still {}",
         runner.meters()[STILL]
+    );
+}
+
+// How much of a sound is over 34 kHz, through eight high-passes, in dB
+// of all of it.
+fn over_34_khz_db(x: &[f32], rate: f32) -> f32 {
+    let mut highs = [kit_dsp::Svf::new(rate); 8];
+    highs.iter_mut().for_each(|f| f.set(34_000.0, 0.707));
+    let high: f32 = x
+        .iter()
+        .map(|v| highs.iter_mut().fold(*v, |x, f| f.next(x).high).powi(2))
+        .sum();
+    let all: f32 = x.iter().map(|v| v * v).sum();
+    10.0 * (high / all).log10()
+}
+
+// Playing at 96 kHz the room runs at half the rate and carries next
+// to nothing over 34 kHz; in a render it runs whole and carries the
+// click's top as a room does.
+#[test]
+fn rendering_at_96_khz_the_room_runs_whole_and_carries_the_top() {
+    let rate = 96_000.0;
+    let over = |rendering: bool| {
+        let mut runner = Runner::<Stillroom>::new(rate, 256);
+        runner.params[MIX] = Stillroom::PARAMS[MIX].normalized(100.0);
+        runner.set_rendering(rendering);
+        let lead = rate as usize / 2;
+        runner.render(&[vec![0.0; lead], vec![0.0; lead]], lead, 256);
+        let mut click = vec![0.0f32; rate as usize];
+        click[10] = 1.0;
+        let out = runner.render(&[click.clone(), click], rate as usize, 256);
+        over_34_khz_db(&out[0][200..], rate)
+    };
+    let (playing, rendering) = (over(false), over(true));
+    assert!(
+        playing < -60.0,
+        "playing, {playing} dB of it is over 34 kHz"
+    );
+    assert!(
+        rendering > -40.0,
+        "rendering, {rendering} dB of it is over 34 kHz"
+    );
+}
+
+// A render at As playing is what is heard, to the bit, at 96 kHz,
+// where playing makes things cheaper and a render at Best does not.
+#[test]
+fn rendering_as_playing_is_what_is_heard_to_the_bit() {
+    let rate = 96_000.0f32;
+    let n = rate as usize;
+    let mut seed = 0x2545_F491u32;
+    let busy: Vec<f32> = (0..n)
+        .map(|i| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let t = i as f32 / rate;
+            let beat = (t * 4.0).fract() / 4.0;
+            let hit = (-beat * 60.0).exp() * (seed as f32 / u32::MAX as f32 - 0.5);
+            let note = 0.2 * (std::f32::consts::TAU * 220.0 * t).sin();
+            let top = 0.02 * (std::f32::consts::TAU * 30_000.0 * t).sin();
+            hit + note + top
+        })
+        .collect();
+    let out = |rendering: bool| {
+        let mut runner = Runner::<Stillroom>::new(rate, 256);
+        runner.params[RENDER] = Stillroom::PARAMS[RENDER].normalized(1.0);
+        runner.set_rendering(rendering);
+        runner.render(&[busy.clone(), busy.clone()], n, 256)
+    };
+    assert!(
+        out(false) == out(true),
+        "a render at As playing is not what is heard"
     );
 }

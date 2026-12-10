@@ -161,7 +161,10 @@ one pitch rings on in a long tail.
 
 **Pre-delay** is how long after the sound the room begins, from 0 to
 200 ms. At sample rates over 64 kHz the room starts about a
-millisecond later than this.
+millisecond later than this while playing, where it runs at half or a
+quarter of your session's rate to save the processor. In a render to
+a file it runs at your session's own rate, starts within a
+millisecond of the pre-delay and keeps what is over 24 kHz.
 
 ### Sidechain
 
@@ -507,6 +510,17 @@ The room is a stereo room: what comes in on the left and the right
 goes in on its own side, and the room's two sides are unlike each
 other, as a real room's are. The note is listened to in the middle
 of the sound, or as the Sidechain sheet says.
+
+### When rendering
+
+**When rendering**, in Settings (the button with two sliders), is what
+an export to a file gets. **Best**, where it starts, runs the room at
+your session's own rate whatever it is, whatever that costs, since
+nobody is waiting on a render in time. **As playing** renders just
+what you hear while playing, which over 64 kHz runs the room at half
+or a quarter of the rate to save the processor. At 44.1 and 48 kHz
+the two are the same. **Keep as default**, under it, makes it where
+every new Stillroom starts.
 
 ## Troubleshooting
 

@@ -88,6 +88,26 @@ At **Best** a render gets 16 times the rate, the steeper filters,
 and the finest of whatever else a plugin solves by steps: a valve's
 feedback is found in 8 turns of Newton's method, not 3.
 
+What is made cheaper for playing is whole in a render. The owner's
+standing rule, from 9 December 2026: a plugin that makes anything
+cheaper while playing, at any cost to the sound however small, ships
+a **When rendering** setting that starts at Best, and in a render at
+Best takes the full path. The kit's is `kit::render_best`: Best or As
+playing, with the same key as the oversampling plugins' own
+(`render_quality`, whose first two choices are these), so it shows in
+the Settings panel beside theirs and a default kept for one reaches
+the other. `kit::renders_best(choice, rendering)` says which path to
+take. Every plugin says in its `benchmark.json` (`tools.render`) that
+it has it, or that it makes nothing cheaper; the check fails
+otherwise.
+
+So far: a room runs at the host's own rate however high
+(`Reverb::whole`; Kit Room, Stillroom), Hindsight and Second Wind
+find what they find at the full rate and not at half of it, and
+Brimful's ceiling held by true peak keeps the design of the plain
+rates (`Ceiling::finest`). Playing keeps its boundaries, and As
+playing renders what is heard.
+
 A plugin with the guard for bass on the sides also does that with no
 turn of phase in a render at Best, where playing it turns the middle
 to match the sides (`docs/mid-side.md`). It adds latency to the

@@ -58,7 +58,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 |-------|---------------|
 | `spec_is_sound` | A reused id or key, a default out of range, text that does not read back |
 | `output_is_finite` | NaN, infinity or a peak over 16, at any settings, on silence, a voice, noise or an impulse |
-| `plays_at_any_rate_a_host_may_ask_for` | Stopping, or any sample not a number, at rates from 1 kHz to 768 kHz and rates with fractions, at the defaults and with everything up, as clap-validator plays them |
+| `plays_at_any_rate_a_host_may_ask_for` | Stopping, or any sample not a number, at rates from 1 kHz to 768 kHz and rates with fractions, over the same 8,192 samples at each, at the defaults and with everything up, as clap-validator plays them |
 | `settings_at_their_ends_stay_finite` | Any sample not a number with every setting at one end or the other, the ends changed every block, as clap-validator fuzzes them |
 | `sounds_at_its_defaults` | Silence out when a voice goes in, or when it is played |
 | `is_deterministic` | Two runs of the same input differing: seed anything random |
@@ -371,7 +371,19 @@ settings that show what is new about it.
   editor closes.
 - More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
-  Linux; the editor is Windows only.
+  Linux; the editor is Windows only. The owner's order, 9 December
+  2026, after the plugins were first shown in public (GroupDIY, where
+  formats were the first thing asked): CLAP, which has shipped from
+  the start, is now said on every release page. macOS waits until
+  someone offers to pay for Apple's Developer Program, which
+  notarizing needs, and to test on a Mac. Then VST3 and CLAP first
+  (the editor through `wry`'s WebKit view, the builds for both kinds
+  of Mac), and an Audio Unit of the kit's own, as its VST3 and CLAP
+  are, for Logic. AAX after that, on Windows first: it needs Avid's
+  approval and PACE's signing on an iLok, a thin layer in C++ over
+  Avid's SDK, which stays out of this repository, and Pro Tools gives
+  a plugin one mono key, so the plugins that take a stereo key would
+  hear it summed.
 
 Each is a kit change with its own tests when a plugin first needs it.
 
@@ -423,7 +435,8 @@ the plugin's, and Wispidi is where those are worked out (see
 
 ### Reverberation
 
-`kit_dsp::Reverb::new(rate)`, `reverb.set(&Room { size, decay,
+`kit_dsp::Reverb::new(rate)` (or `Reverb::whole(rate)` for a render,
+which never halves the rate), `reverb.set(&Room { size, decay,
 wander, frozen })` as often as once a block, and `reverb.next(left,
 right)` each sample, which gives the room alone: the plugin mixes it
 with the sound and adds any delay before it. `decay` is seconds to
@@ -551,8 +564,9 @@ each key's own, and `key_lag(key)` how far ahead of the sound the
 key arrives (Hindsight is the first plugin on these). A key whose
 strikes nothing uses has them turned off with `strikes_of(key,
 false)`, which saves a third of what it costs. The split with
-two keys is 4% of a core at 48 kHz and costs by the sample, so over
-64 kHz Hindsight works at half the rate: `kit_dsp::Halved` brings
+two keys is 4% of a core at 48 kHz and costs by the sample, so from
+96 kHz up Hindsight works at half the rate (whole at 88.2 kHz, where
+the round trip is 0.74 dB down at 20 kHz): `kit_dsp::Halved` brings
 one sound down (`down`, two samples in and one out) or back up
 (`up`), `delay()` samples late for the round trip, and the sound
 itself waits beside it and never goes through it. Second Wind is the first plugin on the split (its
@@ -562,7 +576,9 @@ at the kit's.
 
 ### A ceiling, and bands ridden into it
 
-`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` holds a ceiling
+`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or
+`Ceiling::finest` for a render, with the plain rates' design at any
+rate) holds a ceiling
 (`set_ceiling`, a gain: 1 is full scale) that nothing passes:
 `next(left, right)` gives both sides back `delay()` samples late, the
 one gain on both, falling over the whole lookahead before a peak and
@@ -595,6 +611,25 @@ asked, and `bands()` each band as it went on, to be heard alone. The
 two in a row,
 bands then ceiling, are the shape the owner heard
 (`docs/limiter.md`, "The owner's ear on a limiter").
+
+### Dither
+
+For a plugin that ends a chain, a limiter above all: `kit::dither(id)`
+(Off, or 24, 22, 20, 18 or 16 bits; `kit::dither_bits(choice)` turns
+its choice into a word length) and `kit::dither_shape(id)` (Flat,
+Gentle or Strong, Strong by default; `DitherShape::from_choice`).
+`kit_dsp::Dither::new(rate)` works the shapes out for the rate, then
+`set(bits, shape)` and `next(left, right)` a sample, last of all, after
+any gain or match. Each output lands on the word length with
+triangular noise of a step either way; shaped, each rounding's error
+is fed back through a filter of twelve taps made from the threshold of
+hearing at that rate. `headroom()` is how far an output can land from
+its input, full scale being one: a plugin with a ceiling sets it that
+much lower while dither is on, and the ceiling still holds with the
+dither in. It adds nothing to silence, from the start and after 64
+exact noughts on both sides, and
+`reset()` starts the noise where it began, so a render made twice is
+the same to the bit. No latency.
 
 ## Too large for a daily run
 

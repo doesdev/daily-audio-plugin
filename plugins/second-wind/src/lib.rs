@@ -9,7 +9,7 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, meter, range};
-use kit_dsp::{BandMix, Bands, Match, Smooth, Svf, TransientShape, TransientSplit};
+use kit_dsp::{BandMix, Bands, Halved, Match, Smooth, Svf, TransientShape, TransientSplit};
 
 // Indexes into PARAMS, for `Block`.
 pub const DEPTH: usize = 0;
@@ -25,6 +25,8 @@ pub const OUTPUT: usize = 9;
 pub const BYPASS: usize = 10;
 pub const MATCH: usize = 11;
 pub const BANDS: usize = 12;
+// What a render to a file gets: Best, the full path, or As playing.
+pub const RENDER: usize = 24;
 // Indexes into METERS.
 pub const OUT: usize = 0;
 pub const INPUT: usize = 1;
@@ -43,6 +45,16 @@ const EASE_MS: f32 = 20.0;
 // How late the split may be. Five milliseconds lets it tell a kick's
 // body from its click as low as the split can.
 const SPLIT_MS: f32 = 5.0;
+
+// From this rate up the strikes are found, kept and played again at
+// half of it, which costs what 48 kHz does: the split costs by the
+// sample, and at 96 kHz it took most of a core's tenth. Measured on a
+// kick, a hat, a burst in a chord and a click, what it takes and
+// leaves under 20 kHz is the same either way to half a decibel. What
+// is played again loses only what is over 20 kHz. Not at 88.2 kHz:
+// the filters that halve the rate would be 0.7 dB down at 20 kHz
+// there, where at 96 kHz they are flat to 20 kHz within 0.003 dB.
+const HALVES_FROM: f32 = 92_000.0;
 // How quickly the strike's own level and the ring's are followed, in
 // ms. The ring is followed slowly enough that a single swing of a low
 // note is not taken for a fall.
@@ -124,15 +136,12 @@ pub struct Again {
     stood: f64,
     count: usize,
     voices: [Voice; VOICES],
-    tones: [Svf; 2],
-    tone: Smooth,
-    tone_set: bool,
     // What the meters are told, a block at a time.
     pub event: f64,
 }
 
 /// One sample out of `Again`: the sound, late as the split is, and
-/// what is added to it.
+/// what is added to it, before Tone.
 pub struct Frame {
     pub dry: [f32; 2],
     pub added: [f32; 2],
@@ -186,9 +195,6 @@ impl Again {
             stood: 0.0,
             count: 0,
             voices: [Voice::default(); VOICES],
-            tones: [Svf::new(rate); 2],
-            tone: Smooth::new(20_000.0, 20.0, rate),
-            tone_set: false,
             event: 0.0,
         }
     }
@@ -210,7 +216,6 @@ impl Again {
         self.waiting = false;
         self.count = 0;
         self.voices = [Voice::default(); VOICES];
-        self.tones.iter_mut().for_each(Svf::reset);
     }
 
     /// How small a rise counts as a strike, 0 to 1.
@@ -243,14 +248,6 @@ impl Again {
         self.keep(s);
         self.follow_ring(asked);
 
-        // The filter's sums are worked out again only while Tone is
-        // moving: they cost two tangents a sample otherwise.
-        let moving = !self.tone.settled(asked.tone_hz);
-        let tone = self.tone.next(asked.tone_hz);
-        if moving || !self.tone_set {
-            self.tones.iter_mut().for_each(|f| f.set(tone, 0.707));
-            self.tone_set = true;
-        }
         let mut added = [0.0f32; 2];
         for voice in self.voices.iter_mut().filter(|v| v.on) {
             let kept = &self.kept[voice.kept];
@@ -274,9 +271,6 @@ impl Again {
             if voice.at >= long || voice.cut == Some(0) {
                 voice.on = false;
             }
-        }
-        for (side, out) in added.iter_mut().enumerate() {
-            *out = self.tones[side].next(*out).low;
         }
         Frame {
             dry: [s[0] + r[0], s[1] + r[1]],
@@ -405,14 +399,208 @@ impl Again {
     }
 }
 
+/// Tone on what is played again, always at the host's rate, so it
+/// sounds the same whatever rate the hits are made at.
+struct Tone {
+    filters: [Svf; 2],
+    hz: Smooth,
+    set: bool,
+}
+
+impl Tone {
+    fn new(rate: f32) -> Self {
+        Self {
+            filters: [Svf::new(rate); 2],
+            hz: Smooth::new(20_000.0, 20.0, rate),
+            set: false,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.filters.iter_mut().for_each(Svf::reset);
+    }
+
+    fn next(&mut self, added: [f32; 2], tone_hz: f32) -> [f32; 2] {
+        // The filter's sums are worked out again only while Tone is
+        // moving: they cost two tangents a sample otherwise.
+        let moving = !self.hz.settled(tone_hz);
+        let tone = self.hz.next(tone_hz);
+        if moving || !self.set {
+            self.filters.iter_mut().for_each(|f| f.set(tone, 0.707));
+            self.set = true;
+        }
+        [
+            self.filters[0].next(added[0]).low,
+            self.filters[1].next(added[1]).low,
+        ]
+    }
+}
+
+// What working at half the rate needs: the sound brought down, what
+// is played again brought back up, the first of each pair of samples
+// kept until the second comes, the second of each pair made kept
+// until it is due, and the sound itself kept, whole, as long as all
+// of that is late. It never goes through the filters.
+struct Lower {
+    down: [Halved; 2],
+    up: [Halved; 2],
+    second: bool,
+    held: [f32; 2],
+    due: [f32; 2],
+    dry: [Vec<f32>; 2],
+    dry_at: usize,
+}
+
+impl Lower {
+    fn new(late: usize) -> Self {
+        Self {
+            down: [Halved::new(); 2],
+            up: [Halved::new(); 2],
+            second: false,
+            held: [0.0; 2],
+            due: [0.0; 2],
+            dry: [vec![0.0; late], vec![0.0; late]],
+            dry_at: 0,
+        }
+    }
+
+    fn reset(&mut self) {
+        self.down.iter_mut().for_each(Halved::reset);
+        self.up.iter_mut().for_each(Halved::reset);
+        self.second = false;
+        self.held = [0.0; 2];
+        self.due = [0.0; 2];
+        self.dry.iter_mut().for_each(|side| side.fill(0.0));
+    }
+}
+
+/// `Again` at the host's rate, or while playing at half of it from
+/// 96 kHz up, and Tone after it at the host's rate: the same in, the
+/// same out, and how late it is.
+pub struct Paced {
+    again: Again,
+    tone: Tone,
+    lower: Option<Box<Lower>>,
+}
+
+impl Paced {
+    /// For playing, halved from 96 kHz up.
+    pub fn new(rate: f32) -> Self {
+        Self::made(rate, false)
+    }
+
+    /// For a render, which has no hurry: whole at any rate.
+    pub fn whole(rate: f32) -> Self {
+        Self::made(rate, true)
+    }
+
+    fn made(rate: f32, whole: bool) -> Self {
+        let tone = Tone::new(rate);
+        if whole || rate < HALVES_FROM {
+            return Self {
+                again: Again::new(rate),
+                tone,
+                lower: None,
+            };
+        }
+        let again = Again::new(0.5 * rate);
+        // A sound brought down and back up is late by the filters,
+        // and by one sample more: the pair that comes back up is put
+        // out from the second sample of the pair that went down.
+        let late = 2 * again.latency() + Halved::new().delay() + 1;
+        Self {
+            again,
+            tone,
+            lower: Some(Box::new(Lower::new(late))),
+        }
+    }
+
+    pub fn latency(&self) -> usize {
+        match &self.lower {
+            Some(lower) => lower.dry[0].len(),
+            None => self.again.latency(),
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.again.reset();
+        self.tone.reset();
+        if let Some(lower) = &mut self.lower {
+            lower.reset();
+        }
+    }
+
+    pub fn sense(&mut self, sensitivity: f32) {
+        self.again.sense(sensitivity);
+    }
+
+    pub fn levels(&self, asked: &Asked) -> (f32, f32) {
+        self.again.levels(asked)
+    }
+
+    /// What the event meter is told since it was last asked, and
+    /// nothing until something new is heard or played again.
+    pub fn event(&mut self) -> f64 {
+        std::mem::take(&mut self.again.event)
+    }
+
+    pub fn next(&mut self, left: f32, right: f32, asked: &Asked) -> Frame {
+        let Some(lower) = &mut self.lower else {
+            let frame = self.again.next(left, right, asked);
+            return Frame {
+                dry: frame.dry,
+                added: self.tone.next(frame.added, asked.tone_hz),
+            };
+        };
+        // The sound itself, as late as what is played again over it.
+        let at = lower.dry_at;
+        let dry = [
+            std::mem::replace(&mut lower.dry[0][at], left),
+            std::mem::replace(&mut lower.dry[1][at], right),
+        ];
+        lower.dry_at = if at + 1 == lower.dry[0].len() {
+            0
+        } else {
+            at + 1
+        };
+        let now = [left, right];
+        let made = if lower.second {
+            let low = [
+                lower.down[0].down(lower.held[0], now[0]),
+                lower.down[1].down(lower.held[1], now[1]),
+            ];
+            let frame = self.again.next(low[0], low[1], asked);
+            let mut first = [0.0f32; 2];
+            for (side, added) in frame.added.into_iter().enumerate() {
+                (first[side], lower.due[side]) = lower.up[side].up(added);
+            }
+            first
+        } else {
+            lower.held = now;
+            lower.due
+        };
+        lower.second = !lower.second;
+        Frame {
+            dry,
+            added: self.tone.next(made, asked.tone_hz),
+        }
+    }
+}
+
 // How far the ring's power must fall, as a share, for `depth_db`.
 fn fall_of(depth_db: f32) -> f64 {
     10f64.powf(-depth_db as f64 / 10.0)
 }
 
 pub struct SecondWind {
-    again: Again,
+    again: Paced,
     rate: f32,
+    // Whether the host is rendering to a file: the strikes are then
+    // found, kept and played again at the full rate however high.
+    rendering: bool,
+    // The When rendering setting as it was when the plugin was last
+    // started: Best takes the full path in a render.
+    render: usize,
     bands: Bands,
     band_start: BandMix,
     matcher: Match,
@@ -488,6 +676,7 @@ impl Plugin for SecondWind {
         kit::band_mix(26, 4),
         kit::band_mix(27, 5),
         kit::band_mix(28, 6),
+        kit::render_best(29),
     ];
 
     const METERS: &'static [Param] = &[
@@ -507,8 +696,10 @@ impl Plugin for SecondWind {
     fn new() -> Self {
         let rate = 48_000.0;
         Self {
-            again: Again::new(rate),
+            again: Paced::new(rate),
             rate,
+            rendering: false,
+            render: 0,
             bands: Bands::new(rate, 0),
             band_start: BandMix::plain(1.0),
             matcher: Match::new(rate),
@@ -517,6 +708,7 @@ impl Plugin for SecondWind {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -526,9 +718,16 @@ impl Plugin for SecondWind {
         BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
-        self.again = Again::new(rate);
+        self.again = match kit::renders_best(self.render, self.rendering) {
+            true => Paced::whole(rate),
+            false => Paced::new(rate),
+        };
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
@@ -565,7 +764,8 @@ impl Plugin for SecondWind {
             spread: block.value(SPREAD) / 100.0,
         };
         self.again.sense(block.value(SENSE) / 100.0);
-        self.again.event = 0.0;
+        // What was heard before this block was told with the last.
+        self.again.event();
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
             heard = heard.max(peak(block.input(ch)));
@@ -605,7 +805,7 @@ impl Plugin for SecondWind {
         block.meter(INPUT, to_fraction(heard));
         block.meter(RING, to_fraction(ring));
         block.meter(NEXT, to_fraction(next));
-        block.meter(EVENT, self.again.event);
+        block.meter(EVENT, self.again.event());
     }
 }
 

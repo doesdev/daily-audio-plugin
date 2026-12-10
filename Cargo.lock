@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "brimful"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "kit",
  "kit-clap",
@@ -830,7 +830,7 @@ dependencies = [
 
 [[package]]
 name = "hindsight"
-version = "0.1.0"
+version = "0.1.3"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1115,7 +1115,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1715,7 +1715,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "second-wind"
-version = "0.1.1"
+version = "0.1.4"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1913,7 +1913,7 @@ dependencies = [
 
 [[package]]
 name = "stillroom"
-version = "0.4.0"
+version = "0.4.2"
 dependencies = [
  "kit",
  "kit-clap",

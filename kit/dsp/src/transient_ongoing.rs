@@ -62,6 +62,13 @@ const CARRIES: u32 = 4;
 const LEARNING: usize = 6;
 const TELLING: usize = 12;
 
+// What a reset leaves to be emptied over the hop after it: on each
+// side the part of the ring a frame will read before it is heard
+// again, and five frames taken and three foretold, each two rows;
+// then the seven rows of what is learned.
+const SIDE_ROWS: usize = 1 + 2 * 5 + 2 * 3;
+const LEARNED_ROWS: usize = 7;
+
 // One frame's bins, from nothing to half the rate.
 #[derive(Debug, Clone)]
 struct Bins {
@@ -75,11 +82,6 @@ impl Bins {
             re: vec![0.0; bins],
             im: vec![0.0; bins],
         }
-    }
-
-    fn clear(&mut self) {
-        self.re.fill(0.0);
-        self.im.fill(0.0);
     }
 }
 
@@ -183,6 +185,15 @@ pub(crate) struct Ongoing {
     side: usize,
     done: usize,
     a_sample: usize,
+    // A reset empties nothing at once, which would not fit in a small
+    // buffer. How many frames have been begun since, up to three:
+    // until two, what comes out was made before it, and is not
+    // heard; and how far the emptying of the rest has got, done a
+    // little a sample over the first hop, before anything reads it.
+    begun: u8,
+    wiping: bool,
+    wiped: usize,
+    wiped_to: usize,
 }
 
 impl std::fmt::Debug for Ongoing {
@@ -262,33 +273,18 @@ impl Ongoing {
             side: 0,
             done: 0,
             a_sample: all.div_ceil(hop - 1) + 1,
+            begun: 3,
+            wiping: false,
+            wiped: 0,
+            wiped_to: 0,
         }
     }
 
+    /// Forgets all that was heard and learned. Nothing is emptied
+    /// here: what comes out is not heard until frames made since have
+    /// reached it, and what the frames read is emptied over the hop
+    /// that follows, a little a sample, before anything reads it.
     pub(crate) fn reset(&mut self) {
-        for side in &mut self.sides {
-            side.heard.fill(0.0);
-            for bins in side.taken.iter_mut().chain(&mut side.foretold) {
-                bins.clear();
-            }
-            for row in [
-                &mut side.tail,
-                &mut side.first,
-                &mut side.second,
-                &mut side.new_first,
-                &mut side.new_second,
-            ] {
-                row.fill(0.0);
-            }
-        }
-        for row in self.with.iter_mut().chain([&mut self.between]) {
-            row.fill((0.0, 0.0));
-        }
-        for row in &mut self.power {
-            row.fill(0.0);
-        }
-        self.own.fill(0.0);
-        self.counted.fill(0.0);
         self.carried = [0; TRANSIENT_BANDS];
         self.at = 0;
         self.starts = self.hop;
@@ -297,6 +293,55 @@ impl Ongoing {
         self.kind = ORDER.len();
         self.side = 0;
         self.done = 0;
+        (self.begun, self.wiping, self.wiped, self.wiped_to) = (0, true, 0, 0);
+    }
+
+    // Empties as many steps of what a reset left as it is given, a
+    // row at a time. Over the first hop after it no frame is worked,
+    // and the new sound goes into the ring where no frame will read
+    // what was there: the rest of the ring is emptied.
+    fn wipe(&mut self, mut steps: usize) {
+        let rows = self.sides.len() * SIDE_ROWS + LEARNED_ROWS;
+        let (size, hop) = (self.size, self.hop);
+        while steps > 0 && self.wiped < rows {
+            let (row, from) = (self.wiped, self.wiped_to);
+            let length = match row < self.sides.len() * SIDE_ROWS && row % SIDE_ROWS == 0 {
+                true => size,
+                false => size / 2 + 1,
+            };
+            let to = length.min(from.saturating_add(steps));
+            if row < self.sides.len() * SIDE_ROWS {
+                let side = &mut self.sides[row / SIDE_ROWS];
+                let bins = match row % SIDE_ROWS {
+                    0 => &mut side.heard[hop..],
+                    r if r <= 10 => match r % 2 {
+                        1 => &mut side.taken[(r - 1) / 2].re[..],
+                        _ => &mut side.taken[(r - 1) / 2].im[..],
+                    },
+                    r => match r % 2 {
+                        1 => &mut side.foretold[(r - 11) / 2].re[..],
+                        _ => &mut side.foretold[(r - 11) / 2].im[..],
+                    },
+                };
+                bins[from..to].fill(0.0);
+            } else {
+                match row - self.sides.len() * SIDE_ROWS {
+                    0 => self.with[0][from..to].fill((0.0, 0.0)),
+                    1 => self.with[1][from..to].fill((0.0, 0.0)),
+                    2 => self.between[from..to].fill((0.0, 0.0)),
+                    3 => self.power[0][from..to].fill(0.0),
+                    4 => self.power[1][from..to].fill(0.0),
+                    5 => self.own[from..to].fill(0.0),
+                    _ => self.counted[from..to].fill(0.0),
+                }
+            }
+            steps -= to - from;
+            (self.wiped, self.wiped_to) = match to == length {
+                true => (row + 1, 0),
+                false => (row, to),
+            };
+        }
+        self.wiping = self.wiped < rows;
     }
 
     /// What was foretold for this sample on side `side`: ask before
@@ -304,7 +349,20 @@ impl Ongoing {
     #[inline]
     pub(crate) fn foretold(&self, side: usize) -> f64 {
         let side = &self.sides[side];
-        side.tail[self.at] + side.first[self.at]
+        // Since a reset, the first half of a frame comes out from the
+        // third hop and the later half from the fourth: before then
+        // what is there was made before it.
+        let tail = if self.begun >= 3 {
+            side.tail[self.at]
+        } else {
+            0.0
+        };
+        let first = if self.begun >= 2 {
+            side.first[self.at]
+        } else {
+            0.0
+        };
+        tail + first
     }
 
     /// The sample that has now come, on every side, and which of the
@@ -323,13 +381,21 @@ impl Ongoing {
         for (struck, now) in self.struck[1].iter_mut().zip(striking) {
             *struck |= now;
         }
+        if self.wiping {
+            self.wipe(self.a_sample);
+        }
         self.work(self.a_sample);
         self.at += 1;
         if self.at == self.hop {
             self.at = 0;
-            // Whatever is left of the last frame's work, which is
-            // none unless the count above is wrong.
+            // Whatever is left of the last frame's work, or of the
+            // emptying after a reset, which is none unless the counts
+            // above are wrong.
+            if self.wiping {
+                self.wipe(usize::MAX);
+            }
             self.work(usize::MAX);
+            self.begun = (self.begun + 1).min(3);
             // What was made over this hop is what comes out over
             // the next but one; what comes out next was made a hop
             // ago.
@@ -616,6 +682,58 @@ mod tests {
                 over as f32
             })
             .collect()
+    }
+
+    // A reset must fit in a small buffer, so it empties nothing large
+    // at once; and from then on the reading foretells exactly what
+    // one made new would, to the bit, on every side, whether the
+    // reset came mid-hop or straight after another.
+    #[test]
+    fn after_a_reset_it_carries_on_as_one_made_new_having_emptied_nothing_at_once() {
+        for rate in [48_000.0f32, 96_000.0] {
+            let reading = Transients::new(rate);
+            let centres: [f32; TRANSIENT_BANDS] = std::array::from_fn(|b| reading.centre(b));
+            let n = rate as usize;
+            let tone = sine(440.0, 0.3, 2 * n);
+            let mut noise = Noise(9);
+            let sound: Vec<[f32; 2]> = (0..2 * n)
+                .map(|i| {
+                    let hiss = 0.05 * noise.next();
+                    [tone[i] + hiss, 0.5 * tone[i] - hiss]
+                })
+                .collect();
+            let striking = |i: usize| -> [bool; TRANSIENT_BANDS] {
+                std::array::from_fn(|b| (i / 2_500 + b).is_multiple_of(7))
+            };
+            for (played, again) in [(n / 2 + 333, 0), (n / 3, 700), (n / 2, 5)] {
+                let mut made = Ongoing::new(rate, &centres, 2, 2);
+                for (i, x) in sound[..played].iter().enumerate() {
+                    made.next(x, &striking(i));
+                }
+                made.reset();
+                // Nothing was emptied: the sound heard before is still
+                // there, only no longer counted.
+                assert!(made.sides[0].heard.iter().any(|x| *x != 0.0));
+                for (i, x) in sound[..again].iter().enumerate() {
+                    made.next(x, &striking(i));
+                }
+                if again > 0 {
+                    made.reset();
+                }
+                let mut fresh = Ongoing::new(rate, &centres, 2, 2);
+                for (i, x) in sound[n..].iter().enumerate() {
+                    for side in 0..2 {
+                        assert_eq!(
+                            made.foretold(side).to_bits(),
+                            fresh.foretold(side).to_bits(),
+                            "{rate} Hz, reset after {played} and {again}: side {side} at {i}"
+                        );
+                    }
+                    made.next(x, &striking(i));
+                    fresh.next(x, &striking(i));
+                }
+            }
+        }
     }
 
     #[test]

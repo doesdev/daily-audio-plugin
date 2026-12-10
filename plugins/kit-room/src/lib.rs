@@ -30,6 +30,8 @@ pub const OUTPUT: usize = 9;
 pub const BYPASS: usize = 10;
 pub const MATCH: usize = 11;
 pub const BANDS: usize = 12;
+// What a render to a file gets: Best, the full path, or As playing.
+pub const RENDER: usize = 296;
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -103,12 +105,17 @@ const OWN: [Param; 24] = [
 const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // The equaliser before the room has ids from 100 and the one after
 // from 300, twenty a band.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS] = joined(
-    OWN,
-    joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
-        kit::eq_bands(EqSet::Before, 100),
-        kit::eq_bands(EqSet::After, 300),
+// And last, What a render gets, after every setting that shipped
+// before it, so none of theirs moves.
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 1] = joined(
+    joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
+        OWN,
+        joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
+            kit::eq_bands(EqSet::Before, 100),
+            kit::eq_bands(EqSet::After, 300),
+        ),
     ),
+    [kit::render_best(27)],
 );
 
 const LEVELS: [Param; 3] = [
@@ -130,6 +137,12 @@ fn bands(at: impl Fn(usize) -> f32, first: usize) -> [EqBand; EQ_EACH] {
 
 pub struct KitRoom {
     rate: f32,
+    // Whether the host is rendering to a file: the room then runs at
+    // the host's own rate, which playing halves over 64 kHz.
+    rendering: bool,
+    // The When rendering setting as it was when the plugin was last
+    // started: Best takes the full path in a render.
+    render: usize,
     reverb: Reverb,
     // What is let into the room and what is let out of it.
     before: Eq,
@@ -187,6 +200,8 @@ impl Plugin for KitRoom {
         let rate = 48_000.0;
         Self {
             rate,
+            rendering: false,
+            render: 0,
             reverb: Reverb::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
@@ -213,6 +228,7 @@ impl Plugin for KitRoom {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         self.tail_secs = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
@@ -224,10 +240,17 @@ impl Plugin for KitRoom {
         BandMix::read(at, MIX, BANDS).latency_ms()
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.reverb = Reverb::new(rate);
+        self.reverb = match kit::renders_best(self.render, self.rendering) {
+            true => Reverb::whole(rate),
+            false => Reverb::new(rate),
+        };
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
         for (eq, start) in [&mut self.before, &mut self.after]

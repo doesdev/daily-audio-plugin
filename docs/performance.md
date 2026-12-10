@@ -34,6 +34,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Small Hours (7 December) | 2.0% | 4.1% |
 | Tickler (7 December) | 0.70% | 1.4% |
 | Second Wind (8 December) | 3.8% | 8.2% |
+| Second Wind 0.1.2, at half the rate from 96 kHz (9 December) | 4.4% to 6.0% | 4.4% to 7.6% |
 | Hindsight (9 December) | 4.2% | 4.9% |
 | Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
 | Lamina (9 December) | 1.25% | 3.35% |
@@ -420,6 +421,62 @@ same moves takes 31%, against 17% with nothing moved.
 
 ## Open
 
+- Closed 9 December 2026: the loudness meter (`kit_dsp::Loudness`)
+  read its true peak through a ring of the last twelve samples, with
+  a remainder for every tap. It now keeps each sample twice, twelve
+  apart, so the last twelve are always side by side: 198 ns a sample
+  at 44.1 kHz in a release build on the daily machine, now 56, and the
+  same reading to the bit (a test reads it both ways). And its
+  integrated figure and range, each a walk over 751 bins (the range
+  with a power for each), were worked out whenever asked: a plugin
+  that sends them every block paid that 6,000 times a second at
+  96 kHz in 16-sample blocks. They change only when a 100 ms step
+  ends, so they are worked out then and kept, again the same to the
+  bit (a test reads them both ways at every 97th sample). Found when
+  Brimful took the meter on its output and ran 10% to 13% of a core
+  at 96 kHz in 16-sample blocks against 6.6% in long ones.
+- Brimful 0.1.3, with its loudness reading and 16-bit Strong dither
+  on: 15,617 instructions a sample at 48 kHz in 512-sample blocks
+  under callgrind, from 14,594 before them (7.0% more; 5.0% with
+  dither off), and 15,984 from 14,903 in 16-sample blocks (7.3%):
+  about 0.4% of a core. Its timings in the budget check on the daily
+  machine ran from 5% to 11% of a core across runs of the same build,
+  the noise noted above, so the count is the figure to trust here.
+- A render to a file is not held to the budget, and gets what playing
+  makes cheaper at high rates whole, at the owner's word on 9 December
+  2026: the rooms (Kit Room, Stillroom) run at the host's own rate,
+  Hindsight and Second Wind find what they find at the full rate, and
+  Brimful's ceiling keeps the design of the plain rates
+  (`docs/quality.md`, Rendering). Playing keeps every boundary below.
+- Closed 9 December 2026, for Second Wind: from 96 kHz up it finds,
+  keeps and plays the strikes at half the rate, between
+  `kit_dsp::Halved`'s filters, and Tone and the sound itself stay at
+  the session's rate. In the check's build, three runs on the daily
+  machine: 4.3% to 4.6% at 96 kHz when the machine was quiet, up to
+  7.6% when it was not, from about 8%. Before it was done, the split
+  whole and at half the rate were scored at 96 and 192 kHz on a kick
+  on a bass note, a hat on a bass note, a burst in a chord and a
+  click on a tone, by how much of the hit stayed in the rest and how
+  far the strikes were from the hit, both under 20 kHz: the same to
+  half a decibel, and at 96 kHz a little better at half the rate in
+  three of the four. Not at 88.2 kHz, where the round trip through
+  the filters is 0.74 dB down at 20 kHz and 0.04 dB at 19 kHz; at 96
+  kHz it is flat within 0.003 dB to 20 kHz. Hindsight, which has
+  halved from 64 kHz up since it shipped, had that 0.74 dB at 20 kHz
+  at 88.2 kHz in what it adds back. Brought to the owner, who chose
+  the full rate for a mastering plugin: Hindsight 0.1.1 works whole
+  at 88.2 kHz. Measured on a bus that is the whole mix turned 12 dB
+  down, with tones from 16 to 20 kHz in it: halved at 88.2 kHz, 19.5
+  kHz came out 0.6 dB and 20 kHz 1.9 dB too loud, with 22 and 12 dB
+  beside them; whole, all within 0.01 dB, with 64 dB or more. Halved
+  at 96 kHz, all within 0.02 dB, with 40 to 44 dB beside them, where
+  whole it is 60 to 69. Counted in instructions over the same two
+  seconds in the check's build, whole at 88.2 kHz is 1.90 times the
+  work of 48 kHz, as whole at 96 kHz would be (1.92), and halved at 96
+  kHz 1.18: the split's frames double from 69 kHz up, so 88.2 costs
+  what 96 does. From Hindsight's 6% to 7% at 48 kHz on CI that is 11%
+  to 13% at 88.2 kHz, over the 10% the suite holds at the rates it
+  times, of which 88.2 kHz is not one.
 - Second Wind (8 December 2026) is the first plugin on the
   transient split, and the dearest plugin yet at 96 kHz: 7.9% to 8.2%
   of a core there and 3.8% to 4.3% at 48 kHz, against the suite's
@@ -508,8 +565,43 @@ same moves takes 31%, against 17% with nothing moved.
   the reset, and two thirds of that is its ongoing reading
   (`transient_ongoing.rs`) filling about 400 kilobytes of rows with
   naught at 96 kHz, where the check's own rule is that what must be
-  cleared is marked as empty, not emptied. That is the repair, a kit
-  change in its own pull request, and it is brought to the owner.
+  cleared is marked as empty, not emptied. Repaired the same day, at
+  the owner's word: the ongoing reading now marks what comes out as
+  not yet made, and empties the rows its frames read over the hop
+  after a reset, a little a sample, before anything reads them; it
+  carries on to the bit as one made new. Hindsight's reset, timed
+  alone as the check times it, three runs: 36, 40 and 44
+  microseconds, from 90 to 124. What is left is the split's other
+  rows and the fitted keys' rings, which are emptied at once and
+  could be marked the same way if it is ever near the line again.
+  In that repair's own full check Hindsight's `is_within_budget`
+  failed once, 10.3% at 96 kHz in blocks of 32. Timed four times
+  more with the reading as it was on main and as repaired, in turns:
+  both read 5.4% to 11%, main's highest 10.4%, with no difference
+  between them past the spread. Hindsight is near the line at 96 kHz
+  on this machine, as Second Wind is, and the check was run again.
+  Run again, every test passed but three timings: Brimful's budget at
+  15% (it has no split, and passed alone straight after), Quench's
+  tail and Second Wind's budget. Second Wind failed alone as well;
+  timed three times each way in turns, at 96 kHz in blocks of 4,096
+  it read 7.6% to 8.4% repaired and 8.1% to 8.3% as on main, and in
+  blocks of 16 and 32 both went over 10% in some rounds. The cure
+  named above for Second Wind, its split at half the rate over 64
+  kHz, would take both off the line; it is brought to the owner.
+- Seen on 9 December 2026 on CI's Windows machine, on two pull
+  requests that touched no plugin: Hindsight's budget at 44.1 kHz,
+  the first rate timed, read 10.1% to 10.5% in blocks of 64 and
+  4,096, where 48 kHz read 6% to 7% in the same runs and 44.1 kHz in
+  blocks of 16, timed first of all, 6%. What ran beside those first
+  seconds was the check added the day before that plays every plugin
+  at every rate a host may ask for: a quarter of a second at each, 3
+  to 6 seconds of work, most of it at 384 and 768 kHz. It now plays
+  the same 8,192 samples at each rate, under a second. The budget's
+  lock keeps only the allocation counts from running beside a pass,
+  not the other checks that play; holding it for all of them was
+  tried, and on the daily machine timings read no better for it, so
+  it was left. If a timing is seen high again at the first rate only,
+  that is the next thing to look at.
 - Seen on 7 December 2026, on the Linux machine the daily run uses,
   with other builds running beside it: Aftersound's
   `a_reset_fits_in_a_small_buffer` took 112 microseconds where a

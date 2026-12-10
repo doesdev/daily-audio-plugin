@@ -1,6 +1,6 @@
 [package]
 name = "second-wind"
-version = "0.1.1"
+version = "0.1.4"
 description = "The hit comes again each time the ring has fallen as far as Depth"
 edition.workspace = true
 license.workspace = true

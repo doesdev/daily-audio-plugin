@@ -55,6 +55,8 @@
     "bands": true,
     "follow": "It is worked by its settings alone: nothing in it follows a sound",
     "eq": "It bends the sound and nothing more. A plugin made from it that shapes tone takes the kit's bands (`kit::eq_bands`) and the page's `equaliser`",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors"
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "The template makes nothing cheaper while playing; a plugin made from it that does ships the kit's When rendering setting (CLAUDE.md)",
+    "dither": "Dither is done once, last of all, by whatever writes the file; a plugin made from it that ends a chain, a limiter, ships the kit's Dither and Shape"
   }
 }

@@ -411,6 +411,73 @@ pub const fn render_quality(id: u32) -> Param {
     .about("What a render to a file gets. Best is the highest rate and the finest of everything, whatever it costs")
 }
 
+/// For a plugin that makes anything cheaper while playing, at a cost
+/// to the sound however small: what a render to a file gets. At Best,
+/// its default, the full path; at As playing, what is heard. The
+/// owner's standing rule (`docs/quality.md`): such a plugin ships this
+/// and takes the full path in a render. A plugin that bends the sound
+/// has `render_quality`, whose first two choices are these.
+pub const fn render_best(id: u32) -> Param {
+    list(
+        id,
+        "render",
+        "When rendering",
+        "Quality",
+        &["Best", "As playing"],
+        0,
+    )
+    .about("What a render to a file gets. Best takes the full path for all this plugin makes cheaper while playing")
+}
+
+/// Whether a host's render takes the full path, from `render_best`'s
+/// choice (or `render_quality`'s).
+pub const fn renders_best(render: usize, rendering: bool) -> bool {
+    rendering && render == 0
+}
+
+/// For a plugin that is the last thing before a file, a mastering
+/// limiter above all: the word length it dithers to, last of all, or
+/// Off (`kit_dsp::Dither`). A plugin with it holds whatever ceiling it
+/// has lower by the dither's headroom, so the ceiling holds with the
+/// dither in.
+pub const fn dither(id: u32) -> Param {
+    list(
+        id,
+        "dither",
+        "Dither",
+        "Dither",
+        &["Off", "24 bits", "22 bits", "20 bits", "18 bits", "16 bits"],
+        0,
+    )
+    .about("Last of all, rounds to the word length of the file being made, with a little hiss so the quietest sound is kept and not cut into steps. Off for a file of 32 bits")
+}
+
+/// How `dither`'s hiss is shaped (`kit_dsp::DitherShape`): Flat, Gentle
+/// or Strong, Strong by default.
+pub const fn dither_shape(id: u32) -> Param {
+    list(
+        id,
+        "dither_shape",
+        "Shape",
+        "Dither",
+        &["Flat", "Gentle", "Strong"],
+        2,
+    )
+    .about("How far the dither's hiss is moved to where the ear hears least, worked out for the session's rate. Flat leaves it even")
+}
+
+/// The word length `dither`'s choice stands for, or none for Off.
+pub const fn dither_bits(choice: usize) -> Option<u32> {
+    match choice {
+        0 => None,
+        1 => Some(24),
+        2 => Some(22),
+        3 => Some(20),
+        4 => Some(18),
+        _ => Some(16),
+    }
+}
+
 /// The rate a bend should run at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rate {
@@ -876,6 +943,7 @@ mod tests {
             key_hear(0),
             oversampling(0),
             render_quality(0),
+            render_best(0),
             tube_stage(0),
             tube_bias(0),
             tube_grid(0),
@@ -894,6 +962,65 @@ mod tests {
         for p in shared {
             assert_eq!(p.plain(p.default_norm()), p.default, "{}", p.key);
         }
+    }
+
+    // A plugin that makes something cheaper while playing ships this:
+    // a render takes the full path at Best, its default, and is what
+    // is heard at As playing; playing is never the full path. Its key
+    // and its first two choices are the oversampling plugins' own, so
+    // the Settings panel shows it with them and a default kept for one
+    // reaches the other.
+    #[test]
+    fn a_render_at_best_takes_the_full_path_and_as_playing_takes_what_is_heard() {
+        let render = render_best(7);
+        assert_eq!(
+            (render.key, render.title, render.group),
+            ("render", "When rendering", "Quality")
+        );
+        assert!(matches!(render.kind, Kind::List(names) if names == ["Best", "As playing"]));
+        assert_eq!(render.default, 0.0);
+        assert!(
+            matches!(render_quality(7).kind, Kind::List(names) if names[..2] == ["Best", "As playing"])
+        );
+        for (choice, rendering, full) in [
+            (0, true, true),
+            (1, true, false),
+            (0, false, false),
+            (1, false, false),
+        ] {
+            assert_eq!(
+                renders_best(choice, rendering),
+                full,
+                "{choice}, {rendering}"
+            );
+        }
+    }
+
+    // Each row: the choice, what it says, and the word length.
+    #[test]
+    fn dither_offers_off_and_the_word_lengths_a_master_is_made_at() {
+        let shown = dither(9);
+        assert_eq!(
+            (shown.key, shown.title, shown.default),
+            ("dither", "Dither", 0.0)
+        );
+        let Kind::List(names) = shown.kind else {
+            panic!("dither is a list")
+        };
+        for (choice, said, bits) in [
+            (0, "Off", None),
+            (1, "24 bits", Some(24)),
+            (2, "22 bits", Some(22)),
+            (3, "20 bits", Some(20)),
+            (4, "18 bits", Some(18)),
+            (5, "16 bits", Some(16)),
+        ] {
+            assert_eq!((names[choice], dither_bits(choice)), (said, bits));
+        }
+        let shape = dither_shape(10);
+        assert_eq!((shape.key, shape.group), ("dither_shape", "Dither"));
+        assert!(matches!(shape.kind, Kind::List(names) if names == ["Flat", "Gentle", "Strong"]));
+        assert_eq!(shape.default, 2.0);
     }
 
     #[test]

@@ -465,8 +465,15 @@ come with the plugin, Brimful, whose face the owner chose on the
 design canvas on 9 December (`design/canvas/brimful`). Brimful 0.1.0
 has the gain over time by band and of the ceiling, listening at
 matched level (Match) and to the difference alone (Hear, Taken), and
-is held to tests 17 and 18 by the kit's suite. Left of this stage:
-loudness and loudness range on its face, and dither.
+is held to tests 17 and 18 by the kit's suite. Brimful 0.1.3 has the
+rest, as the owner chose it on the canvas on 9 December: loudness now,
+over three seconds and integrated, its range and the true peak, in a
+lane under the ceiling against a target, counted from when play
+starts; and dither to 24, 22, 20, 18 or 16 bits with a shape worked
+out for the session's rate (`kit_dsp::Dither`), with the ceiling held
+lower by the dither's headroom so it holds with the dither in. The
+owner has used Brimful on a project of his own, in a host, and was
+very happy with the results. This stage is done.
 
 **Stage 2. The clipper.**
 Before the limiter, so it has less to do: a few decibels off a

@@ -60,6 +60,8 @@
     "bands": "Its picture is its own two peaks; a Mix set by band over them would be two sets of bands on one picture",
     "follow": "That nothing follows is the plugin: the core is filled by the note going through it. A core filled by another track is the keyed core, a plugin of its own to come",
     "eq": "The clean equaliser promises that the curve drawn is the sound; these peaks bend and move, so they are the coil's",
-    "coil": true
+    "coil": true,
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
   }
 }

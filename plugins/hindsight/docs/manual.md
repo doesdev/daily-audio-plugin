@@ -200,6 +200,17 @@ yours to set on top, and it moves slowly, over a few tenths of a
 second, so it never pumps. It reaches at most 24 dB either way. It
 rests while a bus is heard alone or the mix is heard without one.
 
+### When rendering
+
+**When rendering**, in Settings (the button with two sliders), is what
+an export to a file gets. **Best**, where it starts, finds the buses
+and gives back at your session's full rate whatever it is, whatever
+that costs, since nobody is waiting on a render in time. **As playing**
+renders just what you hear while playing, which at 96 kHz and up
+works at half the rate to save the processor. Below 96 kHz the two
+are the same. **Keep as default**, under it, makes it where every new
+Hindsight starts.
+
 ### Latency
 
 Finding a bus in the mix takes a look 5 ms ahead, and reading what
@@ -238,10 +249,15 @@ first second or so it plays with the mix, and again whenever the host
 starts the plugin afresh. Until then the lanes say what they can.
 
 **It costs more than most.** Finding two buses in a mix is about 4% of
-a core at 48 kHz, and about 5% at 96 kHz, where it works at half the
-rate, since nothing it finds or gives back is over 20 kHz. Edge on a
-bus costs about a sixth more: the bus's hits are then worked out as
-well as the bus.
+a core at 48 kHz, and about 5% at 96 kHz and up, where while playing
+it works at half your session's rate: a bus turned down is turned down to within
+0.02 dB all the way to 20 kHz, and what it leaves beside the mix is
+40 dB under it, where at the full rate it is 60. At 88.2 kHz it
+works at the full rate, which is nearly twice the work of 48 kHz:
+there, halving the rate would leave the top of hearing a little too
+loud. A render to a file has no hurry, and works at the full rate at
+every rate. Edge on a bus costs about a sixth more: the bus's hits
+are then worked out as well as the bus.
 
 ## Linking
 

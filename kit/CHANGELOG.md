@@ -6,6 +6,50 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-09
 
+- The loudness meter costs under a third of what it did, and far less
+  again in small blocks, and reads the same to the bit: Kit Meters, and
+  any plugin that meters its loudness, is that much lighter on the
+  processor.
+- Dither, for a plugin that ends a chain: Off or 24, 22, 20, 18 or 16
+  bits, last of all, with the hiss Flat, Gentle or Strong. Strong
+  moves the hiss out of where the ear hears best by a filter worked
+  out for the session's rate, so at 96 kHz it goes above hearing
+  where a shape made for 44.1 kHz would not. A ceiling set lower by
+  the dither's headroom still holds with the dither in, between the
+  samples too; digital silence stays silent; and a render made twice
+  is the same to the bit. Every plugin says whether it takes it.
+- A plugin that makes anything cheaper while playing now ships a When
+  rendering setting, Best or As playing, starting at Best, and a
+  render at Best takes the full path: the owner's standing rule. It
+  is shown in the Settings panel beside the oversampling plugins' own,
+  whose first two choices it shares, and a default kept for one
+  reaches the other. Every plugin now says whether it has it or makes
+  nothing cheaper, and the check holds it to that.
+- A render no longer gets what is made cheaper for playing at high
+  rates. `Reverb::whole` runs a room at the host's own rate however
+  high, where playing halves it over 64 kHz: in a render at 88.2, 96
+  and 192 kHz it falls in the time asked, as loud within a decibel,
+  and starts sooner, with nothing over 24 kHz left out.
+  `Ceiling::finest` keeps a ceiling's design of the plain rates at any
+  rate, where playing over 64 kHz takes off everything over 22 kHz and
+  reads between the samples with an eighth of the taps: it holds the
+  same, and keeps a tone at 30 kHz that playing takes off.
+- The check that plays every plugin at any rate a host may ask for
+  plays the same 8,192 samples at each rate, where it played a
+  quarter of a second: under a second of work where it was 3 to 6,
+  most of it at 384 and 768 kHz. It ran beside the first rates the
+  budget times, and on CI's Windows machine Hindsight read 10.5% of a
+  core at 44.1 kHz in runs where it read 6% at 48, and failed two
+  pull requests that had not touched it. It still stops a plugin that
+  fails at a kilohertz, and one whose sums go wrong only at 768 kHz:
+  the suite's own teeth now hold it to both.
+- A transient split's reset no longer risks a dropout at a small
+  buffer. Its reading of what is going on emptied about 400 kilobytes
+  at once on a reset at 96 kHz; it now marks them empty and empties
+  them over the next hop, before they are read, and sounds as a new
+  one would, to the bit. Hindsight's reset, the slowest, went from 90
+  to 124 microseconds on the daily machine to about 40, where the
+  check allows 85; Second Wind's falls as well.
 - Every plugin is held to a new check, `plays_at_any_rate_a_host_may_ask_for`:
   it is started and played at rates from 1 kHz to 768 kHz, and at
   rates with fractions, and must neither stop nor give anything but

@@ -6,11 +6,14 @@
 //! its mark is; Hold gives each band back its place in the balance,
 //! which the riding moves. The editor draws each band as it came in and
 //! as it went on, its mark, where it now sits in the balance, and what
-//! the ceiling took.
+//! the ceiling took. Under them, how loud what goes out is, against a
+//! target, and last of all, if asked, dither to the file's word length.
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
-use kit_dsp::{BandRide, Ceiling, Match, RIDE_BANDS, RideShape, Smooth};
+use kit_dsp::{
+    BandRide, Ceiling, Dither, DitherShape, Loudness, Match, RIDE_BANDS, RideShape, Smooth,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const RIDE: usize = 0;
@@ -31,6 +34,16 @@ pub const GAIN_IN: usize = 14;
 pub const LINK: usize = 15;
 pub const BYPASS: usize = 16;
 pub const MATCH: usize = 17;
+// What a render to a file gets: Best, the full path, or As playing.
+pub const RENDER: usize = 18;
+/// The loudness aimed for, in LUFS: drawn on the page, and what the
+/// integrated loudness is told against.
+pub const TARGET: usize = 19;
+/// Off, or the word length to dither to, last of all (`kit::dither`).
+pub const DITHER: usize = 20;
+pub const SHAPE: usize = 21;
+/// Flipped either way, the loudness is counted again from now.
+pub const RESTART: usize = 22;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -49,6 +62,36 @@ pub const CEILING_GAIN: usize = 8;
 /// Where each band sits in the balance against where it came in,
 /// low first (`lean_told`).
 pub const LEAN: usize = 9;
+/// How loud what goes out is, as a meter reads it: over the last
+/// 400 ms, the last three seconds and the whole pass, in LUFS; how far
+/// that has moved, in loudness units; and the highest true peak, in
+/// dB. Each is sent as its share of its span (`told`).
+pub const MOMENTARY: usize = 12;
+pub const SHORT_TERM: usize = 13;
+pub const INTEGRATED: usize = 14;
+pub const LOUDNESS_RANGE: usize = 15;
+pub const HIGHEST: usize = 16;
+
+/// The spans the loudness readings are sent across, as Kit Meters
+/// sends them: loudness in LUFS, its range in loudness units, the true
+/// peak in dB.
+pub const LOUDNESS_SPAN: (f32, f32) = (-70.0, 5.0);
+pub const RANGE_SPAN: (f32, f32) = (0.0, 30.0);
+pub const PEAK_SPAN: (f32, f32) = (-60.0, 6.0);
+
+/// A reading as the share of its span it is. Nothing at all is
+/// nought.
+pub fn told(reading: f32, (from, to): (f32, f32)) -> f64 {
+    match reading.is_finite() {
+        true => ((reading - from) / (to - from)).clamp(0.0, 1.0) as f64,
+        false => 0.0,
+    }
+}
+
+/// A share back as its reading, or none for nothing at all.
+pub fn read(share: f64, (from, to): (f32, f32)) -> Option<f32> {
+    (share > 0.0).then_some(from + share as f32 * (to - from))
+}
 
 /// How far a lean is told either way, in dB: the meter's fraction is
 /// `(lean + LEAN_DB) / (2 * LEAN_DB)`.
@@ -104,6 +147,12 @@ pub struct Brimful {
     // follows them.
     ahead_ms: f32,
     true_peak: bool,
+    // Whether the host is rendering to a file: the ceiling then keeps
+    // the design of the plain rates at any rate (`Ceiling::finest`).
+    rendering: bool,
+    // The When rendering setting as it was when the plugin was last
+    // started: Best takes the full path in a render.
+    render: usize,
     ride: BandRide,
     ceiling: Ceiling,
     drive: Smooth,
@@ -115,6 +164,14 @@ pub struct Brimful {
     driven: [Waiting; 2],
     bands: [[Waiting; 2]; RIDE_BANDS],
     heard: Waiting,
+    // How loud what goes out is, and whether the host was playing at
+    // the last block and where Restart stood, so that a start of play
+    // or a flip counts again.
+    loudness: Loudness,
+    playing: bool,
+    restart: bool,
+    // Last of all, when asked.
+    dither: Dither,
 }
 
 impl Brimful {
@@ -159,9 +216,10 @@ impl Plugin for Brimful {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        // Larger than most: three bands and the ceiling share the glass.
-        size: (1000, 660),
-        min_size: (750, 495),
+        // Larger than most: three bands, the ceiling and the loudness
+        // share the glass.
+        size: (1080, 720),
+        min_size: (810, 540),
     };
 
     // The ids are fixed for good too. A new setting takes the next id
@@ -235,6 +293,15 @@ impl Plugin for Brimful {
         kit::level_link(15),
         kit::bypass(16),
         kit::level_match(17),
+        kit::render_best(30),
+        range(31, "target", "Target", "Finish", (-36.0, -6.0, -14.0), "LUFS")
+            .step(0.5)
+            .decimals(1)
+            .about("The loudness you are aiming for: dashed across the loudness, and what the integrated loudness is told against"),
+        kit::dither(32),
+        kit::dither_shape(33),
+        toggle(34, "restart", "Restart", "Finish", false)
+            .about("Flip it, either way, to count the loudness again from now. Starting to play counts again too"),
     ];
 
     const METERS: &'static [Param] = &[
@@ -250,6 +317,11 @@ impl Plugin for Brimful {
         meter(27, "lean_low", "Low lean"),
         meter(28, "lean_middle", "Middle lean"),
         meter(29, "lean_top", "Top lean"),
+        meter(35, "momentary", "Momentary").fraction(),
+        meter(36, "short_term", "Short term").fraction(),
+        meter(37, "integrated", "Integrated").fraction(),
+        meter(38, "range", "Range").fraction(),
+        meter(39, "highest", "True peak").fraction(),
     ];
 
     const ASSETS: &'static [Asset] = &[
@@ -264,6 +336,8 @@ impl Plugin for Brimful {
         Self {
             rate,
             ahead_ms: 3.0,
+            rendering: false,
+            render: 0,
             true_peak: true,
             ride,
             ceiling,
@@ -272,12 +346,17 @@ impl Plugin for Brimful {
             driven: std::array::from_fn(|_| Waiting::new(0)),
             bands: std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(0))),
             heard: Waiting::new(0),
+            loudness: Loudness::new(rate),
+            playing: false,
+            restart: false,
+            dither: Dither::new(rate),
         }
     }
 
     // The latency follows how far the ceiling looks ahead and whether
     // it holds by true peak, as they stood when it was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         (self.ahead_ms, self.true_peak) = ahead_of(settings);
     }
 
@@ -286,11 +365,18 @@ impl Plugin for Brimful {
         (ahead * 10.0).round() as u32 * 2 + true_peak as u32
     }
 
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        self.ceiling = Ceiling::new(rate, self.ahead_ms, self.true_peak);
+        self.ceiling = match kit::renders_best(self.render, self.rendering) {
+            true => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
+            false => Ceiling::new(rate, self.ahead_ms, self.true_peak),
+        };
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
         let late = self.latency_samples();
@@ -298,6 +384,8 @@ impl Plugin for Brimful {
         self.driven = std::array::from_fn(|_| Waiting::new(late));
         self.bands = std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(ceiling_late)));
         self.heard = Waiting::new(late);
+        self.loudness = Loudness::new(rate);
+        self.dither = Dither::new(rate);
     }
 
     fn latency(&self) -> u32 {
@@ -311,14 +399,29 @@ impl Plugin for Brimful {
         self.driven.iter_mut().for_each(Waiting::reset);
         self.bands.iter_mut().flatten().for_each(Waiting::reset);
         self.heard.reset();
+        // The loudness read is kept: it is counted again when play
+        // starts, not when the host stops or jumps.
+        self.dither.reset();
     }
 
     fn process(&mut self, block: &mut Block) {
         let shape = Self::shape(block);
         self.ride.set(&shape);
         self.ride.tend();
+        // The count starts again when play starts, or Restart is flipped.
+        let (playing, restart) = (block.transport.playing, block.on(RESTART));
+        if (playing && !self.playing) || restart != self.restart {
+            self.loudness.reset();
+        }
+        (self.playing, self.restart) = (playing, restart);
+        // With dither on, the ceiling is held lower by as far as the
+        // dither can move a sample, so it holds with the dither in.
+        self.dither.set(
+            kit::dither_bits(block.choice(DITHER)),
+            DitherShape::from_choice(block.choice(SHAPE)),
+        );
         let ceiling = db_to_gain(block.value(OUTPUT));
-        self.ceiling.set_ceiling(ceiling);
+        self.ceiling.set_ceiling(ceiling - self.dither.headroom());
         let drive = db_to_gain(block.value(GAIN_IN));
         let hear = block.choice(HEAR);
         // Matching rests while something other than the result is
@@ -342,6 +445,8 @@ impl Plugin for Brimful {
             let ridden = self.ride.next(l, r);
             let (out_l, out_r) = self.ceiling.next(ridden.0, ridden.1);
             least = least.min(self.ceiling.gain());
+            // How loud the master is, before any matching for a listen.
+            self.loudness.next(out_l, out_r);
             // What came in, as late as what goes out: for matching, and
             // for Taken.
             let heard_now = self.heard.next(left * left + right * right);
@@ -358,15 +463,19 @@ impl Plugin for Brimful {
                     }
                 }
             }
-            let out = [out_l, out_r];
             let made = out_l * out_l + out_r * out_r;
             let gain = self.matcher.next(heard_now, made, matching).min(1.0);
+            // Dither is last of all, and only on what goes out.
+            let out = match hear {
+                HEAR_OUT => {
+                    let (l, r) = self.dither.next(out_l * gain, out_r * gain);
+                    [l, r]
+                }
+                HEAR_TAKEN => [driven[0] - out_l, driven[1] - out_r],
+                _ => band_late,
+            };
             for (ch, out) in out.iter().enumerate().take(sides) {
-                block.output(ch)[i] = match hear {
-                    HEAR_OUT => out * gain,
-                    HEAR_TAKEN => driven[ch] - out,
-                    _ => band_late[ch],
-                };
+                block.output(ch)[i] = *out;
             }
         }
 
@@ -382,6 +491,12 @@ impl Plugin for Brimful {
             block.meter(LEAN + band, lean_told(self.ride.lean(band)));
         }
         block.meter(CEILING_GAIN, to_fraction(least));
+        let loud = &self.loudness;
+        block.meter(MOMENTARY, told(loud.momentary(), LOUDNESS_SPAN));
+        block.meter(SHORT_TERM, told(loud.short_term(), LOUDNESS_SPAN));
+        block.meter(INTEGRATED, told(loud.integrated(), LOUDNESS_SPAN));
+        block.meter(LOUDNESS_RANGE, told(loud.range(), RANGE_SPAN));
+        block.meter(HIGHEST, told(loud.true_peak(), PEAK_SPAN));
     }
 }
 

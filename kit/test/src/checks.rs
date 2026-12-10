@@ -128,7 +128,8 @@ pub fn output_is_finite<P: Plugin>() {
 }
 
 /// At any rate a host may ask for, from 1 kHz to 768 kHz and rates
-/// with fractions, it starts, plays and stays a number. It is what
+/// with fractions, it starts, plays and stays a number, over the same
+/// 8,192 samples at each. It is what
 /// clap-validator's `process-varying-sample-rates` does on Windows,
 /// here where the daily run is: Brimful 0.1.0 passed every check here
 /// and was stopped by that test in CI, a border kept between 1 kHz
@@ -143,7 +144,14 @@ pub fn plays_at_any_rate_a_host_may_ask_for<P: Plugin>() {
         ("everything up", all_at::<P>(|_| 1.0)),
     ];
     for rate in rates {
-        let audio = signals::white(rate, 0.25);
+        // The same stretch at every rate, as many samples as a fifth of
+        // a second at 44.1 kHz: a plugin that stops, or whose sums go
+        // wrong at a rate, does within it. A quarter of a second at
+        // each rate was 3 to 6 seconds of work, most of it at 384 and
+        // 768 kHz, beside the first rates the budget times: on CI's
+        // Windows machine Hindsight read 10.5% at 44.1 kHz in runs
+        // where it read 6% at 48.
+        let audio = signals::white(rate, (8192.0 / rate).min(0.25));
         for (which, values) in &settings {
             for block in [1, 512] {
                 let mut runner = Runner::<P>::new(rate, block);

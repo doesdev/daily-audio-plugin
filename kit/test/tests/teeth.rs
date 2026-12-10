@@ -39,11 +39,16 @@ enum Fault {
     HearsTheBlock,
     Random,
     Silent,
+    StopsAtLowRates,
+    BlowsUpAtHighRates,
 }
 
 struct Bad<const F: u8> {
     scratch: Vec<f32>,
     calls: u32,
+    rate: f32,
+    // A filter's state, for the fault that only goes wrong far up.
+    grown: f32,
 }
 
 fn fault(f: u8) -> Fault {
@@ -54,6 +59,8 @@ fn fault(f: u8) -> Fault {
         Fault::HearsTheBlock,
         Fault::Random,
         Fault::Silent,
+        Fault::StopsAtLowRates,
+        Fault::BlowsUpAtHighRates,
     ][f as usize]
 }
 
@@ -66,10 +73,20 @@ impl<const F: u8> Plugin for Bad<F> {
         Self {
             scratch: Vec::new(),
             calls: 0,
+            rate: 48_000.0,
+            grown: 1.0,
         }
     }
 
-    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.rate = rate;
+        // Brimful 0.1.0's fault: a border kept above 1 kHz and under
+        // the top of the rate, with no room between the two at a rate
+        // of a kilohertz or so.
+        if fault(F) == Fault::StopsAtLowRates {
+            let _ = 2_000.0f32.clamp(1000.0, 0.45 * rate);
+        }
+    }
 
     fn process(&mut self, block: &mut Block) {
         let fault = fault(F);
@@ -89,6 +106,12 @@ impl<const F: u8> Plugin for Bad<F> {
                         .map_or(0.0, |d| d.subsec_nanos() as f32 * 1e-12)
             }
             Fault::Silent => 0.0,
+            // A sum that only grows far over the usual rates: a few
+            // blocks in it is no longer a number.
+            Fault::BlowsUpAtHighRates if self.rate > 500_000.0 => {
+                self.grown *= 1e12;
+                self.grown * self.grown
+            }
             _ => block.value(0),
         };
         for ch in 0..block.outputs() {
@@ -112,6 +135,23 @@ fn a_sound_plugin_passes_every_check() {
     checks::block_size_is_not_heard::<Good>();
     checks::never_allocates::<Good>();
     checks::loads_in_every_format::<Good>();
+}
+
+#[test]
+fn a_sound_plugin_plays_at_any_rate() {
+    checks::plays_at_any_rate_a_host_may_ask_for::<Good>();
+}
+
+#[test]
+#[should_panic(expected = "min > max")]
+fn a_plugin_that_stops_at_a_low_rate_is_caught() {
+    checks::plays_at_any_rate_a_host_may_ask_for::<Bad<6>>();
+}
+
+#[test]
+#[should_panic(expected = "768000 Hz")]
+fn a_plugin_that_goes_wrong_far_over_the_usual_rates_is_caught() {
+    checks::plays_at_any_rate_a_host_may_ask_for::<Bad<7>>();
 }
 
 #[test]

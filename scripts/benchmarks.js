@@ -97,7 +97,13 @@ export const TOOLS = {
   bands: 'kit::band_count(',
   follow: 'kit::key_from(',
   eq: 'kit::eq_bands(',
-  coil: 'kit::coil_drive('
+  coil: 'kit::coil_drive(',
+  // The owner's standing rule (`docs/quality.md`): a plugin that makes
+  // anything cheaper while playing ships a When rendering setting that
+  // starts at Best, and takes the full path in a render. A bend's own
+  // and an equaliser's are that setting too.
+  render: ['kit::render_best(', 'kit::render_quality(', 'kit::eq_render('],
+  dither: 'kit::dither('
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -109,7 +115,8 @@ const toolProblems = (at, sheet, source) => Object.entries(TOOLS)
   .flatMap(([tool, call]) => {
     const said = sheet.tools?.[tool]
     if (said === true) {
-      const has = source.includes(call) || source.includes(`"${tool}"`)
+      const has = [call].flat().some((one) => source.includes(one)) ||
+        source.includes(`"${tool}"`)
       return has ? [] : [`${at}: says it has ${tool}, but its source does not`]
     }
     return filled(said)
@@ -173,7 +180,8 @@ const RUST = [
   'kit/dsp/src/transient.rs', 'kit/dsp/src/transient_split.rs',
   'kit/dsp/src/transient_reference.rs', 'kit/dsp/src/transient_ongoing.rs',
   'kit/dsp/src/transient_fit.rs', 'kit/dsp/src/ceiling.rs',
-  'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs'
+  'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs',
+  'kit/dsp/src/dither.rs'
 ]
 
 export const allProblems = () => {

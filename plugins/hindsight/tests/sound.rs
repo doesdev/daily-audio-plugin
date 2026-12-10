@@ -7,6 +7,7 @@
 //! first key and the bass note as it was is the second, so what the
 //! chain did to each is known to the sample.
 
+use hindsight::RENDER;
 use hindsight::{
     ABOVE, BACK, EDGE, HEAR, HEAR_FOUND, HEAR_REST, HEAR_SENT, Hindsight, LAG, LEVEL, MATCH,
     METERS_PER_KEY, MORE, PER_KEY, READS, READS_AS_STRIKES, THERE, lag_read, lag_told, more_read,
@@ -731,4 +732,133 @@ fn what_back_does_to_played_sound() {
             meters[READS + METERS_PER_KEY],
         );
     }
+}
+
+// What a tone's sine and cosine sum to over a stretch.
+fn phasor(x: &[f32], hz: f32, rate: f32) -> (f64, f64) {
+    x.iter().enumerate().fold((0.0, 0.0), |(c, s), (i, v)| {
+        let w = 2.0 * std::f64::consts::PI * hz as f64 * i as f64 / rate as f64;
+        (c + *v as f64 * w.cos(), s + *v as f64 * w.sin())
+    })
+}
+
+// A bus that is the whole mix, turned 12 dB down, with tones at the
+// top of hearing in it, at `rate`, playing or rendering: for each tone
+// how far it is from where it should be and what is beside it, in dB.
+fn top_of_hearing(rate: f32, rendering: bool) -> Vec<(f32, f64, f64)> {
+    let tones = [16_000.0f32, 19_000.0, 19_500.0, 20_000.0];
+    let n = 4 * rate as usize;
+    let mut seed = 0x9E37_79B9u32;
+    let mut filters = [Svf::new(rate); 4];
+    filters.iter_mut().for_each(|f| f.set(6000.0, 0.707));
+    let mix: Vec<f32> = (0..n)
+        .map(|i| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let since = (i % (rate as usize / 4)) as f32 / rate;
+            let loud = 0.05 + 0.4 * (-since / 0.05).exp();
+            let x = loud * (seed as f32 / u32::MAX as f32 * 2.0 - 1.0);
+            let t = i as f32 / rate;
+            let top: f32 = tones
+                .iter()
+                .map(|hz| 0.02 * (2.0 * std::f32::consts::PI * hz * t).sin())
+                .sum();
+            filters.iter_mut().fold(x, |x, f| f.next(x).low) + top
+        })
+        .collect();
+    let silent = vec![0.0f32; n];
+    let mut runner = Runner::<Hindsight>::new(rate, 256);
+    runner.params[LEVEL] = Hindsight::PARAMS[LEVEL].normalized(-12.0);
+    runner.set_rendering(rendering);
+    let input: Vec<Vec<f32>> = [&mix, &mix, &mix, &mix, &silent, &silent]
+        .iter()
+        .map(|x| x.to_vec())
+        .collect();
+    let out = runner.render(&input, n, 256).remove(0);
+    let late = runner.latency() as usize;
+    let from = 2 * rate as usize;
+    let wanted: Vec<f32> = later(&mix, late)[from..]
+        .iter()
+        .map(|x| 0.2512 * x)
+        .collect();
+    tones
+        .iter()
+        .map(|&hz| {
+            let (o, w) = (phasor(&out[from..], hz, rate), phasor(&wanted, hz, rate));
+            let power = |p: (f64, f64)| p.0 * p.0 + p.1 * p.1;
+            let level = 10.0 * (power(o) / power(w)).log10();
+            (hz, level, db(power((o.0 - w.0, o.1 - w.1)) / power(w)))
+        })
+        .collect()
+}
+
+// At 88.2 kHz the top of hearing is turned down with the rest and
+// lines up with it, as at 48. It works at the full rate there: the
+// filters that halve the rate would leave 20 kHz 1.9 dB too loud, as
+// they did until 0.1.1.
+#[test]
+fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
+    for (hz, level, off) in top_of_hearing(88_200.0, false) {
+        assert!(
+            level.abs() <= 0.05 && off <= -50.0,
+            "{hz} Hz is {level:+.2} dB from where it should be, with {off:.0} dB beside it"
+        );
+    }
+}
+
+// A render has no hurry: at 96 kHz it works at the full rate too, and
+// what is beside the top of hearing is as far under as at 88.2, where
+// playing at half the rate leaves it 40 dB under.
+#[test]
+fn rendering_at_96_khz_it_works_at_the_full_rate() {
+    for (hz, level, off) in top_of_hearing(96_000.0, true) {
+        assert!(
+            level.abs() <= 0.05 && off <= -50.0,
+            "rendering, {hz} Hz is {level:+.2} dB off, with {off:.0} dB beside it"
+        );
+    }
+}
+
+// A render at As playing is what is heard, to the bit, at 96 kHz,
+// where playing makes things cheaper and a render at Best does not.
+#[test]
+fn rendering_as_playing_is_what_is_heard_to_the_bit() {
+    let rate = 96_000.0f32;
+    let n = rate as usize;
+    let mut seed = 0x2545_F491u32;
+    let busy: Vec<f32> = (0..n)
+        .map(|i| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let t = i as f32 / rate;
+            let beat = (t * 4.0).fract() / 4.0;
+            let hit = (-beat * 60.0).exp() * (seed as f32 / u32::MAX as f32 - 0.5);
+            let note = 0.2 * (std::f32::consts::TAU * 220.0 * t).sin();
+            let top = 0.02 * (std::f32::consts::TAU * 30_000.0 * t).sin();
+            hit + note + top
+        })
+        .collect();
+    let out = |rendering: bool| {
+        let mut runner = Runner::<Hindsight>::new(rate, 256);
+        runner.params[RENDER] = Hindsight::PARAMS[RENDER].normalized(1.0);
+        runner.set_rendering(rendering);
+        runner.render(
+            &[
+                busy.clone(),
+                busy.clone(),
+                busy.clone(),
+                busy.clone(),
+                busy.clone(),
+                busy.clone(),
+            ],
+            n,
+            256,
+        )
+    };
+    assert!(
+        out(false) == out(true),
+        "a render at As playing is not what is heard"
+    );
 }

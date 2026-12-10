@@ -103,8 +103,11 @@ The best of its kind are Pro-L 2, Ozone's Maximizer and Limitless
   it went on, its mark, and where it sits in the balance, with the
   ceiling's work under them. Pro-L 2 shows level and gain reduction
   over time for the whole; Limitless peak level across the spectrum.
-  None shows the balance. Under: no loudness readings yet (momentary,
-  short, whole and range), which Pro-L 2 has on its face.
+  None shows the balance. Under them a loudness lane, chosen by the
+  owner on the design canvas: now and over three seconds against the
+  target, across the same four seconds as the bands, with integrated,
+  range and true peak in words. Pro-L 2 and Limitless draw loudness
+  over time too; neither beside what each band is doing. Meets.
 - **Precision.** Every setting is a kit value: typed, fine, a default
   a double click away. Meets.
 - **Compare and recover.** Undo, redo, A/B and Match from the kit, and

@@ -1,5 +1,29 @@
 # Second Wind: what changed
 
+## 0.1.4 (2026-12-09)
+
+- A When rendering setting, in Settings, starting at Best. Best is what
+  a render already got; As playing renders exactly what you hear
+  while playing, for when a render must be what was heard.
+
+## 0.1.3 (2026-12-09)
+
+- A render to a file at 96 kHz and up finds, keeps and plays the hits
+  again at your session's own rate, so what is played again keeps its
+  top over 20 kHz. Playing still works at half the rate there, to save
+  the processor.
+
+## 0.1.2 (2026-12-09)
+
+- At 96 kHz and up it costs about half what it did, about what it
+  costs at 48 kHz: the strikes are found, kept and played again at
+  half the session's rate. What it takes and leaves under 20 kHz is
+  the same to half a decibel, measured on a kick, a hat, a burst in
+  a chord and a click, and Tone works at the session's rate as
+  before. The hits played again lose only what is over 20 kHz. It is
+  a millisecond later at 96 kHz (4.8 ms) and a little earlier at
+  192 kHz (4.1 ms). At 88.2 kHz nothing changes.
+
 ## 0.1.1 (2026-12-08)
 
 - Less of what is not a hit is played again with the hit. Under
