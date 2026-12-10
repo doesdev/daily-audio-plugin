@@ -1,8 +1,7 @@
 # Brimful
 
-A limiter for a loud mix. Three bands, cut where Kraftur cuts them on
-the owner's masters, each ridden towards a mark of its own, into a
-ceiling that holds by true peak. It shows how far riding the bands
+A limiter for a loud mix. Three bands, each ridden towards a mark of
+its own, into a ceiling that holds by true peak. It shows how far riding the bands
 moves the balance of the mix, band by band, and **Hold** gives as much
 of it back as you want. A Mix, plain or by band, sits before the
 ceiling, which holds whatever the Mix makes. Under it, how loud the master is against a

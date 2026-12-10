@@ -6,6 +6,9 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-10
 
+- Nothing that ships names another maker's product any more: manuals,
+  changelogs and release notes say what a plugin does in its own
+  words, and the check holds every plugin to it.
 - A plugin whose Mix sits before a last stage of its own, a limiter's
   ceiling, can now ship the kit's Mix and Mix by band: it says which
   setting puts that stage at rest, and the suite holds the Mix's own
@@ -554,7 +557,7 @@ is in that plugin's own `CHANGELOG.md`.
   `response` is the curve to a hundredth of a dB of the sound. All
   in doubles; 0.04% of a core a bell. No plugin uses it yet and it
   has no face: `docs/eq.md` has what it measures, where it is under
-  Pro-Q 4 and Kirchhoff-EQ, and what comes next.
+  the leaders, and what comes next.
 - `kit_dsp::Reverb` keeps its footing when it is thrown about. A
   room full of sound, set in one move from one extreme shape to
   another (a tenth of a second beside thirty, in the largest room,

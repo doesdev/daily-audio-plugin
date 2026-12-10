@@ -27,11 +27,10 @@ behind is what the chain took. Then it gives some of that back.
 - **Hear** plays the mix, one bus as found in it (13 dB clear of what
   is not it on made sounds), as sent, or the mix without it.
 
-Nothing found does this. Every plugin that moves one part of a
-finished mix (iZotope's Master Rebalance and Stem EQ, Zynaptiq's
-UNMIX::DRUMS) or puts back what a limiter took (iZotope's Unlimiter)
-has only the mix, and guesses the part or the peaks from it with a
-trained model. Here the part is given, as it was, and found rather
+Nothing found does this. Every plugin found that moves one part of a
+finished mix, or puts back what a limiter took, has only the mix, and
+guesses the part or the peaks from it with a trained model (they are
+named under "Nearest existing things"). Here the part is given, as it was, and found rather
 than guessed: what was done to it is measured, not inferred, and so
 can be shown and undone in proportion. The papers that measure what
 was done to each track of a mix given both ends do it offline, for a

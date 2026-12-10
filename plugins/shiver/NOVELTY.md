@@ -7,7 +7,8 @@ is a fine wire wound round two rods, and in a vacuum almost nothing
 damps it: tap the valve, or stand it near the loudspeaker it feeds,
 and the wire rings at a few kilohertz. As it moves, the gap between
 its turns and the cathode changes, and with it the valve's gain. That
-is microphony, and an EF86 in a Vox is famous for it. Builders spend
+is microphony, and an EF86 in an old guitar amplifier is famous for
+it. Builders spend
 effort getting rid of it. Shiver plays it on purpose.
 
 The sound going out of Shiver is the loudspeaker. It reaches the
