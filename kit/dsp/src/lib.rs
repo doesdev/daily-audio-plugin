@@ -38,7 +38,7 @@ mod valve_loop;
 
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{BandMix, Bands, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS};
-pub use ceiling::{CEILING_MARGIN_DB, Ceiling};
+pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
 pub use correlation::Correlation;
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};

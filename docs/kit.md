@@ -593,6 +593,19 @@ ceiling held 0.01 dB under what was set
 fault. The delay is fixed when it is made: a plugin tells its host
 and makes what it mixes with wait as long.
 
+`set_release(Some(Release { fast_ms, slow_ms, after_ms }))` gives the
+gain a release of its own, where without one it comes back as fast as
+it fell. There are two gains: a slow one that sinks towards what is
+wanted over `after_ms` and comes back over `slow_ms`, and the one
+used, which falls at once and comes back over `fast_ms` as far as the
+slow one stands. A strike hardly moves the slow gain and is let go at
+once; a loud stretch takes it down and is let go slowly. The same
+`fast_ms` and `slow_ms` is one speed. The gain with a release is at
+or under the gain without at every sample, so the ceiling holds the
+same, by the sample and by true peak, and the delay does not change.
+No plugin sets one yet: the times are not chosen
+(`docs/limiter.md`, "Release").
+
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
 bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the
 second no lower than 1 kHz) that
