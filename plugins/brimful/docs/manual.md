@@ -16,8 +16,12 @@ last of all, if you ask, dither to the word length of the file.
 ## Getting started
 
 1. Put Brimful last on the master.
-2. Set **Ceiling**, on the Ceiling tab, to where the master may reach:
-   -1.0 dB is the default, which is what streaming services ask for.
+2. Brimful opens doing nothing to a sound under full scale: nothing is
+   pushed, and the ceiling is at 0 dB. That is the Init preset. Set
+   **Ceiling**, on the Ceiling tab, to where the master may reach
+   (-1.0 dB is what streaming services ask for), or start from the
+   preset **A loud mix, ridden**, which sets it there and pushes the
+   bands as a loud mix wants.
 3. Play, and turn the **Level** knob on the glass up. With its two
    rings linked, the drive goes up and the ceiling comes down by as
    much, so you hear how much harder it works at the same loudness.
@@ -98,10 +102,9 @@ work, a plain limiter. Each band is ridden by one gain for both sides,
 so the picture between the speakers does not move.
 
 **Round** is how much of the sound goes round the bands untouched,
-straight into the ceiling, from 0 to 100%. It is the dry share
-Kraftur calls its mix: 15% by default. Less makes the bands do more of
-the work and leaves less for the ceiling; it also lets more of the top
-come forward. Since it goes in before the ceiling, the ceiling holds
+straight into the ceiling, from 0 to 100%: 15% by default. Less makes
+the bands do more of the work and leaves less for the ceiling; it
+also lets more of the top come forward. Since it goes in before the ceiling, the ceiling holds
 whatever it is set to.
 
 **Rise** is how soon a band's gain follows it down, from 0.05 to 10
@@ -113,6 +116,30 @@ more to do.
 under its mark again, from 10 to 1000 ms: 120 ms by default. Shorter
 is denser and can be heard moving on held bass notes.
 
+**Mix** is how much of the ridden bands is heard against the sound as
+it was driven in, from 0 to 100%: 100% by default. It comes after the
+bands and before the ceiling, so at any mix the ceiling still holds,
+and so does the dither after it. At 0% Brimful is its ceiling alone on
+the driven sound. The small button beside it sets the Mix by band:
+cut the range into up to six bands of the Mix's own and give each its
+share, so the low end can be all ridden and the top left half as it
+came. A Mix by band adds 5 to 40 ms of latency, by how narrow its
+narrowest band is, and none while it is one band. Round is not the
+same thing: Round is part of the ride, and the balance Brimful tells
+is of the ride with its Round; Mix is of all of that against the sound
+untouched.
+
+In a host's automation list the Mix by band is **Bands**, the count of
+bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard. When you let go of a border that changes the latency,
+your host is told and keeps the track in time; expect a short gap in
+the sound as it does.
+
+![Mix held at 60%](images/mix.png)
+
 ![A plain ceiling: Ride at 0 and everything round the bands](images/plain.png)
 
 ### Bands
@@ -120,9 +147,11 @@ is denser and can be heard moving on held bass notes.
 **Low**, **Middle** and **Top** are how much harder each band is
 pushed into its ride, from -5 to +10 dB. A band's mark is that far
 under the ceiling, so a band pushed 4 dB is ridden down from 4 dB under
-the ceiling. The defaults are Kraftur's on the owner's mix: the low
-band +4.1 dB, the middle -0.5 and the top +2.2. A loud mix has most of
-its peaks in the low end, so that is the band to push.
+the ceiling. All three are at 0 by default, so nothing is ridden
+until a band reaches the ceiling itself. The preset **A loud mix,
+ridden** pushes the low band 4.1 dB, the middle -0.5 and the top 2.2,
+which is what the owner's loud mix wanted: a loud mix has most of its
+peaks in the low end, so that is the band to push.
 
 **Low to** is where the low band meets the middle, from 60 to 1000
 Hz: 250 Hz by default. **Middle to** is where the middle meets the
@@ -146,8 +175,8 @@ Vickers's spectral balance compensation, published in 2010.
 
 ### Ceiling
 
-**Ceiling** is the level nothing goes past, from -24 to 0 dB: -1.0 dB
-by default. It is also the outer ring of the Level knob. The ceiling
+**Ceiling** is the level nothing goes past, from -24 to 0 dB: 0 dB by
+default, full scale. It is also the outer ring of the Level knob. The ceiling
 looks ahead, and its gain falls over the whole of that before a peak
 and rises as fast after it, so it never overshoots: it is held by how
 it is built, not by a clip after it. With true peak on it is held

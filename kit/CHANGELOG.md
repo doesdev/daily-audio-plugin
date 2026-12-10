@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-10
 
+- A plugin whose Mix sits before a last stage of its own, a limiter's
+  ceiling, can now ship the kit's Mix and Mix by band: it says which
+  setting puts that stage at rest, and the suite holds the Mix's own
+  path to the sample as it does for every other plugin. The suite now
+  works out what a Mix by band should add to the latency itself.
 - Finding buses in a mix costs a fifth less of the processor, and
   gives the same sound to the last bit: Hindsight is that much
   lighter.

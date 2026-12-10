@@ -339,41 +339,47 @@ const draw = (ui) => (pen) => {
   ctx.fillText(foot, 0, height - 2, width)
 }
 
+// Init, the kit's own first preset, is the plugin as it opens: nothing
+// pushed and the ceiling at full scale. These start from a loud mix
+// instead: the low end pushed most, as most of its peaks are there,
+// and the ceiling a decibel down.
+const LOUD = { push_low: 4.1, push_middle: -0.5, push_top: 2.2, output: -1 }
+
 const PRESETS = [
   {
-    name: 'Kraftur\'s bands, ridden',
-    values: {}
+    name: 'A loud mix, ridden',
+    values: { ...LOUD }
   },
   {
     name: 'Ridden gently',
-    values: { rise: 1, ride: 75 }
+    values: { ...LOUD, rise: 1, ride: 75 }
   },
   {
     name: 'Ridden hard, nothing round',
-    values: { ride: 90, round: 0 }
+    values: { ...LOUD, ride: 90, round: 0 }
   },
   {
     name: 'The balance held',
-    values: { hold: 100 }
+    values: { ...LOUD, hold: 100 }
   },
   {
     name: 'Half the lean',
-    values: { hold: 50 }
+    values: { ...LOUD, hold: 50 }
   },
   {
     name: 'A plain ceiling',
-    values: { ride: 0, round: 100 }
+    values: { output: -1, ride: 0, round: 100 }
   },
   {
     name: 'The low end kept down',
-    values: { push_low: 6, fall: 200 }
+    values: { ...LOUD, push_low: 6, fall: 200 }
   }
 ]
 
 mount((ui) => {
   const p = ui.p
   const [tabs, body] = groups(ui, [
-    { name: 'Ride', handles: [p.ride, p.round, p.rise, p.fall] },
+    { name: 'Ride', handles: [p.ride, p.round, p.rise, p.fall, p.mix] },
     {
       name: 'Bands',
       handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,

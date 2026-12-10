@@ -473,7 +473,10 @@ starts; and dither to 24, 22, 20, 18 or 16 bits with a shape worked
 out for the session's rate (`kit_dsp::Dither`), with the ceiling held
 lower by the dither's headroom so it holds with the dither in. The
 owner has used Brimful on a project of his own, in a host, and was
-very happy with the results. This stage is done.
+very happy with the results. This stage is done. At his word on 10
+December, Brimful 0.1.4 opens with nothing pushed and the ceiling at
+full scale, the loud mix's pushes moved to its first preset, and has
+the kit's Mix, plain or by band, before the ceiling and the dither.
 
 **What is left to win on the owner's mix, measured 9 December.** With
 Brimful built, each later stage was tried first on the same minute,

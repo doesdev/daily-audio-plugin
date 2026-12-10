@@ -12,7 +12,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
 use kit_dsp::{
-    BandRide, Ceiling, Dither, DitherShape, Loudness, Match, RIDE_BANDS, RideShape, Smooth,
+    BandMix, BandRide, Bands, Ceiling, Dither, DitherShape, Loudness, Match, RIDE_BANDS, RideShape,
+    Smooth,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -44,6 +45,11 @@ pub const DITHER: usize = 20;
 pub const SHAPE: usize = 21;
 /// Flipped either way, the loudness is counted again from now.
 pub const RESTART: usize = 22;
+/// How much of the ridden bands is heard against the sound as it was
+/// driven in, before the ceiling: the kit's Mix, plain or by band.
+pub const MIX: usize = 23;
+/// The first of the twelve settings of the Mix by band.
+pub const MIX_BANDS: usize = 24;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -172,6 +178,12 @@ pub struct Brimful {
     restart: bool,
     // Last of all, when asked.
     dither: Dither,
+    // The Mix, plain or by band, of the ridden bands with the sound as
+    // driven in, before the ceiling; what it was last settled to; and
+    // the driven sound waiting as long as the ride takes, to be mixed.
+    mix: Bands,
+    mix_start: BandMix,
+    dry: [Waiting; 2],
 }
 
 impl Brimful {
@@ -189,7 +201,7 @@ impl Brimful {
     }
 
     fn latency_samples(&self) -> usize {
-        self.ride.delay() + self.ceiling.delay()
+        self.ride.delay() + self.mix.delay() + self.ceiling.delay()
     }
 }
 
@@ -201,6 +213,11 @@ fn ahead_of(settings: &[f64]) -> (f32, bool) {
 
 impl Plugin for Brimful {
     const CATEGORY: kit::Category = kit::Category::Mastering;
+    // The ceiling comes after the Mix. By the sample and at full scale
+    // it leaves alone whatever stays under it, which is how the suite
+    // holds the Mix's own path to the sample; by true peak it first
+    // takes off the very top, which `tests/sound.rs` holds it to.
+    const PAST_THE_MIX: &'static [(&'static str, f64)] = &[("true_peak", 0.0)];
     const INFO: &'static Info = &Info {
         name: "Brimful",
         vendor: kit::VENDOR,
@@ -243,15 +260,15 @@ impl Plugin for Brimful {
             .step(1.0)
             .decimals(0)
             .about("How soon a band's gain comes back up once it is under its mark"),
-        range(4, "push_low", "Low", "Bands", (-5.0, 10.0, 4.1), "dB")
+        range(4, "push_low", "Low", "Bands", (-5.0, 10.0, 0.0), "dB")
             .step(0.1)
             .decimals(1)
             .about("How much harder the low band is pushed into its ride: its mark is this far under the ceiling"),
-        range(5, "push_middle", "Middle", "Bands", (-5.0, 10.0, -0.5), "dB")
+        range(5, "push_middle", "Middle", "Bands", (-5.0, 10.0, 0.0), "dB")
             .step(0.1)
             .decimals(1)
             .about("How much harder the middle band is pushed into its ride: its mark is this far under the ceiling"),
-        range(6, "push_top", "Top", "Bands", (-5.0, 10.0, 2.2), "dB")
+        range(6, "push_top", "Top", "Bands", (-5.0, 10.0, 0.0), "dB")
             .step(0.1)
             .decimals(1)
             .about("How much harder the top band is pushed into its ride: its mark is this far under the ceiling"),
@@ -269,7 +286,7 @@ impl Plugin for Brimful {
             .step(1.0)
             .decimals(0)
             .about("How much of its place in the balance each band is given back. At 0 the band ridden hardest sits lower; at 100 each sits where it came in"),
-        range(10, "output", "Ceiling", "Ceiling", (-24.0, 0.0, -1.0), "dB")
+        range(10, "output", "Ceiling", "Ceiling", (-24.0, 0.0, 0.0), "dB")
             .step(0.1)
             .decimals(1)
             .about("Nothing goes past it, between the samples either with true peak on"),
@@ -302,6 +319,19 @@ impl Plugin for Brimful {
         kit::dither_shape(33),
         toggle(34, "restart", "Restart", "Finish", false)
             .about("Flip it, either way, to count the loudness again from now. Starting to play counts again too"),
+        kit::mix(40).about("How much of the ridden bands is heard, against the sound as it was driven in. It comes before the ceiling, which holds whatever the Mix makes"),
+        kit::band_count(41),
+        kit::band_border(42, 1),
+        kit::band_border(43, 2),
+        kit::band_border(44, 3),
+        kit::band_border(45, 4),
+        kit::band_border(46, 5),
+        kit::band_mix(47, 1),
+        kit::band_mix(48, 2),
+        kit::band_mix(49, 3),
+        kit::band_mix(50, 4),
+        kit::band_mix(51, 5),
+        kit::band_mix(52, 6),
     ];
 
     const METERS: &'static [Param] = &[
@@ -350,6 +380,9 @@ impl Plugin for Brimful {
             playing: false,
             restart: false,
             dither: Dither::new(rate),
+            mix: Bands::new(rate, 0),
+            mix_start: BandMix::plain(1.0),
+            dry: std::array::from_fn(|_| Waiting::new(0)),
         }
     }
 
@@ -358,11 +391,16 @@ impl Plugin for Brimful {
     fn settle(&mut self, settings: &[f64]) {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
         (self.ahead_ms, self.true_peak) = ahead_of(settings);
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        self.mix_start = BandMix::read(at, MIX, MIX_BANDS);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let (ahead, true_peak) = ahead_of(settings);
-        (ahead * 10.0).round() as u32 * 2 + true_peak as u32
+        // And what the Mix by band needs, which is 40 ms at most.
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        let bands = BandMix::read(at, MIX, MIX_BANDS).latency_ms();
+        ((ahead * 10.0).round() as u32 * 2 + true_peak as u32) * 64 + bands
     }
 
     fn rendering(&mut self, on: bool) {
@@ -379,8 +417,14 @@ impl Plugin for Brimful {
         };
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
+        self.mix = Bands::new(rate, self.mix_start.latency_ms());
+        self.mix.start(self.mix_start);
+        let ride_late = self.ride.delay();
+        self.dry = std::array::from_fn(|_| Waiting::new(ride_late));
         let late = self.latency_samples();
-        let ceiling_late = self.ceiling.delay();
+        // A band heard alone goes round the Mix and the ceiling, and
+        // waits as long as both.
+        let ceiling_late = self.mix.delay() + self.ceiling.delay();
         self.driven = std::array::from_fn(|_| Waiting::new(late));
         self.bands = std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(ceiling_late)));
         self.heard = Waiting::new(late);
@@ -399,6 +443,8 @@ impl Plugin for Brimful {
         self.driven.iter_mut().for_each(Waiting::reset);
         self.bands.iter_mut().flatten().for_each(Waiting::reset);
         self.heard.reset();
+        self.mix.reset();
+        self.dry.iter_mut().for_each(Waiting::reset);
         // The loudness read is kept: it is counted again when play
         // starts, not when the host stops or jumps.
         self.dither.reset();
@@ -422,6 +468,8 @@ impl Plugin for Brimful {
         );
         let ceiling = db_to_gain(block.value(OUTPUT));
         self.ceiling.set_ceiling(ceiling - self.dither.headroom());
+        self.mix
+            .tend(BandMix::read(|i| block.value(i), MIX, MIX_BANDS));
         let drive = db_to_gain(block.value(GAIN_IN));
         let hear = block.choice(HEAR);
         // Matching rests while something other than the result is
@@ -443,7 +491,14 @@ impl Plugin for Brimful {
             let (left, right) = (input(0), input(1));
             let (l, r) = (left * drive, right * drive);
             let ridden = self.ride.next(l, r);
-            let (out_l, out_r) = self.ceiling.next(ridden.0, ridden.1);
+            // The Mix, plain or by band, before the ceiling: the
+            // ridden bands against the sound as driven, which waits
+            // as long as the ride took. The ceiling then holds
+            // whatever the Mix makes.
+            let dry = [self.dry[0].next(l), self.dry[1].next(r)];
+            let mixed_l = self.mix.next(0, dry[0], ridden.0);
+            let mixed_r = self.mix.next(1, dry[1], ridden.1);
+            let (out_l, out_r) = self.ceiling.next(mixed_l, mixed_r);
             least = least.min(self.ceiling.gain());
             // How loud the master is, before any matching for a listen.
             self.loudness.next(out_l, out_r);

@@ -1,6 +1,13 @@
 /* Brimful's own look, over the kit's. The Bands tab has six settings in
    one row, where the kit has four: the three pushes, the two borders
    and Hold, as the owner chose on the design canvas. */
+/* The Ride tab has five in one row, Mix the last: a second row would
+   take its height from the picture. */
+.kit-values:has(> :nth-child(5)) {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  column-gap: 18px;
+}
+
 .kit-values:has(> :nth-child(6)) {
   grid-template-columns: repeat(6, minmax(0, 1fr));
   column-gap: 14px;

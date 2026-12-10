@@ -233,6 +233,13 @@ The suite, for any plugin with `kit::band_count`:
   its mix is all effect, each to 1%;
 - nothing is allocated while the bands are moved.
 
+What the bands add to the latency is worked out by the suite from the
+settings, against the same settings with one band, so a plugin whose
+latency follows other settings too (Brimful's follows how far its
+ceiling looks ahead) is held to it as well; its `latency_key` must
+differ between the two. A stage after the Mix is put at rest as the
+plugin says (`Plugin::PAST_THE_MIX`).
+
 ## Decided by the owner, 2026-12-01
 
 - The latency is paid only while Mix is set by band.

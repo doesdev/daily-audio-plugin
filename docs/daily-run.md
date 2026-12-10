@@ -227,7 +227,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
 | Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
 | Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
-| Brimful | no | yes | no | no | no | no | yes | no | no | no | no | yes | yes |
+| Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | yes |
 | Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no |
 
