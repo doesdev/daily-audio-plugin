@@ -1,5 +1,10 @@
 # Hindsight: what changed
 
+## 0.1.4 (2026-12-10)
+
+- About a fifth lighter on the processor at every sample rate, with
+  the sound the same to the last bit.
+
 ## 0.1.3 (2026-12-09)
 
 - A When rendering setting, in Settings, starting at Best. Best is what

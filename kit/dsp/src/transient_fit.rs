@@ -215,19 +215,25 @@ impl Band {
         let (taps, apart) = (self.taps, self.apart);
         let m = KEYS * taps;
         let (first, second) = self.seen.split_at_mut(m);
-        let mut back = self.at;
-        for tap in 0..taps {
-            let heard = &self.kept[back];
-            for (key, heard) in heard.iter().enumerate() {
-                first[key * taps + tap] = heard[0];
-                second[key * taps + tap] = heard[1];
+        {
+            // Each key's taps on each side, newest first.
+            let (first_a, first_b) = first.split_at_mut(taps);
+            let (second_a, second_b) = second.split_at_mut(taps);
+            let firsts = first_a.iter_mut().zip(first_b);
+            let seconds = second_a.iter_mut().zip(second_b);
+            let mut back = self.at;
+            for ((a, b), (c, d)) in firsts.zip(seconds) {
+                let heard = &self.kept[back];
+                (*a, *b) = (heard[0][0], heard[1][0]);
+                (*c, *d) = (heard[0][1], heard[1][1]);
+                back = if back >= apart {
+                    back - apart
+                } else {
+                    back + ring - apart
+                };
             }
-            back = if back >= apart {
-                back - apart
-            } else {
-                back + ring - apart
-            };
         }
+        let (first, second) = (&*first, &*second);
         let fade = self.forgets;
         // Nothing fades on the second side: written as it is done, a
         // sum less none of itself, so the last bit is as it was when
@@ -236,16 +242,19 @@ impl Band {
         let now: f64 = first.iter().map(|x| x * x).sum();
         self.strong += now - fade * self.strong;
         self.counted += now * now - fade * (2.0 - fade) * self.counted;
-        for i in 0..m {
-            let (x, z) = (first[i], second[i]);
-            let with = &mut self.with[i];
+        // A row of the square for each tap, from its own place on.
+        let rows = self.sums.chunks_exact_mut(m).zip(&mut self.with);
+        let (mut ys, mut ws) = (first, second);
+        for (row, with) in rows {
+            let (x, z) = (ys[0], ws[0]);
             *with += x * sound[0] - fade * *with;
             *with += z * sound[1] - none * *with;
-            let row = &mut self.sums[i * m + i..(i + 1) * m];
-            for ((sum, y), w) in row.iter_mut().zip(&first[i..]).zip(&second[i..]) {
+            let from = m - ys.len();
+            for ((sum, y), w) in row[from..].iter_mut().zip(ys).zip(ws) {
                 *sum += x * y - fade * *sum;
                 *sum += z * w - none * *sum;
             }
+            (ys, ws) = (&ys[1..], &ws[1..]);
         }
     }
 
