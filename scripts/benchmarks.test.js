@@ -2,7 +2,7 @@
 
 import test from 'mvt'
 import {
-  POINTS, builders, pluginProblems, registerProblems, rustTestNames,
+  POINTS, TOOLS, builders, pluginProblems, registerProblems, rustTestNames,
   testNames
 } from './benchmarks.js'
 
@@ -215,12 +215,13 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
     'echo: tools.eq must be true, or say why it makes no sense here',
     'echo: tools.coil must be true, or say why it makes no sense here',
     'echo: tools.render must be true, or say why it makes no sense here',
-    'echo: tools.dither must be true, or say why it makes no sense here'
+    'echo: tools.dither must be true, or say why it makes no sense here',
+    'echo: tools.played must be true, or say why it makes no sense here'
   ])
   assert.deepEqual(
     said({
       ...older, quality: no, levels: no, stereo: no, bands: no, follow: no,
-      eq: no, coil: no, render: no, dither: no
+      eq: no, coil: no, render: no, dither: no, played: no
     }, ''), [])
   assert.deepEqual(
     said({
@@ -261,7 +262,8 @@ test('what is made cheaper for playing is whole in a render, by a setting', (ass
     follow: no,
     eq: no,
     coil: no,
-    dither: no
+    dither: no,
+    played: no
   }
   const said = (render, source) => pluginProblems('echo', {
     plugin: 'echo',
@@ -276,4 +278,24 @@ test('what is made cheaper for playing is whole in a render, by a setting', (ass
   assert.deepEqual(said(no, ''), [])
   assert.true(said(true, '').some((p) => p.includes('says it has render')))
   assert.true(said(undefined, '').some((p) => p.includes('tools.render must')))
+})
+
+test('a full path that can be played is a setting, off until asked', (assert) => {
+  const points = Object.fromEntries(
+    POINTS.map((point) => [point, { verdict: 'meets', note: 'Yes' }]))
+  const no = 'Its full path is a rate, which Oversampling already plays'
+  const tools = Object.fromEntries(
+    Object.keys(TOOLS).map((tool) => [tool, no]))
+  const said = (played, source) => pluginProblems('echo', {
+    plugin: 'echo',
+    kind: 'Delay',
+    leaders: [leader, leader],
+    points,
+    tools: { ...tools, mix: true, match: true, played }
+  }, 'kit::mix(3), kit::level_match(8), ' + source)
+
+  assert.deepEqual(said(true, 'kit::play_best(53),'), [])
+  assert.deepEqual(said(no, ''), [])
+  assert.true(said(true, '').some((p) => p.includes('says it has played')))
+  assert.true(said(undefined, '').some((p) => p.includes('tools.played must')))
 })
