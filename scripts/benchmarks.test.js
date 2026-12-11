@@ -86,7 +86,8 @@ test('a plugin answers on all seven points against two leaders', (assert) => {
     eq: none,
     coil: none,
     render: none,
-    dither: none
+    dither: none,
+    played: none
   }
   const sheet = {
     plugin: 'echo', kind: 'Delay', leaders: [leader, leader], points, tools
