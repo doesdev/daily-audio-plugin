@@ -85,6 +85,16 @@ stereo field, or the middle and sides on two cores that lean on each
 other; a strike with the noise of a hit in it; and a key that sounds
 the core's own hum (Lamina's plates) as well as its coil.
 
+The run of 2026-12-11 took that last one further and made Inrush: an
+instrument whose voice is the core's hum, each key a winding switched
+on, so the inrush (the flux left off centre by the moment it was
+switched) is each note's growling start, and a key keeps something of
+how it was last cut off. Left from it and not searched: the keys
+across the stereo field, or a core a side; hysteresis of the core's
+own, so what a key keeps is the iron's loop and not a setting; the
+inrush on an effect, a track switching a transformer on at its own
+hits; and a valve's warm-up played the same way.
+
 ### Waiting, with a bar to clear: the parity split
 
 Odd harmonics of a note to one side and even to the other: the
@@ -237,3 +247,5 @@ what kinds of idea they rated: it is the best guide to the next one.
 | A delay moved by the sound's own low end, the whole sound bending with its bass | Logic's Phase Distortion moves a delay by a low-passed copy of its own input, Kilohearts' Phase Distortion lets a signal move its own phase, and EffeTune's Doppler Distortion models each channel's own cone. Made instead with one half riding a cone the other fills (Cone Rider) | plugins/cone-rider/NOVELTY.md |
 | A reverse echo that plays each note backwards once the next note starts, the note's whole length, so the reversed hit lands about where the next would | US 6,479,740 (Schwartz and Hohl, 2000, lapsed) reverses a series of notes, each played back after the end of the note is detected; Mirror, Skew, Reverser and RP-Reverse reverse fixed or tempo-set chunks | https://patents.google.com/patent/US6479740 |
 | A delay whose feedback builds while a note holds its pitch and drops when the pitch moves, so held notes ring on in echoes and runs get one | Blue Cat AcouFiend brings in its simulated feedback as soon as it detects a sustained note, and its Pitch sensitivity makes it disappear when a note is bent: the same trigger on a sustain effect. Made instead as a width (Stillwide), which nothing found steers by the notes | https://www.bluecataudio.com/Doc/Product_AcouFiend/ |
+| A transformer whose core heats with what goes through it and saturates sooner as it warms, cooling in quiet over tens of seconds | 13x's MELTDOWN (free) is a saturator "with a temperature" that "rises in about four seconds and falls in about nine", hotter meaning more drive, more bias and a darker top, with an IRON source among its five | https://13x.audio/meltdown |
+| A coil tuned under a note whose own fill lifts its pitch onto the note and holds it there, letting go only well under where it caught (a jump resonance, as an effect) | The Infamous Duffer is "a duffing oscillator driven by the input", a hardening or softening spring driven by the sound, which has the same jump in it whether or not its page names it | https://ssj71.github.io/infamousPlugins/plugs.html |
