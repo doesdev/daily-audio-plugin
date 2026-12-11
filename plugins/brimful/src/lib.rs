@@ -12,8 +12,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
 use kit_dsp::{
-    BandMix, BandRide, Bands, Ceiling, Dither, DitherShape, Loudness, Match, RIDE_BANDS, RideShape,
-    Smooth,
+    BandMix, BandRide, Bands, Ceiling, Dither, DitherShape, LeastChange, Loudness, Match,
+    RIDE_BANDS, RideShape, Smooth,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -161,6 +161,11 @@ pub struct Brimful {
     render: usize,
     ride: BandRide,
     ceiling: Ceiling,
+    // In a render at Best, what goes over is first held by the least
+    // change that holds it, a frame at a time, which is more work than
+    // a block played live can pay for; the ceiling after it then has
+    // next to nothing to do, and is what guarantees the hold.
+    least: Option<LeastChange>,
     drive: Smooth,
     matcher: Match,
     // The sound as driven, waiting as long as what comes out, for
@@ -201,7 +206,13 @@ impl Brimful {
     }
 
     fn latency_samples(&self) -> usize {
-        self.ride.delay() + self.mix.delay() + self.ceiling.delay()
+        self.ride.delay() + self.mix.delay() + self.held_late()
+    }
+
+    // How late the ceiling and what goes before it in a render make
+    // the sound.
+    fn held_late(&self) -> usize {
+        self.least.as_ref().map_or(0, LeastChange::delay) + self.ceiling.delay()
     }
 }
 
@@ -371,6 +382,7 @@ impl Plugin for Brimful {
             true_peak: true,
             ride,
             ceiling,
+            least: None,
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             driven: std::array::from_fn(|_| Waiting::new(0)),
@@ -411,10 +423,12 @@ impl Plugin for Brimful {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        self.ceiling = match kit::renders_best(self.render, self.rendering) {
+        let best = kit::renders_best(self.render, self.rendering);
+        self.ceiling = match best {
             true => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
             false => Ceiling::new(rate, self.ahead_ms, self.true_peak),
         };
+        self.least = best.then(|| LeastChange::new(rate, self.true_peak));
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
         self.mix = Bands::new(rate, self.mix_start.latency_ms());
@@ -424,7 +438,7 @@ impl Plugin for Brimful {
         let late = self.latency_samples();
         // A band heard alone goes round the Mix and the ceiling, and
         // waits as long as both.
-        let ceiling_late = self.mix.delay() + self.ceiling.delay();
+        let ceiling_late = self.mix.delay() + self.held_late();
         self.driven = std::array::from_fn(|_| Waiting::new(late));
         self.bands = std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(ceiling_late)));
         self.heard = Waiting::new(late);
@@ -439,6 +453,9 @@ impl Plugin for Brimful {
     fn reset(&mut self) {
         self.ride.reset();
         self.ceiling.reset();
+        if let Some(least) = self.least.as_mut() {
+            least.reset();
+        }
         self.matcher.reset();
         self.driven.iter_mut().for_each(Waiting::reset);
         self.bands.iter_mut().flatten().for_each(Waiting::reset);
@@ -468,6 +485,9 @@ impl Plugin for Brimful {
         );
         let ceiling = db_to_gain(block.value(OUTPUT));
         self.ceiling.set_ceiling(ceiling - self.dither.headroom());
+        if let Some(least) = self.least.as_mut() {
+            least.set_ceiling(ceiling - self.dither.headroom());
+        }
         self.mix
             .tend(BandMix::read(|i| block.value(i), MIX, MIX_BANDS));
         let drive = db_to_gain(block.value(GAIN_IN));
@@ -498,6 +518,10 @@ impl Plugin for Brimful {
             let dry = [self.dry[0].next(l), self.dry[1].next(r)];
             let mixed_l = self.mix.next(0, dry[0], ridden.0);
             let mixed_r = self.mix.next(1, dry[1], ridden.1);
+            let (mixed_l, mixed_r) = match self.least.as_mut() {
+                Some(least) => least.next(mixed_l, mixed_r),
+                None => (mixed_l, mixed_r),
+            };
             let (out_l, out_r) = self.ceiling.next(mixed_l, mixed_r);
             least = least.min(self.ceiling.gain());
             // How loud the master is, before any matching for a listen.

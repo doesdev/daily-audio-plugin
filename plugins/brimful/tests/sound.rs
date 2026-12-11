@@ -672,3 +672,96 @@ fn at_any_mix_the_ceiling_still_holds() {
         );
     }
 }
+
+// A runner for a render or for playing, the ridden bands off so the
+// ceiling is all there is, at the When rendering setting given.
+fn ceiling_alone(rendering: bool, render: f64) -> Runner<Brimful> {
+    let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
+    for (index, value) in [(RIDE, 0.0), (OUTPUT, 0.0), (RENDER, render)] {
+        runner.params[index] = Brimful::PARAMS[index].normalized(value);
+    }
+    runner.set_rendering(rendering);
+    runner.settle();
+    runner
+}
+
+// A low drum struck four times a second, 6 dB over the ceiling at its
+// highest, with a quiet steady tone at 5 kHz riding on it.
+fn drum_and_tone(n: usize) -> Vec<f32> {
+    (0..n)
+        .map(|i| {
+            let t = i as f64 / RATE as f64;
+            let beat = (t * 4.0).fract() / 4.0;
+            let drum = 2.1 * (std::f64::consts::TAU * 55.0 * beat).sin() * (-beat * 5.0).exp();
+            (drum + 0.05 * (std::f64::consts::TAU * 5000.0 * t).sin()) as f32
+        })
+        .collect()
+}
+
+// A gain turns everything down for the sake of the drum, the tone
+// with it. A render at Best holds the ceiling by the least change
+// that holds it (`kit_dsp::LeastChange`), put where the drum hides
+// it, and the tone rides through.
+#[test]
+fn in_a_render_at_best_what_rides_on_a_drum_over_the_ceiling_is_not_turned_down_with_it() {
+    let n = 2 * RATE as usize;
+    let input = drum_and_tone(n);
+    let tone = |rendering: bool| {
+        let mut runner = ceiling_alone(rendering, 0.0);
+        let late = runner.latency() as usize;
+        let mut padded = input.clone();
+        padded.extend(std::iter::repeat_n(0.0, late));
+        let out = render(&mut runner, &padded);
+        let mut meter = Loudness::new(RATE);
+        out[0].iter().for_each(|&v| meter.next(v, v));
+        (
+            db(level_of(&out[0][late + n / 2..late + n], 5000.0) / 0.05),
+            meter.true_peak(),
+        )
+    };
+    let ((rendered, rendered_peak), (played, played_peak)) = (tone(true), tone(false));
+    assert!(
+        played < -1.0,
+        "playing, the tone came out at {played:.2} dB"
+    );
+    assert!(
+        rendered > -0.2,
+        "rendering, the tone came out at {rendered:.2} dB"
+    );
+    // And the ceiling holds by true peak either way.
+    assert!(rendered_peak <= 0.0, "rendering: {rendered_peak:.3} dB");
+    assert!(played_peak <= 0.0, "playing: {played_peak:.3} dB");
+}
+
+#[test]
+fn in_a_render_at_best_it_is_a_frame_later_and_says_so() {
+    let (mut rendering, mut playing) = (ceiling_alone(true, 0.0), ceiling_alone(false, 0.0));
+    assert_eq!(rendering.latency(), playing.latency() + 1024);
+    // A click well under the ceiling comes out as late as is said.
+    let late = rendering.latency() as usize;
+    let mut click = vec![0.0f32; late + 4096];
+    click[1000] = 0.25;
+    let out = render(&mut rendering, &click);
+    let found = (0..out[0].len()).fold(0, |best, i| match out[0][i].abs() > out[0][best].abs() {
+        true => i,
+        false => best,
+    });
+    assert_eq!(found, 1000 + late);
+    // And as it comes out when playing, a frame sooner.
+    let played = render(&mut playing, &click);
+    let same = (0..2048).all(|i| (out[0][i + 1024] - played[0][i]).abs() < 1e-6);
+    assert!(same, "the click in a render is not the click as played");
+}
+
+#[test]
+fn a_render_as_playing_is_what_was_played_to_the_last_bit() {
+    let input = drum_and_tone(RATE as usize);
+    let (mut rendering, mut playing) = (ceiling_alone(true, 1.0), ceiling_alone(false, 1.0));
+    assert_eq!(rendering.latency(), playing.latency());
+    let (a, b) = (render(&mut rendering, &input), render(&mut playing, &input));
+    assert!(
+        a[0].iter()
+            .zip(&b[0])
+            .all(|(x, y)| x.to_bits() == y.to_bits())
+    );
+}

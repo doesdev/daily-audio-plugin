@@ -4,6 +4,14 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-11
+
+- A new way to hold a ceiling in a render: not by turning the whole
+  sound down when one part of it is over, but by the least change
+  that holds it, put where the sound itself hides it. What rides on
+  a drum is no longer turned down with the drum, and the sides keep
+  their detail.
+
 ## 2026-12-10
 
 - The ceiling can be given a release of its own: how fast its gain

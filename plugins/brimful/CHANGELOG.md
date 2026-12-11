@@ -1,5 +1,19 @@
 # Brimful: what changed
 
+## 0.1.6 (2026-12-11)
+
+- An export with When rendering at Best holds the ceiling a better
+  way than playing can afford. Where playing turns the whole sound
+  down for a moment when a drum goes over, the export changes only
+  what has to change, where the sound itself hides it: what rides
+  on the drum stays where it was, the sides keep their clarity, and
+  a hot stretch holds together better. The export will not sound
+  exactly as what you heard while playing; As playing still renders
+  just that.
+- An export at Best is 21 ms later than before at 44.1 and 48 kHz,
+  which your host is told and takes up. It is also slower to make:
+  a minute of a loud mix takes most of a minute.
+
 ## 0.1.5 (2026-12-10)
 
 - The manual says where the bands are cut in its own words, and names

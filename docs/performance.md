@@ -493,6 +493,16 @@ same moves takes 31%, against 17% with nothing moved.
   Hindsight and Second Wind find what they find at the full rate, and
   Brimful's ceiling keeps the design of the plain rates
   (`docs/quality.md`, Rendering). Playing keeps every boundary below.
+- Brimful 0.1.6 (11 December 2026) holds what is over the ceiling in
+  a render at Best by the least change that holds it
+  (`kit_dsp::LeastChange`): a frame solved all at once, in a hundred
+  steps of two transforms each and forty more of eight, every half
+  frame that has anything near the ceiling. Measured, optimised
+  build, one core of the daily machine: the owner's loudest minute at
+  48 kHz, over the ceiling throughout, through the ridden bands and
+  this, in 50 seconds, so about 0.8 of real time at its worst; a
+  frame with nothing within 3 dB of the ceiling costs a copy. It is
+  never run while playing, so the budget below does not see it.
 - Closed 9 December 2026, for Second Wind: from 96 kHz up it finds,
   keeps and plays the strikes at half the rate, between
   `kit_dsp::Halved`'s filters, and Tone and the sound itself stay at
