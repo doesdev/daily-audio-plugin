@@ -4,6 +4,13 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-11
+
+- A new tool for the tests reads a master against what went in, in
+  the words a listener uses: louder, darker, wider, the sides clear,
+  pumpy, punchy, softened, and where in the song. Nothing a plugin
+  does changes.
+
 ## 2026-12-10
 
 - The ceiling can be given a release of its own: how fast its gain

@@ -8,6 +8,7 @@ pub mod checks;
 pub mod heard;
 pub mod signals;
 pub mod wav;
+pub mod words;
 
 pub use budget::{Counting, allocations};
 
