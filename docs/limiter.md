@@ -1019,7 +1019,7 @@ answer is possible.
 | 1 (1), near a plain clip | -0.8 | -17.6 | -2.3 |
 | The gain's ceiling, as played | -2.4 | -16.3 | -2.1 |
 
-There is no cliff to stand at the edge of: each halving costs 3 to 4
+There is no cliff to stand at the edge of: each halving costs 2 to 4
 dB of what makes the sides clear, and the rise is gone by the first.
 A twelfth of the steps, which is about what a block played live
 could pay for, keeps two thirds of the edge and a third of the
