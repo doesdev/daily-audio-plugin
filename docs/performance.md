@@ -522,6 +522,26 @@ same moves takes 31%, against 17% with nothing moved.
   this, in 50 seconds, so about 0.8 of real time at its worst; a
   frame with nothing within 3 dB of the ceiling costs a copy. It is
   never run while playing, so the budget below does not see it.
+- Brimful 0.1.7 (11 December 2026) can play it: When playing at As
+  rendered, off until asked for. Three things brought the cost down
+  first. The clip between the samples is made once a turn and not
+  twice, which leaves the ceiling after it 0.27 dB to take where it
+  had 0.07 and the two masters 62 dB apart; every transform takes
+  its passes two at a time, the same sums in the same order and so
+  the same to the last bit, a quarter quicker; and for playing the
+  work of a frame is spread over the half frame after it, a turn or
+  a clip at a time, so the heaviest sample carries 12 transforms and
+  not a thousand. The owner's minute now renders in 33 seconds where
+  it took 50. Played, on a sound over the ceiling all the time,
+  which is the most it can cost, in the build the tests use: 48 to
+  56% of a core at 44.1 kHz, 57 to 62% at 48 kHz and 142 to 161% at
+  96 kHz, the worst block about twice the mean at blocks of 16 and
+  64. The daily machine is one 2.1 GHz server core. This is outside
+  the budget below by a long way, knowingly: the budget is for what
+  a plugin costs as it starts, and this is a setting a person turns
+  on to listen. At 96 kHz it does not play on this machine. Not
+  measured: a current desktop core. Next is keeping the late turns
+  in the spectrum, which saves three of the transforms in each.
 - Closed 9 December 2026, for Second Wind: from 96 kHz up it finds,
   keeps and plays the strikes at half the rate, between
   `kit_dsp::Halved`'s filters, and Tone and the sound itself stay at

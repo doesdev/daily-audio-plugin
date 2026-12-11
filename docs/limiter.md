@@ -1027,6 +1027,26 @@ sides. So a form that plays is possible and would be a lesser thing
 than the export, with 21 ms more delay while playing; whether that
 is wanted is the owner's to say.
 
+## Played as rendered, 11 December
+
+The owner, on the export being better than what is played: a way to
+play at render quality, off by default and at whatever latency it
+takes, is a must. So Brimful 0.1.7 has When playing, Light or As
+rendered (`docs/quality.md`, "Playing it"). As rendered plays the
+least-change ceiling, its work spread over the half frame after each
+frame, 32 ms later than Light at 48 kHz, and an export is then what
+was played, to the bit.
+
+It had to be made lighter to be played at all, and the two changes
+that touch the sound were held to the measures first. One clip
+between the samples a turn, not two: the master is 62 dB apart from
+0.1.6's, every figure of `words` the same to a hundredth but for
+two that move by 0.02 dB, the same loudness and true peak. The
+quicker transform is the same to the last bit. What it costs played,
+and that it is still far outside the budget, is in
+`docs/performance.md`; that it has not been run on his machine, and
+may not play at 96 kHz on a slow one, is said in the manual.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building

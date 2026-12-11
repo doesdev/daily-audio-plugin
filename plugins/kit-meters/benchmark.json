@@ -57,6 +57,7 @@
     "eq": "It measures the sound and changes nothing",
     "coil": "It measures the sound and changes nothing",
     "render": "It changes no sound: it reads what passes, the same in a render",
-    "dither": "It measures and changes nothing: dither is done once, last of all, by the last thing that changes the sound"
+    "dither": "It measures and changes nothing: dither is done once, last of all, by the last thing that changes the sound",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
   }
 }

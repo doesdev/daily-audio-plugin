@@ -50,6 +50,8 @@ pub const RESTART: usize = 22;
 pub const MIX: usize = 23;
 /// The first of the twelve settings of the Mix by band.
 pub const MIX_BANDS: usize = 24;
+/// When playing: Light, or As rendered, the render's ceiling played.
+pub const PLAYED: usize = 36;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -159,6 +161,8 @@ pub struct Brimful {
     // The When rendering setting as it was when the plugin was last
     // started: Best takes the full path in a render.
     render: usize,
+    // When playing is As rendered, as it stood when last started.
+    played: bool,
     ride: BandRide,
     ceiling: Ceiling,
     // In a render at Best, what goes over is first held by the least
@@ -343,6 +347,7 @@ impl Plugin for Brimful {
         kit::band_mix(50, 4),
         kit::band_mix(51, 5),
         kit::band_mix(52, 6),
+        kit::play_best(53),
     ];
 
     const METERS: &'static [Param] = &[
@@ -379,6 +384,7 @@ impl Plugin for Brimful {
             ahead_ms: 3.0,
             rendering: false,
             render: 0,
+            played: false,
             true_peak: true,
             ride,
             ceiling,
@@ -402,6 +408,7 @@ impl Plugin for Brimful {
     // it holds by true peak, as they stood when it was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize == 1;
         (self.ahead_ms, self.true_peak) = ahead_of(settings);
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.mix_start = BandMix::read(at, MIX, MIX_BANDS);
@@ -412,7 +419,8 @@ impl Plugin for Brimful {
         // And what the Mix by band needs, which is 40 ms at most.
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let bands = BandMix::read(at, MIX, MIX_BANDS).latency_ms();
-        ((ahead * 10.0).round() as u32 * 2 + true_peak as u32) * 64 + bands
+        let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
+        (((ahead * 10.0).round() as u32 * 2 + true_peak as u32) * 64 + bands) * 2 + played
     }
 
     fn rendering(&mut self, on: bool) {
@@ -423,12 +431,21 @@ impl Plugin for Brimful {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        let best = kit::renders_best(self.render, self.rendering);
+        // The full path: in a render at Best, and playing or rendering
+        // alike if When playing asks for it, so that a render is then
+        // what was played.
+        let best = kit::takes_best(self.render, self.rendering, self.played as usize);
         self.ceiling = match best {
             true => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
             false => Ceiling::new(rate, self.ahead_ms, self.true_peak),
         };
-        self.least = best.then(|| LeastChange::new(rate, self.true_peak));
+        // Playing, the work of each frame is spread over the half
+        // frame after it, half a frame later still, so that no block
+        // the host waits for carries a frame's worth.
+        self.least = best.then(|| match self.played {
+            true => LeastChange::spread(rate, self.true_peak),
+            false => LeastChange::new(rate, self.true_peak),
+        });
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
         self.mix = Bands::new(rate, self.mix_start.latency_ms());

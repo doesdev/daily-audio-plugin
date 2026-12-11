@@ -57,6 +57,7 @@
     "eq": true,
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
-    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Not yet. What it makes cheaper while playing is only heard in a render. Next is the kit's When playing setting, which Brimful has, once its full path is measured played"
   }
 }

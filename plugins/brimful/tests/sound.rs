@@ -1,13 +1,13 @@
 //! What Brimful itself promises: written before the code that keeps
 //! each promise.
 
-use brimful::RENDER;
 use brimful::{
     AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
     HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MIX,
     MOMENTARY, OUTPUT, PEAK_SPAN, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM,
     TARGET, TRUE_PEAK, lean_told, read,
 };
+use brimful::{PLAYED, RENDER};
 use kit::level::fraction_to_db;
 use kit::{Param, Plugin, Runner, Transport};
 use kit_dsp::Loudness;
@@ -676,8 +676,19 @@ fn at_any_mix_the_ceiling_still_holds() {
 // A runner for a render or for playing, the ridden bands off so the
 // ceiling is all there is, at the When rendering setting given.
 fn ceiling_alone(rendering: bool, render: f64) -> Runner<Brimful> {
+    ceiling_alone_played(rendering, render, false)
+}
+
+// The same with When playing at As rendered, or at Light.
+fn ceiling_alone_played(rendering: bool, render: f64, played: bool) -> Runner<Brimful> {
     let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
-    for (index, value) in [(RIDE, 0.0), (OUTPUT, 0.0), (RENDER, render)] {
+    let played = if played { 1.0 } else { 0.0 };
+    for (index, value) in [
+        (RIDE, 0.0),
+        (OUTPUT, 0.0),
+        (RENDER, render),
+        (PLAYED, played),
+    ] {
         runner.params[index] = Brimful::PARAMS[index].normalized(value);
     }
     runner.set_rendering(rendering);
@@ -764,4 +775,104 @@ fn a_render_as_playing_is_what_was_played_to_the_last_bit() {
             .zip(&b[0])
             .all(|(x, y)| x.to_bits() == y.to_bits())
     );
+}
+
+// When playing at As rendered: the export's ceiling while playing, for whoever
+// will wait for it. It is off until asked for.
+#[test]
+fn playing_is_light_until_asked() {
+    assert_eq!(Brimful::PARAMS[PLAYED].default_norm(), 0.0);
+}
+
+#[test]
+fn played_as_exported_is_the_export_at_best_to_the_last_bit_and_half_a_frame_later() {
+    let input = drum_and_tone(RATE as usize);
+    let mut exported = ceiling_alone(true, 0.0);
+    let mut played = ceiling_alone_played(false, 0.0, true);
+    let plain = ceiling_alone(false, 0.0).latency();
+    // A frame for the export, and half a frame more to spread the
+    // work over while playing.
+    assert_eq!(exported.latency(), plain + 1024);
+    assert_eq!(played.latency(), plain + 1536);
+    let mut padded = input.clone();
+    padded.extend(std::iter::repeat_n(0.0, 512));
+    let (a, b) = (render(&mut exported, &input), render(&mut played, &padded));
+    let same = a[0]
+        .iter()
+        .zip(&b[0][512..])
+        .all(|(x, y)| x.to_bits() == y.to_bits());
+    assert!(same, "played as exported is not the export");
+    // And it is not the plain ceiling: what rides on the drum is kept.
+    let late = played.latency() as usize;
+    let n = input.len();
+    let mut again = input.clone();
+    again.extend(std::iter::repeat_n(0.0, late));
+    let mut fresh = ceiling_alone_played(false, 0.0, true);
+    let out = render(&mut fresh, &again);
+    let tone = db(level_of(&out[0][late + n / 2..late + n], 5000.0) / 0.05);
+    assert!(tone > -0.2, "the tone came out at {tone:.2} dB");
+}
+
+#[test]
+fn played_as_exported_a_render_of_either_kind_is_what_was_played() {
+    let input = drum_and_tone(RATE as usize);
+    for render_as in [0.0, 1.0] {
+        let mut playing = ceiling_alone_played(false, render_as, true);
+        let mut rendering = ceiling_alone_played(true, render_as, true);
+        assert_eq!(rendering.latency(), playing.latency());
+        let (a, b) = (render(&mut playing, &input), render(&mut rendering, &input));
+        assert!(
+            a[0].iter()
+                .zip(&b[0])
+                .all(|(x, y)| x.to_bits() == y.to_bits()),
+            "{render_as}"
+        );
+    }
+}
+
+// Not a check: what When playing at As rendered costs, printed, on a sound that
+// is over the ceiling all the time, which is the most it can cost.
+// `cargo test -p brimful what_playing_as_exported_costs -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn what_playing_as_exported_costs() {
+    for rate in [44_100.0f32, 48_000.0, 96_000.0] {
+        let hot: Vec<f32> = (0..(2.0 * rate) as usize)
+            .map(|i| {
+                let t = i as f64 / rate as f64;
+                let turn = |hz: f64| (std::f64::consts::TAU * hz * t).sin();
+                (0.9 * turn(60.0) + 0.6 * turn(220.0) + 0.4 * turn(1318.5) + 0.2 * turn(5000.0))
+                    as f32
+            })
+            .collect();
+        for block in [16usize, 64, 512] {
+            for played in [false, true] {
+                let cost = kit_test::budget::cost(
+                    rate,
+                    block,
+                    &hot,
+                    || {
+                        let mut runner = Runner::<Brimful>::new(rate, block);
+                        runner.params[PLAYED] = if played { 1.0 } else { 0.0 };
+                        runner.settle();
+                        runner
+                    },
+                    |runner, chunk| {
+                        runner.run(
+                            chunk.len(),
+                            Transport::default(),
+                            |_, s, into| into.copy_from_slice(&chunk[s..s + into.len()]),
+                            |_, _, _| {},
+                            |_| {},
+                        );
+                    },
+                );
+                println!(
+                    "{rate} Hz, blocks of {block}, played as exported {played}: {:.0}% of a core, worst block {:.0}%",
+                    cost.mean * 100.0,
+                    cost.worst * 100.0
+                );
+            }
+        }
+    }
 }

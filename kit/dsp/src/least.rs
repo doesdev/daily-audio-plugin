@@ -10,13 +10,16 @@
 //! each against its own spectrum on one scale, so the side, which is
 //! quiet, is not spent to spare the middle. In the later turns each
 //! frame is held at four times the rate, so what stands between the
-//! samples is held too, to within a tenth of a decibel; a `Ceiling`
-//! after it has that tenth to do and is what guarantees the hold.
+//! samples is held too, to within a few tenths of a decibel; a
+//! `Ceiling` after it has those to do and is what guarantees the
+//! hold.
 //!
-//! It is a render's work. A frame is solved all at once, on the
-//! sample that completes it, in some hundreds of transforms: far
-//! more than a block of sound played live can pay for. Nothing here
-//! allocates after `new`.
+//! It is heavy: some hundreds of transforms a frame. `new` solves a
+//! frame all at once, on the sample that completes it, which is for
+//! a render. `spread` is for playing: the same work a few transforms
+//! a sample over the half frame that follows, half a frame later, so
+//! no block carries a frame's worth; it still takes a large share of
+//! a core. Nothing here allocates after it is made.
 //!
 //! After Defraene, van Waterschoot, Ferreau, Diehl and Moonen,
 //! "Real-time perception-based clipping of audio signals using
@@ -34,9 +37,13 @@ const LATE: usize = 40;
 
 /// How many times the rate a frame is held at between the samples,
 /// and how many times over it is clipped there and brought back each
-/// turn: the bringing back lets a little through again.
+/// turn. The bringing back lets a little through again, and twice
+/// over leaves less of it (0.07 dB over on the owner's mix, where
+/// once leaves 0.27), but the ceiling after takes either, the two
+/// are 62 dB apart once it has, and twice costs most of half as much
+/// again, which matters to whoever plays it.
 const FINER: usize = 4;
-const PASSES: usize = 2;
+const PASSES: usize = 1;
 
 /// A frame with nothing over this much of the ceiling is let by as it
 /// is. Under the ceiling by the sample a frame can still stand over
@@ -81,7 +88,27 @@ pub struct LeastChange {
     re: Vec<f64>,
     im: Vec<f64>,
     solved: u32,
+    // Spread for playing: the frame in `now` waits half a frame to be
+    // laid, and its turns are taken a few a sample till then. Which
+    // turn it is on (`TURNS` when it is done), how far into that turn,
+    // the momentum's pace, and how much work the samples since have
+    // paid for and not yet had.
+    spread: bool,
+    waiting: bool,
+    turn: usize,
+    stage: usize,
+    pace: f64,
+    credit: f64,
+    worked: u32,
 }
+
+// What each piece of a frame's work costs, in transforms of the
+// frame's length: its spectrum; a step down the slope, there and back;
+// and one clip at `FINER` times the rate, two transforms there and
+// back at each length, the longer counted as five.
+const AIM: u32 = 1;
+const SLOPE: u32 = 2;
+const PASS: u32 = 12;
 
 impl LeastChange {
     /// `between`: hold what stands between the samples as well.
@@ -110,12 +137,38 @@ impl LeastChange {
             re: vec![0.0; size * FINER],
             im: vec![0.0; size * FINER],
             solved: 0,
+            spread: false,
+            waiting: false,
+            turn: TURNS,
+            stage: 0,
+            pace: 1.0,
+            credit: 0.0,
+            worked: 0,
         }
     }
 
-    /// How late what comes out is, in samples: one frame.
+    /// The same for playing: the work of each frame spread over the
+    /// half frame that follows it, so no block the host asks for
+    /// carries a frame's worth, at the price of half a frame more
+    /// delay. The sound is the same to the last bit.
+    pub fn spread(rate: f32, between: bool) -> Self {
+        Self {
+            spread: true,
+            ..Self::new(rate, between)
+        }
+    }
+
+    /// How late what comes out is, in samples: one frame, and half a
+    /// frame more when the work is spread.
     pub fn delay(&self) -> usize {
-        self.size
+        self.size + if self.spread { self.size / 2 } else { 0 }
+    }
+
+    /// The work done since the last `reset`, in transforms of the
+    /// frame's length (one of four times the length counts as five):
+    /// for the tests, and for a plugin to say what it costs.
+    pub fn worked(&self) -> u32 {
+        self.worked
     }
 
     pub fn set_ceiling(&mut self, ceiling: f32) {
@@ -131,7 +184,8 @@ impl LeastChange {
     pub fn reset(&mut self) {
         self.kept.iter_mut().for_each(|k| k.fill(0.0));
         self.owed.iter_mut().for_each(|o| o.fill(0.0));
-        (self.at, self.solved) = (0, 0);
+        (self.at, self.solved, self.worked) = (0, 0, 0);
+        (self.waiting, self.turn, self.stage, self.credit) = (false, TURNS, 0, 0.0);
     }
 
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
@@ -145,12 +199,27 @@ impl LeastChange {
         if self.at.is_multiple_of(self.size / 2) {
             self.frame();
         }
+        // Spread, each sample pays for its share of the frame in hand,
+        // and a tenth over so the frame is done before it is wanted.
+        if self.turn < TURNS {
+            let whole = AIM + SLOPE * TURNS as u32 + PASS * (PASSES * LATE) as u32;
+            self.credit += 1.1 * whole as f64 / (self.size / 2) as f64;
+            while self.turn < TURNS && self.credit > 0.0 {
+                self.credit -= self.step() as f64;
+            }
+        }
         out
     }
 
-    // The frame that has just been completed: solved if it needs to
-    // be, and laid into what is owed under the window.
+    // A frame has just been completed. All at once: it is solved if
+    // it needs to be and laid into what is owed under the window.
+    // Spread: the frame before it, which has had half a frame to be
+    // solved in, is laid, and this one takes its place.
     fn frame(&mut self) {
+        if self.spread && self.waiting {
+            self.finish();
+            self.lay();
+        }
         let (size, at) = (self.size, self.at);
         let mut top = 0.0f64;
         for side in 0..2 {
@@ -162,9 +231,22 @@ impl LeastChange {
         }
         let idle = if self.between { IDLE } else { 1.0 };
         if top > self.ceiling * idle {
-            self.solve();
+            self.begin();
             self.solved += 1;
         }
+        match self.spread {
+            true => (self.waiting, self.credit) = (true, 0.0),
+            false => {
+                self.finish();
+                self.lay();
+            }
+        }
+    }
+
+    // What is in `now` goes into what is owed, under the window, from
+    // where the ring stands: the sample about to go out is its first.
+    fn lay(&mut self) {
+        let (size, at) = (self.size, self.at);
         for side in 0..2 {
             for n in 0..size {
                 self.owed[side][(at + n) % size] += self.window[n] * self.now[side][n];
@@ -172,47 +254,73 @@ impl LeastChange {
         }
     }
 
-    // `now` holds the frame as it came in, and is left holding the
-    // nearest thing to it that keeps the ceiling. Steps down the slope
-    // of the weighed change, each brought back under the ceiling, and
-    // each started a little past the last in the way it was going
-    // (Nesterov's momentum), which is what makes a hundred enough.
-    fn solve(&mut self) {
+    // `now` holds the frame as it came in, and the turns that follow
+    // leave it holding the nearest thing to it that keeps the ceiling:
+    // steps down the slope of the weighed change, each brought back
+    // under the ceiling, and each started a little past the last in
+    // the way it was going (Nesterov's momentum), which is what makes
+    // a hundred enough.
+    fn begin(&mut self) {
         let (size, ceiling) = (self.size, self.ceiling);
         self.aim_and_weights();
+        self.worked += AIM;
         for side in 0..2 {
             for n in 0..size {
                 let v = self.now[side][n].clamp(-ceiling, ceiling);
                 (self.now[side][n], self.was[side][n], self.lean[side][n]) = (v, v, v);
             }
         }
-        let mut pace = 1.0f64;
-        for turn in 0..TURNS {
-            self.slope();
-            // `re` and `im` now hold the slope for left and right.
-            for n in 0..size {
-                (self.was[0][n], self.was[1][n]) = (self.now[0][n], self.now[1][n]);
-                self.now[0][n] = self.lean[0][n] - self.re[n];
-                self.now[1][n] = self.lean[1][n] - self.im[n];
+        (self.turn, self.stage, self.pace) = (0, 0, 1.0);
+    }
+
+    fn finish(&mut self) {
+        while self.turn < TURNS {
+            self.step();
+        }
+    }
+
+    // The next piece of the frame's work, and what it cost: a step
+    // down the slope, or one clip between the samples of a late turn.
+    fn step(&mut self) -> u32 {
+        let (size, ceiling) = (self.size, self.ceiling);
+        let late = self.between && self.turn >= TURNS - LATE;
+        let cost = match self.stage {
+            0 => {
+                self.slope();
+                // `re` and `im` now hold the slope for left and right.
+                for n in 0..size {
+                    (self.was[0][n], self.was[1][n]) = (self.now[0][n], self.now[1][n]);
+                    self.now[0][n] = self.lean[0][n] - self.re[n];
+                    self.now[1][n] = self.lean[1][n] - self.im[n];
+                }
+                if !late {
+                    self.now
+                        .iter_mut()
+                        .flatten()
+                        .for_each(|v| *v = v.clamp(-ceiling, ceiling));
+                }
+                SLOPE
             }
-            match self.between && turn >= TURNS - LATE {
-                true => self.hold_between(),
-                false => self
-                    .now
-                    .iter_mut()
-                    .flatten()
-                    .for_each(|v| *v = v.clamp(-ceiling, ceiling)),
+            _ => {
+                self.hold_between();
+                PASS
             }
-            let next = (1.0 + (1.0 + 4.0 * pace * pace).sqrt()) / 2.0;
-            let carry = (pace - 1.0) / next;
-            pace = next;
+        };
+        self.stage += 1;
+        if self.stage > if late { PASSES } else { 0 } {
+            let next = (1.0 + (1.0 + 4.0 * self.pace * self.pace).sqrt()) / 2.0;
+            let carry = (self.pace - 1.0) / next;
+            self.pace = next;
             for side in 0..2 {
                 for n in 0..size {
                     let (now, was) = (self.now[side][n], self.was[side][n]);
                     self.lean[side][n] = now + carry * (now - was);
                 }
             }
+            (self.turn, self.stage) = (self.turn + 1, 0);
         }
+        self.worked += cost;
+        cost
     }
 
     // The frame's spectrum as middle and side, kept as the aim, and
@@ -303,14 +411,14 @@ impl LeastChange {
         }
     }
 
-    // `now` clipped at `FINER` times the rate and brought back, so
+    // `now` clipped once at `FINER` times the rate and brought back, so
     // what stands between its samples is under the ceiling too, but
     // for what the bringing back lets through. Left goes as the real
     // part and right as the imaginary: clipping each is clipping both.
     fn hold_between(&mut self) {
         let (size, half, ceiling) = (self.size, self.size / 2, self.ceiling);
         let wide = size * FINER;
-        for _ in 0..PASSES {
+        {
             self.re[..size].copy_from_slice(&self.now[0]);
             self.im[..size].copy_from_slice(&self.now[1]);
             self.small.run(&mut self.re, &mut self.im, false);
@@ -548,6 +656,53 @@ mod tests {
         let out = through(&mut least, &x);
         let apart = out.iter().fold(0.0f32, |m, &(l, r)| m.max((l - r).abs()));
         assert!(apart < 1e-6, "{apart}");
+    }
+
+    #[test]
+    fn spread_for_playing_it_gives_the_same_sound_to_the_last_bit_half_a_frame_later() {
+        for rate in [48_000.0, 96_000.0] {
+            let x = mix(rate, 1.5, 2.0);
+            let (mut whole, mut spread) = (
+                LeastChange::new(rate, true),
+                LeastChange::spread(rate, true),
+            );
+            assert_eq!(spread.delay(), whole.delay() * 3 / 2);
+            let (a, b) = (through(&mut whole, &x), through(&mut spread, &x));
+            assert!(whole.solved() > 0);
+            assert_eq!(whole.solved(), spread.solved());
+            let same = a
+                .iter()
+                .zip(&b)
+                .all(|(p, q)| p.0.to_bits() == q.0.to_bits() && p.1.to_bits() == q.1.to_bits());
+            assert!(same, "{rate} Hz");
+        }
+    }
+
+    // Playing, the host asks for a block and waits for it. A frame
+    // solved all at once lands on the one sample that completes it;
+    // spread, no sample carries more than a small share of a frame.
+    #[test]
+    fn spread_for_playing_no_one_sample_carries_the_work_of_a_frame() {
+        let rate = 48_000.0;
+        let x = mix(rate, 1.5, 2.0);
+        let most = |least: &mut LeastChange| {
+            x.iter().fold(0u32, |most, &(l, r)| {
+                let before = least.worked();
+                least.next(l, r);
+                most.max(least.worked() - before)
+            })
+        };
+        let (mut whole, mut spread) = (
+            LeastChange::new(rate, true),
+            LeastChange::spread(rate, true),
+        );
+        let (at_once, eased) = (most(&mut whole), most(&mut spread));
+        // The work is counted in transforms of the frame's length; a
+        // frame is some hundreds of them.
+        assert!(at_once > 500, "{at_once}");
+        assert!(eased <= 16, "{eased} in one sample");
+        // The same work in all, but for the frame still in hand.
+        assert!(whole.worked() - spread.worked() < 1200);
     }
 
     #[test]

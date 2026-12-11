@@ -619,6 +619,11 @@ the hold. It is a frame late (`delay()`), and it is a render's work:
 a frame is solved all at once in some hundreds of transforms, on the
 sample that completes it, so a plugin makes one only where
 `kit::renders_best` says so (`docs/limiter.md`, "Stage 5").
+`LeastChange::spread` is the same for playing: each frame's work a
+few transforms a sample over the half frame that follows, half a
+frame later, the sound the same to the last bit. A plugin makes that
+one where `kit::play_best` is at As rendered
+(`docs/quality.md`, "Playing it").
 
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
 bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the

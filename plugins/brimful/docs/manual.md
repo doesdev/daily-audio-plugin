@@ -288,7 +288,19 @@ top.
 
 **As playing** renders just what you hear while playing, which at
 88.2 kHz and over takes off everything over 22 kHz to save the
-processor. **Keep as default**, under it, makes it where every
+processor.
+
+**When playing**, beside it, is what you hear while playing.
+**Light**, where it starts, is the ceiling as a gain, which costs
+little and is 3 ms late. **As rendered** plays what an export at
+Best gets, so you can hear a master before you make it. It is about
+35 ms later than Light at 44.1 and 48 kHz, which your host is told,
+and it is heavy: on a mix that is over the ceiling most of the time
+it can take half a processor core or more at those rates and more
+than a slow machine has at 96 kHz, where it may break up. So it is for
+listening back and for the last decisions, not for tracking or for
+a session full of other plugins. With it on, an export is what you
+heard, whichever way When rendering is set. **Keep as default**, under it, makes it where every
 new Brimful starts.
 
 ### Latency
@@ -296,8 +308,9 @@ new Brimful starts.
 The bands take 20 ms, and the ceiling its lookahead, and with true
 peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96
 kHz while playing, and about 2.3 ms in a render, which tells your
-host its own latency). An export at Best adds 21 ms more, told to
-your host the same way.
+host its own latency). An export at Best adds 21 ms more, and
+playing with When playing at As rendered about 35 ms more, told to your
+host the same way.
 At the defaults at 48 kHz Brimful is 27.7 ms late, and tells your host
 so: the host plays the track that much earlier and keeps it in time.
 

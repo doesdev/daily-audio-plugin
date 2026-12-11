@@ -280,6 +280,8 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
   await onGallery('main', [['click', '.kit-settings']], async (tab) => {
     assert.deepEqual(await tab.evaluate(pressed('oversampling')), ['Auto'])
     assert.deepEqual(await tab.evaluate(pressed('when-rendering')), ['Best'])
+    // Playing is light until the full path is asked for.
+    assert.deepEqual(await tab.evaluate(pressed('when-playing')), ['Light'])
     assert.deepEqual(await tab.evaluate(pressed('keep-as-default')), [])
 
     // A setting like any other: the host is told, and can undo it.
@@ -288,10 +290,11 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
     assert.deepEqual((await posted(tab)).map((m) => [m.type, m.id]),
       [['begin', 40], ['set', 40], ['end', 40]])
 
-    // Kept for every plugin of ours: both settings, as they stand.
+    // Kept for every plugin of ours: all three, as they stand.
     await click(tab, pick('keep-as-default', 'For every DAP plugin'))
     assert.deepEqual((await posted(tab)).slice(3), [
       { type: 'default', id: 40, reach: 'all', plain: 3 },
+      { type: 'default', id: 90, reach: 'all', plain: 0 },
       { type: 'default', id: 41, reach: 'all', plain: 0 }
     ])
     assert.deepEqual(await tab.evaluate(pressed('keep-as-default')),
@@ -301,10 +304,18 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
     await click(tab, pick('when-rendering', 'As playing'))
     assert.deepEqual(await tab.evaluate(pressed('keep-as-default')), [])
     await click(tab, pick('keep-as-default', 'For Gallery'))
-    assert.deepEqual((await posted(tab)).slice(-2), [
+    assert.deepEqual((await posted(tab)).slice(-3), [
       { type: 'default', id: 40, reach: 'plugin', plain: 3 },
+      { type: 'default', id: 90, reach: 'plugin', plain: 0 },
       { type: 'default', id: 41, reach: 'plugin', plain: 1 }
     ])
+
+    // The full path played is a setting like the others.
+    await click(tab, pick('when-playing', 'As rendered'))
+    assert.deepEqual(await tab.evaluate(pressed('when-playing')),
+      ['As rendered'])
+    assert.deepEqual((await posted(tab)).slice(-3).map((m) => [m.type, m.id]),
+      [['begin', 90], ['set', 90], ['end', 90]])
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })

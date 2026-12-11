@@ -435,6 +435,31 @@ pub const fn renders_best(render: usize, rendering: bool) -> bool {
     rendering && render == 0
 }
 
+/// For a plugin whose full path is something other than a rate
+/// (which `oversampling` already lets a person play at): what is
+/// heard while playing. Light is what the plugin makes cheap for
+/// playing; As rendered is the full path a render at Best takes,
+/// played, however late and however heavy, so that what a render
+/// will be can be heard before it is made. Light is where it starts.
+pub const fn play_best(id: u32) -> Param {
+    list(
+        id,
+        "played",
+        "When playing",
+        "Quality",
+        &["Light", "As rendered"],
+        0,
+    )
+    .about("What you hear while playing. As rendered is what a render at Best gets: later, and far heavier on the processor, so it is for listening back and not for tracking")
+}
+
+/// Whether the full path is taken: in a render that `renders_best`,
+/// and while playing or rendering alike when `play_best` asks for it,
+/// so that a render is then what was played.
+pub const fn takes_best(render: usize, rendering: bool, played: usize) -> bool {
+    played == 1 || renders_best(render, rendering)
+}
+
 /// For a plugin that is the last thing before a file, a mastering
 /// limiter above all: the word length it dithers to, last of all, or
 /// Off (`kit_dsp::Dither`). A plugin with it holds whatever ceiling it
@@ -992,6 +1017,36 @@ mod tests {
                 renders_best(choice, rendering),
                 full,
                 "{choice}, {rendering}"
+            );
+        }
+    }
+
+    #[test]
+    fn playing_is_light_until_asked_and_as_rendered_takes_the_full_path_playing_or_rendering() {
+        let shown = play_best(9);
+        assert_eq!(
+            (shown.key, shown.title, shown.group, shown.default),
+            ("played", "When playing", "Quality", 0.0)
+        );
+        let Kind::List(names) = shown.kind else {
+            panic!("it is a list")
+        };
+        assert_eq!(names, ["Light", "As rendered"]);
+        // Render at Best (0) or As playing (1); rendering or not;
+        // played Light (0) or As rendered (1).
+        for (render, rendering, played, best) in [
+            (0, false, 0, false),
+            (0, true, 0, true),
+            (1, true, 0, false),
+            (0, false, 1, true),
+            (1, false, 1, true),
+            (1, true, 1, true),
+            (0, true, 1, true),
+        ] {
+            assert_eq!(
+                takes_best(render, rendering, played),
+                best,
+                "{render} {rendering} {played}"
             );
         }
     }

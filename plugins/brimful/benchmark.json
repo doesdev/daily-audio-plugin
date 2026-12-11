@@ -62,6 +62,7 @@
     "eq": "Its bands ride the mix, they do not shape it: each is given back its place with Hold, and an equaliser would be another plugin before it",
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
-    "dither": true
+    "dither": true,
+    "played": true
   }
 }

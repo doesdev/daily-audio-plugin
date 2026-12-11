@@ -319,24 +319,58 @@ impl Fft {
             (re[0], im[0], re[2], im[2]) = (ar + cr, ai + ci, ar - cr, ai - ci);
             (re[1], im[1], re[3], im[3]) = (br + xr, bi + xi, br - xr, bi - xi);
         }
+        // The passes after go two at a time: each sample is fetched
+        // and stored once for both, which is a quarter less time for
+        // the same sums in the same order, so the same to the last
+        // bit as a pass at a time (`part` still takes them singly).
+        let turn = |c: Bin, s: Bin, r: Bin, i: Bin| (r * c - i * s, r * s + i * c);
         let mut half = 4;
-        while half < self.size {
-            let cos = &self.cos[half - 1..2 * half - 1];
-            let sin = &self.sin[half - 1..2 * half - 1];
+        while half * 2 < self.size {
+            let (c1, s1) = (
+                &self.cos[half - 1..2 * half - 1],
+                &self.sin[half - 1..2 * half - 1],
+            );
+            let (c2, s2) = (
+                &self.cos[2 * half - 1..4 * half - 1],
+                &self.sin[2 * half - 1..4 * half - 1],
+            );
             for (re, im) in re
-                .chunks_exact_mut(2 * half)
-                .zip(im.chunks_exact_mut(2 * half))
+                .chunks_exact_mut(4 * half)
+                .zip(im.chunks_exact_mut(4 * half))
             {
-                let (ra, rb) = re.split_at_mut(half);
-                let (ia, ib) = im.split_at_mut(half);
+                let (r01, r23) = re.split_at_mut(2 * half);
+                let (r0, r1) = r01.split_at_mut(half);
+                let (r2, r3) = r23.split_at_mut(half);
+                let (i01, i23) = im.split_at_mut(2 * half);
+                let (i0, i1) = i01.split_at_mut(half);
+                let (i2, i3) = i23.split_at_mut(half);
                 for k in 0..half {
-                    let sin = sin[k] * sign;
-                    let (x, y) = (rb[k] * cos[k] - ib[k] * sin, rb[k] * sin + ib[k] * cos[k]);
-                    (rb[k], ib[k]) = (ra[k] - x, ia[k] - y);
-                    (ra[k], ia[k]) = (ra[k] + x, ia[k] + y);
+                    // The first of the two: 0 with 1, and 2 with 3.
+                    let (c, s) = (c1[k], s1[k] * sign);
+                    let (x, y) = turn(c, s, r1[k], i1[k]);
+                    let (ar, ai, br, bi) = (r0[k] + x, i0[k] + y, r0[k] - x, i0[k] - y);
+                    let (x, y) = turn(c, s, r3[k], i3[k]);
+                    let (cr, ci, dr, di) = (r2[k] + x, i2[k] + y, r2[k] - x, i2[k] - y);
+                    // The second: 0 with 2, and 1 with 3 half a block on.
+                    let (x, y) = turn(c2[k], s2[k] * sign, cr, ci);
+                    (r0[k], i0[k], r2[k], i2[k]) = (ar + x, ai + y, ar - x, ai - y);
+                    let (x, y) = turn(c2[k + half], s2[k + half] * sign, dr, di);
+                    (r1[k], i1[k], r3[k], i3[k]) = (br + x, bi + y, br - x, bi - y);
                 }
             }
-            half *= 2;
+            half *= 4;
+        }
+        // And one alone, if there is an odd one left.
+        if half < self.size {
+            let cos = &self.cos[half - 1..2 * half - 1];
+            let sin = &self.sin[half - 1..2 * half - 1];
+            let (ra, rb) = re.split_at_mut(half);
+            let (ia, ib) = im.split_at_mut(half);
+            for k in 0..half {
+                let (x, y) = turn(cos[k], sin[k] * sign, rb[k], ib[k]);
+                (rb[k], ib[k]) = (ra[k] - x, ia[k] - y);
+                (ra[k], ia[k]) = (ra[k] + x, ia[k] + y);
+            }
         }
     }
 }

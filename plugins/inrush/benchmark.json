@@ -57,6 +57,7 @@
     "eq": "An instrument: its tone is the iron's and the plates', set by Fill, Stack, Decay and Loose. An equaliser after it is another plugin in the chain",
     "coil": "It has no band made by a coil and a capacitor: its windings are driven, not tuned",
     "render": true,
-    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file"
+    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
   }
 }

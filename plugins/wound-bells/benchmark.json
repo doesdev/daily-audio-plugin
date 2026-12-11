@@ -62,6 +62,7 @@
     "eq": "An instrument: its tone is its coils', set by Body, Mallet and Ring. An equaliser after it is another plugin in the chain",
     "coil": true,
     "render": true,
-    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file"
+    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
   }
 }

@@ -2872,12 +2872,17 @@ const presetPill = (ui) => {
 
 // Quality (`docs/quality.md`): how many times the rate a plugin that
 // bends the sound runs at, while playing and when a host renders to a
-// file. These two are the plugin's own settings, saved with the
+// file, and for a plugin whose full path is not a rate, whether that
+// path is played. These are the plugin's own settings, saved with the
 // project like any other. The row under them keeps where they stand
 // as where every new instance starts, and sets every instance open
 // now to match: for this plugin, or for every plugin of ours.
-const QUALITY = ['oversampling', 'render']
-const QUALITY_NOTES = { oversampling: 'While playing', render: 'To a file' }
+const QUALITY = ['oversampling', 'played', 'render']
+const QUALITY_NOTES = {
+  oversampling: 'While playing',
+  played: 'As rendered is late and heavy',
+  render: 'To a file'
+}
 
 const qualityRows = (ui, kept) => {
   const handles = QUALITY.map((key) => ui.p[key]).filter(Boolean)
