@@ -804,6 +804,101 @@ the sample, the rest by true peak. And nothing here has met an ear:
 the strike figures have been shown to move as pumping does, not to
 match what he hears.
 
+## The owner's ear on the seven files, 11 December
+
+He ranked six of the seven; the file as Brimful ships was left out,
+because the one he had by that name was the 9 December file, which
+was cut from another stretch of the song (my doing: two files, one
+name). His order and his words:
+
+1. **Stage 5's sketch.** Transparent and punchy, leaning to the high
+   frequencies, slightly pumpy, the sides narrower than the releases.
+2. **Release 5 ms**, tied. High energy, good balance, a push in the
+   mids, more distorted in the low frequencies, rippling through.
+2. **Release 10 ms**, tied. Very like it: sides slightly wider, the
+   voice clearer, slightly less punchy. The two trade places with
+   the section.
+3. **The whole bent at the ceiling.** Keeps its energy, darker,
+   distorted but "not as much as 3", which is taken to mean the
+   10 ms file, sides narrower.
+4. **5 ms riding 60 ms.** The softened hits take the energy and
+   leave the mix muddled; high mids forward; pumpy; still distorted
+   but perhaps more controlled.
+5. **The ceiling alone.** Not usable: the energy sucked out, pumps,
+   distorted.
+
+Each measure against that order:
+
+| | Stage 5 | 5 ms | 10 ms | Bent | 5 then 60 | Alone | Against his order |
+|---|---|---|---|---|---|---|---|
+| Over | -7.2 | -5.2 | -4.4 | -2.3 | -3.9 | -9.0 | Right for the five that share Brimful's bands but for one swap; calls the unusable one the best |
+| Carried | 3.0 | 2.6 | 2.0 | 5.4 | 1.6 | 11.0 | Right that the ceiling alone is the worst and the bend next; calls his last but one the best and his first fourth |
+| Hit | -3.9 | not read | -3.9 | -2.5 | -3.8 | -2.2 | Wrong: reads the unusable one punchiest and his punchiest softest |
+| Gain moved, 500 Hz to 2 kHz, read each 5 ms | 0.59 | 1.45 | 1.70 | 0.49 | 2.05 | 0.75 | Right that 5 then 60 is the worst of the five and Stage 5 near the least; has nothing to say against the ceiling alone |
+
+The last row is new, read from the stereo files themselves against
+the stereo minute, band by band. So are two plain ones his words
+asked for, which the same files answer:
+
+- **Tone.** Every file with Brimful's bands is brighter than what
+  went in, 2 to 3 dB above 2 kHz against the whole, because the
+  bands are pushed unequally; the ceiling alone is within 0.3 dB
+  everywhere. Among them, "darker" for the bend is 2.0 dB above
+  6 kHz where the rest have 2.4 to 3.0; "high mids forward" for 5
+  then 60 is the most of any release at 2 to 6 kHz and above;
+  "leaning high" for Stage 5 is the most of all from 500 Hz to
+  6 kHz. Three of his four tone words are in the figures. Part of
+  what "sucks out the energy" of the ceiling alone may be only that
+  it lacks this lift, which makes that file an unfair rung.
+- **Width.** The side against the middle: the bend is 0.3 dB
+  narrower than the releases, as he heard, and the 10 ms release
+  0.1 wider than the 5 ms, as he heard. Stage 5's sketch reads
+  wider, not narrower, so whatever he heard narrow there is not in
+  the whole-minute ratio; its sides are clipped each alone.
+
+What this settles and what it does not:
+
+- **Over is the best single figure for his ear among chains of one
+  kind**, and useless across kinds. Carried is the reverse: it knows
+  the unusable file and nothing finer. Yesterday's "past the line"
+  for the releases leaned on Carried, and by his ear the release
+  with the least carried is the worst of them.
+- **The strike figures as built do not hear what he hears.** Hit
+  reads a level over 10 ms, and a strike can keep its level and lose
+  its edge or the reverse. They are kept as a record, not a guide,
+  until one of them orders these files.
+- **How far a band's gain moves, read fast, is the first figure that
+  finds his "softened, pumpy, muddled".** It goes on the scorecard.
+- **Stage 5 is worth building.** It is his first by a clear step,
+  and the two things he marks against it have known causes: the
+  pump is the ridden bands before it, and the narrow sides are each
+  side clipped alone.
+- **Two speeds with 60 ms behind them is out.** A short single
+  release stays a candidate, untested against Brimful as shipped,
+  which he has not yet heard beside these.
+- **The ceiling alone is not a way to make a master of this mix**,
+  which is the old verdict again.
+
+Later the same day he heard Brimful as shipped, cut from the right
+minute, beside the rest: Stage 5's sketch still first by a margin,
+and as shipped, 5 ms and 10 ms hard to call, trading places with the
+section, all three above the others. So a short release is no better
+than none by his ear, and is not shipped; the setting stays in the
+kit, unset.
+
+And the sketch came a step nearer a build, on both sides at once.
+Clipping each frame at four times the rate in its later turns holds
+the peak between the samples to 0.07 dB over full scale, where the
+first sketch read 1.0 over, at the same loudness for the same drive
+to a hundredth of a decibel: holding the true peak costs nothing
+that shows, and the kit's ceiling after it has 0.07 dB left to do.
+Weighing the change as middle and side, each against its own
+spectrum, is the try at what he heard as narrow sides; by the
+figures it changes little (the side against the middle the same to
+a hundredth, the gain of the mids moving 0.72 dB where it moved
+0.64). Two files, one with each, were made for him beside the
+first.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
