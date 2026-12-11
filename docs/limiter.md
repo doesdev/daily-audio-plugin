@@ -661,6 +661,149 @@ can play. So it is not built. Next is the owner's ear on the one
 file, and if it is worth having, the same with the peak between the
 samples held.
 
+## Read at the strike, and what a split is worth
+
+Written 11 December. The four figures above are each one number for
+a whole minute, and a minute's average is where a thing heard at a
+drum hit goes to hide. Another project of the owner's, a pitch
+shifter, went through the same: its long measures were clean while
+he heard a voice thinned, and the measure that found it read the
+voice one cycle at a time. So the limiter is now also read one
+strike at a time.
+
+**The strike figures.** A strike is where 2 ms of the sound before
+stand 6 dB or more over the 50 ms that ended 5 ms earlier, strikes
+100 ms apart at the least; where the drums are to hand alone they
+are found in the drums. The gain a limiter gave is the level after
+over the level before in the same window, less the gain it gave the
+piece as a whole (the middle value over every 10 ms that is not near
+silence). Of the loudest quarter of the strikes, the middle one, and
+in brackets the worst tenth:
+
+- **Hit**: that gain over the strike's first 10 ms. 0 is a strike
+  as loud against the piece as it went in; -4 is a strike 4 dB down.
+- **Dip**: that gain over the 20 to 120 ms after the strike: how far
+  what follows a strike is held under.
+- **Back**: how long after the strike the gain stays more than 1 dB
+  under without a break.
+- **Moved**: over the whole piece, how far the gain strays from its
+  own middle value over a second: its movement, whatever the cause.
+
+The sound against itself reads 0 on all four. A ceiling alone on the
+owner's minute at 8.0 dB of peak over mean, its gain coming back
+slower and slower, is the check that they move the way pumping does,
+and it shows the two families pulling apart (two speeds, the last
+row, sit between, and beat one speed of 10 ms on both the hit and
+what is carried, which is the first figure to tell two speeds from
+one):
+
+| The ceiling alone, coming back in | Hit | Dip | Back | Moved | Carried | Over |
+|---|---|---|---|---|---|---|
+| its lookahead, 3 ms | -2.2 (-3.9) | -0.5 (-1.1) | 20 (57) ms | 0.64 | 11.0 | -9.0 |
+| 10 ms | -3.0 (-4.5) | -0.8 (-1.7) | 40 (77) ms | 0.83 | 8.1 | -8.6 |
+| 60 ms | -3.5 (-5.4) | -1.4 (-2.6) | 70 (140) ms | 1.22 | 4.3 | -5.4 |
+| 200 ms | -3.4 (-5.3) | -1.9 (-2.9) | 100 (211) ms | 1.51 | 1.8 | -3.0 |
+| a second | -3.3 (-5.3) | -2.2 (-3.5) | 110 (268) ms | 1.72 | 0.3 | -1.4 |
+| 5 ms riding 200 ms, sinking over 30 ms | -2.7 (-4.3) | -1.1 (-1.9) | 20 (141) ms | 0.79 | 7.0 | -7.8 |
+
+Slower is less
+carried and more held under: the old trade of a limiter, a fast gain
+that grinds against a slow one that pumps, now with a figure on each
+side. Carried answers to one verdict of the owner's on one pair
+("Carried", above). The strike figures answer to none yet.
+
+**The owner's minute by both**, every way tried, at 8.0 dB:
+
+| | Over | Time | New | Carried | Hit | Dip | Back | Moved |
+|---|---|---|---|---|---|---|---|---|
+| As Brimful ships | -5.5 | 44% | -15.7 | 3.5 | -3.3 (-5.3) | -1.5 (-3.2) | 40 (215) | 1.39 |
+| With a release of 10 ms | -4.4 | 48% | -14.9 | 2.0 | -3.9 (-5.7) | -1.5 (-3.1) | 70 (181) | 1.58 |
+| With 5 ms riding 60 ms | -3.9 | 52% | -14.8 | 1.6 | -3.8 (-5.5) | -1.7 (-3.2) | 75 (204) | 1.62 |
+| The ceiling by the least change (Stage 5's sketch) | -7.2 | 44% | -13.8 | 3.0 | -3.9 (-5.6) | -1.5 (-3.3) | 40 (258) | 1.50 |
+| The ceiling a hard clip | -2.3 | 42% | -17.6 | 5.7 | -2.3 (-4.3) | -1.4 (-3.5) | 50 (190) | 1.18 |
+| The whole bent at the ceiling | -2.3 | 58% | -16.8 | 5.4 | -2.5 (-4.7) | -1.4 (-3.5) | 55 (218) | 1.26 |
+| The ceiling alone, no ridden bands | -9.0 | 18% | -19.6 | 11.0 | -2.2 (-3.9) | -0.5 (-1.1) | 20 (57) | 0.64 |
+| The ceiling alone, 200 ms | -3.0 | 41% | -15.2 | 1.8 | -3.4 (-5.3) | -1.9 (-2.9) | 100 (211) | 1.51 |
+
+What the strike figures add, none of it visible before:
+
+- **The release costs the strike.** What read as past the line on
+  10 December takes another 0.6 dB off the hit and holds the gain
+  under 30 ms longer. On the disco, funk jazz and speed metal mixes
+  the same: 10 ms takes 0.1 to 1.5 dB more off the hit and 0.1 to
+  0.8 more off what follows, and Ahead at 6 ms does as much. It buys
+  less carried with punch.
+- **The ridden bands are where Brimful's dip is.** As shipped, what
+  follows the hardest strikes is held 3.2 dB under and the gain can
+  stay down 215 ms; the ceiling alone holds 1.1 dB under for 57 ms.
+  The bands' rise and fall are the pump, as a 200 ms release on a
+  bare ceiling is, and what they buy is 7.5 dB less carried.
+- **Six bands, marked down on 10 December, are better at the
+  strike** on all three of those mixes: 0.5 to 0.7 dB more of the
+  hit, and on two of them the gain back sooner (35 ms for 70, 30
+  for 50).
+- **Stage 5's sketch keeps no more of the strike** than the release
+  does, where a clip, hard or bent, keeps a decibel more than
+  Brimful and reads worst of all on over the mask.
+
+So there are two sides and the ways tried line up in opposite orders
+on them. Which side his ear weighs is the next thing to learn, and
+seven files of the minute at one loudness now span both: as shipped,
+the three releases, Stage 5's sketch, the ceiling alone, and the whole
+bent at the ceiling.
+
+**The ladder: what a split is worth.** Borrowed from the same
+project: before building the hard thing, hand the machine the answer
+and see what the answer buys. Four mixes were made whose parts are
+known to the sample: the drums alone from the disco, funk jazz and
+speed metal recordings of MDB Drums, laid over a string orchestra
+or a ragtime piano from `librosa/data`, the bed levelled first to
+10 dB of peak over mean and the drums 3 dB under it in power. (The
+drum stems are not in MDB's own mixes sample for sample, so those
+could not serve.) Each rung takes a part out, clips it 6 dB under
+its own highest sample or holds it there by a gain of its own, puts
+it back and runs the kit's ceiling alone, by true peak, every rung
+driven to the same 6 dB less of peak over mean. Middle of the four
+mixes, and the span:
+
+| The part taken out | Over, against the ceiling alone | Carried | Hit | Moved |
+|---|---|---|---|---|
+| The drums themselves, clipped | 1.6 worse (0.6 to 1.9) | 1.2 worse (1.0 to 1.2) | 0.4 dB more kept (0.1 to 1.0) | 0.07 less |
+| The drums' own strikes, clipped | 1.1 worse (0.1 to 1.5) | 0.8 worse (0.5 to 1.3) | 0.2 more kept (0.1 to 0.4) | 0.02 less |
+| The kit's split of the mix, clipped | 0.3 better (0.0 to 0.6) | 0.4 worse (0.1 to 0.7) | 0.3 more kept (0.0 to 0.5) | 0.07 less |
+| The kit's split with the drums as key, clipped | 0.7 worse (0.1 to 1.2) | 1.0 worse (0.8 to 1.2) | 0.6 more kept (0.3 to 0.8) | 0.08 less |
+| The drums themselves, held by a gain | 2.0 worse (1.6 to 2.5) | 0.7 better (0.5 to 1.4) | 0.9 lost (1.0 lost to 0.1 kept) | 0.19 more |
+| The kit's split of the mix, held by a gain | 0.1 worse (0.0 to 0.2) | 0.2 better (0.0 to 0.3) | none (0.1 lost to 0.2 kept) | 0.01 more |
+| No split: Brimful's ridden bands before the ceiling | 0.8 worse (0.6 to 1.0) | 0.7 better (0.4 to 0.7) | 0.7 lost (0.3 to 0.9) | 0.27 more |
+| No split: the ceiling with a 10 ms release | 0.8 worse (0.7 to 1.2) | 1.1 better (0.8 to 2.2) | 0.5 lost (0.3 to 0.6) | 0.14 more |
+
+Clipped 9 dB under and not 6, every rung is worse over the mask
+than at 6, the drums themselves by 3.8 dB against the ceiling alone.
+
+On the owner's minute, where nothing is known, the kit's split
+clipped 6 or 9 dB before the ceiling moves no figure by more than a
+tenth, alone or after the ridden bands.
+
+Read plainly: handed the drums themselves, the limiter keeps a few
+tenths of a decibel more of a strike and its gain moves a little
+less, and pays for it over the mask and in what is carried. The
+split the kit already has gets as much of the strike at less cost,
+and is the only rung that is not worse over the mask. Holding the
+drums down by a gain of their own is worse every way but carried. So by these measures a
+cleaner split is not what the limiter is short of, and step 6 of
+`docs/transients.md` is not on this plan's path; it may still be
+worth doing for a plugin that hands the strikes to the user.
+
+**Limits.** Four made mixes whose beds are a string orchestra and a
+piano, not a band, pushed hard. One way of using a split, a clip at
+the sample rate with no oversampling or a plain gain; a split could
+feed other things. The strike figures read a gain off levels, so a
+clip that flattens a strike's top and a gain that turns the strike
+down read alike in Hit. Stage 5's sketch and the hard clip hold by
+the sample, the rest by true peak. And nothing here has met an ear:
+the strike figures have been shown to move as pumping does, not to
+match what he hears.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
