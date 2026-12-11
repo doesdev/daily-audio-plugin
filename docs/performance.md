@@ -39,6 +39,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Brimful (9 December) | 3.3% to 5.6% | 4.2% to 5.3% |
 | Lamina (9 December) | 1.25% | 3.35% |
 | Wound Bells (10 December), three notes of the played phrase | 4.2% to 5.4% | 4.3% to 5.1% |
+| Inrush (11 December), the suite's phrase | 1.6% to 1.9% | 1.8% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
@@ -335,6 +336,24 @@ partial that has rung down 115 dB under a full strike is let go
 while playing (a render at Best keeps every one). What would pay,
 untried: running the coils of eight notes abreast in vectors, since
 each does the same sums.
+
+## Inrush, a winding a note
+
+Inrush, measured on 11 December, works out for each sounding note a
+flux, the kit's nickel curve once and a sine turned by a multiply, at
+four times the rate (Auto, from the settings, as the hardest start on
+C8 would want it), and one stack of plates for all of them, in two to
+four steps a sample for the loose plate's strike. The suite's phrase
+costs 1.6% to 1.9% of a core at 44.1 and 48 kHz and 1.8% at 96 kHz;
+held notes at 48 kHz in blocks of 64 cost 1.5% for one, 2.4% for
+three and 5.4% for all eight (5.1% at 96 kHz). Two things were done
+before it was measured, neither heard: the curve is worked out once a
+sample, where the stretch and the current drawn each worked it out
+again, and the sine of the phase is turned rather than called. The
+first build counted the loose plate's ring of contact, some fourteen
+times Stack, as what Auto had to keep from folding, which asked for
+sixteen times the rate and 11% of a core, over the budget; the
+strikes are a buzz far under the hum and are left out of the choice.
 
 ## The transient reading and split, and the first routine built twice
 
