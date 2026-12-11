@@ -879,6 +879,26 @@ What this settles and what it does not:
 - **The ceiling alone is not a way to make a master of this mix**,
   which is the old verdict again.
 
+Later the same day he heard Brimful as shipped, cut from the right
+minute, beside the rest: Stage 5's sketch still first by a margin,
+and as shipped, 5 ms and 10 ms hard to call, trading places with the
+section, all three above the others. So a short release is no better
+than none by his ear, and is not shipped; the setting stays in the
+kit, unset.
+
+And the sketch came a step nearer a build, on both sides at once.
+Clipping each frame at four times the rate in its later turns holds
+the peak between the samples to 0.07 dB over full scale, where the
+first sketch read 1.0 over, at the same loudness for the same drive
+to a hundredth of a decibel: holding the true peak costs nothing
+that shows, and the kit's ceiling after it has 0.07 dB left to do.
+Weighing the change as middle and side, each against its own
+spectrum, is the try at what he heard as narrow sides; by the
+figures it changes little (the side against the middle the same to
+a hundredth, the gain of the mids moving 0.72 dB where it moved
+0.64). Two files, one with each, were made for him beside the
+first.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
