@@ -804,6 +804,37 @@ the sample, the rest by true peak. And nothing here has met an ear:
 the strike figures have been shown to move as pumping does, not to
 match what he hears.
 
+## Stage 5, built for renders, 11 December
+
+He heard the two refinements beside the first sketch and ranked
+them, saying all three trade places and are hard to call: middle and
+side with the true peak held first, the true peak held alone second,
+the first sketch third. What sets the first apart in his words is
+not only that it feels wider but that the sides are clearer and keep
+their sparkle. Between 11 and 25 seconds, where the drums push and
+pull, the first sketch was the steadier, and the other two won on
+holding up in the hottest parts; the gain of the mids moved 0.43 dB
+there in the first sketch against 0.51 and 0.61 in the two, read
+each 5 ms, so that figure follows his ear a third time. More steps
+close that gap in the figures (0.43 again at 400 steps, with the
+side changed 4.6 dB less still), at four times the work; what was
+built is what he heard.
+
+So it is in the kit as `LeastChange` and in Brimful 0.1.6 for an
+export at Best, before the ceiling, which then has a tenth of a
+decibel to do. The kit's own against the sketch he heard, on the
+whole minute at the same drive: the same peak over mean to a
+hundredth of a decibel, the same 0.07 dB between the samples before
+the ceiling, and the two files 37 dB apart, which is rounding and
+the part of the spectrum at half the rate, shared out properly in
+the kit where the sketch doubled it.
+
+Under the bar, and said so in `kit/benchmarks.json`: it cannot play
+live as built (0.8 of real time on a hot mix), so what is monitored
+is the gain's ceiling and the export is something better that was
+not heard until rendered. Next is to see how few steps and how short
+a frame keep what he heard, which is the road to playing it.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
