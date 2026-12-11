@@ -693,8 +693,9 @@ The sound against itself reads 0 on all four. A ceiling alone on the
 owner's minute at 8.0 dB of peak over mean, its gain coming back
 slower and slower, is the check that they move the way pumping does,
 and it shows the two families pulling apart (two speeds, the last
-row, sit between: most of the fast gain's strike for a little less
-carried):
+row, sit between, and beat one speed of 10 ms on both the hit and
+what is carried, which is the first figure to tell two speeds from
+one):
 
 | The ceiling alone, coming back in | Hit | Dip | Back | Moved | Carried | Over |
 |---|---|---|---|---|---|---|
@@ -748,7 +749,7 @@ What the strike figures add, none of it visible before:
 So there are two sides and the ways tried line up in opposite orders
 on them. Which side his ear weighs is the next thing to learn, and
 seven files of the minute at one loudness now span both: as shipped,
-the two releases, Stage 5's sketch, the ceiling alone, and the whole
+the three releases, Stage 5's sketch, the ceiling alone, and the whole
 bent at the ceiling.
 
 **The ladder: what a split is worth.** Borrowed from the same
