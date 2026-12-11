@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-11
 
+- A new way to hold a ceiling in a render: not by turning the whole
+  sound down when one part of it is over, but by the least change
+  that holds it, put where the sound itself hides it. What rides on
+  a drum is no longer turned down with the drum, and the sides keep
+  their detail.
 - A new tool for the tests reads a master against what went in, in
   the words a listener uses: louder, darker, wider, the sides clear,
   pumpy, punchy, softened, and where in the song. Nothing a plugin

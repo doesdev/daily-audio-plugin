@@ -898,6 +898,36 @@ figures it changes little (the side against the middle the same to
 a hundredth, the gain of the mids moving 0.72 dB where it moved
 0.64). Two files, one with each, were made for him beside the
 first.
+## Stage 5, built for renders, 11 December
+
+He heard the two refinements beside the first sketch and ranked
+them, saying all three trade places and are hard to call: middle and
+side with the true peak held first, the true peak held alone second,
+the first sketch third. What sets the first apart in his words is
+not only that it feels wider but that the sides are clearer and keep
+their sparkle. Between 11 and 25 seconds, where the drums push and
+pull, the first sketch was the steadier, and the other two won on
+holding up in the hottest parts; the gain of the mids moved 0.43 dB
+there in the first sketch against 0.51 and 0.61 in the two, read
+each 5 ms, so that figure follows his ear a third time. More steps
+close that gap in the figures (0.43 again at 400 steps, with the
+side changed 4.6 dB less still), at four times the work; what was
+built is what he heard.
+
+So it is in the kit as `LeastChange` and in Brimful 0.1.6 for an
+export at Best, before the ceiling, which then has a tenth of a
+decibel to do. The kit's own against the sketch he heard, on the
+whole minute at the same drive: the same peak over mean to a
+hundredth of a decibel, the same 0.07 dB between the samples before
+the ceiling, and the two files 37 dB apart, which is rounding and
+the part of the spectrum at half the rate, shared out properly in
+the kit where the sketch doubled it.
+
+Under the bar, and said so in `kit/benchmarks.json`: it cannot play
+live as built (0.8 of real time on a hot mix), so what is monitored
+is the gain's ceiling and the export is something better that was
+not heard until rendered. Next is to see how few steps and how short
+a frame keep what he heard, which is the road to playing it.
 
 ## In his words: the measures rebuilt round the listening, 11 December
 
@@ -953,6 +983,49 @@ with him, on one minute, heard unblinded, which is fitting by hand.
 None knows what the sound hides. They are under the bar in
 `kit/benchmarks.json` until they keep their order on a second song
 and in blind trials.
+
+**Brimful 0.1.6 as it exports against as it plays**, the kit's own
+code, his minute, matched by loudness (-6.34 LUFS, true peak -0.01
+dB both):
+
+| | Played | Exported at Best |
+|---|---|---|
+| Drive for that loudness | 4.36 dB | 3.50 dB |
+| Edge | -2.4 dB | 0.0 dB |
+| Rise | -2.1 dB | -1.6 dB |
+| Gain strays, 500 Hz to 2 kHz | 1.22 dB | 0.65 dB |
+| The same, 2 to 6 kHz and over 6 kHz | 1.25, 1.21 | 0.36, 0.09 |
+| New in the sides, whole and over 6 kHz | -15.3, -16.3 dB | -18.2, -30.4 dB |
+
+It gets the same loudness under the same ceiling for 0.9 dB less
+push. A blind set was made for him from these two: two stretches of
+14 seconds, the drums' push and pull and the hottest part, three
+files of each of which two are the same, to say which is the odd one
+and which he would keep; and what each changed, on its own, to hear
+the change itself. That is the first trial of his in which a wrong
+answer is possible.
+
+**How few steps keep it**, which is the road to playing it. The same
+30 seconds at one drive, the steps cut down:
+
+| Steps (of them held between the samples) | Edge | New in the sides over 6 kHz | Rise |
+|---|---|---|---|
+| 100 (40), as built | -0.1 dB | -32.8 dB | -1.3 dB |
+| 50 (20) | -0.2 | -28.5 | -2.4 |
+| 30 (12) | -0.3 | -25.4 | -2.6 |
+| 20 (8) | -0.5 | -23.2 | -2.3 |
+| 12 (5) | -0.9 | -21.1 | -2.3 |
+| 4 (2) | -0.9 | -18.8 | -2.3 |
+| 1 (1), near a plain clip | -0.8 | -17.6 | -2.3 |
+| The gain's ceiling, as played | -2.4 | -16.3 | -2.1 |
+
+There is no cliff to stand at the edge of: each halving costs 3 to 4
+dB of what makes the sides clear, and the rise is gone by the first.
+A twelfth of the steps, which is about what a block played live
+could pay for, keeps two thirds of the edge and a third of the
+sides. So a form that plays is possible and would be a lesser thing
+than the export, with 21 ms more delay while playing; whether that
+is wanted is the owner's to say.
 
 ## How the ceiling is held
 

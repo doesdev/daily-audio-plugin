@@ -103,9 +103,11 @@ otherwise.
 
 So far: a room runs at the host's own rate however high
 (`Reverb::whole`; Kit Room, Stillroom), Hindsight and Second Wind
-find what they find at the full rate and not at half of it, and
+find what they find at the full rate and not at half of it,
 Brimful's ceiling held by true peak keeps the design of the plain
-rates (`Ceiling::finest`). Playing keeps its boundaries, and As
+rates (`Ceiling::finest`), and before that ceiling Brimful holds
+what is over by the least change that holds it
+(`kit_dsp::LeastChange`), which no block played live could pay for. Playing keeps its boundaries, and As
 playing renders what is heard.
 
 A plugin with the guard for bass on the sides also does that with no

@@ -54,7 +54,9 @@ export const OTHERS = [
 export const NOT_PRODUCTS = [
   /^ITU-R/, /DAFx/, /JAES/, /published/, /feedback delay network/,
   /^Rnonlin/, /^JUCE$/, /Cubase/, /^Ableton Live$/, /^Logic Pro/,
-  /^dime\[mb\]$/
+  /^dime\[mb\]$/,
+  // The authors of a paper are not a product.
+  /^Defraene, /
 ]
 
 const escaped = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

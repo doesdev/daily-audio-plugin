@@ -175,6 +175,7 @@ const RUST = [
   'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs', 'kit/dsp/src/pitch.rs', 'kit/dsp/src/reverb.rs', 'kit/dsp/src/shift.rs',
   'kit/dsp/src/loudness.rs', 'kit/dsp/src/stillness.rs',
+  'kit/dsp/src/least.rs',
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs', 'kit/dsp/src/inductor.rs',
   'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
   'kit/dsp/src/transient.rs', 'kit/dsp/src/transient_split.rs',

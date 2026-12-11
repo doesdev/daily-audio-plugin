@@ -268,13 +268,27 @@ the plugin.
 ### When rendering
 
 **When rendering**, in Settings (the button with two sliders), is what
-an export to a file gets. **Best**, where it starts, holds the ceiling
-with true peak at 88.2 kHz and over as it does at 48 kHz, taking off
-only what lies over 92% of the way to the top, whatever that costs,
-since nobody is waiting on a render in time. **As playing** renders
-just what you hear while playing, which at those rates takes off
-everything over 22 kHz to save the processor. At 44.1 and 48 kHz the
-two are the same. **Keep as default**, under it, makes it where every
+an export to a file gets. **Best**, where it starts, does two things
+playing cannot afford, since nobody is waiting on a render in time.
+
+It holds the ceiling a gentler way. While playing, the ceiling is a
+gain: when a drum goes over, everything is turned down with it for a
+few milliseconds. In an export at Best, what goes over is first held
+by the least change that will hold it, worked out a fiftieth of a
+second at a time and put where the sound itself is loud enough to
+hide it. What rides on the drum stays where it was, the sides keep
+their detail, and the ceiling's gain is left with next to nothing to
+do. So an export at Best does not sound exactly as what you heard
+while playing: it is the same master, held with less harm. It takes
+longer to make, most of a minute for a minute of a loud mix.
+
+And it holds the ceiling with true peak at 88.2 kHz and over as it
+does at 48 kHz, taking off only what lies over 92% of the way to the
+top.
+
+**As playing** renders just what you hear while playing, which at
+88.2 kHz and over takes off everything over 22 kHz to save the
+processor. **Keep as default**, under it, makes it where every
 new Brimful starts.
 
 ### Latency
@@ -282,7 +296,8 @@ new Brimful starts.
 The bands take 20 ms, and the ceiling its lookahead, and with true
 peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96
 kHz while playing, and about 2.3 ms in a render, which tells your
-host its own latency).
+host its own latency). An export at Best adds 21 ms more, told to
+your host the same way.
 At the defaults at 48 kHz Brimful is 27.7 ms late, and tells your host
 so: the host plays the track that much earlier and keeps it in time.
 

@@ -606,6 +606,20 @@ same, by the sample and by true peak, and the delay does not change.
 No plugin sets one yet: the times are not chosen
 (`docs/limiter.md`, "Release").
 
+`LeastChange::new(rate, between)` goes before a `Ceiling` in a
+render, and holds what is over by the least change that holds it:
+not a gain, which turns everything down for the sake of the highest
+sample, but the output nearest the input with nothing over, a frame
+of 21 ms at a time, the change weighed by one over how much of the
+sound is at each part of the spectrum, as middle and side. What
+rides on a drum is not turned down with it. With `between` it holds
+each frame at four times the rate as well, which leaves a tenth of a
+decibel for the ceiling after it, and the ceiling is what guarantees
+the hold. It is a frame late (`delay()`), and it is a render's work:
+a frame is solved all at once in some hundreds of transforms, on the
+sample that completes it, so a plugin makes one only where
+`kit::renders_best` says so (`docs/limiter.md`, "Stage 5").
+
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
 bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the
 second no lower than 1 kHz) that
