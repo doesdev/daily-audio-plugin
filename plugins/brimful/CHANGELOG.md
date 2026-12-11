@@ -1,5 +1,19 @@
 # Brimful: what changed
 
+## 0.1.7 (2026-12-11)
+
+- You can now hear what an export at Best will be before making it.
+  When playing, in Settings, starts at Light, which is Brimful as it
+  has always played. Set it to As rendered and playing holds the
+  ceiling the export's way. That is about 35 ms later than Light, and
+  heavy: on a loud mix it can take half a processor core or more at
+  44.1 or 48 kHz, and more than a slow machine has at 96 kHz. It is for
+  listening back to a master, not for tracking.
+- With When playing at As rendered, an export is what you heard,
+  whichever way When rendering is set.
+- An export at Best is made in about two thirds of the time it took
+  in 0.1.6. Its sound is the same to well under what can be heard.
+
 ## 0.1.6 (2026-12-11)
 
 - An export with When rendering at Best holds the ceiling a better
