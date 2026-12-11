@@ -1722,6 +1722,42 @@
         "the_lean_of_each_band_is_read_against_the_whole",
         "each_band_is_told_as_it_came_in_and_as_it_went_on"
       ]
+    },
+    {
+      "id": "the-least-change",
+      "what": "A ceiling held in a render by the least change that holds it, put where the sound hides it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "DMG Limitless",
+          "does": "Paid. Up to six linear phase bands with a transient limiter and a dynamics limiter in each, and a solver that looks for the gentlest gain that still holds the peak. It plays live",
+          "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
+        },
+        {
+          "who": "Newfangled Elevate",
+          "does": "Paid. 26 bands spaced as the ear's are, each adapting its own timing, and a clipper that works in the spectrum. It plays live",
+          "source": "https://www.newfangledaudio.com/elevate"
+        },
+        {
+          "who": "Defraene, van Waterschoot, Ferreau, Diehl and Moonen, 2012",
+          "does": "The method in the open: clipping as a convex problem, the output nearest the input by a model of masking with no sample over, frame by frame, shown by listening tests to beat a hard clip and a plain limiter",
+          "source": "https://ftp.esat.kuleuven.be/pub/sista/vanwaterschoot/reports/13-239.pdf"
+        }
+      ],
+      "ours": "kit_dsp::LeastChange takes a frame of 21 ms at a time, half a frame on from the last, and finds the output nearest it with nothing over the ceiling, each part of the spectrum weighed by one over how much of the sound is there, smoothed a third of an octave each way: a hundred steps down the slope with momentum, each brought back under. The change is weighed as middle and side on one scale, so the quiet side is changed less than by a clip on each side (tested: by more than 3 dB on a made mix), and it puts more than 10 dB less between 3 and 11 kHz than a hard clip does where a low drum is all that is over. The last forty steps hold each frame at four times the rate, which leaves the true peak within a tenth of a decibel of the ceiling at 6 dB over; kit_dsp::Ceiling after it takes that tenth and guarantees the hold. What is well under the ceiling passes untouched, a frame late, and the delay is told. Nothing allocates after it is made. The owner ranked it over a gain's ceiling, with or without a release, on one minute of his own mix at one loudness, and its middle and side weighing over the same on left and right (`docs/limiter.md`). Under in three respects. It is a render's work only: on a mix that is over the ceiling throughout, a minute takes about 50 seconds of one core, where every leader named plays live, so what is played is the gain's ceiling and the render is not what was monitored. Its weights are the smoothed spectrum, the plainest thing of the kind, where the paper uses a model of masking. And it has met one ear on one minute, and no leader on the same sound.",
+      "verdict": "under",
+      "gap": "Render only, where the leaders play theirs live; weighed by a smoothed spectrum, not a model of masking; heard by one person on one minute, never beside a leader",
+      "next": "Measure how few steps and how short a frame keep what was heard, to see whether a form of it can play live; then the owner's ear on more than one song",
+      "proof": [
+        "what_is_well_under_the_ceiling_comes_out_as_it_went_in",
+        "a_mix_driven_over_the_ceiling_comes_out_within_a_tenth_of_a_decibel_of_it",
+        "told_not_to_mind_between_the_samples_it_holds_by_the_sample_exactly",
+        "it_puts_less_where_the_sound_is_quiet_than_a_hard_clip_does",
+        "the_side_is_changed_less_than_by_clipping_each_side_alone",
+        "the_same_on_both_sides_goes_out_the_same_on_both_sides",
+        "it_is_one_frame_late_and_the_frame_follows_the_rate",
+        "silence_goes_out_as_silence_and_reset_forgets_what_was_playing"
+      ]
     }
   ]
 }

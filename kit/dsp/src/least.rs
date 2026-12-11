@@ -1,0 +1,565 @@
+//! A ceiling held by the least change that holds it
+//! (`docs/limiter.md`, "Stage 5").
+//!
+//! A gain turns the whole sound down for the sake of its highest
+//! sample. This changes only what has to change, and puts the change
+//! where the sound itself hides it: frame by frame it finds the
+//! output nearest the input with nothing over the ceiling, where
+//! "nearest" weighs each part of the spectrum by one over how much
+//! of the sound is there. The change is weighed as middle and side,
+//! each against its own spectrum on one scale, so the side, which is
+//! quiet, is not spent to spare the middle. In the later turns each
+//! frame is held at four times the rate, so what stands between the
+//! samples is held too, to within a tenth of a decibel; a `Ceiling`
+//! after it has that tenth to do and is what guarantees the hold.
+//!
+//! It is a render's work. A frame is solved all at once, on the
+//! sample that completes it, in some hundreds of transforms: far
+//! more than a block of sound played live can pay for. Nothing here
+//! allocates after `new`.
+//!
+//! After Defraene, van Waterschoot, Ferreau, Diehl and Moonen,
+//! "Real-time perception-based clipping of audio signals using
+//! convex optimization", 2012. Theirs weighs by a model of masking;
+//! this weighs by the smoothed spectrum, which is the plainest thing
+//! of that kind, and was chosen by ear over a gain on 11 December
+//! 2026.
+
+use crate::bands::Fft;
+
+/// The turns a frame is given, and how many of the last of them hold
+/// it between the samples.
+const TURNS: usize = 100;
+const LATE: usize = 40;
+
+/// How many times the rate a frame is held at between the samples,
+/// and how many times over it is clipped there and brought back each
+/// turn: the bringing back lets a little through again.
+const FINER: usize = 4;
+const PASSES: usize = 2;
+
+/// A frame with nothing over this much of the ceiling is let by as it
+/// is. Under the ceiling by the sample a frame can still stand over
+/// it between the samples, by 3 dB at the very worst.
+const IDLE: f64 = 0.7;
+
+/// How far each way a part of the spectrum is smoothed to weigh the
+/// change: a third of an octave.
+const SPREAD: f64 = 1.26;
+
+/// The weights never stand further apart than this, in power: change
+/// is not free anywhere, however loud the sound is there.
+const SPAN: f64 = 1e-4;
+
+/// The frame at rates to 50 kHz, doubled for each doubling above: 21
+/// ms, long enough to tell a bass from what rides on it.
+const FRAME: usize = 1024;
+
+#[derive(Clone)]
+pub struct LeastChange {
+    size: usize,
+    between: bool,
+    ceiling: f64,
+    small: Fft,
+    large: Fft,
+    window: Vec<f64>,
+    // The last frame's worth of each side as it came in, and what is
+    // owed out: both are rings of the frame's length.
+    kept: [Vec<f64>; 2],
+    owed: [Vec<f64>; 2],
+    at: usize,
+    // The frame being solved, as left and right: where it is, where
+    // it was a turn ago, and the point the next turn starts from.
+    now: [Vec<f64>; 2],
+    was: [Vec<f64>; 2],
+    lean: [Vec<f64>; 2],
+    // The frame's own spectrum as middle (real part) and side, the
+    // weights for each, and room to work in at both sizes.
+    aim: [Vec<f64>; 2],
+    weigh: [Vec<f64>; 2],
+    sums: Vec<f64>,
+    re: Vec<f64>,
+    im: Vec<f64>,
+    solved: u32,
+}
+
+impl LeastChange {
+    /// `between`: hold what stands between the samples as well.
+    pub fn new(rate: f32, between: bool) -> Self {
+        let size = FRAME << ((rate / 50_000.0).max(1.0).log2().ceil() as usize).min(2);
+        let window = (0..size)
+            .map(|n| 0.5 - 0.5 * (std::f64::consts::TAU * n as f64 / size as f64).cos())
+            .collect();
+        let zeros = |n: usize| [vec![0.0; n], vec![0.0; n]];
+        Self {
+            size,
+            between,
+            ceiling: 1.0,
+            small: Fft::new(size),
+            large: Fft::new(size * FINER),
+            window,
+            kept: zeros(size),
+            owed: zeros(size),
+            at: 0,
+            now: zeros(size),
+            was: zeros(size),
+            lean: zeros(size),
+            aim: zeros(size),
+            weigh: zeros(size),
+            sums: vec![0.0; size / 2 + 2],
+            re: vec![0.0; size * FINER],
+            im: vec![0.0; size * FINER],
+            solved: 0,
+        }
+    }
+
+    /// How late what comes out is, in samples: one frame.
+    pub fn delay(&self) -> usize {
+        self.size
+    }
+
+    pub fn set_ceiling(&mut self, ceiling: f32) {
+        self.ceiling = ceiling.max(1e-6) as f64;
+    }
+
+    /// How many frames have been solved since the last `reset`, the
+    /// rest having been let by: for a meter, and for the tests.
+    pub fn solved(&self) -> u32 {
+        self.solved
+    }
+
+    pub fn reset(&mut self) {
+        self.kept.iter_mut().for_each(|k| k.fill(0.0));
+        self.owed.iter_mut().for_each(|o| o.fill(0.0));
+        (self.at, self.solved) = (0, 0);
+    }
+
+    pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        let at = self.at;
+        let out = (self.owed[0][at] as f32, self.owed[1][at] as f32);
+        (self.owed[0][at], self.owed[1][at]) = (0.0, 0.0);
+        (self.kept[0][at], self.kept[1][at]) = (left as f64, right as f64);
+        self.at = (at + 1) % self.size;
+        // Half a frame on from the last: the frame that ends here is
+        // whole, oldest sample first from where the ring now stands.
+        if self.at.is_multiple_of(self.size / 2) {
+            self.frame();
+        }
+        out
+    }
+
+    // The frame that has just been completed: solved if it needs to
+    // be, and laid into what is owed under the window.
+    fn frame(&mut self) {
+        let (size, at) = (self.size, self.at);
+        let mut top = 0.0f64;
+        for side in 0..2 {
+            for n in 0..size {
+                let v = self.kept[side][(at + n) % size];
+                self.now[side][n] = v;
+                top = top.max(v.abs());
+            }
+        }
+        let idle = if self.between { IDLE } else { 1.0 };
+        if top > self.ceiling * idle {
+            self.solve();
+            self.solved += 1;
+        }
+        for side in 0..2 {
+            for n in 0..size {
+                self.owed[side][(at + n) % size] += self.window[n] * self.now[side][n];
+            }
+        }
+    }
+
+    // `now` holds the frame as it came in, and is left holding the
+    // nearest thing to it that keeps the ceiling. Steps down the slope
+    // of the weighed change, each brought back under the ceiling, and
+    // each started a little past the last in the way it was going
+    // (Nesterov's momentum), which is what makes a hundred enough.
+    fn solve(&mut self) {
+        let (size, ceiling) = (self.size, self.ceiling);
+        self.aim_and_weights();
+        for side in 0..2 {
+            for n in 0..size {
+                let v = self.now[side][n].clamp(-ceiling, ceiling);
+                (self.now[side][n], self.was[side][n], self.lean[side][n]) = (v, v, v);
+            }
+        }
+        let mut pace = 1.0f64;
+        for turn in 0..TURNS {
+            self.slope();
+            // `re` and `im` now hold the slope for left and right.
+            for n in 0..size {
+                (self.was[0][n], self.was[1][n]) = (self.now[0][n], self.now[1][n]);
+                self.now[0][n] = self.lean[0][n] - self.re[n];
+                self.now[1][n] = self.lean[1][n] - self.im[n];
+            }
+            match self.between && turn >= TURNS - LATE {
+                true => self.hold_between(),
+                false => self
+                    .now
+                    .iter_mut()
+                    .flatten()
+                    .for_each(|v| *v = v.clamp(-ceiling, ceiling)),
+            }
+            let next = (1.0 + (1.0 + 4.0 * pace * pace).sqrt()) / 2.0;
+            let carry = (pace - 1.0) / next;
+            pace = next;
+            for side in 0..2 {
+                for n in 0..size {
+                    let (now, was) = (self.now[side][n], self.was[side][n]);
+                    self.lean[side][n] = now + carry * (now - was);
+                }
+            }
+        }
+    }
+
+    // The frame's spectrum as middle and side, kept as the aim, and
+    // the weight of a change at each part of each: one over the power
+    // there, smoothed a third of an octave each way, on one scale for
+    // both so that the quieter of the two weighs the more.
+    //
+    // Middle goes in as the real part and side as the imaginary, so
+    // one transform does both: at each part of the spectrum the two
+    // are told apart by it and its mirror.
+    fn aim_and_weights(&mut self) {
+        let (size, half) = (self.size, self.size / 2);
+        for n in 0..size {
+            let (l, r) = (self.now[0][n], self.now[1][n]);
+            (self.re[n], self.im[n]) = ((l + r) * 0.5, (l - r) * 0.5);
+        }
+        self.small.run(&mut self.re, &mut self.im, false);
+        self.aim[0][..size].copy_from_slice(&self.re[..size]);
+        self.aim[1][..size].copy_from_slice(&self.im[..size]);
+        let mut least = f64::INFINITY;
+        let mut most = 0.0f64;
+        for which in 0..2 {
+            // Running sums of the power, so any stretch is a difference.
+            self.sums[0] = 0.0;
+            for k in 0..=half {
+                let (a, b) = (self.re[k], self.im[k]);
+                let (c, d) = (self.re[(size - k) % size], self.im[(size - k) % size]);
+                let power = match which {
+                    0 => ((a + c).powi(2) + (b - d).powi(2)) * 0.25,
+                    _ => ((a - c).powi(2) + (b + d).powi(2)) * 0.25,
+                };
+                self.sums[k + 1] = self.sums[k] + power;
+            }
+            for k in 0..=half {
+                let from = (k as f64 / SPREAD) as usize;
+                let to = ((k as f64 * SPREAD) as usize + 2).min(half + 1);
+                let mean = (self.sums[to] - self.sums[from]) / (to - from) as f64;
+                self.weigh[which][k] = mean;
+                most = most.max(mean);
+            }
+        }
+        let floor = (most * SPAN).max(f64::MIN_POSITIVE);
+        for which in 0..2 {
+            for k in 0..=half {
+                let held = self.weigh[which][k].max(floor);
+                self.weigh[which][k] = held;
+                least = least.min(held);
+            }
+        }
+        self.weigh
+            .iter_mut()
+            .flatten()
+            .take(2 * size)
+            .for_each(|w| *w = least / *w);
+        // `take` over the flattened pair covers both in full; the
+        // upper halves are not read.
+    }
+
+    // The slope of the weighed change at `lean`, left as left in `re`
+    // and right in `im`: how far `lean` is from the aim, as middle and
+    // side, each part weighed, and turned back into left and right.
+    fn slope(&mut self) {
+        let (size, half) = (self.size, self.size / 2);
+        for n in 0..size {
+            let (l, r) = (self.lean[0][n], self.lean[1][n]);
+            (self.re[n], self.im[n]) = ((l + r) * 0.5, (l - r) * 0.5);
+        }
+        self.small.run(&mut self.re, &mut self.im, false);
+        for k in 0..=half {
+            let j = (size - k) % size;
+            let (a, b) = (self.re[k] - self.aim[0][k], self.im[k] - self.aim[1][k]);
+            let (c, d) = (self.re[j] - self.aim[0][j], self.im[j] - self.aim[1][j]);
+            // Middle and side at this part, each a real and an
+            // imaginary part, weighed.
+            let (wm, ws) = (self.weigh[0][k], self.weigh[1][k]);
+            let (mr, mi) = ((a + c) * 0.5 * wm, (b - d) * 0.5 * wm);
+            let (sr, si) = ((b + d) * 0.5 * ws, (c - a) * 0.5 * ws);
+            (self.re[k], self.im[k]) = (mr - si, mi + sr);
+            (self.re[j], self.im[j]) = (mr + si, sr - mi);
+        }
+        self.small.run(&mut self.re, &mut self.im, true);
+        // Back to left and right, and half a step: the turn to middle
+        // and side and back doubles the slope.
+        let scale = 0.5 / size as f64;
+        for n in 0..size {
+            let (m, s) = (self.re[n] * scale, self.im[n] * scale);
+            (self.re[n], self.im[n]) = (m + s, m - s);
+        }
+    }
+
+    // `now` clipped at `FINER` times the rate and brought back, so
+    // what stands between its samples is under the ceiling too, but
+    // for what the bringing back lets through. Left goes as the real
+    // part and right as the imaginary: clipping each is clipping both.
+    fn hold_between(&mut self) {
+        let (size, half, ceiling) = (self.size, self.size / 2, self.ceiling);
+        let wide = size * FINER;
+        for _ in 0..PASSES {
+            self.re[..size].copy_from_slice(&self.now[0]);
+            self.im[..size].copy_from_slice(&self.now[1]);
+            self.small.run(&mut self.re, &mut self.im, false);
+            // The upper half of the spectrum goes to the top of the
+            // wider one, the part at half the rate shared between
+            // the two, and nothing between.
+            for k in 1..half {
+                (self.re[wide - k], self.im[wide - k]) = (self.re[size - k], self.im[size - k]);
+            }
+            let (nr, ni) = (self.re[half] * 0.5, self.im[half] * 0.5);
+            self.re[half..=wide - half].fill(0.0);
+            self.im[half..=wide - half].fill(0.0);
+            (self.re[half], self.im[half]) = (nr, ni);
+            (self.re[wide - half], self.im[wide - half]) = (nr, ni);
+            self.large.run(&mut self.re, &mut self.im, true);
+            let scale = 1.0 / size as f64;
+            for n in 0..wide {
+                self.re[n] = (self.re[n] * scale).clamp(-ceiling, ceiling);
+                self.im[n] = (self.im[n] * scale).clamp(-ceiling, ceiling);
+            }
+            self.large.run(&mut self.re, &mut self.im, false);
+            let (nr, ni) = (
+                self.re[half] + self.re[wide - half],
+                self.im[half] + self.im[wide - half],
+            );
+            for k in 1..half {
+                (self.re[size - k], self.im[size - k]) = (self.re[wide - k], self.im[wide - k]);
+            }
+            (self.re[half], self.im[half]) = (nr, ni);
+            self.small.run(&mut self.re, &mut self.im, true);
+            let scale = 1.0 / (FINER * size) as f64;
+            for n in 0..size {
+                (self.now[0][n], self.now[1][n]) = (self.re[n] * scale, self.im[n] * scale);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Loudness;
+
+    const RATES: [f32; 3] = [44_100.0, 48_000.0, 96_000.0];
+
+    fn db(x: f64) -> f64 {
+        20.0 * x.max(1e-12).log10()
+    }
+
+    // What comes out for what went in, lined up with it.
+    fn through(least: &mut LeastChange, x: &[(f32, f32)]) -> Vec<(f32, f32)> {
+        let late = least.delay();
+        (0..x.len() + late)
+            .map(|i| {
+                let (l, r) = x.get(i).copied().unwrap_or((0.0, 0.0));
+                least.next(l, r)
+            })
+            .skip(late)
+            .collect()
+    }
+
+    // A made mix: a low drum struck four times a second under two
+    // held notes and a little hiss, the hiss and one note leaning to
+    // one side. Its highest sample is `peak`.
+    fn mix(rate: f32, seconds: f32, peak: f32) -> Vec<(f32, f32)> {
+        let n = (rate * seconds) as usize;
+        let mut seed = 0x2545_f491_4f6c_dd1du64;
+        let mut noise = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 40) as f32 / (1u64 << 23) as f32 - 1.0
+        };
+        let raw: Vec<(f32, f32)> = (0..n)
+            .map(|i| {
+                let t = i as f32 / rate;
+                let since = t % 0.25;
+                let drum = (std::f32::consts::TAU * 60.0 * t).sin() * (-since * 18.0).exp();
+                let a = 0.25 * (std::f32::consts::TAU * 220.0 * t).sin();
+                let b = 0.15 * (std::f32::consts::TAU * 1318.5 * t).sin();
+                let hiss = 0.02 * noise();
+                (drum + a + 0.3 * b + 0.2 * hiss, drum + a + b + hiss)
+            })
+            .collect();
+        let top = raw
+            .iter()
+            .fold(0.0f32, |m, &(l, r)| m.max(l.abs()).max(r.abs()));
+        raw.iter()
+            .map(|&(l, r)| (l * peak / top, r * peak / top))
+            .collect()
+    }
+
+    fn top(x: &[(f32, f32)]) -> f64 {
+        x.iter()
+            .fold(0.0f32, |m, &(l, r)| m.max(l.abs()).max(r.abs())) as f64
+    }
+
+    // The power of a difference, of either side or of the side signal.
+    fn power(x: impl Iterator<Item = f64>) -> f64 {
+        let (sum, n) = x.fold((0.0, 0usize), |(s, n), v| (s + v * v, n + 1));
+        sum / n.max(1) as f64
+    }
+
+    // The power of `x` at `hz`, by a plain sum against a turning point.
+    fn at_hz(x: &[f64], hz: f64, rate: f64) -> f64 {
+        let (mut re, mut im) = (0.0, 0.0);
+        for (n, &v) in x.iter().enumerate() {
+            let turn = std::f64::consts::TAU * hz * n as f64 / rate;
+            re += v * turn.cos();
+            im += v * turn.sin();
+        }
+        (re * re + im * im) / (x.len() as f64).powi(2)
+    }
+
+    #[test]
+    fn it_is_one_frame_late_and_the_frame_follows_the_rate() {
+        for (rate, frame) in [
+            (44_100.0, 1024),
+            (48_000.0, 1024),
+            (96_000.0, 2048),
+            (192_000.0, 4096),
+        ] {
+            assert_eq!(LeastChange::new(rate, true).delay(), frame, "{rate} Hz");
+        }
+    }
+
+    #[test]
+    fn what_is_well_under_the_ceiling_comes_out_as_it_went_in() {
+        for rate in RATES {
+            let x = mix(rate, 1.0, 0.6);
+            let mut least = LeastChange::new(rate, true);
+            let out = through(&mut least, &x);
+            let off = power(x.iter().zip(&out).map(|(a, b)| (a.0 - b.0) as f64));
+            let of = power(x.iter().map(|a| a.0 as f64));
+            assert!(
+                db((off / of).sqrt()) < -120.0,
+                "{rate} Hz: {} dB",
+                db((off / of).sqrt())
+            );
+            assert_eq!(least.solved(), 0, "{rate} Hz");
+        }
+    }
+
+    #[test]
+    fn a_mix_driven_over_the_ceiling_comes_out_within_a_tenth_of_a_decibel_of_it() {
+        // Further over it lets a little more by, 0.10 dB at 9 over
+        // and 0.16 at 12, which the ceiling after takes.
+        for rate in RATES {
+            for over_db in [3.0f32, 6.0] {
+                let x = mix(rate, 2.0, 10f32.powf(over_db / 20.0));
+                let mut least = LeastChange::new(rate, true);
+                let out = through(&mut least, &x);
+                let mut meter = Loudness::new(rate);
+                out.iter().for_each(|&(l, r)| meter.next(l, r));
+                assert!(least.solved() > 0);
+                assert!(
+                    db(top(&out)) <= 0.1,
+                    "{rate} Hz, {over_db} dB over: {:.3} dB by the sample",
+                    db(top(&out))
+                );
+                assert!(
+                    meter.true_peak() <= 0.1,
+                    "{rate} Hz, {over_db} dB over: {:.3} dB between the samples",
+                    meter.true_peak()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn told_not_to_mind_between_the_samples_it_holds_by_the_sample_exactly() {
+        let rate = 48_000.0;
+        let x = mix(rate, 2.0, 2.0);
+        let mut least = LeastChange::new(rate, false);
+        least.set_ceiling(0.5);
+        let out = through(&mut least, &x);
+        // Two frames overlap under a window that sums to one, each
+        // held, so the sum is held to the rounding of an f32.
+        assert!(top(&out) <= 0.5 + 1e-6, "{}", top(&out));
+    }
+
+    #[test]
+    fn it_puts_less_where_the_sound_is_quiet_than_a_hard_clip_does() {
+        let rate = 48_000.0;
+        let x = mix(rate, 2.0, 2.0);
+        let mut least = LeastChange::new(rate, false);
+        let out = through(&mut least, &x);
+        // Between the second note and the top there is nothing but
+        // hiss: what a clip makes of the drum lands there.
+        let ours: Vec<f64> = x
+            .iter()
+            .zip(&out)
+            .map(|(a, b)| (b.1 - a.1) as f64)
+            .collect();
+        let clip: Vec<f64> = x
+            .iter()
+            .map(|a| (a.1.clamp(-1.0, 1.0) - a.1) as f64)
+            .collect();
+        let quiet = |e: &[f64]| {
+            (0..40)
+                .map(|k| at_hz(e, 3000.0 + 211.0 * k as f64, rate as f64))
+                .sum::<f64>()
+        };
+        let less = 10.0 * (quiet(&clip) / quiet(&ours)).log10();
+        assert!(
+            less > 10.0,
+            "only {less:.1} dB less than a hard clip from 3 to 11 kHz"
+        );
+    }
+
+    #[test]
+    fn the_side_is_changed_less_than_by_clipping_each_side_alone() {
+        let rate = 48_000.0;
+        let x = mix(rate, 2.0, 2.0);
+        let mut least = LeastChange::new(rate, false);
+        let out = through(&mut least, &x);
+        let side = |p: (f32, f32)| (p.0 - p.1) as f64;
+        let ours = power(x.iter().zip(&out).map(|(&a, &b)| side(b) - side(a)));
+        let clip = power(
+            x.iter()
+                .map(|&a| side((a.0.clamp(-1.0, 1.0), a.1.clamp(-1.0, 1.0))) - side(a)),
+        );
+        let less = 10.0 * (clip / ours).log10();
+        assert!(
+            less > 3.0,
+            "the side changed only {less:.1} dB less than by a clip on each side"
+        );
+    }
+
+    #[test]
+    fn the_same_on_both_sides_goes_out_the_same_on_both_sides() {
+        let rate = 48_000.0;
+        let x: Vec<(f32, f32)> = mix(rate, 1.0, 2.0).iter().map(|&(l, _)| (l, l)).collect();
+        let mut least = LeastChange::new(rate, true);
+        let out = through(&mut least, &x);
+        let apart = out.iter().fold(0.0f32, |m, &(l, r)| m.max((l - r).abs()));
+        assert!(apart < 1e-6, "{apart}");
+    }
+
+    #[test]
+    fn silence_goes_out_as_silence_and_reset_forgets_what_was_playing() {
+        let rate = 48_000.0;
+        let mut least = LeastChange::new(rate, true);
+        assert!((0..4096).all(|_| least.next(0.0, 0.0) == (0.0, 0.0)));
+        mix(rate, 0.5, 2.0).iter().for_each(|&(l, r)| {
+            least.next(l, r);
+        });
+        least.reset();
+        assert!((0..4096).all(|_| least.next(0.0, 0.0) == (0.0, 0.0)));
+        assert_eq!(least.solved(), 0);
+    }
+}
