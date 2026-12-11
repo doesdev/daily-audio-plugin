@@ -107,7 +107,22 @@ find what they find at the full rate and not at half of it,
 Brimful's ceiling held by true peak keeps the design of the plain
 rates (`Ceiling::finest`), and before that ceiling Brimful holds
 what is over by the least change that holds it
-(`kit_dsp::LeastChange`), which no block played live could pay for. Playing keeps its boundaries, and As
+(`kit_dsp::LeastChange`), which is far heavier than its playing.
+
+### Playing it
+
+A render that is better than what was played is a render nobody has
+heard until it is made. Where the full path is a rate that is no
+trouble: the Oversampling setting plays at any rate a render takes.
+Where it is something else, a plugin ships the kit's When playing
+setting as well (`kit::play_best`, Light or As rendered, Light where
+it starts, beside When rendering in Settings), and takes the full
+path whenever `kit::takes_best` says: in a render at Best, and
+playing or rendering alike at As rendered, so that a render is then
+what was played. As rendered may be as late and as heavy as it must;
+the manual says how late and how heavy, measured. Brimful has it.
+Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ are owed it
+(`docs/daily-run.md`, the Played column). Playing keeps its boundaries, and As
 playing renders what is heard.
 
 A plugin with the guard for bass on the sides also does that with no

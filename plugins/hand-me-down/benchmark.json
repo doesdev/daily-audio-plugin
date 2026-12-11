@@ -62,6 +62,7 @@
     "eq": "It splits a sound into its hits and what rings after; the tone of either is an equaliser's work, and the kit's is a plugin of its own beside this one",
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": "Nothing in it is made cheaper while playing: the hit is cut from the body by the same filters, at the same rate, in a render",
-    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
   }
 }

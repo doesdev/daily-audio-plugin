@@ -57,6 +57,7 @@
     "eq": "It is the kit's transformer alone, as Kit EQ is the kit's equaliser alone",
     "coil": "It is the kit's transformer alone; a coil is a band of an equaliser, and this has no bands",
     "render": true,
-    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again"
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
   }
 }

@@ -207,39 +207,44 @@ day's new plugin.
 
 The line-up as it stands, by `tools` in each `benchmark.json`:
 
-| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil | Render | Dither |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no | yes | no |
-| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no | yes | no |
-| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | yes | no |
-| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
-| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no |
-| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no | no |
-| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no |
-| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no |
-| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no |
-| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no |
-| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
-| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no | no |
-| Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no |
-| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no |
-| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
-| Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes | no |
-| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no |
-| Henry | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
-| Ballast | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
-| Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes | no |
-| Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes | no |
-| Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no |
-| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
-| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no |
-| Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | yes |
-| Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no |
-| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no |
-| Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no |
-| Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no |
+| | Mix | Match | Mid/side | Tube | Transformer | Quality | Levels | Stereo | Bands | EQ | Coil | Render | Dither | Played |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Undertow | yes | yes | yes | yes | no | yes | yes | yes | yes | no | no | yes | no | no |
+| Ironside | yes | yes | yes | no | yes | yes | yes | yes | yes | no | no | yes | no | no |
+| Cone Rider | yes | yes | yes | no | no | yes | yes | yes | yes | no | no | yes | no | no |
+| Lodestone | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
+| Hand-Me-Down | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no |
+| Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no |
+| Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
+| Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | next |
+| Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no |
+| Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
+| Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
+| Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no |
+| Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | next |
+| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no | next |
+| Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no |
+| Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes | no | no |
+| Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
+| Henry | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no |
+| Ballast | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no |
+| Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes | no | no |
+| Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes | no | no |
+| Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no |
+| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | next |
+| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | next |
+| Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | yes | yes |
+| Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
+| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no |
+| Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no |
+| Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
+
+"Next" under Played is owed, not declined: those make something
+cheaper while playing that is not a rate, and cannot yet play their
+full path. Each gets the kit's When playing setting once its full path
+has been measured played.
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 

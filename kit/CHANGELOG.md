@@ -6,6 +6,14 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-11
 
+- A plugin whose render takes a fuller path than playing can now let
+  that path be played: When playing, in Settings, Light or As
+  rendered. As rendered is late and heavy, and is for hearing what a
+  render will be before making it. Brimful is the first with it.
+- The least-change ceiling can spread its work so that it can be
+  played, and costs about half what it did, to make or to play.
+- Every transform in the kit is about a quarter quicker, with the
+  same result to the last bit.
 - A new way to hold a ceiling in a render: not by turning the whole
   sound down when one part of it is over, but by the least change
   that holds it, put where the sound itself hides it. What rides on

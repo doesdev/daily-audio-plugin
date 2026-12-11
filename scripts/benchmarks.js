@@ -103,7 +103,11 @@ export const TOOLS = {
   // starts at Best, and takes the full path in a render. A bend's own
   // and an equaliser's are that setting too.
   render: ['kit::render_best(', 'kit::render_quality(', 'kit::eq_render('],
-  dither: 'kit::dither('
+  dither: 'kit::dither(',
+  // The other half of that rule: a full path that is not a rate can
+  // be played too, light until asked, so what a render will be can
+  // be heard before it is made (`docs/quality.md`, "Playing it").
+  played: 'kit::play_best('
 }
 
 // A plugin says of each tool either `true`, and then its source has
