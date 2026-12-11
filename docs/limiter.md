@@ -899,6 +899,61 @@ a hundredth, the gain of the mids moving 0.72 dB where it moved
 0.64). Two files, one with each, were made for him beside the
 first.
 
+## In his words: the measures rebuilt round the listening, 11 December
+
+His ranking and a look back at how another project of his came to
+trust its measures said the same five things about these: he judged
+by section and they read a minute; he used seven words and they had
+four figures; the files were matched by plain level and not by
+loudness; nobody knew how repeatable his own calls were; and he had
+never heard the change itself. The first three are now answered in
+the kit (`kit_test::words`, run on a recording by
+`what_is_said_of_a_recording`); the last two are for the next set of
+files.
+
+**Loudness.** The nine files were matched to a hundredth of a
+decibel of plain level. By the standard's loudness the eight that
+share Brimful's bands lie within 0.15 LU of each other, Stage 5's
+three the loudest by 0.1; the ceiling alone is 0.35 LU quieter than
+the rest, because it has no lift in the top. So the ranking of the
+eight stands, and part of "the energy sucked out" of the ninth was
+level. Files for him are matched by loudness from here on.
+
+**A figure a word**, each tested on a made change that is only that
+word, and each kept because it orders his files his way:
+
+| His word | The figure | On his files |
+|---|---|---|
+| Punchy | Edge: of the loudest strikes, how much of the first 3 ms over 2 kHz is kept, against that band between the strikes | Stage 5's three keep it whole (0.0 dB); the gain's ceilings lose 2.4 to 2.7; the bend 1.4; the ceiling alone 3.0 |
+| | Rise: how steep the steepest rise is left | First sketch -0.8, true peak held -1.2, middle and side -1.7; the gains -1.9 to -2.1; the bend -2.5; the ceiling alone -2.9 |
+| Softened hits | Sag: how far the 50 to 150 ms after a strike are held under | 5 ms then 60 ms is the only one that sags, 0.3 dB |
+| Pumpy, muddled, steady | How far a band's gain strays, every 5 ms | 500 Hz to 2 kHz: as shipped 1.2, 5 ms 1.4, 10 ms 1.7, 5 then 60 ms 2.0; Stage 5's three 0.6 to 0.7 |
+| The sides clear, sparkle kept | What is new in the sides that no fixed filter accounts for, whole and over 6 kHz | Over 6 kHz: Stage 5's three -27 to -30 dB, the gains -14.5 to -16.7. Whole: middle and side -17.9, true peak held -14.3, first sketch -13.7, which is his order of the three |
+| Darker, leaning high, mids pushed | Each of five bands against the whole | As found from the files before |
+| Wider, narrower | The side over the middle | As before: it follows him for the bend and the releases and not for Stage 5, where the figure above does |
+
+**By section**, 5 seconds at a time. The mids' gain strays least in
+the first sketch in every one of the twelve, then with the true peak
+held, then with middle and side, by 0.05 to 0.2 dB a step: what he
+heard between 11 and 25 seconds is there all along and is small. The
+sides are cleaner with middle and side in every section, by 2 to 8
+dB, the hot ones among them. The gain's ceilings move the mids most
+from 25 to 30 and 40 to 45 seconds, which are not the loudest
+sections but the ones after them.
+
+Two things this corrects. The strike figures of 10 December read a
+level over 10 ms and had the unusable file the punchiest; Edge and
+Rise read the shape of the strike and have it the least. And the
+strikes were being placed some milliseconds into themselves, where
+they stand highest over what went before; they are now placed at
+their start.
+
+What it does not do: every figure here was chosen because it agreed
+with him, on one minute, heard unblinded, which is fitting by hand.
+None knows what the sound hides. They are under the bar in
+`kit/benchmarks.json` until they keep their order on a second song
+and in blind trials.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
