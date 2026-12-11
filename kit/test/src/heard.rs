@@ -112,7 +112,7 @@ fn frame(sound: &[f32], at: usize, window: &[f64], re: &mut [f64], im: &mut [f64
 // before, and what that leaves: the masker and what is new.
 // How many samples the sound after is behind the sound before, up to
 // a twentieth of a second either way: where the two go together best.
-fn lateness(rate: f32, before: &[f32], after: &[f32]) -> isize {
+pub(crate) fn lateness(rate: f32, before: &[f32], after: &[f32]) -> isize {
     let n = before.len().min(after.len());
     let size = (2 * n).next_power_of_two();
     let (mut x_re, mut x_im) = (vec![0.0; size], vec![0.0; size]);
@@ -141,7 +141,7 @@ fn lateness(rate: f32, before: &[f32], after: &[f32]) -> isize {
         .unwrap_or(0)
 }
 
-fn parted(rate: f32, before: &[f32], after: &[f32]) -> (Vec<f32>, Vec<f32>) {
+pub(crate) fn parted(rate: f32, before: &[f32], after: &[f32]) -> (Vec<f32>, Vec<f32>) {
     // The two are lined up first, so the filter has only what a
     // filter does left to account for.
     let late = lateness(rate, before, after);

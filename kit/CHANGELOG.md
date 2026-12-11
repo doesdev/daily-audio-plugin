@@ -11,6 +11,10 @@ is in that plugin's own `CHANGELOG.md`.
   that holds it, put where the sound itself hides it. What rides on
   a drum is no longer turned down with the drum, and the sides keep
   their detail.
+- A new tool for the tests reads a master against what went in, in
+  the words a listener uses: louder, darker, wider, the sides clear,
+  pumpy, punchy, softened, and where in the song. Nothing a plugin
+  does changes.
 
 ## 2026-12-10
 

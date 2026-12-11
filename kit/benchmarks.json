@@ -1758,6 +1758,36 @@
         "it_is_one_frame_late_and_the_frame_follows_the_rate",
         "silence_goes_out_as_silence_and_reset_forgets_what_was_playing"
       ]
+    },
+    {
+      "id": "in-his-words",
+      "what": "A change to a sound read in the words a listener used for it: punchy, softened, pumpy, darker, the sides clear, and better here than there",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "ITU-R BS.1387 (PEAQ)",
+          "does": "The standard measure of audible damage: an ear model, the noise to mask ratio and the loudness of the disturbance among its outputs, mapped to a grade by a net trained on listening tests. Made for small damage near the threshold, as codecs do",
+          "source": "https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1387-2-202305-I!!MSW-E.docx"
+        },
+        {
+          "who": "Rnonlin (Tan, Moore, Zacharov and Mattila, 2004)",
+          "does": "For nonlinear distortion: how well the sound before and after go together in each of the ear's bands, frame by frame, weighted and averaged; fitted to listeners' ratings of clipped and bent music and speech",
+          "source": "https://aes2.org/publications/elibrary-page/?id=13013"
+        }
+      ],
+      "ours": "kit_test::words::said reads the sound before and after, left and right, and gives one figure for each word the owner used when he ranked nine masters of one minute of his own mix on 11 December 2026: louder (integrated loudness, so two masters are matched before they are compared), tone in five bands, width, what is new in the sides and in the sides over 6 kHz that no fixed filter accounts for, how far each band's gain strays read every 5 ms, and at the loudest quarter of the strikes how much of the first 3 ms over 2 kHz is kept, how steep the steepest rise is left and how far the 50 to 150 ms after are held under. Those that move with time are also given in sections of 5 seconds, with which sections were the loud ones, since he judged by section. Each is tested on a made change that is only that word: a gain reads as louder and nothing else, a duck after each strike as a sag and as movement with the edge kept, a strike's first milliseconds turned down as a lost edge with no sag, narrowed sides as narrower and still clear, hiss in the sides as new. On his nine files they put his order where the four figures of `heard` could not: the three he ranked first keep the strikes' edge whole and have 10 to 15 dB less new in the top of the sides, his first of those three has the least new in the sides, the one he called softened and pumpy has the most movement and the only sag, and the one he called unusable keeps the least edge and rise (`docs/limiter.md`). Under: every figure was chosen because it agreed with one listener on one minute, which is fitting by hand; none knows what the sound hides, as `heard` and both leaders do; and none has been held to a leader's figure or to a listening test with more than one listener or a blind trial.",
+      "verdict": "under",
+      "gap": "Chosen to agree with one listener on one minute of one mix, heard unblinded; no model of masking; no leader's figures on the same sounds",
+      "next": "Hold them to a second song and to blind, repeated trials of his, and drop any that does not keep its order there",
+      "proof": [
+        "nothing_changed_reads_as_nothing_in_every_word",
+        "a_gain_and_a_delay_read_as_louder_and_as_nothing_else",
+        "the_top_taken_off_reads_as_darker_and_not_as_movement",
+        "a_gain_that_ducks_after_each_strike_reads_as_a_sag_and_as_movement_with_the_edge_kept",
+        "a_strike_turned_down_for_its_first_milliseconds_loses_its_edge_and_its_rise_and_does_not_sag",
+        "sides_turned_down_read_narrower_and_as_clear_and_hiss_put_in_them_reads_as_new",
+        "a_change_in_one_section_is_read_in_that_section_and_not_the_other"
+      ]
     }
   ]
 }
