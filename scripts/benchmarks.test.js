@@ -120,7 +120,8 @@ test('a plugin ships a mix and a level match, or says why not', (assert) => {
     eq: 'No',
     coil: 'No',
     render: 'No',
-    dither: 'No'
+    dither: 'No',
+    played: 'No'
   }
   const sheet = (tools) => ({
     plugin: 'echo',
@@ -170,6 +171,7 @@ test('mid and side, a valve and a transformer bring the kit\'s tools', (assert) 
       coil: no,
       render: no,
       dither: no,
+      played: no,
       ...tools
     }
   }, 'kit::mix(3), kit::level_match(8), ' + source)
@@ -223,11 +225,13 @@ test('a tool the kit gains is one every plugin answers for', (assert) => {
   assert.deepEqual(
     said({
       ...older, quality: true, levels: true, stereo: true, bands: true,
-      follow: true, eq: true, coil: true, render: true, dither: true
+      follow: true, eq: true, coil: true, render: true, dither: true,
+      played: true
     },
     'kit::oversampling(21), kit::level_link(24), kit::sides_from(26), ' +
       'kit::band_count(27), kit::key_from(40), kit::eq_bands(EqSet::Main, 100),' +
-      ' kit::coil_drive(50), kit::render_best(51), kit::dither(52),'),
+      ' kit::coil_drive(50), kit::render_best(51), kit::dither(52),' +
+      ' kit::play_best(53),'),
   [])
   // And saying yes is not having it.
   assert.true(said({
