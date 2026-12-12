@@ -53,7 +53,7 @@ pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,
 };
-pub use least::LeastChange;
+pub use least::{LeastChange, TONE};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};

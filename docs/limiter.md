@@ -1087,6 +1087,16 @@ ear and blind: the change weighed by how like a tone each part of
 the spectrum is, and less of the load given to it where what is over
 is over for long, the gain before it taking the rest.
 
+The tone-aware weighing is in the kit (`LeastChange::set_tone`),
+at nought in every plugin. What is taken for tone: each stretch of
+a third of an octave each way, by how far its geometric mean lies
+under its mean, 20 dB under being all tone; that much of 18 dB comes
+off what the stretch is credited with hiding. The kit's own is 67 dB
+apart from the file he ranked. A third blind set was made from it:
+the export as it is against the tone-aware one, on both stretches,
+two of each three the same. It goes into Brimful if it wins or ties
+on both.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building

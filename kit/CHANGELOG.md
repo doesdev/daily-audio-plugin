@@ -4,6 +4,12 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-12
+
+- The least-change ceiling can be told that a tone hides less than
+  noise as loud, and then puts less of its change under a voice or a
+  held note. No plugin tells it so yet, so nothing sounds different.
+
 ## 2026-12-11
 
 - A plugin whose render takes a fuller path than playing can now let
