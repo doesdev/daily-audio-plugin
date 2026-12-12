@@ -1,0 +1,63 @@
+{
+  "plugin": "kindling",
+  "kind": "Valve modelled synthesizer: notes made by modelled vacuum tubes and played from a keyboard",
+  "leaders": [
+    {
+      "who": "Knif Audio Knifonium by Brainworx",
+      "does": "Paid. Up to eight voices 'driven by up to 208 carefully-modeled vacuum tubes': two tube-driven oscillators (four waveforms on the first, three on the second, down to 64 feet), a Moog-style fourth-order ladder filter that self-oscillates, two envelopes (one hardwired to the VCA), an LFO, ring modulator with feedback, FM, sample and hold, Triode, Pentode and Saturated amp modes, unison, an arpeggiator and effects; tolerance modelling varies envelopes, pitch and LFO speed. Read 2026-12-12; its manual was not",
+      "source": "https://www.plugin-alliance.com/en/products/knif_audio_knifonium.html"
+    },
+    {
+      "who": "AIR Music Technology TubeSynth",
+      "does": "Paid. A polyphonic three-oscillator subtractive synth that 'emulates the sound of classic vintage analog poly-synths', on the modelling of AIR's Vacuum Pro, with a Drift modulation shape, a ramp envelope beside the usual two, and 'over 300' presets. Read 2026-12-12 on its page and KVR's; its user guide was not",
+      "source": "https://www.airmusictech.com/virtual-instruments/tubesynth/"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Every key's heat over the last four seconds, against the line where its valve can hold a note up and the line its heater brings it to: heavy where the note sounds, thin while it only warms or cools, so a cold key is seen climbing to the line, a chord climbing slower, and a key let go seen sinking under it. Neither leader draws what its valves are doing."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, the default a double-click away."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit. They are forgotten when the editor closes, as in every plugin on the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot, and the picture names each key and says in words how warm the newest is against where it sounds."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities; the picture draws at whatever size it is given."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and a voice neither leader has: notes that come up out of a valve's hiss as its cathode warms, starved and then round, and linger as it cools. But one oscillator a key and no filter, envelope, modulation or effects, where both leaders have all of these; both sides get the same sound; nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "A handful that show the warm-up, the starving, the shared supply and the cooling. TubeSynth ships over 300 and Knifonium hundreds."
+    }
+  },
+  "tools": {
+    "mix": "An instrument has nothing coming in to mix its sound against",
+    "match": "An instrument has nothing coming in to match its level to",
+    "mid_side": "Each key is one valve heard alike on both sides: there is no middle and side to part",
+    "tube": true,
+    "transformer": "Its notes are a tank and a valve, with no transformer in them",
+    "quality": true,
+    "levels": "An instrument has nothing coming in to set the level of: how hard the tank drives the valve is Regeneration, how hot the valve runs is Heater, and its Output is its one level",
+    "stereo": "It never parts the sound into middle and side, so there is no side to keep bass off",
+    "bands": "It is an instrument: there is no sound coming in for a Mix to blend it with, so there is no Mix to set by band",
+    "follow": "What moves its notes is each key's own heat, which is the instrument: there is no other sound for a sidechain to bring in",
+    "eq": "An instrument: its tone is the tank's, the valve's and its heat's, set by Ring, Plate, Heater and the tube window. An equaliser after it is another plugin in the chain",
+    "coil": "Its tank is tuned to each note and is the oscillator itself, not a band of an equaliser: there is no band for a coil to make",
+    "render": true,
+    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
+  }
+}

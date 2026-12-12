@@ -93,7 +93,18 @@ how it was last cut off. Left from it and not searched: the keys
 across the stereo field, or a core a side; hysteresis of the core's
 own, so what a key keeps is the iron's loop and not a setting; the
 inrush on an effect, a track switching a transformer on at its own
-hits; and a valve's warm-up played the same way.
+hits.
+
+The run of 2026-12-12 took the last of those, a valve's warm-up
+played, and made Kindling: every key switches on the heater of its
+own valve oscillator, so a note comes up out of the hiss as the
+cathode warms, starved and then round, lingers as it cools, and a
+chord on the shared supply warms slower. Left from it and not
+searched: the heat on an effect, a track's own level heating a valve
+it goes through, so a quiet passage lets it cool and starve; the keys
+across the stereo field, a valve a side warming apart; and a
+cathode's own slow wear, a valve that has been played hard for a
+long while emitting less.
 
 ### Waiting, with a bar to clear: the parity split
 

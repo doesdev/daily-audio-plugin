@@ -39,6 +39,25 @@ pub const HISS: f64 = 1e-5;
 // Where the tank is tuned before it is told.
 const FIRST_HZ: f32 = 220.0;
 
+/// How sharply a starved plate meets what its cathode emits: a
+/// cathode gives what is asked of it until it has no more, so the
+/// plate rises as the curve has it nearly to the most and then stops.
+/// `held_under` works its power out by squares and roots, so it is
+/// written there as well: change both.
+pub const EMISSION_KNEE: f64 = 6.0;
+
+/// `x` held under `most`, softly, as a starved plate holds it.
+#[inline]
+pub fn held_under(x: f64, most: f64) -> f64 {
+    // The sixth power and its root by squares and cube roots, which
+    // cost a fraction of a power taken whole on every sample of every
+    // voice.
+    let r = x / most;
+    let r2 = r * r;
+    let over = r2 * r2 * r2;
+    x / (1.0 + over).cbrt().sqrt()
+}
+
 /// The loop gain a valve resting at `bias` gives a small swing, at
 /// Regeneration `regen` (1 is the edge): the slope of its curve there.
 pub fn loop_gain(regen: f64, bias: f64, grid: f32, stage: usize) -> f64 {
@@ -100,6 +119,11 @@ pub struct ValveLoop {
     rest: f64,
     seed: u32,
     tube: Tube,
+    // The most current the cathode can give, on the plate's own scale:
+    // unbounded for a cathode at its working heat.
+    emission: f64,
+    // What the plate last gave the tank, held under the emission.
+    plate: f64,
 }
 
 impl ValveLoop {
@@ -126,6 +150,8 @@ impl ValveLoop {
             rest: 0.0,
             seed: seed.max(1),
             tube: Tube::new(rate),
+            emission: f64::INFINITY,
+            plate: 0.0,
         };
         made.tune();
         made
@@ -148,6 +174,21 @@ impl ValveLoop {
         self.leak_s = leak_s.max(1e-4);
         self.charge_s = charge_s.max(1e-5);
         self.rest = rest;
+    }
+
+    /// The most the plate can swing, as a cathode not yet at its heat
+    /// can give no more current than it emits: a starved valve. The
+    /// plate follows its curve nearly to it and then stops
+    /// (`held_under`), so a loop starved this far swings lower and
+    /// flatter at the top. `f64::INFINITY`, where it starts,
+    /// is a cathode at its working heat and the loop as it always was.
+    #[inline]
+    pub fn set_emission(&mut self, most: f64) {
+        self.emission = if most.is_nan() {
+            f64::INFINITY
+        } else {
+            most.max(1e-6)
+        };
     }
 
     #[inline]
@@ -180,6 +221,7 @@ impl ValveLoop {
 
     pub fn reset(&mut self) {
         (self.s1, self.s2, self.v, self.charge) = (0.0, 0.0, 0.0, 0.0);
+        self.plate = 0.0;
         (self.since, self.crossed, self.swung) = (0.0, None, 0.0);
         if self.trim != 1.0 {
             self.trim = 1.0;
@@ -224,6 +266,14 @@ impl ValveLoop {
         self.s1 += 2.0 * amount / self.k;
     }
 
+    /// What the plate last gave the tank: the valve's own current,
+    /// with every harmonic its curve and its emission put there, which
+    /// the tank then mostly takes out again.
+    #[inline]
+    pub fn plate(&self) -> f64 {
+        self.plate
+    }
+
     /// The tank's last swing.
     #[inline]
     pub fn swing(&self) -> f64 {
@@ -256,6 +306,11 @@ impl ValveLoop {
     pub fn next(&mut self, into: f64, regen: f64) -> f64 {
         let grid = regen * self.v;
         let plate = self.tube.next(grid as f32, self.charge as f32) as f64;
+        let plate = match self.emission.is_finite() {
+            true => held_under(plate, self.emission),
+            false => plate,
+        };
+        self.plate = plate;
         let into = plate * self.make_up + into + self.hiss();
         let v3 = into - self.s2;
         let v1 = self.a1 * self.s1 + self.a2 * v3;
@@ -386,6 +441,64 @@ mod tests {
             (twice - here).abs() <= here * 0.2,
             "{twice} a second at twice the rate, {here} here"
         );
+    }
+
+    // A steady loop at Regeneration `regen` with its plate held under
+    // `most`: its swing over the last half of two seconds, the most
+    // and how much of the plate's current lies in its third harmonic
+    // against its first.
+    fn steady(most: f64, regen: f64) -> (f64, f64) {
+        let mut lp = ValveLoop::new(RATE, 3);
+        lp.set_note(220.0, 30.0);
+        lp.set_grid(0.01, 0.002, 0.0);
+        lp.set_tube(TubeShape::default(), 1);
+        lp.set_emission(most);
+        lp.strike(0.2);
+        let n = (2.0 * RATE) as usize;
+        let both: Vec<(f64, f64)> = (0..n)
+            .map(|_| (lp.next(0.0, regen), lp.plate()))
+            .skip(n / 2)
+            .collect();
+        let most_swing = both.iter().fold(0.0f64, |m, v| m.max(v.0.abs()));
+        let tail: Vec<f64> = both.iter().map(|v| v.1).collect();
+        let at = |k: f64| {
+            let w = std::f64::consts::TAU * 220.0 * k / RATE as f64;
+            let (c, s) = tail.iter().enumerate().fold((0.0, 0.0), |(c, s), (i, v)| {
+                (c + v * (w * i as f64).cos(), s + v * (w * i as f64).sin())
+            });
+            (c * c + s * s).sqrt()
+        };
+        (most_swing, at(3.0) / at(1.0))
+    }
+
+    #[test]
+    fn a_starved_cathode_holds_the_swing_lower_and_flatter() {
+        let (whole, whole_third) = steady(f64::INFINITY, 1.6);
+        let (starved, starved_third) = steady(0.05, 1.6);
+        assert!(starved < 0.5 * whole, "starved {starved}, whole {whole}");
+        assert!(
+            starved_third > 1.4 * whole_third,
+            "third harmonic starved {starved_third}, whole {whole_third}"
+        );
+    }
+
+    #[test]
+    fn a_starved_plate_follows_its_curve_nearly_to_the_most_and_stops() {
+        assert!((held_under(0.1, 1.0) - 0.1).abs() < 1e-6);
+        assert!((held_under(-0.5, 1.0) + 0.5).abs() < 2e-3);
+        assert!(held_under(10.0, 1.0) < 1.0 && held_under(10.0, 1.0) > 0.999);
+        assert!(held_under(-10.0, 0.2) > -0.2);
+    }
+
+    #[test]
+    fn a_cathode_at_its_heat_is_the_loop_as_it_was() {
+        let mut was = pushed(RATE);
+        let mut now = pushed(RATE);
+        now.set_emission(f64::INFINITY);
+        for i in 0..20_000 {
+            let x = 0.01 * (i as f64 * 0.03).sin();
+            assert_eq!(was.next(x, 5.0).to_bits(), now.next(x, 5.0).to_bits());
+        }
     }
 
     #[test]

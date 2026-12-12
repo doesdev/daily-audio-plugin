@@ -71,7 +71,10 @@ pub use transient_split::{TransientKey, TransientParts, TransientSplit};
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
 };
-pub use valve_loop::{CONDUCTS, DEEPEST, HISS, LEAST_Q, ValveLoop, follows_in, loop_gain, tank_q};
+pub use valve_loop::{
+    CONDUCTS, DEEPEST, EMISSION_KNEE, HISS, LEAST_Q, ValveLoop, follows_in, held_under, loop_gain,
+    tank_q,
+};
 
 /// A number so small it is silence, added and taken away again so a
 /// decaying filter never slows to a crawl on denormals.

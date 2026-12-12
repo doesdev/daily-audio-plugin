@@ -239,6 +239,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
 | Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no |
 | Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no |
+| Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 "Next" under Played is owed, not declined: those make something
