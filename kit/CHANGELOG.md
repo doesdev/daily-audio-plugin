@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-12
 
+- The valve oscillator can be starved: told how much current a cathode
+  not yet at its heat can give, it swings lower and flatter at the
+  top, and the valve's own current can be heard before the tank takes
+  its harmonics out. Kindling is the first to use it; Quench and
+  Tickler sound as they did, to the sample.
 - The least-change ceiling can be told that a tone hides less than
   noise as loud, and then puts less of its change under a voice or a
   held note. No plugin tells it so yet, so nothing sounds different.

@@ -1482,7 +1482,7 @@
           "source": "https://www.audiothing.net/docs/AudioThing_GongAmp.pdf"
         }
       ],
-      "ours": "kit_dsp::ValveLoop: a tank tuned to a pitch with a ring of its own, kept going by the kit's valve, whose grid, once the swing drives it past where it conducts, charges a capacitor that pushes the valve's resting point down while a leak lets it back up. Under the edge it is a tuned tank that rings out; held gently over it, a steady oscillator; pushed, it squegs, the swing dying to under a hundredth of its most and building again out of the valve's hiss a few times a second, at a pace no clock sets. A sound let into its tank is what each build starts from, as in Armstrong's superregenerative receiver: a little of it at the tank's pitch makes the swing build sooner, a tone as loud two octaves away leaves it building as it would, and a loud one at its pitch keeps the tank swinging through every quench. It trims its own tank so the swing stays on its pitch, runs through the kit's oversampler and quenches at the same pace at any rate. Quench was built on it; Tickler lets a sound into it.",
+      "ours": "kit_dsp::ValveLoop: a tank tuned to a pitch with a ring of its own, kept going by the kit's valve, whose grid, once the swing drives it past where it conducts, charges a capacitor that pushes the valve's resting point down while a leak lets it back up. Under the edge it is a tuned tank that rings out; held gently over it, a steady oscillator; pushed, it squegs, the swing dying to under a hundredth of its most and building again out of the valve's hiss a few times a second, at a pace no clock sets. A sound let into its tank is what each build starts from, as in Armstrong's superregenerative receiver: a little of it at the tank's pitch makes the swing build sooner, a tone as loud two octaves away leaves it building as it would, and a loud one at its pitch keeps the tank swinging through every quench. It trims its own tank so the swing stays on its pitch, runs through the kit's oversampler and quenches at the same pace at any rate. A cathode not yet at its heat can be told how much current it emits (`set_emission`), and the plate then follows its curve nearly to it and stops (`held_under`): the swing is lower and the plate's current flatter at the top, while a cathode at its heat is the loop as it was to the bit; `plate()` is that current, the valve's own voice before the tank takes most of its harmonics out. Quench was built on it; Tickler lets a sound into it; Kindling starves it while each key's cathode warms.",
       "verdict": "under",
       "gap": "Neither leader quenches, so there is nothing to meet there, and the loop is a sketch of a valve oscillator rather than a circuit modelled: the grid draws current past one fixed point of the kit's curve, the tank is a filter tuned a little high to make up the loop's one sample, and the hiss is a seeded noise. How much sooner a sound makes it build is a part of the pace and not the whole: from the hiss alone to a tone at its pitch 30 dB under full scale the builds come about half again as often, where a receiver's quench is a separate oscillator and its gain to the sound is the point. Nobody has listened to it against a real squegging valve.",
       "next": "A grid whose current follows the valve's curve rather than one point, and a separate quench, when a plugin needs a pace the sound sets more strongly than its own.",
@@ -1493,7 +1493,10 @@
         "a_sound_far_from_its_pitch_leaves_it_building_as_it_would",
         "a_loud_sound_at_its_pitch_holds_it_up",
         "told_another_rate_it_quenches_at_the_same_pace",
-        "the_tank_is_tuned_by_its_ring_and_never_less_than_twice"
+        "the_tank_is_tuned_by_its_ring_and_never_less_than_twice",
+        "a_starved_cathode_holds_the_swing_lower_and_flatter",
+        "a_cathode_at_its_heat_is_the_loop_as_it_was",
+        "a_starved_plate_follows_its_curve_nearly_to_the_most_and_stops"
       ]
     },
     {
