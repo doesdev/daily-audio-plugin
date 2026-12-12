@@ -623,7 +623,11 @@ sample that completes it, so a plugin makes one only where
 few transforms a sample over the half frame that follows, half a
 frame later, the sound the same to the last bit. A plugin makes that
 one where `kit::play_best` is at As rendered
-(`docs/quality.md`, "Playing it").
+(`docs/quality.md`, "Playing it"). `set_tone(kit_dsp::TONE)` tells
+it that a tone hides less than noise as loud, by 18 dB where a
+stretch of the spectrum is nothing but tone, so that less of the
+change goes under a voice; it starts at nought, which is by loudness
+alone, and no plugin sets it yet.
 
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
 bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the

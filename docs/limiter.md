@@ -1123,6 +1123,15 @@ which is most of what the export was chosen for. So the tone-aware
 weighing costs nothing found on either stretch and the shared load
 does. Next is the tone-aware weighing built into the kit and held
 to a blind pair on both stretches before any plugin takes it.
+The tone-aware weighing is in the kit (`LeastChange::set_tone`),
+at nought in every plugin. What is taken for tone: each stretch of
+a third of an octave each way, by how far its geometric mean lies
+under its mean, 20 dB under being all tone; that much of 18 dB comes
+off what the stretch is credited with hiding. The kit's own is 67 dB
+apart from the file he ranked. A third blind set was made from it:
+the export as it is against the tone-aware one, on both stretches,
+two of each three the same. It goes into Brimful if it wins or ties
+on both.
 
 ## How the ceiling is held
 

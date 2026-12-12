@@ -6,7 +6,9 @@
 //! where the sound itself hides it: frame by frame it finds the
 //! output nearest the input with nothing over the ceiling, where
 //! "nearest" weighs each part of the spectrum by one over how much
-//! of the sound is there. The change is weighed as middle and side,
+//! of the sound is there, and, where a plugin asks (`set_tone`), by
+//! how like a tone the sound there is, since a tone hides far less
+//! than noise as loud. The change is weighed as middle and side,
 //! each against its own spectrum on one scale, so the side, which is
 //! quiet, is not spent to spare the middle. In the later turns each
 //! frame is held at four times the rate, so what stands between the
@@ -58,6 +60,18 @@ const SPREAD: f64 = 1.26;
 /// is not free anywhere, however loud the sound is there.
 const SPAN: f64 = 1e-4;
 
+/// How many dB less a tone is taken to hide than noise as loud, when
+/// a plugin asks for it (`set_tone`): the figure the owner ranked
+/// first, blind, on the hottest stretch of his own mix on 12 December
+/// 2026. Models of masking put the difference between 9 and 18 dB.
+pub const TONE: f32 = 18.0;
+
+/// How far under its mean a stretch of spectrum's geometric mean
+/// must lie, in dB, to be taken for nothing but tone. A stretch of
+/// noise has the two about alike; a lone partial in a third of an
+/// octave has them tens of decibels apart.
+const ALL_TONE: f64 = 20.0;
+
 /// The frame at rates to 50 kHz, doubled for each doubling above: 21
 /// ms, long enough to tell a bass from what rides on it.
 const FRAME: usize = 1024;
@@ -85,6 +99,10 @@ pub struct LeastChange {
     aim: [Vec<f64>; 2],
     weigh: [Vec<f64>; 2],
     sums: Vec<f64>,
+    // The same of the power's logarithm, for how like a tone a stretch
+    // is, and how many dB less a tone is taken to hide.
+    logs: Vec<f64>,
+    tone: f64,
     re: Vec<f64>,
     im: Vec<f64>,
     solved: u32,
@@ -134,6 +152,8 @@ impl LeastChange {
             aim: zeros(size),
             weigh: zeros(size),
             sums: vec![0.0; size / 2 + 2],
+            logs: vec![0.0; size / 2 + 2],
+            tone: 0.0,
             re: vec![0.0; size * FINER],
             im: vec![0.0; size * FINER],
             solved: 0,
@@ -169,6 +189,12 @@ impl LeastChange {
     /// for the tests, and for a plugin to say what it costs.
     pub fn worked(&self) -> u32 {
         self.worked
+    }
+
+    /// How many dB less a tone is taken to hide than noise as loud:
+    /// nought, where it starts, weighs by loudness alone. See `TONE`.
+    pub fn set_tone(&mut self, db: f32) {
+        self.tone = db.max(0.0) as f64;
     }
 
     pub fn set_ceiling(&mut self, ceiling: f32) {
@@ -353,13 +379,28 @@ impl LeastChange {
                     _ => ((a - c).powi(2) + (b + d).powi(2)) * 0.25,
                 };
                 self.sums[k + 1] = self.sums[k] + power;
+                if self.tone > 0.0 {
+                    self.logs[k + 1] = self.logs[k] + (power + 1e-300).ln();
+                }
             }
             for k in 0..=half {
                 let from = (k as f64 / SPREAD) as usize;
                 let to = ((k as f64 * SPREAD) as usize + 2).min(half + 1);
                 let mean = (self.sums[to] - self.sums[from]) / (to - from) as f64;
-                self.weigh[which][k] = mean;
                 most = most.max(mean);
+                // How like a tone the stretch is: how far its
+                // geometric mean lies under its mean. As much of
+                // `tone` as it is like one comes off what it is
+                // credited with hiding.
+                self.weigh[which][k] = match self.tone > 0.0 {
+                    false => mean,
+                    true => {
+                        let middle = ((self.logs[to] - self.logs[from]) / (to - from) as f64).exp();
+                        let under = -10.0 * (middle / mean.max(1e-300)).max(1e-30).log10();
+                        let like = (under / ALL_TONE).clamp(0.0, 1.0);
+                        mean * 10f64.powf(-self.tone * like / 10.0)
+                    }
+                };
             }
         }
         let floor = (most * SPAN).max(f64::MIN_POSITIVE);
@@ -627,6 +668,102 @@ mod tests {
             less > 10.0,
             "only {less:.1} dB less than a hard clip from 3 to 11 kHz"
         );
+    }
+
+    // A drum over the ceiling under two things as loud as each other:
+    // six steady partials of a held note from 1.1 to 2.2 kHz, and a
+    // hiss from 3 to 6 kHz made of two hundred tones too close to
+    // tell apart. Returns the sound and, for a change to it, how much
+    // of the change lies among the partials and how much in the hiss.
+    fn tone_and_hiss(rate: f32) -> Vec<(f32, f32)> {
+        let n = (rate * 1.5) as usize;
+        let mut seed = 0x51ed_270b_9f3a_c2e1u64;
+        let mut turn = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as f64 / (1u64 << 53) as f64 * std::f64::consts::TAU
+        };
+        let hiss: Vec<(f64, f64)> = (0..200)
+            .map(|k| (3000.0 + 15.0 * k as f64 + 3.7, turn()))
+            .collect();
+        let raw: Vec<f64> = (0..n)
+            .map(|i| {
+                let t = i as f64 / rate as f64;
+                let since = t % 0.25;
+                let drum = (std::f64::consts::TAU * 60.0 * t).sin() * (-since * 10.0).exp();
+                let note: f64 = (5..=10)
+                    .map(|h| (std::f64::consts::TAU * 220.0 * h as f64 * t).sin())
+                    .sum();
+                let air: f64 = hiss
+                    .iter()
+                    .map(|&(hz, at)| (std::f64::consts::TAU * hz * t + at).sin())
+                    .sum();
+                // Six partials and two hundred tones, the same power.
+                drum + 0.05 * note + 0.05 * (6.0f64 / 200.0).sqrt() * air
+            })
+            .collect();
+        let top = raw.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+        raw.iter()
+            .map(|v| ((v * 2.0 / top) as f32, (v * 2.0 / top) as f32))
+            .collect()
+    }
+
+    fn among(change: &[f64], rate: f32, from: f64, to: f64) -> f64 {
+        let steps = ((to - from) / 23.0) as usize;
+        (0..steps)
+            .map(|k| at_hz(change, from + 23.0 * k as f64, rate as f64))
+            .sum::<f64>()
+            / steps as f64
+    }
+
+    // Loud hides, but a tone hides far less than noise as loud: what
+    // is put under a held note is heard where the same under a hiss is
+    // not. Told that a tone hides less, the note gets less of the
+    // change than it did, and the hiss more.
+    #[test]
+    fn told_a_tone_hides_less_it_puts_less_of_the_change_under_a_held_note_than_under_a_hiss() {
+        let rate = 48_000.0;
+        let x = tone_and_hiss(rate);
+        let lean = |tone: f32| {
+            let mut least = LeastChange::new(rate, false);
+            least.set_tone(tone);
+            let out = through(&mut least, &x);
+            let change: Vec<f64> = x
+                .iter()
+                .zip(&out)
+                .map(|(a, b)| (b.0 - a.0) as f64)
+                .collect();
+            let (note, hiss) = (
+                among(&change, rate, 1000.0, 2300.0),
+                among(&change, rate, 3000.0, 6000.0),
+            );
+            10.0 * (note / hiss).log10()
+        };
+        // By loudness alone the note gets the more: it is the nearer
+        // to the drum, and denser where it stands.
+        let (plain, aware) = (lean(0.0), lean(TONE));
+        assert!(
+            aware < plain - 3.0,
+            "told, the note has {aware:.1} dB against {plain:.1}"
+        );
+    }
+
+    #[test]
+    fn told_nothing_of_tones_it_is_as_it_was_and_told_it_still_holds_the_ceiling() {
+        let rate = 48_000.0;
+        let x = mix(rate, 1.0, 2.0);
+        let (mut plain, mut nought) = (LeastChange::new(rate, true), LeastChange::new(rate, true));
+        nought.set_tone(0.0);
+        let same = through(&mut plain, &x)
+            .iter()
+            .zip(through(&mut nought, &x))
+            .all(|(a, b)| a.0.to_bits() == b.0.to_bits() && a.1.to_bits() == b.1.to_bits());
+        assert!(same);
+        let mut aware = LeastChange::new(rate, false);
+        aware.set_tone(TONE);
+        aware.set_ceiling(0.5);
+        assert!(top(&through(&mut aware, &x)) <= 0.5 + 1e-6);
     }
 
     #[test]
