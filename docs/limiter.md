@@ -1047,6 +1047,46 @@ and that it is still far outside the budget, is in
 `docs/performance.md`; that it has not been run on his machine, and
 may not play at 96 kHz on a slow one, is said in the manual.
 
+## The first blind trial, 12 December
+
+Two stretches of 14 seconds, three files of each of which two were
+the same, playing against the export of 0.1.6 at one loudness (the
+stretches themselves within 0.05 LU). He wrote his notes before
+opening the key.
+
+| Stretch | The odd one | His call | What he heard |
+|---|---|---|---|
+| The drums' push and pull, 11 to 25 s | Played | Right | The export transparent, gently and well pumping, wide; the played one distorted, its sides too |
+| The hottest part, 29 to 43 s | Played | Right | The played one the better: its middle less distorted, the voice above all, and its sides cleaner and wider; the export's bass a little tighter |
+
+Two things about the ear. He found each odd one, and in the first
+stretch thought he heard small differences between the two files
+that were the same, which he then settled by turning one over and
+adding them. So a difference he calls subtle is under what his ear
+can be asked to hold to, and a null is the way to settle sameness.
+
+And one about the method. In the hottest part every figure but one
+has it the other way: over the mask the export reads 2.7 dB better
+in the middle and 6.6 in the sides, with less new in the sides by
+1.8 dB and 8.6 over 6 kHz, its strikes' edge whole and its mids'
+gain moving half as far. The one that sides with him is Carried: 5.9
+against 3.7 in the middle, 8.2 against 4.7 in the sides. Carried was
+made from his first verdict, a hard clip against his own chain, and
+it called the ceiling alone unusable before he did. In the drums'
+stretch Carried is against the export by as much (7.3 to 4.1) and he
+preferred the export all the same.
+
+What that points at, not yet tested: the least change is put where
+the sound is loudest, on the reckoning that loud hides it. Under a
+drum that holds. In the hottest part the loudest thing is a voice,
+and a voice is a few steady tones, which hide far less than noise of
+the same level does; a model of masking knows that and a smoothed
+spectrum does not. That was already the gap named for it in
+`kit/benchmarks.json`. So two things to try on that stretch, by his
+ear and blind: the change weighed by how like a tone each part of
+the spectrum is, and less of the load given to it where what is over
+is over for long, the gain before it taking the rest.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
