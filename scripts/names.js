@@ -48,7 +48,9 @@ export const OTHERS = [
   'Arturia', 'Airwindows', 'Audio Modeling', 'SWAM', 'RipplerX',
   'GenericDrum', 'Synth Berry', 'Membrum', 'Physical Audio', 'Kawai',
   "Odin's Box", 'Pianobook', 'Kontakt', 'Eternal Research', 'Demon Box',
-  'Rast Sound', 'Flux-Audio', 'MELTDOWN', 'Infamous Duffer'
+  'Rast Sound', 'Flux-Audio', 'MELTDOWN', 'Infamous Duffer',
+  'AIR Music Technology', 'TubeSynth', 'Knifonium', 'Klerhaim',
+  'Cherry Audio', 'Atomika', 'Novachord', 'Buchla'
 ]
 
 // Who a register may name that is not a product measured against: a
