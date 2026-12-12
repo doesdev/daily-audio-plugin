@@ -1087,6 +1087,43 @@ ear and blind: the change weighed by how like a tone each part of
 the spectrum is, and less of the load given to it where what is over
 is over for long, the gain before it taking the rest.
 
+## The second blind trial, 12 December
+
+The hottest stretch again, five files at one loudness (within 0.04
+LU on the stretch), two of them the same: played, the export of
+0.1.7, the export with a tone credited with hiding 18 dB less than
+noise, and the export with a gain before it taking all but the last
+1 dB over. Milder settings of both ideas had hardly moved Carried,
+so these were the strong ones.
+
+He found them much harder than the first set: too close to put
+words to, ranked by going over small pieces again and again. He
+named the two that were the same, rightly. His order:
+
+1. The tone-aware export (both copies)
+2. The export with the load shared
+3. The export of 0.1.7
+4. Played
+
+Read with care. Both tries came out over the export as it is, and
+the tone-aware one first, which is the direction the first trial
+pointed. But played is last here and was first of two in the first
+trial, on the same stretch from the same two paths: so on this
+stretch the export against playing is within what his ear can hold
+from one sitting to the next, and one ranking this close settles
+nothing by itself.
+
+By the figures on the drums' stretch, where the export had won
+clearly: the tone-aware export keeps the strikes' edge to a
+hundredth of a decibel, has 1.8 dB less new in the sides and the
+mids' gain steadier (0.50 for 0.59), and less carried (6.5 for 7.2
+in the middle, 6.7 for 8.2 in the sides), for 0.7 dB more new in
+the middle. Sharing the load gives up 2.3 dB of the edge there,
+which is most of what the export was chosen for. So the tone-aware
+weighing costs nothing found on either stretch and the shared load
+does. Next is the tone-aware weighing built into the kit and held
+to a blind pair on both stretches before any plugin takes it.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
