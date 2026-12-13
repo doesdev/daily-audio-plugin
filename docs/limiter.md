@@ -1133,6 +1133,25 @@ the export as it is against the tone-aware one, on both stretches,
 two of each three the same. It goes into Brimful if it wins or ties
 on both.
 
+**The third blind trial, 12 December.** The export as 0.1.7 does it
+against the tone-aware one from the kit's own code, three files of
+each stretch, two the same. He named the pair in both, rightly.
+
+| Stretch | His call |
+|---|---|
+| The drums' push and pull | Prefers the tone-aware export |
+| The hottest part | Harder to call; slightly prefers the export as it is |
+
+On the hottest part that is the second trial turned round: there the
+tone-aware one was first of five, here it is second of two by a
+little. One each way, both times called close, is a tie within what
+his ear holds between sittings. On the drums it is a plain
+preference, on a stretch where the figures expected next to no
+difference. So the weighing wins one stretch and ties the other
+across the two trials, and loses the other by a little in this one
+taken alone. Whether that is enough to turn it on in Brimful is the
+owner's to say.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building
