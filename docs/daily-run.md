@@ -240,6 +240,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no |
 | Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no |
 | Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no |
+| Cleave | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 "Next" under Played is owed, not declined: those make something

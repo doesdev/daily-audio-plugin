@@ -118,6 +118,7 @@ Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
 | Lodestone | Nothing apart: left and right alike, each its own core and its own memory | |
 | Quench | An instrument: it makes its two halves, each note an oscillator a side, alike until Spread sets their leaks apart | Yes. With Spread and Tie at nought the two sides are the same note, held by a test |
 | Stillwide | Adds to the sides the middle smeared through four all-passes, as much as how still the note's pitch is says; the middle is left as it came | Yes. Nothing is filtered or delayed on either half: a new sound is put on one. Its test that the middle is left as it was holds to 100 dB |
+| Cleave | Cuts the middle into its even and odd harmonics (the middle and itself half a period late), bends each through a colour of its own and puts their difference on the sides; the input's own sides wait as long and are not bent | Yes. The difference between the halves is the effect: with Split at nought the two sides are the same to the sample, and with the colours at rest what is heard in mono is the note as it came, to 40 dB, both held by tests |
 
 All five effects pass both checks.
 

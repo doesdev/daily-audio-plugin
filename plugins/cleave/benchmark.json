@@ -1,0 +1,63 @@
+{
+  "plugin": "cleave",
+  "kind": "Stereo imaging by a sound's own parts, with harmonic colour",
+  "leaders": [
+    {
+      "who": "iZotope Ozone Imager",
+      "does": "Stereo width control, Stereoize to widen mono sources (mode I a delayed copy of the middle injected into the side, mode II a newer decorrelation), width by band with linked bands, and three vectorscope views (Polar Sample, Polar Level, Lissajous) with a correlation bar and a balance meter; its page claims full resizability",
+      "source": "https://s3.amazonaws.com/izotopedownloads/docs/ozone9/en/imager/index.html"
+    },
+    {
+      "who": "Waves Cobalt Saphira",
+      "does": "Harmonics added at chosen frequencies, odd and even introduced separately, seven modes that alter the odd and even balance, optional modelled tape, and over fifty presets for master bus, groups and instruments",
+      "source": "https://www.waves.com/plugins/cobalt-saphira"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Two combs tuned to the note as it plays, one a side, each with its teeth in the other's gaps, and the note's harmonics standing on them as they come out of each side, read from the sound itself. Imager shows where a sound sits (a vectorscope, width by frequency), not why; Saphira's page describes no picture of which harmonics it makes. Under in one way: with no sound playing the harmonics drawn are a model note's, and say so."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag with fine, wheel and arrows, a default one double-click away, typed values, and the one knob for the two levels. Neither leader's page describes more."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit. Neither leader's page names them. Under the bar where the kit is: forgotten when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about in the foot, and help adds its range and default; the valve's and the core's windows describe themselves."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole and lays out to the window, three densities; Imager claims full resizability, which this meets."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: the combs in ink, purple only for the setting held and what it shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, each a use (a voice, a bass, a lead pushed hard, a pad parted by a melody, a light touch), and a person's own are files to copy and share. Saphira has over fifty, for buses, groups and instruments. Next: presets set by ear once a person has played the demos."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": true,
+    "transformer": true,
+    "quality": true,
+    "levels": true,
+    "stereo": true,
+    "bands": true,
+    "follow": true,
+    "eq": "It parts a note by its harmonics; shaping the tone before or after is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: its two combs are the sound and itself half a period late, not coils and capacitors",
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
+  }
+}
