@@ -807,12 +807,12 @@ fn a_depth_past_light_changed_while_playing_is_taken_without_a_restart() {
 #[test]
 fn a_file_as_heard_is_what_was_played_to_the_last_bit_at_every_depth() {
     let input = drum_and_tone(RATE as usize);
-    for depth in 0..DEPTHS.len() {
+    for (depth, name) in DEPTHS.iter().enumerate() {
         let mut playing = ceiling_alone(false, depth, None);
         let mut rendering = ceiling_alone(true, depth, None);
-        assert_eq!(rendering.latency(), playing.latency(), "{}", DEPTHS[depth]);
+        assert_eq!(rendering.latency(), playing.latency(), "{name}");
         let (a, b) = (render(&mut playing, &input), render(&mut rendering, &input));
-        assert!(same_bits(&a[0], &b[0]), "{}", DEPTHS[depth]);
+        assert!(same_bits(&a[0], &b[0]), "{name}");
     }
 }
 
@@ -914,7 +914,7 @@ fn what_each_depth_costs_to_play() {
             })
             .collect();
         for block in [16usize, 64, 512] {
-            for depth in 0..DEPTHS.len() {
+            for (depth, name) in DEPTHS.iter().enumerate() {
                 let cost = kit_test::budget::cost(
                     rate,
                     block,
@@ -937,7 +937,7 @@ fn what_each_depth_costs_to_play() {
                 );
                 println!(
                     "{rate} Hz, blocks of {block}, {}: {:.0}% of a core, worst block {:.0}%",
-                    DEPTHS[depth],
+                    name,
                     cost.mean * 100.0,
                     cost.worst * 100.0
                 );
