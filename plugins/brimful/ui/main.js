@@ -10,12 +10,15 @@
 // hold of Ride turns what it takes off purple; a push or the ceiling
 // turns the marks purple; Hold turns the words on the balance purple;
 // the target turns its line and its words purple, and dither the
-// ceiling's words.
+// ceiling's words. The ceiling's words also say how it is held, playing
+// and in a file, whatever tab is open: the file's in yellow where it
+// is not what is heard.
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, groups,
-  choice, control, menu, foot, TRAIL
+  choice, control, menu, toggle, foot, h, TRAIL
 } from './kit/kit.js'
+import { DEPTHS, heldOf, costSaid, leversOf } from './held.js'
 
 // The lowest a meter's fraction stands for, in dB (kit::level).
 const FLOOR_DB = -60
@@ -41,6 +44,12 @@ const BANDS = [
   { key: 'middle', name: 'Middle', push: 'push_middle' },
   { key: 'top', name: 'Top', push: 'push_top' }
 ]
+
+// News on the glass, which is dark in both themes.
+const NEWS = '#F2C94B'
+
+const heldNow = (p) =>
+  heldOf(p.playing.plain, p.follow.plain > 0.5, p.file.plain)
 
 const dbOf = (fraction) => FLOOR_DB + fraction * -FLOOR_DB
 const leanOf = (fraction) => fraction * 2 * LEAN_DB - LEAN_DB
@@ -192,11 +201,19 @@ const strip = (ui, pen, box, playing) => {
   const now = playing && trail.length ? -dbOf(trail[trail.length - 1]) : 0
   const ceiling = `${ui.p.output.plain.toFixed(1)} dB, ` +
     (truePeak ? 'true peak' : 'by the sample') + bits
-  const said = playing && now > 0.05
+  const way = heldNow(ui.p)
+  const said = (playing && now > 0.05
     ? `${now.toFixed(1)} dB off now; ${ceiling}`
-    : ceiling
-  text(pen, said, box.right, box.top + 12,
-    { right: true, color: held || dithering ? pen.accent : pen.soft })
+    : ceiling) + `; playing ${DEPTHS[way.playing]}, `
+  // The file's last, in yellow where it is not what is heard.
+  const setting = ['playing', 'follow', 'file', 'tones']
+    .includes(pen.touched)
+  const tone = held || dithering || setting ? pen.accent : pen.soft
+  const news = !way.follows && way.file !== way.playing
+  const last = text(pen, `file ${DEPTHS[way.file]}`, box.right, box.top + 12,
+    { right: true, color: news ? NEWS : tone })
+  text(pen, said, box.right - last, box.top + 12,
+    { right: true, color: tone })
   const line = box.top + 17
   ctx.strokeStyle = held ? pen.accent : pen.ink
   ctx.lineWidth = 1.5
@@ -376,8 +393,72 @@ const PRESETS = [
   }
 ]
 
+// A line of four notches for one of the two ways, from the kit's
+// choice, with its name over it and its cost and its lever under it.
+const wayOf = (ui, name, handle, which) => {
+  const p = ui.p
+  const [full, short] = [h('span.brim-full'), h('span.brim-short')]
+  const cost = h('p.brim-cost', {}, full, short)
+  const levers = {
+    ahead: h('div.brim-lever', {}, control(p.ahead, { ui })),
+    tones: h('div.brim-lever', {}, control(p.tones, { ui }))
+  }
+  const under = h('div.brim-under')
+  const el = h('div.brim-way', {},
+    h('span.brim-name', {}, name), choice(handle, { ui }), cost, under)
+  const show = () => {
+    const way = heldNow(p)
+    const said = costSaid(way)
+    ;[full.textContent, short.textContent] = said[which]
+    cost.toggleAttribute('data-news', which === 'file' && said.news)
+    el.toggleAttribute('data-follows', which === 'file' && way.follows)
+    const lever = levers[leversOf(way)[which]]
+    if (under.firstChild !== (lever ?? null)) {
+      under.replaceChildren(...(lever ? [lever] : []))
+    }
+  }
+  ;[p.playing, p.follow, p.file].forEach((each) => each.on(show))
+  show()
+  return el
+}
+
+// The file's line shows what a file will be: what is played while it
+// follows. Choosing on it gives the file a way of its own.
+const fileShown = (p) => {
+  const shown = Object.create(p.file, {
+    value: {
+      get: () => (p.follow.plain > 0.5 ? p.playing.value : p.file.value)
+    }
+  })
+  return Object.assign(shown, {
+    on: (heard) => [p.file, p.playing, p.follow]
+      .forEach((each) => each.on(heard)),
+    set: (value) => {
+      if (p.follow.plain > 0.5) p.follow.set(0)
+      p.file.set(value)
+    }
+  })
+}
+
+// The link between the two lines: on, the file is made as heard.
+const linkOf = (ui) => {
+  const el = toggle(ui.p.follow, { ui })
+  el.classList.add('brim-link')
+  el.querySelector('.kit-switch-thumb')?.replaceWith(
+    h('svg', { viewBox: '0 0 34 34', 'aria-hidden': 'true' },
+      h('path', {
+        d: 'M11 17h12M9 12a5 5 0 0 0 0 10M25 12a5 5 0 0 1 0 10'
+      })))
+  return el
+}
+
 mount((ui) => {
   const p = ui.p
+  const ways = new Map([
+    [p.playing, () => wayOf(ui, 'Playing', p.playing, 'playing')],
+    [p.follow, () => linkOf(ui)],
+    [p.file, () => wayOf(ui, 'Rendering', fileShown(p), 'file')]
+  ])
   const [tabs, body] = groups(ui, [
     { name: 'Ride', handles: [p.ride, p.round, p.rise, p.fall, p.mix] },
     {
@@ -385,13 +466,16 @@ mount((ui) => {
       handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,
         p.hold]
     },
-    { name: 'Ceiling', handles: [p.output, p.ahead, p.true_peak] },
+    {
+      name: 'Ceiling',
+      handles: [p.playing, p.follow, p.file, p.output, p.true_peak]
+    },
     { name: 'Finish', handles: [p.target, p.dither, p.dither_shape, p.restart] }
   ], {
     // Shape is a menu, as Dither is beside it, though it has only three.
-    render: (handle) => handle === p.dither_shape
+    render: (handle) => ways.get(handle)?.() ?? (handle === p.dither_shape
       ? menu(handle, { ui })
-      : control(handle, { ui })
+      : control(handle, { ui }))
   })
   return [
     glass(

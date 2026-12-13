@@ -627,7 +627,13 @@ one where `kit::play_best` is at As rendered
 it that a tone hides less than noise as loud, by 18 dB where a
 stretch of the spectrum is nothing but tone, so that less of the
 change goes under a voice; it starts at nought, which is by loudness
-alone, and no plugin sets it yet.
+alone, and no plugin sets it yet. `set_depth(kit_dsp::Depth)` is how
+much of its work a frame is given: `Pristine`, where it starts, is
+all hundred turns; `Fine` is thirty and `Fair` twelve, for a third
+and a tenth of the cost, and each stops shorter of the nearest thing
+and nearer a plain clip. All three hold the ceiling the same and are
+as late as each other, so a depth can be changed while it plays and
+is taken at the next frame.
 
 `kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
 bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the

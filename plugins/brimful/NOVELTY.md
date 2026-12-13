@@ -108,6 +108,16 @@ The best of its kind are Pro-L 2, Ozone's Maximizer and Limitless
   target, across the same four seconds as the bands, with integrated,
   range and true peak in words. Pro-L 2 and Limitless draw loudness
   over time too; neither beside what each band is doing. Meets.
+- **How the ceiling is held.** On the face, as the owner chose on the
+  design canvas: a line of four notches for playing and one for a
+  file, each with its cost under it, a link that makes the file what
+  is heard, and yellow where it will not be. Limitless and Elevate
+  play their best at a small cost and need no such choice. How the
+  others treat a file that differs from what was heard was not read
+  for this, so nothing is claimed against them. Under:
+  Pristine is heavy where theirs is light, Fair and Fine are measured
+  and nobody has heard them, and the costs are multiples measured on
+  one slow machine.
 - **Precision.** Every setting is a kit value: typed, fine, a default
   a double click away. Meets.
 - **Compare and recover.** Undo, redo, A/B and Match from the kit, and

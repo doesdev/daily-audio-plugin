@@ -12,7 +12,7 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
 use kit_dsp::{
-    BandMix, BandRide, Bands, Ceiling, Dither, DitherShape, LeastChange, Loudness, Match,
+    BandMix, BandRide, Bands, Ceiling, Depth, Dither, DitherShape, LeastChange, Loudness, Match,
     RIDE_BANDS, RideShape, Smooth,
 };
 
@@ -35,8 +35,9 @@ pub const GAIN_IN: usize = 14;
 pub const LINK: usize = 15;
 pub const BYPASS: usize = 16;
 pub const MATCH: usize = 17;
-// What a render to a file gets: Best, the full path, or As playing.
-pub const RENDER: usize = 18;
+/// Whether a file is made as the sound is played. Off, a file is made
+/// at `FILE`'s depth, whatever is played.
+pub const FOLLOW: usize = 18;
 /// The loudness aimed for, in LUFS: drawn on the page, and what the
 /// integrated loudness is told against.
 pub const TARGET: usize = 19;
@@ -50,8 +51,35 @@ pub const RESTART: usize = 22;
 pub const MIX: usize = 23;
 /// The first of the twelve settings of the Mix by band.
 pub const MIX_BANDS: usize = 24;
-/// When playing: Light, or As rendered, the render's ceiling played.
-pub const PLAYED: usize = 36;
+/// How the ceiling is held while playing: `DEPTHS`.
+pub const PLAYING: usize = 36;
+/// How many dB less a tone is taken to hide than noise as loud, where
+/// the ceiling is held by the least change.
+pub const TONES: usize = 37;
+/// How the ceiling is held in a file, when it does not follow.
+pub const FILE: usize = 38;
+
+/// The four ways the ceiling is held. Light is a gain that looks
+/// ahead. The other three are the least change that holds it
+/// (`kit_dsp::LeastChange`) at a tenth, a third and all of its work.
+pub const DEPTHS: [&str; 4] = ["Light", "Fair", "Fine", "Pristine"];
+pub const LIGHT: usize = 0;
+pub const PRISTINE: usize = 3;
+
+/// Which of `DEPTHS` holds the ceiling: what is played, and in a
+/// render the file's own where it does not follow.
+pub const fn depth_held(rendering: bool, playing: usize, follows: bool, file: usize) -> usize {
+    if rendering && !follows { file } else { playing }
+}
+
+const fn depth_of(held: usize) -> Option<Depth> {
+    match held {
+        0 => None,
+        1 => Some(Depth::Fair),
+        2 => Some(Depth::Fine),
+        _ => Some(Depth::Pristine),
+    }
+}
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -155,19 +183,18 @@ pub struct Brimful {
     // follows them.
     ahead_ms: f32,
     true_peak: bool,
-    // Whether the host is rendering to a file: the ceiling then keeps
-    // the design of the plain rates at any rate (`Ceiling::finest`).
+    // Whether the host is rendering to a file.
     rendering: bool,
-    // The When rendering setting as it was when the plugin was last
-    // started: Best takes the full path in a render.
-    render: usize,
-    // When playing is As rendered, as it stood when last started.
-    played: bool,
+    // How the ceiling is held while playing, whether a file follows
+    // that, and how a file is held where it does not, as they stood
+    // when the plugin was last started.
+    playing_at: usize,
+    follows: bool,
+    file_at: usize,
     ride: BandRide,
     ceiling: Ceiling,
-    // In a render at Best, what goes over is first held by the least
-    // change that holds it, a frame at a time, which is more work than
-    // a block played live can pay for; the ceiling after it then has
+    // Past Light, what goes over is first held by the least change
+    // that holds it, a frame at a time; the ceiling after it then has
     // next to nothing to do, and is what guarantees the hold.
     least: Option<LeastChange>,
     drive: Smooth,
@@ -213,11 +240,21 @@ impl Brimful {
         self.ride.delay() + self.mix.delay() + self.held_late()
     }
 
-    // How late the ceiling and what goes before it in a render make
-    // the sound.
+    // How late the ceiling and what goes before it make the sound.
     fn held_late(&self) -> usize {
         self.least.as_ref().map_or(0, LeastChange::delay) + self.ceiling.delay()
     }
+}
+
+// How the ceiling is held, read from a host's list: playing, whether
+// a file follows, and a file's own.
+fn held_of(settings: &[f64]) -> (usize, bool, usize) {
+    let at = |i: usize| Brimful::PARAMS[i].plain(settings[i]);
+    (
+        at(PLAYING).round() as usize,
+        at(FOLLOW) >= 0.5,
+        at(FILE).round() as usize,
+    )
 }
 
 // The settings that the latency follows, read from a host's list.
@@ -325,7 +362,11 @@ impl Plugin for Brimful {
         kit::level_link(15),
         kit::bypass(16),
         kit::level_match(17),
-        kit::render_best(30),
+        // Until 0.1.8 this was When rendering, Best or As playing: a
+        // project saved at Best opens with the file its own, at
+        // Pristine, and one saved at As playing opens following.
+        toggle(30, "follow", "File as heard", "Ceiling", true)
+            .about("On, a file is made as the sound is played, to the last bit. Off, a file is made as Rendering says, whatever is played"),
         range(31, "target", "Target", "Finish", (-36.0, -6.0, -14.0), "LUFS")
             .step(0.5)
             .decimals(1)
@@ -347,7 +388,16 @@ impl Plugin for Brimful {
         kit::band_mix(50, 4),
         kit::band_mix(51, 5),
         kit::band_mix(52, 6),
-        kit::play_best(53),
+        // Until 0.1.8 this was When playing, Light or As rendered,
+        // which are the first and the last of these.
+        list(53, "playing", "Playing", "Ceiling", &DEPTHS, LIGHT)
+            .about("How the ceiling is held while playing. Light is a gain that looks ahead, and costs little. Fair, Fine and Pristine hold it by the least change that holds it, at a tenth, a third and all of its work: 35 ms late, and heavier at each step"),
+        range(54, "tones", "Spare tones", "Ceiling", (0.0, kit_dsp::TONE as f64, kit_dsp::TONE as f64), "dB")
+            .step(1.0)
+            .decimals(0)
+            .about("Past Light, how much less of the change is put under a voice or a held note than under noise as loud. At 0 loudness alone says where the change goes"),
+        list(55, "file", "Rendering", "Ceiling", &DEPTHS, PRISTINE)
+            .about("How the ceiling is held in a file, where the file is not made as heard"),
     ];
 
     const METERS: &'static [Param] = &[
@@ -372,6 +422,7 @@ impl Plugin for Brimful {
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
+        ("/held.js", "text/javascript", include_str!("../ui/held.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];
 
@@ -383,8 +434,9 @@ impl Plugin for Brimful {
             rate,
             ahead_ms: 3.0,
             rendering: false,
-            render: 0,
-            played: false,
+            playing_at: LIGHT,
+            follows: true,
+            file_at: PRISTINE,
             true_peak: true,
             ride,
             ceiling,
@@ -407,8 +459,7 @@ impl Plugin for Brimful {
     // The latency follows how far the ceiling looks ahead and whether
     // it holds by true peak, as they stood when it was last started.
     fn settle(&mut self, settings: &[f64]) {
-        self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
-        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize == 1;
+        (self.playing_at, self.follows, self.file_at) = held_of(settings);
         (self.ahead_ms, self.true_peak) = ahead_of(settings);
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.mix_start = BandMix::read(at, MIX, MIX_BANDS);
@@ -419,8 +470,11 @@ impl Plugin for Brimful {
         // And what the Mix by band needs, which is 40 ms at most.
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let bands = BandMix::read(at, MIX, MIX_BANDS).latency_ms();
-        let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
-        (((ahead * 10.0).round() as u32 * 2 + true_peak as u32) * 64 + bands) * 2 + played
+        // Whether each is past Light, and whether a file follows: past
+        // Light the depths are as late as each other.
+        let (playing, follows, file) = held_of(settings);
+        let held = (playing > LIGHT) as u32 * 4 + follows as u32 * 2 + (file > LIGHT) as u32;
+        (((ahead * 10.0).round() as u32 * 2 + true_peak as u32) * 64 + bands) * 8 + held
     }
 
     fn rendering(&mut self, on: bool) {
@@ -431,20 +485,27 @@ impl Plugin for Brimful {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        // The full path: in a render at Best, and playing or rendering
-        // alike if When playing asks for it, so that a render is then
-        // what was played.
-        let best = kit::takes_best(self.render, self.rendering, self.played as usize);
-        self.ceiling = match best {
-            true => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
-            false => Ceiling::new(rate, self.ahead_ms, self.true_peak),
+        let held = depth_held(self.rendering, self.playing_at, self.follows, self.file_at);
+        let depth = depth_of(held);
+        // Past Light the ceiling keeps the design of the plain rates
+        // at any rate (`Ceiling::finest`).
+        self.ceiling = match depth {
+            Some(_) => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
+            None => Ceiling::new(rate, self.ahead_ms, self.true_peak),
         };
         // Playing, the work of each frame is spread over the half
         // frame after it, half a frame later still, so that no block
-        // the host waits for carries a frame's worth.
-        self.least = best.then(|| match self.played {
-            true => LeastChange::spread(rate, self.true_peak),
-            false => LeastChange::new(rate, self.true_peak),
+        // the host waits for carries a frame's worth. A file that
+        // follows is made the same way, and so is what was played to
+        // the last bit; a file of its own has no one waiting.
+        let alone = self.rendering && !self.follows;
+        self.least = depth.map(|depth| {
+            let mut least = match alone {
+                true => LeastChange::new(rate, self.true_peak),
+                false => LeastChange::spread(rate, self.true_peak),
+            };
+            least.set_depth(depth);
+            least
         });
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
@@ -502,8 +563,20 @@ impl Plugin for Brimful {
         );
         let ceiling = db_to_gain(block.value(OUTPUT));
         self.ceiling.set_ceiling(ceiling - self.dither.headroom());
+        // Between the three depths past Light nothing is later or
+        // sooner, so a change of depth is taken at the next frame.
+        let held = depth_held(
+            self.rendering,
+            block.choice(PLAYING),
+            block.on(FOLLOW),
+            block.choice(FILE),
+        );
         if let Some(least) = self.least.as_mut() {
             least.set_ceiling(ceiling - self.dither.headroom());
+            least.set_tone(block.value(TONES));
+            if let Some(depth) = depth_of(held) {
+                least.set_depth(depth);
+            }
         }
         self.mix
             .tend(BandMix::read(|i| block.value(i), MIX, MIX_BANDS));

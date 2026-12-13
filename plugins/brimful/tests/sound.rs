@@ -7,7 +7,7 @@ use brimful::{
     MOMENTARY, OUTPUT, PEAK_SPAN, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM,
     TARGET, TRUE_PEAK, lean_told, read,
 };
-use brimful::{PLAYED, RENDER};
+use brimful::{DEPTHS, FILE, FOLLOW, LIGHT, PLAYING, PRISTINE, TONES};
 use kit::level::fraction_to_db;
 use kit::{Param, Plugin, Runner, Transport};
 use kit_dsp::Loudness;
@@ -351,6 +351,8 @@ fn rendering_at_96_khz_the_ceiling_keeps_the_top_and_holds() {
         let mut runner = Runner::<Brimful>::new(rate, BLOCK);
         runner.params[OUTPUT] = Brimful::PARAMS[OUTPUT].normalized(ceiling_db);
         runner.params[TRUE_PEAK] = Brimful::PARAMS[TRUE_PEAK].normalized(1.0);
+        // The file its own, at Pristine.
+        runner.params[FOLLOW] = 0.0;
         runner.set_rendering(rendering);
         runner.settle();
         runner
@@ -413,10 +415,10 @@ fn rendering_at_96_khz_the_ceiling_keeps_the_top_and_holds() {
     assert_eq!(at, 100 + late, "rendering");
 }
 
-// A render at As playing is what is heard, to the bit, at 96 kHz,
-// where playing makes things cheaper and a render at Best does not.
+// A file that follows is what is heard, to the bit, at 96 kHz, where
+// Light makes things cheaper and Pristine does not.
 #[test]
-fn rendering_as_playing_is_what_is_heard_to_the_bit() {
+fn a_file_as_heard_is_what_is_heard_to_the_bit_at_96_khz() {
     let rate = 96_000.0f32;
     let n = rate as usize;
     let mut seed = 0x2545_F491u32;
@@ -435,14 +437,10 @@ fn rendering_as_playing_is_what_is_heard_to_the_bit() {
         .collect();
     let out = |rendering: bool| {
         let mut runner = Runner::<Brimful>::new(rate, 256);
-        runner.params[RENDER] = Brimful::PARAMS[RENDER].normalized(1.0);
         runner.set_rendering(rendering);
         runner.render(&[busy.clone(), busy.clone()], n, 256)
     };
-    assert!(
-        out(false) == out(true),
-        "a render at As playing is not what is heard"
-    );
+    assert!(out(false) == out(true), "the file is not what is heard");
 }
 
 // Each reading, sent to the page as a share of its span, is what a
@@ -674,26 +672,42 @@ fn at_any_mix_the_ceiling_still_holds() {
 }
 
 // A runner for a render or for playing, the ridden bands off so the
-// ceiling is all there is, at the When rendering setting given.
-fn ceiling_alone(rendering: bool, render: f64) -> Runner<Brimful> {
-    ceiling_alone_played(rendering, render, false)
-}
-
-// The same with When playing at As rendered, or at Light.
-fn ceiling_alone_played(rendering: bool, render: f64, played: bool) -> Runner<Brimful> {
+// ceiling is all there is: playing at one of `DEPTHS`, the file
+// following or at a depth of its own.
+fn ceiling_alone(rendering: bool, playing: usize, file: Option<usize>) -> Runner<Brimful> {
     let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
-    let played = if played { 1.0 } else { 0.0 };
     for (index, value) in [
         (RIDE, 0.0),
         (OUTPUT, 0.0),
-        (RENDER, render),
-        (PLAYED, played),
+        (PLAYING, playing as f64),
+        (FOLLOW, file.is_none() as u8 as f64),
+        (FILE, file.unwrap_or(PRISTINE) as f64),
     ] {
         runner.params[index] = Brimful::PARAMS[index].normalized(value);
     }
     runner.set_rendering(rendering);
     runner.settle();
     runner
+}
+
+fn same_bits(a: &[f32], b: &[f32]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x.to_bits() == y.to_bits())
+}
+
+// How the quiet tone riding on the drum came out, in dB against how
+// it went in, and the true peak of what came out, in dB.
+fn tone_kept(mut runner: Runner<Brimful>) -> (f64, f32) {
+    let n = 2 * RATE as usize;
+    let late = runner.latency() as usize;
+    let mut padded = drum_and_tone(n);
+    padded.extend(std::iter::repeat_n(0.0, late));
+    let out = render(&mut runner, &padded);
+    let mut meter = Loudness::new(RATE);
+    out[0].iter().for_each(|&v| meter.next(v, v));
+    (
+        db(level_of(&out[0][late + n / 2..late + n], 5000.0) / 0.05),
+        meter.true_peak(),
+    )
 }
 
 // A low drum struck four times a second, 6 dB over the ceiling at its
@@ -709,44 +723,110 @@ fn drum_and_tone(n: usize) -> Vec<f32> {
         .collect()
 }
 
-// A gain turns everything down for the sake of the drum, the tone
-// with it. A render at Best holds the ceiling by the least change
-// that holds it (`kit_dsp::LeastChange`), put where the drum hides
-// it, and the tone rides through.
+// A new Brimful plays Light, and its file is what is heard.
 #[test]
-fn in_a_render_at_best_what_rides_on_a_drum_over_the_ceiling_is_not_turned_down_with_it() {
-    let n = 2 * RATE as usize;
-    let input = drum_and_tone(n);
-    let tone = |rendering: bool| {
-        let mut runner = ceiling_alone(rendering, 0.0);
-        let late = runner.latency() as usize;
-        let mut padded = input.clone();
-        padded.extend(std::iter::repeat_n(0.0, late));
-        let out = render(&mut runner, &padded);
-        let mut meter = Loudness::new(RATE);
-        out[0].iter().for_each(|&v| meter.next(v, v));
-        (
-            db(level_of(&out[0][late + n / 2..late + n], 5000.0) / 0.05),
-            meter.true_peak(),
-        )
+fn a_new_one_plays_light_and_its_file_is_as_heard() {
+    let at = |index: usize| Brimful::PARAMS[index].default_norm();
+    assert_eq!((at(PLAYING), at(FOLLOW), at(FILE)), (0.0, 1.0, 1.0));
+    assert_eq!(Brimful::PARAMS[TONES].default, kit_dsp::TONE as f64);
+    let input = drum_and_tone(RATE as usize);
+    let out = |rendering: bool| {
+        let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
+        runner.set_rendering(rendering);
+        runner.settle();
+        (runner.latency(), render(&mut runner, &input))
     };
-    let ((rendered, rendered_peak), (played, played_peak)) = (tone(true), tone(false));
-    assert!(
-        played < -1.0,
-        "playing, the tone came out at {played:.2} dB"
-    );
-    assert!(
-        rendered > -0.2,
-        "rendering, the tone came out at {rendered:.2} dB"
-    );
-    // And the ceiling holds by true peak either way.
-    assert!(rendered_peak <= 0.0, "rendering: {rendered_peak:.3} dB");
-    assert!(played_peak <= 0.0, "playing: {played_peak:.3} dB");
+    let ((late, played), (file_late, file)) = (out(false), out(true));
+    assert_eq!(late, file_late);
+    assert!(same_bits(&played[0], &file[0]));
 }
 
+// A gain turns everything down for the sake of the drum, the tone
+// with it. Past Light the ceiling is held by the least change that
+// holds it (`kit_dsp::LeastChange`), put where the drum hides it, and
+// the tone rides through: more of it at each depth.
 #[test]
-fn in_a_render_at_best_it_is_a_frame_later_and_says_so() {
-    let (mut rendering, mut playing) = (ceiling_alone(true, 0.0), ceiling_alone(false, 0.0));
+fn past_light_what_rides_on_a_drum_over_the_ceiling_is_not_turned_down_with_it() {
+    let kept: Vec<(f64, f32)> = (0..DEPTHS.len())
+        .map(|depth| tone_kept(ceiling_alone(false, depth, None)))
+        .collect();
+    for (depth, (_, peak)) in kept.iter().enumerate() {
+        assert!(*peak <= 0.0, "{}: true peak {peak:.3} dB", DEPTHS[depth]);
+    }
+    let tone = |depth: usize| kept[depth].0;
+    assert!(tone(LIGHT) < -1.0, "Light: {:.2} dB", tone(LIGHT));
+    assert!(tone(1) > -0.5, "Fair: {:.2} dB", tone(1));
+    assert!(tone(2) > -0.3, "Fine: {:.2} dB", tone(2));
+    assert!(tone(PRISTINE) > -0.2, "Pristine: {:.2} dB", tone(PRISTINE));
+}
+
+// Each depth is a different sound, and the three past Light are as
+// late as each other: 32 ms more than Light at 48 kHz.
+#[test]
+fn the_three_depths_past_light_are_as_late_as_each_other_and_do_not_sound_alike() {
+    let input = drum_and_tone(RATE as usize);
+    let light = ceiling_alone(false, LIGHT, None).latency();
+    let outs: Vec<Vec<f32>> = (1..DEPTHS.len())
+        .map(|depth| {
+            let mut runner = ceiling_alone(false, depth, None);
+            assert_eq!(runner.latency(), light + 1536, "{}", DEPTHS[depth]);
+            render(&mut runner, &input).swap_remove(0)
+        })
+        .collect();
+    assert!(!same_bits(&outs[0], &outs[1]) && !same_bits(&outs[1], &outs[2]));
+}
+
+// A depth changed between the three past Light is taken as it plays,
+// with no restart: what follows is what that depth makes.
+#[test]
+fn a_depth_past_light_changed_while_playing_is_taken_without_a_restart() {
+    let input = drum_and_tone(RATE as usize);
+    let mut runner = ceiling_alone(false, PRISTINE, None);
+    render(&mut runner, &input);
+    runner.params[PLAYING] = Brimful::PARAMS[PLAYING].normalized(1.0);
+    render(&mut runner, &input);
+    let moved = render(&mut runner, &input);
+    let mut fair = ceiling_alone(false, 1, None);
+    (0..2).for_each(|_| {
+        render(&mut fair, &input);
+    });
+    let was = render(&mut fair, &input);
+    let off = apart(&moved[0], &was[0], 0);
+    assert!(off < -100.0, "{off:.0} dB from what Fair makes");
+    // Which is not what Pristine makes.
+    let mut pristine = ceiling_alone(false, PRISTINE, None);
+    (0..2).for_each(|_| {
+        render(&mut pristine, &input);
+    });
+    let off = apart(&render(&mut pristine, &input)[0], &was[0], 0);
+    assert!(off > -80.0, "Pristine is {off:.0} dB from Fair");
+}
+
+// A file that follows is what was played, to the last bit and as
+// late, at every depth.
+#[test]
+fn a_file_as_heard_is_what_was_played_to_the_last_bit_at_every_depth() {
+    let input = drum_and_tone(RATE as usize);
+    for (depth, name) in DEPTHS.iter().enumerate() {
+        let mut playing = ceiling_alone(false, depth, None);
+        let mut rendering = ceiling_alone(true, depth, None);
+        assert_eq!(rendering.latency(), playing.latency(), "{name}");
+        let (a, b) = (render(&mut playing, &input), render(&mut rendering, &input));
+        assert!(same_bits(&a[0], &b[0]), "{name}");
+    }
+}
+
+// A file of its own is made at its own depth, whatever is played:
+// Pristine under Light keeps the tone, a frame later, and says so;
+// Light under Pristine is the gain.
+#[test]
+fn a_file_of_its_own_is_made_at_its_own_depth_whatever_is_played() {
+    let (file, _) = tone_kept(ceiling_alone(true, LIGHT, Some(PRISTINE)));
+    assert!(file > -0.2, "a Pristine file under Light: {file:.2} dB");
+    let (file, _) = tone_kept(ceiling_alone(true, PRISTINE, Some(LIGHT)));
+    assert!(file < -1.0, "a Light file under Pristine: {file:.2} dB");
+    let mut rendering = ceiling_alone(true, LIGHT, Some(PRISTINE));
+    let mut playing = ceiling_alone(false, LIGHT, Some(PRISTINE));
     assert_eq!(rendering.latency(), playing.latency() + 1024);
     // A click well under the ceiling comes out as late as is said.
     let late = rendering.latency() as usize;
@@ -761,81 +841,69 @@ fn in_a_render_at_best_it_is_a_frame_later_and_says_so() {
     // And as it comes out when playing, a frame sooner.
     let played = render(&mut playing, &click);
     let same = (0..2048).all(|i| (out[0][i + 1024] - played[0][i]).abs() < 1e-6);
-    assert!(same, "the click in a render is not the click as played");
+    assert!(same, "the click in a file is not the click as played");
 }
 
+// Pristine played is the Pristine file of its own, to the last bit,
+// half a frame later: the same work, spread.
 #[test]
-fn a_render_as_playing_is_what_was_played_to_the_last_bit() {
+fn pristine_played_is_the_pristine_file_to_the_last_bit_half_a_frame_later() {
     let input = drum_and_tone(RATE as usize);
-    let (mut rendering, mut playing) = (ceiling_alone(true, 1.0), ceiling_alone(false, 1.0));
-    assert_eq!(rendering.latency(), playing.latency());
-    let (a, b) = (render(&mut rendering, &input), render(&mut playing, &input));
-    assert!(
-        a[0].iter()
-            .zip(&b[0])
-            .all(|(x, y)| x.to_bits() == y.to_bits())
-    );
-}
-
-// When playing at As rendered: the export's ceiling while playing, for whoever
-// will wait for it. It is off until asked for.
-#[test]
-fn playing_is_light_until_asked() {
-    assert_eq!(Brimful::PARAMS[PLAYED].default_norm(), 0.0);
-}
-
-#[test]
-fn played_as_exported_is_the_export_at_best_to_the_last_bit_and_half_a_frame_later() {
-    let input = drum_and_tone(RATE as usize);
-    let mut exported = ceiling_alone(true, 0.0);
-    let mut played = ceiling_alone_played(false, 0.0, true);
-    let plain = ceiling_alone(false, 0.0).latency();
-    // A frame for the export, and half a frame more to spread the
-    // work over while playing.
-    assert_eq!(exported.latency(), plain + 1024);
-    assert_eq!(played.latency(), plain + 1536);
+    let mut file = ceiling_alone(true, LIGHT, Some(PRISTINE));
+    let mut played = ceiling_alone(false, PRISTINE, None);
+    assert_eq!(played.latency(), file.latency() + 512);
     let mut padded = input.clone();
     padded.extend(std::iter::repeat_n(0.0, 512));
-    let (a, b) = (render(&mut exported, &input), render(&mut played, &padded));
-    let same = a[0]
-        .iter()
-        .zip(&b[0][512..])
-        .all(|(x, y)| x.to_bits() == y.to_bits());
-    assert!(same, "played as exported is not the export");
-    // And it is not the plain ceiling: what rides on the drum is kept.
-    let late = played.latency() as usize;
-    let n = input.len();
-    let mut again = input.clone();
-    again.extend(std::iter::repeat_n(0.0, late));
-    let mut fresh = ceiling_alone_played(false, 0.0, true);
-    let out = render(&mut fresh, &again);
-    let tone = db(level_of(&out[0][late + n / 2..late + n], 5000.0) / 0.05);
-    assert!(tone > -0.2, "the tone came out at {tone:.2} dB");
+    let (a, b) = (render(&mut file, &input), render(&mut played, &padded));
+    assert!(same_bits(&a[0], &b[0][512..]));
 }
 
+// A project saved before the depths opens as it was: When rendering
+// at Best and When playing at Light is a file of its own at Pristine
+// under Light; As rendered is Pristine played; As playing follows.
 #[test]
-fn played_as_exported_a_render_of_either_kind_is_what_was_played() {
-    let input = drum_and_tone(RATE as usize);
-    for render_as in [0.0, 1.0] {
-        let mut playing = ceiling_alone_played(false, render_as, true);
-        let mut rendering = ceiling_alone_played(true, render_as, true);
-        assert_eq!(rendering.latency(), playing.latency());
-        let (a, b) = (render(&mut playing, &input), render(&mut rendering, &input));
-        assert!(
-            a[0].iter()
-                .zip(&b[0])
-                .all(|(x, y)| x.to_bits() == y.to_bits()),
-            "{render_as}"
-        );
-    }
+fn a_project_saved_before_the_depths_opens_as_it_was() {
+    let opened = |render: f64, played: f64| {
+        let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
+        // As 0.1.7 saved them: its two choices of two, and nothing
+        // for what it did not have, which then stands at its start.
+        (runner.params[FOLLOW], runner.params[PLAYING]) = (render, played);
+        let at = |index: usize| Brimful::PARAMS[index].plain(runner.params[index]);
+        (at(PLAYING) as usize, at(FOLLOW) >= 0.5, at(FILE) as usize)
+    };
+    assert_eq!(opened(0.0, 0.0), (LIGHT, false, PRISTINE));
+    assert_eq!(opened(0.0, 1.0), (PRISTINE, false, PRISTINE));
+    assert_eq!(opened(1.0, 0.0), (LIGHT, true, PRISTINE));
 }
 
-// Not a check: what When playing at As rendered costs, printed, on a sound that
-// is over the ceiling all the time, which is the most it can cost.
-// `cargo test -p brimful what_playing_as_exported_costs -- --ignored --nocapture`
+// Spare tones is a lever of the least change: past Light it is a
+// different sound that holds the ceiling as well, and at Light, a
+// gain, it is nothing. What it does to the sound is the kit's to
+// test (`kit_dsp::LeastChange::set_tone`).
+#[test]
+fn spare_tones_changes_what_is_heard_past_light_and_nothing_at_light() {
+    let input = drum_and_tone(RATE as usize);
+    let out = |depth: usize, tones: f64| {
+        let mut runner = ceiling_alone(false, depth, None);
+        runner.params[TONES] = Brimful::PARAMS[TONES].normalized(tones);
+        let out = render(&mut runner, &input).swap_remove(0);
+        let mut meter = Loudness::new(RATE);
+        out.iter().for_each(|&v| meter.next(v, v));
+        assert!(meter.true_peak() <= 0.0, "{}, {tones}", DEPTHS[depth]);
+        out
+    };
+    assert!(same_bits(&out(LIGHT, 0.0), &out(LIGHT, 18.0)));
+    let off = apart(&out(PRISTINE, 0.0), &out(PRISTINE, 18.0), 0);
+    assert!(off > -80.0, "the two are {off:.0} dB apart");
+}
+
+// Not a check: what each depth costs to play, printed, on a sound
+// that is over the ceiling all the time, which is the most it can
+// cost.
+// `cargo test --release -p brimful what_each_depth_costs_to_play -- --ignored --nocapture`
 #[test]
 #[ignore]
-fn what_playing_as_exported_costs() {
+fn what_each_depth_costs_to_play() {
     for rate in [44_100.0f32, 48_000.0, 96_000.0] {
         let hot: Vec<f32> = (0..(2.0 * rate) as usize)
             .map(|i| {
@@ -846,14 +914,14 @@ fn what_playing_as_exported_costs() {
             })
             .collect();
         for block in [16usize, 64, 512] {
-            for played in [false, true] {
+            for (depth, name) in DEPTHS.iter().enumerate() {
                 let cost = kit_test::budget::cost(
                     rate,
                     block,
                     &hot,
                     || {
                         let mut runner = Runner::<Brimful>::new(rate, block);
-                        runner.params[PLAYED] = if played { 1.0 } else { 0.0 };
+                        runner.params[PLAYING] = Brimful::PARAMS[PLAYING].normalized(depth as f64);
                         runner.settle();
                         runner
                     },
@@ -868,7 +936,8 @@ fn what_playing_as_exported_costs() {
                     },
                 );
                 println!(
-                    "{rate} Hz, blocks of {block}, played as exported {played}: {:.0}% of a core, worst block {:.0}%",
+                    "{rate} Hz, blocks of {block}, {}: {:.0}% of a core, worst block {:.0}%",
+                    name,
                     cost.mean * 100.0,
                     cost.worst * 100.0
                 );

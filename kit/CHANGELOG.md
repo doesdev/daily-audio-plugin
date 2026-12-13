@@ -4,6 +4,14 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-13
+
+- The least-change ceiling has three depths: Pristine, all of its
+  work, as it was to the last bit, and Fine and Fair at a third and a
+  tenth of it, for a plugin that lets it be played on a machine that
+  cannot pay for all of it. Each holds the ceiling the same and is as
+  late; the lighter ones keep less of what the full one keeps.
+
 ## 2026-12-12
 
 - The valve oscillator can be starved: told how much current a cathode
