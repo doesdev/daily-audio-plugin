@@ -4,7 +4,7 @@
 //! them, a block of a thirtieth of a second at a time, playing the
 //! made mix the demos play.
 
-use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PUSH, RIDE, ROUND};
+use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PLAYING, PUSH, RIDE, ROUND};
 use kit::level::fraction_to_db;
 use kit::{Plugin, Runner};
 use std::fmt::Write;
@@ -68,6 +68,8 @@ fn main() -> std::fmt::Result {
     let plain = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 0.0), (ROUND, 100.0)]);
     let mixed = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (MIX, 60.0)]);
     let dithered = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (DITHER, 5.0)]);
+    let fine = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (PLAYING, 2.0)]);
+    let fair = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (PLAYING, 1.0)]);
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",0]"#);
     let tab = |n: usize| format!(r#"["click",".kit-tab:nth-child({n})"]"#);
     let mut out = String::new();
@@ -93,6 +95,18 @@ fn main() -> std::fmt::Result {
             press("output")
         ),
         format!(
+            r#"{{"name":"held","values":{{{LOUD},"gain_in":9,"playing":2}},"steps":[{fine},{}]}}"#,
+            tab(3)
+        ),
+        format!(
+            r#"{{"name":"apart","values":{{{LOUD},"gain_in":9,"playing":1,"follow":0,"file":3}},"steps":[{fair},{}]}}"#,
+            tab(3)
+        ),
+        format!(
+            r#"{{"name":"apart-light","theme":"light","values":{{{LOUD},"gain_in":9,"follow":0,"file":3}},"steps":[{rest},{}]}}"#,
+            tab(3)
+        ),
+        format!(
             r#"{{"name":"plain","values":{{{LOUD},"gain_in":9,"ride":0,"round":100}},"steps":[{plain}]}}"#
         ),
         format!(
@@ -112,6 +126,7 @@ fn main() -> std::fmt::Result {
         r#"{"name":"resting-light","theme":"light","values":{}}"#.to_string(),
         r#"{"name":"controls","theme":"light","values":{},"steps":[["hover","[data-key=\"ride\"] .kit-scrub"]],"crop":[".kit-sheet"]}"#.to_string(),
         r#"{"name":"dense","theme":"light","values":{},"steps":[["click",".kit-density"],["click",".kit-density"],["away"]]}"#.to_string(),
+        r#"{"name":"held-dense","values":{"playing":1,"follow":0,"file":0},"steps":[["click",".kit-density"],["click",".kit-density"],["click",".kit-tab:nth-child(3)"],["away"]]}"#.to_string(),
     ];
     writeln!(out, "[")?;
     for (i, scene) in scenes.iter().enumerate() {

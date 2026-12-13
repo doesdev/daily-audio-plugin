@@ -1,6 +1,6 @@
 [package]
 name = "brimful"
-version = "0.1.7"
+version = "0.1.8"
 description = "Three bands ridden into a ceiling that holds"
 edition.workspace = true
 license.workspace = true

@@ -1152,6 +1152,56 @@ across the two trials, and loses the other by a little in this one
 taken alone. Whether that is enough to turn it on in Brimful is the
 owner's to say.
 
+## On the face: four depths, 13 December
+
+The owner, on the third trial: the tone-aware weighing is worth
+having, and how it is offered matters more than whether. It is a
+notable difference in some material, so it is not to be hidden
+behind a render setting; and a mastering chain is far more sensitive
+than a mix effect, so in this one plugin both choices, what is
+played and what goes in a file, go on the face with their cost
+named. Four layouts were drawn on the design canvas
+(`design/canvas/brimful`). He chose the third: two lines of four
+notches on the Ceiling tab, Playing and Rendering, with a link
+between them; a new Brimful linked, at Light; the words Light, Fair,
+Fine and Pristine, and Spare tones for the lever; and three depths
+of the least change kept, not one.
+
+Built as Brimful 0.1.8:
+
+- **Light** is the gain's ceiling. **Fair**, **Fine** and
+  **Pristine** are `kit_dsp::LeastChange` at twelve, thirty and a
+  hundred turns a frame (`kit_dsp::Depth`), then the ceiling, which
+  has next to nothing left to do and guarantees the hold.
+- **Linked**, a file is made exactly as played: the same spread
+  work, the same latency, the same bits, at every depth (tested).
+  **Unlinked**, a file is made at Rendering's depth with no one
+  waiting, half a frame sooner. Choosing a notch on Rendering
+  unlinks.
+- When the file will not be what is heard, the Rendering line says
+  so in yellow, and so do the ceiling's words on the picture, which
+  name both depths whatever tab is open. Yellow is news
+  (`docs/design.md`); nothing else on the face is.
+- **Spare tones** is `set_tone`, 0 to 18 dB, 18 where it starts: the
+  figure he ranked. It stands under whichever line is past Light,
+  where Ahead stands under a line at Light.
+- A project saved by 0.1.7 opens as it was: the two old settings
+  kept their ids, and Best with Light reads as unlinked, Light and
+  Pristine; As rendered reads as Pristine played.
+- The cost under each line is measured, as a multiple of Light's on
+  a sound over the ceiling all the time: 3, 5 and 13 times
+  (`docs/performance.md`).
+
+What this gives up, said plainly. A new Brimful's file is Light,
+where the rule is that a file starts at the fullest path
+(`docs/quality.md`, "Rendering"): his choice, so that nothing is
+exported that was not heard, and the benchmark says so. The two
+settings have left Settings, and with them Keep as default for
+them. And Fair and Fine have been measured and not heard: what they
+keep of the strikes and the sides is `kit_test::words` on his
+minute, taken before Spare tones was on. The first thing his ear is
+owed is those two against Light and Pristine at one loudness.
+
 ## How the ceiling is held
 
 As planned below, and built (`kit_dsp::Ceiling`), with what building

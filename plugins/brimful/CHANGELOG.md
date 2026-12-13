@@ -1,5 +1,38 @@
 # Brimful: what changed
 
+## 0.1.8 (2026-12-13)
+
+- How the ceiling is held is now on the Ceiling tab, where you can
+  see it: a line of four notches for Playing and another for
+  Rendering. Light is the ceiling as a gain, as Brimful has always
+  played. Fair, Fine and Pristine hold it by the least change that
+  will hold it, at a tenth, a third and all of its work, each
+  costing more of the processor than the one before. Pristine is
+  what an export at Best was.
+- The link between the two lines, on when a new Brimful opens, makes
+  the file exactly what you hear, at whichever notch you play. Turn
+  it off, or choose a notch on Rendering, and the file is made its
+  own way: its line then says in yellow that the file will not be
+  what you are hearing, and so does the ceiling's line on the
+  picture, whatever tab is open.
+- A new Brimful now starts with the file as heard, at Light, where it
+  used to start with the export at Best. A project saved before
+  opens as it was saved: Light to play and Pristine to a file, or
+  Pristine for both where When playing was As rendered.
+- Fair and Fine are new: most of what Pristine keeps for a fifth and
+  a third of what it costs to play, about 3 and 5 times Light's cost
+  where Pristine is about 13 times.
+- Spare tones, under a line set past Light, puts less of the change
+  under a voice or a held note, where it is heard soonest, and more
+  under noise as loud, where it is not. It starts at 18 dB, so a file
+  at Pristine sounds a little different from one made by 0.1.7;
+  at 0 it is the same.
+- Fair, Fine and Pristine can be changed between while playing with
+  no break. Going to or from Light changes the latency by about
+  32 ms, so your host may restart the plugin to take it.
+- When rendering and When playing have left Settings: the Ceiling tab
+  is where they are now.
+
 ## 0.1.7 (2026-12-11)
 
 - You can now hear what an export at Best will be before making it.

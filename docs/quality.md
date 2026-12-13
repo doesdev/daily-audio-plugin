@@ -120,7 +120,14 @@ it starts, beside When rendering in Settings), and takes the full
 path whenever `kit::takes_best` says: in a render at Best, and
 playing or rendering alike at As rendered, so that a render is then
 what was played. As rendered may be as late and as heavy as it must;
-the manual says how late and how heavy, measured. Brimful has it.
+the manual says how late and how heavy, measured. Brimful had it
+first and has since taken both settings to its face, as four depths
+for Playing and for Rendering with a link between them: the owner
+judged that what a mastering limiter plays and what it puts in a
+file is too much of the sound to sit in Settings
+(`docs/limiter.md`, "On the face"). That is Brimful's own and not
+the kit's way: a plugin whose full path is a small matter keeps the
+two settings in Settings.
 Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ are owed it
 (`docs/daily-run.md`, the Played column). Playing keeps its boundaries, and As
 playing renders what is heard.

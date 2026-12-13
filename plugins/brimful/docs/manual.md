@@ -193,14 +193,67 @@ them, as a meter 32 times finer than the standard one reads them, and
 as the standard meter reads them too. To do that it first takes off
 what lies above 92% of the way to the top of the sample rate, which is
 above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. At 88.2 kHz and
-over, while playing, it takes off what lies above 22 kHz, which saves
-the processor; in a render to a file it takes off only what lies
-above 92% of the way to the top there too, as at 48 kHz. Off, the
+over, at Light, it takes off what lies above 22 kHz, which saves
+the processor; past Light it takes off only what lies above 92% of
+the way to the top there too, as at 48 kHz. Off, the
 ceiling holds at the samples,
 and under the ceiling the sound comes through to the sample. It is on
 by default.
 
 ![The Ceiling tab, Ceiling held: the marks and the ceiling are purple](images/ceiling.png)
+
+**Playing** and **Rendering** are how the ceiling is held: while you
+play, and in a file your host makes. Each is a line of four notches.
+
+**Light** is the ceiling as a gain: when a drum goes over, everything
+is turned down with it for a few milliseconds. It costs little, and
+it is how a new Brimful starts.
+
+**Fair**, **Fine** and **Pristine** hold the ceiling a gentler way.
+What goes over is first held by the least change that will hold it,
+worked out a fiftieth of a second at a time and put where the sound
+itself is loud enough to hide it. What rides on the drum stays where
+it was, the sides keep their detail, and the ceiling's gain is left
+with next to nothing to do. The three differ in how much work each
+moment is given: a tenth of it at Fair, a third at Fine, all of it
+at Pristine. More work keeps more of the strikes' edge and puts less
+that is new on the sides. All three are about 32 ms later than Light,
+which your host is told, and they cost more of the processor: on a
+mix that is over the ceiling all the time, about 3, 5 and 13 times
+what Light costs. On a slow machine Pristine can take most of a
+processor core at 44.1 or 48 kHz and more than one at 96 kHz, where
+it may break up; Fine takes about a third of that and Fair a fifth.
+So Pristine is for listening back and for the last decisions, and
+Fair and Fine are for a session with other things running.
+
+Under each line is what it costs, and its one lever. At Light that
+is **Ahead**, above. Past Light it is **Spare tones**: how much less
+of the change is put under a voice or a held note, where a change is
+heard soonest, than under noise as loud, from 0 to 18 dB. At 18,
+where it starts, the least goes under what is most like a tone. At 0
+loudness alone says where the change goes.
+
+The round button between the two lines is the link,
+**File as heard**. On, as it starts, the Rendering line follows Playing and a
+file is exactly what you heard, to the last bit, at whichever notch
+you play. Off, or once you choose a notch on Rendering, a file is
+made its own way, whatever you play: Pristine for the file while you
+play at Light, say. The file is then not what you are hearing, and
+Brimful says so in yellow, under the Rendering line and in the
+ceiling's words on the picture, which say how both are held whatever
+tab is open. To hear the file first, play at its notch.
+
+![The Ceiling tab, playing at Fine with the file as heard](images/held.png)
+
+![The Ceiling tab with the file its own: Fair to play, Pristine to a file, said in yellow](images/apart.png)
+
+![The same in the light theme: Light to play, Pristine to a file](images/apart-light.png)
+
+![The Ceiling tab at the smallest size: the cost is left to the hint](images/held-dense.png)
+
+Changing between Fair, Fine and Pristine while playing makes no
+break. Going to or from Light changes Brimful's latency, so your
+host may restart the plugin to take it.
 
 ### Finish
 
@@ -265,52 +318,13 @@ rests while you hear anything but Out.
 It is the On button at the top right and your host's own bypass for
 the plugin.
 
-### When rendering
-
-**When rendering**, in Settings (the button with two sliders), is what
-an export to a file gets. **Best**, where it starts, does two things
-playing cannot afford, since nobody is waiting on a render in time.
-
-It holds the ceiling a gentler way. While playing, the ceiling is a
-gain: when a drum goes over, everything is turned down with it for a
-few milliseconds. In an export at Best, what goes over is first held
-by the least change that will hold it, worked out a fiftieth of a
-second at a time and put where the sound itself is loud enough to
-hide it. What rides on the drum stays where it was, the sides keep
-their detail, and the ceiling's gain is left with next to nothing to
-do. So an export at Best does not sound exactly as what you heard
-while playing: it is the same master, held with less harm. It takes
-longer to make, most of a minute for a minute of a loud mix.
-
-And it holds the ceiling with true peak at 88.2 kHz and over as it
-does at 48 kHz, taking off only what lies over 92% of the way to the
-top.
-
-**As playing** renders just what you hear while playing, which at
-88.2 kHz and over takes off everything over 22 kHz to save the
-processor.
-
-**When playing**, beside it, is what you hear while playing.
-**Light**, where it starts, is the ceiling as a gain, which costs
-little and is 3 ms late. **As rendered** plays what an export at
-Best gets, so you can hear a master before you make it. It is about
-35 ms later than Light at 44.1 and 48 kHz, which your host is told,
-and it is heavy: on a mix that is over the ceiling most of the time
-it can take half a processor core or more at those rates and more
-than a slow machine has at 96 kHz, where it may break up. So it is for
-listening back and for the last decisions, not for tracking or for
-a session full of other plugins. With it on, an export is what you
-heard, whichever way When rendering is set. **Keep as default**, under it, makes it where every
-new Brimful starts.
-
 ### Latency
 
 The bands take 20 ms, and the ceiling its lookahead, and with true
 peak on a further 5 ms or so at 44.1 and 48 kHz (about 1 ms at 96
-kHz while playing, and about 2.3 ms in a render, which tells your
-host its own latency). An export at Best adds 21 ms more, and
-playing with When playing at As rendered about 35 ms more, told to your
-host the same way.
+kHz at Light, and about 2.3 ms past it). Past Light the ceiling
+takes about 32 ms more, and 21 ms more in a file made its own way
+while you play at Light, told to your host the same way.
 At the defaults at 48 kHz Brimful is 27.7 ms late, and tells your host
 so: the host plays the track that much earlier and keeps it in time.
 

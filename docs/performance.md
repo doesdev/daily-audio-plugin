@@ -522,6 +522,23 @@ same moves takes 31%, against 17% with nothing moved.
   this, in 50 seconds, so about 0.8 of real time at its worst; a
   frame with nothing within 3 dB of the ceiling costs a copy. It is
   never run while playing, so the budget below does not see it.
+- Brimful 0.1.8 (13 December 2026) plays it at three depths
+  (`kit_dsp::Depth`): Pristine, all hundred turns of a frame; Fine,
+  thirty; Fair, twelve. Measured, optimised build, one core of the
+  daily machine, a sound over the ceiling all the time, which is the
+  most it can cost, as a share of one core, mean and worst block in
+  blocks of 512: at 48 kHz Light 5% and 5%, Fair 13% and 14%, Fine
+  23% and 27%, Pristine 64% and 75%; at 44.1 kHz 5%, 12%, 22% and
+  59%; at 96 kHz 6% and 7%, 31% and 37%, 58% and 68%, 162% and 204%.
+  In blocks of 16 the worst block is about twice the mean at every
+  depth past Light. So against Light a depth costs about 3, 5 and 13
+  times, which is what the face says; nothing is assumed of a faster
+  machine. What each depth keeps was measured on the owner's minute
+  at one loudness before Spare tones was on, not since: a gain loses
+  2.4 dB of the strikes' edge and leaves the sides' new sparkle at
+  -16 dB; Fair 0.9 dB and -21 dB; Fine 0.3 dB and -25 dB; Pristine
+  0.1 dB and -33 dB (`kit_test::words`). Nobody has heard Fair or
+  Fine.
 - Brimful 0.1.7 (11 December 2026) can play it: When playing at As
   rendered, off until asked for. Three things brought the cost down
   first. The clip between the samples is made once a turn and not
