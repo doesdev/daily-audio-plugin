@@ -372,17 +372,109 @@ make2('Finish', 'A fourth tab, Finish: Target held', DARK, tab_on='Finish', touc
 make2('Ceiling-Dither', 'Or no fourth tab: dither on the Ceiling tab', DARK, tab_on='Ceiling', touched='dither', dither='16 bits', where='ceiling', hint=DITHER_HINT)
 make2('A-Lane-Light', 'A, light theme', LIGHT)
 
+
+# 12 December: how the ceiling is held, on the face. Light or Pristine,
+# for playing and for a render, each with what it costs said under it
+# and its own lever under that.
+def seg(t, names, on, touched=False):
+    def one(i, n):
+        if i == on:
+            return f'<button style="height: 30px; padding: 0 12px; border: 0; border-radius: 15px; background: {t["touch"] if touched else t["ink"]}; color: {t["sheet"]}; font-size: 13px; font-weight: 500; white-space: nowrap">{n}</button>'
+        return f'<button style="height: 30px; padding: 0 12px; border: 1px solid {t["pill"]}; border-radius: 15px; background: transparent; color: {t["ink"]}; font-size: 13px; font-weight: 500; white-space: nowrap">{n}</button>'
+    return '<div style="display: flex; gap: 6px">' + ''.join(one(i, n) for i, n in enumerate(names)) + '</div>'
+
+def small(t, name, said, fill=None, touched=False):
+    # A lever at half size, under the choice it belongs to.
+    c = t['touch'] if touched else t['ink']
+    line = '' if fill is None else f'<div style="position: relative; flex: 1; height: 3px; border-radius: 2px; background: {t["track"]}"><div style="position: absolute; left: 0; width: {fill}%; height: 3px; border-radius: 2px; background: {c}"></div></div>'
+    return f'<div style="display: flex; align-items: center; gap: 8px; height: 20px"><div style="font-size: 12px; color: {t["soft"]}; white-space: nowrap">{name}</div><div style="font-size: 15px; font-weight: 500; color: {c}; white-space: nowrap">{said}</div>{line}</div>'
+
+def held(t, name, names, on, cost, lever, touched=False, news=False):
+    cc = t['yellow'] if news else t['soft']
+    return f"""<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 13px; color: {t['touch'] if touched else t['soft']}">{name}</div>
+{seg(t, names, on, touched)}
+<div style="font-size: 12px; line-height: 1.25; color: {cc}">{cost}</div>
+{lever}</div>"""
+
+LIGHT_COST = 'A gain. 3 ms late, costs little.'
+PRISTINE_PLAY = 'The least change that holds. 35 ms late, and heavy: half a core.'
+PRISTINE_FILE = 'The least change that holds. Slow to make: half the song again.'
+
+def make3(file, title, t, playing=0, rendering=0, touched=None, hint=None, one=None):
+    notes = {'low': 'sits 0.6 dB under where it was', 'middle': 'sits 2.3 dB over', 'top': 'sits 3.1 dB over'}
+    lanes = []
+    for k, (nm, reads, kind, seed) in enumerate([('Low', 'to 250 Hz, pushed 4.1 dB', 'low', 3), ('Middle', 'to 3.5 kHz, pulled 0.5 dB', 'middle', 5), ('Top', 'pushed 2.2 dB', 'top', 7)]):
+        drawn, _ = lane(t, k * 58, nm, reads, notes[kind], kind, seed, 0.75, h=36)
+        lanes.append(drawn)
+    at = 2 * 58 + 18 + 36 + 6
+    how = 'Pristine' if (playing == 1 or one == 2) else 'Light'
+    lanes.append(ceiling_strip(t, at, f'-1.0 dB, true peak, {how}: never over', touched='ceiling' if touched else None))
+    lanes.append(loud_lane(t, at + 50, None))
+    sh = at + 50 + 18 + 30 + 24
+    tabs = [tab(t, 'Ride', False, (4, 12, 7, 10)), tab(t, 'Bands', False, (12, 8, 5)), tab(t, 'Ceiling', True, (3, 3, 12)), tab(t, 'Finish', False, (6, 9, 12))]
+    ahead = small(t, 'Ahead', '3.0 ms', 30)
+    tones = small(t, 'Spare tones', '18 dB', 100, touched == 'tones')
+    if one is None:
+        play = held(t, 'Playing', ['Light', 'Pristine'], playing, PRISTINE_PLAY if playing else LIGHT_COST,
+                    tones if playing else ahead, touched == 'playing')
+        # rendering: 0 Pristine, 1 As playing
+        differs = rendering == 0 and playing == 0
+        file_cost = PRISTINE_FILE if rendering == 0 and playing == 0 else ('The file is what you hear.' if rendering == 1 or playing == 1 else PRISTINE_FILE)
+        ren = held(t, 'Rendering', ['Pristine', 'As playing'], 1 if playing == 1 and rendering == 1 else rendering, file_cost,
+                   tones if differs else '<div style="height: 20px"></div>', touched == 'rendering')
+        cols = '1.25fr 1.45fr 0.9fr 0.9fr'
+        values = [play, ren, value(t, 'Ceiling', '-1.0', 'dB', 85), switch(t, 'True peak', True, 'On')]
+        news = 'The file will be Pristine, which is not what you are hearing. Play it Pristine to hear it first.' if differs else None
+    else:
+        costs = [LIGHT_COST + ' The file is what you hear.',
+                 'You hear Light. The file is Pristine: the least change that holds, slow to make, and not what you heard.',
+                 PRISTINE_PLAY + ' The file is what you hear.']
+        block = f"""<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 13px; color: {t['touch'] if touched else t['soft']}">Hold</div>
+{seg(t, ['Light', 'Light, Pristine file', 'Pristine'], one, bool(touched))}
+<div style="font-size: 12px; line-height: 1.25; color: {t['yellow'] if one == 1 else t['soft']}">{costs[one]}</div>
+<div style="display: flex; gap: 22px">{ahead if one < 2 else ''}{tones if one > 0 else ''}</div></div>"""
+        cols = '2.9fr 0.9fr 0.9fr'
+        values = [block, value(t, 'Ceiling', '-1.0', 'dB', 85), switch(t, 'True peak', True, 'On')]
+        news = None
+    hears = [pill(t, n, i == 0) for i, n in enumerate(['Out', 'Taken', 'Low', 'Middle', 'Top'])]
+    m = meter(t, 'In', -3) + meter(t, 'Out', -1)
+    foot = 'Dim: as each band comes in. Solid: as it goes on. Dashed: its mark, or the target.'
+    html = board(title, t, NAME, lanes, tabs, values, hears, hint or HELP, m, knob(t, 3.9, -1.0), foot, sh=sh)
+    html = html.replace(f'grid-template-columns: repeat({len(values)}, minmax(0, 1fr))', f'grid-template-columns: {cols}')
+    html = html.replace('flex-grow: 1; align-items: center">', 'flex-grow: 1; align-items: start; padding-top: 4px">', 1)
+    if news:
+        html = html.replace(f'color: {t["soft"]}; line-height: 1.35; margin-left: 10px">{hint or HELP}', f'color: {t["yellow"]}; line-height: 1.35; margin-left: 10px">{news}')
+    open(f'project/{file}.dc.html', 'w').write(html)
+
+PLAY_HINT = 'Playing: how the ceiling is held while you listen. Pristine is 35 ms late and takes about half a processor core.'
+TONE_HINT = 'Spare tones: how much less a voice or a held note is taken to hide than a drum as loud. 0 is by loudness alone.'
+make3('Hold-Two', 'A. Two choices: as it starts, Light to play, Pristine to a file', DARK)
+make3('Hold-Two-Pristine', 'A. Pristine held for playing: its cost, and its lever under it', DARK, playing=1, rendering=1, touched='playing', hint=PLAY_HINT)
+make3('Hold-Two-Same', 'A. Light for both: the file is what you hear', DARK, playing=0, rendering=1)
+make3('Hold-One', 'B. One choice of three, Light chosen', DARK, one=0)
+make3('Hold-One-File', 'B. The middle one: Light to play, Pristine to a file', DARK, one=1)
+make3('Hold-One-Pristine', 'B. Pristine, Spare tones held', DARK, one=2, touched='tones', hint=TONE_HINT)
+make3('Hold-Two-Light', 'A, light theme', LIGHT)
+
 boards = [("Main", "At rest: three bands ridden, then the ceiling"), ("Ride", "Ride held: purple for what it takes"),
           ("Hold", "Bands tab, Hold held: the balance given back"), ("Ceiling", "Ceiling held, by true peak"),
           ("Taken", "Hear what it takes, alone"), ("Quiet", "Nothing over its mark"), ("Light", "Light theme")]
 second = [("A-Lane", "A. Loudness as a lane under the bands"), ("B-Column", "B. Loudness as numbers beside the meters"),
           ("C-Words", "C. Loudness in words alone, under the ceiling"), ("Finish", "A fourth tab, Finish, with Target held"),
           ("Ceiling-Dither", "Or no fourth tab: dither on the Ceiling tab"), ("A-Lane-Light", "A, light theme")]
+third = [("Hold-Two", "A. Two choices: as it starts, Light to play, Pristine to a file"),
+         ("Hold-Two-Pristine", "A. Pristine held for playing: its cost, and its lever under it"),
+         ("Hold-Two-Same", "A. Light for both: the file is what you hear"), ("Hold-Two-Light", "A, light theme"),
+         ("Hold-One", "B. One choice of three, Light chosen"), ("Hold-One-File", "B. The middle one: Light to play, Pristine to a file"),
+         ("Hold-One-Pristine", "B. Pristine, Spare tones held")]
 canvas = {"v": 3, "createdOnFiles": {"v": 1, "at": "2026-12-09T05:20:00Z"}, "title": "Brimful: bands ridden into a ceiling that holds",
   "launch": {"view": "canvas"}, "pages": [],
   "boards": {**{f"{n}.dc.html": {"x": (i % 4) * 940, "y": (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(boards)},
-             **{f"{n}.dc.html": {"x": (i % 4) * 940, "y": 2700 + (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(second)}},
-  "order": [f"{n}.dc.html" for n, _ in boards] + [f"{n}.dc.html" for n, _ in second],
+             **{f"{n}.dc.html": {"x": (i % 4) * 940, "y": 2700 + (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(second)},
+             **{f"{n}.dc.html": {"x": (i % 4) * 940, "y": 5400 + (i // 4) * 740, "w": 860, "h": 600, "title": ti, "radius": 24} for i, (n, ti) in enumerate(third)}},
+  "order": [f"{n}.dc.html" for n, _ in boards] + [f"{n}.dc.html" for n, _ in second] + [f"{n}.dc.html" for n, _ in third],
   "notes": {
     "head": {"x": 0, "y": -300, "text": "Brimful: bands ridden into a ceiling that holds", "kind": "title1", "maxW": 3680},
     "n1": {"x": 0, "y": 1480, "w": 560, "text": "What you heard as better than your chain, made a plugin. The sound is cut where Kraftur cuts it, at 250 Hz and 3.5 kHz, with no turn of phase; each band has a gain that rides it towards a mark of its own, set by the push you gave each band in Kraftur; then a ceiling that looks 3 ms ahead and holds by true peak. The picture is the three bands over the last four seconds, each as it comes in and as it goes on, with its mark, and under them what the ceiling took. Each band says where it now sits in the balance, which is what you heard move."},
@@ -391,6 +483,10 @@ canvas = {"v": 3, "createdOnFiles": {"v": 1, "at": "2026-12-09T05:20:00Z"}, "tit
     "head2": {"x": 0, "y": 2400, "text": "Loudness and dither: three ways to show loudness, two places for dither", "kind": "title1", "maxW": 3680},
     "n4": {"x": 0, "y": 4180, "w": 560, "text": "Three ways to show loudness. A, a lane under the ceiling: loudness now as a thin line and over three seconds as a solid one, across the same four seconds as the bands, your target dashed, and in words the short term, the integrated against the target, and the range. Pro-L 2 and Limitless both draw loudness over time; neither draws it beside what each band is doing. B, numbers beside the meters: the picture as it is, with short term large and integrated and range under it. C, words alone: A's line of words under the ceiling, with no lane."},
     "n5": {"x": 640, "y": 4180, "w": 560, "text": "Two places for the settings. A fourth tab, Finish: Target, Dither (off, or 24, 22, 20, 18 or 16 bits, as Pro-L 2 offers), Shape (Flat, Gentle or Strong: how far the hiss is moved to where the ear hears least, worked out for the rate the session runs at) and Restart. Or no fourth tab: Dither and Shape join the Ceiling tab, and the target is set by dragging across the loudness on the picture. Either way the ceiling still holds with dither on, dither included, and its line says it is dithered. Dither stops on digital silence. Integrated counts from when the host starts playing, or from Restart."},
+    "head3": {"x": 0, "y": 5100, "text": "How the ceiling is held, on the face: Light or Pristine, for playing and for a file", "kind": "title1", "maxW": 3680},
+    "n7": {"x": 0, "y": 6900, "w": 560, "text": "Why. Since 0.1.6 a render at Best has held the ceiling a different way from playing, and since 0.1.7 that way can be played, both from Settings. You ranked it first and then said it is too notable a difference to sit opaquely behind a render: on a mastering chain what is chosen must be plain. So the two ways are named for what they are and what they cost, on the Ceiling tab. Light: the ceiling as a gain, 3 ms late, costs little. Pristine: the least change that holds, 35 ms late while playing and about half a processor core, slow to make as a file. Each choice says its cost under it, and its own lever under that: Ahead for Light, Spare tones for Pristine (how much less a voice is taken to hide than a drum as loud, 0 to 18 dB, 18 where it starts, which is the weighing you preferred on the drums blind)."},
+    "n8": {"x": 640, "y": 6900, "w": 560, "text": "A, two choices side by side. Playing: Light or Pristine. Rendering: Pristine or As playing. These are the two settings Brimful already has, moved from Settings to the face and renamed, so no session breaks. When the file will not be what you hear, the foot of the sheet says so in yellow, which is the one colour kept for news. B, one choice of three: Light; Light with a Pristine file; Pristine. One control, every state named, but the middle name is long and the two things it sets are folded into one. Either way the ceiling's line on the picture says Light or Pristine. Both remove When playing and When rendering from Brimful's Settings, since they are on the face."},
+    "n9": {"x": 1280, "y": 6900, "w": 560, "text": "For you to choose. One: A or B. Two: where a new Brimful starts. As drawn it starts as 0.1.7 does, Light to play and Pristine to a file, with the yellow line saying the file differs; the other way is Light for both, so nothing is ever exported that was not heard unless Pristine is asked for by name. Three: the words. Pristine is yours; Spare tones is mine and can be anything plain. Four: whether Pristine should also offer a lighter middle, fewer steps for less cost, which the figures say keeps two thirds of the punch and a third of the clean sides."},
     "n6": {"x": 1280, "y": 4180, "w": 560, "text": "Decided by the owner, 9 December 2026: A, loudness as a lane under the ceiling, and the Finish tab for Target, Dither, Shape and Restart. Built in Brimful 0.1.3, with the window a little larger so the bands keep their room."}},
   "designSystems": []}
 json.dump(canvas, open('project/canvas.json', 'w'))
