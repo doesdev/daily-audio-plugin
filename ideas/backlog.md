@@ -69,7 +69,7 @@ and loudness readings and dither on its face; and not searched, a
 limiter that knows the buses through the fitted keys.
 
 The run of 2026-12-09, on its own, set aside a split of a sound's odd
-and even harmonics to left and right (the next section) and made Lamina on the
+and even harmonics to left and right (made since as Cleave) and made Lamina on the
 transformer lever: the core's magnetostriction, its stretch played by
 the bass at twice its pitch, rung by a stack of plates and rattled by
 loose ones. It was not on this list. Left from it and not searched:
@@ -106,44 +106,19 @@ across the stereo field, a valve a side warming apart; and a
 cathode's own slow wear, a valve that has been played hard for a
 long while emitting less.
 
-### Waiting, with a bar to clear: the parity split
-
-Odd harmonics of a note to one side and even to the other: the
-middle, made late by half the period the kit's pitch reading finds,
-put on the sides alone, so the left keeps the even harmonics, the
-right the odd (the fundamental with them), and mono is the sound as
-it came in. Set aside on 2026-12-09, not dropped: the owner's word
-the same day is that it stays an option and that what turned up
-raises the bar rather than ruling it out.
-
-What turned up, and so what a build must go past:
-
-- A Nord Modular G2 patch, Harmonic Disperser (PseudoStereo3), by its
-  name does the split on a synth's own voice, where the pitch is the
-  key played. Its page (https://electro-music.com/forum/topic-8704.html,
-  which redirects to electro-music.org) could not be read from the
-  run's machine; the run that takes this up reads it first and says
-  exactly what it does.
-- CombOver (runagate, 2008) tunes five combs by "input audio pitch
-  detection", in one channel, with no split between the sides
-  (https://www.kvraudio.com/news/runagate_releases_combover_v0_1_9116).
-- Lauridsen's pseudo stereo (complementary combs, the 1950s) is the
-  fixed form, every so many hertz rather than by the note's harmonics.
-
-So the plain split, an effect on any track's own pitch, is "X, but on
-audio" at best, and a run builds atop it. Directions, none searched:
-
-- A lever on each half: the even harmonics through the kit's valve and
-  the odd through its transformer, so each side gets the colour that
-  already lives in it, or one half alone bent.
-- The split followed from another track: a vocal's pitch parting a
-  pad's harmonics, so the pad opens round the melody.
-- More than odd and even: a delay of a third or a quarter of the
-  period parts the harmonics by three or by four, which the stereo
-  field could fan across rather than split in two.
-- Each band with its own reading, so a chord's notes are parted each
-  by its own pitch, where one reading parts one note and colours the
-  rest.
+The run of 2026-12-13 took the parity split (odd harmonics to one
+side, even to the other), set aside on 2026-12-09 with a bar, in
+its first direction (a lever on each half) and made Cleave:
+the even harmonics through the valve to one side and the odd through
+the core to the other, each side keeping its own kind because each
+colour keeps the parity it is given. Its search found the plain split
+already done on audio (a Praat script, offline, at one pitch for the
+whole file). Left from it and not searched: more than odd and even
+(a third or a quarter of the period parting the harmonics by three
+or four, fanned across the field); each band with its own reading,
+so a chord's notes are parted each by its own pitch; and the colours
+swapped on purpose (the valve on the odd half), which lets each side
+take on the other's kind.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:

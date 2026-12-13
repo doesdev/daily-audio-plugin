@@ -50,7 +50,8 @@ export const OTHERS = [
   "Odin's Box", 'Pianobook', 'Kontakt', 'Eternal Research', 'Demon Box',
   'Rast Sound', 'Flux-Audio', 'MELTDOWN', 'Infamous Duffer',
   'AIR Music Technology', 'TubeSynth', 'Knifonium', 'Klerhaim',
-  'Cherry Audio', 'Atomika', 'Novachord', 'Buchla'
+  'Cherry Audio', 'Atomika', 'Novachord', 'Buchla', 'Saphira',
+  'CombOver', 'runagate', 'Praat', 'Harmonic Disperser'
 ]
 
 // Who a register may name that is not a product measured against: a
