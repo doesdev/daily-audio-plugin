@@ -37,6 +37,30 @@ use crate::bands::Fft;
 const TURNS: usize = 100;
 const LATE: usize = 40;
 
+/// How much of that work a frame is given. Fewer turns stop short of
+/// the nearest thing and nearer a plain clip: on the owner's mix a
+/// third of the work kept nine tenths of the strikes' edge and half
+/// of what makes the sides clean, a tenth two thirds and a third.
+/// `Pristine` is all of it, and where a `LeastChange` starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Depth {
+    Fair,
+    Fine,
+    Pristine,
+}
+
+impl Depth {
+    // The turns, and how many of the last of them hold between the
+    // samples: the same two fifths at every depth.
+    const fn turns(self) -> (usize, usize) {
+        match self {
+            Depth::Fair => (12, 5),
+            Depth::Fine => (30, 12),
+            Depth::Pristine => (TURNS, LATE),
+        }
+    }
+}
+
 /// How many times the rate a frame is held at between the samples,
 /// and how many times over it is clipped there and brought back each
 /// turn. The bringing back lets a little through again, and twice
@@ -112,6 +136,11 @@ pub struct LeastChange {
     // the momentum's pace, and how much work the samples since have
     // paid for and not yet had.
     spread: bool,
+    // The depth asked for, and the turns of the frame in hand, which
+    // keeps the depth it was begun at.
+    depth: Depth,
+    turns: usize,
+    late: usize,
     waiting: bool,
     turn: usize,
     stage: usize,
@@ -158,6 +187,9 @@ impl LeastChange {
             im: vec![0.0; size * FINER],
             solved: 0,
             spread: false,
+            depth: Depth::Pristine,
+            turns: TURNS,
+            late: LATE,
             waiting: false,
             turn: TURNS,
             stage: 0,
@@ -197,6 +229,11 @@ impl LeastChange {
         self.tone = db.max(0.0) as f64;
     }
 
+    /// How much of its work each frame from the next is given.
+    pub fn set_depth(&mut self, depth: Depth) {
+        self.depth = depth;
+    }
+
     pub fn set_ceiling(&mut self, ceiling: f32) {
         self.ceiling = ceiling.max(1e-6) as f64;
     }
@@ -211,7 +248,7 @@ impl LeastChange {
         self.kept.iter_mut().for_each(|k| k.fill(0.0));
         self.owed.iter_mut().for_each(|o| o.fill(0.0));
         (self.at, self.solved, self.worked) = (0, 0, 0);
-        (self.waiting, self.turn, self.stage, self.credit) = (false, TURNS, 0, 0.0);
+        (self.waiting, self.turn, self.stage, self.credit) = (false, self.turns, 0, 0.0);
     }
 
     pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
@@ -227,10 +264,10 @@ impl LeastChange {
         }
         // Spread, each sample pays for its share of the frame in hand,
         // and a tenth over so the frame is done before it is wanted.
-        if self.turn < TURNS {
-            let whole = AIM + SLOPE * TURNS as u32 + PASS * (PASSES * LATE) as u32;
+        if self.turn < self.turns {
+            let whole = AIM + SLOPE * self.turns as u32 + PASS * (PASSES * self.late) as u32;
             self.credit += 1.1 * whole as f64 / (self.size / 2) as f64;
-            while self.turn < TURNS && self.credit > 0.0 {
+            while self.turn < self.turns && self.credit > 0.0 {
                 self.credit -= self.step() as f64;
             }
         }
@@ -296,11 +333,12 @@ impl LeastChange {
                 (self.now[side][n], self.was[side][n], self.lean[side][n]) = (v, v, v);
             }
         }
+        (self.turns, self.late) = self.depth.turns();
         (self.turn, self.stage, self.pace) = (0, 0, 1.0);
     }
 
     fn finish(&mut self) {
-        while self.turn < TURNS {
+        while self.turn < self.turns {
             self.step();
         }
     }
@@ -309,7 +347,7 @@ impl LeastChange {
     // down the slope, or one clip between the samples of a late turn.
     fn step(&mut self) -> u32 {
         let (size, ceiling) = (self.size, self.ceiling);
-        let late = self.between && self.turn >= TURNS - LATE;
+        let late = self.between && self.turn >= self.turns - self.late;
         let cost = match self.stage {
             0 => {
                 self.slope();
@@ -840,6 +878,78 @@ mod tests {
         assert!(eased <= 16, "{eased} in one sample");
         // The same work in all, but for the frame still in hand.
         assert!(whole.worked() - spread.worked() < 1200);
+    }
+
+    // Fewer turns are less work, and stop nearer a plain clip: at
+    // each depth it still holds the ceiling, does more work than the
+    // depth before, and puts less where the sound is quiet.
+    #[test]
+    fn each_depth_holds_the_ceiling_and_the_deeper_does_more_work_and_hides_more() {
+        let rate = 48_000.0;
+        let x = mix(rate, 2.0, 2.0);
+        let clip: Vec<f64> = x
+            .iter()
+            .map(|a| (a.1.clamp(-1.0, 1.0) - a.1) as f64)
+            .collect();
+        let quiet = |e: &[f64]| {
+            (0..40)
+                .map(|k| at_hz(e, 3000.0 + 211.0 * k as f64, rate as f64))
+                .sum::<f64>()
+        };
+        let mut last = (0u32, f64::MIN);
+        for depth in [Depth::Fair, Depth::Fine, Depth::Pristine] {
+            let mut least = LeastChange::new(rate, false);
+            least.set_depth(depth);
+            let out = through(&mut least, &x);
+            assert!(top(&out) <= 1.0 + 1e-6, "{depth:?}: {}", top(&out));
+            let ours: Vec<f64> = x
+                .iter()
+                .zip(&out)
+                .map(|(a, b)| (b.1 - a.1) as f64)
+                .collect();
+            let less = 10.0 * (quiet(&clip) / quiet(&ours)).log10();
+            assert!(
+                least.worked() > last.0 * 2,
+                "{depth:?} worked {}",
+                least.worked()
+            );
+            assert!(
+                less > last.1 + 1.0,
+                "{depth:?}: {less:.1} dB less than a clip, after {:.1}",
+                last.1
+            );
+            last = (least.worked(), less);
+        }
+    }
+
+    #[test]
+    fn it_starts_at_pristine_and_a_depth_asked_for_is_taken_from_the_next_frame() {
+        let rate = 48_000.0;
+        let x = mix(rate, 1.0, 2.0);
+        let (mut plain, mut told) = (LeastChange::new(rate, true), LeastChange::new(rate, true));
+        told.set_depth(Depth::Pristine);
+        let same = through(&mut plain, &x)
+            .iter()
+            .zip(through(&mut told, &x))
+            .all(|(a, b)| a.0.to_bits() == b.0.to_bits());
+        assert!(same);
+        // Spread, asked for a lighter depth while a frame is in hand:
+        // nothing breaks, and the work falls.
+        let mut spread = LeastChange::spread(rate, true);
+        let half = x.len() / 2;
+        x[..half].iter().for_each(|&(l, r)| {
+            spread.next(l, r);
+        });
+        let before = spread.worked();
+        spread.set_depth(Depth::Fair);
+        let out: Vec<(f32, f32)> = x[half..].iter().map(|&(l, r)| spread.next(l, r)).collect();
+        assert!(out.iter().all(|p| p.0.is_finite() && p.0.abs() < 1.2));
+        assert!(
+            spread.worked() - before < before / 3,
+            "{} then {}",
+            before,
+            spread.worked() - before
+        );
     }
 
     #[test]
