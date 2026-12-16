@@ -6,6 +6,13 @@
 //! another plugin could use, it goes in here with its own tests, not
 //! in the plugin.
 
+// These hot paths walk the chunks of two or three slices in lockstep,
+// which `chunks_exact` as an iterator says plainly. `as_chunks` gives
+// one slice's chunks beside their remainder, which is not what these
+// want. The lint asking for it is new in clippy 0.1.98; the code is
+// correct and unchanged by it.
+#![allow(clippy::chunks_exact_to_as_chunks)]
+
 mod band_ride;
 mod bands;
 mod ceiling;

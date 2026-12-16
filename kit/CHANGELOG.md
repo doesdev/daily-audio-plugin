@@ -4,6 +4,15 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-16
+
+- Nothing sounds different. The kit builds clean under the newer
+  toolchain, whose clippy asks that fixed-size chunk walks be said
+  with `as_chunks`: the recording readers say it so now, and the
+  FFT's in-place passes keep `chunks_exact`, which says a walk of
+  two or three slices in lockstep more plainly, with the allow and
+  its reason written where the lint would fire.
+
 ## 2026-12-13
 
 - The least-change ceiling has three depths: Pristine, all of its
