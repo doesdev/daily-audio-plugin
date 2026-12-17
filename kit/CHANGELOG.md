@@ -11,7 +11,10 @@ is in that plugin's own `CHANGELOG.md`.
   with `as_chunks`: the recording readers say it so now, and the
   FFT's in-place passes keep `chunks_exact`, which says a walk of
   two or three slices in lockstep more plainly, with the allow and
-  its reason written where the lint would fire.
+  its reason written where the lint would fire. CI pins an older
+  toolchain that does not know the lint's name, and an unknown name
+  is an error under `-D warnings`, so `unknown_lints` is allowed
+  beside it: the kit builds clean on both.
 
 ## 2026-12-13
 
