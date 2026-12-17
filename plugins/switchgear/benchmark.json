@@ -1,0 +1,63 @@
+{
+  "plugin": "switchgear",
+  "kind": "Transformer saturation switched on by a track's own hits",
+  "leaders": [
+    {
+      "who": "Kazrog True Iron",
+      "does": "Six transformer voicings (UTC HA-108X, Malotki 4001B, Haufe V178, Western Electric 111C, Marinair LO1166, UTC O-12) with Crush, Strength, Morph, Mix and Out Gain; two A/B slots; quick help popups; a resizable window with a second theme; a preset browser with nested folders; oversampling up to 32 times, online and offline apart. The guide describes no meter or picture of the sound, and nothing of hits or transients driving the core: Crush and Strength are settings, the same whatever is played.",
+      "source": "https://m.barryrudolph.com/recall/manuals/kazrog_true_iron.pdf"
+    },
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "An interactive multiband display that is also a real-time analyser of the sound going out; undo, redo, A/B and copy at the top; a resizable, full-screen window; factory presets; modulation of almost any setting, including an envelope follower that follows the loudness or transients of the sound.",
+      "source": "https://www.fabfilter.com/help/saturn/using/overview"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Neither leader shows what is distinctive about its own sound: True Iron shows no picture of the sound at all, and Saturn 2 shows bands over a spectrum. Switchgear shows the inrush itself: the core's lean over the last few seconds, jumping at each hit and relaxing between them, over the shape one strike draws at these settings. Under Saturn 2 in one respect: no spectrum of what is added."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, dragged finely with Shift, a default one double-click away, its range shown while held. Both leaders turn knobs; the kit's numbers go finer than either describes and can be typed."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B in the header, as Saturn 2 has; True Iron has two A/B slots and no undo in its guide. Under both in one respect: the kit forgets A/B and undo when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "The foot of the sheet says what each setting does as the pointer comes to it, as True Iron's quick help popups do, and the line under the name says what switches the core: this sound's hits, or with the sidechain on, the routed track's."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Any window size, scaled and laid out to fill it, with three densities. Both leaders resize; Saturn 2 also goes full screen, which the kit leaves to the host."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look, a picture no other plugin has, and the kit's five transformer characters in its window. True Iron has six voicings of named parts; the kit's are kinds of part, set by cause, none yet checked against hardware by ear."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Four of its own, each a way of using the inrush: weight on every hit, gone before the next, the kick leaning the bass, and only a little of it; a person's own are files to copy and share. Fewer than either leader ships."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike, each through its own core, and never splits the sound into middle and side",
+    "tube": "It models a transformer's core, not a valve",
+    "transformer": true,
+    "quality": true,
+    "levels": true,
+    "stereo": "It treats left and right alike and has no middle or sides to hear apart, so there are no listen pills for the line to sit under and no sides for a guard to keep bass off",
+    "bands": true,
+    "follow": true,
+    "eq": "It makes harmonics; shaping the tone before or after that is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
+  }
+}
