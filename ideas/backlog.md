@@ -93,7 +93,7 @@ how it was last cut off. Left from it and not searched: the keys
 across the stereo field, or a core a side; hysteresis of the core's
 own, so what a key keeps is the iron's loop and not a setting; the
 inrush on an effect, a track switching a transformer on at its own
-hits.
+hits (made since as Switchgear, 2026-12-16).
 
 The run of 2026-12-12 took the last of those, a valve's warm-up
 played, and made Kindling: every key switches on the heater of its
@@ -119,6 +119,15 @@ or four, fanned across the field); each band with its own reading,
 so a chord's notes are parted each by its own pitch; and the colours
 swapped on purpose (the valve on the odd half), which lets each side
 take on the other's kind.
+
+The run of 2026-12-16 took the Inrush leftover, the inrush on an
+effect, and made Switchgear: a track's own hits switch a transformer
+core on, each strike weighing against the level as it lands and
+leaning the core by its strength, the lean relaxing over a Settle you
+set and the next strike piling on before it has. Left from it and not
+searched: the lean read as a sound of its own rather than only as the
+core it bends (a hum that follows the lean); and the inrush keyed to
+a sidechain's hits steering a second plugin's core across instances.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:

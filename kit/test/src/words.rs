@@ -572,10 +572,12 @@ mod tests {
         let read = |path: &str| -> Vec<[f32; 2]> {
             let flat: Vec<f32> = std::fs::read(path)
                 .unwrap_or_default()
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
                 .collect();
-            flat.chunks_exact(2).map(|p| [p[0], p[1]]).collect()
+            flat.as_chunks::<2>().0.to_vec()
         };
         let (Ok(before), Ok(after)) = (std::env::var("SAID_BEFORE"), std::env::var("SAID_AFTER"))
         else {

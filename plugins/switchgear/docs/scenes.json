@@ -1,0 +1,129 @@
+[
+  {
+    "name": "editor",
+    "values": {},
+    "steps": [
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0.74, 0.72, 0.19], "levelTexts": ["-16 dB", "-17 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.7, 0.68, 0.16], "levelTexts": ["-18 dB", "-19 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.66, 0.65, 0.13], "levelTexts": ["-20 dB", "-21 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.1], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.08], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.06], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.045], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.03], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.018], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.008], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0.72, 0.7, 0.12], "levelTexts": ["-17 dB", "-18 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.75, 0.73, 0.25], "levelTexts": ["-15 dB", "-16 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.73, 0.71, 0.37], "levelTexts": ["-16 dB", "-17 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.76, 0.74, 0.46], "levelTexts": ["-14 dB", "-16 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.7, 0.68, 0.37], "levelTexts": ["-18 dB", "-19 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.64, 0.62, 0.29], "levelTexts": ["-22 dB", "-23 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.58, 0.56, 0.22], "levelTexts": ["-25 dB", "-26 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.52, 0.5, 0.16], "levelTexts": ["-29 dB", "-30 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.09], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.04], "levelTexts": ["silent", "silent", ""] }]
+    ]
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0.74, 0.72, 0.19], "levelTexts": ["-16 dB", "-17 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.7, 0.68, 0.16], "levelTexts": ["-18 dB", "-19 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.66, 0.65, 0.13], "levelTexts": ["-20 dB", "-21 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.1], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.08], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.06], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.045], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.03], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.018], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.008], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0.72, 0.7, 0.12], "levelTexts": ["-17 dB", "-18 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.75, 0.73, 0.25], "levelTexts": ["-15 dB", "-16 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.73, 0.71, 0.37], "levelTexts": ["-16 dB", "-17 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.76, 0.74, 0.46], "levelTexts": ["-14 dB", "-16 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.7, 0.68, 0.37], "levelTexts": ["-18 dB", "-19 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.64, 0.62, 0.29], "levelTexts": ["-22 dB", "-23 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.58, 0.56, 0.22], "levelTexts": ["-25 dB", "-26 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.52, 0.5, 0.16], "levelTexts": ["-29 dB", "-30 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.09], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.04], "levelTexts": ["silent", "silent", ""] }]
+    ]
+  },
+  {
+    "name": "settled",
+    "theme": "light",
+    "values": { "inrush": 100, "settle": 2000 },
+    "steps": [
+      ["tell", { "type": "meters", "levels": [0.72, 0.7, 0.28], "levelTexts": ["-17 dB", "-18 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.26], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.235], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.21], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.19], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.17], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.15], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.13], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.11], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.09], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.07], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.05], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.03], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.02], "levelTexts": ["silent", "silent", ""] }]
+    ]
+  },
+  {
+    "name": "dragged",
+    "values": {},
+    "steps": [
+      ["tell", { "type": "meters", "levels": [0.74, 0.72, 0.22], "levelTexts": ["-16 dB", "-17 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0.7, 0.68, 0.18], "levelTexts": ["-18 dB", "-19 dB", ""] }],
+      ["pressAt", ".kit-picture", [0.5, 0.5], 0, -60]
+    ]
+  },
+  {
+    "name": "sidechain",
+    "values": { "key": 1 },
+    "steps": [
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0.7, 0.68, 0.2], "levelTexts": ["-18 dB", "-19 dB", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.15], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.1], "levelTexts": ["silent", "silent", ""] }],
+      ["tell", { "type": "meters", "levels": [0, 0, 0.06], "levelTexts": ["silent", "silent", ""] }]
+    ]
+  },
+  {
+    "name": "controls",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      ["hover", "[data-key=\"inrush\"] .kit-scrub"]
+    ],
+    "crop": [".kit-sheet"]
+  },
+  {
+    "name": "transformer",
+    "values": {},
+    "steps": [
+      ["click", ".kit-open-transformer"],
+      ["away"]
+    ]
+  },
+  {
+    "name": "quality",
+    "theme": "light",
+    "values": {},
+    "steps": [
+      ["click", ".kit-settings"],
+      ["away"]
+    ]
+  }
+]

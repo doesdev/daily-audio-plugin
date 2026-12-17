@@ -663,8 +663,10 @@ fn what_back_does_to_played_sound() {
     let load = |name: &str| -> Vec<f32> {
         std::fs::read(format!("{dir}/{name}.f32"))
             .unwrap_or_default()
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| f32::from_le_bytes(*b))
             .collect()
     };
     let (drums, rest, key, key_bass) = (load("drums"), load("rest"), load("key"), load("key_bass"));

@@ -1924,7 +1924,9 @@ mod tests {
             }
             // A turn of 400 Hz is 120 samples.
             let turns: Vec<f32> = out[100 * 64..]
-                .chunks_exact(120)
+                .as_chunks::<120>()
+                .0
+                .iter()
                 .map(|turn| turn.iter().fold(0.0f32, |top, x| top.max(x.abs())))
                 .collect();
             assert!(

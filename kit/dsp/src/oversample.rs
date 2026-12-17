@@ -742,7 +742,7 @@ mod tests {
                 .map(|i| (std::f64::consts::TAU * hz * i as f64 / 96_000.0).sin() as f32)
                 .collect();
             let mut out = Vec::with_capacity(n);
-            for pair in x.chunks_exact(2) {
+            for pair in x.as_chunks::<2>().0.iter() {
                 let low = halved.down(pair[0], pair[1]);
                 let (a, b) = halved.up(low);
                 out.extend([a, b]);
