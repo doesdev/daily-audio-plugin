@@ -239,11 +239,26 @@ plugin that follows pitch has. Stillroom listens from 100 Hz for
 that, and sets its room half way between two readings, so the two
 costs never fall in the same small block.
 
+On 18 December 2026 that block stopped a check: on CI's Windows
+machine Cleave, which listens from E2, spent 52.6% of a buffer of 16
+at 96 kHz on the one a reading fell in, over the half it may have.
+Nothing had changed in Cleave; the runner was slow that hour, and the
+block had been near the line all along. The reading now sums 32 lags
+side by side where it did one after another. A sum of floats must be
+added in its own order, so one lag's could not be hurried, but many
+lags' can be done in step, each still in its own order, and every
+reading is the same to the last bit (a test holds it to the plain
+sums). Here a reading from E2 went from 47 microseconds to 10 and
+from 70 Hz from 66 to 13, and the slowest block at 96 kHz in blocks
+of 16 from 37% to 8% for Cleave and from 40% to 10% for Pecking
+Order. Eight and sixteen lags gained far less: the compiler still did
+them one at a time.
+
 The room is no longer the cost to chase: the velvet feedback matrix
 `docs/reverb.md` names was wanted to halve it, and it is under half
-already. For the pitch reading: spreading one reading's
-sums over the samples of the 5 ms before it, so no one block carries
-all of it.
+already. The pitch reading's worst block is no longer near the line
+either; spreading one reading's sums over the samples of the 5 ms
+before it would bring it down again, if a plugin needs a lower note.
 
 ## The inductor
 

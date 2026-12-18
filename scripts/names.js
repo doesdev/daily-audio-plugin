@@ -51,7 +51,10 @@ export const OTHERS = [
   'Rast Sound', 'Flux-Audio', 'MELTDOWN', 'Infamous Duffer',
   'AIR Music Technology', 'TubeSynth', 'Knifonium', 'Klerhaim',
   'Cherry Audio', 'Atomika', 'Novachord', 'Buchla', 'Saphira',
-  'CombOver', 'runagate', 'Praat', 'Harmonic Disperser'
+  'CombOver', 'runagate', 'Praat', 'Harmonic Disperser',
+  'Audio Damage', 'Replicant', 'Sugar Bytes', 'Looperator', 'Sinevibes',
+  'Klevgrand', 'SliceShuffler', 'EarthQuaker', 'Arpanoid', 'CataRT',
+  'SampleSorter'
 ]
 
 // Who a register may name that is not a product measured against: a

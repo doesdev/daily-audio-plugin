@@ -242,6 +242,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no |
 | Cleave | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | yes | no | no |
 | Switchgear | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
+| Pecking Order | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 "Next" under Played is owed, not declined: those make something

@@ -1,0 +1,371 @@
+# Pecking Order
+
+Pecking Order is an echo that lines your notes up before it answers.
+It keeps the last few notes you played, as they sounded, and measures
+each one. When the phrase is over it plays the same notes back in
+order: lowest to highest, dullest to brightest, softest to loudest or
+shortest to longest. They come back in the rhythm you played them in,
+fanned across the field from left to right. Nothing is shifted in
+pitch or stretched: every note is the sound you made.
+
+![The editor, answering a line of plucks](images/editor.png)
+
+## Getting started
+
+Put Pecking Order on a track that plays one note at a time: a guitar
+line, a voice, a synth lead, a drum part. At its defaults every four
+notes make a phrase. As the fifth starts, the first four come back
+from the lowest to the highest, a little quieter, under what you play
+next. Stop early and after a little over a second it answers with
+what there is. Then:
+
+- set **Notes** to how many make a phrase;
+- press **Bright**, **Loud** or **Length** to line them up by
+  something other than **Pitch**;
+- turn **Direction** to Turn and **Repeats** up to 3 for a climb, a
+  fall and a climb;
+- on a beat, set Notes to 8 and **Keep** to 60%: the kicks come back
+  first, then the snares, then the hats.
+
+Play phrases that jump about: a tune that already climbs comes back
+as it was.
+
+### The picture
+
+The top row is the phrase last answered, as it was **played**: each
+note a dashed bar, where it fell, as long as it sounded and as high as
+it measures. The row under it is the same notes as they are
+**answered**, solid and in line. A thread joins each note to its new
+place, so the more the threads cross, the more the order has changed.
+The note sounding now is bright, and so is its thread.
+
+Over each note coming back is what it measured: the name of its pitch
+or the middle of its spectrum, its level, or its length, by what the
+line is ordered by. Under it, next to **Across**, a dot shows where it
+stands from left to right.
+
+Along the top are the order in words, and the notes heard so far of
+the next phrase, a dot filled for each.
+
+![A beat lined up: kicks, snares, hats](images/drums.png)
+
+![The same beat in the light theme](images/drums-light.png)
+
+Until something has been played, the glass shows a phrase of its own,
+so you can see what the settings will do, and says so.
+
+![At rest, a phrase shown](images/resting.png)
+
+![At rest, in the light theme](images/resting-light.png)
+
+Drag across the picture to set Fan, up and down to set Keep.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it,
+left and right. While you hold it, it turns purple, the ends of its
+range and a mark at its default appear, and the part of the picture
+it shapes turns purple with it.
+
+![Notes being dragged](images/held.png)
+
+![Fan being dragged, and the dots it moves](images/fan.png)
+
+![The same in the light theme](images/fan-light.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for
+single steps, and double-click a line to put it back to its default.
+Double-click a number to type one: `800` for Wait, say.
+
+
+What the line is ordered by is always at the foot of the sheet. The
+other settings are on three tabs, **Order**, **Answer** and
+**Level**, each with a small chart of where its settings stand. The
+foot also says what the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the
+default, copy, paste, or lock it so a preset leaves it alone. With a
+number selected you can also just start typing digits, and Delete
+puts it back to its default.
+
+At the far right of the top row is **On**. Press it to hear the
+sound without Pecking Order: it fades across in a hundredth of a second,
+so it does not click, and it is the same bypass your host's own
+button works.
+
+To put a setting on a knob of your own, right-click its number and
+choose **Learn a controller**, then move the knob. The setting shows
+the controller's number beside its name from then on, and your project
+remembers it. **Forget** in the same menu frees it, and Escape stops
+it waiting.
+
+Beside the name is the preset that is loaded. Press it to open the
+presets: point at one to hear it, press it to keep it, and **Save as
+new** keeps your own, as a file you can copy to another
+machine. A dot beside the name means you have changed
+something since.
+
+At the top right, the arrows undo and redo your changes (Ctrl+Z and
+Ctrl+Shift+Z), and **A B** flips between two sets of settings so you
+can hear which is better: B starts as a copy of A. The stacked bars
+step through three densities, Roomy, Regular and Dense, which trade
+the size of the numbers for room on the glass. The split disc switches
+between the dark and the light theme. The sun opens the settings
+(theme, density, how long a meter holds its peak, motion, fine drag),
+and the question mark turns help on: the foot of the sheet then also
+says each setting's range and where it rests. All of these are kept
+for every plugin of ours in the same host.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+Every setting can be automated by the host, and the host saves them
+with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Order
+
+**Order by** is what the notes are lined up by. It can be changed
+while a phrase is being answered, and the rest of the answer follows.
+
+- **Pitch**: from the lowest note to the highest. Pitches from E2 to
+  about G6 are read. A sound with none, such as a drum, and a note
+  lower than E2 are placed by the middle of their spectrum, which puts
+  a kick under a snare and a snare under a hat.
+- **Bright**: from the dullest to the brightest, by the middle of the
+  spectrum whatever the pitch.
+- **Loud**: from the softest to the loudest, by each note's loudest
+  moment.
+- **Length**: from the shortest to the longest, by how long each
+  sounded, not by how long it was until the next.
+
+Two notes that measure the same stay as they were played.
+
+**Direction** is **Up**, which starts with the lowest (or dullest,
+softest, shortest), **Down**, which starts at the other end, or
+**Turn**, which goes up in the first answer, down in the second and so
+on, so it needs Repeats at 2 or more to be heard.
+
+**Notes** is how many notes make a phrase, from 2 to 8. The answer
+starts as the next note does, so on a steady part it lands on the
+beat.
+
+**Wait** is how long after the last note started, with no new one, the
+phrase is answered with however many notes there are, from 200 to
+4,000 ms. Set it longer than the longest gap inside your phrases. A
+phrase is never longer than eight seconds: past that it is answered
+with what there is.
+
+**Sensitivity** is how small a hit counts as the start of a note, from
+0 to 100%. A new note also starts when the pitch slides to another and
+stays there, so a voice or a legato lead is cut where its notes
+change. Vibrato is not a new note, nor is a filter opening on a pad,
+nor a leap of a whole octave with no hit in it: an octave is too
+easily one note heard two ways.
+
+### Answer
+
+![The Answer tab](images/answer.png)
+
+**Rhythm** is when each note comes back.
+
+- **Played**: on the phrase's own beats. The first in line takes the
+  first note's place, and so on. A long note in a short place is cut
+  to fit it.
+- **Even**: the phrase's whole length shared out equally.
+- **Own**: each note for as long as it sounded, one straight after
+  another.
+
+If a phrase ended because nothing more was played, its last place is
+as long as the others were on average.
+
+**Keep** is how much of its place each note may fill before it is cut,
+from 5 to 100%. Low is short and dry. A note is never made longer
+than it was.
+
+**Repeats** is how many times a phrase is answered, from 1 to 4. The
+next phrase is answered over it if it comes before the last is done.
+
+**Fan** spreads the line across the field, from -100 to 100%. At 100%
+the lowest (or dullest, softest, shortest) comes back in the left side
+alone and the highest in the right alone, and those between stand
+between. At 0 every note comes back where it was. Under 0 the line is
+turned round. Where a note stands follows its place in line and not
+the Direction, so a line called from the top runs from right to left.
+
+### Level
+
+![The Level tab](images/level.png)
+
+**First** is how loud the first answer is against the notes as they
+were played, from -36 to +6 dB.
+
+**Fall** is how much quieter each answer is than the one before, from
+0 to -24 dB.
+
+**Mix** blends the sound alone with the sound and its answers. At 100%
+you hear your playing whole with the answers over it; at 0% your
+playing alone.
+
+**Output** sets the level after everything else, from -24 to +12 dB.
+
+**In** and **Out** on the glass show the peak level before and after.
+If the level going out reaches full scale, the last segment lights
+and stays lit until you click it: bring First or Output down.
+
+**Bypass** passes the sound through unchanged. It is the On button at
+the top right, and your host's own bypass for the plugin: the two are
+the same setting.
+
+**Match** holds the level going out to the level coming in, so that
+you are not fooled by the answers simply making it louder. It is the
+button with two bars beside On. It works on the level before Output,
+and it moves slowly, over a few tenths of a second, so it never pumps.
+It reaches at most 24 dB either way.
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, lets another track do the
+cutting. Route that track to Pecking Order's sidechain input in your
+host (the second input, named Sidechain), then switch it on. Every
+hit on it starts a new note in this sound, and only its hits do:
+slides in pitch no longer count. The other track is never heard. A
+pad with no notes in it can be cut up by a drum loop and answered
+from its dullest piece to its brightest. With it on and nothing
+routed, nothing is cut and nothing comes back.
+
+![A pad cut by a beat, dullest to brightest](images/pad.png)
+
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain
+sheet, which narrows down what is listened to. The button is filled
+whenever something there has been changed, so that is seen with the
+sheet shut.
+
+- **Of it** (a host lists it as **Part followed**) is which part of
+  that sound is listened to: all of it in
+  **Stereo**, its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
+  is at each pitch drawn behind it. Drag in from either end to set
+  **Followed from** and **Followed to**: outside them the listening
+  hears less the further out, by 24 dB an octave, and that part of
+  the strip is dimmed. Double-click the strip to put both back. Given
+  the whole window (the button by Done) the two are also numbers to
+  type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in
+  place of what Pecking Order makes, for setting the rest by ear. Click
+  it to leave it on, or hold it for a quick listen.
+
+None of this filters the sound itself or makes it late: it changes
+only where the notes are cut.
+
+
+![What is followed, in its own sheet](images/follow.png)
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet,
+where the mix is set for each part of the spectrum instead of for the
+whole of it: all of the effect in the low mids and none of it in the
+bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
+is one band, which is the plain Mix. Double-click the band to cut it
+in two where you clicked; do it again for more, up to six. Each band
+is as tall as its mix: drag a band up or down to set it. Drag the
+border between two bands left or right to move it, and double-click a
+border to take it away. With the keyboard, the arrow keys set a band
+or move a border, Enter cuts a band in two and Delete takes a border
+away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not
+step at a border, it crosses it, and the crossing is the same width
+in Hz wherever the border is: wide to look at in the bass and a hair
+in the treble.
+
+Only what Pecking Order adds, the notes coming back, is divided into
+bands. The sound that came in is never filtered, so with every band at 0% you get it back
+exactly, and with every band at the same mix you get exactly the
+plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
+Wide bands high up need little, and a narrow band low down needs the
+most, because telling 90 Hz from 190 Hz takes a longer look at the
+sound than telling 2 kHz from 5 kHz. The sheet says when a move
+changes it. Your host is told the new figure when you let go, and
+keeps the track in time; expect a short gap in the sound as it does.
+There is no way of doing this with no latency that leaves the dry
+sound untouched, so there is none here: for no latency, keep to one
+band.
+
+While Mix is set by band the Mix number on the main sheet is replaced
+by the bands themselves. Press them, or the button, to open the sheet
+again.
+
+In a host's automation list these are **Bands**, the count of bands;
+**Border 1**, **Border 2**, **Border 3**, **Border 4** and
+**Border 5**, counted from the bottom; and **Band 1 mix**,
+**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
+**Band 6 mix**. Borders and mixes past the count of bands are kept
+but not heard.
+
+![The Mix sheet with four bands](images/mix-bands.png)
+
+### Latency
+
+Pecking Order adds none: it looks only back. The first note of an
+answer comes 5 to 20 ms after the hit that set it off, which it
+cannot know of before it lands, or a little under a tenth of a second
+after a slide to a new pitch, and the rest fall on the phrase's beats
+to within a few milliseconds. A mix by band adds its own
+latency, as above.
+
+## Troubleshooting
+
+**Nothing comes back.** There may be no starts to hear: a pad that
+swells in and stays on one chord is one long note. Turn Sensitivity
+up, or cut it with a sidechain.
+
+**It comes back as it was.** The phrase was already in order. Try
+Direction at Down, or another thing to order by.
+
+**It answers in the middle of my phrase.** Wait is shorter than one of
+your gaps, or Notes is fewer than you play. Turn either up.
+
+**One note is cut in two, or two are taken for one.** Turn Sensitivity
+down or up. Two hits within a twentieth of a second are one note.
+
+**A chord is in the wrong place.** A chord has no one pitch, so it is
+placed by the pitch they all share, which can be well under the
+lowest, or by the middle of its spectrum. Bright or Loud may suit it
+better.
+
+**It is muddy.** Everything you play comes back over what you play
+next. Lower First, or Keep, or use Mix by band to keep the answers out
+of the bass.
+
+**It uses more memory than most.** It keeps the last forty seconds,
+so that a long phrase can be answered four times: about 15 MB at
+48 kHz and 60 MB at 192 kHz.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances,
+whichever plugins they are. Right-click a setting and choose **Link
+with other instances**: every DAP instance open is listed with a box.
+Tick the ones to link; one that has no such setting is dimmed.
+**All** ticks every one that can be, and **None** unlinks. From then
+on, moving the setting in any of them moves it in all, in its own
+units: 6 dB is 6 dB everywhere, and a value past another's range
+stops at its end.
+
+Right-click the power button to link Bypass, so several come on and
+off together. A linked setting has a small link mark by its name.
+Links are saved with your project. Each instance is listed by the
+track it is on and then its plugin, as in "Drum Bus, Undertow". Where
+a host does not tell a plugin its track, or two would read alike,
+they are numbered in the order they were added.

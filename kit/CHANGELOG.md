@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-18
 
+- The pitch reading costs a fifth of what it did, and reads the same
+  to the last bit: it works out 32 lags side by side where it did one
+  after another. A plugin that follows pitch keeps clear of the half
+  of a small buffer its slowest block may take, which Cleave had just
+  gone over on a slow Windows machine. Nothing sounds different. A
+  plugin already out has it from its next release.
 - The check that no plugin is loud enough to blow a speaker now
   allows for the gain a plugin's own Input and Output ask for. Its
   bound was a peak of 16 whatever the settings, which a plugin with
