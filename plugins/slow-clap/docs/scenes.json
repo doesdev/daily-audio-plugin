@@ -1,0 +1,16 @@
+[
+  { "name": "editor", "values": { "input": 0.55, "level": 0.68, "beat_now": 0.2 } },
+  { "name": "light", "theme": "light", "values": { "input": 0.55, "level": 0.68, "beat_now": 0.2 } },
+  { "name": "threes", "values": { "camps": "Threes", "voices": 12, "scatter": 100, "pull": 100, "pace": 0, "repeats": 12, "beat": 450, "beat_now": 0.225, "input": 0.6, "level": 0.7 } },
+  { "name": "threes-light", "theme": "light", "values": { "camps": "Threes", "voices": 12, "scatter": 100, "pull": 100, "pace": 0, "repeats": 12, "beat": 450, "beat_now": 0.225, "input": 0.6, "level": 0.7 } },
+  { "name": "undone", "theme": "light", "values": { "scatter": 5, "pull": -40, "pace": 4, "lead": 0, "beat": 250, "repeats": 10, "beat_now": 0.125, "input": 0.6, "level": 0.72 } },
+  { "name": "undone-dark", "values": { "scatter": 5, "pull": -40, "pace": 4, "lead": 0, "beat": 250, "repeats": 10, "beat_now": 0.125, "input": 0.6, "level": 0.72 } },
+  { "name": "never", "values": { "pull": 10, "pace": 8, "gather": 0, "repeats": 12, "beat_now": 0.2, "input": 0.5, "level": 0.6 } },
+  { "name": "held", "values": { "beat_now": 0.2, "input": 0.55, "level": 0.68 }, "steps": [["press", "[data-key=\"pull\"] .kit-scrub", 20]] },
+  { "name": "held-light", "theme": "light", "values": { "beat_now": 0.2, "input": 0.55, "level": 0.68 }, "steps": [["press", "[data-key=\"pull\"] .kit-scrub", 20]] },
+  { "name": "gather", "values": { "beat_now": 0.2, "input": 0.55, "level": 0.68 }, "steps": [["click", ".kit-tab:nth-child(3)"], ["press", "[data-key=\"gather\"] .kit-scrub", 60]] },
+  { "name": "beat", "theme": "light", "steps": [["click", ".kit-tab:nth-child(2)"], ["away"]], "crop": [".kit-sheet"] },
+  { "name": "level", "steps": [["click", ".kit-tab:nth-child(4)"], ["away"]], "crop": [".kit-sheet"] },
+  { "name": "dense", "theme": "light", "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]] },
+  { "name": "mix-bands", "steps": [["click", ".kit-tab:nth-child(4)"], ["click", ".kit-bands-open"], ["bands", [120, 800, 5000], [20, 100, 60, 0]], ["away"]] }
+]

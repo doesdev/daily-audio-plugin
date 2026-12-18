@@ -1,0 +1,68 @@
+{
+  "plugin": "slow-clap",
+  "kind": "Multitap delay: many repeats of a sound, placed in time and across the field",
+  "leaders": [
+    {
+      "who": "Eventide UltraTap",
+      "does": "1 to 64 taps spread over a length of up to 10 s or in time with the host; Spread bunches them towards either end of the burst, Taper fades them in or out, Width pans them in turn; a ribbon moves between two sets of settings",
+      "source": "https://www.soundonsound.com/reviews/eventide-ultratap-delay"
+    },
+    {
+      "who": "Logic Pro Delay Designer",
+      "does": "Up to 26 taps tapped in or placed on a grid in a display of all of them, each with its own level, pan, pitch and high or low-pass filter, in time with the host",
+      "source": "https://help.apple.com/logicpro-effects/mac/10.2/en.lproj/lgcef18b8dc5.html"
+    },
+    {
+      "who": "ToneCarver Boids",
+      "does": "Grain streams and delay taps each tied to one of a flock of boids, whose place moves that tap's settings",
+      "source": "https://www.kvraudio.com/product/boids-by-tonecarver"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Each voice is a thread from clap to clap, early above the beat's line and late under it, so that agreement is seen as the threads drawing into one; under it every clap where it is heard, left up and right down and as tall as it is loud, and each swells as the sound passes through it. Delay Designer shows its taps in time as bars; nothing in it shows one tap in relation to the next round's, because there is none. Under in one way: taps cannot be taken hold of one at a time."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away; the beat in ms or as a note of the host's tempo. Placing one tap by hand, which Delay Designer has, is not what this is for and is not here."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; UltraTap's ribbon glides between two settings, which A/B does not. Forgotten when the editor closes, as everywhere in the kit. Nothing is random, so two settings can be compared on one take."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has a line in the foot, and the glass says in words whether the crowd agrees and by which repeat, as the settings move."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the picture drawn at whatever size its glass is."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look in ink, dashed for the sound that came in and solid for its echoes, purple only for what is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own, each a use (into one, into threes, coming undone, a flurry, never agreeing, fours in time). UltraTap ships a library of them by artists. Next: more, once a person has played the demos and said which are worth it."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats the two sides alike: Width leans each voice left or right and Gather brings them in, but nothing is done to the middle or the sides apart",
+    "tube": "There is no valve in it: each repeat is the sound as it was, less some of its top",
+    "transformer": "There is no transformer in it: each repeat is the sound as it was, less some of its top",
+    "quality": "It bends nothing: a repeat is the sound at a gain through a plain filter, which make no harmonics for an oversampler to keep from folding",
+    "levels": "It bends nothing, so how hard the sound goes in changes no tone; First, Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": "The voices follow each other and the beat that is set, and no sound: when each clap falls is worked out from the settings alone, so there is nothing for another track to steer",
+    "eq": "Tone takes the top off each round and that is all the shaping an echo that closes up asks for; the kit's equaliser would be a second picture with nothing to do with the crowd, and is a plugin of its own",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: every clap is read and added the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play"
+  }
+}
