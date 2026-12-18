@@ -15,8 +15,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Follower, IronShape, MOST_LEAN, Match, Need,
-    Oversampled, Smooth, Transformer, TransientShape, Transients, pole,
+    BandMix, Bands, Delay, Follow, Follower, IronShape, MOST_LEAN, Match, Need, Oversampled,
+    Smooth, Transformer, TransientShape, Transients, pole,
 };
 
 // Indexes into PARAMS, for `Block`. The ids skip the meters'.
