@@ -129,13 +129,25 @@ searched: the lean read as a sound of its own rather than only as the
 core it bends (a hum that follows the lean); and the inrush keyed to
 a sidechain's hits steering a second plugin's core across instances.
 
+The run that made up 2026-12-14, on 2026-12-18, took the second
+direction below on from a delay's length to the order it is read in,
+and made Pecking Order: an echo that keeps the last few notes and
+plays them back sorted by pitch, brightness, loudness or length. Left
+from it and not searched: the line-up as harmony, the sorted notes
+stacked into one chord; a phrase answered in the order of another
+track's notes; the notes swapped two at a time, one step of a sort
+each repeat, so that a phrase puts itself in order as it echoes; and
+the place each note has in line moving something other than when it
+comes.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 
 - An effect whose settings are driven by what it hears: the input's
   own level, pitch or brightness steering the process applied to it.
-- Time as the thing processed: delays whose length follows the signal,
-  or that read their line in an order other than forwards.
+- Time as the thing processed: delays whose length follows the signal
+  (Cone Rider), or that read their line in an order other than
+  forwards (Pecking Order).
 - An instrument with no oscillator in the usual sense: sound from a
   small rule run very fast.
 - Two simple processes cross-coupled, each steering the other.

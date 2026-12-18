@@ -1,0 +1,68 @@
+{
+  "plugin": "pecking-order",
+  "kind": "Slicing what comes in and giving the pieces back rearranged",
+  "leaders": [
+    {
+      "who": "Audio Damage Replicant 3",
+      "does": "A trigger sequencer of 3 to 16 slices a measure captures what comes in and repeats it 0 to 15 times, forward or backward, sizes from 1/128 to a measure, its choices by two Likelihood knobs and Scatter; eight buttons or MIDI notes trigger by hand; a measure of audio drawn across the top with processed slices in their own colour; resizable; 35 factory and 22 designer presets",
+      "source": "https://www.audiodamage.com/products/ad056-replicant-3"
+    },
+    {
+      "who": "Sugar Bytes Looperator",
+      "does": "A 16-step slicer in time with the host feeding six lanes of effects, sequences drawn or made at random, unlimited undo and redo, and over 300 presets",
+      "source": "https://www.pluginboutique.com/products/1324-Looperator"
+    },
+    {
+      "who": "Sinevibes Fraction",
+      "does": "A loop of 2, 4 or 8 bars shown as a waveform in eight slices whose starts can be moved, each with a repeater, reverse, probability and up to three of fifteen effects; up to eight sets of slice points swapped as it plays",
+      "source": "https://musicradar.com/reviews/tech/sinevibes-fraction-636151"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The phrase as it was played over the same notes as they come back, as high as they measure and as long as they sounded, a thread from each note to its place so the crossing of the threads is the sorting, each note named by its pitch, level or length, where it stands across the field, and how far on the next phrase is. Replicant and Fraction draw the audio with its slices marked; neither shows which slice went where or why. Under in one way: the notes are bars and not their waveforms."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away. Notes and Repeats step by whole ones. None of the leaders' pages says as much of theirs."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Looperator has unlimited undo and redo. Forgotten when the editor closes, as everywhere in the kit. The same phrase is answered the same way each time, so two settings can be compared on one take, which what is left to probability cannot be."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has a line in the foot, the order is said in words on the glass, and with nothing playing a phrase of its own shows what the settings do and says that it is one."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the picture drawn at whatever size its glass is. Replicant 3 is resizable too."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look in ink, dashed for what was played and solid for what comes back, purple only for what is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own, each a use (a climb, there and back, drums in line, the loudest last, a pad cut by a beat, each note its own time). Looperator has over 300 and Replicant 57. Next: more, once a person has played the demos and said which are worth it."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats the two sides alike: Fan leans each note that comes back left or right, but nothing is done to the middle or the sides apart",
+    "tube": "There is no valve in it: each note is played back as it was",
+    "transformer": "There is no transformer in it: each note is played back as it was",
+    "quality": "It bends nothing: a note comes back with a gain and a fade at each end, which make no harmonics for an oversampler to keep from folding",
+    "levels": "It bends nothing, so how hard the sound goes in changes no tone; First, Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true,
+    "eq": "It moves notes and leaves their tone alone; an equaliser on what comes back would be a second picture with nothing to do with the order, and the kit's is a plugin of its own",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the notes are found, measured and played back the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play"
+  }
+}
