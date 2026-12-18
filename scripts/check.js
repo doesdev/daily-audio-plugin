@@ -56,6 +56,8 @@ const scenes = async () => {
 }
 
 export const STEPS = [
+  ['the rule on the toolchain', node('scripts/toolchain.test.js')],
+  ['the toolchain is the one CI checks with', node('scripts/toolchain.js')],
   ['format', run(cargo, ['fmt', '--all', '--check'])],
   ['lint', run(cargo, [
     'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'

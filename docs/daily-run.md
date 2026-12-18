@@ -241,6 +241,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no |
 | Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no |
 | Cleave | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | yes | no | no |
+| Switchgear | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 "Next" under Played is owed, not declined: those make something
@@ -302,8 +303,17 @@ and its tests.
   `#[ignore]`, not a deleted assertion. If a check is wrong, that is a
   kit change with its own reasoning in `docs/decisions/`, in its own
   pull request, and no plugin ships on it the same day.
+- Never meet a check with a part the plugin would not otherwise have.
+  A limiter, a clamp or a gate put in so that a check passes is the
+  check weakened from the other side: the sound is changed for every
+  user to satisfy a test. If the plugin is right and the check is
+  not, that is the case above; say so in the pull request and stop.
 - A kit change goes in its own commit with its own tests, and the
   template must still pass.
+- Build with the toolchain CI pins (`RUST` in
+  `.github/workflows/check.yml`). The check's first step says so and
+  stops where it differs. Code is not changed to quiet a lint that
+  only a newer toolchain has.
 - Never change an id that has shipped: not a setting's, not a class
   id, not the CLAP id.
 - Never commit a picture you have not looked at.
@@ -327,6 +337,32 @@ Open a pull request with the `daily` label. Its body says:
 CI then runs the check on Windows. If it passes, CI merges the pull
 request and releases the plugin. If it fails, the pull request stays
 open and tomorrow's run starts there.
+
+## Catching up
+
+When days have been missed, each is made up by a run of its own, told
+in its message which day it is making up. Such a run is a daily run
+in every respect but its date:
+
+- Its branch is `daily/YYYY-MM-DD-NAME` and its ledger line is dated
+  with the day it makes up, not the day it runs, so the ledger keeps
+  one line a day. Changelogs take the day the work was done.
+- One at a time. A catch-up run does not start while a daily pull
+  request is open: two runs choosing from the same backlog at once
+  choose the same idea, and both write the ledger. It waits for the
+  one before to merge, then starts from main as it then stands.
+- Oldest day first, and the day's own scheduled run counts as the
+  newest.
+- "Repair first" holds as on any day, and so does "When the day does
+  not work out": a missed day that ends in an honest "not today" is
+  made up; it is not tried again.
+- No shortcuts for being behind. A catch-up plugin is held to the
+  same search for prior art, the same benchmark and the same check.
+  A day left blank in the ledger is better than a plugin made to
+  fill it.
+
+The ledger is the count of what is owed: a day with no line and no
+plugin is a day to make up.
 
 ## 7. When the day does not work out
 
