@@ -92,8 +92,28 @@ pub fn spec_is_sound<P: Plugin>() {
     }
 }
 
+/// The gain the kit's Input and Output ask for at `values`, where a
+/// plugin has them (`kit::input_level`, `kit::output_level`), and
+/// never under one: turning either down earns no room. No other
+/// setting counts, so a setting of a plugin's own that makes the
+/// sound louder is held to the bound as it stands.
+pub fn asked_gain<P: Plugin>(values: &[f64]) -> f32 {
+    P::PARAMS
+        .iter()
+        .zip(values)
+        .filter(|(p, norm)| {
+            matches!(p.key, "gain_in" | "output") && p.display(**norm).ends_with("dB")
+        })
+        .map(|(p, &norm)| kit::level::db_to_gain(p.plain(norm) as f32).max(1.0))
+        .product()
+}
+
 /// Whatever the settings and whatever it hears, the output is a
-/// number, and not one that would blow a speaker.
+/// number, and not one that would blow a speaker: a peak under 16,
+/// which is 24 dB over full scale, times whatever gain its Input and
+/// Output were asked for (`asked_gain`). Both at +24 dB make a
+/// full-scale sound 250 times over by right; a plugin is not asked to
+/// refuse what its user set (`docs/decisions/0009`).
 pub fn output_is_finite<P: Plugin>() {
     let mut wild = signals::noise(7);
     let settings: Vec<(&str, Vec<f64>)> = vec![
@@ -118,9 +138,10 @@ pub fn output_is_finite<P: Plugin>() {
                 let out = play(&mut runner, audio, &notes::<P>(RATE), block);
                 let worst = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
                 let finite = out.iter().all(|s| s.is_finite());
+                let asked = asked_gain::<P>(values);
                 assert!(
-                    finite && worst < 16.0,
-                    "{which}, {name}, blocks of {block}: peak {worst}"
+                    finite && worst < 16.0 * asked,
+                    "{which}, {name}, blocks of {block}: peak {worst}, over the 16 its levels allow times the {asked} they ask for"
                 );
             }
         }
