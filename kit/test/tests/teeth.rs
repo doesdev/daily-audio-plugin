@@ -785,3 +785,78 @@ impl Plugin for Unfiltered {
 fn a_sidechain_without_the_kits_settings_for_it_is_caught() {
     checks::only_what_it_is_set_to_follow_works_it::<Unfiltered>();
 }
+
+// With the kit's Input and Output, and nothing else: what goes out is
+// what came in at the gain the two ask for, or, gone wrong, forty
+// times that. Both at +24 dB is 48 dB by right, which is the sound
+// 250 times over and no fault.
+struct Levelled<const OVER: bool>;
+
+impl<const OVER: bool> Plugin for Levelled<OVER> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.levelled", 300 + OVER as u32);
+    const PARAMS: &'static [Param] = &[kit::input_level(0), kit::output_level(1)];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        let asked = kit::level::db_to_gain(block.value(0) + block.value(1));
+        let gain = asked * if OVER { 40.0 } else { 1.0 };
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output
+                .iter_mut()
+                .zip(input)
+                .for_each(|(o, i)| *o = i * gain);
+        }
+    }
+}
+
+#[test]
+fn as_loud_as_its_levels_ask_is_loud_by_right() {
+    checks::output_is_finite::<Levelled<false>>();
+}
+
+#[test]
+#[should_panic(expected = "over the 16 its levels allow")]
+fn louder_than_its_levels_ask_is_caught() {
+    checks::output_is_finite::<Levelled<true>>();
+}
+
+// The gain a plugin's settings may ask for is the kit's Input and
+// Output and nothing else: a setting of the plugin's own that makes
+// the sound twenty times over is still caught.
+struct Shout;
+
+impl Plugin for Shout {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.shout", 302);
+    const PARAMS: &'static [Param] = &[range(0, "more", "More", "", (0.0, 40.0, 1.0), "")];
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        let gain = block.value(0);
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output
+                .iter_mut()
+                .zip(input)
+                .for_each(|(o, i)| *o = i * gain);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "everything up")]
+fn a_setting_of_its_own_that_shouts_is_still_caught() {
+    checks::output_is_finite::<Shout>();
+}

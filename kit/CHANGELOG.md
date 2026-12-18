@@ -4,6 +4,18 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-18
+
+- The check that no plugin is loud enough to blow a speaker now
+  allows for the gain a plugin's own Input and Output ask for. Its
+  bound was a peak of 16 whatever the settings, which a plugin with
+  both levels up passed only if its sound happened to saturate, or
+  if the check's random settings happened to fall kindly; one that
+  did neither had put a limiter on its output to pass. Any other
+  setting that makes the sound louder is held as before.
+- `npm run check` stops at once on a Rust toolchain other than the
+  one CI checks with, and says how to get it.
+
 ## 2026-12-16
 
 - Nothing sounds different. The kit builds clean under the newer
