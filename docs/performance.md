@@ -40,6 +40,8 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Lamina (9 December) | 1.25% | 3.35% |
 | Wound Bells (10 December), three notes of the played phrase | 4.2% to 5.4% | 4.3% to 5.1% |
 | Inrush (11 December), the suite's phrase | 1.6% to 1.9% | 1.8% |
+| Slow Clap (18 December), at its defaults, the suite's phrase | 0.26% | 0.48% |
+| Slow Clap, twelve voices and twelve repeats all sounding, blocks of 64 | 0.67% | 1.6% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once

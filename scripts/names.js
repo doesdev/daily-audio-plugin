@@ -54,7 +54,10 @@ export const OTHERS = [
   'CombOver', 'runagate', 'Praat', 'Harmonic Disperser',
   'Audio Damage', 'Replicant', 'Sugar Bytes', 'Looperator', 'Sinevibes',
   'Klevgrand', 'SliceShuffler', 'EarthQuaker', 'Arpanoid', 'CataRT',
-  'SampleSorter'
+  'SampleSorter', 'UltraTap', 'ToneCarver', 'Morpheral',
+  'Kuroscillators', 'PSP 608', 'Audiority', 'Deleight', 'K-Devices',
+  'TTAP', 'Davisynth', 'Ripple Delay', 'Sirial', 'Delay Designer',
+  'br.delay.swarm', '4ms', 'Tapographic'
 ]
 
 // Who a register may name that is not a product measured against: a

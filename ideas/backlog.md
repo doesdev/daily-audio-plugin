@@ -140,6 +140,16 @@ each repeat, so that a phrase puts itself in order as it echoes; and
 the place each note has in line moving something other than when it
 comes.
 
+The run that made up 2026-12-15, on 2026-12-18, took the last direction
+below (simple processes cross-coupled, each steering the other) to an
+echo's own repeats and made Slow Clap: a crowd of echoes that hear each
+other and fall into step, by Kuramoto's rule. It was not on this list.
+Left from it and not searched: the crowd hearing the player, each hit
+of the track pulling them, so that they come to the player's beat; the
+same rule on the partials of a struck instrument's note, its pitches
+drawn into step as it rings; two crowds, one a side, that hear each
+other only faintly; and a voice or two that will not be drawn in.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 
@@ -150,7 +160,8 @@ to build as written:
   forwards (Pecking Order).
 - An instrument with no oscillator in the usual sense: sound from a
   small rule run very fast.
-- Two simple processes cross-coupled, each steering the other.
+- Two simple processes cross-coupled, each steering the other (an
+  echo's repeats, Slow Clap).
 
 Left for a later run, from Stillroom's search: the same stillness
 steering something other than a room, a width or a valve (a chorus's
