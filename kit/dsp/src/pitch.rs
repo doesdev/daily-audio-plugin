@@ -29,6 +29,9 @@ const THRESHOLD: f32 = 0.15;
 const SILENT: f32 = 0.005;
 // Memory this small is put to nought: numbers that small are slow.
 const TINY: f64 = 1e-20;
+// How many lags are summed side by side. At 8 and 16 the compiler still
+// did them one at a time; at 32 it does not.
+const ABREAST: usize = 32;
 
 /// One reading of the pitch.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -182,18 +185,15 @@ impl Pitch {
         let window = frame.len() - top - 1;
         let mut sum = 0.0;
         self.cmnd[0] = 1.0;
-        for tau in 1..top + 2 {
-            let tau_end = (tau + window).min(frame.len());
-            let diff: f32 = frame[..tau_end - tau]
-                .iter()
-                .zip(&frame[tau..tau_end])
-                .map(|(a, b)| (a - b) * (a - b))
-                .sum();
-            sum += diff;
-            self.cmnd[tau] = match sum > 0.0 {
-                true => diff * tau as f32 / sum,
-                false => 1.0,
-            };
+        for first in (1..top + 2).step_by(ABREAST) {
+            let diffs = differences(frame, window, first);
+            for (tau, diff) in (first..top + 2).zip(diffs) {
+                sum += diff;
+                self.cmnd[tau] = match sum > 0.0 {
+                    true => diff * tau as f32 / sum,
+                    false => 1.0,
+                };
+            }
         }
         // The first dip under the threshold, walked down to its
         // floor. Taking the first and not the deepest is what keeps
@@ -216,10 +216,82 @@ impl Pitch {
     }
 }
 
+// How far the first `window` samples of `frame` are from the samples
+// each of ABREAST lags later, from `first` up, as a sum of squares.
+// The lags are summed side by side and not one after another: a sum of
+// floats has to be added in its own order, which a processor does one
+// at a time, but several sums in step it does at once. Each lag's is
+// added in the order it always was, so it is the same to the last bit.
+// A lag that runs past the end of the frame gives nothing of use, and
+// is not asked for.
+#[inline]
+fn differences(frame: &[f32], window: usize, first: usize) -> [f32; ABREAST] {
+    let mut sums = [0.0f32; ABREAST];
+    // As far as every one of the lags is inside the frame, and then
+    // the few samples on which the last of them are not.
+    let whole = window.min((frame.len() + 1).saturating_sub(first + ABREAST));
+    for (&x, later) in frame[..whole].iter().zip(frame[first..].windows(ABREAST)) {
+        // Its length said, so that all of them are done as one.
+        let Ok(later) = <&[f32; ABREAST]>::try_from(later) else {
+            break;
+        };
+        for k in 0..ABREAST {
+            let off = x - later[k];
+            sums[k] += off * off;
+        }
+    }
+    for (j, &x) in frame[..window].iter().enumerate().skip(whole) {
+        for (sum, y) in sums.iter_mut().zip(&frame[(first + j).min(frame.len())..]) {
+            *sum += (x - y) * (x - y);
+        }
+    }
+    sums
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::f32::consts::TAU;
+
+    #[test]
+    fn lags_summed_side_by_side_are_each_the_plain_sum_to_the_last_bit() {
+        // Frames of the sizes the plugins ask for and a few odd ones,
+        // and every lag a reading looks at.
+        for top in [4, 5, 16, 47, 292, 345] {
+            let frame = noise(2 * top);
+            let window = frame.len() - top - 1;
+            for first in (1..top + 2).step_by(ABREAST) {
+                let diffs = differences(&frame, window, first);
+                for (tau, got) in (first..top + 2).zip(diffs) {
+                    let mut want = 0.0f32;
+                    for j in 0..window {
+                        want += (frame[j] - frame[j + tau]) * (frame[j] - frame[j + tau]);
+                    }
+                    assert_eq!(got.to_bits(), want.to_bits(), "{top}, lag {tau}");
+                }
+            }
+        }
+    }
+
+    // What one reading costs: `DAP_MEASURE=1 cargo test --release -p
+    // kit-dsp what_a_reading_costs -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn what_a_reading_costs() {
+        for lowest in [70.0, 82.4, 98.0] {
+            let mut pitch = Pitch::new(48_000.0, lowest, 1200.0);
+            readings(&mut pitch, &voice(220.0, 48_000.0, 24_000));
+            let mut took: Vec<f64> = (0..200)
+                .map(|_| {
+                    let at = std::time::Instant::now();
+                    std::hint::black_box(pitch.detect());
+                    at.elapsed().as_secs_f64() * 1e6
+                })
+                .collect();
+            took.sort_by(f64::total_cmp);
+            println!("from {lowest} Hz: {:.1} microseconds", took[100]);
+        }
+    }
 
     type Wave = fn(f32, f32, usize) -> Vec<f32>;
 
