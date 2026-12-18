@@ -106,7 +106,7 @@ Its kind is the transformer and character saturator. The leaders are
 Kazrog True Iron and FabFilter Saturn 2; `benchmark.json` has each of
 the seven points. Where it is under:
 
-- **The picture** is its own (the lean over the last few seconds, and
+- **The picture** is its own (the lean over the last Settle, and
   the shape one strike draws at these settings), but it shows no
   spectrum of what is added, which Saturn 2 shows.
 - **Characters**: six transformer voicings in True Iron against the

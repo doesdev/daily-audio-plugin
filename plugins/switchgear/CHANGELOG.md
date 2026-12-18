@@ -1,5 +1,21 @@
 # Switchgear: what changed
 
+## 0.1.1 (2026-12-19)
+
+- Switchgear no longer limits the sound. 0.1.0 held its output at
+  full scale with a limiter nobody asked for: a track that ran over
+  full scale, as tracks inside a mix often do, came out clamped even
+  with the Mix at nothing. Now what goes in at no Mix is what comes
+  out, however loud, and Input and Output are plain levels.
+- It is a millisecond less late, which your host is told. A project
+  that had it on a track will line up as before once the host has
+  taken the new figure.
+- The picture's two lines are on one scale of time. The white line,
+  the lean the core really held, used to be the last few seconds
+  squeezed into a window marked in milliseconds; it is now the last
+  Settle, so the times along the bottom are true for both lines.
+  **Now** has moved to the top of the picture, off the line.
+
 ## 0.1.0 (2026-12-16)
 
 - First release: every hit of the track's own switches a transformer
