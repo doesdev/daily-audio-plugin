@@ -77,6 +77,7 @@ fn play_at(
             tempo,
             beats: tempo.map(|bpm| start as f64 / RATE as f64 * bpm / 60.0),
             sample: None,
+            ..Transport::default()
         };
         let mut made = [vec![0.0; n], vec![0.0; n]];
         runner.run(

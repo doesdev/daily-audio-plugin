@@ -25,6 +25,14 @@ pub struct Transport {
     pub beats: Option<f64>,
     /// Samples from the project's start.
     pub sample: Option<i64>,
+    /// Beats in a bar over the note that is one beat, as 6/8.
+    pub signature: Option<(u16, u16)>,
+    /// Where the bar the block begins in began, in quarter notes from
+    /// the project's start.
+    pub bar: Option<f64>,
+    /// Whether the host is recording, which is how a plugin that
+    /// keeps takes knows one began.
+    pub recording: bool,
 }
 
 /// One block, as `Plugin::process` sees it.

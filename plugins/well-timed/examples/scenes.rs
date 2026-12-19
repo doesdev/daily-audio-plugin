@@ -31,6 +31,7 @@ fn tell(keys: &[u8], bpm: f64, beats: f64, settings: &[(usize, f64)]) -> String 
             tempo: Some(bpm),
             beats: Some(b as f64 * a_block),
             sample: None,
+            ..Transport::default()
         };
         runner.run(BLOCK, transport, |_, _, _| {}, |_, _, _| {}, |_| {});
     }

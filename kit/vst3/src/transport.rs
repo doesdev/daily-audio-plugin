@@ -7,8 +7,11 @@ use vst3::Steinberg::Vst::ProcessContext;
 use vst3::Steinberg::Vst::ProcessContext_::StatesAndFlags_ as State;
 
 /// What getProcessContextRequirements asks the host for.
-pub const NEEDS: u32 =
-    (Need::kNeedProjectTimeMusic | Need::kNeedTempo | Need::kNeedTransportState) as u32;
+pub const NEEDS: u32 = (Need::kNeedProjectTimeMusic
+    | Need::kNeedTempo
+    | Need::kNeedTransportState
+    | Need::kNeedTimeSignature
+    | Need::kNeedBarPositionMusic) as u32;
 
 pub fn read(ctx: Option<&ProcessContext>) -> Transport {
     let Some(ctx) = ctx else {
@@ -26,6 +29,20 @@ pub fn read(ctx: Option<&ProcessContext>) -> Transport {
             .then_some(ctx.projectTimeMusic)
             .filter(|b| b.is_finite()),
         sample: playing.then_some(ctx.projectTimeSamples),
+        // The host's numbers are signed; one that is not a count of
+        // anything, or a zero, is no grid at all.
+        signature: has(State::kTimeSigValid as u32)
+            .then(|| {
+                u16::try_from(ctx.timeSigNumerator)
+                    .ok()
+                    .zip(u16::try_from(ctx.timeSigDenominator).ok())
+            })
+            .flatten()
+            .filter(|&(beats, note)| beats > 0 && note > 0),
+        bar: has(State::kBarPositionValid as u32)
+            .then_some(ctx.barPositionMusic)
+            .filter(|b| b.is_finite()),
+        recording: has(State::kRecording as u32),
     }
 }
 
@@ -39,17 +56,30 @@ mod tests {
         ctx.projectTimeSamples = 456_000;
         ctx.projectTimeMusic = 19.0;
         ctx.tempo = 120.0;
+        ctx.barPositionMusic = 16.0;
+        ctx.timeSigNumerator = 3;
+        ctx.timeSigDenominator = 4;
         ctx
     }
 
     #[test]
     fn reads_what_the_host_marks_valid() {
-        let all = (State::kTempoValid | State::kProjectTimeMusicValid) as u32;
+        let all = (State::kTempoValid
+            | State::kProjectTimeMusicValid
+            | State::kTimeSigValid
+            | State::kBarPositionValid) as u32;
         let rolling = Transport {
             playing: true,
             tempo: Some(120.0),
             beats: Some(19.0),
             sample: Some(456_000),
+            signature: Some((3, 4)),
+            bar: Some(16.0),
+            recording: false,
+        };
+        let recording = Transport {
+            recording: true,
+            ..rolling
         };
         let stopped = Transport {
             playing: false,
@@ -63,12 +93,24 @@ mod tests {
                 rolling,
             ),
             ("stopped", Some(context(all)), stopped),
+            (
+                "recording",
+                Some(context(all | (State::kPlaying | State::kRecording) as u32)),
+                recording,
+            ),
             ("nothing valid", Some(context(0)), Transport::default()),
             ("no context", None, Transport::default()),
         ];
 
         for (name, ctx, want) in cases {
             assert_eq!(read(ctx.as_ref()), want, "{name}");
+        }
+        // Numbers a host marks valid that are no signature.
+        for (beats, note) in [(-3, 4), (4, 0), (0, 4), (70_000, 4)] {
+            let mut broken = context(all);
+            broken.timeSigNumerator = beats;
+            broken.timeSigDenominator = note;
+            assert_eq!(read(Some(&broken)).signature, None, "{beats}/{note}");
         }
     }
 }

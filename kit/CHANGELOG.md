@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-19
 
+- A plugin is told more of where the host stands: the time
+  signature, where the bar it is in began, and whether the host is
+  recording, beside the tempo and the place it already had
+  (`block.transport`). Each is there only when the host says so. A
+  transport written out field by field in a test needs
+  `..Transport::default()` at its end.
 - The kit has a store: one file on the machine that every plugin can
   keep things in and read each other's from, through one library that
   all of them load (`kit-store`, and `kit-store-client` for a plugin's

@@ -102,6 +102,11 @@ fn process(&mut self, block: &mut Block) {
 - A setting holds one value a block. Ease anything that scales the
   signal (`kit_dsp::Smooth`), once a sample, or the block size will be
   heard and the check will say so.
+- `block.transport` is where the host stood at the block's first
+  sample: whether it plays and records, the tempo, the place in
+  quarter notes and in samples, the time signature and where the bar
+  began. Each is there only if the host says it has it, so a plugin
+  that keeps time has to say what it does without.
 - `latency()` and `tail()` say what `prepare` last set up.
 - A block worth reusing (a filter, a pitch shifter, a voice allocator)
   goes in `kit/dsp` with its own tests, in its own commit, not in the
@@ -750,6 +755,10 @@ gives the folder for a machine's own application data, and the setup
 is held to the same one. A test that needs the library as a plugin
 finds it asks `kit_store_client::testing::library()`, which has cargo
 build it once.
+
+The store is parked, by the owner's word on 19 December 2026, until
+something needs it badly enough to say what it should be: what is
+here stays and nothing more is built on it for now.
 
 Its first client is small on purpose (`docs/decisions/0011`): what a
 person chose for every editor. The theme, the density and the
