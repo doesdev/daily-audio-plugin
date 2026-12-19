@@ -25,6 +25,7 @@ mod dither;
 mod eq;
 mod follow;
 mod follower;
+mod frames;
 mod inductor;
 mod least;
 mod level_match;
@@ -59,6 +60,7 @@ pub use eq::{
 };
 pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, OF_STEREO};
 pub use follower::Follower;
+pub use frames::{Frames, Spectra};
 pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,
