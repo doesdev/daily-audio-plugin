@@ -113,12 +113,18 @@ fn work(
         return;
     };
     let mut seen = store.changed().ok();
-    if tell.send(message(&kept(&store))).is_err() {
+    let mut last = message(&kept(&store));
+    if tell.send(last.clone()).is_err() {
         return;
     }
     loop {
         match said.recv_timeout(LOOK) {
-            Ok(choice) => keep(&store, &choice, by),
+            Ok(choice) => {
+                keep(&store, &choice, by);
+                // What this page chose it knows: only what differs
+                // from the store as it now stands is news to it.
+                last = message(&kept(&store));
+            }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
@@ -127,8 +133,14 @@ fn work(
         let now = store.changed().ok();
         if now != seen {
             seen = now;
-            if tell.send(message(&kept(&store))).is_err() {
-                return;
+            // Something was written, by anyone and of any kind: the
+            // page hears only if a choice is not what it was told.
+            let holds = message(&kept(&store));
+            if holds != last {
+                last = holds;
+                if tell.send(last.clone()).is_err() {
+                    return;
+                }
             }
         }
     }
@@ -336,6 +348,13 @@ mod tests {
         choose(&there, "theme", "system");
         assert_eq!(told(&here, false), Some(json!({ "theme": "system" })));
         assert!(quiet(&there));
+
+        // Put back to what the first was last told, it still hears:
+        // what it had chosen since is no longer so.
+        choose(&here, "theme", "dark");
+        assert_eq!(told(&there, false), Some(json!({ "theme": "dark" })));
+        choose(&there, "theme", "system");
+        assert_eq!(told(&here, false), Some(json!({ "theme": "system" })));
     }
 
     #[test]
