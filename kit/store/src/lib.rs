@@ -19,7 +19,7 @@ pub mod abi;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The schema this build reads and writes. A file with a higher
 /// number is a later build's, and is left alone.
@@ -27,6 +27,8 @@ pub const SCHEMA: u32 = 1;
 
 // How long a write waits for another opener to finish its own.
 const WAIT: Duration = Duration::from_secs(5);
+// How long before an opening that was refused for now is tried again.
+const AGAIN: Duration = Duration::from_millis(10);
 
 #[derive(Debug)]
 pub enum Error {
@@ -92,15 +94,55 @@ fn now() -> i64 {
 /// in this process or another.
 pub struct Store(Mutex<Connection>);
 
+// Why an opening stopped, with the engine's own error kept whole so
+// that being refused for now can be told from being refused.
+enum Opening {
+    Engine(rusqlite::Error),
+    Newer(u32),
+}
+
+impl From<rusqlite::Error> for Opening {
+    fn from(e: rusqlite::Error) -> Self {
+        Self::Engine(e)
+    }
+}
+
+// Whether the engine refused only because another opener was at work.
+fn busy(e: &rusqlite::Error) -> bool {
+    use rusqlite::ErrorCode::{DatabaseBusy, DatabaseLocked};
+    matches!(e.sqlite_error_code(), Some(DatabaseBusy | DatabaseLocked))
+}
+
 impl Store {
     /// Opens the store at `path`, making it or bringing it up to this
     /// build's schema if need be.
+    ///
+    /// Several may open a file that is not there yet at the same
+    /// moment: two editors in a host that opens a whole project at
+    /// once do. The engine does not wait for another opener while it
+    /// is being made to keep its log beside it, it refuses at once,
+    /// so being refused for that is tried again here for as long as
+    /// any other call would wait.
     pub fn open(path: &Path) -> Result<Self> {
+        let began = Instant::now();
+        loop {
+            match Self::open_once(path) {
+                Err(Opening::Engine(e)) if busy(&e) && began.elapsed() < WAIT => {
+                    std::thread::sleep(AGAIN);
+                }
+                Err(Opening::Engine(e)) => return Err(e.into()),
+                Err(Opening::Newer(found)) => return Err(Error::Newer(found)),
+                Ok(store) => return Ok(store),
+            }
+        }
+    }
+
+    fn open_once(path: &Path) -> std::result::Result<Self, Opening> {
         let mut conn = Connection::open(path)?;
         conn.busy_timeout(WAIT)?;
         let found: u32 = conn.query_row("PRAGMA user_version", (), |r| r.get(0))?;
         if found > SCHEMA {
-            return Err(Error::Newer(found));
+            return Err(Opening::Newer(found));
         }
         // Readers and a writer at once, and a commit that survives the
         // process dying; one that survives the power going is not
@@ -111,11 +153,15 @@ impl Store {
             // Whoever gets here first does it; the rest find it done.
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let at: u32 = tx.query_row("PRAGMA user_version", (), |r| r.get(0))?;
-            for step in &STEPS[(at as usize).min(STEPS.len())..] {
-                tx.execute_batch(step)?;
+            // Found done, nothing is written: a write here would look
+            // to every other opener like something had changed.
+            if at < SCHEMA {
+                for step in &STEPS[(at as usize).min(STEPS.len())..] {
+                    tx.execute_batch(step)?;
+                }
+                tx.pragma_update(None, "user_version", SCHEMA)?;
+                tx.commit()?;
             }
-            tx.pragma_update(None, "user_version", SCHEMA)?;
-            tx.commit()?;
         }
         Ok(Self(Mutex::new(conn)))
     }

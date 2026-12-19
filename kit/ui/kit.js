@@ -293,6 +293,36 @@ export const prefsFor = (saved) => Object.fromEntries(
     [key, PREFS[key].includes(saved?.[key]) ? saved[key] : standard])
 )
 
+// These and the theme and density are kept by the page, which one
+// host's editors share. Where the host side has a store they are
+// kept there too, each under its own name, so they hold in every
+// host and an editor open somewhere else follows at once: the page
+// says each as it is chosen and is told what the store holds.
+const CHOSEN = {
+  theme: ['light', 'dark', 'system'],
+  density: DENSITIES,
+  ...PREFS
+}
+// What the store calls having chosen nothing, where that has a name.
+const UNCHOSEN = { theme: 'system' }
+
+// What to do about what the store holds. `told` is its choices by
+// name and `mine` the page's own, with nothing for one never made.
+// One the store has, that this page offers and does not already
+// have, is taken. One the store has never been told and this page
+// has is sent, so the first editor to open after a store arrives
+// brings a person's choices with it.
+export const choicesFor = (told, mine) => {
+  const names = Object.keys(CHOSEN)
+  const pick = (keep, from) => Object.fromEntries(
+    names.filter(keep).map((name) => [name, from[name]]))
+  return {
+    take: pick((name) => CHOSEN[name].includes(told[name]) &&
+      told[name] !== (mine[name] ?? UNCHOSEN[name]), told),
+    send: pick((name) => told[name] == null && mine[name] != null, mine)
+  }
+}
+
 // Something small a page wants to find as it was left, such as a
 // part of it put away: kept by `key` in `store` (the browser's own,
 // unless a test gives another), beside the choices above. A store
@@ -1229,23 +1259,42 @@ const applyPrefs = () => {
   document.documentElement.dataset.motion = prefs.motion.toLowerCase()
 }
 
-const setPref = (key, choice) => {
-  prefs = prefsFor({ ...prefs, [key]: choice })
+// Says a choice to the host side, which keeps it where every editor
+// in every host finds it, if it has anywhere to.
+const say = (name, value) => post({ type: 'choice', key: name, value })
+
+const holdPrefs = (next) => {
+  prefs = prefsFor(next)
   try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch {}
   applyPrefs()
 }
 
+const setPref = (key, choice) => {
+  holdPrefs({ ...prefs, [key]: choice })
+  say(key, prefs[key])
+}
+
 // Back to whatever the system is set to, forgetting the choice.
-const matchTheme = () => {
+const forgetTheme = () => {
   try { window.localStorage.removeItem(THEME_KEY) } catch {}
   startTheme()
   window.dispatchEvent(new Event('kit-theme'))
 }
 
-const setDensity = (density) => {
+const matchTheme = () => {
+  forgetTheme()
+  say('theme', 'system')
+}
+
+const holdDensity = (density) => {
   document.documentElement.dataset.density = density
   try { window.localStorage.setItem(DENSITY_KEY, density) } catch {}
   window.dispatchEvent(new Event('kit-density'))
+}
+
+const setDensity = (density) => {
+  holdDensity(density)
+  say('density', density)
 }
 
 const DENSITY_KEY = 'kit-density'
@@ -1260,17 +1309,49 @@ const startDensity = (preferred) => {
 
 const switchDensity = () => {
   const next = nextDensity(currentDensity())
-  document.documentElement.dataset.density = next
-  try { window.localStorage.setItem(DENSITY_KEY, next) } catch {}
-  window.dispatchEvent(new Event('kit-density'))
+  setDensity(next)
   return next
 }
 
-const setTheme = (theme) => {
+const holdTheme = (theme) => {
   applyTheme(theme)
   try { window.localStorage.setItem(THEME_KEY, theme) } catch {}
   window.dispatchEvent(new Event('kit-theme'))
   return theme
+}
+
+const setTheme = (theme) => {
+  say('theme', theme)
+  return holdTheme(theme)
+}
+
+// The page's own choices by name, with nothing for one never made. A
+// setting still as it ships was not chosen: sending it could put a
+// choice made in another host back to where everything starts.
+const myChoices = () => {
+  const read = (key) => {
+    try { return window.localStorage.getItem(key) } catch { return null }
+  }
+  return {
+    theme: read(THEME_KEY),
+    density: read(DENSITY_KEY),
+    ...Object.fromEntries(Object.entries(prefs)
+      .filter(([key, choice]) => choice !== PREF_DEFAULTS[key]))
+  }
+}
+
+// The store's choices, told when the page opens and when another
+// editor changes one: taken without being said back, and the page's
+// own sent where the store has none.
+const hearChoices = (told) => {
+  const { take, send } = choicesFor(told, myChoices())
+  const { theme, density, ...settings } = take
+  if (theme === 'system') forgetTheme()
+  else if (theme) holdTheme(theme)
+  if (density) holdDensity(density)
+  if (Object.keys(settings).length) holdPrefs({ ...prefs, ...settings })
+  if (Object.keys(take).length) window.dispatchEvent(new Event('kit-choices'))
+  Object.entries(send).forEach(([name, value]) => say(name, value))
 }
 
 const switchTheme = () => setTheme(otherTheme(currentTheme()))
@@ -1313,9 +1394,12 @@ export const mount = (build, opts = {}) => {
   const trail = []
   const store = makeStore()
   const session = makeSession(store)
-  window.kit = {
-    receive: store.receive, store, session, touched: () => touched, trail
-  }
+  // What a person chose for every editor is the page's own business
+  // and no part of the plugin's state.
+  const receive = (msg) => (msg.type === 'choices'
+    ? hearChoices(msg.values ?? {})
+    : store.receive(msg))
+  window.kit = { receive, store, session, touched: () => touched, trail }
   store.on((state, prev) => {
     if (state.levels === prev.levels || !prev.ready) return
     trail.push(state.levels)
@@ -2171,7 +2255,7 @@ const capsule = (...children) => h('div.kit-capsule', {}, children)
 export const themeSwitch = () => {
   const label = () => `Switch to the ${otherTheme(currentTheme())} theme`
   const button = tool('theme', 'theme', label(), switchTheme,
-    'Light or dark, for every plugin of ours in this host.')
+    'Light or dark, for every plugin of ours.')
   window.addEventListener('kit-theme', () => button.say(label()))
   return button
 }
@@ -2957,6 +3041,11 @@ const settingsPanel = (ui) => () => {
         draw()
       }))))
   draw()
+  // A choice made in another editor shows here while this is open.
+  const follow = () => (body.isConnected
+    ? draw()
+    : window.removeEventListener('kit-choices', follow))
+  window.addEventListener('kit-choices', follow)
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Settings'),

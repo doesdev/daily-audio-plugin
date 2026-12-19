@@ -3,6 +3,7 @@
 //! when they change; the page's actions go to whoever opened it.
 
 use crate::bridge::{self, Action};
+use crate::choices::Choices;
 use crate::feed::{Feed, Hear};
 use crate::presets;
 use crate::window::{self, Hwnd};
@@ -49,6 +50,9 @@ struct Link {
     feed: RefCell<Option<Feed>>,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
+    // What the person has chosen for every editor, where there is a
+    // store to keep it in.
+    choices: Choices,
 }
 
 impl Link {
@@ -72,7 +76,8 @@ impl Link {
         let count = self.spec.params.len().min(now.len());
         let mut sent = self.sent.borrow_mut();
 
-        if self.want_hello.replace(false) {
+        let hello = self.want_hello.replace(false);
+        if hello {
             self.send(&bridge::hello(&self.spec, &now));
             // The person's own presets, from their files.
             if let Some(dir) = presets::dir(&self.spec) {
@@ -87,6 +92,10 @@ impl Link {
             }
         }
         *sent = now;
+        // After the hello, so the page is there to hear it.
+        if let Some(kept) = self.choices.tell(hello) {
+            self.send(&kept);
+        }
         let more = self.feed.borrow().as_ref().and_then(|feed| feed());
         if let Some(msg) = more {
             self.send(&msg);
@@ -171,6 +180,7 @@ impl Panel {
             want_hello: Cell::new(false),
             feed: RefCell::new(None),
             hear: RefCell::new(None),
+            choices: Choices::installed(spec.info.name),
         });
 
         // Each tick holds its own count on the link: a host closing the
@@ -198,7 +208,7 @@ impl Panel {
                     .borrow()
                     .as_ref()
                     .is_some_and(|hear| hear(req.body()));
-                if heard {
+                if heard || link.choices.hear(req.body()) {
                     return;
                 }
                 let kept = presets::dir(&link.spec)

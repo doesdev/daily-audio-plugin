@@ -21,6 +21,17 @@ is in that plugin's own `CHANGELOG.md`.
   half, and a host that has it open keeps the one it has. What a
   person keeps in the store is never removed. Still nothing uses it,
   so nothing a person has changes.
+- Several plugins opening the store at the same moment on a machine
+  that has none yet all get in. One of two could be refused, found
+  on Windows by two editors opened together, and would have gone
+  without the store until it was opened again.
+- The theme, the density and the other settings a person chooses for
+  every editor now hold in every host, where they had held in one
+  host at a time, and an editor that is already open follows when
+  one is changed in another, within a moment. This is the first
+  thing kept in the store, so it is there for plugins the setup
+  installed; a plugin copied in by hand behaves as before. Whatever
+  had been chosen is carried over by the first editor opened.
 - A plugin can now work on a sound in its spectrum: `kit_dsp::Frames`
   takes two sounds apart a frame at a time, gives both spectra to the
   plugin to change, and puts them back, exactly as they were where

@@ -854,7 +854,14 @@ test('settings are chosen in a panel and kept for every editor', async (assert) 
     assert.is(await tab.evaluate('localStorage.getItem("kit-theme")'), null)
     await STEPS.key(tab, ['Escape'])
     assert.false(await has(tab, '.kit-panel'))
-    assert.deepEqual(await posted(tab), [])
+    // Each was said to the host, to keep for every editor in every
+    // host: following the computer by its name there.
+    const said = (key, value) => ({ type: 'choice', key, value })
+    assert.deepEqual(await posted(tab), [
+      said('density', 'dense'), said('theme', 'light'),
+      said('hold', 'Until pressed'), said('motion', 'Still'),
+      said('theme', 'system')
+    ])
   })
 })
 

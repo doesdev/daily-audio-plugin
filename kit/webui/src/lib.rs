@@ -5,6 +5,7 @@
 //! other. Windows only for now; elsewhere there is no editor.
 
 pub mod bridge;
+pub mod choices;
 pub mod docs;
 pub mod feed;
 #[cfg(windows)]

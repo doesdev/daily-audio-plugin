@@ -150,3 +150,29 @@ fn a_store_made_before_the_schema_had_a_number_is_brought_up_to_it() {
         .unwrap();
     assert_eq!(version, SCHEMA);
 }
+
+// A host that opens a whole project makes every plugin's editor at
+// once, and on a new machine none of them finds a file there.
+#[test]
+fn many_opening_a_file_that_is_not_there_yet_all_get_in() {
+    for round in 0..8 {
+        let path = fresh(&format!("at-once-{round}"));
+        let gate = std::sync::Arc::new(std::sync::Barrier::new(8));
+        let openers: Vec<_> = (0..8)
+            .map(|n| {
+                let (path, gate) = (path.clone(), gate.clone());
+                std::thread::spawn(move || {
+                    gate.wait();
+                    let store = Store::open(&path).map_err(|e| e.to_string())?;
+                    store
+                        .put("song", &format!("k{n}"), b"x", "a test")
+                        .map_err(|e| e.to_string())
+                })
+            })
+            .collect();
+        for opener in openers {
+            assert_eq!(opener.join().unwrap(), Ok(()), "round {round}");
+        }
+        assert_eq!(Store::open(&path).unwrap().keys("song").unwrap().len(), 8);
+    }
+}

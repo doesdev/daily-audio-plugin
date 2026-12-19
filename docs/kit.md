@@ -751,7 +751,16 @@ is held to the same one. A test that needs the library as a plugin
 finds it asks `kit_store_client::testing::library()`, which has cargo
 build it once.
 
-Nothing uses it yet.
+Its first client is small on purpose (`docs/decisions/0011`): what a
+person chose for every editor. The theme, the density and the
+settings beside them are kept in the store's `editor` scope, each
+under its own name, so they hold in every host and an editor already
+open follows one changed beside it. A plugin does nothing to have
+this: the kit's page says `{ type: 'choice', key, value }` as each is
+chosen, `kit_webui::choices` keeps it on a thread of the editor's
+own, and the page is told `{ type: 'choices', values }` when it opens
+and when another editor changes one. A new choice for every editor
+goes in `CHOSEN` in `kit/ui/kit.js` with the values it may take.
 
 ## Too large for a daily run
 
