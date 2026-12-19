@@ -171,9 +171,20 @@ in order by a sorting method, and that was dropped (below). Left from
 it and not searched: the beats themselves taken out or deepened as an
 effect of its own, part by part (Swell does it in passing); the beat
 steering something other than the place, such as a filter or a valve a
-part; a pair of notes retuned until they beat at the song's tempo; and
-two lengths of frame, so that the bass is told apart as finely as the
-middle.
+part; a pair of notes retuned until they beat at the song's tempo (made
+since as Well Timed, 2026-12-19); and two lengths of frame, so that the
+bass is told apart as finely as the middle.
+
+The run of 2026-12-19 took that one, on the lever of instruments, and
+made Well Timed: every note of a held chord moved a few cents so that
+its beating lands on the beat. Two oscillators of one note beating in
+time is known (a forum's patch, a track of that name) and is only its
+Second string; the chord is what was not found. Left from it and not
+searched: the same as an effect, a track's own chord moved until it
+beats in time; a chord's beating that slows to a stop over a phrase and
+so comes into tune; the swells of one chord made to spell a rhythm, by
+how many notes swell at once; and a MIDI effect that retunes another
+instrument this way.
 
 A few directions the kit can already carry, to think from rather than
 to build as written:

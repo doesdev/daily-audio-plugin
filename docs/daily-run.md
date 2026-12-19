@@ -246,6 +246,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Slow Clap | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 | Roshambo | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Roundabout | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no |
+| Well Timed | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 "Next" under Played is owed, not declined: those make something

@@ -45,6 +45,8 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Roshambo (18 December), five low notes held, all the Tone there is, blocks of 64 | 1.6% | 3.2% |
 | Roshambo, sixteen of them, all it can sound | 4.4% | 9.2% |
 | Roundabout (19 December), at its defaults, on noise, blocks of 64 | 1.1% | 2.5% |
+| Well Timed (19 December), five low notes held, at its defaults, blocks of 256 | 1.3% | not measured |
+| Well Timed, sixteen of them with the second string up, all it can sound | 4.9% | not measured |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
