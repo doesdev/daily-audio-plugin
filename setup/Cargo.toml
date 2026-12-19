@@ -27,3 +27,8 @@ sha2 = "0.10"
 [target.'cfg(windows)'.dependencies]
 wry = "0.57"
 windows-link = "0.2"
+
+# The tests install the store's real library and open it as a plugin
+# does; the setup itself only carries the file.
+[dev-dependencies]
+kit-store-client = { workspace = true }

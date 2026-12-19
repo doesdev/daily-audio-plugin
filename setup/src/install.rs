@@ -5,7 +5,7 @@
 //! that plugin with nothing of it changed.
 
 use crate::pack::{Carried, Pack};
-use crate::plan::{Step, Will};
+use crate::plan::{Step, Will, later};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
@@ -27,6 +27,10 @@ pub struct Layout {
     pub clap: Option<PathBuf>,
     /// The setup's own folder: its copy of itself and its record.
     pub home: PathBuf,
+    /// Where the store's library goes, beside the file it keeps
+    /// (`docs/decisions/0010`): this machine's own data, the folder a
+    /// plugin looks in. Common Files has none: the store is a user's.
+    pub store: Option<PathBuf>,
 }
 
 impl Layout {
@@ -37,6 +41,7 @@ impl Layout {
             vst3: programs.join("Common").join("VST3"),
             clap: Some(programs.join("Common").join("CLAP")),
             home: programs.join("Daily Audio Plugin"),
+            store: Some(local.join("doesdev").join("Store")),
         }
     }
 
@@ -52,6 +57,7 @@ impl Layout {
             vst3: common.join("VST3"),
             clap: None,
             home: common.join("VST3"),
+            store: None,
         }
     }
 
@@ -240,6 +246,89 @@ pub fn mirror(
     }
 }
 
+/// The version of the store's library the record says is there.
+pub fn store_noted(layout: &Layout) -> Option<String> {
+    whole_record(layout)["store"].as_str().map(str::to_string)
+}
+
+fn note_store(layout: &Layout, version: Option<&str>) -> io::Result<()> {
+    let mut whole = whole_record(layout);
+    match (version, whole.as_object_mut()) {
+        (Some(version), _) => whole["store"] = json!(version),
+        (None, Some(record)) => drop(record.remove("store")),
+        (None, None) => {}
+    }
+    write_record(layout, &whole)
+}
+
+// Keeps the store's library in step with the plugins: there while any
+// plugin is, as new as this setup carries, and gone with the last of
+// them. Nobody ticks it, since no plugin shares anything without it
+// and it is nothing alone. What a person has kept in the store, the
+// file beside the library, is theirs and is never taken out.
+//
+// Why not, if it could not be done: the plugins are installed all the
+// same, and work without it.
+fn settle_store(pack: &Pack, layout: &Layout, any_left: bool) -> Result<(), String> {
+    let (Some(carried), Some(dir)) = (&pack.store, &layout.store) else {
+        return Ok(());
+    };
+    let at = dir.join(&carried.name);
+    let noting = |version: Option<&str>| {
+        note_store(layout, version)
+            .map_err(|e| format!("what was installed could not be written down: {e}"))
+    };
+    // A library some host has loaded can be neither replaced nor
+    // removed on Windows, and is whole and usable as it is.
+    let held = |doing: &str| {
+        format!(
+            "The library the plugins share is in use, so it was left as it was. \
+             Close every host and run Setup again to {doing}."
+        )
+    };
+    if !any_left {
+        return match fs::remove_file(&at) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(held("remove it")),
+            _ => {
+                // The folder goes too if nothing of a person's is in it.
+                let _ = fs::remove_dir(dir);
+                noting(None)
+            }
+        };
+    }
+    let there = fs::read(&at).ok();
+    if there.as_deref().is_some_and(|bytes| carried.is(bytes)) {
+        return noting(Some(&carried.version));
+    }
+    // A setup never takes the library backwards, as with a plugin.
+    let newer_there = there.is_some()
+        && store_noted(layout).is_some_and(|has| later(&has, &carried.version).is_gt());
+    if newer_there {
+        return Ok(());
+    }
+    let library = pack.library(carried).map_err(|broken| broken.0)?;
+    // Written beside and moved over: whoever has the old one open
+    // keeps it whole, and nobody ever loads half of the new one.
+    let beside = dir.join(format!("{}.new", carried.name));
+    let placed = fs::create_dir_all(dir)
+        .and_then(|()| fs::write(&beside, &library))
+        .and_then(|()| fs::rename(&beside, &at));
+    match (placed, there.is_some()) {
+        (Ok(()), _) => noting(Some(&carried.version)),
+        (Err(_), true) => {
+            let _ = fs::remove_file(&beside);
+            Err(held("bring it up to date"))
+        }
+        (Err(e), false) => {
+            let _ = fs::remove_file(&beside);
+            Err(format!(
+                "The library the plugins share could not be put in place ({e}). \
+                 The plugins work without it."
+            ))
+        }
+    }
+}
+
 /// Does each step, one plugin at a time, and writes down what is
 /// there afterwards. One plugin failing does not stop the others.
 pub fn apply(pack: &Pack, steps: &[Step], layout: &Layout) -> Vec<(String, Outcome)> {
@@ -284,14 +373,18 @@ pub fn apply(pack: &Pack, steps: &[Step], layout: &Layout) -> Vec<(String, Outco
             Outcome::Failed(format!("what was installed could not be written down: {e}")),
         ));
     }
+    if let Err(why) = settle_store(pack, layout, !now.is_empty()) {
+        outcomes.push((String::new(), Outcome::Failed(why)));
+    }
     outcomes
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::pack::made_of;
+    use crate::pack::{made_of, made_with};
     use crate::plan::plan;
+    use kit_store_client::{Client, LIBRARY, home_in, testing};
 
     // A folder of this test's own, gone when the test is.
     struct Scratch(PathBuf);
@@ -335,6 +428,190 @@ mod tests {
         assert!(system.vst3.ends_with("Common Files/VST3"));
         assert_eq!(system.clap, None);
         assert!(layout.home.ends_with("Programs/Daily Audio Plugin"));
+        // The store's library goes where a plugin looks for it.
+        let local = Path::new("C:/Users/you/AppData/Local");
+        assert_eq!(layout.store, Some(home_in(local)));
+        assert_eq!(system.store, None);
+    }
+
+    // Applies `bytes` as a pack with every plugin ticked, or none.
+    fn run(bytes: &[u8], layout: &Layout, ticked: bool) -> Vec<(String, Outcome)> {
+        let pack = Pack::read(bytes).unwrap();
+        let now = installed(layout, &pack.plugins);
+        apply(&pack, &plan(&pack.plugins, &now, |_| ticked), layout)
+    }
+
+    fn failures(outcomes: &[(String, Outcome)]) -> Vec<&str> {
+        outcomes
+            .iter()
+            .filter_map(|(_, outcome)| match outcome {
+                Outcome::Failed(why) => Some(why.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_store_s_library_comes_with_the_first_plugin_and_goes_with_the_last() {
+        let scratch = Scratch::new("store");
+        let layout = Layout::user(&scratch.0);
+        let at = layout.store.clone().unwrap().join("dap_store.dll");
+        let plugins: [(&str, &str, &str, &[u8]); 2] = [
+            ("a", "Alpha", "0.1.0", b"alpha"),
+            ("b", "Beta", "0.2.0", b"beta"),
+        ];
+        let bytes = made_with(&plugins, Some(("dap_store.dll", "0.1.0", b"the store")));
+        let pack = Pack::read(&bytes).unwrap();
+
+        // Nothing ticked: no plugin, so no library either.
+        assert!(failures(&run(&bytes, &layout, false)).is_empty());
+        assert!(!at.exists());
+
+        // One plugin in: the library is there, and written down.
+        let one = plan(&pack.plugins, &BTreeMap::new(), |id| id == "a");
+        assert!(failures(&apply(&pack, &one, &layout)).is_empty());
+        assert_eq!(fs::read(&at).unwrap(), b"the store");
+        assert_eq!(store_noted(&layout).as_deref(), Some("0.1.0"));
+
+        // What a person kept in the store is theirs: it stays when
+        // the last plugin and the library go.
+        let kept = at.with_file_name("store.db");
+        fs::write(&kept, b"a person's own").unwrap();
+        assert!(failures(&run(&bytes, &layout, false)).is_empty());
+        assert!(!at.exists());
+        assert_eq!(store_noted(&layout), None);
+        assert_eq!(fs::read(&kept).unwrap(), b"a person's own");
+    }
+
+    #[test]
+    fn a_newer_setup_brings_a_newer_library_and_an_older_never_takes_it_back() {
+        let scratch = Scratch::new("store-versions");
+        let layout = Layout::user(&scratch.0);
+        let at = layout.store.clone().unwrap().join("dap_store.dll");
+        let with = |version: &str, library: &[u8]| {
+            made_with(
+                &[("a", "Alpha", "0.1.0", b"alpha")],
+                Some(("dap_store.dll", version, library)),
+            )
+        };
+        // Each setup run in turn, and what is there after it.
+        let cases: [(&str, &[u8], &[u8], &str); 5] = [
+            ("0.1.0", b"first", b"first", "0.1.0"),
+            ("0.2.0", b"second", b"second", "0.2.0"),
+            // An older setup run afterwards: left alone.
+            ("0.1.0", b"first", b"second", "0.2.0"),
+            // The same version built again is taken: it is not older.
+            ("0.2.0", b"second, again", b"second, again", "0.2.0"),
+            ("0.10.0", b"tenth", b"tenth", "0.10.0"),
+        ];
+        for (version, carried, there, noted) in cases {
+            let outcomes = run(&with(version, carried), &layout, true);
+            assert!(failures(&outcomes).is_empty(), "{version}: {outcomes:?}");
+            assert_eq!(fs::read(&at).unwrap(), there, "after {version}");
+            assert_eq!(store_noted(&layout).as_deref(), Some(noted));
+        }
+        // One put there by hand, with nothing written down, is of no
+        // known version and is replaced.
+        fs::write(&at, b"by hand").unwrap();
+        record(&layout, &[("a".to_string(), "0.1.0".to_string())].into()).unwrap();
+        let mut whole = whole_record(&layout);
+        whole.as_object_mut().unwrap().remove("store");
+        write_record(&layout, &whole).unwrap();
+        run(&with("0.1.0", b"first"), &layout, true);
+        assert_eq!(fs::read(&at).unwrap(), b"first");
+        // A setup that carries no library leaves the one there alone.
+        run(
+            &made_of(&[("a", "Alpha", "0.1.0", b"alpha")]),
+            &layout,
+            false,
+        );
+        assert_eq!(fs::read(&at).unwrap(), b"first");
+    }
+
+    // The real library, installed by the setup, then found and opened
+    // the way a plugin does.
+    #[test]
+    fn the_library_the_setup_installs_is_a_store_a_plugin_can_open() {
+        let scratch = Scratch::new("store-real");
+        let layout = Layout::user(&scratch.0);
+        let library = fs::read(testing::library()).unwrap();
+        let bytes = made_with(
+            &[("a", "Alpha", "0.1.0", b"alpha")],
+            Some((LIBRARY, "0.1.0", &library)),
+        );
+        assert!(failures(&run(&bytes, &layout, true)).is_empty());
+        let home = home_in(&scratch.0);
+        let open = || Client::load(&home.join(LIBRARY), &home.join("store.db"));
+        let store = open().unwrap_or_else(|e| panic!("{e}"));
+        store
+            .put("song", "key", b"A minor", "setup's test")
+            .unwrap();
+        drop(store);
+        let again = open().unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            again.get("song", "key").unwrap().as_deref(),
+            Some(&b"A minor"[..])
+        );
+    }
+
+    // A host with a plugin open has the library loaded. Windows will
+    // not let a loaded library be replaced, and says so; elsewhere
+    // the new one takes its name and the old stays with whoever has
+    // it. Either way nobody is left holding half of one.
+    #[test]
+    fn a_library_a_host_has_open_is_replaced_whole_or_left_whole_and_said() {
+        let scratch = Scratch::new("store-held");
+        let layout = Layout::user(&scratch.0);
+        let old = fs::read(testing::library()).unwrap();
+        let with = |version: &str, library: &[u8]| {
+            made_with(
+                &[("a", "Alpha", "0.1.0", b"alpha")],
+                Some((LIBRARY, version, library)),
+            )
+        };
+        run(&with("0.1.0", &old), &layout, true);
+        let home = home_in(&scratch.0);
+        let at = home.join(LIBRARY);
+        let held = Client::load(&at, &home.join("store.db")).unwrap_or_else(|e| panic!("{e}"));
+        held.put("song", "key", b"A minor", "a host").unwrap();
+
+        let outcomes = run(&with("0.2.0", b"a newer library"), &layout, true);
+        let said = failures(&outcomes);
+        let there = fs::read(&at).unwrap();
+        match cfg!(windows) {
+            true => {
+                assert_eq!(there, old, "a loaded library was written over");
+                assert!(
+                    said.len() == 1 && said[0].contains("Close every host"),
+                    "{said:?}"
+                );
+                assert_eq!(store_noted(&layout).as_deref(), Some("0.1.0"));
+            }
+            false => {
+                assert_eq!(there, b"a newer library");
+                assert!(said.is_empty(), "{said:?}");
+            }
+        }
+        // Nothing was left lying beside it.
+        let beside: Vec<_> = fs::read_dir(&home)
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.ends_with(".new"))
+            .collect();
+        assert!(beside.is_empty(), "{beside:?}");
+        // And the host that had it open goes on as it was.
+        held.put("song", "tempo", b"92", "a host").unwrap();
+        assert_eq!(
+            held.get("song", "key").unwrap().as_deref(),
+            Some(&b"A minor"[..])
+        );
+        // Once the host has closed, the next run brings it up to date.
+        drop(held);
+        let outcomes = run(&with("0.2.0", b"a newer library"), &layout, true);
+        assert!(failures(&outcomes).is_empty(), "{outcomes:?}");
+        assert_eq!(fs::read(&at).unwrap(), b"a newer library");
+        assert_eq!(store_noted(&layout).as_deref(), Some("0.2.0"));
     }
 
     #[test]

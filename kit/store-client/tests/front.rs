@@ -2,37 +2,10 @@
 //! a plugin loads it, by more than one opener and more than one
 //! process.
 
-use kit_store_client::{ABI, Client, LIBRARY, Missing, agrees};
+use kit_store_client::testing::library;
+use kit_store_client::{ABI, Client, LIBRARY, Missing, agrees, home_in};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
-
-// Where cargo puts what it builds for this profile: this test runs
-// from its `deps` folder.
-fn built() -> PathBuf {
-    let exe = std::env::current_exe().unwrap();
-    exe.parent().unwrap().parent().unwrap().to_path_buf()
-}
-
-// The store's library, built once for all the tests here: a test of
-// this crate does not build another crate's library by itself.
-fn library() -> PathBuf {
-    static BUILT: OnceLock<PathBuf> = OnceLock::new();
-    BUILT
-        .get_or_init(|| {
-            let dir = built();
-            let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or("cargo".into()));
-            cargo.args(["build", "--quiet", "-p", "kit-store"]);
-            if dir.file_name().is_some_and(|n| n == "release") {
-                cargo.arg("--release");
-            }
-            assert!(cargo.status().unwrap().success(), "the store did not build");
-            let path = dir.join(LIBRARY);
-            assert!(path.exists(), "{} was not built", path.display());
-            path
-        })
-        .clone()
-}
 
 fn fresh(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("kit-store-front-{name}-{}", std::process::id()));
@@ -137,6 +110,12 @@ fn with_no_library_or_a_wrong_one_a_plugin_is_told_and_nothing_breaks() {
         !file.exists(),
         "a store was made with no library to make it"
     );
+}
+
+#[test]
+fn the_store_lives_in_a_folder_of_its_own_under_this_machine_s_data() {
+    let home = home_in(Path::new("C:/Users/you/AppData/Local"));
+    assert!(home.ends_with("AppData/Local/doesdev/Store"), "{home:?}");
 }
 
 #[test]

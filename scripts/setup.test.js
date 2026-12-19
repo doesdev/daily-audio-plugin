@@ -1,6 +1,8 @@
 import test from 'mvt'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from './lib/plugins.js'
@@ -35,6 +37,11 @@ test('the setup reads a pack this script wrote, and installs from it', (
     Buffer.alloc(40000, 7),
     Buffer.from(Array.from({ length: 30000 }, (_, i) => (i * 31) % 251))
   ]
+  const store = {
+    file: 'dap_store.dll',
+    version: '0.1.0',
+    library: Buffer.from(Array.from({ length: 20000 }, (_, i) => (i * 7) % 253))
+  }
   const file = join(dir, 'plugins.dappack')
   writeFileSync(file, packOf([
     {
@@ -51,13 +58,15 @@ test('the setup reads a pack this script wrote, and installs from it', (
       version: '0.4.1',
       library: libraries[1]
     }
-  ], '2026-12-03'))
+  ], '2026-12-03', store))
 
+  // The library the plugins share is carried, and is not one of them.
   assert.deepEqual(setup(['--carries', '--pack', file]), [
     'Made 2026-12-03',
     'Stillroom 0.1.3 (stillroom)',
     'Hand Me Down 0.4.1 (hand-me-down)'
   ])
+  assert.deepEqual(setup(['--store', '--pack', file]), ['dap_store.dll 0.1.0'])
 
   const local = join(dir, 'local')
   const at = ['--pack', file, '--local', local]
@@ -84,6 +93,11 @@ test('the setup reads a pack this script wrote, and installs from it', (
     'Hand Me Down: up to date at 0.4.1',
     'Install 1'
   ])
+  // It came with the first plugin, where a plugin looks for it, and
+  // goes with the last.
+  const shared = join(local, 'doesdev', 'Store', store.file)
+  assert.truthy(readFileSync(shared).equals(store.library))
   assert.deepEqual(setup(['--remove-all', ...at]), ['Hand Me Down: removed'])
+  assert.falsy(existsSync(shared))
   rmSync(dir, { recursive: true, force: true })
 })

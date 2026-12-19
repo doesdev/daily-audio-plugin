@@ -11,6 +11,8 @@
 //! here is for the audio thread: every call may wait on the disk or on
 //! another opener.
 
+pub mod testing;
+
 use libloading::Library;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
@@ -85,15 +87,21 @@ pub const LIBRARY: &str = match () {
 };
 
 /// The folder the setup puts the library in and the store keeps its
-/// file in: this machine's own, never a roaming or a network one,
-/// since the engine wants a real disk under it.
+/// file in, under this machine's own application data at `local`:
+/// never a roaming or a network one, since the engine wants a real
+/// disk under it. The setup asks this too, so the two cannot differ.
+pub fn home_in(local: &Path) -> PathBuf {
+    local.join(kit::HOME).join("Store")
+}
+
+/// That folder for whoever is running this, if there is one.
 pub fn home() -> Option<PathBuf> {
     let local = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
     let base = std::env::var_os("LOCALAPPDATA")
         .or_else(|| std::env::var_os("XDG_DATA_HOME"))
         .map(PathBuf::from)
         .or_else(local)?;
-    Some(base.join(kit::HOME).join("Store"))
+    Some(home_in(&base))
 }
 
 /// An open store, through the one library.

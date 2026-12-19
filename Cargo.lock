@@ -316,6 +316,7 @@ dependencies = [
 name = "dap-setup"
 version = "0.1.0"
 dependencies = [
+ "kit-store-client",
  "miniz_oxide",
  "serde_json",
  "sha2",

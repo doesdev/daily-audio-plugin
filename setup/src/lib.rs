@@ -8,6 +8,7 @@
 //!
 //! ```text
 //! --carries                 when it was made and what is inside
+//! --store                   the store's library it carries, and its version
 //! --plan [--only a,b]       what a run would do, then the button's words
 //! --install [--only a,b]    install or update those, or all
 //! --remove-all              take every plugin out
@@ -75,6 +76,14 @@ pub fn run(args: &[String]) -> Result<Vec<String>, String> {
                     .map(|plugin| format!("{} {} ({})", plugin.name, plugin.version, plugin.id)),
             )
             .collect());
+    }
+    // The library every plugin shares (docs/decisions/0010) is not a
+    // plugin and is not listed with them: a release asks for it here.
+    if has("--store") {
+        return match &pack.store {
+            Some(store) => Ok(vec![format!("{} {}", store.name, store.version)]),
+            None => Err("this setup carries no store".into()),
+        };
     }
     let local = value(args, "--local")
         .or_else(|| std::env::var("LOCALAPPDATA").ok())
@@ -150,7 +159,7 @@ pub fn run(args: &[String]) -> Result<Vec<String>, String> {
             .collect());
     }
     if !has("--install") && !has("--remove-all") {
-        return Err("use --carries, --plan, --state, --install or --remove-all".into());
+        return Err("use --carries, --store, --plan, --state, --install or --remove-all".into());
     }
     let outcomes = install::apply(&pack, &steps, &layout);
     let failed: Vec<&String> = outcomes
