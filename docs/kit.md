@@ -744,7 +744,14 @@ The rules that come with it:
   or by looking again, until the store has earned more.
 - A project's own state does not go in it.
 
-Nothing uses it yet, and the setup does not install the library yet.
+The setup puts the library in place with the first plugin it
+installs and keeps it in step after (`docs/setup.md`): `home_in`
+gives the folder for a machine's own application data, and the setup
+is held to the same one. A test that needs the library as a plugin
+finds it asks `kit_store_client::testing::library()`, which has cargo
+build it once.
+
+Nothing uses it yet.
 
 ## Too large for a daily run
 

@@ -16,7 +16,7 @@ import {
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { deflateRawSync } from 'node:zlib'
-import { bundle } from './bundle.js'
+import { PLATFORMS, bundle } from './bundle.js'
 import {
   ROOT, manifest, pluginDir, plugins, ships, versionOf
 } from './lib/plugins.js'
@@ -37,27 +37,57 @@ export const aboutOf = (readme) => {
   return flat.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? flat
 }
 
+const deflated = (library) => deflateRawSync(library, { level: 9 })
+
+// How a library lies in the pack: its length, its length deflated,
+// and the sum the setup holds it to.
+const lying = (library, packed) => ({
+  len: library.length,
+  packed: packed.length,
+  sha256: createHash('sha256').update(library).digest('hex')
+})
+
 // The pack for these plugins: [{ id, name, about, version, library }],
-// `library` a Buffer.
-export const packOf = (entries, made) => {
-  const packed = entries.map(({ library }) => deflateRawSync(library, {
-    level: 9
-  }))
+// `library` a Buffer. `store`, if given, is the library every plugin
+// shares, { file, version, library }: it lies after the plugins.
+export const packOf = (entries, made, store) => {
+  const packed = entries.map(({ library }) => deflated(library))
+  const kept = store ? [deflated(store.library)] : []
   const index = Buffer.from(JSON.stringify({
     made,
     plugins: entries.map(({ id, name, about, version, library }, i) => ({
-      id,
-      name,
-      about,
-      version,
-      len: library.length,
-      packed: packed[i].length,
-      sha256: createHash('sha256').update(library).digest('hex')
-    }))
+      id, name, about, version, ...lying(library, packed[i])
+    })),
+    ...(store && {
+      store: {
+        file: store.file,
+        version: store.version,
+        ...lying(store.library, kept[0])
+      }
+    })
   }))
   const length = Buffer.alloc(4)
   length.writeUInt32LE(index.length)
-  return Buffer.concat([MAGIC, length, index, ...packed])
+  return Buffer.concat([MAGIC, length, index, ...packed, ...kept])
+}
+
+// The store's library (docs/decisions/0010), built for release: one
+// file every plugin loads, which the setup puts in place.
+const STORE = 'kit-store'
+export const storeFile = (platform = process.platform) =>
+  PLATFORMS[platform].lib('dap_store')
+
+const builtStore = () => {
+  execFileSync(
+    process.env.CARGO || 'cargo',
+    ['build', '--release', '-p', STORE],
+    { cwd: ROOT, stdio: 'inherit' }
+  )
+  const file = storeFile()
+  const built = join(ROOT, 'target', 'release', file)
+  if (!existsSync(built)) throw new Error(`${built} was not built`)
+  const cargo = readFileSync(join(ROOT, 'kit', 'store', 'Cargo.toml'), 'utf8')
+  return { file, version: versionOf(cargo), library: readFileSync(built) }
 }
 
 // Every plugin that ships, newest first by folder date is not known
@@ -81,12 +111,13 @@ export const pack = () => {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'plugins.dappack')
   const made = today()
-  writeFileSync(file, packOf(entries, made))
-  return { file, entries, made }
+  const store = builtStore()
+  writeFileSync(file, packOf(entries, made, store))
+  return { file, entries, made, store }
 }
 
 export const build = () => {
-  const { file, entries, made } = pack()
+  const { file, entries, made, store } = pack()
   // Its own target folder, so carrying never leaks into an everyday
   // build of the same crate.
   const target = join(ROOT, 'target', 'setup')
@@ -114,6 +145,10 @@ export const build = () => {
   if (carries.join('\n') !== want.join('\n')) {
     throw new Error(`the setup carries\n${carries.join('\n')}\nnot\n${want.join('\n')}`)
   }
+  const kept = execFileSync(cli, ['--store'], { encoding: 'utf8' }).trim()
+  if (kept !== `${store.file} ${store.version}`) {
+    throw new Error(`the setup carries the store as "${kept}"`)
+  }
   const sum = createHash('sha256').update(readFileSync(exe)).digest('hex')
   writeFileSync(join(out, 'SHA256SUMS'), `${sum}  ${EXE}\n`)
   return { exe, cli, carries }
@@ -122,8 +157,10 @@ export const build = () => {
 const main = ([command]) => {
   try {
     if (command === 'pack') {
-      const { file, entries } = pack()
-      console.log(`setup: ${entries.length} plugins in ${file}`)
+      const { file, entries, store } = pack()
+      console.log(
+        `setup: ${entries.length} plugins and ${store.file} in ${file}`
+      )
       return 0
     }
     if (command === 'build') {

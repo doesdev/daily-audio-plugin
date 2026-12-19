@@ -1868,10 +1868,10 @@
           "source": "https://support.native-instruments.com/support/solutions/articles/69000879643-my-komplete-kontrol-browser-is-empty-or-incomplete"
         }
       ],
-      "ours": "kit-store is a library of its own, dap_store, with SQLite built in, behind a C front with a number; kit-store-client loads it, checks the number, and gives its verbs to a plugin: put (one value or several, all or none), get, remove, a scope's keys, and a counter that moves when another opener changes anything. One library a process means one copy of the engine however many plugins are open, which is what makes several plugins on one file safe on every system (a copy in each lost writes on Linux in the spike that chose this; docs/decisions/0010). A value is bytes under a scope and a key, with who put it. A file a later version wrote is left alone, and a plugin with no library is told so and goes on without. Tested through the built library: two openers in one process, two processes writing at once, a value longer than the reader's room, a refusal that says why.",
+      "ours": "kit-store is a library of its own, dap_store, with SQLite built in, behind a C front with a number; kit-store-client loads it, checks the number, and gives its verbs to a plugin: put (one value or several, all or none), get, remove, a scope's keys, and a counter that moves when another opener changes anything. One library a process means one copy of the engine however many plugins are open, which is what makes several plugins on one file safe on every system (a copy in each lost writes on Linux in the spike that chose this; docs/decisions/0010). A value is bytes under a scope and a key, with who put it. A file a later version wrote is left alone, and a plugin with no library is told so and goes on without. The setup carries the library and puts it where a plugin looks, with the first plugin and out with the last, replaced whole or left whole when a host has it open (docs/setup.md). Tested through the built library: two openers in one process, two processes writing at once, a value longer than the reader's room, a refusal that says why.",
       "verdict": "under",
-      "gap": "Nothing uses it: no plugin is a client, the setup does not yet put the library in place, and the first form is keys and values with no table of its own for anything. iZotope's plugins act on each other live in a session and ours have only the kit's link for that; Native Instruments has a library people browse. Not run in a host, and on Windows only through CI's build and tests.",
-      "next": "The setup carries and installs the library; then the first client, most likely a person's presets and defaults moved from loose files, read by the editor and never the audio thread; then what plugins share while they run (a song's key, a track's name) over the kit's link to say when to look",
+      "gap": "Nothing uses it: no plugin is a client, and the first form is keys and values with no table of its own for anything. iZotope's plugins act on each other live in a session and ours have only the kit's link for that; Native Instruments has a library people browse. Not run in a host, and on Windows only through CI's build and tests.",
+      "next": "The first client, most likely a person's presets and defaults moved from loose files, read by the editor and never the audio thread; then what plugins share while they run (a song's key, a track's name) over the kit's link to say when to look",
       "proof": [
         "what_is_put_is_there_for_the_next_to_open_it_whatever_its_bytes",
         "the_change_counter_moves_for_what_others_write_and_not_for_ones_own",
@@ -1879,7 +1879,9 @@
         "a_file_from_a_newer_store_is_left_alone_and_one_that_is_no_store_is_refused",
         "what_one_plugin_keeps_another_reads_however_long_it_is",
         "two_processes_writing_at_once_lose_nothing",
-        "with_no_library_or_a_wrong_one_a_plugin_is_told_and_nothing_breaks"
+        "with_no_library_or_a_wrong_one_a_plugin_is_told_and_nothing_breaks",
+        "the_library_the_setup_installs_is_a_store_a_plugin_can_open",
+        "a_library_a_host_has_open_is_replaced_whole_or_left_whole_and_said"
       ]
     }
   ]

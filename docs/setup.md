@@ -52,6 +52,26 @@ is handed to `setup/src/session.rs`, which is tested with no window.
   and updated; a record with no files is not believed. One plugin
   failing does not stop the others, and what was there before is
   still there.
+- **The library the plugins share** (`docs/decisions/0010`). The
+  setup carries the store's one library after the plugins and keeps
+  it in step with them: put in `%LOCALAPPDATA%\doesdev\Store`, where
+  a plugin looks, with the first plugin, replaced when a setup
+  carries a different build that is not older, and taken out with the
+  last plugin. Nobody ticks it and the button does not count it: no
+  plugin shares anything without it and it is nothing alone. It is
+  written beside and moved over, so nobody ever loads half of one. A
+  host with any of the plugins open has it loaded, and Windows will
+  not let a loaded library be replaced: it is then left whole, the
+  last screen says to close every host and run Setup again, and the
+  plugins are installed all the same. (Windows does let a loaded
+  library be renamed aside and a new one put under its name, so that
+  hosts opened afterwards get the new one at once. That is not done:
+  it leaves a file to clear away later and two builds of the store
+  open on one file, for a library that will seldom change.) The file
+  beside it, what a
+  person has kept in the store, is theirs: the setup never touches
+  it, and removing every plugin leaves it. The Common Files copy has
+  no library: the store is one user's.
 - **What is ticked when it opens.** Everything, on a machine with
   none of them. Otherwise only what is there, so opening the setup to
   update never installs a plugin nobody asked for.
@@ -78,6 +98,7 @@ with a console, for a terminal and the checks:
 
 ```text
 --carries                 when it was made and what is inside
+--store                   the store's library it carries, and its version
 --plan [--only a,b]       what a run would do, then the button's words
 --install [--only a,b]    install or update those, or all
 --remove-all              take every plugin out
@@ -96,12 +117,19 @@ with a console, for a terminal and the checks:
   over a stand-in for the setup, fed what the real setup says
   (`setup/ui/test.js`; `--shots DIR` writes its pictures, both
   themes).
+- The store's real library is built, packed, installed by the setup
+  into a folder of the test's own, and opened from there the way a
+  plugin opens it. Another test holds it open as a host would while
+  a newer setup runs, and holds the setup to leaving it whole or
+  replacing it whole, with the open one still working either way.
 - On Windows, in CI: the built setup opens its real window, the page
   draws its list and says so (`--self-test`); it installs all nine
   into a folder of its own and the installed Stillroom goes through
-  clap-validator; it raises itself as an administrator and fills and
+  clap-validator and the store's library is where a plugin looks for
+  it; it raises itself as an administrator and fills and
   clears the real Common Files; it lists and unlists itself in
-  Installed apps and the Start menu; and it removes everything.
+  Installed apps and the Start menu; and it removes everything, the
+  library with it.
 
 ## Not verified
 
@@ -118,6 +146,9 @@ with a console, for a terminal and the checks:
   the per user VST3 folder "mainly intended for development";
   wispidi's notes say Cubase scanning it is unconfirmed. That is what
   the Common Files tick is for.
+- **The shared library in a real host.** The tests load it in the
+  test's own process. No host has yet had a plugin open while the
+  setup ran.
 - **A machine without WebView2.** The setup says so in a message box
   and points at `dap-setup --install`. Not tried.
 
