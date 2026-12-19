@@ -6,6 +6,12 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-19
 
+- The kit has a store: one file on the machine that every plugin can
+  keep things in and read each other's from, through one library that
+  all of them load (`kit-store`, and `kit-store-client` for a plugin's
+  side of it). Nothing uses it yet and the setup does not install it,
+  so nothing a person has changes today. `docs/decisions/0010` says
+  why it is shaped as it is.
 - A plugin can now work on a sound in its spectrum: `kit_dsp::Frames`
   takes two sounds apart a frame at a time, gives both spectra to the
   plugin to change, and puts them back, exactly as they were where

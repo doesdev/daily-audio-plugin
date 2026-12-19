@@ -1,5 +1,5 @@
 [workspace]
-members = ["kit/core", "kit/dsp", "kit/webui", "kit/vst3", "kit/clap", "kit/test", "plugins/*", "setup"]
+members = ["kit/core", "kit/dsp", "kit/webui", "kit/vst3", "kit/clap", "kit/test", "kit/store", "kit/store-client", "plugins/*", "setup"]
 exclude = ["kit/ui"]
 resolver = "3"
 
@@ -16,6 +16,7 @@ kit-vst3 = { path = "kit/vst3" }
 kit-clap = { path = "kit/clap" }
 kit-webui = { path = "kit/webui" }
 kit-test = { path = "kit/test" }
+kit-store-client = { path = "kit/store-client" }
 
 # Audio code runs in tests and in debug hosts; unoptimised it can take
 # longer than real time. Debug assertions stay on.

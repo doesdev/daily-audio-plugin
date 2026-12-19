@@ -1,0 +1,19 @@
+[package]
+name = "kit-store"
+version = "0.1.0"
+description = "What every plugin keeps in common: one file, one engine a process, and a small steady front to it"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# One library every plugin loads, so a process holds one copy of the
+# engine however many plugins are open (docs/decisions/0010). The
+# rlib is for its own tests.
+[lib]
+name = "dap_store"
+crate-type = ["cdylib", "rlib"]
+
+# SQLite itself, built in from its C source.
+[dependencies]
+rusqlite = { version = "0.44", features = ["bundled"] }

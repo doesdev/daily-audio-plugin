@@ -1,0 +1,12 @@
+[package]
+name = "kit-store-client"
+version = "0.1.0"
+description = "A plugin's way to the store: finds the one library, loads it, and does without where it is not there"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit = { workspace = true }
+libloading = "0.8"
