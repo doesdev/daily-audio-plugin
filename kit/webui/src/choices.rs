@@ -229,7 +229,12 @@ mod tests {
 
     fn editor(file: &Path, by: &'static str) -> Choices {
         let file = file.to_path_buf();
-        Choices::start(move || Client::load(&library(), &file), by)
+        // Why a store would not open is said, since an editor that is
+        // told nothing looks the same as one with no store.
+        Choices::start(
+            move || Client::load(&library(), &file).inspect_err(|e| eprintln!("{by}: {e}")),
+            by,
+        )
     }
 
     // What an editor is told within a few seconds, as its tick would
