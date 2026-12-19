@@ -207,6 +207,15 @@ test('new makes the folder, and refuses a bad or taken name', (assert) => {
   }
 })
 
+test('a new plugin starts at 0.1.0, whatever the template is at', (assert) => {
+  const names = { name: 'tape-bloom', display: 'Tape Bloom', ids: ['', ''] }
+  const cargo = '[package]\nname = "template"\nversion = "0.1.2"\n\n' +
+    '[dependencies]\nkit = { version = "2.0.0" }\n'
+
+  assert.is(rewrite(cargo, names), '[package]\nname = "tape-bloom"\n' +
+    'version = "0.1.0"\n\n[dependencies]\nkit = { version = "2.0.0" }\n')
+})
+
 test('a release zip names its files with no ./ before them', (assert) => {
   // Windows' own zip handling shows an archive whose entries start
   // with ./ as empty: the first Undertow release was one.

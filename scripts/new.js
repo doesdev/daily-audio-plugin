@@ -71,6 +71,9 @@ export const rewrite = (text, { name, display, instrument, ids }) => {
     .replace(/\[package\.metadata\.kit\]\nrelease = false\n\n/, '')
     .replace(/# Not shipped:[^\n]*\n# kit end to end\.\n/, '')
     .replace(/^name = "template"$/m, `name = "${name}"`)
+    // Its own first version: the template's has moved on, and the
+    // check holds the crate's to the changelog's.
+    .replace(/^version = "[^"]*"$/m, 'version = "0.1.0"')
     .replace(/vst3_processor: \[[^\]]*\]/, `vst3_processor: ${processor}`)
     .replace(/vst3_controller: \[[^\]]*\]/, `vst3_controller: ${controller}`)
     .replace(/dev\.doesdev\.template/g, `dev.doesdev.${name}`)

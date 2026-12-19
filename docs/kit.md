@@ -574,6 +574,20 @@ strikes kept and played again as the ring falls); it takes the
 sensitivity as a setting of its own and leaves the length and tilt
 at the kit's.
 
+### Working in the spectrum
+
+`kit_dsp::Frames::new(Frames::size_for(rate, ms))` and then
+`next(first, second, |spectra| ..)` a sample take two sounds apart
+and put them back together, `delay()` samples late: a frame and a
+sixteenth. The function is called once a frame, every `step()`
+samples, with the two spectra to change where they stand: bin `k` is
+at `k * rate / size()` Hz. The two share one transform, so an effect
+steered by a second sound has it nearly free, and one with no second
+sound gives nought. Left alone, both come back as they were. Measure
+in it and change in the same call, so the change lies over exactly
+what was measured. Keep a gain smooth from bin to bin: one that jumps
+smears in time. Roundabout is the first plugin on it (43 ms frames).
+
 ### A ceiling, and bands ridden into it
 
 `kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or

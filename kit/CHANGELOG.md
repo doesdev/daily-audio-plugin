@@ -4,6 +4,16 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-19
+
+- A plugin can now work on a sound in its spectrum: `kit_dsp::Frames`
+  takes two sounds apart a frame at a time, gives both spectra to the
+  plugin to change, and puts them back, exactly as they were where
+  nothing was changed. Its transforms are done in pieces, so a small
+  buffer does not pay for a long one at once.
+- `npm run new` starts a plugin at 0.1.0. It had been giving each the
+  template's own version, which its changelog then did not agree with.
+
 ## 2026-12-18
 
 - The pitch reading costs a fifth of what it did, and reads the same
