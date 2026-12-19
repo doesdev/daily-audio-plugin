@@ -153,11 +153,15 @@ impl Store {
             // Whoever gets here first does it; the rest find it done.
             let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
             let at: u32 = tx.query_row("PRAGMA user_version", (), |r| r.get(0))?;
-            for step in &STEPS[(at as usize).min(STEPS.len())..] {
-                tx.execute_batch(step)?;
+            // Found done, nothing is written: a write here would look
+            // to every other opener like something had changed.
+            if at < SCHEMA {
+                for step in &STEPS[(at as usize).min(STEPS.len())..] {
+                    tx.execute_batch(step)?;
+                }
+                tx.pragma_update(None, "user_version", SCHEMA)?;
+                tx.commit()?;
             }
-            tx.pragma_update(None, "user_version", SCHEMA)?;
-            tx.commit()?;
         }
         Ok(Self(Mutex::new(conn)))
     }
