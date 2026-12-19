@@ -51,7 +51,18 @@ export const OTHERS = [
   'Rast Sound', 'Flux-Audio', 'MELTDOWN', 'Infamous Duffer',
   'AIR Music Technology', 'TubeSynth', 'Knifonium', 'Klerhaim',
   'Cherry Audio', 'Atomika', 'Novachord', 'Buchla', 'Saphira',
-  'CombOver', 'runagate', 'Praat', 'Harmonic Disperser'
+  'CombOver', 'runagate', 'Praat', 'Harmonic Disperser',
+  'Audio Damage', 'Replicant', 'Sugar Bytes', 'Looperator', 'Sinevibes',
+  'Klevgrand', 'SliceShuffler', 'EarthQuaker', 'Arpanoid', 'CataRT',
+  'SampleSorter', 'UltraTap', 'ToneCarver', 'Morpheral',
+  'Kuroscillators', 'PSP 608', 'Audiority', 'Deleight', 'K-Devices',
+  'TTAP', 'Davisynth', 'Ripple Delay', 'Sirial', 'Delay Designer',
+  'br.delay.swarm', '4ms', 'Tapographic', 'Autocatalysis',
+  'Chiral Audio', 'Dillon Bastan', 'Entanglement', 'Matsumoto',
+  'Zeptosecond', 'CA Additive', 'Filterscape', 'SoundGhost', 'Cableguys',
+  'PanShaper', 'Sound Particles', 'Brightness Panner', 'Energy Panner',
+  'Brauer Motion', 'Pivotuner', 'Volkov', 'Entonal', 'Node Audio',
+  'Harmor', 'Soniccouture', 'BeepStreet'
 ]
 
 // Who a register may name that is not a product measured against: a

@@ -34,7 +34,12 @@ env:
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 45
+    # The check grows with the line-up: every plugin adds its tests
+    # and its scenes. At thirty plugins it took 34 to 42 minutes, and
+    # on 19 December a run with a cold build was stopped at 45 with
+    # only the scenes left. An hour, until the check itself is made
+    # shorter.
+    timeout-minutes: 60
     steps:
       # The whole history: the check compares the branch with main to
       # see that what changed is in a changelog.

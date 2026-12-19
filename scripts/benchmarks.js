@@ -164,6 +164,7 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 
 // The kit's Rust tests a benchmark may name as proof.
 const RUST = [
+  'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
   'kit/test/src/heard.rs', 'kit/test/src/words.rs',
   'kit/core/src/runner.rs', 'kit/core/src/scope.rs',
   'kit/webui/src/presets.rs', 'kit/webui/src/feed.rs',
@@ -186,7 +187,7 @@ const RUST = [
   'kit/dsp/src/transient_reference.rs', 'kit/dsp/src/transient_ongoing.rs',
   'kit/dsp/src/transient_fit.rs', 'kit/dsp/src/ceiling.rs',
   'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs',
-  'kit/dsp/src/dither.rs'
+  'kit/dsp/src/dither.rs', 'kit/dsp/src/frames.rs'
 ]
 
 export const allProblems = () => {

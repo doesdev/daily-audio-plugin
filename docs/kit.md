@@ -368,7 +368,8 @@ settings that show what is new about it.
 - The parts of the design canvas that need a live signal or notes
   from the page: `docs/design.md` lists them.
 - State beyond the settings: A/B and undo are forgotten when the
-  editor closes.
+  editor closes. The store below is not for this: a project's state
+  is the host's to keep.
 - More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
   Linux; the editor is Windows only. The owner's order, 9 December
@@ -574,6 +575,20 @@ strikes kept and played again as the ring falls); it takes the
 sensitivity as a setting of its own and leaves the length and tilt
 at the kit's.
 
+### Working in the spectrum
+
+`kit_dsp::Frames::new(Frames::size_for(rate, ms))` and then
+`next(first, second, |spectra| ..)` a sample take two sounds apart
+and put them back together, `delay()` samples late: a frame and a
+sixteenth. The function is called once a frame, every `step()`
+samples, with the two spectra to change where they stand: bin `k` is
+at `k * rate / size()` Hz. The two share one transform, so an effect
+steered by a second sound has it nearly free, and one with no second
+sound gives nought. Left alone, both come back as they were. Measure
+in it and change in the same call, so the change lies over exactly
+what was measured. Keep a gain smooth from bin to bin: one that jumps
+smears in time. Roundabout is the first plugin on it (43 ms frames).
+
 ### A ceiling, and bands ridden into it
 
 `kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or
@@ -692,6 +707,44 @@ of one there stands where the core starts to give way, which is what
 an oversampling rate is chosen by before the sound comes. A bell rung with nothing through it gives
 its lift times the current in the coil, so what it adds over its
 lift is the current itself (Wound Bells).
+
+### The store
+
+What plugins keep in common on a machine, between projects and
+between each other (`docs/decisions/0010`). Not built into a plugin:
+`kit-store` is a library of its own, `dap_store`, and a plugin loads
+it through `kit-store-client`, so that a process holds one copy of
+its engine however many plugins are open.
+
+```rust
+use kit_store_client::Client;
+
+// Where the setup keeps it. A plugin copied in by hand has none.
+let Ok(store) = Client::installed() else { return };
+store.put("song", "key", b"A minor", "wispidi")?;
+let key = store.get("song", "key")?;          // Option<Vec<u8>>
+store.put_all("presets/brimful", &[("Loud", a), ("Soft", b)], "brimful")?;
+let names = store.keys("presets/brimful")?;   // in order
+let seen = store.changed()?;                  // moves when another writes
+```
+
+A value is bytes under a scope and a key. A scope says whose it is
+and what kind; several values put together are all kept or none are.
+`changed()` is cheap enough to ask every tick of an editor, and moves
+only when some other opener has written.
+
+The rules that come with it:
+
+- Never from `process`. Every call may wait on the disk or on another
+  opener.
+- A plugin must work with no store: `Client::installed()` fails on a
+  machine where the setup has not put the library, and that is an
+  ordinary day, not an error to show.
+- Nothing goes in that cannot be made again from a person's own files
+  or by looking again, until the store has earned more.
+- A project's own state does not go in it.
+
+Nothing uses it yet, and the setup does not install the library yet.
 
 ## Too large for a daily run
 

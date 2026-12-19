@@ -129,16 +129,75 @@ searched: the lean read as a sound of its own rather than only as the
 core it bends (a hum that follows the lean); and the inrush keyed to
 a sidechain's hits steering a second plugin's core across instances.
 
+The run that made up 2026-12-14, on 2026-12-18, took the second
+direction below on from a delay's length to the order it is read in,
+and made Pecking Order: an echo that keeps the last few notes and
+plays them back sorted by pitch, brightness, loudness or length. Left
+from it and not searched: the line-up as harmony, the sorted notes
+stacked into one chord; a phrase answered in the order of another
+track's notes; the notes swapped two at a time, one step of a sort
+each repeat, so that a phrase puts itself in order as it echoes; and
+the place each note has in line moving something other than when it
+comes.
+
+The run that made up 2026-12-15, on 2026-12-18, took the last direction
+below (simple processes cross-coupled, each steering the other) to an
+echo's own repeats and made Slow Clap: a crowd of echoes that hear each
+other and fall into step, by Kuramoto's rule. It was not on this list.
+Left from it and not searched: the crowd hearing the player, each hit
+of the track pulling them, so that they come to the player's beat; the
+same rule on the partials of a struck instrument's note, its pitches
+drawn into step as it rings; two crowds, one a side, that hear each
+other only faintly; and a voice or two that will not be drawn in.
+
+The run that made up 2026-12-17, on 2026-12-18, took the same direction
+to the notes of a held chord, as an instrument, and made Roshambo: each
+note can be beaten only by the next, so the lead goes round (May and
+Leonard's cyclic competition). It was not on this list. It set out to be
+an effect, three bands of a track that beat each other in a ring, and
+that was dropped (below). Left from it and not searched: the ring with
+every note beating half the others and not all but one, whose turns
+come in an order nobody sets; a second chord, or another track, as the
+hands that beat the first; two rings, one a side, that lean on each
+other; and the ring on a kit's drums, one voice a hand.
+
+The run that made up 2026-12-18, on that day and the next, took the
+first direction below (an effect steered by what it hears) to the mid
+and side and split bands levers and made Roundabout: each part of a
+sound crosses from side to side once for every beat of its own, read
+from the swelling two close notes make. It was not on this list. It
+set out to be an instrument whose every note is a shuffled cycle put
+in order by a sorting method, and that was dropped (below). Left from
+it and not searched: the beats themselves taken out or deepened as an
+effect of its own, part by part (Swell does it in passing); the beat
+steering something other than the place, such as a filter or a valve a
+part; a pair of notes retuned until they beat at the song's tempo (made
+since as Well Timed, 2026-12-19); and two lengths of frame, so that the
+bass is told apart as finely as the middle.
+
+The run of 2026-12-19 took that one, on the lever of instruments, and
+made Well Timed: every note of a held chord moved a few cents so that
+its beating lands on the beat. Two oscillators of one note beating in
+time is known (a forum's patch, a track of that name) and is only its
+Second string; the chord is what was not found. Left from it and not
+searched: the same as an effect, a track's own chord moved until it
+beats in time; a chord's beating that slows to a stop over a phrase and
+so comes into tune; the swells of one chord made to spell a rhythm, by
+how many notes swell at once; and a MIDI effect that retunes another
+instrument this way.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 
 - An effect whose settings are driven by what it hears: the input's
   own level, pitch or brightness steering the process applied to it.
-- Time as the thing processed: delays whose length follows the signal,
-  or that read their line in an order other than forwards.
+- Time as the thing processed: delays whose length follows the signal
+  (Cone Rider), or that read their line in an order other than
+  forwards (Pecking Order).
 - An instrument with no oscillator in the usual sense: sound from a
   small rule run very fast.
-- Two simple processes cross-coupled, each steering the other.
+- Two simple processes cross-coupled, each steering the other (an
+  echo's repeats, Slow Clap; a chord's notes, Roshambo).
 
 Left for a later run, from Stillroom's search: the same stillness
 steering something other than a room, a width or a valve (a chorus's
@@ -244,3 +303,5 @@ what kinds of idea they rated: it is the best guide to the next one.
 | A delay whose feedback builds while a note holds its pitch and drops when the pitch moves, so held notes ring on in echoes and runs get one | Blue Cat AcouFiend brings in its simulated feedback as soon as it detects a sustained note, and its Pitch sensitivity makes it disappear when a note is bent: the same trigger on a sustain effect. Made instead as a width (Stillwide), which nothing found steers by the notes | https://www.bluecataudio.com/Doc/Product_AcouFiend/ |
 | A transformer whose core heats with what goes through it and saturates sooner as it warms, cooling in quiet over tens of seconds | 13x's MELTDOWN (free) is a saturator "with a temperature" that "rises in about four seconds and falls in about nine", hotter meaning more drive, more bias and a darker top, with an IRON source among its five | https://13x.audio/meltdown |
 | A coil tuned under a note whose own fill lifts its pitch onto the note and holds it there, letting go only well under where it caught (a jump resonance, as an effect) | The Infamous Duffer is "a duffing oscillator driven by the input", a hardening or softening spring driven by the sound, which has the same jump in it whether or not its page names it | https://ssj71.github.io/infamousPlugins/plugs.html |
+| Three bands of a track that beat each other in a ring, rock, paper, scissors, so that a held sound turns over by itself | Autocatalysis (Chiral Audio) is a bank of resonators on the sound coming in "governed by population dynamics", which take energy from each other by the Lotka-Volterra equations and can breathe on their own. Its competition has winners and a ring has none, but that is a setting's difference on an effect that exists. Made instead between the notes of a held chord (Roshambo) | https://www.kvraudio.com/product/autocatalysis-by-chiral-audio |
+| An instrument whose every note is one cycle of shuffled samples put in order by a sorting method as it sounds, noise at the start and a saw at the end | SuperCollider's SortBuf sorts a buffer while an oscillator plays it ("Karplus-Strong via a sorting algorithm"), and sound-of-sorting loops a random array as a waveform while bubble, merge and other sorts put it in order. Notes to play it by and a choice of method are not enough to be new. A KVR thread, Synth Of Sorts, would not open | https://github.com/SebastianAchilles/sound-of-sorting |

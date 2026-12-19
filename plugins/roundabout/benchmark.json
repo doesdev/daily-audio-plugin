@@ -1,0 +1,63 @@
+{
+  "plugin": "roundabout",
+  "kind": "An auto-panner in many bands, moved by the sound's own beats",
+  "leaders": [
+    {
+      "who": "SoundGhost Orbit",
+      "does": "Splits the sound into low, mid and high with two draggable crossovers, each band with modulators for its position, width and volume: sine, square, random and other shapes, and a live envelope that reacts to how loud the band gets; free or locked to the tempo; a live view of the stereo field and the spectrum, a mono correlation meter along the bottom, a resizable window and presets",
+      "source": "https://soundghost.net/product/orbit/"
+    },
+    {
+      "who": "Cableguys PanShaper",
+      "does": "Lows, mids and highs, each with a drawable panning shape and an envelope follower that pans harder as the volume rises, or triggered by notes or by the audio; a vectorscope, solo and mix for each band, a window from 75% to 200%, unlimited undo for edits to the curves, built-in help and a library of curves",
+      "source": "https://www.cableguys.com/panshaper"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Up to twenty-four parts of the sound from low to high, each a dot on a ring of its own, loud in front and quiet behind, with the last second of its path: how fast, how far and which way round each part goes is seen at once. Orbit shows the field and the spectrum and PanShaper the curve a person drew; in both the movement is put in by hand, so neither has it to show. The kit's Stereo sheet adds the goniometer and the correlation line both of them have."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: dragged, with Shift for fine, stepped by wheel and arrows, typed, and put back with a double-click. Neither leader's page says what its own do. What cannot be set is the speed, which is the sound's."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo and redo of every setting and A/B. PanShaper's page promises undo for edits to its curves and Orbit's says nothing of it. The kit forgets both when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "What the control under the pointer does is said at the foot of the sheet, and help adds its range, as PanShaper's built-in help does."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Any size and three densities; Orbit's window resizes and PanShaper's goes from 75% to 200%."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: rings in ink on the glass, purple only while a setting that shapes them is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own, one for each kind of sound it is for. Both leaders ship more. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: each part of the sound is turned up or down on each side, slowly, which adds no harmonics to fold back",
+    "levels": "The one knob is for a plugin that drives a valve or a core; nothing here is driven harder by a louder input",
+    "stereo": true,
+    "bands": true,
+    "follow": true,
+    "eq": "It moves the parts of a sound and leaves its tone alone; shaping the tone is an equaliser's work before or after it",
+    "coil": "It has no band made by a coil",
+    "render": "Nothing in it is made cheaper while playing: a render takes the same frames at the same size",
+    "dither": "Dither is done once, last of all, by whatever writes the file; this works before that",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
+  }
+}

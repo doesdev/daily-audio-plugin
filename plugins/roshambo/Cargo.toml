@@ -1,0 +1,35 @@
+[package]
+name = "roshambo"
+version = "0.1.0"
+description = "A held chord that plays rock, paper, scissors with itself"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Named after the plugin: cargo puts every package's examples in one
+# folder, so a second plugin's `spec` would overwrite this one's.
+[[example]]
+name = "roshambo-spec"
+path = "examples/spec.rs"
+
+[[example]]
+name = "roshambo-demo"
+path = "examples/demo.rs"
+
+[[example]]
+name = "roshambo-scenes"
+path = "examples/scenes.rs"
+
+[dependencies]
+kit = { workspace = true }
+kit-dsp = { workspace = true }
+kit-vst3 = { workspace = true }
+kit-clap = { workspace = true }
+kit-webui = { workspace = true }
+
+[dev-dependencies]
+kit-test = { workspace = true }

@@ -1,0 +1,14 @@
+[
+  { "name": "editor", "values": { "input": 0.7, "level": 0.72 } },
+  { "name": "light", "theme": "light", "values": { "input": 0.7, "level": 0.72 } },
+  { "name": "held", "values": { "input": 0.7, "level": 0.72 }, "steps": [["press", "[data-key=\"swing\"] .kit-scrub", 20]] },
+  { "name": "loudest", "theme": "light", "values": { "input": 0.7, "level": 0.72 }, "steps": [["press", "[data-key=\"loudest\"] .kit-scrub", -40]] },
+  { "name": "one-way", "theme": "light", "values": { "input": 0.7, "level": 0.72, "parts": "6", "way": "All one way", "swing": 100, "slowest": 0.1 } },
+  { "name": "parts", "values": { "input": 0.7, "level": 0.72, "move_from": 500, "move_to": 6000 }, "steps": [["click", { "sel": ".kit-tab", "text": "Parts" }], ["away"]] },
+  { "name": "beats", "theme": "light", "values": { "input": 0.7, "level": 0.72 }, "steps": [["click", { "sel": ".kit-tab", "text": "Beats" }], ["away"]], "crop": [".kit-sheet"] },
+  { "name": "output", "theme": "light", "values": { "input": 0.7, "level": 0.72 }, "steps": [["click", { "sel": ".kit-tab", "text": "Output" }], ["away"]], "crop": [".kit-sheet"] },
+  { "name": "dense", "theme": "light", "values": { "input": 0.7, "level": 0.72 }, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]] },
+  { "name": "sidechain", "values": { "input": 0.7, "level": 0.72, "key": "On" } },
+  { "name": "follow", "values": { "input": 0.7, "level": 0.72, "key": "On", "key_from": 100, "key_to": 2000 }, "steps": [["click", ".kit-follow-open"], ["sound", 0.3, 0.13, 0.13, { "followed": true }], ["away"]] },
+  { "name": "mix-bands", "values": { "input": 0.7, "level": 0.72 }, "steps": [["click", ".kit-bands-open"], ["bands", [300, 4000], [40, 100, 60]], ["away"]] }
+]
