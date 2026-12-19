@@ -11,6 +11,8 @@ is in that plugin's own `CHANGELOG.md`.
   plugin to change, and puts them back, exactly as they were where
   nothing was changed. Its transforms are done in pieces, so a small
   buffer does not pay for a long one at once.
+- `npm run new` starts a plugin at 0.1.0. It had been giving each the
+  template's own version, which its changelog then did not agree with.
 
 ## 2026-12-18
 
