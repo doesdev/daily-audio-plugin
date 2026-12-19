@@ -17,7 +17,8 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES
+  eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  choicesFor
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -514,8 +515,10 @@ test('the theme switch flips the page and is remembered', async (assert) => {
       await tab.evaluate('document.querySelector(".kit-theme").ariaLabel'),
       'Switch to the dark theme'
     )
-    // The switch is the page's own business: the host hears nothing.
-    assert.deepEqual(await posted(tab), [])
+    // The host is told, to keep it for every editor in every host.
+    assert.deepEqual(await posted(tab), [
+      { type: 'choice', key: 'theme', value: 'light' }
+    ])
   })
 })
 
@@ -535,6 +538,92 @@ test('density steps through three, shrinks the numbers and is remembered', async
       await tab.evaluate('document.querySelector(".kit-density").ariaLabel'),
       'Density: regular. Switch to dense'
     )
+    assert.deepEqual(await posted(tab), [
+      { type: 'choice', key: 'density', value: 'regular' }
+    ])
+  })
+})
+
+test('a choice the store holds is taken, and one it lacks is sent', (
+  assert
+) => {
+  const cases = [
+    // Nothing either side: nothing to do.
+    [{}, {}, {}, {}],
+    // The store's wins over the page's own.
+    [{ theme: 'light' }, { theme: 'dark' }, { theme: 'light' }, {}],
+    [{ theme: 'light' }, { theme: 'light' }, {}, {}],
+    // Following the computer has a name in the store and none here.
+    [{ theme: 'system' }, { theme: null }, {}, {}],
+    [{ theme: 'system' }, { theme: 'dark' }, { theme: 'system' }, {}],
+    // What the store was never told, the page brings; a choice never
+    // made is not one to bring.
+    [{}, { theme: 'dark', density: null, hold: 'Off' }, {},
+      { theme: 'dark', hold: 'Off' }],
+    // Each is its own: one taken, one sent, one left.
+    [{ density: 'dense', motion: 'Still' },
+      { density: 'roomy', motion: 'Still', fall: 'Slow' },
+      { density: 'dense' }, { fall: 'Slow' }],
+    // A choice this page does not offer, from a newer one, is left
+    // where it is and not written over.
+    [{ density: 'vast', mood: 'calm' }, { density: 'roomy' }, {}, {}]
+  ]
+  cases.forEach(([told, mine, take, send]) => assert.deepEqual(
+    choicesFor(told, mine), { take, send }, JSON.stringify({ told, mine })
+  ))
+})
+
+test('what another editor chose is followed and not said back', async (
+  assert
+) => {
+  const root = 'document.documentElement.dataset'
+  await onPage([], async (tab) => {
+    await tab.evaluate(`window.kit.receive({ type: 'choices', values: {
+      theme: 'light', density: 'dense', motion: 'Still', mood: 'calm'
+    } }) ?? true`)
+    assert.is(await tab.evaluate(`${root}.theme`), 'light')
+    assert.is(await tab.evaluate(`${root}.density`), 'dense')
+    assert.is(await tab.evaluate(`${root}.motion`), 'still')
+    // Kept by the page too, for the next time it opens.
+    assert.is(await tab.evaluate('localStorage.getItem("kit-theme")'), 'light')
+    assert.is(
+      await tab.evaluate('localStorage.getItem("kit-density")'), 'dense')
+    assert.is(await tab.evaluate(
+      'JSON.parse(localStorage.getItem("kit-prefs")).motion'), 'Still')
+    assert.is(
+      await tab.evaluate('document.querySelector(".kit-theme").ariaLabel'),
+      'Switch to the dark theme'
+    )
+    assert.deepEqual(await posted(tab), [])
+    // Back to following the computer, whichever way it is set.
+    await tab.evaluate(`window.kit.receive({ type: 'choices', values: {
+      theme: 'system', density: 'dense', motion: 'Still'
+    } }) ?? true`)
+    const computers = await tab.evaluate(
+      'matchMedia("(prefers-color-scheme: light)").matches')
+    assert.is(await tab.evaluate(`${root}.theme`), computers ? 'light' : 'dark')
+    assert.is(await tab.evaluate('localStorage.getItem("kit-theme")'), null)
+    assert.deepEqual(await posted(tab), [])
+  })
+})
+
+test('a store that holds nothing yet is brought what the page had', async (
+  assert
+) => {
+  await onPage([], async (tab) => {
+    await tab.evaluate('document.querySelector(".kit-theme").click() ?? true')
+    await tab.evaluate('window.posted.length = 1')
+    // The store opens after, with nothing in it.
+    await tab.evaluate(
+      'window.kit.receive({ type: "choices", values: {} }) ?? true')
+    assert.deepEqual(await posted(tab), [
+      { type: 'choice', key: 'theme', value: 'light' }
+    ])
+    // Told again once it has it: nothing more to say.
+    await tab.evaluate('window.posted.length = 1')
+    await tab.evaluate(`window.kit.receive({
+      type: 'choices', values: { theme: 'light' }
+    }) ?? true`)
     assert.deepEqual(await posted(tab), [])
   })
 })

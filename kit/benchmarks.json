@@ -1870,8 +1870,8 @@
       ],
       "ours": "kit-store is a library of its own, dap_store, with SQLite built in, behind a C front with a number; kit-store-client loads it, checks the number, and gives its verbs to a plugin: put (one value or several, all or none), get, remove, a scope's keys, and a counter that moves when another opener changes anything. One library a process means one copy of the engine however many plugins are open, which is what makes several plugins on one file safe on every system (a copy in each lost writes on Linux in the spike that chose this; docs/decisions/0010). A value is bytes under a scope and a key, with who put it. A file a later version wrote is left alone, and a plugin with no library is told so and goes on without. The setup carries the library and puts it where a plugin looks, with the first plugin and out with the last, replaced whole or left whole when a host has it open (docs/setup.md). Tested through the built library: two openers in one process, two processes writing at once, a value longer than the reader's room, a refusal that says why.",
       "verdict": "under",
-      "gap": "Nothing uses it: no plugin is a client, and the first form is keys and values with no table of its own for anything. iZotope's plugins act on each other live in a session and ours have only the kit's link for that; Native Instruments has a library people browse. Not run in a host, and on Windows only through CI's build and tests.",
-      "next": "The first client, most likely a person's presets and defaults moved from loose files, read by the editor and never the audio thread; then what plugins share while they run (a song's key, a track's name) over the kit's link to say when to look",
+      "gap": "One small thing uses it, what a person chose for every editor (choices-for-every-editor), and the first form is keys and values with no table of its own for anything. iZotope's plugins act on each other live in a session and ours have only the kit's link for that; Native Instruments has a library people browse. Not run in a host, and on Windows only through CI's build and tests.",
+      "next": "Run in a host; then what plugins share while they run (a song's key, a track's name) over the kit's link to say when to look",
       "proof": [
         "what_is_put_is_there_for_the_next_to_open_it_whatever_its_bytes",
         "the_change_counter_moves_for_what_others_write_and_not_for_ones_own",
@@ -1882,6 +1882,30 @@
         "with_no_library_or_a_wrong_one_a_plugin_is_told_and_nothing_breaks",
         "the_library_the_setup_installs_is_a_store_a_plugin_can_open",
         "a_library_a_host_has_open_is_replaced_whole_or_left_whole_and_said"
+      ]
+    },
+    {
+      "id": "choices-for-every-editor",
+      "what": "What a person chose for every editor (theme, density, how meters behave) holds in every host, and an editor already open follows one changed beside it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "FabFilter (Pro-Q and the rest of the line)",
+          "does": "Interface settings such as size are kept in a preference file, not in a preset or a project: a new instance in any host starts from them. Instances already open are left as they are",
+          "source": "https://prod.fabfilter.com/forum/topic/3224/proq2-global-resize"
+        }
+      ],
+      "ours": "The page says each choice as it is made and the host side keeps it in the store, each under its own name; an editor is told what the store holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. The page keeps its own copy as before, so nothing flickers and a plugin with no store behaves as it did. The first editor to open after the store arrives brings what the person had chosen. All of the store's work is on a thread of the editor's own, never the host's, and never when a plugin is made, scanned or playing (docs/decisions/0011).",
+      "verdict": "under",
+      "gap": "Not run in a host: the thread, the store and the page are each tested, and the Windows editor that joins them is only compiled and opened by CI's WebView2 tests, which do not put a store beside it. Two hosts that had been set differently take whichever a person opens first. An editor's size is not one of the choices.",
+      "next": "The owner opens two hosts with the setup's plugins and changes the theme in one; then the window's size as a choice",
+      "proof": [
+        "a_choice_made_in_one_editor_reaches_the_others_and_is_not_said_back",
+        "an_editor_that_opens_is_told_what_is_kept_even_when_that_is_nothing",
+        "with_no_store_an_editor_is_told_nothing_and_closes_at_once",
+        "what_is_not_a_choice_to_keep_never_reaches_the_store",
+        "what another editor chose is followed and not said back",
+        "a store that holds nothing yet is brought what the page had"
       ]
     }
   ]
