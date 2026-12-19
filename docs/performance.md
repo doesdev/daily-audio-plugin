@@ -44,6 +44,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Slow Clap, twelve voices and twelve repeats all sounding, blocks of 64 | 0.67% | 1.6% |
 | Roshambo (18 December), five low notes held, all the Tone there is, blocks of 64 | 1.6% | 3.2% |
 | Roshambo, sixteen of them, all it can sound | 4.4% | 9.2% |
+| Roundabout (19 December), at its defaults, on noise, blocks of 64 | 1.1% | 2.5% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once

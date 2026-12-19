@@ -59,7 +59,9 @@ export const OTHERS = [
   'TTAP', 'Davisynth', 'Ripple Delay', 'Sirial', 'Delay Designer',
   'br.delay.swarm', '4ms', 'Tapographic', 'Autocatalysis',
   'Chiral Audio', 'Dillon Bastan', 'Entanglement', 'Matsumoto',
-  'Zeptosecond', 'CA Additive', 'Filterscape'
+  'Zeptosecond', 'CA Additive', 'Filterscape', 'SoundGhost', 'Cableguys',
+  'PanShaper', 'Sound Particles', 'Brightness Panner', 'Energy Panner',
+  'Brauer Motion'
 ]
 
 // Who a register may name that is not a product measured against: a

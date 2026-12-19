@@ -161,6 +161,20 @@ come in an order nobody sets; a second chord, or another track, as the
 hands that beat the first; two rings, one a side, that lean on each
 other; and the ring on a kit's drums, one voice a hand.
 
+The run that made up 2026-12-18, on that day and the next, took the
+first direction below (an effect steered by what it hears) to the mid
+and side and split bands levers and made Roundabout: each part of a
+sound crosses from side to side once for every beat of its own, read
+from the swelling two close notes make. It was not on this list. It
+set out to be an instrument whose every note is a shuffled cycle put
+in order by a sorting method, and that was dropped (below). Left from
+it and not searched: the beats themselves taken out or deepened as an
+effect of its own, part by part (Swell does it in passing); the beat
+steering something other than the place, such as a filter or a valve a
+part; a pair of notes retuned until they beat at the song's tempo; and
+two lengths of frame, so that the bass is told apart as finely as the
+middle.
+
 A few directions the kit can already carry, to think from rather than
 to build as written:
 
@@ -279,3 +293,4 @@ what kinds of idea they rated: it is the best guide to the next one.
 | A transformer whose core heats with what goes through it and saturates sooner as it warms, cooling in quiet over tens of seconds | 13x's MELTDOWN (free) is a saturator "with a temperature" that "rises in about four seconds and falls in about nine", hotter meaning more drive, more bias and a darker top, with an IRON source among its five | https://13x.audio/meltdown |
 | A coil tuned under a note whose own fill lifts its pitch onto the note and holds it there, letting go only well under where it caught (a jump resonance, as an effect) | The Infamous Duffer is "a duffing oscillator driven by the input", a hardening or softening spring driven by the sound, which has the same jump in it whether or not its page names it | https://ssj71.github.io/infamousPlugins/plugs.html |
 | Three bands of a track that beat each other in a ring, rock, paper, scissors, so that a held sound turns over by itself | Autocatalysis (Chiral Audio) is a bank of resonators on the sound coming in "governed by population dynamics", which take energy from each other by the Lotka-Volterra equations and can breathe on their own. Its competition has winners and a ring has none, but that is a setting's difference on an effect that exists. Made instead between the notes of a held chord (Roshambo) | https://www.kvraudio.com/product/autocatalysis-by-chiral-audio |
+| An instrument whose every note is one cycle of shuffled samples put in order by a sorting method as it sounds, noise at the start and a saw at the end | SuperCollider's SortBuf sorts a buffer while an oscillator plays it ("Karplus-Strong via a sorting algorithm"), and sound-of-sorting loops a random array as a waveform while bubble, merge and other sorts put it in order. Notes to play it by and a choice of method are not enough to be new. A KVR thread, Synth Of Sorts, would not open | https://github.com/SebastianAchilles/sound-of-sorting |
