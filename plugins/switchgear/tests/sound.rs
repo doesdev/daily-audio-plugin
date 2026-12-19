@@ -267,6 +267,25 @@ fn at_no_mix_the_lean_is_not_heard() {
 }
 
 #[test]
+fn at_no_mix_a_sound_over_full_scale_comes_back_as_it_was_given() {
+    // A track inside a mix is often over full scale, and nothing here
+    // is a limiter: twice full scale in is twice full scale out. And
+    // the plugin is no later than its core and its bands make it.
+    let input: Vec<f32> = after(0.9, 0.2).iter().map(|x| x * 2.2).collect();
+    assert!(input.iter().any(|x| x.abs() > 1.9));
+    let mut runner = with(&[(MIX, 0.0)]);
+    let out = through(&mut runner, &input);
+    let late = runner.latency() as usize;
+    let worst = out[late..]
+        .iter()
+        .zip(&input)
+        .map(|(x, y)| (x - y).abs())
+        .fold(0.0f32, f32::max);
+    assert!(worst < 1e-6, "{worst}");
+    assert!(late < 48, "{late} samples late with nothing but the core");
+}
+
+#[test]
 fn a_render_at_best_takes_the_full_path_and_as_playing_is_what_is_heard() {
     // A loud low note fills the core, so the rate and the steepness a
     // render takes are heard in it.

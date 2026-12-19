@@ -21,6 +21,20 @@ export const TOTAL_PUSH = 0.305
 // A meter reading is a lean over this, so one is the furthest.
 export const MOST_LEAN = 1.5
 
+// How often the page hears a meter reading, in ms: the editor's tick,
+// as kit/webui/src/panel.rs has it.
+export const TICK_MS = 33
+
+// The readings of the last `settle` ms, as points of [milliseconds
+// from the window's left, reading], the newest at `settle`: the lean
+// the core has really held, on the same scale of time as the strike
+// the model draws, so a millisecond is as wide for one as the other.
+export const lately = (readings, settle) => {
+  const shown = readings.slice(-(Math.floor(settle / TICK_MS) + 1))
+  return shown.map((reading, i) =>
+    [settle - (shown.length - 1 - i) * TICK_MS, reading])
+}
+
 const LN1000 = Math.log(1000)
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))

@@ -1,6 +1,6 @@
 [package]
 name = "switchgear"
-version = "0.1.0"
+version = "0.1.1"
 description = "A track's own hits switch a transformer on, and the inrush settles away"
 edition.workspace = true
 license.workspace = true

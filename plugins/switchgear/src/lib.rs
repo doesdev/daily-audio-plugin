@@ -15,8 +15,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Ceiling, Delay, Follow, Follower, IronShape, MOST_LEAN, Match, Need,
-    Oversampled, Smooth, Transformer, TransientShape, Transients, pole,
+    BandMix, Bands, Delay, Follow, Follower, IronShape, MOST_LEAN, Match, Need, Oversampled,
+    Smooth, Transformer, TransientShape, Transients, pole,
 };
 
 // Indexes into PARAMS, for `Block`. The ids skip the meters'.
@@ -65,12 +65,6 @@ const LEVEL_DOWN_MS: f32 = 60.0;
 // still coming up; the rise waits this long for the level to come up
 // to the strike's size, and is weighed against the level as it does.
 const WEIGH_MS: f32 = 3.0;
-
-// How far the ceiling looks ahead, in ms. It is a bound, not a sound:
-// however far the input and output are pushed it holds the peak at
-// full scale, and this is how far ahead it reads to do so. Short, so
-// the bound costs as little latency as a bound can.
-const CEILING_LOOK_MS: f32 = 1.0;
 
 /// How far one strike at Inrush 100% leans the core at its most, on
 /// the core's own scale: two thirds of the furthest a core can be
@@ -130,13 +124,6 @@ pub struct Switchgear {
     // The sound as it came, waiting as long as the oversampler is
     // late, for the Mix and for Match.
     waiting: [Delay; 2],
-    // The ceiling the sound never passes, however far the input and
-    // output levels are pushed: the kit's lookahead limiter, set to
-    // full scale and held by the sample. Held by the sample and not by
-    // true peak, because this is a bound and not a sound: it gives the
-    // sound back to the sample, so at no mix what was given is what
-    // comes back, and it is 3 ms late and not 7.7.
-    ceiling: Ceiling,
 }
 
 impl Plugin for Switchgear {
@@ -253,7 +240,6 @@ impl Plugin for Switchgear {
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             waiting: std::array::from_fn(|_| Delay::new(1)),
-            ceiling: Ceiling::new(rate, CEILING_LOOK_MS, false),
         }
     }
 
@@ -302,11 +288,10 @@ impl Plugin for Switchgear {
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
-        self.ceiling = Ceiling::new(rate, CEILING_LOOK_MS, false);
     }
 
     fn latency(&self) -> u32 {
-        (self.cores[0].delay() + self.bands.delay() + self.ceiling.delay()) as u32
+        (self.cores[0].delay() + self.bands.delay()) as u32
     }
 
     fn reset(&mut self) {
@@ -321,7 +306,6 @@ impl Plugin for Switchgear {
         (self.lean, self.was) = (0.0, 0.0);
         self.follow.reset();
         self.waiting.iter_mut().for_each(Delay::reset);
-        self.ceiling.reset();
     }
 
     fn process(&mut self, block: &mut Block) {
@@ -440,17 +424,9 @@ impl Plugin for Switchgear {
             let came = self.bands.wait(0, came);
             let match_gain = self.matcher.next(came, made, matching);
             let output = output * match_gain;
-            // The ceiling is the effect's bound, not the monitor's.
-            // However far the input and output levels are pushed it
-            // holds the peak at full scale, and it is the last word on
-            // what the effect made. It is fed what the effect made
-            // whether that is heard or not, so its state is always in
-            // line and it is ready the moment the effect is.
-            let (left, right) = self.ceiling.next(outs[0] * output, outs[1] * output);
+            let (left, right) = (outs[0] * output, outs[1] * output);
             // Hearing what is followed is for setting it by ear: it
-            // is played as it is, in place of what was made. It goes
-            // round the ceiling, which is the effect's bound, so what
-            // is followed is what is played, sample for sample.
+            // is played as it is, in place of what was made.
             let (left, right) = if hearing {
                 (followed.left, followed.right)
             } else {

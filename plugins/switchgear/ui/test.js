@@ -3,7 +3,9 @@
 // sound (tests/sound.rs): change one and change the other.
 
 import test from 'mvt'
-import { MOST_LEAN, PUSH_MS, inrushFraction, strike } from './core.js'
+import {
+  MOST_LEAN, PUSH_MS, TICK_MS, inrushFraction, lately, strike
+} from './core.js'
 
 const near = (a, b, by = 1e-5) => Math.abs(a - b) < by
 
@@ -75,4 +77,23 @@ test('the meter reads a lean over the furthest a core can lean',
     cases.forEach(([lean, want]) => {
       assert.true(near(inrushFraction(lean), want, 1e-6), `${lean}`)
     })
+  })
+test('the lean really held is drawn on the strike\'s own scale of time',
+  (assert) => {
+    // Four seconds of readings, one a tick, and a window of 400 ms:
+    // only the last 400 ms are shown, a tick apart, the newest at the
+    // window's right.
+    const readings = Array.from({ length: 120 }, (_, i) => i / 120)
+    const shown = lately(readings, 400)
+    assert.is(shown.length, Math.floor(400 / TICK_MS) + 1)
+    const last = shown[shown.length - 1]
+    assert.is(last[0], 400)
+    assert.is(last[1], readings[119])
+    assert.is(shown[shown.length - 2][0], 400 - TICK_MS)
+    assert.true(shown[0][0] >= 0, `${shown[0][0]}`)
+    // A window longer than what is kept shows all that is kept, and
+    // one reading alone is the dot at Now.
+    assert.is(lately(readings, 100000).length, 120)
+    assert.deepEqual(lately([0.5], 400), [[400, 0.5]])
+    assert.deepEqual(lately([], 400), [])
   })

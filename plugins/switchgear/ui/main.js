@@ -2,15 +2,18 @@
 // does: the core's lean over time. In the soft line, the shape one
 // standard strike draws at these settings, rising as the strike is
 // weighed in and relaxing away over Settle. In ink, the lean the core
-// has really held over the last few seconds, up to now at the right.
+// has really held over the last Settle, up to now at the right. Both
+// are on one scale of time: the window is Settle wide for each.
 // Dragging the picture is the two settings that shape it: across for
 // Settle, up for Inrush.
+
+/* global getComputedStyle */
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, values,
   value, foot, h, follows
 } from './kit/kit.js'
-import { strike } from './core.js'
+import { strike, lately } from './core.js'
 
 // Holding one of these turns the model purple: each shapes it.
 const SHAPED = ['inrush', 'settle']
@@ -90,22 +93,18 @@ const draw = (ui) => (pen) => {
       .call(ctx, xOf(t), yOf(reading)))
   ctx.stroke()
 
-  // What the core has really held over the last few seconds, up to
-  // now at the right.
+  // What the core has really held over the last Settle, up to now at
+  // the right, a millisecond as wide as the model's.
   const readings = pen.trail(ui.m.lean)
-  const shown = readings.length ? readings : [ui.m.lean.value]
-  const across = Math.max(1, shown.length - 1)
-  const from = shown.length > 1 ? left : right - 40
+  const shown = lately(
+    readings.length ? readings : [ui.m.lean.value], settle)
   ctx.strokeStyle = pen.ink
   ctx.lineWidth = 2.5
   ctx.beginPath()
-  shown.forEach((reading, i) => {
-    const px = shown.length > 1 ? from + (right - from) * i / across : from
-    i ? ctx.lineTo(px, yOf(reading)) : ctx.moveTo(px, yOf(reading))
-  })
-  if (shown.length === 1) ctx.lineTo(right, yOf(shown[0]))
+  shown.forEach(([t, reading], i) => (i ? ctx.lineTo : ctx.moveTo)
+    .call(ctx, xOf(t), yOf(reading)))
   ctx.stroke()
-  const nowY = yOf(shown[shown.length - 1])
+  const nowY = yOf(shown[shown.length - 1][1])
   ctx.strokeStyle = pen.line
   ctx.lineWidth = 1
   ctx.setLineDash([1, 3])
@@ -130,15 +129,17 @@ const draw = (ui) => (pen) => {
     ctx.fillText(said(t), xOf(t), bottom + 16)
   }
   ctx.textAlign = 'start'
-  fitted(ctx, 'What one strike draws at these settings', font,
-    right - left)
+  ctx.font = `500 13px ${font}`
+  const now = ctx.measureText('Now').width
+  fitted(ctx, `One strike, and the lean over the last ${said(settle)}`,
+    font, right - left - now - 12)
     .forEach(([text, size]) => {
       ctx.font = `${size}px ${font}`
       ctx.fillText(text, left, 15)
     })
   ctx.fillStyle = pen.ink
   ctx.font = `500 13px ${font}`
-  ctx.fillText('Now', right - ctx.measureText('Now').width, bottom - 4)
+  ctx.fillText('Now', right - now, 15)
 }
 
 // What it ships with: each a way of using the inrush.
@@ -184,8 +185,9 @@ mount((ui) => [
       picture(ui, draw(ui), {
         label: 'The lean over time. In the soft line, the shape one ' +
           'strike draws at these settings; in ink, the lean the core ' +
-          'has really held over the last few seconds, up to now at the ' +
-          'right. Drag across for Settle, up for Inrush',
+          'has really held over the last Settle, up to now at the ' +
+          'right, on the same scale of time. Drag across for Settle, ' +
+          'up for Inrush',
         drag: { x: ui.p.settle, y: ui.p.inrush }
       }))),
   sheet(

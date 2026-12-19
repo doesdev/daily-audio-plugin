@@ -33,10 +33,14 @@ leaned, over time.
   over Settle, to a thousandth of itself by the end of the window.
   It is the plugin's model of the sound, drawn across the whole
   window so you can see where the hits are heading.
-- The white line is what the core has really held over the last few
-  seconds: the readings the plugin took as it played, the newest at
-  the right, at **Now**. A run of hits shows as a line above the soft
-  one, and silence lets it fall away.
+- The white line is what the core has really held over the last
+  Settle: the readings the plugin took as it played, the newest at
+  the right, at **Now**. It is drawn on the same scale of time as
+  the soft line, so the times along the bottom measure both, and a
+  hit's real fall can be laid against the model's. A run of hits
+  shows as a line above the soft one, and silence lets it fall away.
+  The readings come about thirty times a second, so with a short
+  Settle the white line is only a few of them.
 - Up the side is how far the lean goes: **Full** is the furthest a
   core can be leaned from outside, **Upright** is no lean at all.
   Across the bottom are the times, in milliseconds below a second and
@@ -252,8 +256,9 @@ the top right and your host's own bypass for the plugin.
 adds weight and level to the sound, and Match takes that away so you
 hear the lean and not the level.
 
-Whatever the levels are pushed to, the sound never passes full scale:
-a ceiling holds the peak there, however far Input and Output go.
+Nothing here limits the sound. Input and Output are plain levels:
+push both and what comes out is as loud as you asked, over full
+scale if that is where it lands.
 
 ### Quality
 
@@ -281,8 +286,8 @@ all of ours that have these settings.
 
 ![Quality, in Settings](images/quality.png)
 
-Switchgear comes out a little late for this: 87 samples while playing
-and 113 when rendering at Best, at 48 kHz. It tells your host, which
+Switchgear comes out a little late for this: 39 samples while playing
+and 65 when rendering at Best, at 48 kHz. It tells your host, which
 lines the other tracks up with it. The strike detection itself adds
 nothing: it looks only back.
 
