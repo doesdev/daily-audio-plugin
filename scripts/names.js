@@ -57,7 +57,9 @@ export const OTHERS = [
   'SampleSorter', 'UltraTap', 'ToneCarver', 'Morpheral',
   'Kuroscillators', 'PSP 608', 'Audiority', 'Deleight', 'K-Devices',
   'TTAP', 'Davisynth', 'Ripple Delay', 'Sirial', 'Delay Designer',
-  'br.delay.swarm', '4ms', 'Tapographic'
+  'br.delay.swarm', '4ms', 'Tapographic', 'Autocatalysis',
+  'Chiral Audio', 'Dillon Bastan', 'Entanglement', 'Matsumoto',
+  'Zeptosecond', 'CA Additive', 'Filterscape'
 ]
 
 // Who a register may name that is not a product measured against: a

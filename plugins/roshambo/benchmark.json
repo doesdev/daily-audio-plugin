@@ -1,0 +1,63 @@
+{
+  "plugin": "roshambo",
+  "kind": "Polyphonic synthesizer whose held notes keep moving by a system's own motion and not by a sequence",
+  "leaders": [
+    {
+      "who": "Newfangled Audio Generate",
+      "does": "Paid. Eight chaotic generators 'based on pendulum behavior' that fade 'from a sine wave to total chaos', a wavefolder and a low pass gate, each with an animation; mono, four or eight voices or unison; 'Fully resizable UI', 'Over 1000 Presets', a librarian with categories and tags, 'UNDO, and A/B Comparison'. Read 2026-12-18 on its page and in Sound on Sound's review; its manual was not",
+      "source": "https://www.newfangledaudio.com/generate"
+    },
+    {
+      "who": "Dillon Bastan Entanglement",
+      "does": "Paid. A 'dual polyphonic wavetable synthesizer' whose waves are a simulated quantum wave function, so that they 'will evolve and transform based on the equation and your settings', with an 'interactive display of the wavefunction', a speed for the simulation, a chosen number of voices, and the two oscillators able to be entangled. Read 2026-12-18 in MuseWire's article; its own page and manual were not",
+      "source": "https://musewire.com/?p=17700"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The hands round a ring in the order they beat each other, each as large as it is loud, and a point pulled between them that leaves the path of the last seconds: the game itself, seen to linger in corners or cut across them. The leaders animate one voice's own generator; neither shows how held notes stand against each other."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, the default a double-click away. What the sources read say of theirs is that a knob shows its value while it is turned."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Generate has. They are forgotten when the editor closes, as in every plugin on the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot, every hand on the glass is named, and a line says in words who leads and who is coming."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities; the picture draws at whatever size it is given. Generate's is fully resizable too."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and a behaviour neither leader has. But one additive voice with no filter, envelope, modulation or effects of the ordinary kind, where both leaders have several; and nobody has listened to it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "A handful that show the ring, rests, a stopped game and one note alone. Generate ships over a thousand."
+    }
+  },
+  "tools": {
+    "mix": "An instrument has nothing coming in to mix its sound against",
+    "match": "An instrument has nothing coming in to match its level to",
+    "mid_side": "It places whole notes from left to right and never works on a middle and a side apart",
+    "tube": "Its notes are sums of sines: there is no valve in them",
+    "transformer": "Its notes are sums of sines: there is no transformer in them",
+    "quality": "Nothing in it bends the sound: it adds sines that all lie under the top of the rate, so there is nothing to oversample",
+    "levels": "An instrument has nothing coming in to set the level of: its Output is its one level",
+    "stereo": "It never parts the sound into middle and side, so there is no side to keep bass off",
+    "bands": "It is an instrument: there is no sound coming in for a Mix to blend it with, so there is no Mix to set by band",
+    "follow": "What steers the game is how hard each key was struck and which are held, which is the playing: there is no sound in it that another track could stand in for",
+    "eq": "An instrument: its tone is Tone and its overtones' own game. An equaliser after it is another plugin in the chain",
+    "coil": "It has no band of an equaliser for a coil to make",
+    "render": "It makes nothing cheaper while playing: every note is the same sum of sines, played or rendered",
+    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
+    "played": "It makes nothing cheaper while playing, so what plays is already the whole of it"
+  }
+}
