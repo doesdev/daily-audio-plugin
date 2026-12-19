@@ -42,6 +42,8 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Inrush (11 December), the suite's phrase | 1.6% to 1.9% | 1.8% |
 | Slow Clap (18 December), at its defaults, the suite's phrase | 0.26% | 0.48% |
 | Slow Clap, twelve voices and twelve repeats all sounding, blocks of 64 | 0.67% | 1.6% |
+| Roshambo (18 December), five low notes held, all the Tone there is, blocks of 64 | 1.6% | 3.2% |
+| Roshambo, sixteen of them, all it can sound | 4.4% | 9.2% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once
