@@ -12,6 +12,9 @@ is in that plugin's own `CHANGELOG.md`.
   side of it). Nothing uses it yet and the setup does not install it,
   so nothing a person has changes today. `docs/decisions/0010` says
   why it is shaped as it is.
+- For tests that need the store as a plugin finds it,
+  `kit_store_client::testing::library()` gives the built library, and
+  `home_in` the folder it lives in under a machine's own data.
 - A plugin can now work on a sound in its spectrum: `kit_dsp::Frames`
   takes two sounds apart a frame at a time, gives both spectra to the
   plugin to change, and puts them back, exactly as they were where
