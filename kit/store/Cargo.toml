@@ -1,6 +1,6 @@
 [package]
 name = "kit-store"
-version = "0.1.0"
+version = "0.1.1"
 description = "What every plugin keeps in common: one file, one engine a process, and a small steady front to it"
 edition.workspace = true
 license.workspace = true

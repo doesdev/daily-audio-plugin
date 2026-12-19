@@ -21,6 +21,10 @@ is in that plugin's own `CHANGELOG.md`.
   half, and a host that has it open keeps the one it has. What a
   person keeps in the store is never removed. Still nothing uses it,
   so nothing a person has changes.
+- Several plugins opening the store at the same moment on a machine
+  that has none yet all get in. One of two could be refused, found
+  on Windows by two editors opened together, and would have gone
+  without the store until it was opened again.
 - The theme, the density and the other settings a person chooses for
   every editor now hold in every host, where they had held in one
   host at a time, and an editor that is already open follows when
