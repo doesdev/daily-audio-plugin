@@ -61,7 +61,8 @@ export const OTHERS = [
   'Chiral Audio', 'Dillon Bastan', 'Entanglement', 'Matsumoto',
   'Zeptosecond', 'CA Additive', 'Filterscape', 'SoundGhost', 'Cableguys',
   'PanShaper', 'Sound Particles', 'Brightness Panner', 'Energy Panner',
-  'Brauer Motion'
+  'Brauer Motion', 'Pivotuner', 'Volkov', 'Entonal', 'Node Audio',
+  'Harmor', 'Soniccouture', 'BeepStreet'
 ]
 
 // Who a register may name that is not a product measured against: a
