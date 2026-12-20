@@ -1017,6 +1017,102 @@ button { cursor: pointer; }
   color: var(--soft);
 }
 
+/* ---- the drawer: what is deep and used beside the editor opens
+   from the side, under the header, which stays in reach. */
+
+.kit-drawer {
+  position: absolute;
+  z-index: 7;
+  right: 18px;
+  bottom: 18px;
+  width: min(440px, calc(100% - 36px));
+  box-sizing: border-box;
+  display: flex;
+  padding: var(--pad) 22px;
+  border-radius: 26px;
+  background: var(--sheet);
+  color: var(--ink);
+  box-shadow: -24px 0 44px -12px rgba(0, 0, 0, 0.55), var(--sheet-shadow);
+}
+
+.kit-drawer .kit-panel { flex: 1 1 0; min-width: 0; min-height: 0; }
+
+.kit-drawer .kit-prefs {
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.kit-drawer .kit-prefs > * { flex: none; }
+.kit-drawer .kit-prefs-row { gap: 14px; padding: 9px 0; }
+.kit-drawer .kit-prefs-row:first-child { border-top: 0; }
+
+.kit-drawer .kit-prefs-name {
+  flex: 1 1 0;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  white-space: normal;
+}
+
+.kit-drawer .kit-options {
+  flex: none;
+  max-width: 66%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* A drawer is narrow: its choices are a size down, so most rows keep
+   to one line. */
+.kit-drawer .kit-prefs .kit-option {
+  height: 32px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.kit-drawer .kit-prefs-head { border-top: 0; padding-top: 10px; }
+
+.kit-drawer-tabs {
+  flex: none;
+  display: flex;
+  gap: 18px;
+  border-bottom: 1px solid var(--track);
+}
+
+.kit-drawer-tab {
+  height: calc(var(--target) - 10px);
+  margin-bottom: -1px;
+  padding: 0 2px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.kit-drawer-tab[aria-selected='true'] {
+  border-bottom-color: var(--chosen);
+  color: var(--ink);
+}
+
+.kit-themes-left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 0 3px;
+  border-top: 1px solid var(--track);
+  font-size: 12px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.kit-themes-left b { font-weight: 500; color: var(--ink); }
+
 /* ---- groups */
 
 .kit-tabs {

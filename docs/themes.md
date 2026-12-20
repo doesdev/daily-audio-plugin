@@ -66,8 +66,9 @@ The folder is anyone's to write in, so it is read with care (`kit_webui::themes`
 ## Where it stands
 
 1. Done: every colour in `kit.css` has a name, and chosen, alert and glow are jobs. The kit's pictures are the same to the pixel in both themes.
-2. Done: a person's own themes, read from the folder, checked, offered in Settings and followed by every open editor. Not yet: a theme for one product and not the rest, a theme a product ships as its own, and anywhere a person is shown why a file was refused (the page is told; nothing draws it).
-3. Next: the drawer, and every plugin's settings in it, where a refused file can be said.
+2. Done: a person's own themes, read from the folder, checked, offered in Settings and followed by every open editor.
+3. Done: Settings is a drawer (`docs/design.md`, "The drawer"), and its Look tab says which theme files were left out, why, and where the folder is.
+4. Not yet: a theme for one product and not the rest, a theme a product ships as its own, a button that opens the folder, live as a job anything draws, and a level's zones as jobs.
 
 ## A rule for whoever writes a page
 

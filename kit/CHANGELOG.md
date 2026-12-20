@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- Settings opens in a drawer from the right, under the header, in every plugin: the header and most of the picture stay in reach, and nothing behind it moves. It has tabs: Look, Feel, and the plugin's own. Under Look it says which of a person's theme files were left out and why, and where the themes folder is. A plugin's page needs no change; a scene that opened Settings now shows the drawer, on its Look tab.
 - A person can write a theme of their own: a JSON file of colours by the job they do, in a `themes` folder beside the choices file, with a base of ours for whatever it does not name (`docs/themes.md`). It is offered in Settings under Theme, holds in every host, and an open editor takes one that was added or mended within a couple of seconds. A file that is not a theme, or whose words could not be read on its own ground, is left out. `kit_webui::themes` reads the folder; `Choices::tell` now gives every message there is to say, the themes first, and the page hears `themes`.
 - A picture is drawn again when the plugin's own side says something, so one made of what the side sends is never left as it was while the meters stand still.
 - A plugin that keeps time is told the right place in the song all the way through a block longer than the host promised: each piece of such a block was told the place the whole block began.

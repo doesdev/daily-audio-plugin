@@ -45,7 +45,7 @@
   {
     "name": "quality",
     "values": { "input": 0.78, "level": 0.8, "note": 0.431, "parted": 1 },
-    "steps": [["click", ".kit-settings"], ["away"]]
+    "steps": [["click", ".kit-settings"], ["click", ".kit-drawer-tab:last-child"], ["away"]]
   },
   {
     "name": "levels",

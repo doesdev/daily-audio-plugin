@@ -327,8 +327,9 @@ pub fn stamp(dir: &Path) -> Vec<(std::ffi::OsString, u64, Option<std::time::Syst
     all
 }
 
-/// What the page is told the folder holds.
-pub fn message(themes: &[Theme], refused: &[Refused]) -> String {
+/// What the page is told the folder holds, and where the folder is,
+/// for a person who wants to put a theme there.
+pub fn message(folder: &Path, themes: &[Theme], refused: &[Refused]) -> String {
     let themes: Vec<Value> = themes
         .iter()
         .map(|theme| {
@@ -348,7 +349,8 @@ pub fn message(themes: &[Theme], refused: &[Refused]) -> String {
         .iter()
         .map(|r| json!({ "file": r.file, "why": r.why }))
         .collect();
-    json!({ "type": "themes", "themes": themes, "refused": refused }).to_string()
+    let folder = folder.display().to_string();
+    json!({ "type": "themes", "themes": themes, "refused": refused, "folder": folder }).to_string()
 }
 
 #[cfg(test)]
@@ -615,7 +617,9 @@ mod tests {
                 why: "it is not JSON".into(),
             }],
         );
-        let msg: Value = serde_json::from_str(&message(&themes, &refused)).unwrap();
+        let folder = Path::new("somewhere").join(FOLDER);
+        let msg: Value = serde_json::from_str(&message(&folder, &themes, &refused)).unwrap();
+        assert_eq!(msg["folder"], folder.display().to_string());
         assert_eq!(msg["type"], "themes");
         assert_eq!(msg["themes"][0]["name"], "Dusk");
         assert_eq!(msg["themes"][0]["base"], "dark");

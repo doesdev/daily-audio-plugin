@@ -178,7 +178,7 @@ fn work(file: Option<PathBuf>, said: Receiver<Choice>, tell: Sender<(Kind, Strin
     let folder = file.with_file_name(themes::FOLDER);
     let read = |folder: &Path| {
         let (taken, refused) = themes::scan(folder);
-        themes::message(&taken, &refused)
+        themes::message(folder, &taken, &refused)
     };
     let (mut stamp, mut looks) = (themes::stamp(&folder), 0u32);
     if tell.send((Kind::Themes, read(&folder))).is_err() {

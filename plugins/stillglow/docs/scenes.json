@@ -52,7 +52,7 @@
     "name": "quality",
     "theme": "light",
     "values": { "input": 0.78, "level": 0.8 },
-    "steps": [["click", ".kit-settings"], ["away"]]
+    "steps": [["click", ".kit-settings"], ["click", ".kit-drawer-tab:last-child"], ["away"]]
   },
   {
     "name": "levels",

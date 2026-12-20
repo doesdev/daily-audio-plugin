@@ -6,7 +6,7 @@
   { "name": "starved", "theme": "light", "values": { "tube_bias": -60, "tube_grid": 70, "input": 0.7, "level": 0.7, "swing": 0.4 }, "steps": [["press", "[data-key=\"tube_bias\"] .kit-scrub", -20]] },
   { "name": "dense", "theme": "light", "values": { "input": 0.8, "level": 0.78, "swing": 0.3 }, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]] },
   { "name": "tube", "values": { "input": 0.8, "level": 0.79, "swing": 0.3 }, "steps": [["click", ".kit-open-tube"], ["click", ".kit-character"], ["click", { "sel": ".kit-pop button", "text": "EF86 pentode, open" }], ["away"]] },
-  { "name": "quality", "values": { "input": 0.8, "level": 0.79, "swing": 0.3 }, "steps": [["click", ".kit-settings"], ["away"]] },
+  { "name": "quality", "values": { "input": 0.8, "level": 0.79, "swing": 0.3 }, "steps": [["click", ".kit-settings"], ["click", ".kit-drawer-tab:last-child"], ["away"]] },
   { "name": "levels", "values": { "input": 0.82, "level": 0.8, "swing": 0.5 }, "steps": [["drag", ".kit-rings", 20]] },
   { "name": "mix-bands", "values": { "input": 0.8, "level": 0.78, "swing": 0.3 }, "steps": [["click", ".kit-bands-open"], ["bands", [120, 800, 5000], [20, 100, 60, 0]], ["away"]] }
 ]

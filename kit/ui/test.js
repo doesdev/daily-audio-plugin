@@ -18,7 +18,7 @@ import {
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
-  choicesFor, themesFrom, lookFor
+  choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1779,4 +1779,28 @@ test('a theme of a person\'s own is put on, followed and taken off', async (
     assert.is(await tab.evaluate(`${root}.dataset.theme`), 'light')
     assert.is(await tab.evaluate(chosen), '')
   })
+})
+
+test('what was left out is said in plain words of a size, or not at all', (
+  assert
+) => {
+  const told = {
+    refused: [
+      { file: 'a.json', why: 'it is not JSON' },
+      { file: 'x'.repeat(100), why: 'y'.repeat(300) },
+      { file: 'no-why.json' },
+      { file: 7, why: 'odd' },
+      null
+    ],
+    folder: '/home/me/themes'
+  }
+  const { refused, folder } = leftFrom(told)
+
+  assert.is(folder, '/home/me/themes')
+  assert.deepEqual(refused[0], { file: 'a.json', why: 'it is not JSON' })
+  assert.deepEqual(refused.map(({ file, why }) => [file.length, why.length]),
+    [[6, 14], [64, 200]])
+  assert.deepEqual(leftFrom({}), { refused: [], folder: '' })
+  assert.deepEqual(leftFrom({ refused: 'all', folder: 7 }),
+    { refused: [], folder: '' })
 })
