@@ -18,7 +18,7 @@ import {
   eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
-  choicesFor
+  choicesFor, themesFrom, lookFor
 } from './kit.js'
 import { withBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
@@ -1659,5 +1659,97 @@ test('a meter says the words the plugin\'s side gives it, then its number', asyn
     // A name for a meter there is not harms nothing.
     await tab.evaluate(tell({ type: 'says', texts: { nothing: 'x' } }))
     assert.is(await tab.evaluate(says), '-3 dB')
+  })
+})
+
+test('only a theme of plain colours under names the page knows is taken', (
+  assert
+) => {
+  const dusk = {
+    name: 'Dusk',
+    base: 'dark',
+    vars: {
+      '--chosen': '#C86BFF',
+      '--glow': '0 0 18px rgba(200, 107, 255, 0.55)',
+      '--ink': 'red',
+      '--sheet': '#1D1813; background: url(x)',
+      '--font': '#000000',
+      '--glow-2': '0 0 1px rgba(0, 0, 0, 1)'
+    }
+  }
+  const told = {
+    themes: [
+      dusk,
+      { name: 'No base', vars: {} },
+      { name: '', base: 'dark' },
+      { name: 'x'.repeat(33), base: 'dark' },
+      { name: 7, base: 'dark' },
+      { name: 'Bare', base: 'light' },
+      null
+    ]
+  }
+
+  assert.deepEqual(themesFrom(told), [
+    {
+      name: 'Dusk',
+      base: 'dark',
+      vars: {
+        '--chosen': '#C86BFF',
+        '--glow': '0 0 18px rgba(200, 107, 255, 0.55)'
+      }
+    },
+    { name: 'Bare', base: 'light', vars: {} }
+  ])
+  assert.deepEqual(themesFrom({}), [])
+  assert.deepEqual(themesFrom({ themes: 'Dusk' }), [])
+  const odd = ['0 0 18px red', '0 0 18px rgba(1, 2, 3, 0.5), 0 0 9px #fff',
+    'inset 0 0 18px rgba(1, 2, 3, 0.5)', '0 0 18px rgba(1,2,3,.5) url(x)']
+  odd.forEach((glow) => assert.deepEqual(themesFrom({
+    themes: [{ name: 'G', base: 'dark', vars: { '--glow': glow } }]
+  })[0].vars, {}, glow))
+})
+
+test('a theme chosen by name is drawn when there is one, else ours', (
+  assert
+) => {
+  const dusk = { name: 'Dusk', base: 'dark', vars: { '--chosen': '#C86BFF' } }
+  const ours = (base) => ({ name: null, base, vars: {} })
+
+  assert.deepEqual(lookFor('Dusk', [dusk], true), dusk)
+  assert.deepEqual(lookFor('Dusk', [], true), ours('light'))
+  assert.deepEqual(lookFor('Dusk', [], false), ours('dark'))
+  assert.deepEqual(lookFor('light', [dusk], false), ours('light'))
+  assert.deepEqual(lookFor(null, [dusk], false), ours('dark'))
+})
+
+test('a theme of a person\'s own is put on, followed and taken off', async (
+  assert
+) => {
+  const root = 'document.documentElement'
+  const chosen = `${root}.style.getPropertyValue('--chosen')`
+  const dusk = {
+    name: 'Dusk',
+    base: 'dark',
+    vars: { '--chosen': '#C86BFF', '--ink': 'url(x)' }
+  }
+  const tell = (msg) => `window.kit.receive(${JSON.stringify(msg)}) ?? true`
+  await onPage([], async (tab) => {
+    // Chosen in another editor before this page knows the theme.
+    await tab.evaluate(tell({ type: 'choices', values: { theme: 'Dusk' } }))
+    assert.is(await tab.evaluate(`${root}.dataset.look ?? null`), null)
+    await tab.evaluate(tell({ type: 'themes', themes: [dusk], refused: [] }))
+    assert.is(await tab.evaluate(`${root}.dataset.look`), 'Dusk')
+    assert.is(await tab.evaluate(`${root}.dataset.theme`), 'dark')
+    assert.is(await tab.evaluate(chosen), '#C86BFF')
+    assert.is(await tab.evaluate(`${root}.style.getPropertyValue('--ink')`), '')
+    // Its file taken away while the page is open.
+    await tab.evaluate(tell({ type: 'themes', themes: [], refused: [] }))
+    assert.is(await tab.evaluate(`${root}.dataset.look ?? null`), null)
+    assert.is(await tab.evaluate(chosen), '')
+    // And one of ours chosen over it leaves nothing of it behind.
+    await tab.evaluate(tell({ type: 'themes', themes: [dusk], refused: [] }))
+    await tab.evaluate(tell({ type: 'choices', values: { theme: 'light' } }))
+    assert.is(await tab.evaluate(`${root}.dataset.theme`), 'light')
+    assert.is(await tab.evaluate(chosen), '')
   })
 })

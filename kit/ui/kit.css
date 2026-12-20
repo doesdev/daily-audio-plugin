@@ -283,8 +283,9 @@ button { cursor: pointer; }
 }
 
 .kit-compare-slot[data-on='true'] {
-  background: var(--g-ink);
-  color: var(--glass);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+  box-shadow: var(--glow);
 }
 
 .kit-stage {
@@ -946,7 +947,7 @@ button { cursor: pointer; }
 
 .kit-preset-row:hover { background: var(--track); }
 
-.kit-preset-row[data-on='true'] { background: var(--ink); color: var(--sheet); }
+.kit-preset-row[data-on='true'] { background: var(--chosen); color: var(--on-chosen); }
 .kit-preset-row[data-on='true'] .kit-preset-by { color: inherit; opacity: 0.6; }
 
 .kit-preset-drop {
@@ -2312,7 +2313,7 @@ button { cursor: pointer; }
 .kit-eq-list button[aria-selected='true'] .kit-eq-says { color: var(--glass); }
 .kit-eq-item { display: flex; align-items: center; border-radius: 16px; }
 .kit-eq-item > button[role='option'] { flex: 1 1 0; }
-.kit-eq-item[data-chosen='true'] { background: var(--g-ink); color: var(--glass); }
+.kit-eq-item[data-chosen='true'] { background: var(--g-chosen); color: var(--on-g-chosen); }
 .kit-eq-list button[data-faint='true'] > * { opacity: 0.45; }
 .kit-eq-list .kit-eq-power {
   flex: none;

@@ -23,11 +23,51 @@ Everything else the page draws with (tracks, edges, the glass's own lines) follo
 
 In our own two themes chosen is ink and glow is nothing: purple stays what is being touched (`docs/design.md`). A product may ship a theme where that is not so, and a person may choose it.
 
+## A theme is a file
+
+A person's own themes are plain JSON files in a `themes` folder beside the choices file: `%LOCALAPPDATA%\doesdev\themes` on Windows. The folder is not made for them; they make it.
+
+```json
+{
+  "name": "Harbour",
+  "base": "dark",
+  "colours": {
+    "ground": "#0A0B0E",
+    "glass": "#101117",
+    "sheet": "#1D1813",
+    "ink": "#ECE8F0",
+    "soft": "#A39A90",
+    "chosen": "#C86BFF",
+    "touch": "#C86BFF",
+    "alert": "#FF6B57"
+  },
+  "glow": { "size": 18, "strength": 0.55 }
+}
+```
+
+- `name` is what Settings calls it: 1 to 32 letters, and not Light, Dark, System or Match.
+- `base` is `dark` or `light`: which of ours fills in whatever the theme does not name.
+- `colours` are by job, each six hex digits. Beside the jobs in the table, a theme may set the finer `track`, `edge`, `glass-ink`, `glass-soft`, `glass-line` and `glass-pill`.
+- `glow` is light round what is chosen, in the chosen colour: a `size` up to 40 and a `strength` from 0 to 1.
+
+What is written on the chosen colour is not the theme's to say: it is the theme's ink or its sheet, whichever reads better there.
+
+A theme is chosen in Settings, under Theme, beside Light, Dark and Match, and holds for every editor of ours in every host, as those do. One added or mended while an editor is open shows within a couple of seconds.
+
+## What is refused
+
+The folder is anyone's to write in, so it is read with care (`kit_webui::themes`), on the editor's own thread and never when a plugin is made or scanned. A file is left out, with the reason kept for its writer, when:
+
+- it is not JSON, or has anything in it that is not part of a theme;
+- a colour is anything but six hex digits, so nothing but a plain colour ever reaches the page, which checks the same again;
+- its ink cannot be read on its sheet, or the glass's ink on its glass (4.5 to 1), its soft on its sheet (3 to 1), or nothing of its own can be read on its chosen colour;
+- it is larger than 16 KB, or there are already 64 themes, or another theme has its name.
+
 ## Where it stands
 
 1. Done: every colour in `kit.css` has a name, and chosen, alert and glow are jobs. The kit's pictures are the same to the pixel in both themes.
-2. Next: a theme as a plain JSON file, read from a folder, refused if its ink cannot be read on its sheet or its glass, and chosen by name for one product or for all (`kit_webui::choices` keeps the choice).
-3. Then: the drawer, and every plugin's settings in it.
+2. Done: a person's own themes, read from the folder, checked, offered in Settings and followed by every open editor. Not yet: a theme for one product and not the rest, a theme a product ships as its own, and anywhere a person is shown why a file was refused (the page is told; nothing draws it).
+3. Next: the drawer, and every plugin's settings in it, where a refused file can be said.
 
 ## A rule for whoever writes a page
 
