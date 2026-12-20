@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A product can put a field beside a list of its own to find one by typing: `ownFind(label, { said, heard })`. The product hears every letter and narrows the list; down goes to the first found and Escape empties the field. Nothing uses it yet but the gallery.
 - A list that opens from a pill or a right-click and is longer than the window now stays inside the window and scrolls, where it used to run off the top, and a picker's list opens on the one chosen.
 - A product can show a list of its own things to pick one from: `ownList(items)`, each `[title, about, chosen, press, end]`, a row to a thing with the chosen one lifted, walked by the arrows, Home and End and picked by Enter or Space. With nothing in it, it says the words given as `empty`. Nothing uses it yet but the gallery.
 - A drawer with more tabs than fit no longer cuts the last ones off: the strip slides, fades on the side where there are more, keeps the chosen tab in view, and moves by the arrows, Home and End.
