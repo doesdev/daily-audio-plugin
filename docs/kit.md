@@ -175,7 +175,10 @@ impl Side for Mine {
   (`hand.dropped()`).
 - A side's calls come one at a time, and `hear` on the host's own
   thread: long work goes on a thread of the side's own.
-- A side cannot move a setting. The page can.
+- `hand.set(index, norm)` moves a setting as a hand would: the host
+  is told from the next block and can automate and undo it.
+- `hand.name("note", "A3 +12c")` has the meter with that key say
+  words where it would say its number, until given others or `""`.
 
 ## 4. The editor
 
@@ -428,14 +431,7 @@ settings that show what is new about it.
 
 ## More than one plugin in a library
 
-`kit_vst3::export!(Voice, Line);` and `kit_clap::export!(Voice,
-Line);` ship several plugins in one file: an instrument and an effect
-built on one engine, say. Each is a `Plugin` of its own with its own
-ids. In a VST3, plugins that give the same `vst3_controller` share
-one controller class, as a library written by hand may have done
-before it was built on the kit; they must then have the same
-settings and meters, and `kit_vst3::testing::classes_of` refuses a
-list that does not. Each still runs the suite alone.
+`kit_vst3::export!(Voice, Line);` and `kit_clap::export!(Voice, Line);` ship several plugins in one file: an instrument and an effect built on one engine, say. Each is a `Plugin` of its own with its own ids. In a VST3, plugins that give the same `vst3_controller` share one controller class, as a library written by hand may have done before it was built on the kit; they must then have the same settings and meters, and `kit_vst3::testing::classes_of` refuses a list that does not. Each still runs the suite alone.
 
 ## What the kit does not do yet
 
