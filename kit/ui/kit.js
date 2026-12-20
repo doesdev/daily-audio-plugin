@@ -3624,17 +3624,48 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
     let at = 0
     const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
     const body = h('div.kit-drawer-rows')
+    // With more tabs than fit the strip slides, and says which way
+    // there are more: `before`, `after` or `both`.
+    const settle = () => {
+      const [from, to] = [strip.scrollLeft > 1,
+        strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1]
+      const more = from && to ? 'both' : from ? 'before' : to ? 'after' : ''
+      if (more) strip.dataset.more = more
+      else delete strip.dataset.more
+    }
+    strip.addEventListener('scroll', settle)
+    const chosen = () => strip.querySelector('[aria-selected="true"]')
+    const go = (to) => {
+      at = Math.max(0, Math.min(tabs.length - 1, to))
+      draw()
+      chosen().focus()
+    }
+    // The keys a strip of tabs is moved along by everywhere else.
+    const KEYS = {
+      ArrowLeft: () => at - 1,
+      ArrowRight: () => at + 1,
+      Home: () => 0,
+      End: () => tabs.length - 1
+    }
+    strip.addEventListener('keydown', (event) => {
+      if (!KEYS[event.key]) return
+      event.preventDefault()
+      go(KEYS[event.key]())
+    })
     const draw = () => {
       strip.replaceChildren(...tabs.map(({ name }, i) =>
         h('button.kit-drawer-tab', {
           type: 'button',
           role: 'tab',
           'aria-selected': String(i === at),
+          tabindex: i === at ? 0 : -1,
           onclick: () => {
             at = i
             draw()
           }
         }, name)))
+      chosen().scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      settle()
       const { handles = [], own } = tabs[at]
       // Drawn again where it stands: a press in a row must not move
       // the rows under the pointer or lose the keyboard its place.
@@ -3650,6 +3681,11 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
       ].filter(Boolean))
     }
     draw()
+    // It has no width until it is on the page.
+    queueMicrotask(() => {
+      chosen().scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      settle()
+    })
     return [
       h('div.kit-panel-bar', {},
         h('b.kit-panel-title', {}, title),

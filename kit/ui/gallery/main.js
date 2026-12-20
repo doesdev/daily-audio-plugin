@@ -178,7 +178,10 @@ const PAGES = {
               ownRow('Last take', null,
                 ownValue(`Cleaned to ${going.grid}`))
             ]
-          }
+          },
+          { name: 'Instrument', handles: pick(ui, 'low high') },
+          { name: 'Shape', handles: pick(ui, 'drive tone mix output') },
+          { name: 'Stereo', handles: pick(ui, 'mid side left right') }
         ])), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),
