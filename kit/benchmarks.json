@@ -2055,6 +2055,29 @@
       ]
     },
     {
+      "id": "a-task-takes-the-window",
+      "what": "Work that takes the whole window for a while and gives it back: an editor of what was played, a calibration in steps",
+      "covers": [
+        "openTask",
+        "closeTask",
+        "taskHeader",
+        "starts"
+      ],
+      "leaders": [
+        {
+          "who": "Toontrack EZdrummer",
+          "does": "Tabs across the top swap the whole window between the drums, the grooves, the bandmate and the mixer, each a full page with its own controls, and the transport stays along the bottom of all of them"
+        }
+      ],
+      "ours": "openTask(name, parts) lays a task over the editor: a glass and a sheet of its own, built as any page is, under a header with Back and the task's name. What was there waits, hidden and untouched, and is as it was left when Back, Escape or closeTask() puts the task away. A panel and help along the foot are the task's while it is open (docs/design.md, \"A task that takes the window\").",
+      "verdict": "under",
+      "gap": "One task at a time, with no way from one task to another but through Back, where the leader's pages are a tab apart. Nothing of the editor stays in view in a task: a transport has to be put in the task's own header. No product uses it yet.",
+      "next": "Its first use in a product, which will say whether tasks want tabs between them",
+      "proof": [
+        "a task takes the window and gives it back as it was"
+      ]
+    },
+    {
       "id": "the-host-s-transport",
       "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature and the bar's start",
       "covers": [],
