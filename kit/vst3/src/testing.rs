@@ -375,7 +375,7 @@ impl Host {
     /// room to hand it up to `block` all the same, as some hosts do.
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
         let spec = Spec::of::<P>();
-        let factory = ComWrapper::new(Factory::<P>::default())
+        let factory = ComWrapper::new(Factory::of(vec![crate::listed::<P>()]))
             .to_com_ptr::<IPluginFactory>()
             .expect("factory");
         let component: ComPtr<IComponent> = create(&factory, spec.info.vst3_processor);
@@ -794,6 +794,61 @@ impl Drop for Host {
             self.component.terminate();
         }
     }
+}
+
+/// What a host is told a library of these plugins holds, class by
+/// class: its name, its category, and its id. Each is made on the
+/// way, as a host would make it, and plugins that share a controller
+/// are held to sharing their settings and meters, since one
+/// controller answers for them all.
+pub fn classes_of(list: Vec<crate::Listed>) -> Vec<(String, String, [u32; 4])> {
+    for (i, one) in list.iter().enumerate() {
+        for other in &list[i + 1..] {
+            let (a, b) = (&one.spec, &other.spec);
+            assert_ne!(
+                a.info.vst3_processor, b.info.vst3_processor,
+                "{} and {} have one audio class id between them",
+                a.info.name, b.info.name
+            );
+            if a.info.vst3_controller == b.info.vst3_controller {
+                let ids = |spec: &Spec| spec.rows().map(|p| p.id).collect::<Vec<_>>();
+                assert_eq!(
+                    ids(a),
+                    ids(b),
+                    "{} and {} share a controller and not their settings",
+                    a.info.name,
+                    b.info.name
+                );
+            }
+        }
+    }
+    let ids: Vec<[u32; 4]> = list
+        .iter()
+        .flat_map(|l| [l.spec.info.vst3_processor, l.spec.info.vst3_controller])
+        .collect();
+    let factory = ComWrapper::new(Factory::of(list))
+        .to_com_ptr::<IPluginFactory>()
+        .expect("factory");
+    let text = |chars: &[std::ffi::c_char]| {
+        let bytes: Vec<u8> = chars
+            .iter()
+            .take_while(|&&c| c != 0)
+            .map(|&c| c as u8)
+            .collect();
+        String::from_utf8_lossy(&bytes).into_owned()
+    };
+    (0..unsafe { factory.countClasses() })
+        .map(|index| {
+            let mut info: PClassInfo = unsafe { std::mem::zeroed() };
+            assert_eq!(unsafe { factory.getClassInfo(index, &mut info) }, kResultOk);
+            let id = *ids
+                .iter()
+                .find(|id| class_id(**id) == info.cid)
+                .expect("a class is one of the plugins' own");
+            let _made: ComPtr<FUnknown> = create(&factory, id);
+            (text(&info.name), text(&info.category), id)
+        })
+        .collect()
 }
 
 /// What every plugin must get right as a VST3, whatever it does: the
