@@ -1173,10 +1173,13 @@ button { cursor: pointer; }
 }
 
 .kit-drawer .kit-prefs > * { flex: none; }
-.kit-drawer .kit-prefs-row { gap: 14px; padding: 9px 0; }
-.kit-drawer .kit-prefs-row:first-child { border-top: 0; }
+.kit-drawer .kit-prefs-row,
+.kit-own-rows .kit-prefs-row { gap: 14px; padding: 9px 0; }
+.kit-drawer .kit-prefs-row:first-child,
+.kit-own-rows .kit-prefs-row:first-child { border-top: 0; }
 
-.kit-drawer .kit-prefs-name {
+.kit-drawer .kit-prefs-name,
+.kit-own-rows .kit-prefs-name {
   flex: 1 1 0;
   min-width: 0;
   flex-direction: column;
@@ -1195,7 +1198,8 @@ button { cursor: pointer; }
 
 /* A drawer is narrow: its choices are a size down, so most rows keep
    to one line. */
-.kit-drawer .kit-prefs .kit-option {
+.kit-drawer .kit-prefs .kit-option,
+.kit-own-rows .kit-option {
   height: 32px;
   padding: 0 12px;
   font-size: 14px;
@@ -1271,6 +1275,9 @@ button { cursor: pointer; }
 }
 
 .kit-drawer .kit-rows { flex: none; overflow: visible; }
+
+/* On a sheet they take its width and what height they need. */
+.kit-own-rows { flex: none; grid-column: 1 / -1; }
 
 .kit-rows .kit-slider-track { flex: none; width: 130px; }
 

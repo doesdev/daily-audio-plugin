@@ -6,7 +6,7 @@ import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
   slider, play, record, openTask, taskHeader, starts, drawer, picker,
-  ownRow, ownOptions, ownValue, ownList, ownFind,
+  ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -145,12 +145,20 @@ const PAGES = {
       grid: '1/16',
       take: 'Take 3',
       find: '',
+      snap: 'On',
       takes: [
         ['Take 3', 'Voice, 8 bars', '0:16'],
         ['Take 2', 'Voice, 4 bars', '0:08'],
         ['Take 1', 'Bass, 8 bars', '0:16']
       ]
     }
+    // A row of the product's own on its task's sheet, as its drawer
+    // has them.
+    const snap = () => ownRow('Snap',
+      'Whether a note moved by hand lands on the grid',
+      ...ownOptions(['Off', 'On'].map((name) => [
+        name, name === going.snap, () => { going.snap = name }
+      ])))
     const button = (make, key) => make({
       on: () => going[key], press: () => { going[key] = !going[key] }
     })
@@ -228,6 +236,7 @@ const PAGES = {
                 ui, title: 'Glide', from: 'As played', to: 'Smooth'
               }),
               value(ui.p.tone, { ui })),
+            ownRows(snap()),
             foot(ui))
         ]))))
     ]

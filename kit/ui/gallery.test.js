@@ -2803,6 +2803,47 @@ test('a row of a list has things to do to it, by press and by key', async (
   }))
 })
 
+test('rows of a product look the same in a task as in a drawer', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    // Where a row's name, the line under it and its first pill lie.
+    const laid = (within, named) => tab.evaluate(`(() => {
+      const row = document.querySelector(
+        '${within} .kit-prefs-row[data-own="${named}"]')
+      const box = (sel) => row.querySelector(sel).getBoundingClientRect()
+      const [name, about, pill] = ['.kit-prefs-name', 'small', '.kit-option']
+        .map(box)
+      const size = (sel) => getComputedStyle(row.querySelector(sel)).fontSize
+      return {
+        under: about.top >= name.top + 10 && about.left === name.left,
+        right: pill.left > about.right,
+        tall: Math.round(row.getBoundingClientRect().height),
+        sizes: [size('.kit-prefs-name'), size('small'), size('.kit-option')]
+      }
+    })()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'Edit notes' })
+      const task = await laid('[data-task]', 'Snap')
+      assert.true(task.under)
+      assert.true(task.right)
+      assert.deepEqual(await tab.evaluate(spills), [])
+      await click(tab, '.kit-back')
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      const drawer = await laid('.kit-drawer', 'Grid')
+      assert.true(drawer.under)
+      assert.deepEqual(task.sizes, drawer.sizes)
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
 test('a list of a product with nothing in it says so', async (assert) => {
   await onGallery('product', [], async (tab) => {
     const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {
