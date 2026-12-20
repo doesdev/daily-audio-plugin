@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A picture is drawn again when the plugin's own side says something, so one made of what the side sends is never left as it was while the meters stand still.
 - A plugin that keeps time is told the right place in the song all the way through a block longer than the host promised: each piece of such a block was told the place the whole block began.
 - The page names three more colours by the job they do: `--chosen` and `--g-chosen` for the picked option (with `--on-chosen` and `--on-g-chosen` for what is written on it), `--alert` in place of `--g-red`, and `--glow`. Nothing looks different: in both themes chosen is ink and glow is nothing. A page that used `--g-red` uses `--alert`. This is the first step towards themes (`docs/themes.md`).
 - One library can hold more than one plugin, an instrument and an effect built on the same engine for one: `kit_vst3::export!(Voice, Line)` and the same for CLAP. In a VST3 each has its own audio class, and plugins given the same controller id share one controller class, which they may only do with the same settings and meters. A library of one is as it was.
