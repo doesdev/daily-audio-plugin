@@ -1914,7 +1914,7 @@
     },
     {
       "id": "theme-jobs",
-      "what": "A look a person or a product can change: what is chosen, what warns and what glows are named jobs a theme sets, apart from the page's own colours",
+      "what": "A look a person or a product can change: colours and glow are named jobs a theme sets, and a person's own themes are plain files they can write, share and choose",
       "covers": [],
       "leaders": [
         {
@@ -1923,13 +1923,24 @@
           "source": "https://forum.vital.audio/t/how-to-make-your-own-skin-in-vital-a-free-skin/5602"
         }
       ],
-      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and three jobs are new: chosen (the picked option, on the sheet and on the glass), alert, and glow. In our two themes chosen is ink and glow is nothing, so every picture of the kit is the same to the pixel as before; a theme that sets them changes only what is chosen. The first step of docs/themes.md.",
+      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md).",
       "verdict": "under",
-      "gap": "A theme cannot be loaded yet: the jobs can only be set by a page. No file, no choice of theme by name, no check that a theme can be read, no editor. A level's zone colours and one plugin's own news colour are not jobs.",
-      "next": "Read a theme from a plain file, refuse one whose words cannot be read against its ground, and choose one by name for one product or for all",
+      "gap": "No editor for a theme: it is written by hand, where the leader has one built in. A person is not shown why a file was refused: the page is told and draws nothing. A theme is for every product of ours or none, and a product cannot ship one as its own. A level's zone colours and one plugin's own news colour are not jobs, and nothing draws live. Not run in a host.",
+      "next": "The settings drawer, which says what was refused and why; then a theme a product ships as its own and a choice for that product alone",
       "proof": [
         "in our own themes what is chosen is ink and nothing glows",
-        "a theme sets what is chosen and its glow, and ink stays ink"
+        "a theme sets what is chosen and its glow, and ink stays ink",
+        "a_theme_sets_the_pages_names_for_the_jobs_it_names_and_no_others",
+        "only_a_plain_colour_ever_reaches_the_page",
+        "a_theme_that_is_not_one_is_refused_and_told_why",
+        "a_theme_whose_words_could_not_be_read_is_refused_with_how_far_apart_they_are",
+        "what_ours_set_is_what_a_theme_is_checked_against",
+        "a_folder_gives_its_themes_by_file_name_and_says_what_it_would_not_take",
+        "a_folder_of_any_size_is_read_only_so_far",
+        "an_editor_is_told_the_themes_in_the_folder_beside_and_again_when_they_change",
+        "only a theme of plain colours under names the page knows is taken",
+        "a theme chosen by name is drawn when there is one, else ours",
+        "a theme of a person's own is put on, followed and taken off"
       ]
     },
     {

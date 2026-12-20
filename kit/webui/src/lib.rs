@@ -15,6 +15,7 @@ pub mod spread;
 #[cfg(windows)]
 #[doc(hidden)]
 pub mod testing;
+pub mod themes;
 #[cfg(windows)]
 mod window;
 

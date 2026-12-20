@@ -93,7 +93,7 @@ impl Link {
         }
         *sent = now;
         // After the hello, so the page is there to hear it.
-        if let Some(kept) = self.choices.tell(hello) {
+        for kept in self.choices.tell(hello) {
             self.send(&kept);
         }
         let more = self.feed.borrow().as_ref().and_then(|feed| feed());

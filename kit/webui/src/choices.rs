@@ -19,6 +19,7 @@
 //! a disk may be slow, and the host's own thread, which draws every
 //! window it has, must not wait on one.
 
+use crate::themes;
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
@@ -32,6 +33,8 @@ pub const FILE: &str = "choices.json";
 // How often the file is read to see whether another editor changed
 // anything: a choice made elsewhere is followed within this.
 const LOOK: Duration = Duration::from_millis(250);
+// The themes folder is asked whether it changed every so many looks.
+const THEMES_EVERY: u32 = 8;
 // A page of ours says a handful of choices, each a word or two. What
 // is kept is held to that, so nothing a page sends can make the file
 // grow without end, and a file that is not ours to read is not read.
@@ -166,14 +169,25 @@ fn keep(file: &Path, choice: &Choice) {
 // the page chooses and say again whenever the file is not what the
 // page knows. It ends when the editor does, or at once where there is
 // nowhere for a file.
-fn work(file: Option<PathBuf>, said: Receiver<Choice>, tell: Sender<String>) {
+fn work(file: Option<PathBuf>, said: Receiver<Choice>, tell: Sender<(Kind, String)>) {
     let Some(file) = file else {
         return;
     };
+    // A person's own themes, in a folder beside the file: said before
+    // the choices, so a theme chosen by name is there to be put on.
+    let folder = file.with_file_name(themes::FOLDER);
+    let read = |folder: &Path| {
+        let (taken, refused) = themes::scan(folder);
+        themes::message(&taken, &refused)
+    };
+    let (mut stamp, mut looks) = (themes::stamp(&folder), 0u32);
+    if tell.send((Kind::Themes, read(&folder))).is_err() {
+        return;
+    }
     // What the page knows: what it was last told, and what it has
     // chosen since.
     let mut known = kept(&file);
-    if tell.send(message(&known)).is_err() {
+    if tell.send((Kind::Choices, message(&known))).is_err() {
         return;
     }
     loop {
@@ -195,20 +209,41 @@ fn work(file: Option<PathBuf>, said: Receiver<Choice>, tell: Sender<String>) {
         let holds = kept(&file);
         if holds != known {
             known = holds;
-            if tell.send(message(&known)).is_err() {
+            if tell.send((Kind::Choices, message(&known))).is_err() {
                 return;
             }
         }
+        // The folder is asked whether it changed far less often, and
+        // read only when it has.
+        looks += 1;
+        if looks.is_multiple_of(THEMES_EVERY) {
+            let now = themes::stamp(&folder);
+            if now != stamp {
+                stamp = now;
+                if tell.send((Kind::Themes, read(&folder))).is_err() {
+                    return;
+                }
+            }
+        }
     }
+}
+
+// What the thread says is of two kinds, and the page hears the last
+// of each.
+#[derive(Clone, Copy)]
+enum Kind {
+    Themes = 0,
+    Choices = 1,
 }
 
 /// One editor's line to the choices in the file.
 pub struct Choices {
     // Dropped to end the thread.
     say: Option<Sender<Choice>>,
-    told: Receiver<String>,
-    // The last thing the file said, for a page that opens late.
-    latest: RefCell<Option<String>>,
+    told: Receiver<(Kind, String)>,
+    // The last of each kind that was said, for a page that opens
+    // late: the themes, then the choices.
+    latest: RefCell<[Option<String>; 2]>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -232,7 +267,7 @@ impl Choices {
         Self {
             say: Some(say),
             told,
-            latest: RefCell::new(None),
+            latest: RefCell::new([None, None]),
             thread,
         }
     }
@@ -247,20 +282,20 @@ impl Choices {
         ours
     }
 
-    /// What to tell the page now, if anything: what the file holds,
-    /// when that is news, or again when the page is `fresh` and has
-    /// heard nothing yet.
-    pub fn tell(&self, fresh: bool) -> Option<String> {
+    /// What to tell the page now: the themes there are and what the
+    /// file holds, each when it is news, or again when the page is
+    /// `fresh` and has heard nothing yet. Themes come first.
+    pub fn tell(&self, fresh: bool) -> Vec<String> {
         let mut latest = self.latest.borrow_mut();
-        let news = self.told.try_iter().last();
-        let new = news.is_some();
-        if new {
-            *latest = news;
+        let mut new = [false, false];
+        for (kind, msg) in self.told.try_iter() {
+            latest[kind as usize] = Some(msg);
+            new[kind as usize] = true;
         }
-        match new || fresh {
-            true => latest.clone(),
-            false => None,
-        }
+        let said = latest.iter().zip(new);
+        said.filter(|(_, new)| *new || fresh)
+            .filter_map(|(msg, _)| msg.clone())
+            .collect()
     }
 }
 
@@ -298,9 +333,7 @@ mod tests {
         let until = Instant::now() + Duration::from_secs(5);
         let mut fresh = fresh;
         loop {
-            if let Some(msg) = editor.tell(fresh) {
-                let msg: Value = serde_json::from_str(&msg).unwrap();
-                assert_eq!(msg["type"], "choices");
+            if let Some(msg) = choices(editor, fresh) {
                 return Some(msg["values"].clone());
             }
             if Instant::now() > until {
@@ -311,11 +344,22 @@ mod tests {
         }
     }
 
+    // The one of `kind` among what an editor says now, if any.
+    fn of(editor: &Choices, fresh: bool, kind: &str) -> Option<Value> {
+        let said = editor.tell(fresh).into_iter();
+        let mut said = said.map(|msg| serde_json::from_str::<Value>(&msg).unwrap());
+        said.find(|msg| msg["type"] == kind)
+    }
+
+    fn choices(editor: &Choices, fresh: bool) -> Option<Value> {
+        of(editor, fresh, "choices")
+    }
+
     // Nothing more comes for a little longer than the file is looked
     // at.
     fn quiet(editor: &Choices) -> bool {
         std::thread::sleep(LOOK * 3);
-        editor.tell(false).is_none()
+        choices(editor, false).is_none()
     }
 
     fn choose(editor: &Choices, key: &str, value: &str) {
@@ -510,10 +554,44 @@ mod tests {
         let alone = Choices::start(None);
         choose(&alone, "theme", "light");
         assert!(quiet(&alone));
-        assert_eq!(alone.tell(true), None);
+        assert_eq!(alone.tell(true), Vec::<String>::new());
         let closing = Instant::now();
         drop(alone);
         assert!(closing.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn an_editor_is_told_the_themes_in_the_folder_beside_and_again_when_they_change() {
+        let file = fresh("themes");
+        let folder = file.with_file_name(themes::FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        let plain = r#"{"name":"Plain","base":"light"}"#;
+        std::fs::write(folder.join("plain.json"), plain).unwrap();
+        std::fs::write(folder.join("broken.json"), "{").unwrap();
+        let here = editor(&file);
+        let until = Instant::now() + Duration::from_secs(8);
+        let wait = |fresh: bool| loop {
+            if let Some(msg) = of(&here, fresh, "themes") {
+                return msg;
+            }
+            assert!(Instant::now() < until, "no themes were said");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let said = wait(false);
+        assert_eq!(said["themes"][0]["name"], "Plain");
+        assert_eq!(said["refused"][0]["file"], "broken.json");
+        // A page that says hello late hears them again, before the
+        // choices.
+        let both = here.tell(true);
+        assert_eq!(both.len(), 2);
+        assert!(both[0].contains("\"themes\"") && both[1].contains("\"choices\""));
+        // One mended while the editor is open is taken without it
+        // being closed.
+        let named = r#"{"name":"Mended","base":"dark"}"#;
+        std::fs::write(folder.join("broken.json"), named).unwrap();
+        let said = wait(false);
+        assert_eq!(said["themes"][0]["name"], "Mended");
+        assert_eq!(said["refused"], json!([]));
     }
 
     #[test]

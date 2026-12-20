@@ -150,6 +150,38 @@ export const themeFor = (saved, prefersLight) => {
 
 export const otherTheme = (theme) => (theme === 'light' ? 'dark' : 'light')
 
+// A person's own themes (docs/themes.md). The host side reads and
+// checks the files; the page still takes only the names it knows and
+// only a plain colour for each, since what it is told becomes style.
+export const THEME_NAMES = [
+  '--ground', '--glass', '--sheet', '--ink', '--soft', '--chosen',
+  '--g-chosen', '--on-chosen', '--on-g-chosen', '--touch', '--g-touch',
+  '--live', '--alert', '--track', '--edge', '--g-ink', '--g-soft',
+  '--g-line', '--g-pill', '--glow'
+]
+const A_COLOUR = /^#[0-9A-F]{6}$/i
+const A_GLOW = /^0 0 \d+(\.\d+)?px rgba\(\d+, \d+, \d+, (1|0|0?\.\d+)\)$/
+const LONGEST_THEME = 32
+const aTheme = (theme) => typeof theme?.name === 'string' &&
+  theme.name.length > 0 && theme.name.length <= LONGEST_THEME &&
+  ['dark', 'light'].includes(theme.base)
+const plainVars = (vars) => Object.fromEntries(
+  Object.entries(vars ?? {}).filter(([name, value]) =>
+    THEME_NAMES.includes(name) &&
+    (name === '--glow' ? A_GLOW : A_COLOUR).test(value)))
+
+export const themesFrom = (msg) => (
+  Array.isArray(msg?.themes) ? msg.themes : []
+).filter(aTheme).map(({ name, base, vars }) => (
+  { name, base, vars: plainVars(vars) }))
+
+// What to draw for the theme a person chose: one of their own by its
+// name, else ours. A name that no theme has (its file gone, or not
+// read yet) is drawn as the computer has it until one does.
+export const lookFor = (saved, themes, prefersLight) =>
+  themes.find((theme) => theme.name === saved) ??
+  { name: null, base: themeFor(saved, prefersLight), vars: {} }
+
 // How much to scale a page designed at `base` to fill a window, kept
 // in proportion and never under half size.
 export const fitScale = ([width, height], [baseW, baseH]) =>
@@ -312,12 +344,17 @@ const UNCHOSEN = { theme: 'system' }
 // have, is taken. One the store has never been told and this page
 // has is sent, so the first editor to open after a store arrives
 // brings a person's choices with it.
+// A theme may be one of a person's own, by its name, which the page
+// may not have been told of yet.
+const offered = (name, value) => CHOSEN[name].includes(value) ||
+  (name === 'theme' && aTheme({ name: value, base: 'dark' }))
+
 export const choicesFor = (told, mine) => {
   const names = Object.keys(CHOSEN)
   const pick = (keep, from) => Object.fromEntries(
     names.filter(keep).map((name) => [name, from[name]]))
   return {
-    take: pick((name) => CHOSEN[name].includes(told[name]) &&
+    take: pick((name) => offered(name, told[name]) &&
       told[name] !== (mine[name] ?? UNCHOSEN[name]), told),
     send: pick((name) => told[name] == null && mine[name] != null, mine)
   }
@@ -1250,14 +1287,23 @@ const savedTheme = () => {
 
 const currentTheme = () => document.documentElement.dataset.theme
 
+// The themes the host side has read, and the one of them drawn.
+let themes = []
+const currentLook = () => document.documentElement.dataset.look ?? null
+
 const applyTheme = (theme) => {
-  document.documentElement.dataset.theme = theme
+  const root = document.documentElement
+  const look = lookFor(theme, themes,
+    window.matchMedia('(prefers-color-scheme: light)').matches)
+  THEME_NAMES.forEach((name) => root.style.removeProperty(name))
+  Object.entries(look.vars).forEach(([name, value]) =>
+    root.style.setProperty(name, value))
+  root.dataset.theme = look.base
+  if (look.name) root.dataset.look = look.name
+  else delete root.dataset.look
 }
 
-const startTheme = () => applyTheme(themeFor(
-  savedTheme(),
-  window.matchMedia('(prefers-color-scheme: light)').matches
-))
+const startTheme = () => applyTheme(savedTheme())
 
 const PREFS_KEY = 'kit-prefs'
 
@@ -1379,6 +1425,15 @@ const hearChoices = (told) => {
   Object.entries(send).forEach(([name, value]) => say(name, value))
 }
 
+// The themes there are, told when the page opens and when the folder
+// changes: the one chosen is put on, or taken off if it has gone.
+const hearThemes = (msg) => {
+  themes = themesFrom(msg)
+  startTheme()
+  window.dispatchEvent(new Event('kit-theme'))
+  window.dispatchEvent(new Event('kit-choices'))
+}
+
 const switchTheme = () => setTheme(otherTheme(currentTheme()))
 
 // How the page fills a window of any shape. It is scaled, whole, by
@@ -1424,6 +1479,7 @@ export const mount = (build, opts = {}) => {
   // So are the plugin's own words with its own side.
   const receive = (msg) => {
     if (msg.type === 'choices') return hearChoices(msg.values ?? {})
+    if (msg.type === 'themes') return hearThemes(msg)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
     return store.receive(msg)
   }
@@ -3044,11 +3100,14 @@ const settingsPanel = (ui) => () => {
   }
   const title = (text) => text[0].toUpperCase() + text.slice(1)
   const rows = () => [
-    ['Theme', 'Follows the computer unless told', ['Light', 'Dark', 'Match'],
-      saved() ? title(currentTheme()) : 'Match',
+    ['Theme', 'Follows the computer unless told',
+      ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match'],
+      saved() ? currentLook() ?? title(currentTheme()) : 'Match',
       (pick) => (pick === 'Match'
         ? matchTheme()
-        : setTheme(pick.toLowerCase()))],
+        : setTheme(themes.some(({ name }) => name === pick)
+          ? pick
+          : pick.toLowerCase()))],
     ['Density', 'How much is shown at once', DENSITIES.map(title),
       title(currentDensity()), (pick) => setDensity(pick.toLowerCase())],
     ['Peak hold', 'How long a peak stays lit', PREFS.hold, prefs.hold,
