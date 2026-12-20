@@ -193,6 +193,8 @@ button { cursor: pointer; }
 }
 
 .kit-wordmark .kit-name {
+  display: inline-flex;
+  align-items: center;
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.03em;

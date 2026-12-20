@@ -2460,6 +2460,8 @@ export const header = (ui, opts = {}) => {
   // A daily plugin wears the DAP mark with its name under it. A
   // product of its own wears its wordmark, `opts.wordmark`, and says
   // who made it under that (docs/brand.md, "A product of its own").
+  // The wordmark is its name in words, or the product's own drawing
+  // of it: elements, such as a sign beside the letters.
   const heading = opts.wordmark
     ? h('div.kit-heading.kit-wordmark', {},
         name(opts.wordmark), h('span.kit-by', {}, 'by DAP'), note)
