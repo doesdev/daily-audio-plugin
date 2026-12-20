@@ -130,6 +130,7 @@ mod tests {
         ],
         meters: &[meter(2, "out", "Output")],
         assets: &[],
+        themes: &[],
         key_in: 0,
         keys: 0,
         category: kit::Category::Other,

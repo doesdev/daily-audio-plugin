@@ -54,6 +54,12 @@ What is written on the chosen colour is not the theme's to say: it is the theme'
 
 A theme is chosen in Settings, under Theme, beside Light, Dark and Match, and holds for every editor of ours in every host, as those do. One added or mended while an editor is open shows within a couple of seconds.
 
+## A product's own theme
+
+A product may ship themes as its own: `const THEMES: &[&str] = &[include_str!("../themes/house.json")];` on its `Plugin`, each the text of a theme file as above. They are read and checked the same way, come first in Settings, and keep their names: a person's file cannot take one. The first is the look the product opens in until a person chooses another, and the one "Match" goes back to. One that cannot be taken is left out and said, as "built in", so its maker finds out from the tests and not from a person.
+
+The choice of theme is still one for every product of ours: a person who chooses Dark has Dark everywhere, a product with its own look included.
+
 ## What is refused
 
 The folder is anyone's to write in, so it is read with care (`kit_webui::themes`), on the editor's own thread and never when a plugin is made or scanned. A file is left out, with the reason kept for its writer, when:
@@ -68,7 +74,8 @@ The folder is anyone's to write in, so it is read with care (`kit_webui::themes`
 1. Done: every colour in `kit.css` has a name, and chosen, alert and glow are jobs. The kit's pictures are the same to the pixel in both themes.
 2. Done: a person's own themes, read from the folder, checked, offered in Settings and followed by every open editor.
 3. Done: Settings is a drawer (`docs/design.md`, "The drawer"), and its Look tab says which theme files were left out, why, and where the folder is.
-4. Not yet: a theme for one product and not the rest, a theme a product ships as its own, a button that opens the folder, live as a job anything draws, and a level's zones as jobs.
+4. Done: a product ships themes as its own and opens in the first.
+5. Not yet: a choice of theme for one product and not the rest, a button that opens the folder, live as a job anything draws, and a level's zones as jobs.
 
 ## A rule for whoever writes a page
 

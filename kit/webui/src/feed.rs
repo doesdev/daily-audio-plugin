@@ -349,6 +349,7 @@ mod tests {
         ],
         meters: &[],
         assets: &[],
+        themes: &[],
         key_in: 0,
         keys: 0,
         category: kit::Category::Other,

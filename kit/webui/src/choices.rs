@@ -169,16 +169,29 @@ fn keep(file: &Path, choice: &Choice) {
 // the page chooses and say again whenever the file is not what the
 // page knows. It ends when the editor does, or at once where there is
 // nowhere for a file.
-fn work(file: Option<PathBuf>, said: Receiver<Choice>, tell: Sender<(Kind, String)>) {
+fn work(
+    file: Option<PathBuf>,
+    own: &'static [&'static str],
+    said: Receiver<Choice>,
+    tell: Sender<(Kind, String)>,
+) {
+    let standing = themes::standing(own);
     let Some(file) = file else {
+        // Nowhere to keep anything: the themes the product ships are
+        // still its own to show, and that is all there is to say.
+        if !own.is_empty() {
+            let (taken, refused) = themes::scan(Path::new(""), own);
+            let all = themes::message(None, &taken, &refused, standing.as_deref());
+            let _ = tell.send((Kind::Themes, all));
+        }
         return;
     };
     // A person's own themes, in a folder beside the file: said before
     // the choices, so a theme chosen by name is there to be put on.
     let folder = file.with_file_name(themes::FOLDER);
     let read = |folder: &Path| {
-        let (taken, refused) = themes::scan(folder);
-        themes::message(folder, &taken, &refused)
+        let (taken, refused) = themes::scan(folder, own);
+        themes::message(Some(folder), &taken, &refused, standing.as_deref())
     };
     let (mut stamp, mut looks) = (themes::stamp(&folder), 0u32);
     if tell.send((Kind::Themes, read(&folder))).is_err() {
@@ -248,21 +261,22 @@ pub struct Choices {
 }
 
 impl Choices {
-    /// The choices of whoever is running this. Never waits: the file
-    /// is read on the thread this starts.
-    pub fn installed() -> Self {
-        Self::start(file())
+    /// The choices of whoever is running this, for a product that
+    /// ships the themes `own` (`Plugin::THEMES`). Never waits: the
+    /// file is read on the thread this starts.
+    pub fn installed(own: &'static [&'static str]) -> Self {
+        Self::start(file(), own)
     }
 
     /// The same in `file`, or nowhere.
-    pub fn start(file: Option<PathBuf>) -> Self {
+    pub fn start(file: Option<PathBuf>, own: &'static [&'static str]) -> Self {
         let (say, said) = channel();
         let (tell, told) = channel();
         // With no thread to be had there are no shared choices, which
         // is an editor as it was before these were kept.
         let thread = std::thread::Builder::new()
             .name("kit choices".into())
-            .spawn(move || work(file, said, tell))
+            .spawn(move || work(file, own, said, tell))
             .ok();
         Self {
             say: Some(say),
@@ -324,7 +338,7 @@ mod tests {
     }
 
     fn editor(file: &Path) -> Choices {
-        Choices::start(Some(file.to_path_buf()))
+        Choices::start(Some(file.to_path_buf()), &[])
     }
 
     // What an editor is told within a few seconds, as its tick would
@@ -551,7 +565,7 @@ mod tests {
 
     #[test]
     fn with_nowhere_to_keep_a_file_an_editor_is_told_nothing_and_closes_at_once() {
-        let alone = Choices::start(None);
+        let alone = Choices::start(None, &[]);
         choose(&alone, "theme", "light");
         assert!(quiet(&alone));
         assert_eq!(alone.tell(true), Vec::<String>::new());
@@ -592,6 +606,43 @@ mod tests {
         let said = wait(false);
         assert_eq!(said["themes"][0]["name"], "Mended");
         assert_eq!(said["refused"], json!([]));
+    }
+
+    #[test]
+    fn a_products_own_themes_are_said_first_and_even_with_nowhere_to_keep_a_file() {
+        const OWN: &[&str] = &[r#"{"name":"House","base":"dark"}"#];
+        let file = fresh("own");
+        let folder = file.with_file_name(themes::FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("mine.json"),
+            r#"{"name":"Mine","base":"light"}"#,
+        )
+        .unwrap();
+        let wait = |editor: &Choices| {
+            let until = Instant::now() + Duration::from_secs(5);
+            loop {
+                if let Some(msg) = of(editor, false, "themes") {
+                    return msg;
+                }
+                assert!(Instant::now() < until, "no themes were said");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        let said = wait(&Choices::start(Some(file), OWN));
+        assert_eq!(said["themes"][0]["name"], "House");
+        assert_eq!(said["themes"][1]["name"], "Mine");
+        assert_eq!(said["default"], "House");
+
+        let said = wait(&Choices::start(None, OWN));
+        assert_eq!(
+            said["themes"],
+            json!([{ "name": "House", "base": "dark", "vars": {} }])
+        );
+        assert_eq!(
+            (&said["default"], &said["folder"]),
+            (&json!("House"), &json!(""))
+        );
     }
 
     #[test]

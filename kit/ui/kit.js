@@ -175,12 +175,17 @@ export const themesFrom = (msg) => (
 ).filter(aTheme).map(({ name, base, vars }) => (
   { name, base, vars: plainVars(vars) }))
 
-// What to draw for the theme a person chose: one of their own by its
-// name, else ours. A name that no theme has (its file gone, or not
-// read yet) is drawn as the computer has it until one does.
-export const lookFor = (saved, themes, prefersLight) =>
-  themes.find((theme) => theme.name === saved) ??
-  { name: null, base: themeFor(saved, prefersLight), vars: {} }
+// What to draw for the theme a person chose: one there is by its
+// name, or ours where they chose light or dark. With nothing chosen,
+// or a name that no theme has (its file gone, or not read yet), it is
+// the theme the product ships as its own, `standing`, and with none
+// of those ours as the computer has it.
+export const lookFor = (saved, themes, prefersLight, standing = '') => {
+  const named = (name) => themes.find((theme) => theme.name === name)
+  const ours = { name: null, base: themeFor(saved, prefersLight), vars: {} }
+  return named(saved) ??
+    (saved === 'light' || saved === 'dark' ? ours : named(standing) ?? ours)
+}
 
 // How much to scale a page designed at `base` to fill a window, kept
 // in proportion and never under half size.
@@ -1291,7 +1296,7 @@ const currentTheme = () => document.documentElement.dataset.theme
 let themes = []
 // The files the host side would not take, and where the folder is,
 // for Settings to say.
-let themesLeft = { refused: [], folder: '' }
+let themesLeft = { refused: [], folder: '', standing: '' }
 const aWord = (text, longest) => (typeof text === 'string'
   ? text.slice(0, longest)
   : '')
@@ -1301,14 +1306,16 @@ export const leftFrom = (msg) => ({
       file: aWord(left?.file, 64), why: aWord(left?.why, 200)
     }))
     .filter(({ file, why }) => file && why),
-  folder: aWord(msg?.folder, 400)
+  folder: aWord(msg?.folder, 400),
+  standing: aWord(msg?.default, LONGEST_THEME)
 })
 const currentLook = () => document.documentElement.dataset.look ?? null
 
 const applyTheme = (theme) => {
   const root = document.documentElement
   const look = lookFor(theme, themes,
-    window.matchMedia('(prefers-color-scheme: light)').matches)
+    window.matchMedia('(prefers-color-scheme: light)').matches,
+    themesLeft.standing)
   THEME_NAMES.forEach((name) => root.style.removeProperty(name))
   Object.entries(look.vars).forEach(([name, value]) =>
     root.style.setProperty(name, value))
@@ -3149,7 +3156,9 @@ const settingsPanel = (ui) => () => {
   // own.
   const tabs = () => [
     ['Look', [
-      ['Theme', 'Follows the computer unless told',
+      ['Theme', themesLeft.standing
+        ? `${themesLeft.standing} unless told`
+        : 'Follows the computer unless told',
         ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match'],
         saved() ? currentLook() ?? title(currentTheme()) : 'Match',
         (pick) => (pick === 'Match'
