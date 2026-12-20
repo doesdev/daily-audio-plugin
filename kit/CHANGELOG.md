@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A task can take the whole window and give it back: `openTask(name, parts)` lays a glass and a sheet of its own over the editor, under a header with Back and the task's name (`taskHeader`), and Back, Escape or `closeTask()` returns to the editor as it was left. `starts(name, run)` is a pill that starts something. No daily plugin uses it.
 - For a product that is not one of the daily plugins: `header(ui, { wordmark: 'name' })` shows its own wordmark with "by DAP" under it in place of the mark, and `play()` and `record()` are round buttons for the header's `extra`. A `slider` among `values` now takes the room of two. No daily plugin changes.
 - A new control, `slider(handle, { from, to })`: a line and a round thumb with a word at each end and no number, for a setting that leans between two things. A setting whose number matters stays a `value`. Nothing uses it yet but the gallery.
 - A product can ship themes as its own: `const THEMES` on its `Plugin`, each the text of a theme file. They come first in Settings, a person's file cannot take their names, and the product's editor opens in the first until a person chooses another. `Spec` has `themes`, `Choices::installed` takes them, and the page is told the `default`. No plugin of ours ships one, so nothing looks different.

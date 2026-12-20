@@ -202,6 +202,41 @@ button { cursor: pointer; }
 
 .kit-by { font-size: 12px; color: var(--g-soft); }
 
+/* A task that takes the window: what was there waits, hidden. */
+#app > [hidden] { display: none !important; }
+
+.kit-task-header { align-items: center; justify-content: flex-start; }
+
+.kit-back {
+  flex: none;
+  height: var(--target);
+  padding: 0 18px;
+  border: 0;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.kit-task-name {
+  margin: 0 8px 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--g-ink);
+  white-space: nowrap;
+}
+
+.kit-task-extra {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 /* Play and record, for a product that keeps time of its own. */
 .kit-round {
   flex: none;

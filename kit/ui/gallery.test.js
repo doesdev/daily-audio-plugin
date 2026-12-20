@@ -2524,3 +2524,43 @@ test('play and record are pressed on and off, each on its own', async (
     'Record')
   })
 })
+
+test('a task takes the window and gives it back as it was', async (assert) => {
+  const open = async (fn) => withGallery((site) =>
+    withBrowser(async (browser) => {
+      const tab = await openGallery(browser, site, {
+        name: 'test', page: 'product', size: [960, 640], steps: []
+      })
+      try {
+        await fn(tab)
+        if (tab.errors.length) throw new Error(tab.errors.join('; '))
+      } finally {
+        await tab.close()
+      }
+    }))
+  const shown = `[...document.querySelectorAll('#app > *')]
+    .filter((el) => !el.hidden)
+    .map((el) => el.dataset.task ?? el.className.split(' ')[0])`
+  const feel = `document.querySelector('.kit-sheet:not([data-task]) ` +
+    `.kit-slider-track').style.getPropertyValue('--at')`
+  await open(async (tab) => {
+    assert.deepEqual(await tab.evaluate(shown), ['kit-glass', 'kit-sheet'])
+    await STEPS.slide(tab, [`${key('cutoff')} .kit-slider-track`, 40])
+    const left = await tab.evaluate(feel)
+
+    await click(tab, '.kit-starts')
+    assert.deepEqual(await tab.evaluate(shown), ['Notes', 'Notes'])
+    assert.is(await text(tab, '.kit-task-name'), 'Notes')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // Back gives the window back, with what was there as it was left.
+    await click(tab, '.kit-back')
+    assert.deepEqual(await tab.evaluate(shown), ['kit-glass', 'kit-sheet'])
+    assert.is(await tab.evaluate(feel), left)
+    assert.false(await has(tab, '[data-task]'))
+
+    // Escape does the same, after putting away whatever is open in it.
+    await click(tab, '.kit-starts')
+    await STEPS.key(tab, ['Escape'])
+    assert.deepEqual(await tab.evaluate(shown), ['kit-glass', 'kit-sheet'])
+  })
+})

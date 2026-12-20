@@ -329,6 +329,12 @@ export const SCENES = [
   // wider window than a daily plugin's.
   { name: 'product', page: 'product', size: EQ_SIZE },
   {
+    name: 'task',
+    page: 'product',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-starts'], ['away']]
+  },
+  {
     name: 'eq',
     page: 'eq',
     size: EQ_SIZE,
