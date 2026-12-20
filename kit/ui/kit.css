@@ -1315,8 +1315,34 @@ button { cursor: pointer; }
   padding: 6px 0;
 }
 
-.kit-own-item {
+/* A row and, where there is more to do to it, the button for that
+   at its end, outside what a press on the row takes in. */
+.kit-own-line {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kit-own-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--soft);
+}
+
+.kit-own-more:hover { background: var(--track); color: inherit; }
+.kit-own-more svg { width: 20px; height: 20px; stroke-width: 2.4; }
+
+.kit-own-item {
+  flex: 1 1 0;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
