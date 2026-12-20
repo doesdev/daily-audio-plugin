@@ -20,7 +20,7 @@ use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{
     CLAP_PROCESS_CONTINUE, CLAP_PROCESS_ERROR, clap_process, clap_process_status,
 };
-use kit::{BEGIN, END, Event, Param, Plugin, Runner, SET, Sample, Shared, Spec};
+use kit::{BEGIN, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Spec};
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Arc;
@@ -33,6 +33,10 @@ pub struct Core {
     pub spec: Spec,
     /// Settings and meters, readable from any thread.
     pub shared: Arc<Shared>,
+    /// What the plugin keeps with a project beyond its settings.
+    pub keep: Arc<Keep>,
+    /// How the plugin reads a state its older build wrote.
+    pub adopt: kit::state::Adopt,
     // Stopped, and waited for, when the instance goes.
     _linking: Option<kit::link::Running>,
     // The latency activate last told the host of.
@@ -160,6 +164,8 @@ pub fn create<P: Plugin>(
             spec,
             _linking: kit::link::start(&shared, spec),
             shared,
+            keep: Arc::new(Keep::of::<P>()),
+            adopt: P::adopt,
             latency: AtomicU32::new(0),
             rendering: AtomicBool::new(false),
             active: AtomicBool::new(false),
@@ -210,6 +216,7 @@ unsafe extern "C" fn activate<P: Plugin>(
         false => runner.settle(),
     }
     runner.watch(this.core.shared.scope());
+    runner.keep(this.core.keep.clone());
     // The host tells of a track's name only when it changes: this is
     // the first chance, on the main thread, to ask what it is now.
     this.core.read_track();

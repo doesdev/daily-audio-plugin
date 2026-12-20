@@ -57,6 +57,8 @@ pub(crate) fn ask_restart(handler: &Handler, link: &ScopeLink) -> bool {
 
 pub struct Controller {
     spec: Spec,
+    // How the plugin reads a state its older build wrote.
+    adopt: state::Adopt,
     values: Values,
     handler: Handler,
     // The sound, once the host has connected the processor.
@@ -151,13 +153,14 @@ impl Controller {
         }
     }
 
-    pub fn new(spec: Spec) -> Self {
+    pub fn new(spec: Spec, adopt: state::Adopt) -> Self {
         let values = spec
             .rows()
             .map(|p| Cell::new(p.default_norm()))
             .collect::<Vec<_>>();
         Self {
             spec,
+            adopt,
             values: values.into(),
             handler: Rc::default(),
             scope: Rc::default(),
@@ -196,12 +199,14 @@ impl IEditControllerTrait for Controller {
             Ok(bytes) => bytes,
             Err(rc) => return rc,
         };
-        let Some(values) = state::decode(&self.spec, &bytes) else {
+        // Read as the processor reads it, an older build's state
+        // included, or the two would show different settings.
+        let Some(loaded) = state::load(&self.spec, self.adopt, &bytes) else {
             return kResultFalse;
         };
         self.values
             .iter()
-            .zip(values)
+            .zip(loaded.values)
             .for_each(|(cell, v)| cell.set(v));
         // The processor has had the same state already: if it wants
         // another latency for it, this is where the host is asked.

@@ -1928,6 +1928,29 @@
         "reads_what_the_host_says_it_has",
         "reads_what_the_host_marks_valid"
       ]
+    },
+    {
+      "id": "state-past-the-settings",
+      "what": "What a plugin saves with a project beyond its settings, and how surely a project opens again",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "JUCE (AudioProcessor), which most plugins are built on",
+          "does": "Hands the plugin the whole job: getStateInformation is called when the host wants the state saved and setStateInformation must restore from that block, with a helper that turns XML into a binary blob and back. What is in the block, how an older or a damaged one is read, and how it reaches the audio thread are each plugin's to write",
+          "source": "https://docs.juce.com/master/classAudioProcessor.html"
+        }
+      ],
+      "ours": "Settings saved as before; after them named parts with a sum each, laid so that no older build can take one for anything else. A state is read as far as it reads: cut anywhere, handed over a few bytes at a time or with the last read called a failure, the whole settings and every whole part load, and a spoiled part costs only itself. One reader and one writer for VST3, its controller and CLAP. A plugin's older build's projects open through its own reader. The parts live on the host's side, so a save never waits for the audio thread, and what process reads of them is built off the audio thread and swapped in with nothing allocated or freed there (docs/decisions/0012).",
+      "verdict": "meets",
+      "proof": [
+        "a_state_cut_short_anywhere_loads_as_far_as_it_reads",
+        "a_spoiled_byte_costs_at_most_what_it_was_in",
+        "nothing_a_plugin_keeps_is_taken_for_a_controller_or_a_link",
+        "a_project_loads_and_saves_whole_however_the_host_s_stream_behaves",
+        "a_project_an_older_build_saved_opens_and_is_saved_as_the_kit_s_from_then_on",
+        "a_new_part_reaches_a_running_plugin_with_nothing_allocated_or_freed_there",
+        "what_a_plugin_keeps_opens_with_the_project_plays_and_is_saved_again"
+      ]
     }
   ]
 }

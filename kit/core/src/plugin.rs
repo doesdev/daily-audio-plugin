@@ -2,6 +2,7 @@
 //! and the editor read from it.
 
 use crate::Param;
+use crate::keep::{Built, Parts};
 use crate::runner::Block;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,6 +219,36 @@ pub trait Plugin: Send + 'static {
     }
 
     fn process(&mut self, block: &mut Block);
+
+    /// For a plugin that keeps more with a project than its settings
+    /// (`Keep`): what `process` needs of those parts, made here, off
+    /// the audio thread, whenever a project is opened or a part is
+    /// put. The next block reads it with `Block::kept`. It is read
+    /// and never changed there, and whatever was read before is let
+    /// go off the audio thread. A plugin with only settings leaves
+    /// this.
+    fn build(_parts: &Parts) -> Option<Built> {
+        None
+    }
+
+    /// For a plugin that was something else before it was built on
+    /// the kit: a project saved by that older build, read here. The
+    /// kit asks only when the bytes are not a state of its own.
+    /// `None` for bytes that are not the plugin's either.
+    fn adopt(_bytes: &[u8]) -> Option<Adopted> {
+        None
+    }
+}
+
+/// What an older build's state holds, in the kit's terms.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Adopted {
+    /// Settings by id, each from 0 to 1. One not named is at its
+    /// default, and an id this build does not have is ignored.
+    pub settings: Vec<(u32, f64)>,
+    /// The controller a setting had learned, by the setting's id.
+    pub learnt: Vec<(u32, u8)>,
+    pub parts: Parts,
 }
 
 /// A plugin's spec without its type, for code that serves any plugin.

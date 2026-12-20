@@ -112,6 +112,38 @@ fn process(&mut self, block: &mut Block) {
   goes in `kit/dsp` with its own tests, in its own commit, not in the
   plugin.
 
+### Keeping more than settings
+
+A plugin with something to save that is not a setting, a pattern or
+an edit or a plan it learned, keeps it as named parts of bytes
+(`docs/decisions/0012`). They are saved after the settings, in every
+format alike, and a project is read as far as it reads: a part cut
+short or spoiled is left out and the rest still loads.
+
+```rust
+// Off the audio thread, whenever a project opens or a part is put:
+// make what process needs of the parts.
+fn build(parts: &Parts) -> Option<Built> {
+    let pattern = Pattern::read(parts.get("pattern")?)?;
+    Some(Box::new(pattern))
+}
+
+fn process(&mut self, block: &mut Block) {
+    if block.kept_is_new() { self.step = 0; }
+    let pattern = block.kept::<Pattern>();   // to read, never to change
+}
+```
+
+- The parts live in the instance's `Keep`, on the host's side. A
+  save reads only that and never waits for the audio thread.
+- `process` reads what `build` made and cannot change it. The swap
+  is one pointer; nothing is allocated or freed on the audio thread.
+- A plugin that was something else before it was built on the kit
+  says how to read what it saved then: `fn adopt(bytes) ->
+  Option<Adopted>`, settings by id and parts. The kit asks only when
+  the bytes are not a state of its own.
+- A part's name is a short plain word (`a-z`, digits, `-`, `.`).
+
 ## 4. The editor
 
 Read `docs/design.md` first: it is the bar an editor is held to, the
@@ -372,9 +404,10 @@ settings that show what is new about it.
 - What `kit/benchmarks.json` marks `under`: the check prints the list.
 - The parts of the design canvas that need a live signal or notes
   from the page: `docs/design.md` lists them.
-- State beyond the settings: A/B and undo are forgotten when the
-  editor closes. The store below is not for this: a project's state
-  is the host's to keep.
+- A/B and undo are forgotten when the editor closes. They can be
+  kept with the project now (below), and nothing does yet.
+- A way for the editor's page or a plugin's own worker to put a part:
+  today only opening a project does.
 - More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
   Linux; the editor is Windows only. The owner's order, 9 December
