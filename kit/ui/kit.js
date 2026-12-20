@@ -2442,18 +2442,52 @@ export const header = (ui, opts = {}) => {
   const note = opts.note ? h('p.kit-note', {}, opts.note) : null
   // The note may be an element a plugin keeps up to date: what is
   // shown is whatever it says when the name is pointed at.
-  const said = () => note?.textContent || 'A Daily Audio Plugin.'
-  return h('header.kit-header', {},
-    h('div.kit-heading.kit-brand', {},
+  const ours = opts.wordmark
+    ? 'Made by Daily Audio Plugin.'
+    : 'A Daily Audio Plugin.'
+  const said = () => note?.textContent || ours
+  const name = (text) => tipped(h('h1.kit-name', {}, text), () => ({
+    title: ui.name, text: said()
+  }))
+  // A daily plugin wears the DAP mark with its name under it. A
+  // product of its own wears its wordmark, `opts.wordmark`, and says
+  // who made it under that (docs/brand.md, "A product of its own").
+  const heading = opts.wordmark
+    ? h('div.kit-heading.kit-wordmark', {},
+        name(opts.wordmark), h('span.kit-by', {}, 'by DAP'), note)
+    : h('div.kit-heading.kit-brand', {},
       h('span.kit-mark', { role: 'img', 'aria-label': 'DAP' }),
-      tipped(h('h1.kit-name', {}, ui.name), () => ({
-        title: ui.name, text: said()
-      })),
-      note),
+      name(ui.name),
+      note)
+  return h('header.kit-header', {},
+    heading,
     presetPill(ui),
     opts.extra,
     h('div.kit-tools', {}, tools(ui)))
 }
+
+// ---- play and record: for a product that keeps time of its own
+
+// A round button for the header's `extra`. `opts.on()` says whether
+// it is going, `opts.press()` is told when it is pressed, and the
+// element's own `refresh()` reads `on()` again when the product's
+// state changes by some other hand (the host's transport, a key).
+const round = (kind, label) => (opts = {}) => {
+  const el = h(`button.kit-round.kit-${kind}`, {
+    type: 'button', 'aria-label': opts.label ?? label
+  }, h('i', { 'aria-hidden': 'true' }))
+  el.refresh = () =>
+    el.setAttribute('aria-pressed', String(Boolean(opts.on?.())))
+  el.addEventListener('click', () => {
+    opts.press?.()
+    el.refresh()
+  })
+  el.refresh()
+  return el
+}
+
+export const play = round('play', 'Play')
+export const record = round('record', 'Record')
 
 // The foot of the sheet: whatever the page puts there, then what the
 // control under the pointer is and does, or how the controls work

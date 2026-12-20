@@ -2472,3 +2472,55 @@ test('settings say which theme files were left out, and where they go', async (
     assert.is(await tab.evaluate(left), null)
   })
 })
+
+test('a product of its own wears its wordmark and says who made it', async (
+  assert
+) => {
+  const said = (sel) =>
+    `document.querySelector('${sel}')?.textContent ?? null`
+  // At the wider window such a product has: beside the kit's own
+  // tools a wordmark and a transport do not fit a daily plugin's.
+  const wide = (fn) => withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    try {
+      await fn(tab)
+    } finally {
+      await tab.close()
+    }
+  }))
+  await wide(async (tab) => {
+    assert.is(await tab.evaluate(said('.kit-wordmark .kit-name')), 'songbird')
+    assert.is(await tab.evaluate(said('.kit-by')), 'by DAP')
+    // The mark is a daily plugin's; a product has its own name there.
+    assert.false(await has(tab, '.kit-mark'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+  await onGallery('main', [], async (tab) => {
+    assert.true(await has(tab, '.kit-mark'))
+    assert.false(await has(tab, '.kit-by'))
+  })
+})
+
+test('play and record are pressed on and off, each on its own', async (
+  assert
+) => {
+  const pressed = (kind) =>
+    `document.querySelector('.kit-${kind}').getAttribute('aria-pressed')`
+  const both = async (tab) =>
+    [await tab.evaluate(pressed('play')), await tab.evaluate(pressed('record'))]
+  await onGallery('product', [], async (tab) => {
+    assert.deepEqual(await both(tab), ['false', 'false'])
+    await click(tab, '.kit-play')
+    assert.deepEqual(await both(tab), ['true', 'false'])
+    await click(tab, '.kit-record')
+    assert.deepEqual(await both(tab), ['true', 'true'])
+    await click(tab, '.kit-play')
+    assert.deepEqual(await both(tab), ['false', 'true'])
+    // Each says what it is to someone who cannot see it.
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-record").getAttribute("aria-label")'),
+    'Record')
+  })
+})

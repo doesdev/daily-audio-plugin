@@ -182,6 +182,78 @@ button { cursor: pointer; }
   background: var(--mark) center / contain no-repeat;
 }
 
+/* A product of its own: its wordmark, and who made it under that. */
+.kit-heading.kit-wordmark {
+  flex: none;
+  max-width: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: -2px;
+}
+
+.kit-wordmark .kit-name {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--g-ink);
+}
+
+.kit-by { font-size: 12px; color: var(--g-soft); }
+
+/* Play and record, for a product that keeps time of its own. */
+.kit-round {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--g-pill);
+  color: var(--g-ink);
+}
+
+.kit-play i {
+  width: 13px;
+  height: 15px;
+  margin-left: 3px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* Going: the same button stops it. */
+.kit-play[aria-pressed='true'] i {
+  width: 12px;
+  height: 12px;
+  margin-left: 0;
+  border-radius: 2px;
+  clip-path: none;
+}
+
+.kit-record {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--alert);
+}
+
+.kit-record i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--alert);
+}
+
+.kit-record[aria-pressed='true'] { background: var(--alert); }
+
+.kit-record[aria-pressed='true'] i {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--glass);
+}
+
 /* The one thing purple at rest: the name, under the mark. */
 .kit-brand .kit-name {
   color: var(--g-touch);
@@ -196,7 +268,8 @@ button { cursor: pointer; }
 
 /* What the plugin says of itself is still there to be read out, and
    is what pointing at the name shows. */
-.kit-brand .kit-note {
+.kit-brand .kit-note,
+.kit-wordmark .kit-note {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1245,6 +1318,9 @@ button { cursor: pointer; }
   gap: 4px;
   min-width: 200px;
 }
+
+/* Among values it takes the room of two: its words need it. */
+.kit-values > .kit-slider { grid-column: span 2; min-width: 0; }
 
 .kit-slider-row {
   display: flex;
