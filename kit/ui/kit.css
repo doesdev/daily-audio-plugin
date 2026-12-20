@@ -1237,6 +1237,76 @@ button { cursor: pointer; }
 .kit-glass .kit-fader[data-held] .kit-fader-cap,
 .kit-glass .kit-fader[data-held] .kit-fader-fill { background: var(--g-touch); }
 
+/* ---- the slider: a leaning between two things, with no number */
+
+.kit-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+}
+
+.kit-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: var(--target);
+}
+
+.kit-slider-end { font-size: 14px; white-space: nowrap; }
+
+.kit-slider-track {
+  flex: 1 1 0;
+  min-width: 90px;
+  height: var(--target);
+  position: relative;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.kit-slider-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 2px);
+  height: 4px;
+  border-radius: 2px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+/* The fill ends under the middle of the thumb, at either end too. */
+.kit-slider-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: calc(9px + var(--at) * (100% - 18px));
+  background: var(--chosen);
+}
+
+.kit-slider-thumb {
+  position: absolute;
+  top: calc(50% - 9px);
+  left: calc(var(--at) * (100% - 18px));
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.kit-glass .kit-slider-line { background: var(--g-line); }
+.kit-glass .kit-slider-fill { background: var(--g-chosen); }
+.kit-glass .kit-slider-thumb { background: var(--g-ink); }
+
+.kit-slider[data-held] .kit-slider-thumb,
+.kit-slider[data-held] .kit-slider-fill { background: var(--touch); }
+
+.kit-glass .kit-slider[data-held] .kit-slider-thumb,
+.kit-glass .kit-slider[data-held] .kit-slider-fill {
+  background: var(--g-touch);
+}
+
 /* ---- two settings that move as one */
 
 .kit-pairs {

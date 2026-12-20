@@ -3384,6 +3384,35 @@ export const fader = (handle, opts = {}) => {
   return el
 }
 
+// ---- the slider: for a setting that is felt and not read
+
+// A line and a round thumb, with a word at each end where the ends
+// have names (`opts.from`, `opts.to`). It shows no number: a setting
+// whose number is worth reading is a value, which is the rule
+// (docs/design.md, "The controls"). This is for the few that are a
+// leaning between two things, where a number would only pretend.
+export const slider = (handle, opts = {}) => {
+  const track = h('div.kit-slider-track', {
+    tabindex: 0,
+    role: 'slider',
+    'aria-orientation': 'horizontal',
+    'aria-label': handle.row.title
+  }, h('div.kit-slider-line', {}, h('i.kit-slider-fill')),
+  h('i.kit-slider-thumb'))
+  const end = (word) => (word ? [h('span.kit-slider-end', {}, word)] : [])
+  const el = shell(handle, 'slider', opts,
+    h('span.kit-title', {}, opts.title ?? handle.row.short),
+    h('div.kit-slider-row', {}, ...end(opts.from), track, ...end(opts.to)))
+  const show = () => {
+    track.style.setProperty('--at', handle.value)
+    track.setAttribute('aria-valuetext', handle.text)
+  }
+  handle.on(show)
+  show()
+  adjustable(track, handle, el, opts.ui)
+  return el
+}
+
 // ---- two settings that move as one
 
 // A handle on `lead` that takes `other` with it, by `tie`, for as long

@@ -941,6 +941,34 @@ test('a fader is dragged up and down, as one gesture', async (assert) => {
   })
 })
 
+test('a slider is slid along as one gesture, and says no number', async (
+  assert
+) => {
+  const track = `${key('cutoff')} .kit-slider-track`
+  const said = `document.querySelector('${key('cutoff')}').textContent`
+  const thumb = `(() => {
+    const of = (sel) => document.querySelector(sel).getBoundingClientRect()
+    const [line, dot] = [of('${track}'), of('${key('cutoff')} .kit-slider-thumb')]
+    return [dot.left >= line.left - 0.5, dot.right <= line.right + 0.5]
+  })()`
+  await onGallery('lists', [], async (tab) => {
+    assert.is(await tab.evaluate(said), 'FilterClosedOpen')
+    await STEPS.slide(tab, [track, 30])
+    const sent = await posted(tab)
+
+    assert.is(types(sent), 'begin set end')
+    assert.is(sent[1].id, 12)
+    assert.true(sent[1].value > PARAMS[12].default)
+    assert.is(await tab.evaluate(said), 'FilterClosedOpen')
+    // The thumb stays on its line at either end.
+    await STEPS.slide(tab, [track, 900])
+    assert.deepEqual(await tab.evaluate(thumb), [true, true])
+    await STEPS.slide(tab, [track, -1800])
+    assert.deepEqual(await tab.evaluate(thumb), [true, true])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('opposed settings trade: what one gains the other gives up', async (assert) => {
   await onGallery('pairs', [], async (tab) => {
     await STEPS.slide(tab, [`${key('mid')} .kit-oppose`, 40])

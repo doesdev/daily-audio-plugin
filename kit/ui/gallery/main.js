@@ -5,6 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
+  slider,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -129,7 +130,8 @@ const PAGES = {
   lists: (ui) => [
     glass(header(ui), stage(picture(ui, curve(ui)))),
     sheet(
-      values(menu(ui.p.mode, { ui }), value(ui.p.drive, { ui })),
+      values(menu(ui.p.mode, { ui }), value(ui.p.drive, { ui }),
+        slider(ui.p.cutoff, { ui, title: 'Filter', from: 'Closed', to: 'Open' })),
       foot(ui, toggle(ui.p.freeze, { ui })))
   ],
   tone: (ui) => [
