@@ -1967,6 +1967,27 @@
       ]
     },
     {
+      "id": "a-drawer-of-a-product-s-own",
+      "what": "A product's deeper settings in a drawer of its own: many of them, one to a row, under tabs",
+      "covers": [
+        "rows",
+        "drawer"
+      ],
+      "leaders": [
+        {
+          "who": "Goodhertz (the whole line)",
+          "does": "Every plugin keeps its deeper settings in an Advanced section that opens beside the main ones: rows of a name and a slider with its value, in groups"
+        }
+      ],
+      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title.",
+      "verdict": "under",
+      "gap": "A row's value cannot be typed, nothing marks a row a person has changed from what a preset or a feel set, and there is no way back to that for one row or for all, which a product with a hundred rows wants. No search across tabs.",
+      "next": "In its first product: what was changed by hand is marked, with a way back for a row and for all",
+      "proof": [
+        "a product has a drawer of its own, its settings one to a row"
+      ]
+    },
+    {
       "id": "a-slider-with-a-thumb",
       "what": "A setting that leans between two named things, set on a line with a thumb",
       "covers": [
@@ -1990,6 +2011,7 @@
       "id": "a-header-for-a-product",
       "what": "A product that is not a daily plugin: its own wordmark with who made it, and play and record in the header",
       "covers": [
+        "picker",
         "play",
         "record"
       ],
@@ -1999,13 +2021,37 @@
           "does": "Its own name across the top and a transport in the plugin: play, stop, record, a tempo that follows the host or its own, and a song position"
         }
       ],
-      "ours": "header(ui, { wordmark }) puts the product's wordmark where a daily plugin has the DAP mark, with \"by DAP\" under it (docs/brand.md, \"A product of its own\"). play() and record() are round buttons for the header that say whether they are going, are pressed on and off each on its own, and name themselves to someone who cannot see them; record wears the theme's alert colour. A slider among values takes the room of two, so its words are never under its neighbour.",
+      "ours": "header(ui, { wordmark }) puts the product's wordmark where a daily plugin has the DAP mark, with \"by DAP\" under it (docs/brand.md, \"A product of its own\"). play() and record() are round buttons for the header that say whether they are going, are pressed on and off each on its own, and name themselves to someone who cannot see them; record wears the theme's alert colour. A slider among values takes the room of two, so its words are never under its neighbour. picker(label, { said, items }) is a pill in the header that says one of the product's own choices and opens the list of them, where a row of pills would not fit. The wordmark may be the product's own drawing of its name.",
       "verdict": "under",
       "gap": "The buttons are only buttons: the product keeps the time, and there is no tempo, position or link to the host's transport in the kit. Beside the kit's full set of tools a wordmark and a transport need a window about 960 wide; in a daily plugin's 820 the last tool is pushed off, and the header does not fold anything away to make room. No product uses any of it yet.",
       "next": "The first product's header, which says what has to fold away as it narrows",
       "proof": [
         "a product of its own wears its wordmark and says who made it",
-        "play and record are pressed on and off, each on its own"
+        "play and record are pressed on and off, each on its own",
+        "a choice of a product's own is a pill in the header that opens a list"
+      ]
+    },
+    {
+      "id": "a-task-takes-the-window",
+      "what": "Work that takes the whole window for a while and gives it back: an editor of what was played, a calibration in steps",
+      "covers": [
+        "openTask",
+        "closeTask",
+        "taskHeader",
+        "starts"
+      ],
+      "leaders": [
+        {
+          "who": "Toontrack EZdrummer",
+          "does": "Tabs across the top swap the whole window between the drums, the grooves, the bandmate and the mixer, each a full page with its own controls, and the transport stays along the bottom of all of them"
+        }
+      ],
+      "ours": "openTask(name, parts) lays a task over the editor: a glass and a sheet of its own, built as any page is, under a header with Back and the task's name. What was there waits, hidden and untouched, and is as it was left when Back, Escape or closeTask() puts the task away. A panel and help along the foot are the task's while it is open (docs/design.md, \"A task that takes the window\").",
+      "verdict": "under",
+      "gap": "One task at a time, with no way from one task to another but through Back, where the leader's pages are a tab apart. Nothing of the editor stays in view in a task: a transport has to be put in the task's own header. No product uses it yet.",
+      "next": "Its first use in a product, which will say whether tasks want tabs between them",
+      "proof": [
+        "a task takes the window and gives it back as it was"
       ]
     },
     {

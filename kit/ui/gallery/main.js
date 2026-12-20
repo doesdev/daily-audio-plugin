@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  slider, play, record, openTask, taskHeader, starts,
+  slider, play, record, openTask, taskHeader, starts, drawer, picker,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -137,7 +137,7 @@ const PAGES = {
   // A product of its own: its wordmark and who made it, and a
   // transport, where a daily plugin has the mark and its name.
   product: (ui) => {
-    const going = { play: false, record: false }
+    const going = { play: false, record: false, part: 'Voice' }
     const button = (make, key) => make({
       on: () => going[key], press: () => { going[key] = !going[key] }
     })
@@ -145,14 +145,25 @@ const PAGES = {
       glass(
         header(ui, {
           wordmark: 'songbird',
-          extra: [button(play, 'play'), button(record, 'record')]
+          extra: [
+            picker('Part', {
+              said: () => going.part,
+              items: () => ['Voice', 'Bass', 'Drums'].map((name) => [
+                name, name === going.part, () => { going.part = name }
+              ])
+            }),
+            button(play, 'play'), button(record, 'record')
+          ]
         }),
         stage(picture(ui, curve(ui)))),
       sheet(
         values(
           slider(ui.p.cutoff, { ui, title: 'Feel', from: 'Quick', to: 'Steady' }),
           value(ui.p.drive, { ui })),
-        foot(ui, starts('Edit notes', () => openTask('Notes', [
+        foot(ui, starts('More', drawer(ui, 'More', [
+          { name: 'Filter', handles: pick(ui, 'cutoff resonance low high') },
+          { name: 'Modes', handles: pick(ui, 'mode freeze match listen') }
+        ])), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),
             stage(picture(ui, curve(ui)))),

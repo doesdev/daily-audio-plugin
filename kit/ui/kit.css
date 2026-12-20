@@ -193,6 +193,8 @@ button { cursor: pointer; }
 }
 
 .kit-wordmark .kit-name {
+  display: inline-flex;
+  align-items: center;
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.03em;
@@ -235,6 +237,23 @@ button { cursor: pointer; }
   align-items: center;
   justify-content: flex-end;
   gap: 10px;
+}
+
+/* A choice of a product's own, in the header. */
+.kit-picker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--target);
+  max-width: 190px;
+  padding: 0 10px 0 16px;
+  border: 0;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 /* Play and record, for a product that keeps time of its own. */
@@ -1130,7 +1149,7 @@ button { cursor: pointer; }
 
 .kit-drawer {
   position: absolute;
-  z-index: 7;
+  z-index: 4;
   right: 18px;
   bottom: 18px;
   width: min(440px, calc(100% - 36px));
@@ -1220,6 +1239,46 @@ button { cursor: pointer; }
 }
 
 .kit-themes-left b { font-weight: 500; color: var(--ink); }
+
+/* Settings in rows, for a drawer of a product's own. */
+.kit-drawer-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+
+.kit-drawer .kit-rows { flex: none; overflow: visible; }
+
+.kit-rows .kit-slider-track { flex: none; width: 130px; }
+
+.kit-row-value {
+  flex: none;
+  width: 76px;
+  text-align: right;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.kit-row-pick {
+  flex: none;
+  max-width: 190px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kit-prefs-row[data-held] .kit-slider-thumb,
+.kit-prefs-row[data-held] .kit-slider-fill { background: var(--touch); }
 
 /* ---- groups */
 

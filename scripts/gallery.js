@@ -332,7 +332,13 @@ export const SCENES = [
     name: 'task',
     page: 'product',
     size: EQ_SIZE,
-    steps: [['click', '.kit-starts'], ['away']]
+    steps: [['click', { sel: '.kit-starts', text: 'Edit notes' }], ['away']]
+  },
+  {
+    name: 'rows',
+    page: 'product',
+    size: EQ_SIZE,
+    steps: [['click', { sel: '.kit-starts', text: 'More' }], ['away']]
   },
   {
     name: 'eq',

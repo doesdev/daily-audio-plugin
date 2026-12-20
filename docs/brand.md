@@ -20,7 +20,7 @@ It ships everywhere a plugin does, and it is said one way.
 
 ## A product of its own
 
-A product on the kit that is not one of the daily plugins wears its own wordmark at the top left of the glass, where they wear the mark, with "by DAP" under it: `header(ui, { wordmark: 'name' })`. The owner's decision, 20 December 2026. DAP remains its vendor (`kit::VENDOR`), and it keeps to everything else here.
+A product on the kit that is not one of the daily plugins wears its own wordmark at the top left of the glass, where they wear the mark, with "by DAP" under it: `header(ui, { wordmark: 'name' })`. The wordmark may be the product's own drawing of its name, a sign beside the letters say, given as elements; its letters are still set in the kit's face. The owner's decision, 20 December 2026. DAP remains its vendor (`kit::VENDOR`), and it keeps to everything else here.
 
 ## The mark
 
