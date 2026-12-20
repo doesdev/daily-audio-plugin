@@ -1520,11 +1520,14 @@ export const mount = (build, opts = {}) => {
     const open = document.querySelector(
       '.kit-sheet[data-panel], .kit-drawer')
     const waiting = store.get().learn?.waiting != null
-    if (!open && !waiting) return
+    const task = document.querySelector('#app > [data-task]')
+    if (!open && !waiting && !task) return
     event.stopImmediatePropagation()
-    // A setting waiting for a controller stops waiting.
+    // A panel goes first, then a setting waiting for a controller
+    // stops waiting, and only then does a task give the window back.
     if (open) closePanel()
-    else post({ type: 'learn', id: null })
+    else if (waiting) post({ type: 'learn', id: null })
+    else closeTask()
   })
   let built = false
   store.on((state) => {
@@ -2465,6 +2468,60 @@ export const header = (ui, opts = {}) => {
     opts.extra,
     h('div.kit-tools', {}, tools(ui)))
 }
+
+// ---- a task that takes the window
+
+// Some work wants the whole window for a while and then gives it
+// back: editing what was played, a calibration in steps. It is still
+// a glass over a sheet (`parts`, built as any page is), with a header
+// that says what it is and has Back. What was there waits under it,
+// untouched, and is as it was left when the task is put away by Back,
+// by Escape, or by `closeTask()`.
+//
+// The task's parts go in ahead of the page's, so everything that
+// looks for the sheet or the glass (a panel, help along the foot)
+// finds the task's while it is open.
+export const closeTask = () => {
+  const app = document.getElementById('app')
+  const mine = [...(app?.querySelectorAll(':scope > [data-task]') ?? [])]
+  if (!mine.length) return false
+  closePanel()
+  mine.forEach((part) => part.remove())
+  app.querySelectorAll(':scope > [data-under]').forEach((el) => {
+    el.hidden = false
+    delete el.dataset.under
+  })
+  window.dispatchEvent(new Event('kit-task'))
+  return true
+}
+
+export const openTask = (name, parts) => {
+  const app = document.getElementById('app')
+  if (!app) return
+  closeTask()
+  closePanel()
+  ;[...app.children].filter((el) => !el.hidden).forEach((el) => {
+    el.hidden = true
+    el.dataset.under = 'true'
+  })
+  const mine = parts.flat().filter(Boolean)
+  mine.forEach((part) => { part.dataset.task = name })
+  app.prepend(...mine)
+  window.dispatchEvent(new Event('kit-task'))
+  app.querySelector('.kit-back')?.focus()
+}
+
+// The header of a task: Back, what the task is, and whatever the
+// task puts beside that (`opts.extra`).
+export const taskHeader = (name, opts = {}) =>
+  h('header.kit-header.kit-task-header', {},
+    h('button.kit-back', { type: 'button', onclick: closeTask }, 'Back'),
+    h('h1.kit-task-name', {}, name),
+    h('div.kit-task-extra', {}, opts.extra))
+
+// A pill that starts something: opening a task, say.
+export const starts = (name, run) =>
+  h('button.kit-option.kit-starts', { type: 'button', onclick: run }, name)
 
 // ---- play and record: for a product that keeps time of its own
 

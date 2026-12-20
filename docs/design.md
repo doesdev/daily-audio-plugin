@@ -156,6 +156,12 @@ A panel that belongs to one control (a preset list, a band's Mix) still opens in
 
 The owner chose this on the design canvas on 20 December 2026, over the settings panel that lay across the sheet: it reads better, and a product with more depth than a daily plugin (an Advanced with a hundred rows, a list of takes) needs it.
 
+## A task that takes the window
+
+Some work wants the whole window for a while and then gives it back: editing what was played, a calibration in steps. A task is still a glass over a sheet, with its own picture and its own settings, and a header that has Back, the task's name, and whatever the task puts beside that. What was there waits under it and is as it was left. Back, or Escape once nothing else is open, puts it away (`openTask`, `taskHeader`, `closeTask`).
+
+Three kinds of window, then, and which to use: the editor itself; the drawer, for what is deep and used beside the editor; a task, for work that needs all of it.
+
 ## Type
 
 One family, Bricolage Grotesque, carried in the page so an editor
