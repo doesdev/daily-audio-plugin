@@ -2563,12 +2563,14 @@ export const picker = (label, opts) => {
     'aria-label': label,
     onclick: () => {
       const box = button.getBoundingClientRect()
-      popup(opts.items().map(([name, on, run]) => [
+      const items = opts.items()
+      popup(items.map(([name, on, run]) => [
         name, on ? 'chosen' : 'blank', '', () => {
           run()
           button.refresh()
         }
-      ]), [box.left, box.bottom + 6])
+      ]), [box.left, box.bottom + 6],
+      Math.max(0, items.findIndex(([, on]) => on)))
     }
   }, said, icon('chevron'))
   button.refresh = () => { said.textContent = opts.said() }
@@ -2676,7 +2678,10 @@ const pasteValue = (handle) => {
 
 // A menu at a point: [name, icon, key, run] a row. A press anywhere
 // else, or Escape, puts it away.
-const popup = (items, [x, y]) => {
+// `first` is the item it opens on, where one of them is the one
+// chosen now. A list longer than the window keeps inside it and
+// scrolls.
+const popup = (items, [x, y], first = 0) => {
   const app = document.getElementById('app')
   const close = () => {
     menu.remove()
@@ -2693,6 +2698,7 @@ const popup = (items, [x, y]) => {
     items.filter(Boolean).map(([name, glyph, key, run]) => h('button', {
       type: 'button', role: 'menuitem', onclick: () => { close(); run() }
     }, icon(glyph), h('span', {}, name), h('kbd', {}, key))))
+  menu.style.maxHeight = `${app.clientHeight - 16}px`
   app.append(menu)
   const zoom = Number(app.style.zoom) || 1
   const box = app.getBoundingClientRect()
@@ -2700,11 +2706,12 @@ const popup = (items, [x, y]) => {
   const top = (y - box.top) / zoom
   const mostLeft = app.clientWidth - menu.offsetWidth - 8
   const mostTop = app.clientHeight - menu.offsetHeight - 8
-  menu.style.left = `${Math.min(left, mostLeft)}px`
-  menu.style.top = `${Math.min(top, mostTop)}px`
+  menu.style.left = `${Math.max(8, Math.min(left, mostLeft))}px`
+  menu.style.top = `${Math.max(8, Math.min(top, mostTop))}px`
   window.addEventListener('pointerdown', away, true)
   window.addEventListener('keydown', escape, true)
-  menu.querySelector('button').focus()
+  const all = [...menu.querySelectorAll('button')]
+  ;(all[first] ?? all[0]).focus()
   return menu
 }
 

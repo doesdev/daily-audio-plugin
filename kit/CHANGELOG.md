@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A list that opens from a pill or a right-click and is longer than the window now stays inside the window and scrolls, where it used to run off the top, and a picker's list opens on the one chosen.
 - A product can show a list of its own things to pick one from: `ownList(items)`, each `[title, about, chosen, press, end]`, a row to a thing with the chosen one lifted, walked by the arrows, Home and End and picked by Enter or Space. With nothing in it, it says the words given as `empty`. Nothing uses it yet but the gallery.
 - A drawer with more tabs than fit no longer cuts the last ones off: the strip slides, fades on the side where there are more, keeps the chosen tab in view, and moves by the arrows, Home and End.
 - A tab of a product's drawer can hold rows of the product's own beside its settings, for what is neither a setting nor the host's: `{ name, handles, own }`, where `own(again)` returns rows made with `ownRow(title, about, ...controls)`, `ownOptions` (a choice as pills) and `ownValue` (words where a value would be), and `again()` draws the tab again where it stands. Nothing uses it yet but the gallery.

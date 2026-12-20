@@ -2610,6 +2610,41 @@ test('a drawer with more tabs than fit shows there are more and reaches each', a
   }))
 })
 
+test('a list longer than the window stays inside it and scrolls', async (
+  assert
+) => {
+  await onGallery('product', [], async (tab) => {
+    await tab.evaluate(`import('./kit/kit.js').then((kit) => {
+      const long = kit.picker('Family', {
+        said: () => 'Long',
+        items: () => Array.from({ length: 40 }, (_, i) =>
+          ['Family ' + (i + 1), i === 30, () => {}])
+      })
+      long.id = 'long'
+      document.querySelector('.kit-header').append(long)
+      return true
+    })`)
+    await click(tab, '#long')
+    const [inside, scrolls, shows] = await tab.evaluate(`(() => {
+      const app = document.getElementById('app').getBoundingClientRect()
+      const menu = document.querySelector('.kit-pop')
+      const r = menu.getBoundingClientRect()
+      const on = [...menu.querySelectorAll('button')][30]
+        .getBoundingClientRect()
+      return [
+        r.top >= app.top && r.bottom <= app.bottom + 1,
+        menu.scrollHeight > menu.clientHeight,
+        on.top >= r.top && on.bottom <= r.bottom + 1
+      ]
+    })()`)
+    // All of it is in the window, the rest is a scroll away, and it
+    // opens on the one that is chosen.
+    assert.true(inside)
+    assert.true(scrolls)
+    assert.true(shows)
+  })
+})
+
 test('a list of things of a product is picked from by press and by key', async (
   assert
 ) => {
