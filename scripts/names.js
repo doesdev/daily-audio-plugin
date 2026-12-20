@@ -63,7 +63,9 @@ export const OTHERS = [
   'Zeptosecond', 'CA Additive', 'Filterscape', 'SoundGhost', 'Cableguys',
   'PanShaper', 'Sound Particles', 'Brightness Panner', 'Energy Panner',
   'Brauer Motion', 'Pivotuner', 'Volkov', 'Entonal', 'Node Audio',
-  'Harmor', 'Soniccouture', 'BeepStreet'
+  'Harmor', 'Soniccouture', 'BeepStreet', 'Sound Radix', 'Drum Leveler',
+  'MDrumLeveler', 'Oxford Drum Gate', '23DSP', 'PumpComp', 'HARMONICO',
+  'Spectral Mass Rebalance'
 ]
 
 // Who a register may name that is not a product measured against: a
