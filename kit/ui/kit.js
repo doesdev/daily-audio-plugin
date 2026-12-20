@@ -2276,6 +2276,8 @@ const inkOf = (el) => {
 // into bands.
 // `opts.drag` makes the picture itself the control: `{ x, y }` are
 // settings moved by dragging across and up, as one gesture.
+// The element's own `refresh()` has it drawn again, for a picture of
+// something the kit does not know has changed.
 export const picture = (ui, draw, opts = {}) => {
   const canvas = h('canvas')
   const el = h('div.kit-picture', {
@@ -2322,6 +2324,9 @@ export const picture = (ui, draw, opts = {}) => {
   // does. Drawn again at the new size, it is never shown stretched.
   new ResizeObserver(ask).observe(el)
   requestAnimationFrame(paint)
+  // For a picture of something neither a setting nor a meter nor the
+  // side's words: the product says when that has changed.
+  el.refresh = ask
   return el
 }
 

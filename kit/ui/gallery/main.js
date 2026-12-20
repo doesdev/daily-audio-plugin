@@ -229,7 +229,11 @@ const PAGES = {
         ])), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),
-            stage(picture(ui, curve(ui)))),
+            stage(picture(ui, (pen) => {
+              // Counted, for the test of a picture asked to draw again.
+              window.pictured = (window.pictured ?? 0) + 1
+              curve(ui)(pen)
+            }))),
           sheet(
             values(
               slider(ui.p.resonance, {

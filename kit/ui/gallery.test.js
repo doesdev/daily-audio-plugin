@@ -2803,6 +2803,32 @@ test('a row of a list has things to do to it, by press and by key', async (
   }))
 })
 
+test('a picture draws again when the product says what it shows has changed', async (
+  assert
+) => {
+  await onGallery('product', [], async (tab) => {
+    await click(tab, { sel: '.kit-starts', text: 'Edit notes' })
+    const frame = 'new Promise((done) => requestAnimationFrame(() => ' +
+      'requestAnimationFrame(() => done(window.pictured))))'
+    // Once it has been laid out and drawn, left alone it is not
+    // drawn again.
+    const settled = async (last, tries = 20) => {
+      const next = await tab.evaluate(frame)
+      return next === last || !tries ? next : settled(next, tries - 1)
+    }
+    const before = await settled(await tab.evaluate(frame))
+    assert.is(await tab.evaluate(frame), before)
+    // Asked twice before a frame, it is drawn once.
+    await tab.evaluate(`(() => {
+      const picture = document.querySelector('[data-task] .kit-picture')
+      picture.refresh()
+      picture.refresh()
+      return true
+    })()`)
+    assert.is(await tab.evaluate(frame), before + 1)
+  })
+})
+
 test('rows of a product look the same in a task as in a drawer', async (
   assert
 ) => {

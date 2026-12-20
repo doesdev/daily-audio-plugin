@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A picture can be asked to draw again: the element `picture` returns has a `refresh()`, for a picture of something of the product's own that is neither a setting, a meter nor what its side said.
 - A product's own rows can sit on a task's sheet as well as in a drawer: `ownRows(...rows)`, and they look the same in both.
 - A row of a product's own list can have more done to it than being picked: a sixth thing in its item, `[[name, run, key]]`, gives the row a button at its end that opens those as a list, and a key that does one from the row. When a row goes, the keyboard stays on a row.
 - The rule for `process` is said more exactly: it never allocates and never waits. A lock may be tried there with `try_lock` and never waited on.
