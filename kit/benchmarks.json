@@ -2031,14 +2031,15 @@
           "does": "Its browser lists a row to an item with a line about it and a value at the end, searched as it is typed in, with tags to narrow it"
         }
       ],
-      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything.",
+      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything. A row may have more that can be done to it: a button at its end, named for the row, opens those as a list, right from a row goes to the button and left comes back, and each may name a key (Delete, F2) that does it from the row. When a row goes the keyboard stays on a row.",
       "verdict": "under",
-      "gap": "No tags to narrow by, nothing to do to a row but pick it (no rename, delete or drag out), and a long list is not drawn a window at a time, so thousands of rows would be slow.",
-      "next": "In its first product: something to do to a row",
+      "gap": "No tags to narrow by, no typing a new name into a row where it stands, no dragging a row out, no picking several at once, and a long list is not drawn a window at a time, so thousands of rows would be slow.",
+      "next": "In its first product: a row dragged out to the host",
       "proof": [
         "a list of things of a product is picked from by press and by key",
         "a list of a product with nothing in it says so",
-        "typing in a field of a product is told to it, and the arrow goes to its list"
+        "typing in a field of a product is told to it, and the arrow goes to its list",
+        "a row of a list has things to do to it, by press and by key"
       ]
     },
     {
