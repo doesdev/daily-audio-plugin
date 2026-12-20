@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- What a person chose for every editor (the theme, how much a page shows, how the meters behave) is kept in one small file of plain words, `choices.json` in the machine's own folder of ours, and no longer in the store. It still holds in every host and an open editor still follows another within a moment; a person can now read it and change it by hand. `kit_webui::choices::Choices::installed()` takes no name, and `kit-webui` no longer needs `kit-store-client`. The store stays in the tree, parked, and no release carries its library: `pack({ store: true })` in `scripts/setup.js` is the way back (`docs/decisions/0015`).
 - A plugin's side can move a setting, which the host hears of as it
   would a move by hand (`Hand::set`), and can have a meter say words
   where it would say a number, a note's name for one (`Hand::name`).

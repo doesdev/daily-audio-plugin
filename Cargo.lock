@@ -1249,7 +1249,6 @@ name = "kit-webui"
 version = "0.1.0"
 dependencies = [
  "kit",
- "kit-store-client",
  "serde_json",
  "windows-link",
  "wry",
