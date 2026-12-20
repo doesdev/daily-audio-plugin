@@ -1289,6 +1289,70 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
 }
 
+/* A list of a product's own: a row each, the chosen one lifted, the
+   words at its end set apart as a value's are. */
+.kit-own-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 0;
+}
+
+.kit-own-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: var(--target);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.kit-own-item:hover { background: var(--track); }
+
+.kit-own-item[aria-selected='true'] {
+  background: var(--chosen);
+  color: var(--on-chosen);
+  box-shadow: var(--glow);
+}
+
+.kit-own-item-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kit-own-item-name b { font-size: 15px; font-weight: 500; }
+
+.kit-own-item-name small {
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-own-item[aria-selected='true'] small { color: inherit; opacity: 0.75; }
+
+.kit-own-item-end {
+  flex: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.kit-own-none {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+
 .kit-drawer .kit-own + .kit-rows .kit-prefs-row:first-child {
   border-top: 1px solid var(--track);
 }

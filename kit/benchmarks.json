@@ -2008,10 +2008,35 @@
       ],
       "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place.",
       "verdict": "under",
-      "gap": "Only pills and words: a product's own row has no line with a thumb, no list and nothing to type in, and the kit does not carry its state for it, so the product keeps it and says when to draw again. A long list of things (takes, files) with a row each and something to do to each is not here.",
-      "next": "In its first product: a list of things of the product's own, each with what can be done to it",
+      "gap": "Only pills and words: a product's own row has no line with a thumb, no list and nothing to type in, and the kit does not carry its state for it, so the product keeps it and says when to draw again. A list of things is its own element (a-list-of-a-product-s-own).",
+      "next": "In its first product: a line with a thumb and a place to type, where its own state needs them",
       "proof": [
         "a tab of a drawer holds rows of a product beside its settings"
+      ]
+    },
+    {
+      "id": "a-list-of-a-product-s-own",
+      "what": "A list of things that are the product's own to pick one from: its takes, its scales, its files",
+      "covers": [
+        "ownList"
+      ],
+      "leaders": [
+        {
+          "who": "Celemony Melodyne",
+          "does": "Its scale and tuning browser is a list with a row to a scale, the one in use marked, walked by the arrow keys"
+        },
+        {
+          "who": "Native Instruments Kontakt",
+          "does": "Its browser lists a row to an item with a line about it and a value at the end, searched as it is typed in, with tags to narrow it"
+        }
+      ],
+      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet.",
+      "verdict": "under",
+      "gap": "No search, no narrowing, nothing to do to a row but pick it (no rename, delete or drag out), and a long list is not drawn a window at a time, so thousands of rows would be slow.",
+      "next": "In its first product: something to do to a row, and typing to find one",
+      "proof": [
+        "a list of things of a product is picked from by press and by key",
+        "a list of a product with nothing in it says so"
       ]
     },
     {

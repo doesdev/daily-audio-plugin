@@ -3614,6 +3614,50 @@ export const ownOptions = (items) => items.map(([name, on, press]) =>
 
 export const ownValue = (words) => h('output.kit-row-value', {}, words)
 
+// A list of things of a product's own to pick one from (its takes,
+// its scales): `items` are [title, about, chosen, press, end], `end`
+// being a word or two at the row's far side. One row holds the
+// keyboard's place, the chosen one; the arrows, Home and End walk
+// from it and Enter or Space picks. With nothing in it, it says
+// `empty` and is no list.
+export const ownList = (items, { empty = '', label = '' } = {}) => {
+  if (!items.length) return h('p.kit-own-none', {}, empty)
+  const start = Math.max(0, items.findIndex(([, , on]) => on))
+  const list = h('div.kit-own-list', { role: 'listbox', 'aria-label': label },
+    items.map(([title, about, on, press, end], i) =>
+      h('button.kit-own-item', {
+        type: 'button',
+        role: 'option',
+        'aria-selected': String(Boolean(on)),
+        tabindex: i === start ? 0 : -1,
+        onclick: press
+      },
+      h('span.kit-own-item-name', {},
+        h('b', {}, title), about ? h('small', {}, about) : null),
+      end ? h('span.kit-own-item-end', {}, end) : null)))
+  const STEP = {
+    ArrowUp: (at) => at - 1,
+    ArrowDown: (at) => at + 1,
+    Home: () => 0,
+    End: () => items.length - 1
+  }
+  list.addEventListener('keydown', (event) => {
+    const all = [...list.children]
+    const at = all.indexOf(document.activeElement)
+    if (at < 0) return
+    // Picked here and not left to the button, so that it is one pick
+    // however the key reached the page.
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      return all[at].click()
+    }
+    if (!STEP[event.key]) return
+    event.preventDefault()
+    all[Math.max(0, Math.min(all.length - 1, STEP[event.key](at)))].focus()
+  })
+  return list
+}
+
 // A drawer of a product's own, beside Settings: `tabs` is [{ name,
 // handles, own }], each a tab of rows. `handles` are settings; `own`
 // makes the product's own rows, which come first, and is given a

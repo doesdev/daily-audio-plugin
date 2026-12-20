@@ -6,7 +6,7 @@ import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
   slider, play, record, openTask, taskHeader, starts, drawer, picker,
-  ownRow, ownOptions, ownValue,
+  ownRow, ownOptions, ownValue, ownList,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -138,7 +138,9 @@ const PAGES = {
   // A product of its own: its wordmark and who made it, and a
   // transport, where a daily plugin has the mark and its name.
   product: (ui) => {
-    const going = { play: false, record: false, part: 'Voice', grid: '1/16' }
+    const going = {
+      play: false, record: false, part: 'Voice', grid: '1/16', take: 'Take 3'
+    }
     const button = (make, key) => make({
       on: () => going[key], press: () => { going[key] = !going[key] }
     })
@@ -176,7 +178,17 @@ const PAGES = {
                   }
                 ]))),
               ownRow('Last take', null,
-                ownValue(`Cleaned to ${going.grid}`))
+                ownValue(`Cleaned to ${going.grid}`)),
+              ownList([
+                ['Take 3', 'Voice, 8 bars', '0:16'],
+                ['Take 2', 'Voice, 4 bars', '0:08'],
+                ['Take 1', 'Bass, 8 bars', '0:16']
+              ].map(([name, about, end]) => [
+                name, about, name === going.take, () => {
+                  going.take = name
+                  again()
+                }, end
+              ]), { label: 'Takes' })
             ]
           },
           { name: 'Instrument', handles: pick(ui, 'low high') },
