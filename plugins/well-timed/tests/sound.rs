@@ -71,6 +71,7 @@ fn play(
             tempo: song.map(|s| s.tempo),
             beats: song.map(|s| s.from + gone * s.tempo / 60.0),
             sample: None,
+            ..Transport::default()
         };
         let mut made = [vec![0.0; n], vec![0.0; n]];
         runner.run(

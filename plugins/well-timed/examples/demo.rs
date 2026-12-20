@@ -69,6 +69,7 @@ fn played(tempo: f64, settings: &[(usize, f64)], chords: &[Chord], frames: usize
             tempo: Some(tempo),
             beats: Some(start as f64 / RATE as f64 * tempo / 60.0),
             sample: None,
+            ..Transport::default()
         };
         runner.run(
             n,
