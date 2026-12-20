@@ -1,6 +1,7 @@
 //! Any kit plugin as a VST3: a factory with two classes, the audio
 //! side and the host-facing side, both written once here against the
-//! plugin's spec. A plugin's crate says `kit_vst3::export!(Mine);`.
+//! plugin's spec. A plugin's crate says `kit_vst3::export!(Mine);`,
+//! or names several to ship them in one library.
 
 // The SDK's enums are i32 on Windows and u32 elsewhere, so their casts
 // are needed on one platform and not on the other.
@@ -21,10 +22,9 @@ pub use processor::Processor;
 
 use kit::{Plugin, Spec};
 use std::ffi::c_void;
-use std::marker::PhantomData;
 use strings::copy_cstring;
 use vst3::Steinberg::*;
-use vst3::{Class, ComWrapper, uid};
+use vst3::{Class, ComPtr, ComWrapper, uid};
 
 const SDK_VERSION: &str = "VST 3.8.0";
 
@@ -32,65 +32,92 @@ pub(crate) fn class_id(id: [u32; 4]) -> TUID {
     uid(id[0], id[1], id[2], id[3])
 }
 
-/// The plugin's factory: what a host asks the library for first.
-pub struct Factory<P: Plugin>(PhantomData<fn() -> P>);
+/// One plugin as a library lists it: what a host is told of it, and
+/// how its audio side is made. Its type is known only here.
+pub struct Listed {
+    spec: Spec,
+    adopt: kit::state::Adopt,
+    processor: fn() -> Option<ComPtr<FUnknown>>,
+}
 
-impl<P: Plugin> Default for Factory<P> {
-    fn default() -> Self {
-        Self(PhantomData)
+/// Plugin `P`, to be listed in a library's factory.
+pub fn listed<P: Plugin>() -> Listed {
+    Listed {
+        spec: Spec::of::<P>(),
+        adopt: P::adopt,
+        processor: || ComWrapper::new(Processor::<P>::new()).to_com_ptr::<FUnknown>(),
     }
 }
 
-impl<P: Plugin> Class for Factory<P> {
+/// A library's factory: what a host asks it for first. Most libraries
+/// list one plugin. One that lists more, an instrument and an effect
+/// built on the same engine, gives each its own audio class, and may
+/// give them one controller class between them by giving them the
+/// same controller id: they must then have the same settings and
+/// meters, which the conformance check holds them to.
+pub struct Factory(Vec<Listed>);
+
+impl Factory {
+    pub fn of(list: Vec<Listed>) -> Self {
+        Self(list)
+    }
+
+    // Every class, in the order a host is told of them: each plugin's
+    // audio side, then each controller, once however many share it.
+    fn classes(&self) -> Vec<(TUID, &'static str, &'static str, &Listed)> {
+        let audio = self.0.iter().map(|listed| {
+            let sub = listed.spec.category.vst3(listed.spec.info.role);
+            let cid = class_id(listed.spec.info.vst3_processor);
+            (cid, "Audio Module Class", sub, listed)
+        });
+        let mut seen: Vec<[u32; 4]> = Vec::new();
+        let controllers = self.0.iter().filter_map(|listed| {
+            let id = listed.spec.info.vst3_controller;
+            if seen.contains(&id) {
+                return None;
+            }
+            seen.push(id);
+            Some((class_id(id), "Component Controller Class", "", listed))
+        });
+        // Collected in two goes: the second borrows `seen`.
+        let mut all: Vec<_> = audio.collect();
+        all.extend(controllers);
+        all
+    }
+}
+
+impl Class for Factory {
     type Interfaces = (IPluginFactory2,);
 }
 
-// (class id, category, subcategories) for each class, by index.
-fn classes(spec: &Spec) -> [(TUID, &'static str, &'static str); 2] {
-    let sub = spec.category.vst3(spec.info.role);
-    [
-        (
-            class_id(spec.info.vst3_processor),
-            "Audio Module Class",
-            sub,
-        ),
-        (
-            class_id(spec.info.vst3_controller),
-            "Component Controller Class",
-            "",
-        ),
-    ]
-}
-
-impl<P: Plugin> IPluginFactoryTrait for Factory<P> {
+impl IPluginFactoryTrait for Factory {
     unsafe fn getFactoryInfo(&self, info: *mut PFactoryInfo) -> tresult {
-        let Some(info) = (unsafe { info.as_mut() }) else {
+        let (Some(info), Some(first)) = (unsafe { info.as_mut() }, self.0.first()) else {
             return kInvalidArgument;
         };
 
-        copy_cstring(P::INFO.vendor, &mut info.vendor);
-        copy_cstring(P::INFO.url, &mut info.url);
+        copy_cstring(first.spec.info.vendor, &mut info.vendor);
+        copy_cstring(first.spec.info.url, &mut info.url);
         copy_cstring("", &mut info.email);
         info.flags = PFactoryInfo_::FactoryFlags_::kUnicode as int32;
         kResultOk
     }
 
     unsafe fn countClasses(&self) -> i32 {
-        2
+        self.classes().len() as i32
     }
 
     unsafe fn getClassInfo(&self, index: i32, info: *mut PClassInfo) -> tresult {
-        let classes = classes(&Spec::of::<P>());
-        let (Some(&(cid, category, _)), Some(info)) =
-            (classes.get(index as usize), unsafe { info.as_mut() })
-        else {
+        let classes = self.classes();
+        let at = usize::try_from(index).ok().and_then(|i| classes.get(i));
+        let (Some(&(cid, category, _, listed)), Some(info)) = (at, unsafe { info.as_mut() }) else {
             return kInvalidArgument;
         };
 
         info.cid = cid;
         info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances as int32;
         copy_cstring(category, &mut info.category);
-        copy_cstring(P::INFO.name, &mut info.name);
+        copy_cstring(listed.spec.info.name, &mut info.name);
         kResultOk
     }
 
@@ -105,12 +132,22 @@ impl<P: Plugin> IPluginFactoryTrait for Factory<P> {
         }
 
         let wanted = unsafe { *(cid as *const TUID) };
-        let instance = if wanted == class_id(P::INFO.vst3_processor) {
-            ComWrapper::new(Processor::<P>::new()).to_com_ptr::<FUnknown>()
-        } else if wanted == class_id(P::INFO.vst3_controller) {
-            ComWrapper::new(Controller::new(Spec::of::<P>(), P::adopt)).to_com_ptr::<FUnknown>()
-        } else {
-            None
+        let audio = self
+            .0
+            .iter()
+            .find(|listed| wanted == class_id(listed.spec.info.vst3_processor));
+        // A controller several plugins share is made from the first
+        // of them: they are held to having the same settings.
+        let controller = self
+            .0
+            .iter()
+            .find(|listed| wanted == class_id(listed.spec.info.vst3_controller));
+        let instance = match (audio, controller) {
+            (Some(listed), _) => (listed.processor)(),
+            (None, Some(listed)) => {
+                ComWrapper::new(Controller::new(listed.spec, listed.adopt)).to_com_ptr::<FUnknown>()
+            }
+            (None, None) => None,
         };
         let Some(instance) = instance else {
             unsafe { *obj = std::ptr::null_mut() };
@@ -122,11 +159,11 @@ impl<P: Plugin> IPluginFactoryTrait for Factory<P> {
     }
 }
 
-impl<P: Plugin> IPluginFactory2Trait for Factory<P> {
+impl IPluginFactory2Trait for Factory {
     unsafe fn getClassInfo2(&self, index: i32, info: *mut PClassInfo2) -> tresult {
-        let classes = classes(&Spec::of::<P>());
-        let (Some(&(cid, category, sub)), Some(info)) =
-            (classes.get(index as usize), unsafe { info.as_mut() })
+        let classes = self.classes();
+        let at = usize::try_from(index).ok().and_then(|i| classes.get(i));
+        let (Some(&(cid, category, sub, listed)), Some(info)) = (at, unsafe { info.as_mut() })
         else {
             return kInvalidArgument;
         };
@@ -134,21 +171,27 @@ impl<P: Plugin> IPluginFactory2Trait for Factory<P> {
         info.cid = cid;
         info.cardinality = PClassInfo_::ClassCardinality_::kManyInstances as int32;
         copy_cstring(category, &mut info.category);
-        copy_cstring(P::INFO.name, &mut info.name);
+        copy_cstring(listed.spec.info.name, &mut info.name);
         info.classFlags = 0;
         copy_cstring(sub, &mut info.subCategories);
-        copy_cstring(P::INFO.vendor, &mut info.vendor);
-        copy_cstring(P::INFO.version, &mut info.version);
+        copy_cstring(listed.spec.info.vendor, &mut info.vendor);
+        copy_cstring(listed.spec.info.version, &mut info.version);
         copy_cstring(SDK_VERSION, &mut info.sdkVersion);
         kResultOk
     }
 }
 
-/// The factory as the pointer `GetPluginFactory` returns.
-pub fn factory<P: Plugin>() -> *mut IPluginFactory {
-    ComWrapper::new(Factory::<P>::default())
+/// The factory for these plugins as the pointer `GetPluginFactory`
+/// returns.
+pub fn factory_of(list: Vec<Listed>) -> *mut IPluginFactory {
+    ComWrapper::new(Factory::of(list))
         .to_com_ptr::<IPluginFactory>()
         .map_or(std::ptr::null_mut(), |p| p.into_raw())
+}
+
+/// The same for one plugin.
+pub fn factory<P: Plugin>() -> *mut IPluginFactory {
+    factory_of(vec![listed::<P>()])
 }
 
 /// Call from the library's exit: frees what the editor registered.
@@ -156,10 +199,11 @@ pub fn unload() {
     kit_webui::unregister();
 }
 
-/// The entry points a VST3 host looks for, for plugin type `$plugin`.
+/// The entry points a VST3 host looks for, for plugin type `$plugin`,
+/// or for several in one library: `export!(Instrument, Effect)`.
 #[macro_export]
 macro_rules! export {
-    ($plugin:ty) => {
+    ($($plugin:ty),+ $(,)?) => {
         #[cfg(target_os = "windows")]
         #[unsafe(no_mangle)]
         extern "system" fn InitDll() -> bool {
@@ -199,7 +243,7 @@ macro_rules! export {
 
         #[unsafe(no_mangle)]
         extern "system" fn GetPluginFactory() -> *mut ::std::ffi::c_void {
-            $crate::factory::<$plugin>().cast()
+            $crate::factory_of(vec![$($crate::listed::<$plugin>()),+]).cast()
         }
     };
 }

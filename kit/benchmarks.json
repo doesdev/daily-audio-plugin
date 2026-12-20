@@ -1995,6 +1995,25 @@
         "the_plugin_s_own_words_go_between_its_page_and_its_side",
         "a plugin's page and its own side have words of their own"
       ]
+    },
+    {
+      "id": "several-plugins-in-a-library",
+      "what": "More than one plugin shipped in one file, as an instrument and an effect on one engine are",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "The VST3 and CLAP formats themselves",
+          "does": "A VST3 factory lists any number of classes and a CLAP factory any number of descriptors; libraries that ship an instrument and an effect together are common, some with one controller class between their audio classes"
+        }
+      ],
+      "ours": "export! takes one plugin or several, for both formats. A VST3 lists each plugin's audio class and each controller class once, however many plugins name it, and makes a shared controller from the first; a CLAP library lists each descriptor and makes the one a host names. Plugins that share a controller are held to the same settings and meters.",
+      "verdict": "meets",
+      "proof": [
+        "a_vst3_library_lists_each_plugin_s_audio_side_and_a_shared_controller_once",
+        "plugins_that_share_a_controller_and_not_their_settings_are_refused",
+        "a_clap_library_lists_each_plugin_and_makes_the_one_a_host_names",
+        "the_entry_points_of_a_library_that_names_several_list_them_all"
+      ]
     }
   ]
 }
