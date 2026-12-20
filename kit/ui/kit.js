@@ -1712,6 +1712,8 @@ export const ICONS = {
   learn: 'M10 4.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M10 10l2.6-2.6',
   chosen: 'M5 10.5l3.2 3.2L15 7',
   blank: '',
+  // Three dots: what else can be done to a row.
+  more: 'M5 10h.01M10 10h.01M15 10h.01',
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   type: 'M4 15.5h12M6 12l1-3.5 6-6 2.5 2.5-6 6z',
   reset: 'M5 10a5 5 0 1 0 1.6-3.7M5 3.5v3h3',
@@ -3622,26 +3624,42 @@ export const ownOptions = (items) => items.map(([name, on, press]) =>
 export const ownValue = (words) => h('output.kit-row-value', {}, words)
 
 // A list of things of a product's own to pick one from (its takes,
-// its scales): `items` are [title, about, chosen, press, end], `end`
-// being a word or two at the row's far side. One row holds the
-// keyboard's place, the chosen one; the arrows, Home and End walk
-// from it and Enter or Space picks. With nothing in it, it says
-// `empty` and is no list.
+// its scales): `items` are [title, about, chosen, press, end, more],
+// `end` being a word or two at the row's far side and `more` what
+// else can be done to the row, each [name, run, key]: a button at
+// the row's end opens them as a list, and `key` (Delete, F2) does
+// one from the row itself. One row holds the keyboard's place, the
+// chosen one; the arrows, Home and End walk from it, right goes to
+// the row's button and left comes back, and Enter or Space picks.
+// With nothing in it, it says `empty` and is no list.
 export const ownList = (items, { empty = '', label = '' } = {}) => {
   if (!items.length) return h('p.kit-own-none', {}, empty)
   const start = Math.max(0, items.findIndex(([, , on]) => on))
+  const offered = (title, more) => h('button.kit-own-more', {
+    type: 'button',
+    tabindex: -1,
+    'aria-haspopup': 'menu',
+    'aria-label': `More for ${title}`,
+    onclick: (event) => {
+      const box = event.currentTarget.getBoundingClientRect()
+      popup(more.map(([name, run, key]) => [name, 'blank', key ?? '', run]),
+        [box.left, box.bottom + 4])
+    }
+  }, icon('more'))
   const list = h('div.kit-own-list', { role: 'listbox', 'aria-label': label },
-    items.map(([title, about, on, press, end], i) =>
-      h('button.kit-own-item', {
-        type: 'button',
-        role: 'option',
-        'aria-selected': String(Boolean(on)),
-        tabindex: i === start ? 0 : -1,
-        onclick: press
-      },
-      h('span.kit-own-item-name', {},
-        h('b', {}, title), about ? h('small', {}, about) : null),
-      end ? h('span.kit-own-item-end', {}, end) : null)))
+    items.map(([title, about, on, press, end, more], i) =>
+      h('div.kit-own-line', { role: 'presentation' },
+        h('button.kit-own-item', {
+          type: 'button',
+          role: 'option',
+          'aria-selected': String(Boolean(on)),
+          tabindex: i === start ? 0 : -1,
+          onclick: press
+        },
+        h('span.kit-own-item-name', {},
+          h('b', {}, title), about ? h('small', {}, about) : null),
+        end ? h('span.kit-own-item-end', {}, end) : null),
+        more?.length ? offered(title, more) : null)))
   const STEP = {
     ArrowUp: (at) => at - 1,
     ArrowDown: (at) => at + 1,
@@ -3649,18 +3667,30 @@ export const ownList = (items, { empty = '', label = '' } = {}) => {
     End: () => items.length - 1
   }
   list.addEventListener('keydown', (event) => {
-    const all = [...list.children]
-    const at = all.indexOf(document.activeElement)
+    const lines = [...list.children]
+    const at = lines.findIndex((line) => line.contains(document.activeElement))
     if (at < 0) return
+    const [row, button] = ['.kit-own-item', '.kit-own-more']
+      .map((sel) => lines[at].querySelector(sel))
+    const onRow = document.activeElement === row
+    if (event.key === 'ArrowRight' && onRow && button) return button.focus()
+    if (event.key === 'ArrowLeft' && !onRow) return row.focus()
+    if (!onRow) return
     // Picked here and not left to the button, so that it is one pick
     // however the key reached the page.
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
-      return all[at].click()
+      return row.click()
+    }
+    const does = items[at][5]?.find(([, , key]) => key === event.key)
+    if (does) {
+      event.preventDefault()
+      return does[1]()
     }
     if (!STEP[event.key]) return
     event.preventDefault()
-    all[Math.max(0, Math.min(all.length - 1, STEP[event.key](at)))].focus()
+    const to = Math.max(0, Math.min(lines.length - 1, STEP[event.key](at)))
+    lines[to].querySelector('.kit-own-item').focus()
   })
   return list
 }
@@ -3781,6 +3811,13 @@ const heldIn = (box) => {
   const all = () => [...box.querySelectorAll('button, input, [tabindex]')]
   const at = all().indexOf(document.activeElement)
   if (at < 0) return null
+  // On a row of a list it goes back to the row in the same place, or
+  // the last if that one has gone, and never to a row's button.
+  const rows = () => [...box.querySelectorAll('.kit-own-item')]
+  const row = rows().indexOf(document.activeElement)
+  if (row >= 0) {
+    return () => (rows()[Math.min(row, rows().length - 1)] ?? all()[0])?.focus()
+  }
   return () => {
     const el = all()[at]
     el?.focus()

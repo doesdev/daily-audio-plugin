@@ -351,6 +351,17 @@ export const SCENES = [
     ]
   },
   {
+    name: 'own-more',
+    page: 'product',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-starts', text: 'More' }],
+      ['click', { sel: '.kit-drawer-tab', text: 'Takes' }],
+      ['click', '.kit-own-line:nth-child(2) .kit-own-more'],
+      ['away']
+    ]
+  },
+  {
     name: 'eq',
     page: 'eq',
     size: EQ_SIZE,
