@@ -1200,16 +1200,34 @@ button { cursor: pointer; }
 
 .kit-drawer .kit-prefs-head { border-top: 0; padding-top: 10px; }
 
+/* More tabs than fit slide under the strip's edges, which fade on
+   the side where there are more. The rule under the strip is drawn
+   inside it, so that the chosen tab's line lies on it. */
 .kit-drawer-tabs {
   flex: none;
   display: flex;
   gap: 18px;
-  border-bottom: 1px solid var(--track);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--track);
+}
+
+.kit-drawer-tabs[data-more='after'] {
+  mask-image: linear-gradient(to left, transparent, #000 44px);
+}
+
+.kit-drawer-tabs[data-more='before'] {
+  mask-image: linear-gradient(to right, transparent, #000 44px);
+}
+
+.kit-drawer-tabs[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 44px,
+    #000 calc(100% - 44px), transparent);
 }
 
 .kit-drawer-tab {
+  flex: none;
   height: calc(var(--target) - 10px);
-  margin-bottom: -1px;
   padding: 0 2px;
   border: 0;
   border-bottom: 2px solid transparent;

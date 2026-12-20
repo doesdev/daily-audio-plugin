@@ -2565,6 +2565,51 @@ test('a task takes the window and gives it back as it was', async (assert) => {
   })
 })
 
+test('a drawer with more tabs than fit shows there are more and reaches each', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const strip = '.kit-drawer-tabs'
+    const more = () => tab.evaluate(
+      `document.querySelector('${strip}').dataset.more ?? ''`)
+    // Whether the chosen tab lies wholly inside the strip.
+    const chosenShows = () => tab.evaluate(`(() => {
+      const box = document.querySelector('${strip}').getBoundingClientRect()
+      const r = document.querySelector(
+        '${strip} [aria-selected="true"]').getBoundingClientRect()
+      return r.left >= box.left - 1 && r.right <= box.right + 1
+    })()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      assert.deepEqual(await tab.evaluate(spills), [])
+      // There are more than fit, and the strip says which way.
+      assert.is(await more(), 'after')
+      assert.true(await chosenShows())
+      // The last is reached by the keys from the first, and shows.
+      await tab.evaluate(
+        `document.querySelector('${strip} [aria-selected="true"]').focus()`)
+      await STEPS.key(tab, ['End'])
+      assert.is(await text(tab, `${strip} [aria-selected="true"]`), 'Stereo')
+      assert.true(await chosenShows())
+      assert.is(await more(), 'before')
+      assert.true(await has(tab,
+        '.kit-drawer .kit-prefs-row[data-key="mid"]'))
+      await STEPS.key(tab, ['ArrowLeft'])
+      assert.is(await text(tab, `${strip} [aria-selected="true"]`), 'Shape')
+      assert.true(await chosenShows())
+      await STEPS.key(tab, ['Home'])
+      assert.is(await text(tab, `${strip} [aria-selected="true"]`), 'Filter')
+      assert.is(await more(), 'after')
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
 test('a tab of a drawer holds rows of a product beside its settings', async (
   assert
 ) => {
