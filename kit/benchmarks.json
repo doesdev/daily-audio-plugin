@@ -1967,6 +1967,27 @@
       ]
     },
     {
+      "id": "a-drawer-of-a-product-s-own",
+      "what": "A product's deeper settings in a drawer of its own: many of them, one to a row, under tabs",
+      "covers": [
+        "rows",
+        "drawer"
+      ],
+      "leaders": [
+        {
+          "who": "Goodhertz (the whole line)",
+          "does": "Every plugin keeps its deeper settings in an Advanced section that opens beside the main ones: rows of a name and a slider with its value, in groups"
+        }
+      ],
+      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title.",
+      "verdict": "under",
+      "gap": "A row's value cannot be typed, nothing marks a row a person has changed from what a preset or a feel set, and there is no way back to that for one row or for all, which a product with a hundred rows wants. No search across tabs.",
+      "next": "In its first product: what was changed by hand is marked, with a way back for a row and for all",
+      "proof": [
+        "a product has a drawer of its own, its settings one to a row"
+      ]
+    },
+    {
       "id": "a-slider-with-a-thumb",
       "what": "A setting that leans between two named things, set on a line with a thumb",
       "covers": [

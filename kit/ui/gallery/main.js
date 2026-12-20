@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  slider, play, record, openTask, taskHeader, starts,
+  slider, play, record, openTask, taskHeader, starts, drawer,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -152,7 +152,10 @@ const PAGES = {
         values(
           slider(ui.p.cutoff, { ui, title: 'Feel', from: 'Quick', to: 'Steady' }),
           value(ui.p.drive, { ui })),
-        foot(ui, starts('Edit notes', () => openTask('Notes', [
+        foot(ui, starts('More', drawer(ui, 'More', [
+          { name: 'Filter', handles: pick(ui, 'cutoff resonance low high') },
+          { name: 'Modes', handles: pick(ui, 'mode freeze match listen') }
+        ])), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),
             stage(picture(ui, curve(ui)))),

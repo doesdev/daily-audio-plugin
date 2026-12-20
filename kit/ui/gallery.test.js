@@ -2548,7 +2548,7 @@ test('a task takes the window and gives it back as it was', async (assert) => {
     await STEPS.slide(tab, [`${key('cutoff')} .kit-slider-track`, 40])
     const left = await tab.evaluate(feel)
 
-    await click(tab, '.kit-starts')
+    await click(tab, { sel: '.kit-starts', text: 'Edit notes' })
     assert.deepEqual(await tab.evaluate(shown), ['Notes', 'Notes'])
     assert.is(await text(tab, '.kit-task-name'), 'Notes')
     assert.deepEqual(await tab.evaluate(spills), [])
@@ -2559,8 +2559,52 @@ test('a task takes the window and gives it back as it was', async (assert) => {
     assert.false(await has(tab, '[data-task]'))
 
     // Escape does the same, after putting away whatever is open in it.
-    await click(tab, '.kit-starts')
+    await click(tab, { sel: '.kit-starts', text: 'Edit notes' })
     await STEPS.key(tab, ['Escape'])
     assert.deepEqual(await tab.evaluate(shown), ['kit-glass', 'kit-sheet'])
+  })
+})
+
+test('a product has a drawer of its own, its settings one to a row', async (
+  assert
+) => {
+  const open = (fn) => withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    try {
+      await fn(tab)
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+  const row = (name) => `.kit-drawer .kit-prefs-row[data-key="${name}"]`
+  const said = (sel) => `document.querySelector('${sel}').textContent`
+  await open(async (tab) => {
+    await click(tab, { sel: '.kit-starts', text: 'More' })
+    assert.is(await text(tab, '.kit-drawer .kit-panel-title'), 'More')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // A range is a line with a thumb and its value in words, moved as
+    // one gesture for the host.
+    const before = await tab.evaluate(said(`${row('cutoff')} .kit-row-value`))
+    await STEPS.slide(tab, [`${row('cutoff')} .kit-slider-track`, 30])
+    const sent = await posted(tab)
+    assert.is(types(sent), 'begin set end')
+    assert.is(sent[1].id, 12)
+    const after = await tab.evaluate(said(`${row('cutoff')} .kit-row-value`))
+    assert.true(after !== before)
+    // The other tab: a short choice is pills, a long one opens a list.
+    await click(tab, { sel: '.kit-drawer-tab', text: 'Modes' })
+    assert.false(await has(tab, row('cutoff')))
+    await click(tab, { sel: `${row('listen')} .kit-option`, text: 'Mid' })
+    assert.is((await posted(tab)).at(-2).id, 19)
+    assert.is(await tab.evaluate(said(`${row('mode')} .kit-row-pick`)), 'Ionian')
+    await click(tab, `${row('mode')} .kit-row-pick`)
+    await click(tab, { sel: '.kit-pop button', text: 'Lydian' })
+    assert.is(await tab.evaluate(said(`${row('mode')} .kit-row-pick`)), 'Lydian')
+    // Done puts it away.
+    await click(tab, '.kit-drawer .kit-done')
+    assert.false(await has(tab, '.kit-drawer'))
   })
 })

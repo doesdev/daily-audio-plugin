@@ -1906,6 +1906,8 @@ const shell = (handle, kind, opts, ...children) => {
   const el = h(`div.kit-control.kit-${kind}`, {
     'data-key': handle.row.key, 'data-id': handle.row.id
   }, children)
+  // Among values a control may take the room of more than one.
+  if (opts.span) el.style.gridColumn = `span ${opts.span}`
   const { ui } = opts
   if (ui) {
     // A control that has no menu of its own still has this one.
@@ -2066,7 +2068,10 @@ export const choice = (handle, opts = {}) => {
   }
   handle.on(show)
   show()
-  return shell(handle, 'choice', opts, h('div.kit-options', {
+  // Pills say what they are; where they do not say what they are a
+  // choice of, `opts.title` is written over them.
+  const title = opts.title ? [h('span.kit-title', {}, opts.title)] : []
+  return shell(handle, 'choice', opts, ...title, h('div.kit-options', {
     role: 'group', 'aria-label': handle.row.title
   }, buttons))
 }
@@ -3482,7 +3487,10 @@ export const fader = (handle, opts = {}) => {
 // whose number is worth reading is a value, which is the rule
 // (docs/design.md, "The controls"). This is for the few that are a
 // leaning between two things, where a number would only pretend.
-export const slider = (handle, opts = {}) => {
+// The line and its thumb alone. `mark()` is the control that wears
+// the purple while it is moved, asked for when it is: it is made
+// after its track.
+const sliderTrack = (handle, mark, ui) => {
   const track = h('div.kit-slider-track', {
     tabindex: 0,
     role: 'slider',
@@ -3490,19 +3498,110 @@ export const slider = (handle, opts = {}) => {
     'aria-label': handle.row.title
   }, h('div.kit-slider-line', {}, h('i.kit-slider-fill')),
   h('i.kit-slider-thumb'))
-  const end = (word) => (word ? [h('span.kit-slider-end', {}, word)] : [])
-  const el = shell(handle, 'slider', opts,
-    h('span.kit-title', {}, opts.title ?? handle.row.short),
-    h('div.kit-slider-row', {}, ...end(opts.from), track, ...end(opts.to)))
   const show = () => {
     track.style.setProperty('--at', handle.value)
     track.setAttribute('aria-valuetext', handle.text)
   }
   handle.on(show)
   show()
-  adjustable(track, handle, el, opts.ui)
+  adjustable(track, handle, { get dataset () { return mark().dataset } }, ui)
+  return track
+}
+
+export const slider = (handle, opts = {}) => {
+  const end = (word) => (word ? [h('span.kit-slider-end', {}, word)] : [])
+  const track = sliderTrack(handle, () => el, opts.ui)
+  const el = shell(handle, 'slider', opts,
+    h('span.kit-title', {}, opts.title ?? handle.row.short),
+    h('div.kit-slider-row', {}, ...end(opts.from), track, ...end(opts.to)))
   return el
 }
+
+// ---- settings in rows, and a drawer of a product's own
+
+// Many settings, one to a row: its name, a line on what it does where
+// it has one, and the setting. A range is a line with a thumb and its
+// value in words beside it; a choice of two or three is pills; a
+// longer one opens a list. For a drawer, where there are more settings
+// than a sheet of large numbers could hold.
+const rowControl = (handle, ui, el) => {
+  const { row } = handle
+  if (row.kind !== 'list') {
+    const said = h('output.kit-row-value')
+    const show = () => { said.textContent = handle.text }
+    handle.on(show)
+    show()
+    return [sliderTrack(handle, el, ui), said]
+  }
+  const last = row.choices.length - 1
+  const at = () => Math.round(handle.value * last)
+  if (last < 3) {
+    const pills = row.choices.map((name, i) =>
+      pill(name, false, () => handle.set(i / last)))
+    const show = () => pills.forEach((one, i) =>
+      one.setAttribute('aria-pressed', String(i === at())))
+    handle.on(show)
+    show()
+    return [h('div.kit-options', { role: 'group', 'aria-label': row.title },
+      pills)]
+  }
+  const button = h('button.kit-row-pick', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    'aria-label': row.title,
+    onclick: () => {
+      const box = button.getBoundingClientRect()
+      popup(row.choices.map((name, i) => [
+        name, i === at() ? 'chosen' : 'blank', '', () => handle.set(i / last)
+      ]), [box.left, box.bottom + 4])
+    }
+  })
+  const show = () => { button.textContent = handle.text }
+  handle.on(show)
+  show()
+  return [button]
+}
+
+export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
+  handles.map((handle) => {
+    const el = h('div.kit-prefs-row.kit-control', {
+      'data-key': handle.row.key, 'data-id': handle.row.id
+    }, h('span.kit-prefs-name', {}, handle.row.title,
+      handle.row.about ? h('small', {}, handle.row.about) : null),
+    ...rowControl(handle, ui, () => el))
+    return hinted(el, ui, handle)
+  }))
+
+// A drawer of a product's own, beside Settings: `tabs` is [{ name,
+// handles }], each a tab of rows. It returns what opens and shuts it.
+export const drawer = (ui, title, tabs) => () => toggleDrawer(
+  title.toLowerCase(), () => {
+    let at = 0
+    const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
+    const body = h('div.kit-drawer-rows')
+    const draw = () => {
+      strip.replaceChildren(...tabs.map(({ name }, i) =>
+        h('button.kit-drawer-tab', {
+          type: 'button',
+          role: 'tab',
+          'aria-selected': String(i === at),
+          onclick: () => {
+            at = i
+            draw()
+          }
+        }, name)))
+      body.replaceChildren(rows(ui, tabs[at].handles))
+    }
+    draw()
+    return [
+      h('div.kit-panel-bar', {},
+        h('b.kit-panel-title', {}, title),
+        h('span.kit-space'),
+        pill('Done', false, closePanel, '.kit-done')),
+      strip,
+      body
+    ]
+  })
 
 // ---- two settings that move as one
 
