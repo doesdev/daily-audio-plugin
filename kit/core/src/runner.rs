@@ -38,6 +38,36 @@ pub struct Transport {
     pub recording: bool,
 }
 
+impl Transport {
+    /// Where it stands `frames` later at `rate`: what a piece of a
+    /// block is told when the block is longer than the host promised.
+    /// A host that gives its place but no tempo is taken at its word
+    /// for the whole block.
+    fn after(self, frames: usize, rate: f32) -> Self {
+        let on = match (self.playing, self.tempo) {
+            (true, Some(tempo)) if tempo.is_finite() => {
+                frames as f64 * tempo / (60.0 * rate as f64)
+            }
+            _ => 0.0,
+        };
+        let beats = self.beats.map(|beats| beats + on);
+        // On into the next bar, if it is known how long one is.
+        let bar = self.bar.map(|bar| match (beats, self.signature) {
+            (Some(beats), Some((top, under))) if top > 0 && under > 0 => {
+                let long = top as f64 * 4.0 / under as f64;
+                bar + ((beats - bar) / long).floor().max(0.0) * long
+            }
+            _ => bar,
+        });
+        Self {
+            sample: self.sample.map(|s| s + frames as i64),
+            beats,
+            bar,
+            ..self
+        }
+    }
+}
+
 /// One block, as `Plugin::process` sees it.
 pub struct Block<'a> {
     frames: usize,
@@ -578,7 +608,7 @@ impl<P: Plugin> Runner<P> {
             for (ch, buf) in self.outs.iter().enumerate() {
                 write(ch, start, &buf[..n]);
             }
-            transport.sample = transport.sample.map(|s| s + n as i64);
+            transport = transport.after(n, self.rate);
             start += n;
         }
         self.pending.clear();
@@ -643,7 +673,7 @@ impl<P: Plugin> Runner<P> {
                 }
                 write(ch, start, &out[..n]);
             }
-            transport.sample = transport.sample.map(|s| s + n as i64);
+            transport = transport.after(n, self.rate);
             start += n;
         }
         self.pending.clear();
@@ -890,6 +920,63 @@ mod tests {
         assert_eq!(out, vec![want.clone(), want]);
         assert_eq!(sent, vec![4, 17, 36], "each a sample late, in order");
         assert_eq!(runner.meters(), [0.08], "the last piece was 8 long");
+    }
+
+    // Says back where each piece it was given stood, as meters.
+    struct Told;
+
+    impl Plugin for Told {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = &[];
+        const METERS: &'static [Param] = &[
+            meter(1, "beats", "Beats").fraction(),
+            meter(2, "bar", "Bar").fraction(),
+        ];
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            let t = block.transport;
+            block.meter(0, t.beats.unwrap_or(0.0) / 100.0);
+            block.meter(1, t.bar.unwrap_or(0.0) / 100.0);
+        }
+    }
+
+    #[test]
+    fn each_piece_of_a_long_block_is_told_where_the_song_stands_at_it() {
+        // Half a second a beat and a tenth of a second a piece, so
+        // the last of eleven pieces starts two beats on.
+        let told = |playing: bool, signature| {
+            let mut runner = Runner::<Told>::new(1_000.0, 100);
+            let transport = Transport {
+                playing,
+                tempo: Some(120.0),
+                beats: Some(11.0),
+                sample: Some(0),
+                signature,
+                bar: Some(8.0),
+                recording: false,
+            };
+            runner.run(1_100, transport, |_, _, _| {}, |_, _, _| {}, |_| {});
+            [runner.meters()[0] * 100.0, runner.meters()[1] * 100.0]
+        };
+        let cases = [
+            (true, Some((4, 4)), [13.0, 12.0]),
+            (true, Some((3, 4)), [13.0, 11.0]),
+            (true, None, [13.0, 8.0]),
+            (false, Some((4, 4)), [11.0, 8.0]),
+        ];
+        for (playing, signature, want) in cases {
+            let got = told(playing, signature);
+            assert!(
+                got.iter().zip(want).all(|(g, w)| (g - w).abs() < 1e-9),
+                "{playing} {signature:?}: {got:?} for {want:?}"
+            );
+        }
     }
 
     #[test]
