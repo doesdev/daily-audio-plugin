@@ -144,6 +144,42 @@ fn process(&mut self, block: &mut Block) {
   the bytes are not a state of its own.
 - A part's name is a short plain word (`a-z`, digits, `-`, `.`).
 
+### A side of its own, off the audio thread
+
+A plugin with more to it than settings, a page and `process`, a
+session that learns something or a worker that plans from what the
+audio heard, has a side of its own (`docs/decisions/0014`): made
+once for an instance, alive whether or not an editor is open, never
+on the audio thread.
+
+```rust
+const BACK: usize = 4096;                  // bytes that may wait
+
+fn side() -> Option<Box<dyn Side>> { Some(Box::new(Mine::default())) }
+
+impl Side for Mine {
+    // The page said tellSide({ pattern: [...] }).
+    fn hear(&mut self, message: &str, hand: &Hand) {
+        hand.keep().put("pattern", message.as_bytes());   // saved, and built for process
+        hand.say("{\"ok\":true}");                        // onSide hears it
+    }
+    // process said block.send_back(bytes).
+    fn heard(&mut self, bytes: &[u8], hand: &Hand) {}
+    // About thirty times a second.
+    fn tick(&mut self, hand: &Hand) {}
+}
+```
+
+- `block.send_back` never waits and never allocates. With no room
+  left of `BACK` the message is not sent and is counted
+  (`hand.dropped()`).
+- A side's calls come one at a time, and `hear` on the host's own
+  thread: long work goes on a thread of the side's own.
+- `hand.set(index, norm)` moves a setting as a hand would: the host
+  is told from the next block and can automate and undo it.
+- `hand.name("note", "A3 +12c")` has the meter with that key say
+  words where it would say its number, until given others or `""`.
+
 ## 4. The editor
 
 Read `docs/design.md` first: it is the bar an editor is held to, the
@@ -407,8 +443,6 @@ settings that show what is new about it.
   from the page: `docs/design.md` lists them.
 - A/B and undo are forgotten when the editor closes. They can be
   kept with the project now (below), and nothing does yet.
-- A way for the editor's page or a plugin's own worker to put a part:
-  today only opening a project does.
 - More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
   Linux; the editor is Windows only. The owner's order, 9 December

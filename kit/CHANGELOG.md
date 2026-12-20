@@ -6,6 +6,18 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A plugin's side can move a setting, which the host hears of as it
+  would a move by hand (`Hand::set`), and can have a meter say words
+  where it would say a number, a note's name for one (`Hand::name`).
+  The kit's meter shows them with nothing written in the plugin's
+  page.
+- A plugin can have a side of its own off the audio thread
+  (`Plugin::side`, `Side`): somewhere for a session or a worker to
+  live for as long as the instance does, editor open or not. Its
+  page talks to it in words of their own (`tellSide`, `onSide`),
+  `process` sends to it without waiting (`Block::send_back`, a ring
+  of `Plugin::BACK` bytes), and it can put the parts kept with the
+  project. A plugin without one is as it was.
 - A plugin that takes MIDI in is handed controllers, a channel's
   pressure and pitch bend in a VST3, with their channel and at their
   sample, as it always was in CLAP: until now only notes arrived
@@ -13,11 +25,6 @@ is in that plugin's own `CHANGELOG.md`.
   whatever channel it comes on. Such a plugin shows a host 2,080
   more hidden parameters, which is how VST3 has it done. Pressure
   now goes out of a VST3 too.
-- A plugin's suite can say a mean ceiling of its own for the budget
-  check, `kit_test::suite!(Plugin, mean: 0.15)`, where the owner has
-  given it more than a tenth of a core and a decision says why.
-  Brimful has 15% (`docs/decisions/0013`). The slowest block is held
-  to half its own length for every plugin as before.
 - A plugin can keep more with a project than its settings: named
   parts of bytes, saved after the settings and read by `process`
   through something the plugin builds for it off the audio thread
@@ -34,6 +41,11 @@ is in that plugin's own `CHANGELOG.md`.
 - Every format loads and saves through one piece of code
   (`state::load`, `state::save`), so none can come to open a project
   the others do not. `Controller::new` takes the plugin's `adopt`.
+- A plugin's suite can say a mean ceiling of its own for the budget
+  check, `kit_test::suite!(Plugin, mean: 0.15)`, where the owner has
+  given it more than a tenth of a core and a decision says why.
+  Brimful has 15% (`docs/decisions/0013`). The slowest block is held
+  to half its own length for every plugin as before.
 
 ## 2026-12-19
 
