@@ -65,7 +65,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 | `runs_on_a_small_stack` | A plugin too large to make and run on half a megabyte of stack, which a host's thread on Windows may not have to spare: box what is large |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
 | `never_allocates` | Any allocation or free in `process` |
-| `is_within_budget` | Over 10% of a core on average, or a block over half its own length |
+| `is_within_budget` | Over 10% of a core on average (15% for Brimful, `docs/decisions/0013`), or a block over half its own length |
 | `loads_in_every_format` | The VST3 or the CLAP describing itself, saving state or sounding unlike the plugin itself |
 
 Write `tests/sound.rs` next: what this plugin does that no other does,
@@ -825,7 +825,7 @@ The rules that come with it:
   or by looking again, until the store has earned more.
 - A project's own state does not go in it.
 
-The setup puts the library in place with the first plugin it
+The store is parked, and since `docs/decisions/0015` no release carries its library: `Client::installed()` fails on every machine until that changes. What a person chose for every editor is in a plain file instead (`kit_webui::choices`). A setup that is given the library puts it in place with the first plugin it
 installs and keeps it in step after (`docs/setup.md`): `home_in`
 gives the folder for a machine's own application data, and the setup
 is held to the same one. A test that needs the library as a plugin

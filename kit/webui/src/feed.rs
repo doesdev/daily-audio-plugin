@@ -39,6 +39,7 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
     let told = Cell::new(None);
     let tied = Cell::new(None);
     let ticks = Cell::new(0);
+    let worded = Cell::new(0);
     Box::new(move || {
         // What the plugin's own side has to say comes first: it is
         // seldom anything, and the sound can wait a tick.

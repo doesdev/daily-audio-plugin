@@ -294,10 +294,10 @@ export const prefsFor = (saved) => Object.fromEntries(
 )
 
 // These and the theme and density are kept by the page, which one
-// host's editors share. Where the host side has a store they are
-// kept there too, each under its own name, so they hold in every
-// host and an editor open somewhere else follows at once: the page
-// says each as it is chosen and is told what the store holds.
+// host's editors share. The host side keeps them too, each under its
+// own name in one small file, so they hold in every host and an
+// editor open somewhere else follows at once: the page says each as
+// it is chosen and is told what is kept. "The store" below is that.
 const CHOSEN = {
   theme: ['light', 'dark', 'system'],
   density: DENSITIES,
@@ -1013,6 +1013,9 @@ export const EMPTY = {
   texts: [],
   levels: [],
   levelTexts: [],
+  // What the plugin's own side has a meter say in place of its
+  // number, by the meter's key.
+  says: {},
   // The person's own presets as the host keeps them, in files; null
   // until it says, and for a host that keeps none.
   files: null,
@@ -1073,6 +1076,9 @@ export const reduce = (state, msg) => {
   }
   if (msg.type === 'presets') {
     return { ...state, files: msg.list, filesDir: msg.dir }
+  }
+  if (msg.type === 'says') {
+    return { ...state, says: msg.texts ?? {} }
   }
   if (msg.type === 'meters') {
     return { ...state, levels: msg.levels, levelTexts: msg.levelTexts }
@@ -1215,9 +1221,17 @@ const meterHandle = (store, index) => ({
   index,
   get row () { return store.get().meters[index] },
   get value () { return store.get().levels[index] ?? 0 },
-  get text () { return store.get().levelTexts[index] ?? '' },
+  // Words the plugin's own side has it say, a note's name for one,
+  // where it would say its number; null when it has none.
+  get named () {
+    const { says, meters } = store.get()
+    return says[meters[index]?.key] ?? null
+  },
+  get text () { return this.named ?? store.get().levelTexts[index] ?? '' },
   on: (fn) => store.on((s, prev) => {
-    if (s.levels[index] !== prev.levels[index]) fn()
+    const key = s.meters[index]?.key
+    const renamed = s.says[key] !== prev.says[key]
+    if (s.levels[index] !== prev.levels[index] || renamed) fn()
   })
 })
 
@@ -2069,6 +2083,7 @@ export const meter = (handle, opts = {}) => {
     segments))
   let hold = { level: 0, at: 0 }
   let said = handle.text
+  let named = handle.named !== null
   let release = null
   // The bar rises at once and falls at a steady pace, so a level that
   // jumps about every reading can still be read.
@@ -2093,7 +2108,9 @@ export const meter = (handle, opts = {}) => {
     hold = held(hold, handle.value, performance.now(), ms)
     // The number is the peak that is held, in the host's own words
     // for it, not whatever the last reading happened to be.
-    if (hold !== before) said = handle.text
+    // Words the plugin has it say are said as they are, at once.
+    if (hold !== before || handle.named !== null || named) said = handle.text
+    named = handle.named !== null
     shown = Math.max(shown, handle.value)
     bar()
     if (shown > handle.value + 1e-4 && !falling) {
