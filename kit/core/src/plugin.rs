@@ -4,7 +4,7 @@
 use crate::Param;
 use crate::keep::{Built, Parts};
 use crate::runner::Block;
-use crate::side::Side;
+use crate::side::{Common, Side};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -251,6 +251,15 @@ pub trait Plugin: Send + 'static {
     fn side() -> Option<Box<dyn Side>> {
         None
     }
+
+    /// For a plugin whose side holds something in common with it
+    /// (`Side::common`): that thing, handed over off the audio thread
+    /// straight after `new` and before anything else, every time a
+    /// plugin is made for the instance. A host makes one again when
+    /// it stops and starts it, and the side outlives them all. Not
+    /// called where a plugin runs with no side beside it, as in the
+    /// kit's own checks, so a plugin plays without it.
+    fn join(&mut self, _common: &Common) {}
 
     /// For a plugin that was something else before it was built on
     /// the kit: a project saved by that older build, read here. The

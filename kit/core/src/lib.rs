@@ -51,4 +51,4 @@ pub use plugin::{Adopted, Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, o
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};
 pub use scope::{LONG, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};
-pub use side::{Back, Desk, Hand, Reach, Side};
+pub use side::{Back, Common, Desk, Hand, Reach, Side};

@@ -372,8 +372,17 @@ pub const BYPASS_FADE_SECONDS: f32 = 0.01;
 impl<P: Plugin> Runner<P> {
     /// A prepared plugin. Allocates, so never on the audio thread.
     pub fn new(rate: f32, max_block: usize) -> Self {
+        Self::joined(rate, max_block, None)
+    }
+
+    /// A prepared plugin, joined to what its side holds in common
+    /// with it (`Desk::common`), where it has a side that does.
+    pub fn joined(rate: f32, max_block: usize, common: Option<&crate::Common>) -> Self {
         let max = max_block.max(1);
         let mut plugin = P::new();
+        if let Some(common) = common {
+            plugin.join(common);
+        }
         let params: Vec<f64> = P::PARAMS.iter().map(Param::default_norm).collect();
         plugin.settle(&params);
         plugin.prepare(rate, max);

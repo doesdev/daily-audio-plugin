@@ -210,7 +210,8 @@ unsafe extern "C" fn activate<P: Plugin>(
         return false;
     };
 
-    let mut runner = Runner::<P>::new(rate as f32, (max as usize).max(1));
+    let common = this.core.desk.as_ref().and_then(Desk::common);
+    let mut runner = Runner::<P>::joined(rate as f32, (max as usize).max(1), common.as_ref());
     // The settings as they are now, which a project or the editor may
     // have changed since the plugin was last running: it is prepared
     // for them, playing or rendering, and not for its defaults. A host

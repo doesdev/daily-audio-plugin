@@ -179,6 +179,7 @@ impl Side for Mine {
   is told from the next block and can automate and undo it.
 - `hand.name("note", "A3 +12c")` has the meter with that key say
   words where it would say its number, until given others or `""`.
+- A side may hold one thing in common with the audio half, for what is too big or too often changed to send, as a recording is. The side gives it in `fn common(&self) -> Option<kit::Common>` (an `Arc` of whatever it is), and the plugin takes it in `fn join(&mut self, common: &kit::Common)` with `common.clone().downcast::<Mine>()`. `join` comes straight after `new`, every time the host makes the plugin again; the side is made once and outlives them. It does not come where a plugin runs with no side beside it, as in the kit's checks, so a plugin must play without it. Whatever `process` does with it, it never waits: an atomic, or a lock it only tries.
 
 ## 4. The editor
 

@@ -694,7 +694,8 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         };
 
         let block = setup.maxSamplesPerBlock.max(1) as usize;
-        let mut runner = Runner::<P>::new(setup.sampleRate as f32, block);
+        let common = self.desk.as_ref().and_then(Desk::common);
+        let mut runner = Runner::<P>::joined(setup.sampleRate as f32, block, common.as_ref());
         // A host says here whether it is rendering to a file, before
         // it asks how late the plugin is.
         // The settings a project was saved with may already be here:
