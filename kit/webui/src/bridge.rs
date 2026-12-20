@@ -144,6 +144,17 @@ pub fn side(said: &str) -> String {
     json!({ "type": "side", "data": data }).to_string()
 }
 
+/// What the plugin's own side has meters say in place of their
+/// numbers, by the meter's key: every one it has named, so a meter
+/// that is not here says its own number again.
+pub fn says(words: &[(String, String)]) -> String {
+    let texts: serde_json::Map<String, Value> = words
+        .iter()
+        .map(|(key, said)| (key.clone(), json!(said)))
+        .collect();
+    json!({ "type": "says", "texts": texts }).to_string()
+}
+
 /// Which controller each setting has learned, by the setting's id, and
 /// the id of the one waiting for a controller to be moved.
 pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {

@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A plugin's side can move a setting, which the host hears of as it
+  would a move by hand (`Hand::set`), and can have a meter say words
+  where it would say a number, a note's name for one (`Hand::name`).
+  The kit's meter shows them with nothing written in the plugin's
+  page.
 - One library can hold more than one plugin, an instrument and an
   effect built on the same engine for one:
   `kit_vst3::export!(Voice, Line)` and the same for CLAP. In a VST3
