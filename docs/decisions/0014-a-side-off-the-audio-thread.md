@@ -58,21 +58,36 @@ it needs.
 
 ## What this gives up
 
-- A side cannot move a setting. A setting moved off the host's own
-  thread has to reach the host as a gesture, and each format does
-  that differently on its own thread. The page can move one as it
-  always could.
+- A setting a side moves (below) is told to the host from the audio
+  thread's next block, as a controller's move is. A host that is not
+  running audio hears when it next does.
 - The ring is bytes with a length. A plugin that sends back a great
   deal, a stretch of audio for a worker, sizes it for that and
   counts what it loses.
 - Two hundred wake-ups a second for each instance of a plugin with a
   side, to empty a ring the audio thread cannot signal from.
 
+## Added the same day
+
+Two things the first form left out, on the owner's word to close
+them before the plugin that needs them is moved.
+
+- **A side moves a setting** (`Hand::set`). It goes the way a
+  learned controller's move already goes in both formats: the value
+  is set where the audio thread reads it, and marked as a whole
+  gesture, which each format tells its host of at the next block.
+  So it is automated and undone like a move made by hand, and
+  nothing new was written for either format.
+- **A side has a meter say words** (`Hand::name`): "A3 +12c" where
+  the meter would say a number, until it says otherwise or gives the
+  meter its number back. It is the newest words that count, not a
+  line of them, so it is kept as what each meter says now and told
+  to the page when that changes and now and then for a page that
+  opened late. The kit's own meter shows them with no code in the
+  plugin's page.
+
 ## Not done here
 
-- No plugin has a side yet. The kit's tests have two.
-- A meter that says words of its own ("A3 +12c") is now a matter of
-  the side saying them to the page; the kit's meter rows do not show
-  them yet.
+- No plugin has a side yet. The kit's tests have several.
 - The editor's part of this ran here in the kit's tests and in a
   headless browser. No real editor has carried a plugin's own words.

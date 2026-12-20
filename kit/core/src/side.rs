@@ -142,6 +142,10 @@ const SAID: usize = 256;
 struct Inner {
     side: Mutex<Box<dyn Side>>,
     said: Mutex<VecDeque<String>>,
+    // What the side has a meter say in place of its number, by the
+    // meter's key, and a count that moves whenever that changes.
+    words: Mutex<Vec<(String, String)>>,
+    worded: AtomicU64,
     keep: Arc<Keep>,
     // Not counted: the settings hold the scope, and the scope holds
     // the way here.
@@ -172,6 +176,41 @@ impl Hand<'_> {
         self.0.shared.upgrade().map_or(Vec::new(), |s| s.values())
     }
 
+    /// Moves setting `index` to `norm`, from 0 to 1, as a person's
+    /// hand would: the audio thread has it from its next block, and
+    /// the host is told there as it is told of a controller's move,
+    /// so it is automated and undone like any other. `false` for an
+    /// index that is no setting's. A host that is not running audio
+    /// hears when it next does.
+    pub fn set(&self, index: usize, norm: f64) -> bool {
+        let Some(shared) = self.0.shared.upgrade() else {
+            return false;
+        };
+        if shared.value(index).is_none() || !norm.is_finite() {
+            return false;
+        }
+        shared.set(index, norm);
+        shared.edit(index, crate::BEGIN | crate::SET | crate::END);
+        true
+    }
+
+    /// Has the meter with `key` say `words` where the page shows its
+    /// number: a note's name, a key, a word for what it is doing. An
+    /// empty `words` gives it back its number. It holds until said
+    /// otherwise, and a page that opens later is told.
+    pub fn name(&self, key: &str, words: &str) {
+        let mut all = held(&self.0.words);
+        let was = all.iter().position(|(has, _)| has == key);
+        match (was, words.is_empty()) {
+            (Some(at), true) => drop(all.remove(at)),
+            (Some(at), false) if all[at].1 == words => return,
+            (Some(at), false) => all[at].1 = words.to_string(),
+            (None, true) => return,
+            (None, false) => all.push((key.to_string(), words.to_string())),
+        }
+        self.0.worded.fetch_add(1, Ordering::Release);
+    }
+
     /// Says `json`, one JSON value, to the plugin's page. It waits
     /// for an editor to be open, the newest few hundred of them.
     pub fn say(&self, json: &str) {
@@ -200,6 +239,15 @@ impl Reach {
         if let Some(inner) = self.0.upgrade() {
             held(&inner.side).hear(message, &Hand(&inner));
         }
+    }
+
+    /// What the side has meters say in place of their numbers, by
+    /// key, and a count that moves whenever any of it changes.
+    pub fn words(&self) -> (u64, Vec<(String, String)>) {
+        self.0.upgrade().map_or((0, Vec::new()), |inner| {
+            let all = held(&inner.words);
+            (inner.worded.load(Ordering::Acquire), all.clone())
+        })
     }
 
     /// The next thing the side has to say to the page, if anything.
@@ -238,6 +286,8 @@ impl Desk {
         let inner = Arc::new(Inner {
             side: Mutex::new(side),
             said: Mutex::default(),
+            words: Mutex::default(),
+            worded: AtomicU64::new(0),
             keep: keep.clone(),
             shared: Arc::downgrade(shared),
             back: (back > 0).then(|| Arc::new(Back::new(back))),
@@ -450,6 +500,85 @@ mod tests {
         reach.hear("late");
         assert_eq!(reach.said(), None);
         assert_eq!(keep.get("said").as_deref(), Some(&b"{\"do\":\"this\"}"[..]));
+    }
+
+    // Moves the one setting and names the one meter as it is told.
+    struct Mover;
+
+    impl Side for Mover {
+        fn hear(&mut self, message: &str, hand: &Hand) {
+            match message.split_once(' ') {
+                Some(("set", to)) => {
+                    let moved = hand.set(0, to.parse().unwrap());
+                    hand.say(if moved { "true" } else { "false" });
+                }
+                Some(("far", to)) => {
+                    let moved = hand.set(7, to.parse().unwrap());
+                    hand.say(if moved { "true" } else { "false" });
+                }
+                Some(("name", words)) => hand.name("note", words),
+                _ => hand.name("note", ""),
+            }
+        }
+    }
+
+    #[test]
+    fn a_side_moves_a_setting_as_a_hand_would_and_the_host_is_owed_the_telling() {
+        const LEVEL: crate::Param = crate::range(3, "level", "Level", "", (0.0, 2.0, 1.0), "");
+        let spec = Spec {
+            params: &[LEVEL],
+            ..spec()
+        };
+        let shared = Arc::new(Shared::new(&spec));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::new(Mover), &shared, &keep, 0);
+        let reach = desk.reach();
+        assert_eq!(shared.take_edit(0), 0, "nothing moved yet");
+
+        reach.hear("set 0.25");
+        assert_eq!(reach.said().as_deref(), Some("true"));
+        assert_eq!(shared.value(0), Some(0.25));
+        // A whole gesture, which each format tells its host of at the
+        // next block, as it does when a controller moves a setting.
+        assert_eq!(shared.take_edit(0), crate::BEGIN | crate::SET | crate::END);
+        // Past the ends it goes to the end.
+        reach.hear("set 7");
+        assert_eq!(reach.said().as_deref(), Some("true"));
+        assert_eq!(shared.value(0), Some(1.0));
+        // What is no setting, or no number, moves nothing.
+        shared.take_edit(0);
+        for refused in ["far 0.5", "set NaN"] {
+            reach.hear(refused);
+            assert_eq!(reach.said().as_deref(), Some("false"), "{refused}");
+        }
+        assert_eq!((shared.value(0), shared.take_edit(0)), (Some(1.0), 0));
+    }
+
+    #[test]
+    fn a_side_has_a_meter_say_words_until_it_says_otherwise() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::new(Mover), &shared, &keep, 0);
+        let reach = desk.reach();
+        assert_eq!(reach.words(), (0, vec![]));
+        let said = |words: &str| vec![("note".to_string(), words.to_string())];
+
+        reach.hear("name A3 +12c");
+        assert_eq!(reach.words(), (1, said("A3 +12c")));
+        // Said again the same, nothing has changed to tell a page of.
+        reach.hear("name A3 +12c");
+        assert_eq!(reach.words().0, 1);
+        reach.hear("name B3 -4c");
+        assert_eq!(reach.words(), (2, said("B3 -4c")));
+        // Given back its number, and given it back again.
+        reach.hear("number");
+        assert_eq!(reach.words(), (3, vec![]));
+        reach.hear("number");
+        assert_eq!(reach.words().0, 3);
+        // The instance gone, a page is told of no words at all.
+        reach.hear("name C4");
+        drop(desk);
+        assert_eq!(reach.words(), (0, vec![]));
     }
 
     #[test]

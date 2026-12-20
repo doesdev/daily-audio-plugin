@@ -6,6 +6,17 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A plugin's side can move a setting, which the host hears of as it
+  would a move by hand (`Hand::set`), and can have a meter say words
+  where it would say a number, a note's name for one (`Hand::name`).
+  The kit's meter shows them with nothing written in the plugin's
+  page.
+- One library can hold more than one plugin, an instrument and an
+  effect built on the same engine for one:
+  `kit_vst3::export!(Voice, Line)` and the same for CLAP. In a VST3
+  each has its own audio class, and plugins given the same
+  controller id share one controller class, which they may only do
+  with the same settings and meters. A library of one is as it was.
 - A plugin can have a side of its own off the audio thread
   (`Plugin::side`, `Side`): somewhere for a session or a worker to
   live for as long as the instance does, editor open or not. Its

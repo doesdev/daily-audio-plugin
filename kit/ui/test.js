@@ -1627,3 +1627,37 @@ test('a plugin\'s page and its own side have words of their own', async (
     assert.deepEqual(await tab.evaluate('window.heard'), [{ plan: 'made' }])
   })
 })
+
+test('a meter says the words the plugin\'s side gives it, then its number', async (
+  assert
+) => {
+  const value = '.kit-meter[data-key="level"] .kit-value'
+  const says = `document.querySelector('${value}').textContent`
+  const tell = (msg) =>
+    `window.kit.receive(${JSON.stringify(msg)}) ?? true`
+  const reading = (level, text) =>
+    ({ type: 'meters', levels: [level, 0.5], levelTexts: [text, '-30 dB'] })
+  await onPage([], async (tab) => {
+    await tab.evaluate(tell(reading(0.7, '-6 dB')))
+    assert.is(await tab.evaluate(says), '-6 dB')
+    // Named with no new reading: it shows at once, and only there.
+    await tab.evaluate(tell({ type: 'says', texts: { level: 'A3 +12c' } }))
+    assert.is(await tab.evaluate(says), 'A3 +12c')
+    assert.is(await tab.evaluate(
+      'document.querySelector(\'.kit-meter[data-key="input"] .kit-value\')' +
+      '.textContent'), '-30 dB')
+    // A quieter reading under a held peak does not bring the number
+    // back, and a new name follows.
+    await tab.evaluate(tell(reading(0.6, '-12 dB')))
+    assert.is(await tab.evaluate(says), 'A3 +12c')
+    await tab.evaluate(tell({ type: 'says', texts: { level: 'B3 -4c' } }))
+    assert.is(await tab.evaluate(says), 'B3 -4c')
+    // Given back its number, it says the one it has now.
+    await tab.evaluate(tell({ type: 'says', texts: {} }))
+    await tab.evaluate(tell(reading(0.9, '-3 dB')))
+    assert.is(await tab.evaluate(says), '-3 dB')
+    // A name for a meter there is not harms nothing.
+    await tab.evaluate(tell({ type: 'says', texts: { nothing: 'x' } }))
+    assert.is(await tab.evaluate(says), '-3 dB')
+  })
+})

@@ -175,7 +175,10 @@ impl Side for Mine {
   (`hand.dropped()`).
 - A side's calls come one at a time, and `hear` on the host's own
   thread: long work goes on a thread of the side's own.
-- A side cannot move a setting. The page can.
+- `hand.set(index, norm)` moves a setting as a hand would: the host
+  is told from the next block and can automate and undo it.
+- `hand.name("note", "A3 +12c")` has the meter with that key say
+  words where it would say its number, until given others or `""`.
 
 ## 4. The editor
 
