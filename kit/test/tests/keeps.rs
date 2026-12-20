@@ -365,7 +365,13 @@ impl Side for Desked {
         let Ok(peak) = <[u8; 4]>::try_from(bytes) else {
             return;
         };
-        self.loudest = self.loudest.max(f32::from_le_bytes(peak));
+        let peak = f32::from_le_bytes(peak);
+        // The loudest it can be told of: it turns its own Level down,
+        // as a person would, for the host to hear of.
+        if peak == 2.0 {
+            hand.set(0, 0.25);
+        }
+        self.loudest = self.loudest.max(peak);
         hand.keep()
             .put("loudest", self.loudest.to_string().as_bytes());
     }
@@ -580,4 +586,44 @@ fn a_plugin_with_a_side_is_served_in_every_format() {
         assert!(host.restore(&saved, WHOLE, false), "{format}");
         assert_eq!(host.out(), 1.0, "{format}");
     }
+}
+
+#[test]
+fn a_setting_a_side_moves_is_told_to_the_host_in_every_format() {
+    // Sided's side turns Level to a quarter of its travel when it is
+    // sent back a peak of 2. In a VST3 the host is told in the
+    // changes a block gives back; in a CLAP it is told a gesture and
+    // can ask.
+    let mut vst3 = kit_vst3::testing::Host::load::<Sided>(48_000.0, 64);
+    let loud = |host: &mut kit_vst3::testing::Host| {
+        for ch in 0..2 {
+            host.input(ch).fill(2.0);
+        }
+        host.block(64);
+        host.reported()
+    };
+    let mut told = false;
+    within("a VST3 host to be told", || {
+        told = told || loud(&mut vst3).contains(&(LEVEL, 0.25));
+        told
+    });
+
+    let mut clap = kit_clap::testing::Host::load::<Sided>(48_000.0, 64);
+    assert_eq!(clap.value(LEVEL), Some(1.0), "as it ships");
+    let mut gestured = false;
+    within("a CLAP host to be told", || {
+        for ch in 0..2 {
+            clap.input(ch).fill(2.0);
+        }
+        clap.block(64);
+        // Begun, moved and ended: something a host can undo.
+        let sent = clap.sent();
+        let has = |out: kit_clap::testing::Out| sent.contains(&out);
+        gestured = gestured
+            || (has(kit_clap::testing::Out::Begin(LEVEL))
+                && has(kit_clap::testing::Out::Value(LEVEL, 0.5))
+                && has(kit_clap::testing::Out::End(LEVEL)));
+        gestured
+    });
+    assert_eq!(clap.value(LEVEL), Some(0.5));
 }

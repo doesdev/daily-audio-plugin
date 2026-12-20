@@ -50,6 +50,17 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
         if let Some(said) = said {
             return Some(bridge::side(&said));
         }
+        // Then what it has meters say, when that has changed, and now
+        // and then for a page that opened late.
+        let words = link.borrow().as_ref().and_then(|scope| scope.side());
+        let words = words.map(|reach| reach.words());
+        if let Some((version, words)) = words
+            && (version != worded.get() || (version != 0 && ticks.get() == RETELL / 3))
+        {
+            worded.set(version);
+            ticks.set((ticks.get() + 1) % RETELL);
+            return Some(bridge::says(&words));
+        }
         let versions = link
             .borrow()
             .as_ref()
@@ -387,6 +398,42 @@ mod tests {
         assert!(hear(r#"{"type":"side","data":1}"#));
         let next = feed().map(told);
         assert!(next.is_none_or(|msg| msg["type"] != "side"));
+    }
+
+    // Names the one meter whatever it is told.
+    struct Namer;
+
+    impl kit::Side for Namer {
+        fn hear(&mut self, message: &str, hand: &kit::Hand) {
+            hand.name("out", message.trim_matches('"'));
+        }
+    }
+
+    #[test]
+    fn the_page_is_told_what_a_side_has_its_meters_say_when_it_changes_and_again() {
+        let shared = Arc::new(kit::Shared::new(&SPEC));
+        let keep = Arc::new(kit::Keep::new(|_| None));
+        let _desk = kit::Desk::start(Box::new(Namer), &shared, &keep, 0);
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let (hear, feed) = (learner(SPEC, link.clone()), live(SPEC, link));
+        let said = |feed: &Feed| {
+            let told = feed().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+            told.filter(|msg| msg["type"] == "says")
+                .map(|msg| msg["texts"].clone())
+        };
+        // Nothing named: nothing told, however long.
+        assert!((0..RETELL * 2).all(|_| said(&feed).is_none()));
+
+        assert!(hear(r#"{"type":"side","data":"A3 +12c"}"#));
+        assert_eq!(said(&feed), Some(serde_json::json!({ "out": "A3 +12c" })));
+        // Not again at once, and again within a second or so for a
+        // page that opened late.
+        assert_eq!(said(&feed), None);
+        let again = (0..RETELL * 2).filter_map(|_| said(&feed)).count();
+        assert!((1..=3).contains(&again), "{again}");
+        // Given back its number: told so, with nothing named.
+        assert!(hear(r#"{"type":"side","data":""}"#));
+        assert_eq!(said(&feed), Some(serde_json::json!({})));
     }
 
     #[test]
