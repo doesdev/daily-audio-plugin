@@ -169,6 +169,7 @@ const RUST = [
   'kit/webui/src/themes.rs',
   'kit/clap/src/transport.rs', 'kit/vst3/src/transport.rs',
   'kit/test/tests/keeps.rs', 'kit/core/src/keep.rs', 'kit/core/src/side.rs',
+  'kit/test/tests/several.rs',
   'kit/test/src/heard.rs', 'kit/test/src/words.rs',
   'kit/core/src/runner.rs', 'kit/core/src/scope.rs',
   'kit/webui/src/presets.rs', 'kit/webui/src/feed.rs',

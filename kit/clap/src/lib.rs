@@ -2,7 +2,8 @@
 //! host asks about (ports, parameters, state, the editor) is answered
 //! from the plugin's spec; only making the instance and running it
 //! know the plugin's type. A plugin's crate says
-//! `kit_clap::export!(Mine);`.
+//! `kit_clap::export!(Mine);`, or names several to ship them in one
+//! library.
 
 #[cfg(windows)]
 mod gui;
@@ -15,7 +16,8 @@ mod transport;
 pub use clap_sys as sys;
 pub use instance::create;
 
-use clap_sys::plugin::clap_plugin_descriptor;
+use clap_sys::host::clap_host;
+use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::plugin_features::{
     CLAP_PLUGIN_FEATURE_AUDIO_EFFECT, CLAP_PLUGIN_FEATURE_INSTRUMENT, CLAP_PLUGIN_FEATURE_STEREO,
 };
@@ -111,10 +113,59 @@ pub fn unload() {
     kit_webui::unregister();
 }
 
-/// The `clap_entry` a CLAP host looks for, for plugin type `$plugin`.
+/// One plugin as a library lists it: what a host reads of it before
+/// making one, and how one is made. Its type is known only here.
+pub struct Listed {
+    descriptor: Descriptor,
+    create: fn(*const clap_plugin_descriptor, *const clap_host) -> *const clap_plugin,
+}
+
+/// Plugin `P`, to be listed in a library's factory.
+pub fn listed<P: Plugin>() -> Listed {
+    Listed {
+        descriptor: Descriptor::of::<P>(),
+        create: create::<P>,
+    }
+}
+
+/// How many plugins a library lists, for its factory.
+pub fn count(list: &[Listed]) -> u32 {
+    list.len() as u32
+}
+
+/// The descriptor of the plugin at `index`, or null past the last.
+pub fn descriptor_at(list: &[Listed], index: u32) -> *const clap_plugin_descriptor {
+    list.get(index as usize)
+        .map_or(std::ptr::null(), |listed| listed.descriptor.raw())
+}
+
+/// A new instance of the plugin a host names by `id`, or null for a
+/// name that is none of the library's.
+///
+/// # Safety
+/// `id`, if not null, must point at a C string, and `host` at a host
+/// that outlives the instance.
+pub unsafe fn create_named(
+    list: &[Listed],
+    host: *const clap_host,
+    id: *const c_char,
+) -> *const clap_plugin {
+    if host.is_null() || id.is_null() {
+        return std::ptr::null();
+    }
+    let id = unsafe { std::ffi::CStr::from_ptr(id) };
+    list.iter()
+        .find(|listed| listed.descriptor.id() == id)
+        .map_or(std::ptr::null(), |listed| {
+            (listed.create)(listed.descriptor.raw(), host)
+        })
+}
+
+/// The `clap_entry` a CLAP host looks for, for plugin type `$plugin`,
+/// or for several in one library: `export!(Instrument, Effect)`.
 #[macro_export]
 macro_rules! export {
-    ($plugin:ty) => {
+    ($($plugin:ty),+ $(,)?) => {
         mod __kit_clap {
             use super::*;
             use ::std::ffi::{CStr, c_char, c_void};
@@ -127,23 +178,22 @@ macro_rules! export {
             use $crate::sys::plugin::{clap_plugin, clap_plugin_descriptor};
             use $crate::sys::version::CLAP_VERSION;
 
-            fn described() -> &'static $crate::Descriptor {
-                static DESCRIPTOR: OnceLock<$crate::Descriptor> = OnceLock::new();
-                DESCRIPTOR.get_or_init($crate::Descriptor::of::<$plugin>)
+            // Made once and kept for the life of the library: a host
+            // holds on to the descriptors it is given.
+            fn list() -> &'static [$crate::Listed] {
+                static LIST: OnceLock<Vec<$crate::Listed>> = OnceLock::new();
+                LIST.get_or_init(|| vec![$($crate::listed::<$plugin>()),+])
             }
 
             unsafe extern "C" fn count(_: *const clap_plugin_factory) -> u32 {
-                1
+                $crate::count(list())
             }
 
             unsafe extern "C" fn descriptor(
                 _: *const clap_plugin_factory,
                 index: u32,
             ) -> *const clap_plugin_descriptor {
-                match index {
-                    0 => described().raw(),
-                    _ => ::std::ptr::null(),
-                }
+                $crate::descriptor_at(list(), index)
             }
 
             unsafe extern "C" fn create(
@@ -151,12 +201,7 @@ macro_rules! export {
                 host: *const clap_host,
                 id: *const c_char,
             ) -> *const clap_plugin {
-                let ours = !id.is_null() && unsafe { CStr::from_ptr(id) } == described().id();
-                if host.is_null() || !ours {
-                    return ::std::ptr::null();
-                }
-
-                $crate::create::<$plugin>(described().raw(), host)
+                unsafe { $crate::create_named(list(), host, id) }
             }
 
             static FACTORY: clap_plugin_factory = clap_plugin_factory {
