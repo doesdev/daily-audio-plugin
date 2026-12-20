@@ -123,7 +123,7 @@
    [
     "click",
     ".kit-settings"
-   ],
+   ], ["click", ".kit-drawer-tab:last-child"],
    [
     "away"
    ]

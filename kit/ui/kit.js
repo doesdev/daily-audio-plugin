@@ -1289,6 +1289,20 @@ const currentTheme = () => document.documentElement.dataset.theme
 
 // The themes the host side has read, and the one of them drawn.
 let themes = []
+// The files the host side would not take, and where the folder is,
+// for Settings to say.
+let themesLeft = { refused: [], folder: '' }
+const aWord = (text, longest) => (typeof text === 'string'
+  ? text.slice(0, longest)
+  : '')
+export const leftFrom = (msg) => ({
+  refused: (Array.isArray(msg?.refused) ? msg.refused : []).slice(0, 64)
+    .map((left) => ({
+      file: aWord(left?.file, 64), why: aWord(left?.why, 200)
+    }))
+    .filter(({ file, why }) => file && why),
+  folder: aWord(msg?.folder, 400)
+})
 const currentLook = () => document.documentElement.dataset.look ?? null
 
 const applyTheme = (theme) => {
@@ -1429,6 +1443,7 @@ const hearChoices = (told) => {
 // changes: the one chosen is put on, or taken off if it has gone.
 const hearThemes = (msg) => {
   themes = themesFrom(msg)
+  themesLeft = leftFrom(msg)
   startTheme()
   window.dispatchEvent(new Event('kit-theme'))
   window.dispatchEvent(new Event('kit-choices'))
@@ -1495,7 +1510,8 @@ export const mount = (build, opts = {}) => {
   // back to the host on the next one.
   window.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return
-    const open = document.querySelector('.kit-sheet[data-panel]')
+    const open = document.querySelector(
+      '.kit-sheet[data-panel], .kit-drawer')
     const waiting = store.get().learn?.waiting != null
     if (!open && !waiting) return
     event.stopImmediatePropagation()
@@ -2398,7 +2414,7 @@ export const tools = (ui) => {
   session.on(show)
   show()
   const settings = tool('settings', 'settings', 'Settings', () =>
-    togglePanel('settings', settingsPanel(ui)),
+    toggleDrawer('settings', settingsPanel(ui)),
   'Theme, density, how the meters move, and fine drag.')
   return [
     capsule(undo, redo),
@@ -2858,7 +2874,39 @@ const widenPanel = (on) => {
     : 'Lay this over the whole editor')
 }
 
+// The drawer (docs/design.md, "The drawer"): what is deep and used
+// beside the editor, such as Settings, opens from the side under the
+// header, so the header and most of the picture stay in reach.
+const closeDrawer = () => {
+  const drawer = document.querySelector('.kit-drawer')
+  if (!drawer) return
+  drawer.remove()
+  window.dispatchEvent(new Event('kit-panel'))
+}
+
+const toggleDrawer = (name, build) => {
+  const app = document.getElementById('app')
+  const header = document.querySelector('.kit-header')
+  if (!app || !header) return
+  const same = document.querySelector('.kit-drawer')?.dataset.panel === name
+  closePanel()
+  if (same) return
+  const drawer = h('aside.kit-drawer', {
+    'data-panel': name, 'aria-label': name
+  }, h('div.kit-panel', { 'data-panel': name }, build()))
+  drawer.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    closePanel()
+  })
+  drawer.style.top = `${header.offsetTop + header.offsetHeight + 10}px`
+  app.append(drawer)
+  window.dispatchEvent(new Event('kit-panel'))
+  drawer.querySelector('input, button')?.focus()
+}
+
 const closePanel = () => {
+  closeDrawer()
   const sheetEl = document.querySelector('.kit-sheet[data-panel]')
   if (!sheetEl) return
   widenPanel(false)
@@ -3096,32 +3144,60 @@ const settingsPanel = (ui) => () => {
     try { return window.localStorage.getItem(THEME_KEY) } catch { return null }
   }
   const title = (text) => text[0].toUpperCase() + text.slice(1)
-  const rows = () => [
-    ['Theme', 'Follows the computer unless told',
-      ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match'],
-      saved() ? currentLook() ?? title(currentTheme()) : 'Match',
-      (pick) => (pick === 'Match'
-        ? matchTheme()
-        : setTheme(themes.some(({ name }) => name === pick)
-          ? pick
-          : pick.toLowerCase()))],
-    ['Density', 'How much is shown at once', DENSITIES.map(title),
-      title(currentDensity()), (pick) => setDensity(pick.toLowerCase())],
-    ['Peak hold', 'How long a peak stays lit', PREFS.hold, prefs.hold,
-      (pick) => setPref('hold', pick)],
-    ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
-      (pick) => setPref('motion', pick)],
-    ['Meter fall', 'How fast a bar comes down', PREFS.fall, prefs.fall,
-      (pick) => setPref('fall', pick)],
-    ['Fine drag', 'Hold Shift, or always', PREFS.fine, prefs.fine,
-      (pick) => setPref('fine', pick)],
-    ...qualityRows(ui, kept)
-  ]
-  const draw = () => body.replaceChildren(...rows().flatMap(
-    ([name, note, options, now, pick, head]) => [
-      head ? h('div.kit-prefs-head', {}, head) : null,
-      row(name, note, options, now, pick)
-    ].filter(Boolean)))
+  let at = 0
+  // What is for every plugin, by what it changes, then this plugin's
+  // own.
+  const tabs = () => [
+    ['Look', [
+      ['Theme', 'Follows the computer unless told',
+        ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match'],
+        saved() ? currentLook() ?? title(currentTheme()) : 'Match',
+        (pick) => (pick === 'Match'
+          ? matchTheme()
+          : setTheme(themes.some(({ name }) => name === pick)
+            ? pick
+            : pick.toLowerCase()))],
+      ['Density', 'How much is shown at once', DENSITIES.map(title),
+        title(currentDensity()), (pick) => setDensity(pick.toLowerCase())],
+      ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
+        (pick) => setPref('motion', pick)]
+    ]],
+    ['Feel', [
+      ['Peak hold', 'How long a peak stays lit', PREFS.hold, prefs.hold,
+        (pick) => setPref('hold', pick)],
+      ['Meter fall', 'How fast a bar comes down', PREFS.fall, prefs.fall,
+        (pick) => setPref('fall', pick)],
+      ['Fine drag', 'Hold Shift, or always', PREFS.fine, prefs.fine,
+        (pick) => setPref('fine', pick)]
+    ]],
+    [ui.name, qualityRows(ui, kept)]
+  ].filter(([, rows]) => rows.length)
+  // Theme files that were left out, each with why, and where they go.
+  const left = () => (tabs()[at][0] !== 'Look' || !themesLeft.folder
+    ? []
+    : [h('div.kit-themes-left', {},
+        ...themesLeft.refused.map(({ file, why }) =>
+          h('span', {}, h('b', {}, file), ` was left out: ${why}`)),
+        h('span', {}, `Your own themes go in ${themesLeft.folder}`))])
+  const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
+  const draw = () => {
+    at = Math.min(at, tabs().length - 1)
+    strip.replaceChildren(...tabs().map(([name], i) =>
+      h('button.kit-drawer-tab', {
+        type: 'button',
+        role: 'tab',
+        'aria-selected': String(i === at),
+        onclick: () => {
+          at = i
+          draw()
+        }
+      }, name)))
+    body.replaceChildren(...tabs()[at][1].flatMap(
+      ([name, note, options, now, pick, head]) => [
+        head ? h('div.kit-prefs-head', {}, head) : null,
+        row(name, note, options, now, pick)
+      ].filter(Boolean)), ...left())
+  }
   const row = (name, note, options, now, pick) =>
     h('div.kit-prefs-row', {
       'data-setting': name.toLowerCase().replaceAll(' ', '-')
@@ -3144,6 +3220,7 @@ const settingsPanel = (ui) => () => {
       h('span.kit-about', {}, `${ui.name} ${ui.build}`),
       h('span.kit-space'),
       pill('Done', false, closePanel, '.kit-done')),
+    strip,
     body
   ]
 }

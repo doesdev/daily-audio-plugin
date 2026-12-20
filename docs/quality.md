@@ -26,7 +26,7 @@ processor time and a little delay.
 
 ## What a person sees
 
-Two settings, in the Settings panel of any plugin that bends the
+Two settings, in Settings, under the plugin's own tab, of any plugin that bends the
 sound, under a line that says they are that plugin's own and saved
 with the project:
 
@@ -95,7 +95,7 @@ a **When rendering** setting that starts at Best, and in a render at
 Best takes the full path. The kit's is `kit::render_best`: Best or As
 playing, with the same key as the oversampling plugins' own
 (`render_quality`, whose first two choices are these), so it shows in
-the Settings panel beside theirs and a default kept for one reaches
+Settings beside theirs and a default kept for one reaches
 the other. `kit::renders_best(choice, rendering)` says which path to
 take. Every plugin says in its `benchmark.json` (`tools.render`) that
 it has it, or that it makes nothing cheaper; the check fails

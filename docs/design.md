@@ -147,6 +147,14 @@ and blocks have gaps. Nothing glows and nothing is filled with a
 gradient. Each plugin picks the one picture that shows its idea, and
 may invent another in the same hand.
 
+## The drawer
+
+What is deep and used beside the editor opens in a drawer from the right: Settings in every plugin. It sits under the header, so undo, compare, bypass and the tools stay in reach, and neither the glass nor the sheet moves for it. It has tabs where it holds more than a screen of one kind of thing (Settings: Look, Feel, then the plugin's own), and each row is a name, one line on what it does, and the choice. Done, the tool that opened it, or Escape puts it away.
+
+A panel that belongs to one control (a preset list, a band's Mix) still opens in the sheet, where that control is. The drawer is for what belongs to the whole editor.
+
+The owner chose this on the design canvas on 20 December 2026, over the settings panel that lay across the sheet: it reads better, and a product with more depth than a daily plugin (an Advanced with a hundred rows, a list of takes) needs it.
+
 ## Type
 
 One family, Bricolage Grotesque, carried in the page so an editor

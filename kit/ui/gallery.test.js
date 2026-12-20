@@ -277,7 +277,8 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
   const pressed = (row) => `[...document.querySelectorAll(
     '[data-setting="${row}"] .kit-option[aria-pressed="true"]')]
     .map((b) => b.textContent)`
-  await onGallery('main', [['click', '.kit-settings']], async (tab) => {
+  const own = ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }]
+  await onGallery('main', [['click', '.kit-settings'], own], async (tab) => {
     assert.deepEqual(await tab.evaluate(pressed('oversampling')), ['Auto'])
     assert.deepEqual(await tab.evaluate(pressed('when-rendering')), ['Best'])
     // Playing is light until the full path is asked for.
@@ -358,13 +359,18 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
     assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
     assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
 
-    // Settings is long, so it starts wide; the sheet could not hold it
-    // without crushing the glass, so there is no way back offered.
+    // Settings is deep and used beside the editor, so it opens in the
+    // drawer: under the header, inside the window, and neither the
+    // glass nor the sheet moves for it.
     await click(tab, '.kit-settings')
-    assert.true(await tab.evaluate(wide))
+    assert.false(await tab.evaluate(wide))
     assert.deepEqual(await tab.evaluate(box('.kit-glass')), glass)
-    assert.true(await tab.evaluate(
-      'document.querySelector(".kit-widen").hidden'))
+    assert.deepEqual(await tab.evaluate(box('.kit-sheet')), sheet)
+    const drawer = await tab.evaluate(box('.kit-drawer'))
+    const header = await tab.evaluate(box('.kit-header'))
+    assert.true(drawer[1] >= header[3])
+    assert.true(drawer[2] <= app[2] && drawer[3] <= app[3])
+    assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
 
@@ -821,7 +827,6 @@ const opened = (assert, page, open, density, [where, size]) =>
 test('in the sheet no panel is cut off or scrolls, whatever the window', async (assert) => {
   const opens = [
     ['main', '.kit-preset'],
-    ['main', '.kit-settings'],
     ['tone', '.kit-open-tube'],
     ['tone', '.kit-open-transformer']
   ]
@@ -832,15 +837,18 @@ test('in the sheet no panel is cut off or scrolls, whatever the window', async (
   Promise.resolve())
 })
 
-test('settings are chosen in a panel and kept for every editor', async (assert) => {
+test('settings are chosen in the drawer and kept for every editor', async (assert) => {
   const pick = (row, name) => ({
     sel: `[data-setting="${row}"] .kit-option`, text: name
   })
   const root = (name) => `document.documentElement.dataset.${name}`
   await onGallery('main', [['click', '.kit-settings']], async (tab) => {
+    const tabbed = (name) => ({ sel: '.kit-drawer-tab', text: name })
     await click(tab, pick('density', 'Dense'))
     await click(tab, pick('theme', 'Light'))
+    await click(tab, tabbed('Feel'))
     await click(tab, pick('peak-hold', 'Until pressed'))
+    await click(tab, tabbed('Look'))
     await click(tab, pick('motion', 'Still'))
 
     assert.is(await tab.evaluate(root('density')), 'dense')
@@ -2406,5 +2414,33 @@ test('a theme sets what is chosen and its glow, and ink stays ink', async (asser
     assert.is(said.ink, before.ink)
     assert.is(said.other, before.other)
     assert.is(said.value, before.value)
+  })
+})
+
+test('settings say which theme files were left out, and where they go', async (
+  assert
+) => {
+  const told = {
+    type: 'themes',
+    themes: [{ name: 'Dusk', base: 'dark', vars: { '--chosen': '#C86BFF' } }],
+    refused: [{ file: 'pale.json', why: 'its ink cannot be read on its sheet' }],
+    folder: '/somewhere/doesdev/themes'
+  }
+  const left = 'document.querySelector(".kit-themes-left")?.textContent ?? null'
+  const tabbed = (name) => ({ sel: '.kit-drawer-tab', text: name })
+  await onGallery('main', [], async (tab) => {
+    await click(tab, '.kit-settings')
+    // Until the host side has read the folder there is nothing to say.
+    assert.is(await tab.evaluate(left), null)
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(told)}) ?? true`)
+    const said = await tab.evaluate(left)
+    assert.true(said.includes('pale.json was left out: its ink cannot be read'))
+    assert.true(said.includes('Your own themes go in /somewhere/doesdev/themes'))
+    // The theme that was taken is offered beside ours, and put on.
+    await click(tab, { sel: '[data-setting="theme"] .kit-option', text: 'Dusk' })
+    assert.is(await tab.evaluate('document.documentElement.dataset.look'), 'Dusk')
+    // It is about how things look, and said only there.
+    await click(tab, tabbed('Feel'))
+    assert.is(await tab.evaluate(left), null)
   })
 })

@@ -281,7 +281,7 @@ reading of the moving sound finer. Two settings say how, in Settings
 (the button with two sliders), under the line that says they are Cone
 Rider's own.
 
-![The Settings panel](images/quality.png)
+![Settings, on the plugin's own tab](images/quality.png)
 
 **Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
 4, 8 or 16 times. Leave it at Auto. It spends only what would be

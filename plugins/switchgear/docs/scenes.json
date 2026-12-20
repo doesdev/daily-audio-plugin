@@ -122,7 +122,7 @@
     "theme": "light",
     "values": {},
     "steps": [
-      ["click", ".kit-settings"],
+      ["click", ".kit-settings"], ["click", ".kit-drawer-tab:last-child"],
       ["away"]
     ]
   }

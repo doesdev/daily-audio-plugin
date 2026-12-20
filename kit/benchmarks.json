@@ -275,7 +275,7 @@
       "proof": [
         "the theme switch flips the page and is remembered",
         "the theme is the one chosen before, else the system's",
-        "settings are chosen in a panel and kept for every editor"
+        "settings are chosen in the drawer and kept for every editor"
       ]
     },
     {
@@ -1925,8 +1925,8 @@
       ],
       "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md).",
       "verdict": "under",
-      "gap": "No editor for a theme: it is written by hand, where the leader has one built in. A person is not shown why a file was refused: the page is told and draws nothing. A theme is for every product of ours or none, and a product cannot ship one as its own. A level's zone colours and one plugin's own news colour are not jobs, and nothing draws live. Not run in a host.",
-      "next": "The settings drawer, which says what was refused and why; then a theme a product ships as its own and a choice for that product alone",
+      "gap": "No editor for a theme: it is written by hand, where the leader has one built in. Settings says which files were left out and why, and where the folder is, but cannot open it. A theme is for every product of ours or none, and a product cannot ship one as its own. A level's zone colours and one plugin's own news colour are not jobs, and nothing draws live. Not run in a host.",
+      "next": "A theme a product ships as its own and a choice for that product alone; a button that opens the folder",
       "proof": [
         "in our own themes what is chosen is ink and nothing glows",
         "a theme sets what is chosen and its glow, and ink stays ink",
@@ -1940,7 +1940,27 @@
         "an_editor_is_told_the_themes_in_the_folder_beside_and_again_when_they_change",
         "only a theme of plain colours under names the page knows is taken",
         "a theme chosen by name is drawn when there is one, else ours",
-        "a theme of a person's own is put on, followed and taken off"
+        "a theme of a person's own is put on, followed and taken off",
+        "settings say which theme files were left out, and where they go",
+        "what was left out is said in plain words of a size, or not at all"
+      ]
+    },
+    {
+      "id": "the-drawer",
+      "what": "Settings, and whatever else is deep and used beside the editor, in a drawer from the side that leaves the header and the picture in reach",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Xfer Serum",
+          "does": "Global settings are a page of their own, one of four the whole editor switches between: the oscillators and the sound's picture are out of sight while a setting is changed"
+        }
+      ],
+      "ours": "Settings opens from the right, under the header, over neither the whole glass nor the sheet, which stay where they were to the pixel. Tabs keep it to a screen of one kind of thing at a time: Look, Feel, then the plugin's own quality settings. Each row is a name, a line on what it does, and the choice. Escape from anywhere, Done, or the tool that opened it puts it away. In every plugin at once, since it is the kit's (docs/design.md, \"The drawer\").",
+      "verdict": "meets",
+      "proof": [
+        "settings are chosen in the drawer and kept for every editor",
+        "quality is the plugin's own, and can be kept as the default",
+        "settings say which theme files were left out, and where they go"
       ]
     },
     {
