@@ -2563,12 +2563,14 @@ export const picker = (label, opts) => {
     'aria-label': label,
     onclick: () => {
       const box = button.getBoundingClientRect()
-      popup(opts.items().map(([name, on, run]) => [
+      const items = opts.items()
+      popup(items.map(([name, on, run]) => [
         name, on ? 'chosen' : 'blank', '', () => {
           run()
           button.refresh()
         }
-      ]), [box.left, box.bottom + 6])
+      ]), [box.left, box.bottom + 6],
+      Math.max(0, items.findIndex(([, on]) => on)))
     }
   }, said, icon('chevron'))
   button.refresh = () => { said.textContent = opts.said() }
@@ -2676,7 +2678,10 @@ const pasteValue = (handle) => {
 
 // A menu at a point: [name, icon, key, run] a row. A press anywhere
 // else, or Escape, puts it away.
-const popup = (items, [x, y]) => {
+// `first` is the item it opens on, where one of them is the one
+// chosen now. A list longer than the window keeps inside it and
+// scrolls.
+const popup = (items, [x, y], first = 0) => {
   const app = document.getElementById('app')
   const close = () => {
     menu.remove()
@@ -2693,6 +2698,7 @@ const popup = (items, [x, y]) => {
     items.filter(Boolean).map(([name, glyph, key, run]) => h('button', {
       type: 'button', role: 'menuitem', onclick: () => { close(); run() }
     }, icon(glyph), h('span', {}, name), h('kbd', {}, key))))
+  menu.style.maxHeight = `${app.clientHeight - 16}px`
   app.append(menu)
   const zoom = Number(app.style.zoom) || 1
   const box = app.getBoundingClientRect()
@@ -2700,11 +2706,12 @@ const popup = (items, [x, y]) => {
   const top = (y - box.top) / zoom
   const mostLeft = app.clientWidth - menu.offsetWidth - 8
   const mostTop = app.clientHeight - menu.offsetHeight - 8
-  menu.style.left = `${Math.min(left, mostLeft)}px`
-  menu.style.top = `${Math.min(top, mostTop)}px`
+  menu.style.left = `${Math.max(8, Math.min(left, mostLeft))}px`
+  menu.style.top = `${Math.max(8, Math.min(top, mostTop))}px`
   window.addEventListener('pointerdown', away, true)
   window.addEventListener('keydown', escape, true)
-  menu.querySelector('button').focus()
+  const all = [...menu.querySelectorAll('button')]
+  ;(all[first] ?? all[0]).focus()
   return menu
 }
 
@@ -3600,27 +3607,136 @@ export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
     return hinted(el, ui, handle)
   }))
 
+// A row of a product's own, for what is neither a setting nor the
+// host's: it looks as a setting's row does, and what it holds is the
+// product's to make. `ownOptions` is a choice as pills, each [name,
+// chosen, press], and `ownValue` is words where a value would be.
+export const ownRow = (title, about, ...controls) =>
+  h('div.kit-prefs-row', { 'data-own': title },
+    h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
+    ...controls)
+
+export const ownOptions = (items) => items.map(([name, on, press]) =>
+  pill(name, on, press))
+
+export const ownValue = (words) => h('output.kit-row-value', {}, words)
+
+// A list of things of a product's own to pick one from (its takes,
+// its scales): `items` are [title, about, chosen, press, end], `end`
+// being a word or two at the row's far side. One row holds the
+// keyboard's place, the chosen one; the arrows, Home and End walk
+// from it and Enter or Space picks. With nothing in it, it says
+// `empty` and is no list.
+export const ownList = (items, { empty = '', label = '' } = {}) => {
+  if (!items.length) return h('p.kit-own-none', {}, empty)
+  const start = Math.max(0, items.findIndex(([, , on]) => on))
+  const list = h('div.kit-own-list', { role: 'listbox', 'aria-label': label },
+    items.map(([title, about, on, press, end], i) =>
+      h('button.kit-own-item', {
+        type: 'button',
+        role: 'option',
+        'aria-selected': String(Boolean(on)),
+        tabindex: i === start ? 0 : -1,
+        onclick: press
+      },
+      h('span.kit-own-item-name', {},
+        h('b', {}, title), about ? h('small', {}, about) : null),
+      end ? h('span.kit-own-item-end', {}, end) : null)))
+  const STEP = {
+    ArrowUp: (at) => at - 1,
+    ArrowDown: (at) => at + 1,
+    Home: () => 0,
+    End: () => items.length - 1
+  }
+  list.addEventListener('keydown', (event) => {
+    const all = [...list.children]
+    const at = all.indexOf(document.activeElement)
+    if (at < 0) return
+    // Picked here and not left to the button, so that it is one pick
+    // however the key reached the page.
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault()
+      return all[at].click()
+    }
+    if (!STEP[event.key]) return
+    event.preventDefault()
+    all[Math.max(0, Math.min(all.length - 1, STEP[event.key](at)))].focus()
+  })
+  return list
+}
+
 // A drawer of a product's own, beside Settings: `tabs` is [{ name,
-// handles }], each a tab of rows. It returns what opens and shuts it.
+// handles, own }], each a tab of rows. `handles` are settings; `own`
+// makes the product's own rows, which come first, and is given a
+// way to have the tab drawn again when what they show has changed.
+// It returns what opens and shuts the drawer.
 export const drawer = (ui, title, tabs) => () => toggleDrawer(
   title.toLowerCase(), () => {
     let at = 0
     const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
     const body = h('div.kit-drawer-rows')
+    // With more tabs than fit the strip slides, and says which way
+    // there are more: `before`, `after` or `both`.
+    const settle = () => {
+      const [from, to] = [strip.scrollLeft > 1,
+        strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1]
+      const more = from && to ? 'both' : from ? 'before' : to ? 'after' : ''
+      if (more) strip.dataset.more = more
+      else delete strip.dataset.more
+    }
+    strip.addEventListener('scroll', settle)
+    const chosen = () => strip.querySelector('[aria-selected="true"]')
+    const go = (to) => {
+      at = Math.max(0, Math.min(tabs.length - 1, to))
+      draw()
+      chosen().focus()
+    }
+    // The keys a strip of tabs is moved along by everywhere else.
+    const KEYS = {
+      ArrowLeft: () => at - 1,
+      ArrowRight: () => at + 1,
+      Home: () => 0,
+      End: () => tabs.length - 1
+    }
+    strip.addEventListener('keydown', (event) => {
+      if (!KEYS[event.key]) return
+      event.preventDefault()
+      go(KEYS[event.key]())
+    })
     const draw = () => {
       strip.replaceChildren(...tabs.map(({ name }, i) =>
         h('button.kit-drawer-tab', {
           type: 'button',
           role: 'tab',
           'aria-selected': String(i === at),
+          tabindex: i === at ? 0 : -1,
           onclick: () => {
             at = i
             draw()
           }
         }, name)))
-      body.replaceChildren(rows(ui, tabs[at].handles))
+      chosen().scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      settle()
+      const { handles = [], own } = tabs[at]
+      // Drawn again where it stands: a press in a row must not move
+      // the rows under the pointer or lose the keyboard its place.
+      const again = () => {
+        const [top, held] = [body.scrollTop, heldIn(body)]
+        draw()
+        body.scrollTop = top
+        held?.()
+      }
+      body.replaceChildren(...[
+        own ? h('div.kit-prefs.kit-rows.kit-own', {}, own(again)) : null,
+        handles.length ? rows(ui, handles) : null
+      ].filter(Boolean))
     }
     draw()
+    // It has no width until it is on the page.
+    queueMicrotask(() => {
+      chosen().scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      settle()
+    })
     return [
       h('div.kit-panel-bar', {},
         h('b.kit-panel-title', {}, title),
@@ -3630,6 +3746,14 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
       body
     ]
   })
+
+// What has the keyboard inside `box`, as a way to give it back to
+// whatever stands in the same place once the box is drawn again.
+const heldIn = (box) => {
+  const all = () => [...box.querySelectorAll('button, input, [tabindex]')]
+  const at = all().indexOf(document.activeElement)
+  return at < 0 ? null : () => all()[at]?.focus()
+}
 
 // ---- two settings that move as one
 

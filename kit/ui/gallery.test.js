@@ -2565,6 +2565,196 @@ test('a task takes the window and gives it back as it was', async (assert) => {
   })
 })
 
+test('a drawer with more tabs than fit shows there are more and reaches each', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const strip = '.kit-drawer-tabs'
+    const more = () => tab.evaluate(
+      `document.querySelector('${strip}').dataset.more ?? ''`)
+    // Whether the chosen tab lies wholly inside the strip.
+    const chosenShows = () => tab.evaluate(`(() => {
+      const box = document.querySelector('${strip}').getBoundingClientRect()
+      const r = document.querySelector(
+        '${strip} [aria-selected="true"]').getBoundingClientRect()
+      return r.left >= box.left - 1 && r.right <= box.right + 1
+    })()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      assert.deepEqual(await tab.evaluate(spills), [])
+      // There are more than fit, and the strip says which way.
+      assert.is(await more(), 'after')
+      assert.true(await chosenShows())
+      // The last is reached by the keys from the first, and shows.
+      await tab.evaluate(
+        `document.querySelector('${strip} [aria-selected="true"]').focus()`)
+      await STEPS.key(tab, ['End'])
+      assert.is(await text(tab, `${strip} [aria-selected="true"]`), 'Stereo')
+      assert.true(await chosenShows())
+      assert.is(await more(), 'before')
+      assert.true(await has(tab,
+        '.kit-drawer .kit-prefs-row[data-key="mid"]'))
+      await STEPS.key(tab, ['ArrowLeft'])
+      assert.is(await text(tab, `${strip} [aria-selected="true"]`), 'Shape')
+      assert.true(await chosenShows())
+      await STEPS.key(tab, ['Home'])
+      assert.is(await text(tab, `${strip} [aria-selected="true"]`), 'Filter')
+      assert.is(await more(), 'after')
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
+test('a list longer than the window stays inside it and scrolls', async (
+  assert
+) => {
+  await onGallery('product', [], async (tab) => {
+    await tab.evaluate(`import('./kit/kit.js').then((kit) => {
+      const long = kit.picker('Family', {
+        said: () => 'Long',
+        items: () => Array.from({ length: 40 }, (_, i) =>
+          ['Family ' + (i + 1), i === 30, () => {}])
+      })
+      long.id = 'long'
+      document.querySelector('.kit-header').append(long)
+      return true
+    })`)
+    await click(tab, '#long')
+    const [inside, scrolls, shows] = await tab.evaluate(`(() => {
+      const app = document.getElementById('app').getBoundingClientRect()
+      const menu = document.querySelector('.kit-pop')
+      const r = menu.getBoundingClientRect()
+      const on = [...menu.querySelectorAll('button')][30]
+        .getBoundingClientRect()
+      return [
+        r.top >= app.top && r.bottom <= app.bottom + 1,
+        menu.scrollHeight > menu.clientHeight,
+        on.top >= r.top && on.bottom <= r.bottom + 1
+      ]
+    })()`)
+    // All of it is in the window, the rest is a scroll away, and it
+    // opens on the one that is chosen.
+    assert.true(inside)
+    assert.true(scrolls)
+    assert.true(shows)
+  })
+})
+
+test('a list of things of a product is picked from by press and by key', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const list = '.kit-drawer .kit-own-list'
+    const chosen = () => tab.evaluate(
+      `[...document.querySelectorAll('${list} [aria-selected="true"]')]
+        .map((el) => el.querySelector('b').textContent).join()`)
+    const held = () => tab.evaluate(
+      "document.activeElement.querySelector('b')?.textContent ?? ''")
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      assert.is(await tab.evaluate(
+        `document.querySelector('${list}').getAttribute('role')`), 'listbox')
+      assert.is(await tab.evaluate(
+        `document.querySelectorAll('${list} [role="option"]').length`), 3)
+      // Each says what it is, a line about it, and a word at its end.
+      assert.is(await text(tab, `${list} [role="option"] small`),
+        'Voice, 8 bars')
+      assert.is(await text(tab, `${list} [role="option"] .kit-own-item-end`),
+        '0:16')
+      assert.is(await chosen(), 'Take 3')
+      // A press picks, and it is the product's to hear.
+      await click(tab, { sel: `${list} [role="option"]`, text: 'Take 2' })
+      assert.is(await chosen(), 'Take 2')
+      // The arrows walk the list from the one picked, which is the
+      // one Tab lands on; Enter picks.
+      assert.is(await tab.evaluate(
+        `document.querySelector('${list} [tabindex="0"] b').textContent`),
+      'Take 2')
+      await tab.evaluate(
+        `document.querySelector('${list} [tabindex="0"]').focus()`)
+      await STEPS.key(tab, ['ArrowDown'])
+      assert.is(await held(), 'Take 1')
+      await STEPS.key(tab, ['ArrowDown'])
+      assert.is(await held(), 'Take 1')
+      await STEPS.key(tab, ['Home'])
+      assert.is(await held(), 'Take 3')
+      await STEPS.key(tab, ['Enter'])
+      assert.is(await chosen(), 'Take 3')
+      assert.is(await held(), 'Take 3')
+      assert.deepEqual((await posted(tab)).filter((m) => m.type === 'set'), [])
+      assert.deepEqual(await tab.evaluate(spills), [])
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
+test('a list of a product with nothing in it says so', async (assert) => {
+  await onGallery('product', [], async (tab) => {
+    const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {
+      const el = kit.ownList([], { empty: 'No takes yet' })
+      return [el.getAttribute('role'), el.textContent]
+    })`)
+    assert.deepEqual(made, [null, 'No takes yet'])
+  })
+})
+
+test('a tab of a drawer holds rows of a product beside its settings', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const own = (name) => `.kit-drawer .kit-prefs-row[data-own="${name}"]`
+    const pressed = (name) => tab.evaluate(
+      `[...document.querySelectorAll('${own(name)} .kit-option')]
+        .filter((el) => el.getAttribute('aria-pressed') === 'true')
+        .map((el) => el.textContent).join()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      // Its own rows look as a setting's do, and come first.
+      assert.is(await text(tab, `${own('Grid')} .kit-prefs-name small`),
+        'Notes to the bar when a take is cleaned')
+      assert.true(await tab.evaluate(`document.querySelector(
+        '.kit-drawer-rows').firstElementChild.matches('.kit-own')`))
+      // A setting's row sits under them, in the same tab.
+      assert.true(await has(tab,
+        '.kit-drawer .kit-prefs-row[data-key="freeze"]'))
+      assert.is(await pressed('Grid'), '1/16')
+      assert.is(await text(tab, `${own('Last take')} .kit-row-value`),
+        'Cleaned to 1/16')
+      // However many words it takes, they are all there to read.
+      assert.true(await tab.evaluate(`(({ scrollWidth, clientWidth }) =>
+        scrollWidth <= clientWidth)(document.querySelector(
+        '${own('Last take')} .kit-row-value'))`))
+      // Picking one is the product's to hear: no setting moves, and
+      // the tab is drawn again from what the product now says.
+      await posted(tab)
+      await click(tab, { sel: `${own('Grid')} .kit-option`, text: '1/8' })
+      assert.is(await pressed('Grid'), '1/8')
+      assert.is(await text(tab, `${own('Last take')} .kit-row-value`),
+        'Cleaned to 1/8')
+      assert.deepEqual((await posted(tab)).filter((m) => m.type === 'set'), [])
+      assert.deepEqual(await tab.evaluate(spills), [])
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
 test('a product has a drawer of its own, its settings one to a row', async (
   assert
 ) => {

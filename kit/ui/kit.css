@@ -901,6 +901,8 @@ button { cursor: pointer; }
   flex-direction: column;
   min-width: 250px;
   padding: 6px;
+  overflow: hidden auto;
+  scrollbar-width: thin;
   border-radius: 18px;
   background: var(--glass);
   box-shadow: inset 0 0 0 1px var(--glass-edge),
@@ -911,6 +913,7 @@ button { cursor: pointer; }
 #app { position: relative; }
 
 .kit-pop button {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1200,16 +1203,34 @@ button { cursor: pointer; }
 
 .kit-drawer .kit-prefs-head { border-top: 0; padding-top: 10px; }
 
+/* More tabs than fit slide under the strip's edges, which fade on
+   the side where there are more. The rule under the strip is drawn
+   inside it, so that the chosen tab's line lies on it. */
 .kit-drawer-tabs {
   flex: none;
   display: flex;
   gap: 18px;
-  border-bottom: 1px solid var(--track);
+  overflow: auto hidden;
+  scrollbar-width: none;
+  box-shadow: inset 0 -1px var(--track);
+}
+
+.kit-drawer-tabs[data-more='after'] {
+  mask-image: linear-gradient(to left, transparent, #000 44px);
+}
+
+.kit-drawer-tabs[data-more='before'] {
+  mask-image: linear-gradient(to right, transparent, #000 44px);
+}
+
+.kit-drawer-tabs[data-more='both'] {
+  mask-image: linear-gradient(to right, transparent, #000 44px,
+    #000 calc(100% - 44px), transparent);
 }
 
 .kit-drawer-tab {
+  flex: none;
   height: calc(var(--target) - 10px);
-  margin-bottom: -1px;
   padding: 0 2px;
   border: 0;
   border-bottom: 2px solid transparent;
@@ -1259,6 +1280,84 @@ button { cursor: pointer; }
   text-align: right;
   font-size: 14px;
   white-space: nowrap;
+}
+
+/* A product's own row says how something stands in as many words as
+   it needs, and the settings under its rows are ruled off from them
+   as one row is from the next. */
+.kit-own .kit-row-value {
+  width: auto;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A list of a product's own: a row each, the chosen one lifted, the
+   words at its end set apart as a value's are. */
+.kit-own-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  padding: 6px 0;
+}
+
+.kit-own-item {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: var(--target);
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+
+.kit-own-item:hover { background: var(--track); }
+
+.kit-own-item[aria-selected='true'] {
+  background: var(--chosen);
+  color: var(--on-chosen);
+  box-shadow: var(--glow);
+}
+
+.kit-own-item-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kit-own-item-name b { font-size: 15px; font-weight: 500; }
+
+.kit-own-item-name small {
+  overflow: hidden;
+  color: var(--soft);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-own-item[aria-selected='true'] small { color: inherit; opacity: 0.75; }
+
+.kit-own-item-end {
+  flex: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.kit-own-none {
+  margin: 0;
+  padding: 14px 0;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.kit-drawer .kit-own + .kit-rows .kit-prefs-row:first-child {
+  border-top: 1px solid var(--track);
 }
 
 .kit-row-pick {

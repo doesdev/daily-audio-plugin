@@ -1979,12 +1979,64 @@
           "does": "Every plugin keeps its deeper settings in an Advanced section that opens beside the main ones: rows of a name and a slider with its value, in groups"
         }
       ],
-      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title.",
+      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title. With more tabs than fit, the strip slides and fades on the side where there are more, the chosen tab is always brought into view, and the arrows, Home and End move along it.",
       "verdict": "under",
       "gap": "A row's value cannot be typed, nothing marks a row a person has changed from what a preset or a feel set, and there is no way back to that for one row or for all, which a product with a hundred rows wants. No search across tabs.",
       "next": "In its first product: what was changed by hand is marked, with a way back for a row and for all",
       "proof": [
-        "a product has a drawer of its own, its settings one to a row"
+        "a product has a drawer of its own, its settings one to a row",
+        "a drawer with more tabs than fit shows there are more and reaches each"
+      ]
+    },
+    {
+      "id": "a-tab-of-a-product-s-own",
+      "what": "A drawer's tab that holds what is the product's own and not a setting: a pick it keeps itself, how something of its own stands",
+      "covers": [
+        "ownRow",
+        "ownOptions",
+        "ownValue"
+      ],
+      "leaders": [
+        {
+          "who": "Celemony Melodyne",
+          "does": "Its inspectors hold what belongs to the document and not to the host beside what the host automates, in the same rows and the same type, so a person does not have to know which is which"
+        },
+        {
+          "who": "Toontrack EZdrummer 3",
+          "does": "Its grid editor keeps state of its own (the grid's step, what is selected) in panels drawn with the same controls as the rest of the product"
+        }
+      ],
+      "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place.",
+      "verdict": "under",
+      "gap": "Only pills and words: a product's own row has no line with a thumb, no list and nothing to type in, and the kit does not carry its state for it, so the product keeps it and says when to draw again. A list of things is its own element (a-list-of-a-product-s-own).",
+      "next": "In its first product: a line with a thumb and a place to type, where its own state needs them",
+      "proof": [
+        "a tab of a drawer holds rows of a product beside its settings"
+      ]
+    },
+    {
+      "id": "a-list-of-a-product-s-own",
+      "what": "A list of things that are the product's own to pick one from: its takes, its scales, its files",
+      "covers": [
+        "ownList"
+      ],
+      "leaders": [
+        {
+          "who": "Celemony Melodyne",
+          "does": "Its scale and tuning browser is a list with a row to a scale, the one in use marked, walked by the arrow keys"
+        },
+        {
+          "who": "Native Instruments Kontakt",
+          "does": "Its browser lists a row to an item with a line about it and a value at the end, searched as it is typed in, with tags to narrow it"
+        }
+      ],
+      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet.",
+      "verdict": "under",
+      "gap": "No search, no narrowing, nothing to do to a row but pick it (no rename, delete or drag out), and a long list is not drawn a window at a time, so thousands of rows would be slow.",
+      "next": "In its first product: something to do to a row, and typing to find one",
+      "proof": [
+        "a list of things of a product is picked from by press and by key",
+        "a list of a product with nothing in it says so"
       ]
     },
     {
@@ -2028,7 +2080,8 @@
       "proof": [
         "a product of its own wears its wordmark and says who made it",
         "play and record are pressed on and off, each on its own",
-        "a choice of a product's own is a pill in the header that opens a list"
+        "a choice of a product's own is a pill in the header that opens a list",
+        "a list longer than the window stays inside it and scrolls"
       ]
     },
     {

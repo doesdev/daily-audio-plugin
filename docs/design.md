@@ -152,7 +152,7 @@ may invent another in the same hand.
 
 What is deep and used beside the editor opens in a drawer from the right: Settings in every plugin. It sits under the header, so undo, compare, bypass and the tools stay in reach, and neither the glass nor the sheet moves for it. It has tabs where it holds more than a screen of one kind of thing (Settings: Look, Feel, then the plugin's own), and each row is a name, one line on what it does, and the choice. Done, the tool that opened it, or Escape puts it away.
 
-A product may have a drawer of its own for its deeper settings (`drawer`), where there are more than a sheet of large numbers could hold: there they are one to a row (`rows`), a name, a line on what it does, and a line with a thumb, pills or a list.
+A product may have a drawer of its own for its deeper settings (`drawer`), where there are more than a sheet of large numbers could hold: there they are one to a row (`rows`), a name, a line on what it does, and a line with a thumb, pills or a list. A tab may also hold rows of the product's own (`ownRow`), for what is neither a setting nor the host's: a pick the product keeps, how something of its own stands. They look as a setting's row does and come first, since a person should not have to know which kind a row is. Tabs that do not all fit slide under the strip's edge, which fades where there are more; they are never made smaller to fit. Where the product has a list of its own things to pick from (`ownList`), a row is a thing, and the chosen one is lifted the way a chosen pill is.
 
 A panel that belongs to one control (a preset list, a band's Mix) still opens in the sheet, where that control is. The drawer is for what belongs to the whole editor.
 
