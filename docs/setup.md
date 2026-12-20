@@ -52,7 +52,7 @@ is handed to `setup/src/session.rs`, which is tested with no window.
   and updated; a record with no files is not believed. One plugin
   failing does not stop the others, and what was there before is
   still there.
-- **The library the plugins share** (`docs/decisions/0010`). The
+- **The library the plugins share** (`docs/decisions/0010`). Parked: since `docs/decisions/0015` no release carries it and nothing a plugin does needs it, so what follows is what a setup does when it is given one (`pack({ store: true })` in `scripts/setup.js`), which the tests still hold it to. The
   setup carries the store's one library after the plugins and keeps
   it in step with them: put in `%LOCALAPPDATA%\doesdev\Store`, where
   a plugin looks, with the first plugin, replaced when a setup
@@ -125,8 +125,7 @@ with a console, for a terminal and the checks:
 - On Windows, in CI: the built setup opens its real window, the page
   draws its list and says so (`--self-test`); it installs all nine
   into a folder of its own and the installed Stillroom goes through
-  clap-validator and the store's library is where a plugin looks for
-  it; it raises itself as an administrator and fills and
+  clap-validator and no library of the store's has been put there; it raises itself as an administrator and fills and
   clears the real Common Files; it lists and unlists itself in
   Installed apps and the Start menu; and it removes everything, the
   library with it.

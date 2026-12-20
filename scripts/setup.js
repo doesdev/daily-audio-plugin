@@ -8,7 +8,7 @@
 //
 // The pack's form is in setup/src/pack.rs, which reads it.
 
-import { execFileSync } from 'node:child_process'
+import { spawnSync, execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
   cpSync, existsSync, mkdirSync, readFileSync, writeFileSync
@@ -96,7 +96,7 @@ const shipping = () => plugins().filter((name) => ships(manifest(name)))
 
 const today = () => new Date().toISOString().slice(0, 10)
 
-export const pack = () => {
+export const pack = ({ store = false } = {}) => {
   const entries = shipping().map((id) => {
     const { out, name, paths } = bundle(id)
     return {
@@ -111,9 +111,12 @@ export const pack = () => {
   mkdirSync(dir, { recursive: true })
   const file = join(dir, 'plugins.dappack')
   const made = today()
-  const store = builtStore()
-  writeFileSync(file, packOf(entries, made, store))
-  return { file, entries, made, store }
+  // The store is parked (docs/decisions/0015) and nothing a plugin
+  // does needs its library, so a release does not carry it. `store`
+  // is the way back: `pack({ store: true })`.
+  const kept = store ? builtStore() : undefined
+  writeFileSync(file, packOf(entries, made, kept))
+  return { file, entries, made, store: kept }
 }
 
 export const build = () => {
@@ -145,9 +148,12 @@ export const build = () => {
   if (carries.join('\n') !== want.join('\n')) {
     throw new Error(`the setup carries\n${carries.join('\n')}\nnot\n${want.join('\n')}`)
   }
-  const kept = execFileSync(cli, ['--store'], { encoding: 'utf8' }).trim()
-  if (kept !== `${store.file} ${store.version}`) {
-    throw new Error(`the setup carries the store as "${kept}"`)
+  // And that it carries no store, while the store is parked: asked
+  // for one, a setup without it says so and fails.
+  const kept = spawnSync(cli, ['--store'], { encoding: 'utf8' })
+  const wanted = store ? `${store.file} ${store.version}` : ''
+  if (kept.stdout.trim() !== wanted || (kept.status === 0) !== !!store) {
+    throw new Error(`the setup carries the store as "${kept.stdout.trim()}"`)
   }
   const sum = createHash('sha256').update(readFileSync(exe)).digest('hex')
   writeFileSync(join(out, 'SHA256SUMS'), `${sum}  ${EXE}\n`)
@@ -158,9 +164,8 @@ const main = ([command]) => {
   try {
     if (command === 'pack') {
       const { file, entries, store } = pack()
-      console.log(
-        `setup: ${entries.length} plugins and ${store.file} in ${file}`
-      )
+      const and = store ? ` and ${store.file}` : ''
+      console.log(`setup: ${entries.length} plugins${and} in ${file}`)
       return 0
     }
     if (command === 'build') {

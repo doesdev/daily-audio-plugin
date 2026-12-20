@@ -7,6 +7,7 @@ is in that plugin's own `CHANGELOG.md`.
 ## 2026-12-20
 
 - The page names three more colours by the job they do: `--chosen` and `--g-chosen` for the picked option (with `--on-chosen` and `--on-g-chosen` for what is written on it), `--alert` in place of `--g-red`, and `--glow`. Nothing looks different: in both themes chosen is ink and glow is nothing. A page that used `--g-red` uses `--alert`. This is the first step towards themes (`docs/themes.md`).
+- What a person chose for every editor (the theme, how much a page shows, how the meters behave) is kept in one small file of plain words, `choices.json` in the machine's own folder of ours, and no longer in the store. It still holds in every host and an open editor still follows another within a moment; a person can now read it and change it by hand. `kit_webui::choices::Choices::installed()` takes no name, and `kit-webui` no longer needs `kit-store-client`. The store stays in the tree, parked, and no release carries its library: `pack({ store: true })` in `scripts/setup.js` is the way back (`docs/decisions/0015`).
 - A plugin's side can move a setting, which the host hears of as it
   would a move by hand (`Hand::set`), and can have a meter say words
   where it would say a number, a note's name for one (`Hand::name`).

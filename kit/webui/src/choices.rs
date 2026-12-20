@@ -1,40 +1,61 @@
 //! What a person has chosen for every editor of ours, such as the
-//! theme and how much a page shows, kept in the store
-//! (`docs/decisions/0010`) so that it holds in every host and an
-//! editor open somewhere else follows at once. The store's first
-//! client, chosen because there is the least to lose: a choice lost
-//! is picked again in one click, and nothing here is asked for when a
-//! plugin is made or scanned, only while an editor is open.
+//! theme and how much a page shows, kept in one small file on this
+//! machine so that it holds in every host and an editor open
+//! somewhere else follows within a moment. A plain file and not the
+//! store (`docs/decisions/0015`): these are a few words a person can
+//! read and mend by hand, and a choice lost is picked again in one
+//! click. Nothing here is asked for when a plugin is made or scanned,
+//! only while an editor is open.
 //!
 //! The page keeps these itself, as it always has, in storage one
 //! host's editors share. It says each choice as it is made
-//! (`{"type":"choice","key":…,"value":…}`) and is told what the store
+//! (`{"type":"choice","key":…,"value":…}`) and is told what the file
 //! holds (`{"type":"choices","values":{…}}`) when it opens and
 //! whenever some other editor, in this host or another, changes one.
-//! With no store nothing is told and the page goes on as it did.
+//! With nowhere to keep a file nothing is told and the page goes on
+//! as it did.
 //!
-//! All of the store's work is done on a thread of this editor's own:
-//! a call may wait on the disk or on another opener, and the host's
-//! own thread, which draws every window it has, must not.
+//! All of the file's work is done on a thread of this editor's own:
+//! a disk may be slow, and the host's own thread, which draws every
+//! window it has, must not wait on one.
 
-use kit_store_client::{Client, Missing};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// The store's scope for these.
-pub const SCOPE: &str = "editor";
-// How often the store is asked whether another editor changed
+/// The file's name, in this machine's own folder of ours.
+pub const FILE: &str = "choices.json";
+// How often the file is read to see whether another editor changed
 // anything: a choice made elsewhere is followed within this.
 const LOOK: Duration = Duration::from_millis(250);
 // A page of ours says a handful of choices, each a word or two. What
-// is kept is held to that, so nothing a page sends can make the store
-// grow without end.
+// is kept is held to that, so nothing a page sends can make the file
+// grow without end, and a file that is not ours to read is not read.
 const LONGEST_KEY: usize = 32;
 const LONGEST_VALUE: usize = 64;
 const MOST: usize = 64;
+const LARGEST: u64 = 64 * 1024;
+
+/// The file under this machine's own application data at `local`:
+/// never a roaming one, since what suits one screen need not suit
+/// another.
+pub fn file_in(local: &Path) -> PathBuf {
+    local.join(kit::HOME).join(FILE)
+}
+
+/// That file for whoever is running this, if there is anywhere for it.
+pub fn file() -> Option<PathBuf> {
+    let home = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"));
+    let base = std::env::var_os("LOCALAPPDATA")
+        .or_else(|| std::env::var_os("XDG_DATA_HOME"))
+        .map(PathBuf::from)
+        .or_else(home)?;
+    Some(file_in(&base))
+}
 
 /// One choice as the page said it.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,7 +89,7 @@ pub fn parse(text: &str) -> Option<Choice> {
     })
 }
 
-/// What the page is told the store holds.
+/// What the page is told the file holds.
 pub fn message(kept: &[(String, String)]) -> String {
     let values: Map<String, Value> = kept
         .iter()
@@ -77,105 +98,136 @@ pub fn message(kept: &[(String, String)]) -> String {
     json!({ "type": "choices", "values": values }).to_string()
 }
 
-// Every choice the store holds, by key. One that is not text, or not
-// a thing this would have kept, is left out.
-fn kept(store: &Client) -> Vec<(String, String)> {
-    let keys = store.keys(SCOPE).unwrap_or_default();
-    keys.into_iter()
-        .filter(|key| plain(key))
-        .filter_map(|key| {
-            let value = String::from_utf8(store.get(SCOPE, &key).ok()??).ok()?;
-            short(&value).then_some((key, value))
+// Every choice the file holds, by key. A file that is missing, too
+// large or not what this writes holds nothing; an entry that is not
+// text, or not a thing this would have kept, is left out.
+fn kept(file: &Path) -> Vec<(String, String)> {
+    let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= LARGEST);
+    let text = small.then(|| std::fs::read_to_string(file).ok()).flatten();
+    let Some(Ok(Value::Object(all))) = text.map(|t| serde_json::from_str(&t)) else {
+        return Vec::new();
+    };
+    let mut kept: Vec<_> = all
+        .into_iter()
+        .filter(|(key, _)| plain(key))
+        .filter_map(|(key, value)| {
+            let value = value.as_str()?;
+            short(value).then(|| (key, value.to_string()))
         })
-        .collect()
+        .take(MOST)
+        .collect();
+    // In one order always, so two readings can be told apart.
+    kept.sort();
+    kept
 }
 
-fn keep(store: &Client, choice: &Choice, by: &str) {
-    // A key already there is always taken; a new one only while there
-    // is room.
-    let keys = store.keys(SCOPE).unwrap_or_default();
-    if keys.len() < MOST || keys.contains(&choice.key) {
-        let _ = store.put(SCOPE, &choice.key, choice.value.as_bytes(), by);
+// Told apart from every other writer's, in this process and outside.
+static WRITES: AtomicU32 = AtomicU32::new(0);
+
+// The file is never written where it lies: the whole of it is written
+// beside and then given its name, so a reader finds the old file or
+// the new one and never half of either. Two editors that write in the
+// same instant leave one of the two whole files, and the choice the
+// other made is made again in a click.
+fn keep(file: &Path, choice: &Choice) {
+    let mut all = kept(file);
+    match all.iter().position(|(key, _)| *key == choice.key) {
+        Some(at) => all[at].1 = choice.value.clone(),
+        // A key already there is always taken; a new one only while
+        // there is room.
+        None if all.len() < MOST => all.push((choice.key.clone(), choice.value.clone())),
+        None => return,
     }
+    let Some(dir) = file.parent() else { return };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let n = WRITES.fetch_add(1, Ordering::Relaxed);
+    let beside = dir.join(format!("{FILE}.{}.{n}.tmp", std::process::id()));
+    let values: Map<String, Value> = all.into_iter().map(|(k, v)| (k, json!(v))).collect();
+    let text = serde_json::to_string_pretty(&values).unwrap_or_default() + "\n";
+    if std::fs::write(&beside, text).is_ok() {
+        // Someone reading it this instant can refuse the rename on
+        // Windows: a few tries, each a moment apart, then let it go.
+        let named = (0..5).any(|again| {
+            if again > 0 {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::fs::rename(&beside, file).is_ok()
+        });
+        if named {
+            return;
+        }
+    }
+    let _ = std::fs::remove_file(&beside);
 }
 
-// The thread's whole life: open the store, say what it holds, then
-// keep what the page chooses and say again whenever someone else has
-// changed anything. It ends when the editor does, or at once where
-// there is no store.
-fn work(
-    open: impl FnOnce() -> Result<Client, Missing>,
-    by: &str,
-    said: Receiver<Choice>,
-    tell: Sender<String>,
-) {
-    let Ok(store) = open() else {
+// The thread's whole life: say what the file holds, then keep what
+// the page chooses and say again whenever the file is not what the
+// page knows. It ends when the editor does, or at once where there is
+// nowhere for a file.
+fn work(file: Option<PathBuf>, said: Receiver<Choice>, tell: Sender<String>) {
+    let Some(file) = file else {
         return;
     };
-    let mut seen = store.changed().ok();
-    let mut last = message(&kept(&store));
-    if tell.send(last.clone()).is_err() {
+    // What the page knows: what it was last told, and what it has
+    // chosen since.
+    let mut known = kept(&file);
+    if tell.send(message(&known)).is_err() {
         return;
     }
     loop {
         match said.recv_timeout(LOOK) {
             Ok(choice) => {
-                keep(&store, &choice, by);
-                // What this page chose it knows: only what differs
-                // from the store as it now stands is news to it.
-                last = message(&kept(&store));
+                keep(&file, &choice);
+                // The page knows its own choice, so it is never said
+                // back; if it could not be kept the page hears what
+                // the file holds instead, below.
+                match known.iter_mut().find(|(key, _)| *key == choice.key) {
+                    Some(entry) => entry.1 = choice.value,
+                    None => known.push((choice.key, choice.value)),
+                }
+                known.sort();
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => return,
         }
-        // The counter moves for what others wrote and not for what
-        // was kept just now, so a page is never told its own choice.
-        let now = store.changed().ok();
-        if now != seen {
-            seen = now;
-            // Something was written, by anyone and of any kind: the
-            // page hears only if a choice is not what it was told.
-            let holds = message(&kept(&store));
-            if holds != last {
-                last = holds;
-                if tell.send(last.clone()).is_err() {
-                    return;
-                }
+        let holds = kept(&file);
+        if holds != known {
+            known = holds;
+            if tell.send(message(&known)).is_err() {
+                return;
             }
         }
     }
 }
 
-/// One editor's line to the choices in the store.
+/// One editor's line to the choices in the file.
 pub struct Choices {
     // Dropped to end the thread.
     say: Option<Sender<Choice>>,
     told: Receiver<String>,
-    // The last thing the store said, for a page that opens late.
+    // The last thing the file said, for a page that opens late.
     latest: RefCell<Option<String>>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Choices {
-    /// The choices in the store the setup installed, kept in the name
-    /// of the plugin called `by`. Never waits: the store is found and
-    /// opened on the thread this starts.
-    pub fn installed(by: &'static str) -> Self {
-        Self::start(Client::installed, by)
+    /// The choices of whoever is running this. Never waits: the file
+    /// is read on the thread this starts.
+    pub fn installed() -> Self {
+        Self::start(file())
     }
 
-    /// The same through a store that `open` opens, on the new thread.
-    pub fn start(
-        open: impl FnOnce() -> Result<Client, Missing> + Send + 'static,
-        by: &'static str,
-    ) -> Self {
+    /// The same in `file`, or nowhere.
+    pub fn start(file: Option<PathBuf>) -> Self {
         let (say, said) = channel();
         let (tell, told) = channel();
         // With no thread to be had there are no shared choices, which
-        // is an editor as it was before there was a store.
+        // is an editor as it was before these were kept.
         let thread = std::thread::Builder::new()
             .name("kit choices".into())
-            .spawn(move || work(open, by, said, tell))
+            .spawn(move || work(file, said, tell))
             .ok();
         Self {
             say: Some(say),
@@ -184,7 +236,6 @@ impl Choices {
             thread,
         }
     }
-
     /// Hears a message from the page: whether it was a choice, and so
     /// dealt with. One that is not a thing to keep is dropped here.
     pub fn hear(&self, text: &str) -> bool {
@@ -196,7 +247,7 @@ impl Choices {
         ours
     }
 
-    /// What to tell the page now, if anything: what the store holds,
+    /// What to tell the page now, if anything: what the file holds,
     /// when that is news, or again when the page is `fresh` and has
     /// heard nothing yet.
     pub fn tell(&self, fresh: bool) -> Option<String> {
@@ -228,25 +279,17 @@ impl Drop for Choices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kit_store_client::testing::library;
-    use std::path::{Path, PathBuf};
     use std::time::Instant;
 
     fn fresh(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("kit-choices-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir.join("store.db")
+        // Not made here: the first choice kept makes it.
+        file_in(&dir)
     }
 
-    fn editor(file: &Path, by: &'static str) -> Choices {
-        let file = file.to_path_buf();
-        // Why a store would not open is said, since an editor that is
-        // told nothing looks the same as one with no store.
-        Choices::start(
-            move || Client::load(&library(), &file).inspect_err(|e| eprintln!("{by}: {e}")),
-            by,
-        )
+    fn editor(file: &Path) -> Choices {
+        Choices::start(Some(file.to_path_buf()))
     }
 
     // What an editor is told within a few seconds, as its tick would
@@ -268,7 +311,7 @@ mod tests {
         }
     }
 
-    // Nothing more comes for a little longer than the store is looked
+    // Nothing more comes for a little longer than the file is looked
     // at.
     fn quiet(editor: &Choices) -> bool {
         std::thread::sleep(LOOK * 3);
@@ -278,6 +321,10 @@ mod tests {
     fn choose(editor: &Choices, key: &str, value: &str) {
         let said = json!({ "type": "choice", "key": key, "value": value }).to_string();
         assert!(editor.hear(&said));
+    }
+
+    fn on_disk(file: &Path) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap()
     }
 
     #[test]
@@ -319,15 +366,16 @@ mod tests {
     #[test]
     fn an_editor_that_opens_is_told_what_is_kept_even_when_that_is_nothing() {
         let file = fresh("opens");
-        let first = editor(&file, "One");
-        // Nothing yet: it is still told, so the page can bring what
-        // it had chosen before there was a store.
+        let first = editor(&file);
+        // Nothing yet, and no file: it is still told, so the page can
+        // bring what it had chosen before these were kept.
         assert_eq!(told(&first, true), Some(json!({})));
+        assert!(!file.exists(), "a file was made before anything was chosen");
         choose(&first, "theme", "light");
         choose(&first, "density", "dense");
         drop(first);
         // The next to open, a page that says hello late included.
-        let next = editor(&file, "Two");
+        let next = editor(&file);
         let kept = json!({ "density": "dense", "theme": "light" });
         assert_eq!(told(&next, false), Some(kept.clone()));
         assert_eq!(told(&next, true), Some(kept));
@@ -336,7 +384,7 @@ mod tests {
     #[test]
     fn a_choice_made_in_one_editor_reaches_the_others_and_is_not_said_back() {
         let file = fresh("reaches");
-        let (here, there) = (editor(&file, "One"), editor(&file, "Two"));
+        let (here, there) = (editor(&file), editor(&file));
         assert_eq!(told(&here, false), Some(json!({})));
         assert_eq!(told(&there, false), Some(json!({})));
 
@@ -358,27 +406,67 @@ mod tests {
     }
 
     #[test]
-    fn what_is_not_a_choice_to_keep_never_reaches_the_store() {
+    fn the_file_is_plain_words_a_person_can_read_and_change_by_hand() {
+        let file = fresh("plain");
+        let here = editor(&file);
+        assert_eq!(told(&here, false), Some(json!({})));
+        choose(&here, "theme", "light");
+        drop(here);
+        assert_eq!(
+            std::fs::read_to_string(&file).unwrap(),
+            "{\n  \"theme\": \"light\"\n}\n"
+        );
+        // Changed in an editor of text while an editor of ours is
+        // open: it follows as it would another editor.
+        let here = editor(&file);
+        assert_eq!(told(&here, false), Some(json!({ "theme": "light" })));
+        std::fs::write(&file, r#"{"theme":"dark"}"#).unwrap();
+        assert_eq!(told(&here, false), Some(json!({ "theme": "dark" })));
+    }
+
+    #[test]
+    fn what_is_not_a_choice_to_keep_never_reaches_the_file_or_a_page() {
         let file = fresh("refused");
-        let (here, there) = (editor(&file, "One"), editor(&file, "Two"));
+        let (here, there) = (editor(&file), editor(&file));
         assert_eq!(told(&there, false), Some(json!({})));
         // Heard as a choice, so nobody else answers it, and dropped.
         assert!(here.hear(r#"{"type":"choice","key":"../theme","value":"x"}"#));
         assert!(!here.hear(r#"{"type":"set","id":1,"value":0.5}"#));
         assert!(!here.hear("nonsense"));
         assert!(quiet(&there));
+        assert!(!file.exists());
         // Something put there by another hand that is not a short
-        // word is not passed on to a page either.
-        let store = Client::load(&library(), &file).unwrap_or_else(|e| panic!("{e}"));
-        store.put(SCOPE, "theme", &[0xff, 0xfe], "a test").unwrap();
-        store.put(SCOPE, "density", b"dense", "a test").unwrap();
+        // word under a plain name is not passed on to a page either.
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let odd = r#"{"theme":7,"density":"dense","../x":"y","hold":"a\nb"}"#;
+        std::fs::write(&file, odd).unwrap();
         assert_eq!(told(&there, false), Some(json!({ "density": "dense" })));
     }
 
     #[test]
-    fn the_store_takes_only_so_many_choices_however_many_a_page_says() {
+    fn a_file_that_is_not_ours_holds_nothing_and_the_next_choice_mends_it() {
+        let cases: [(&str, Vec<u8>); 4] = [
+            ("not json", b"theme = light".to_vec()),
+            ("not a list of names", b"[\"theme\"]".to_vec()),
+            ("not text", vec![0xff, 0xfe, 0x00]),
+            ("too large", vec![b' '; LARGEST as usize + 1]),
+        ];
+        for (n, (why, bytes)) in cases.into_iter().enumerate() {
+            let file = fresh(&format!("mend{n}"));
+            std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+            std::fs::write(&file, bytes).unwrap();
+            let here = editor(&file);
+            assert_eq!(told(&here, false), Some(json!({})), "{why}");
+            choose(&here, "theme", "light");
+            drop(here);
+            assert_eq!(on_disk(&file), json!({ "theme": "light" }), "{why}");
+        }
+    }
+
+    #[test]
+    fn the_file_takes_only_so_many_choices_however_many_a_page_says() {
         let file = fresh("many");
-        let here = editor(&file, "One");
+        let here = editor(&file);
         assert_eq!(told(&here, false), Some(json!({})));
         for n in 0..MOST + 20 {
             choose(&here, &format!("k{n:03}"), "x");
@@ -386,19 +474,40 @@ mod tests {
         // One it already has is still changed when it is full.
         choose(&here, "k000", "changed");
         drop(here);
-        let store = Client::load(&library(), &file).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(store.keys(SCOPE).unwrap().len(), MOST);
-        assert_eq!(
-            store.get(SCOPE, "k000").unwrap().as_deref(),
-            Some(&b"changed"[..])
-        );
+        let all = on_disk(&file);
+        assert_eq!(all.as_object().unwrap().len(), MOST);
+        assert_eq!(all["k000"], "changed");
     }
 
     #[test]
-    fn with_no_store_an_editor_is_told_nothing_and_closes_at_once() {
-        let nowhere = fresh("none").with_file_name("no such library");
-        let file = nowhere.with_file_name("store.db");
-        let alone = Choices::start(move || Client::load(&nowhere, &file), "One");
+    fn editors_writing_at_once_leave_a_whole_file_and_nothing_beside_it() {
+        let file = fresh("at-once");
+        let editors: Vec<_> = (0..4).map(|_| editor(&file)).collect();
+        for round in 0..25 {
+            for (n, editor) in editors.iter().enumerate() {
+                choose(editor, &format!("k{n}"), &format!("v{round}"));
+            }
+        }
+        drop(editors);
+        // Whichever wrote last, what is there reads, and every value
+        // in it is one that was chosen.
+        let all = on_disk(&file);
+        let all = all.as_object().unwrap();
+        assert!(!all.is_empty());
+        assert!(
+            all.values()
+                .all(|v| v.as_str().is_some_and(|v| v.starts_with('v')))
+        );
+        let left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left, [std::ffi::OsString::from(FILE)]);
+    }
+
+    #[test]
+    fn with_nowhere_to_keep_a_file_an_editor_is_told_nothing_and_closes_at_once() {
+        let alone = Choices::start(None);
         choose(&alone, "theme", "light");
         assert!(quiet(&alone));
         assert_eq!(alone.tell(true), None);
@@ -410,17 +519,13 @@ mod tests {
     #[test]
     fn closing_an_editor_does_not_wait_for_the_next_look() {
         let file = fresh("closes");
-        let here = editor(&file, "One");
+        let here = editor(&file);
         assert_eq!(told(&here, false), Some(json!({})));
         choose(&here, "theme", "dark");
         let closing = Instant::now();
         drop(here);
         assert!(closing.elapsed() < LOOK, "{:?}", closing.elapsed());
         // What was said just before closing was still kept.
-        let store = Client::load(&library(), &file).unwrap_or_else(|e| panic!("{e}"));
-        assert_eq!(
-            store.get(SCOPE, "theme").unwrap().as_deref(),
-            Some(&b"dark"[..])
-        );
+        assert_eq!(on_disk(&file), json!({ "theme": "dark" }));
     }
 }

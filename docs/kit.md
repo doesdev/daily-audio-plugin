@@ -817,7 +817,7 @@ The rules that come with it:
   or by looking again, until the store has earned more.
 - A project's own state does not go in it.
 
-The setup puts the library in place with the first plugin it
+The store is parked, and since `docs/decisions/0015` no release carries its library: `Client::installed()` fails on every machine until that changes. What a person chose for every editor is in a plain file instead (`kit_webui::choices`). A setup that is given the library puts it in place with the first plugin it
 installs and keeps it in step after (`docs/setup.md`): `home_in`
 gives the folder for a machine's own application data, and the setup
 is held to the same one. A test that needs the library as a plugin
