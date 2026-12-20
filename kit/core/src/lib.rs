@@ -15,6 +15,7 @@ pub const HOME: &str = "doesdev";
 pub mod defaults;
 pub mod denormal;
 mod eq;
+mod keep;
 mod learn;
 pub mod level;
 pub mod link;
@@ -32,6 +33,7 @@ pub use eq::{
     EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, eq_ahead, eq_band, eq_bands, eq_latency_ms,
     eq_length, eq_linear, eq_linears, eq_moved, eq_moves, eq_phase, eq_render, joined,
 };
+pub use keep::{Build, Built, Keep, Parts};
 pub use learn::{LEARNABLE, Learn};
 pub use link::{Links, Peer};
 pub use param::{
@@ -44,7 +46,7 @@ pub use param::{
     renders_best, sides_from, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow,
     tube_grid, tube_sag, tube_stage,
 };
-pub use plugin::{Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
+pub use plugin::{Adopted, Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};
 pub use scope::{LONG, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};

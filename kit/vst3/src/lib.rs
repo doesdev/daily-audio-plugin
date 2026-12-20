@@ -108,7 +108,7 @@ impl<P: Plugin> IPluginFactoryTrait for Factory<P> {
         let instance = if wanted == class_id(P::INFO.vst3_processor) {
             ComWrapper::new(Processor::<P>::new()).to_com_ptr::<FUnknown>()
         } else if wanted == class_id(P::INFO.vst3_controller) {
-            ComWrapper::new(Controller::new(Spec::of::<P>())).to_com_ptr::<FUnknown>()
+            ComWrapper::new(Controller::new(Spec::of::<P>(), P::adopt)).to_com_ptr::<FUnknown>()
         } else {
             None
         };

@@ -5,7 +5,7 @@
 use crate::events::{from_event, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
-use kit::{Plugin, Runner, Sample, Shared, Spec, state};
+use kit::{Keep, Plugin, Runner, Sample, Shared, Spec, state};
 use std::slice;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -34,6 +34,8 @@ pub struct Processor<P: Plugin> {
     _linking: Option<kit::link::Running>,
     // Made in setupProcessing; `process` try-locks it.
     runner: Mutex<Option<Runner<P>>>,
+    // What the plugin keeps with a project beyond its settings.
+    keep: Arc<Keep>,
     // Speaker arrangements in force, input then output.
     arrangement: [AtomicU64; 2],
     // And the sidechain's, for a plugin that has one.
@@ -215,6 +217,7 @@ impl<P: Plugin> Processor<P> {
             _linking: kit::link::start(&shared, spec),
             shared,
             runner: Mutex::new(None),
+            keep: Arc::new(Keep::of::<P>()),
             arrangement: [
                 AtomicU64::new(speakers(spec.info.audio_in)),
                 AtomicU64::new(speakers(spec.info.audio_out)),
@@ -471,12 +474,10 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
             Ok(bytes) => bytes,
             Err(rc) => return rc,
         };
-        let Some(values) = state::decode(&self.spec, &bytes) else {
+        let Some(loaded) = state::load(&self.spec, P::adopt, &bytes) else {
             return kResultFalse;
         };
-        self.shared.set_all(&values);
-        self.shared.set_learnt(&state::learnt(&self.spec, &bytes));
-        self.shared.set_links(&state::linked(&self.spec, &bytes));
+        state::take(&self.shared, &self.keep, loaded);
         // A state may ask for another latency than the plugin is
         // running with: whoever watches is told at once, not at the
         // next block, so the controller can ask the host to start it
@@ -495,15 +496,35 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
             return kInvalidArgument;
         };
 
-        let mut bytes = state::encode_linked(
-            &self.spec,
-            &self.shared.values(),
-            &self.shared.learnt(),
-            &self.shared.links(),
-        );
-        let mut written = 0;
-        unsafe { stream.write(bytes.as_mut_ptr().cast(), bytes.len() as i32, &mut written) }
+        let mut bytes = state::save(&self.spec, &self.shared, &self.keep);
+        unsafe { write_all(&stream, &mut bytes) }
     }
+}
+
+/// All of `bytes` into `stream`, however little it takes at a time.
+///
+/// A stream may take less than it is offered and say so. Writing once
+/// and going by the answer alone saves a state cut short, which is
+/// found out when the project is next opened.
+///
+/// # Safety
+/// `stream` must be a live stream.
+pub unsafe fn write_all(stream: &ComRef<'_, IBStream>, bytes: &mut [u8]) -> tresult {
+    let mut at = 0;
+    while at < bytes.len() {
+        let rest = &mut bytes[at..];
+        let offered = rest.len().min(i32::MAX as usize) as i32;
+        let mut written = 0;
+        let rc = unsafe { stream.write(rest.as_mut_ptr().cast(), offered, &mut written) };
+        let took = written.clamp(0, offered) as usize;
+        if rc != kResultOk || took == 0 {
+            // Taking nothing and calling it success would go round
+            // for ever: that is a failure too.
+            return if rc == kResultOk { kResultFalse } else { rc };
+        }
+        at += took;
+    }
+    kResultOk
 }
 
 /// Everything left in `stream`, a chunk at a time.
@@ -642,6 +663,7 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
             false => runner.settle(),
         }
         runner.watch(self.shared.scope());
+        runner.keep(self.keep.clone());
         let every = (setup.sampleRate as f32 / METERS_A_SECOND) as u32;
         self.meter_every.store(every.max(1), Ordering::Relaxed);
         self.latency.store(runner.latency(), Ordering::Relaxed);

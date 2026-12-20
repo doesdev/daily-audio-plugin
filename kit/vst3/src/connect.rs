@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_controller_takes_the_scope_the_processor_offers() {
-        let controller = ComWrapper::new(Controller::new(SPEC));
+        let controller = ComWrapper::new(Controller::new(SPEC, |_| None));
         let point = controller.to_com_ptr::<IConnectionPoint>().unwrap();
         let scope = Arc::new(Scope::default());
         scope.push(0.25, 0.5, 0.0);

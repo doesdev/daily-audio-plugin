@@ -140,18 +140,41 @@ unsafe extern "C" fn names_tracks(_: *const clap_host, id: *const c_char) -> *co
     }
 }
 
+/// How a host's stream behaves, since hosts differ: how much it
+/// gives or takes in one call, and whether a read at the end is
+/// called a failure where the rules say it gives nothing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Manner {
+    pub at_a_time: usize,
+    pub fails_at_the_end: bool,
+}
+
+impl Manner {
+    /// Everything asked for at once, and the end as the rules have it.
+    pub const PLAIN: Self = Self {
+        at_a_time: usize::MAX,
+        fails_at_the_end: false,
+    };
+}
+
+type Held = (Vec<u8>, usize, Manner);
+
 unsafe extern "C" fn write(stream: *const clap_ostream, buffer: *const c_void, size: u64) -> i64 {
-    let bytes = unsafe { &mut *((*stream).ctx as *mut Vec<u8>) };
-    bytes.extend_from_slice(unsafe { std::slice::from_raw_parts(buffer.cast(), size as usize) });
-    size as i64
+    let (bytes, _, manner) = unsafe { &mut *((*stream).ctx as *mut Held) };
+    let take = (size as usize).min(manner.at_a_time);
+    bytes.extend_from_slice(unsafe { std::slice::from_raw_parts(buffer.cast(), take) });
+    take as i64
 }
 
 unsafe extern "C" fn read(stream: *const clap_istream, buffer: *mut c_void, size: u64) -> i64 {
-    let (bytes, at) = unsafe { &mut *((*stream).ctx as *mut (Vec<u8>, usize)) };
-    let take = (size as usize).min(bytes.len() - *at);
+    let (bytes, at, manner) = unsafe { &mut *((*stream).ctx as *mut Held) };
+    let take = (size as usize).min(manner.at_a_time).min(bytes.len() - *at);
     unsafe { std::ptr::copy_nonoverlapping(bytes[*at..].as_ptr(), buffer.cast(), take) };
     *at += take;
-    take as i64
+    match take == 0 && manner.fails_at_the_end {
+        true => -1,
+        false => take as i64,
+    }
 }
 
 /// A host that offers nothing, for a plugin made outside `Host`.
@@ -518,21 +541,31 @@ impl Host {
 
     /// What the host would save with a project.
     pub fn save(&self) -> Vec<u8> {
+        self.save_through(Manner::PLAIN)
+    }
+
+    /// The same through a stream of another manner.
+    pub fn save_through(&self, manner: Manner) -> Vec<u8> {
         let state = self.extension::<clap_plugin_state>(CLAP_EXT_STATE);
-        let mut bytes = Vec::new();
+        let mut held: Held = (Vec::new(), 0, manner);
         let stream = clap_ostream {
-            ctx: &mut bytes as *mut Vec<u8> as *mut c_void,
+            ctx: &mut held as *mut Held as *mut c_void,
             write: Some(write),
         };
         assert!(unsafe { state.save.expect("save")(self.plugin, &stream) });
-        bytes
+        held.0
     }
 
     pub fn restore(&self, bytes: &[u8]) -> bool {
+        self.restore_through(bytes, Manner::PLAIN)
+    }
+
+    /// The same through a stream of another manner.
+    pub fn restore_through(&self, bytes: &[u8], manner: Manner) -> bool {
         let state = self.extension::<clap_plugin_state>(CLAP_EXT_STATE);
-        let mut held = (bytes.to_vec(), 0usize);
+        let mut held: Held = (bytes.to_vec(), 0, manner);
         let stream = clap_istream {
-            ctx: &mut held as *mut (Vec<u8>, usize) as *mut c_void,
+            ctx: &mut held as *mut Held as *mut c_void,
             read: Some(read),
         };
         unsafe { state.load.expect("load")(self.plugin, &stream) }

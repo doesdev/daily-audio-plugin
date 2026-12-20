@@ -159,12 +159,7 @@ unsafe extern "C" fn save(plugin: *const clap_plugin, stream: *const clap_ostrea
         return false;
     };
 
-    let bytes = state::encode_linked(
-        &core.spec,
-        &core.shared.values(),
-        &core.shared.learnt(),
-        &core.shared.links(),
-    );
+    let bytes = state::save(&core.spec, &core.shared, &core.keep);
     let mut at = 0;
     while at < bytes.len() {
         let rest = &bytes[at..];
@@ -190,21 +185,20 @@ unsafe extern "C" fn load(plugin: *const clap_plugin, stream: *const clap_istrea
     let mut buf = [0u8; 256];
     loop {
         let n = unsafe { read(stream, buf.as_mut_ptr() as *mut c_void, buf.len() as u64) };
-        if n < 0 {
-            return false;
-        }
-        if n == 0 {
+        // A host that fails the read at the end of what it has, or
+        // part way, has still handed over what came before: that is
+        // read as far as it reads. Calling it no state at all would
+        // open the project as new.
+        if n <= 0 {
             break;
         }
-        bytes.extend_from_slice(&buf[..n as usize]);
+        bytes.extend_from_slice(&buf[..(n as usize).min(buf.len())]);
     }
 
-    let Some(values) = state::decode(&core.spec, &bytes) else {
+    let Some(loaded) = state::load(&core.spec, core.adopt, &bytes) else {
         return false;
     };
-    core.shared.set_all(&values);
-    core.shared.set_learnt(&state::learnt(&core.spec, &bytes));
-    core.shared.set_links(&state::linked(&core.spec, &bytes));
+    state::take(&core.shared, &core.keep, loaded);
     core.rescan_values();
     true
 }

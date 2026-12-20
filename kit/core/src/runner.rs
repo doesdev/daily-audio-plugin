@@ -3,7 +3,9 @@
 //! so a plugin's input and output never alias, and it cuts a block
 //! longer than the host promised into pieces that fit.
 
+use crate::keep::{Keep, Made};
 use crate::{EqSet, Param, Plugin, Scope, Spec};
+use std::any::Any;
 use std::sync::Arc;
 
 /// MIDI messages a block may carry each way; more are dropped.
@@ -48,6 +50,8 @@ pub struct Block<'a> {
     meters: &'a mut [f64],
     followed: &'a mut [f32],
     hearing: u32,
+    kept: Option<&'a (dyn Any + Send + Sync)>,
+    kept_is_new: bool,
     /// Notes and controllers in, in order of their offsets.
     pub events: &'a [Event],
     pub transport: Transport,
@@ -57,6 +61,19 @@ pub struct Block<'a> {
 impl Block<'_> {
     pub fn frames(&self) -> usize {
         self.frames
+    }
+
+    /// What `Plugin::build` last made of the parts kept with the
+    /// project, if it made a `T`. To read, never to change.
+    pub fn kept<T: Any>(&self) -> Option<&T> {
+        self.kept?.downcast_ref()
+    }
+
+    /// Whether this is the first block to see what `kept` gives: the
+    /// moment to take up a new pattern or forget what the old one had
+    /// started.
+    pub fn kept_is_new(&self) -> bool {
+        self.kept_is_new
     }
 
     /// Input channels this block has; an instrument's has none.
@@ -235,6 +252,11 @@ pub struct Runner<P: Plugin> {
     fade: f32,
     /// Where the sound is copied for an editor to draw, if anywhere.
     scope: Option<Arc<Scope>>,
+    /// Where what the plugin builds of its kept parts arrives from,
+    /// and the one being read now.
+    keep: Option<Arc<Keep>>,
+    kept: Option<Arc<Made>>,
+    kept_is_new: bool,
     /// The sound that came in, kept as long as the plugin is late, so
     /// that what is faded to in bypass lines up with what it made.
     lag: Vec<Vec<f32>>,
@@ -335,6 +357,9 @@ impl<P: Plugin> Runner<P> {
             dry: 0.0,
             fade: 1.0 / (BYPASS_FADE_SECONDS * rate).max(1.0),
             scope: None,
+            keep: None,
+            kept: None,
+            kept_is_new: false,
             lag: Vec::new(),
             lag_at: 0,
             fine: buffers(P::INFO.audio_in, max),
@@ -423,6 +448,16 @@ impl<P: Plugin> Runner<P> {
             swap(&mut self.fine_lag, &mut self.fine, self.lag_at, n);
         }
         self.lag_at = (self.lag_at + n) % late;
+    }
+
+    /// Has `process` read what the plugin builds of the parts in
+    /// `keep`, starting with what they build now. Off the audio
+    /// thread, when the runner is made.
+    pub fn keep(&mut self, keep: Arc<Keep>) {
+        keep.hand_again();
+        self.kept = keep.take();
+        self.kept_is_new = self.kept.is_some();
+        self.keep = Some(keep);
     }
 
     /// Has every block copied to `scope`, in and out, as it is heard:
@@ -622,6 +657,12 @@ impl<P: Plugin> Runner<P> {
             self.piece.push(Event { offset, ..*e });
         }
 
+        // One pointer swapped. The one read until now is let go by
+        // counting down: the host's side still holds it, and frees it.
+        if let Some(newer) = self.keep.as_ref().and_then(|keep| keep.take()) {
+            self.kept = Some(newer);
+            self.kept_is_new = true;
+        }
         self.plugin.process(&mut Block {
             frames: n,
             ins: &self.ins,
@@ -639,10 +680,13 @@ impl<P: Plugin> Runner<P> {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,
             },
+            kept: self.kept.as_deref().map(Made::what),
+            kept_is_new: self.kept_is_new,
             events: &self.piece,
             transport,
             rate: self.rate,
         });
+        self.kept_is_new = false;
 
         self.hold_back(n, fine);
         self.fade_to_dry(n);
