@@ -701,6 +701,33 @@ test('a setting that rests inside its range fills from its default', async (asse
   })
 })
 
+test('the picture is drawn again when the plugin\'s side says something', async (
+  assert
+) => {
+  // It may be a picture of what the side says, and a plugin standing
+  // still has no meter moving to have it drawn again.
+  await onPage([], async (tab) => {
+    const drawn = await tab.evaluate(`(async () => {
+      const c = document.querySelector('.kit-picture canvas')
+      const next = () => new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      const blank = () => {
+        c.getContext('2d').clearRect(0, 0, c.width, c.height)
+        return c.toDataURL()
+      }
+      await next()
+      const was = c.toDataURL()
+      const empty = blank()
+      await next()
+      const left = c.toDataURL()
+      window.kit.receive({ type: 'side', data: 1 })
+      await next()
+      return { left: left === empty, back: c.toDataURL() === was }
+    })()`)
+    assert.deepEqual(drawn, { left: true, back: true })
+  })
+})
+
 test('the picture is itself dragged: up is more Drive, as one gesture', async (assert) => {
   await onPage([], async (tab) => {
     const { STEPS } = await import('../../scripts/shots.js')
