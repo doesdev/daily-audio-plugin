@@ -2610,6 +2610,70 @@ test('a drawer with more tabs than fit shows there are more and reaches each', a
   }))
 })
 
+test('a list of things of a product is picked from by press and by key', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const list = '.kit-drawer .kit-own-list'
+    const chosen = () => tab.evaluate(
+      `[...document.querySelectorAll('${list} [aria-selected="true"]')]
+        .map((el) => el.querySelector('b').textContent).join()`)
+    const held = () => tab.evaluate(
+      "document.activeElement.querySelector('b')?.textContent ?? ''")
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      assert.is(await tab.evaluate(
+        `document.querySelector('${list}').getAttribute('role')`), 'listbox')
+      assert.is(await tab.evaluate(
+        `document.querySelectorAll('${list} [role="option"]').length`), 3)
+      // Each says what it is, a line about it, and a word at its end.
+      assert.is(await text(tab, `${list} [role="option"] small`),
+        'Voice, 8 bars')
+      assert.is(await text(tab, `${list} [role="option"] .kit-own-item-end`),
+        '0:16')
+      assert.is(await chosen(), 'Take 3')
+      // A press picks, and it is the product's to hear.
+      await click(tab, { sel: `${list} [role="option"]`, text: 'Take 2' })
+      assert.is(await chosen(), 'Take 2')
+      // The arrows walk the list from the one picked, which is the
+      // one Tab lands on; Enter picks.
+      assert.is(await tab.evaluate(
+        `document.querySelector('${list} [tabindex="0"] b').textContent`),
+      'Take 2')
+      await tab.evaluate(
+        `document.querySelector('${list} [tabindex="0"]').focus()`)
+      await STEPS.key(tab, ['ArrowDown'])
+      assert.is(await held(), 'Take 1')
+      await STEPS.key(tab, ['ArrowDown'])
+      assert.is(await held(), 'Take 1')
+      await STEPS.key(tab, ['Home'])
+      assert.is(await held(), 'Take 3')
+      await STEPS.key(tab, ['Enter'])
+      assert.is(await chosen(), 'Take 3')
+      assert.is(await held(), 'Take 3')
+      assert.deepEqual((await posted(tab)).filter((m) => m.type === 'set'), [])
+      assert.deepEqual(await tab.evaluate(spills), [])
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
+test('a list of a product with nothing in it says so', async (assert) => {
+  await onGallery('product', [], async (tab) => {
+    const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {
+      const el = kit.ownList([], { empty: 'No takes yet' })
+      return [el.getAttribute('role'), el.textContent]
+    })`)
+    assert.deepEqual(made, [null, 'No takes yet'])
+  })
+})
+
 test('a tab of a drawer holds rows of a product beside its settings', async (
   assert
 ) => {
