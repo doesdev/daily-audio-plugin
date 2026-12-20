@@ -1292,6 +1292,19 @@ button { cursor: pointer; }
   text-overflow: ellipsis;
 }
 
+/* A field to find one of a product's own things takes the width of
+   what it is in. */
+.kit-own-find {
+  flex: none;
+  width: 100%;
+  margin: 10px 0 4px;
+  color: inherit;
+  font: inherit;
+  font-size: 15px;
+}
+
+.kit-own-find::placeholder { color: var(--soft); }
+
 /* A list of a product's own: a row each, the chosen one lifted, the
    words at its end set apart as a value's are. */
 .kit-own-list {

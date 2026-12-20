@@ -2018,7 +2018,8 @@
       "id": "a-list-of-a-product-s-own",
       "what": "A list of things that are the product's own to pick one from: its takes, its scales, its files",
       "covers": [
-        "ownList"
+        "ownList",
+        "ownFind"
       ],
       "leaders": [
         {
@@ -2030,13 +2031,14 @@
           "does": "Its browser lists a row to an item with a line about it and a value at the end, searched as it is typed in, with tags to narrow it"
         }
       ],
-      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet.",
+      "ours": "ownList(items) is a row to a thing: what it is, a line about it, a word or two at its end, the chosen one lifted as a chosen pill is. One row holds the keyboard's place; the arrows, Home and End walk the list and Enter or Space picks. A list with nothing in it says so in words and is no list. It sits in a drawer's tab or a task's sheet. ownFind(label, { said, heard }) is a field beside it to type in: the product is told at every letter and narrows the list its own way, the field keeps the keyboard and its words while the list is drawn again, the down arrow goes to the first found, and Escape empties the field before it shuts anything.",
       "verdict": "under",
-      "gap": "No search, no narrowing, nothing to do to a row but pick it (no rename, delete or drag out), and a long list is not drawn a window at a time, so thousands of rows would be slow.",
-      "next": "In its first product: something to do to a row, and typing to find one",
+      "gap": "No tags to narrow by, nothing to do to a row but pick it (no rename, delete or drag out), and a long list is not drawn a window at a time, so thousands of rows would be slow.",
+      "next": "In its first product: something to do to a row",
       "proof": [
         "a list of things of a product is picked from by press and by key",
-        "a list of a product with nothing in it says so"
+        "a list of a product with nothing in it says so",
+        "typing in a field of a product is told to it, and the arrow goes to its list"
       ]
     },
     {

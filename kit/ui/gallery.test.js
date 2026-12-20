@@ -2699,6 +2699,57 @@ test('a list of things of a product is picked from by press and by key', async (
   }))
 })
 
+test('typing in a field of a product is told to it, and the arrow goes to its list', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const names = () => tab.evaluate(
+      `[...document.querySelectorAll('.kit-drawer .kit-own-item b')]
+        .map((el) => el.textContent).join()`)
+    const type = (words) => tab.evaluate(`(() => {
+      const field = document.querySelector('.kit-drawer .kit-own-find')
+      field.focus()
+      field.value = ${JSON.stringify(words)}
+      field.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      assert.is(await tab.evaluate(`document.querySelector(
+        '.kit-drawer .kit-own-find').getAttribute('aria-label')`),
+      'Find a take')
+      await type('bass')
+      assert.is(await names(), 'Take 1')
+      // The field keeps the keyboard and what was typed while the
+      // product draws again round it.
+      assert.deepEqual(await tab.evaluate(`(({ activeElement: el }) =>
+        [el.className.includes('kit-own-find'), el.value])(document)`),
+      [true, 'bass'])
+      // Down from the field is the first of what was found.
+      await STEPS.key(tab, ['ArrowDown'])
+      assert.is(await tab.evaluate(
+        "document.activeElement.querySelector('b')?.textContent ?? ''"),
+      'Take 1')
+      // Nothing found is said, and Escape in the field empties it
+      // before it shuts anything.
+      await type('zither')
+      assert.is(await text(tab, '.kit-drawer .kit-own-none'),
+        'No take goes by "zither"')
+      await STEPS.key(tab, ['Escape'])
+      assert.true(await has(tab, '.kit-drawer'))
+      assert.is(await names(), 'Take 3,Take 2,Take 1')
+      assert.deepEqual(await tab.evaluate(spills), [])
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
 test('a list of a product with nothing in it says so', async (assert) => {
   await onGallery('product', [], async (tab) => {
     const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {
