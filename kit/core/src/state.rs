@@ -12,8 +12,23 @@
 //! A setting linked to other instances has a third: its id with
 //! `LINKED` set, and its group as the value. Groups are kept under
 //! 2^52 so a float carries them whole.
+//!
+//! After the pairs come the parts a plugin keeps beyond its settings
+//! (`Keep`), if it has any: `PART`, the length of what follows, then
+//! for each part its name's length and name, its length, a sum of
+//! its bytes, and its bytes. That is laid in rows of twelve bytes, a
+//! pair's size, whose fourth byte is `ROW` and whose other eleven are
+//! the next eleven bytes of it. A build from before parts reads on
+//! past the pairs looking for controllers and links, by a bit in each
+//! pair's id: `ROW` sits where the id's top byte would be and has none
+//! of those bits, so nothing a plugin keeps can be taken for one.
+//!
+//! A state is read as far as it reads. A host may hand over less than
+//! was saved, and a disk may spoil a byte: the settings that are whole
+//! are taken, a part that is cut short or whose sum is wrong is left
+//! out, and every other part still loads.
 
-use crate::Spec;
+use crate::{Adopted, Keep, Parts, Shared, Spec};
 
 const MAGIC: &[u8; 4] = b"KIT1";
 const PAIR: usize = 12;
@@ -25,6 +40,195 @@ pub const LEARNT: u32 = 0x4C00_0000;
 /// Set in the id of a pair that holds a setting's link group. It
 /// shares no bit with `LEARNT`, and no setting's own id may have it.
 pub const LINKED: u32 = 0x3100_0000;
+
+/// The fourth byte of every row of parts: no bit of `LEARNT`, and not
+/// every bit of `LINKED`.
+const ROW: u8 = 0x80;
+const PARTS: &[u8; 4] = b"PART";
+// A row is a pair's size, with one byte of it spoken for.
+const CARRIED: usize = PAIR - 1;
+
+// The sum a part's bytes are held to: CRC-32, as zip and png have it.
+fn sum(name: &str, bytes: &[u8]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in name.as_bytes().iter().chain(bytes) {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+    }
+    !crc
+}
+
+/// A whole state: the settings, what they have learned and how they
+/// are linked, then `parts`.
+pub fn encode_whole(
+    spec: &Spec,
+    values: &[f64],
+    ccs: &[Option<u8>],
+    groups: &[u64],
+    parts: &Parts,
+) -> Vec<u8> {
+    let mut out = encode_linked(spec, values, ccs, groups);
+    if parts.is_empty() {
+        // A plugin that keeps nothing saves what it always saved.
+        return out;
+    }
+    let mut body = Vec::new();
+    for (name, bytes) in parts.iter() {
+        body.push(name.len() as u8);
+        body.extend_from_slice(name.as_bytes());
+        body.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+        body.extend_from_slice(&sum(name, bytes).to_le_bytes());
+        body.extend_from_slice(bytes);
+    }
+    let mut plain = PARTS.to_vec();
+    plain.extend_from_slice(&(body.len() as u32).to_le_bytes());
+    plain.extend(body);
+    for carried in plain.chunks(CARRIED) {
+        let mut row = [0u8; PAIR];
+        row[3] = ROW;
+        let (head, tail) = carried.split_at(carried.len().min(3));
+        row[..head.len()].copy_from_slice(head);
+        row[4..4 + tail.len()].copy_from_slice(tail);
+        out.extend_from_slice(&row);
+    }
+    out
+}
+
+// Where the pairs end in a state, by its own count: the parts' rows
+// begin there. `None` for bytes that are not a state.
+fn past_the_pairs(bytes: &[u8]) -> Option<&[u8]> {
+    let rest = bytes.strip_prefix(MAGIC)?;
+    let (count, rest) = rest.split_at_checked(4)?;
+    let count = u32::from_le_bytes(count.try_into().ok()?) as usize;
+    rest.get(count.checked_mul(PAIR)?..)
+}
+
+/// The parts saved in `bytes`: every one that is whole and sums
+/// right. None for a state without any, or bytes that are not one.
+pub fn parts(bytes: &[u8]) -> Parts {
+    let mut found = Parts::new();
+    let rows = past_the_pairs(bytes).unwrap_or(&[]);
+    // Every whole row, as far as rows go.
+    let plain: Vec<u8> = rows
+        .as_chunks::<PAIR>()
+        .0
+        .iter()
+        .take_while(|row| row[3] == ROW)
+        .flat_map(|row| row[..3].iter().chain(&row[4..]).copied())
+        .collect();
+    let Some(rest) = plain.strip_prefix(PARTS) else {
+        return found;
+    };
+    let Some((length, rest)) = rest.split_at_checked(4) else {
+        return found;
+    };
+    let length = u32::from_le_bytes([length[0], length[1], length[2], length[3]]) as usize;
+    // A state cut short has less than it says: what is there is read.
+    let mut rest = &rest[..length.min(rest.len())];
+    loop {
+        let Some((&name_len, after)) = rest.split_first() else {
+            return found;
+        };
+        let Some((name, after)) = after.split_at_checked(name_len as usize) else {
+            return found;
+        };
+        let Some((head, after)) = after.split_at_checked(8) else {
+            return found;
+        };
+        let length = u32::from_le_bytes([head[0], head[1], head[2], head[3]]) as usize;
+        let said = u32::from_le_bytes([head[4], head[5], head[6], head[7]]);
+        // A length that runs off the end is this part cut short, or a
+        // spoiled length: either way nothing after it can be found.
+        let Some((bytes, after)) = after.split_at_checked(length) else {
+            return found;
+        };
+        // A part whose sum is wrong is left out, and the next is still
+        // where this one's length says.
+        if let Ok(name) = std::str::from_utf8(name)
+            && sum(name, bytes) == said
+        {
+            found.put(name, bytes);
+        }
+        rest = after;
+    }
+}
+
+/// What a plugin's older build saved, as the settings, controllers
+/// and parts the kit would have: a setting it does not name is at its
+/// default, and an id this build does not have is ignored.
+pub fn adopted(spec: &Spec, old: &Adopted) -> (Vec<f64>, Vec<Option<u8>>) {
+    let mut values = spec.defaults();
+    for &(id, value) in &old.settings {
+        if let Some(index) = spec.setting_of(id).filter(|_| value.is_finite()) {
+            values[index] = value.clamp(0.0, 1.0);
+        }
+    }
+    let mut ccs = vec![None; spec.params.len()];
+    for &(id, cc) in &old.learnt {
+        if let Some(index) = spec.setting_of(id).filter(|_| cc < 128) {
+            ccs[index] = Some(cc);
+        }
+    }
+    (values, ccs)
+}
+
+/// `Plugin::adopt`, without the plugin's type.
+pub type Adopt = fn(&[u8]) -> Option<Adopted>;
+
+/// Everything a host's bytes hold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Loaded {
+    pub values: Vec<f64>,
+    pub learnt: Vec<Option<u8>>,
+    pub links: Vec<u64>,
+    pub parts: Parts,
+}
+
+/// Reads what a host hands back, as far as it reads: a state of the
+/// kit's, or failing that one the plugin's older build wrote. `None`
+/// for bytes that are neither. Every format loads through here, so
+/// that none of them can come to read a project differently.
+pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
+    if let Some(values) = decode(spec, bytes) {
+        return Some(Loaded {
+            values,
+            learnt: learnt(spec, bytes),
+            links: linked(spec, bytes),
+            parts: parts(bytes),
+        });
+    }
+    let old = adopt(bytes)?;
+    let (values, learnt) = adopted(spec, &old);
+    Some(Loaded {
+        values,
+        learnt,
+        links: vec![0; spec.params.len()],
+        parts: old.parts,
+    })
+}
+
+/// Puts what was loaded where an instance keeps it.
+pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
+    shared.set_all(&loaded.values);
+    shared.set_learnt(&loaded.learnt);
+    shared.set_links(&loaded.links);
+    keep.load(loaded.parts);
+}
+
+/// Everything an instance has to save, as bytes for the host. Nothing
+/// here asks the audio thread for anything, so a host that saves
+/// while it plays, as some do at every change, costs no sound.
+pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
+    encode_whole(
+        spec,
+        &shared.values(),
+        &shared.learnt(),
+        &shared.links(),
+        &keep.parts(),
+    )
+}
 
 pub fn encode(spec: &Spec, values: &[f64]) -> Vec<u8> {
     encode_learnt(spec, values, &[])
@@ -127,7 +331,10 @@ pub fn decode(spec: &Spec, bytes: &[u8]) -> Option<Vec<f64>> {
     let rest = bytes.strip_prefix(MAGIC)?;
     let (count, rest) = rest.split_at_checked(4)?;
     let count = u32::from_le_bytes(count.try_into().ok()?) as usize;
-    let pairs = rest.get(..count.checked_mul(PAIR)?)?;
+    // A state cut short has fewer pairs than it says: the whole ones
+    // are read, and the settings they do not reach stay as they ship.
+    // Refusing it all would open the project as new.
+    let pairs = &rest[..count.saturating_mul(PAIR).min(rest.len())];
 
     let mut values = spec.defaults();
     for pair in pairs.as_chunks::<PAIR>().0 {
@@ -210,7 +417,7 @@ mod tests {
         wild[8..12].copy_from_slice(&0u32.to_le_bytes());
         wild[12..].copy_from_slice(&f64::NAN.to_le_bytes());
         assert_eq!(decode(&spec, &wild), Some(vec![0.5]), "not a number");
-        for bytes in [&b""[..], b"KIT", b"NOPE\0\0\0\0", &wild[..10]] {
+        for bytes in [&b""[..], b"KIT", b"KIT1\0\0", b"NOPE\0\0\0\0"] {
             assert_eq!(decode(&spec, bytes), None, "{bytes:?}");
         }
     }
@@ -276,5 +483,168 @@ mod tests {
         let old = encode_learnt(&spec, &values, &ccs);
         assert!(linked(&spec, &old).iter().all(|g| *g == 0));
         assert!(linked(&spec, b"junk").iter().all(|g| *g == 0));
+    }
+
+    // Bytes that look like nothing in particular, the same each run.
+    fn noise(seed: u32, len: usize) -> Vec<u8> {
+        let mut x = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
+        (0..len)
+            .map(|_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (x >> 24) as u8
+            })
+            .collect()
+    }
+
+    fn kept() -> Parts {
+        let mut parts = Parts::new();
+        parts.put("pattern", b"x..x..x.");
+        parts.put("plan.final", &noise(7, 1000));
+        parts.put("empty", b"");
+        parts.put("scale", b"0 2 3 5 7 8 10");
+        parts
+    }
+
+    fn whole(spec: &Spec, parts: &Parts) -> Vec<u8> {
+        encode_whole(
+            spec,
+            &[0.8, 1.0, 0.1],
+            &[Some(74), None, Some(0)],
+            &[0, 9, 0],
+            parts,
+        )
+    }
+
+    #[test]
+    fn parts_are_saved_after_the_settings_and_come_back_with_them() {
+        let spec = spec(&[MIX, TONE, MODE]);
+        let bytes = whole(&spec, &kept());
+        assert_eq!(parts(&bytes), kept());
+        assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0, 0.1]));
+        assert_eq!(learnt(&spec, &bytes), [Some(74), None, Some(0)]);
+        assert_eq!(linked(&spec, &bytes), [0, 9, 0]);
+        // A plugin that keeps nothing saves, to the byte, what it
+        // saved before there were parts.
+        let plain = encode_linked(
+            &spec,
+            &[0.8, 1.0, 0.1],
+            &[Some(74), None, Some(0)],
+            &[0, 9, 0],
+        );
+        assert_eq!(whole(&spec, &Parts::new()), plain);
+        assert!(parts(&plain).is_empty());
+        assert!(parts(b"junk").is_empty() && parts(b"").is_empty());
+    }
+
+    // A build from before parts reads past the pairs for controllers
+    // and links, which is what `learnt` and `linked` still do.
+    #[test]
+    fn nothing_a_plugin_keeps_is_taken_for_a_controller_or_a_link() {
+        let spec = spec(&[MIX, TONE, MODE]);
+        let before = encode(&spec, &[0.8, 1.0, 0.1]);
+        // The worst a part could hold: pairs that say exactly that.
+        let mut pairs = Vec::new();
+        for p in spec.params {
+            for bit in [LEARNT, LINKED, LEARNT | LINKED] {
+                pairs.extend_from_slice(&(p.id | bit).to_le_bytes());
+                pairs.extend_from_slice(&64f64.to_le_bytes());
+            }
+        }
+        let sizes = [0usize, 1, 11, 12, 13, 100, 1000, 4097];
+        let hostile = (0..12)
+            .map(|shift| [vec![0u8; shift], pairs.clone()].concat())
+            .chain([vec![0xff; 240], vec![0x4c; 240], vec![0x31; 240]])
+            .chain(sizes.iter().map(|&len| noise(len as u32, len)));
+        for held in hostile {
+            let mut kept = Parts::new();
+            kept.put("a", &held);
+            kept.put("b", &held);
+            let bytes = encode_whole(&spec, &[0.8, 1.0, 0.1], &[], &[], &kept);
+            assert_eq!(learnt(&spec, &bytes), learnt(&spec, &before));
+            assert_eq!(linked(&spec, &bytes), linked(&spec, &before));
+            assert_eq!(decode(&spec, &bytes), decode(&spec, &before));
+            assert_eq!(parts(&bytes), kept);
+        }
+    }
+
+    #[test]
+    fn a_state_cut_short_anywhere_loads_as_far_as_it_reads() {
+        let spec = spec(&[MIX, TONE, MODE]);
+        let kept = kept();
+        let bytes = whole(&spec, &kept);
+        let mut most = 0;
+        for cut in 0..=bytes.len() {
+            let short = &bytes[..cut];
+            match decode(&spec, short) {
+                // Not even the count: not a state.
+                None => assert!(cut < 8, "refused at {cut}"),
+                Some(values) => {
+                    // Each setting is as saved or as it ships.
+                    let reached = (cut - 8) / PAIR;
+                    for (i, value) in values.iter().enumerate() {
+                        let want = match i < reached {
+                            true => [0.8, 1.0, 0.1][i],
+                            false => spec.params[i].default_norm(),
+                        };
+                        assert_eq!(*value, want, "setting {i} cut at {cut}");
+                    }
+                }
+            }
+            // Every part that comes back is one that was saved, whole,
+            // and cutting later never loses one that was there.
+            let found = parts(short);
+            for (name, held) in found.iter() {
+                assert_eq!(kept.get(name), Some(held), "{name} cut at {cut}");
+            }
+            assert!(found.len() >= most, "a part went missing at {cut}");
+            most = found.len();
+        }
+        assert_eq!(most, kept.len());
+    }
+
+    #[test]
+    fn a_spoiled_byte_costs_at_most_what_it_was_in() {
+        let spec = spec(&[MIX, TONE, MODE]);
+        let kept = kept();
+        let clean = whole(&spec, &kept);
+        let rows = clean.len() - past_the_pairs(&clean).unwrap().len();
+        let mut lost_one = 0;
+        for at in rows..clean.len() {
+            let mut bytes = clean.clone();
+            bytes[at] ^= 0x5a;
+            let found = parts(&bytes);
+            // Never a part that says something it did not say.
+            for (name, held) in found.iter() {
+                assert_eq!(kept.get(name), Some(held), "{name} spoiled at {at}");
+            }
+            if found.len() == kept.len() - 1 {
+                lost_one += 1;
+            }
+            // The settings are not in the rows and do not care.
+            assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0, 0.1]));
+        }
+        // A byte spoiled inside one part's own bytes loses that part
+        // and no other: so for most of the thousand in the plan.
+        assert!(lost_one > 900, "{lost_one}");
+    }
+
+    #[test]
+    fn an_older_build_s_state_becomes_settings_by_id_and_what_they_learned() {
+        let spec = spec(&[MIX, TONE, MODE]);
+        let old = Adopted {
+            // Out of order, one out of range, one not a number, one
+            // this build does not have.
+            settings: vec![
+                (TONE.id, 0.25),
+                (MIX.id, 7.0),
+                (MODE.id, f64::NAN),
+                (999, 0.5),
+            ],
+            learnt: vec![(TONE.id, 74), (MIX.id, 200), (999, 1)],
+            parts: Parts::new(),
+        };
+        let (values, ccs) = adopted(&spec, &old);
+        assert_eq!(values, [1.0, 0.25, MODE.default_norm()]);
+        assert_eq!(ccs, [None, Some(74), None]);
     }
 }

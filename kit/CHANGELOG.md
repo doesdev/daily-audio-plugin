@@ -4,6 +4,25 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-20
+
+- A plugin can keep more with a project than its settings: named
+  parts of bytes, saved after the settings and read by `process`
+  through something the plugin builds for it off the audio thread
+  (`Plugin::build`, `Block::kept`, `Keep`). A plugin that keeps
+  nothing saves exactly what it saved before.
+- A project is read as far as it reads. One a host hands over cut
+  short, a few bytes at a time, or with the last read called a
+  failure, used to be refused whole in some cases and opened as new;
+  now the settings that are whole are taken, and a spoiled part
+  costs only itself. Saving writes on when a host's stream takes
+  less than it was offered.
+- A plugin that was something else before it was built on the kit
+  can open the projects it saved then (`Plugin::adopt`).
+- Every format loads and saves through one piece of code
+  (`state::load`, `state::save`), so none can come to open a project
+  the others do not. `Controller::new` takes the plugin's `adopt`.
+
 ## 2026-12-19
 
 - A plugin is told more of where the host stands: the time

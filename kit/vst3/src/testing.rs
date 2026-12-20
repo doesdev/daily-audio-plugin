@@ -153,8 +153,31 @@ impl IEventListTrait for Notes {
     }
 }
 
+/// How a host's stream behaves, since hosts differ: how much it
+/// gives or takes in one call, and whether a read that reaches the
+/// end is called a failure though it handed over what there was.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Manner {
+    pub at_a_time: usize,
+    pub fails_at_the_end: bool,
+}
+
+impl Manner {
+    /// Everything asked for at once, and strict about the end.
+    pub const PLAIN: Self = Self {
+        at_a_time: usize::MAX,
+        fails_at_the_end: true,
+    };
+}
+
 // A stream over bytes in memory, for saved state.
-struct Stream(RefCell<(Vec<u8>, usize)>);
+struct Stream(RefCell<(Vec<u8>, usize)>, Manner);
+
+impl Stream {
+    fn of(bytes: &[u8], manner: Manner) -> Self {
+        Self(RefCell::new((bytes.to_vec(), 0)), manner)
+    }
+}
 
 impl Class for Stream {
     type Interfaces = (IBStream,);
@@ -164,25 +187,27 @@ impl IBStreamTrait for Stream {
     unsafe fn read(&self, buffer: *mut c_void, n: i32, read: *mut i32) -> tresult {
         let mut held = self.0.borrow_mut();
         let (bytes, at) = &mut *held;
-        let take = (n.max(0) as usize).min(bytes.len() - *at);
+        let asked = (n.max(0) as usize).min(self.1.at_a_time);
+        let take = asked.min(bytes.len() - *at);
         unsafe { std::ptr::copy_nonoverlapping(bytes[*at..].as_ptr(), buffer.cast(), take) };
         *at += take;
         if !read.is_null() {
             unsafe { *read = take as i32 };
         }
-        // As the stricter hosts do: a read that could not be filled
-        // is a failure, though what there was has been handed over.
-        match take == n.max(0) as usize {
-            true => kResultOk,
-            false => kResultFalse,
+        // As the stricter hosts do: a read that ran into the end is a
+        // failure, though what there was has been handed over.
+        match take < asked && self.1.fails_at_the_end {
+            true => kResultFalse,
+            false => kResultOk,
         }
     }
 
     unsafe fn write(&self, buffer: *mut c_void, n: i32, written: *mut i32) -> tresult {
-        let from = unsafe { std::slice::from_raw_parts(buffer as *const u8, n.max(0) as usize) };
+        let take = (n.max(0) as usize).min(self.1.at_a_time);
+        let from = unsafe { std::slice::from_raw_parts(buffer as *const u8, take) };
         self.0.borrow_mut().0.extend_from_slice(from);
         if !written.is_null() {
-            unsafe { *written = n.max(0) };
+            unsafe { *written = take as i32 };
         }
         kResultOk
     }
@@ -633,7 +658,12 @@ impl Host {
 
     /// What the host would save with a project.
     pub fn save(&self) -> Vec<u8> {
-        let stream = ComWrapper::new(Stream(RefCell::default()));
+        self.save_through(Manner::PLAIN)
+    }
+
+    /// The same through a stream of another manner.
+    pub fn save_through(&self, manner: Manner) -> Vec<u8> {
+        let stream = ComWrapper::new(Stream::of(&[], manner));
         let ptr = stream.to_com_ptr::<IBStream>().expect("stream");
         assert_eq!(unsafe { self.component.getState(ptr.as_ptr()) }, kResultOk);
         stream.0.borrow().0.clone()
@@ -641,8 +671,13 @@ impl Host {
 
     /// Loads saved state into both sides, as a host does.
     pub fn restore(&self, bytes: &[u8]) -> bool {
+        self.restore_through(bytes, Manner::PLAIN)
+    }
+
+    /// The same through streams of another manner.
+    pub fn restore_through(&self, bytes: &[u8], manner: Manner) -> bool {
         let stream = |bytes: &[u8]| {
-            ComWrapper::new(Stream(RefCell::new((bytes.to_vec(), 0))))
+            ComWrapper::new(Stream::of(bytes, manner))
                 .to_com_ptr::<IBStream>()
                 .expect("stream")
         };
