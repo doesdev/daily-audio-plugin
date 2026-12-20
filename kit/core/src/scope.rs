@@ -4,7 +4,9 @@
 //! reads whenever it likes. A read may straddle a write by a sample or
 //! two, which a picture does not show.
 
+use crate::side::Reach;
 use crate::{Learn, Links};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 /// How many samples are kept each way: enough for a wave on the glass
@@ -34,6 +36,9 @@ pub struct Scope {
     pub learn: Learn,
     /// Which settings are linked to other instances' (`link`).
     pub links: Links,
+    // The way to the plugin's own side off the audio thread, for a
+    // plugin that has one: here for the reason `learn` is.
+    side: OnceLock<Reach>,
     input: Box<[AtomicU32]>,
     output: Box<[AtomicU32]>,
     /// Half the left going out less half the right: with `output`,
@@ -77,6 +82,7 @@ impl Default for Scope {
         Self {
             learn: Learn::default(),
             links: Links::default(),
+            side: OnceLock::new(),
             input: ring(),
             output: long(),
             apart: long(),
@@ -100,6 +106,17 @@ impl Default for Scope {
 }
 
 impl Scope {
+    /// From the instance, once, when its side is started.
+    pub(crate) fn set_side(&self, reach: Reach) {
+        let _ = self.side.set(reach);
+    }
+
+    /// The way to the plugin's own side, for its editor: `None` for
+    /// a plugin without one.
+    pub fn side(&self) -> Option<Reach> {
+        self.side.get().cloned()
+    }
+
     pub fn set_rate(&self, rate: f32) {
         self.rate.store(rate.to_bits(), Ordering::Relaxed);
     }

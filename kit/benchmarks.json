@@ -1870,8 +1870,8 @@
       ],
       "ours": "kit-store is a library of its own, dap_store, with SQLite built in, behind a C front with a number; kit-store-client loads it, checks the number, and gives its verbs to a plugin: put (one value or several, all or none), get, remove, a scope's keys, and a counter that moves when another opener changes anything. One library a process means one copy of the engine however many plugins are open, which is what makes several plugins on one file safe on every system (a copy in each lost writes on Linux in the spike that chose this; docs/decisions/0010). A value is bytes under a scope and a key, with who put it. A file a later version wrote is left alone, and a plugin with no library is told so and goes on without. The setup carries the library and puts it where a plugin looks, with the first plugin and out with the last, replaced whole or left whole when a host has it open (docs/setup.md). Tested through the built library: two openers in one process, two processes writing at once, a value longer than the reader's room, a refusal that says why.",
       "verdict": "under",
-      "gap": "One small thing uses it, what a person chose for every editor (choices-for-every-editor), and the first form is keys and values with no table of its own for anything. iZotope's plugins act on each other live in a session and ours have only the kit's link for that; Native Instruments has a library people browse. Not run in a host, and on Windows only through CI's build and tests.",
-      "next": "Parked on 19 December 2026 until a use needs it. Then: run in a host, and what plugins share while they run (a song's key, a track's name) over the kit's link to say when to look",
+      "gap": "Nothing uses it and no release carries its library (docs/decisions/0015): what a person chose for every editor, its one client for a day, is in a plain file. The first form is keys and values with no table of its own for anything. iZotope's plugins act on each other live in a session and ours have only the kit's link for that; Native Instruments has a library people browse. Not run in a host, and on Windows only through CI's build and tests.",
+      "next": "Parked on 19 December 2026 until a use needs it, and taken out of what ships on 20 December. Then: carry the library again, run in a host, and what plugins share while they run (a song's key, a track's name) over the kit's link to say when to look",
       "proof": [
         "what_is_put_is_there_for_the_next_to_open_it_whatever_its_bytes",
         "the_change_counter_moves_for_what_others_write_and_not_for_ones_own",
@@ -1896,15 +1896,18 @@
           "source": "https://prod.fabfilter.com/forum/topic/3224/proq2-global-resize"
         }
       ],
-      "ours": "The page says each choice as it is made and the host side keeps it in the store, each under its own name; an editor is told what the store holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. The page keeps its own copy as before, so nothing flickers and a plugin with no store behaves as it did. The first editor to open after the store arrives brings what the person had chosen. All of the store's work is on a thread of the editor's own, never the host's, and never when a plugin is made, scanned or playing (docs/decisions/0011).",
+      "ours": "The page says each choice as it is made and the host side keeps it in one small file of plain words on the machine, each under its own name; an editor is told what the file holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. A person can read the file and change it by hand, and an open editor follows that too. It is written whole beside and then named, so a reader never finds half of one; a file that is not ours to read holds nothing and the next choice mends it. The page keeps its own copy as before, so nothing flickers and a plugin with nowhere to keep a file behaves as it did. The first editor to open brings what the person had chosen. All of the file's work is on a thread of the editor's own, never the host's, and never when a plugin is made, scanned or playing (docs/decisions/0015).",
       "verdict": "under",
-      "gap": "Not run in a host: the thread, the store and the page are each tested, and the Windows editor that joins them is only compiled and opened by CI's WebView2 tests, which do not put a store beside it. Two hosts that had been set differently take whichever a person opens first. An editor's size is not one of the choices.",
-      "next": "Parked with the store on 19 December 2026. When it is taken up: the owner opens two hosts with the setup's plugins and changes the theme in one; then the window's size as a choice",
+      "gap": "Not run in a host: the thread, the file and the page are each tested, and the Windows editor that joins them is only compiled and opened by CI's WebView2 tests. Two editors that write in the same instant leave one of the two files, so one choice of the two is made again. Two hosts that had been set differently take whichever a person opens first. An editor's size is not one of the choices.",
+      "next": "The owner opens two hosts with the setup's plugins and changes the theme in one; then a theme by name, for one product or for all, and the window's size as a choice",
       "proof": [
         "a_choice_made_in_one_editor_reaches_the_others_and_is_not_said_back",
         "an_editor_that_opens_is_told_what_is_kept_even_when_that_is_nothing",
-        "with_no_store_an_editor_is_told_nothing_and_closes_at_once",
-        "what_is_not_a_choice_to_keep_never_reaches_the_store",
+        "the_file_is_plain_words_a_person_can_read_and_change_by_hand",
+        "a_file_that_is_not_ours_holds_nothing_and_the_next_choice_mends_it",
+        "editors_writing_at_once_leave_a_whole_file_and_nothing_beside_it",
+        "with_nowhere_to_keep_a_file_an_editor_is_told_nothing_and_closes_at_once",
+        "what_is_not_a_choice_to_keep_never_reaches_the_file_or_a_page",
         "what another editor chose is followed and not said back",
         "a store that holds nothing yet is brought what the page had"
       ]
@@ -1968,6 +1971,56 @@
         "controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample",
         "a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it",
         "conforms_as_a_vst3"
+      ]
+    },
+    {
+      "id": "a-side-off-the-audio-thread",
+      "what": "Where a plugin's work that is neither audio nor a setting lives, and how its page and its audio thread reach it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "JUCE, which most plugins are built on",
+          "does": "Leaves it to the plugin: the processor object lives with the instance and the editor is handed a reference to it, with timers, async updaters and lock-free FIFOs offered as pieces to build the roads from"
+        }
+      ],
+      "ours": "One side for an instance, made by the plugin and served by one thread that is waited for when the instance goes. The page's own words go to it and its words come back, through the scope both halves of a VST3 already share. process sends to it through a ring with no lock and nothing allocated, a full ring counted and never waited on. Each call is handed the parts kept with the project, which it may put, the settings, which it may move as a hand would and the host hears of as a gesture, something to say, and a way to have a meter say words in place of its number (docs/decisions/0014).",
+      "verdict": "under",
+      "gap": "No plugin has one yet, and no real editor has carried a plugin's own words: the kit's tests and a headless page have. A setting a side moves reaches a host that is not running audio only when it next does. The thread wakes two hundred times a second to empty a ring the audio thread cannot signal from.",
+      "next": "The first plugin with a side",
+      "proof": [
+        "a_side_hears_the_page_and_the_audio_thread_is_ticked_and_can_keep_and_say",
+        "messages_come_back_whole_in_order_and_one_with_no_room_is_counted",
+        "one_thread_sends_while_another_takes_and_nothing_is_torn",
+        "what_the_page_tells_a_plugin_s_side_plays_in_the_next_block_and_is_saved",
+        "what_only_the_audio_thread_knew_is_sent_back_kept_and_opens_again",
+        "the_audio_thread_sends_back_with_nothing_allocated_and_is_never_held_up_when_full",
+        "a_plugin_with_a_side_is_served_in_every_format",
+        "the_plugin_s_own_words_go_between_its_page_and_its_side",
+        "a plugin's page and its own side have words of their own",
+        "a_side_moves_a_setting_as_a_hand_would_and_the_host_is_owed_the_telling",
+        "a_setting_a_side_moves_is_told_to_the_host_in_every_format",
+        "a_side_has_a_meter_say_words_until_it_says_otherwise",
+        "the_page_is_told_what_a_side_has_its_meters_say_when_it_changes_and_again",
+        "a meter says the words the plugin's side gives it, then its number"
+      ]
+    },
+    {
+      "id": "several-plugins-in-a-library",
+      "what": "More than one plugin shipped in one file, as an instrument and an effect on one engine are",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "The VST3 and CLAP formats themselves",
+          "does": "A VST3 factory lists any number of classes and a CLAP factory any number of descriptors; libraries that ship an instrument and an effect together are common, some with one controller class between their audio classes"
+        }
+      ],
+      "ours": "export! takes one plugin or several, for both formats. A VST3 lists each plugin's audio class and each controller class once, however many plugins name it, and makes a shared controller from the first; a CLAP library lists each descriptor and makes the one a host names. Plugins that share a controller are held to the same settings and meters.",
+      "verdict": "meets",
+      "proof": [
+        "a_vst3_library_lists_each_plugin_s_audio_side_and_a_shared_controller_once",
+        "plugins_that_share_a_controller_and_not_their_settings_are_refused",
+        "a_clap_library_lists_each_plugin_and_makes_the_one_a_host_names",
+        "the_entry_points_of_a_library_that_names_several_list_them_all"
       ]
     }
   ]

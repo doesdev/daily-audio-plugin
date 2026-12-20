@@ -144,6 +144,42 @@ fn process(&mut self, block: &mut Block) {
   the bytes are not a state of its own.
 - A part's name is a short plain word (`a-z`, digits, `-`, `.`).
 
+### A side of its own, off the audio thread
+
+A plugin with more to it than settings, a page and `process`, a
+session that learns something or a worker that plans from what the
+audio heard, has a side of its own (`docs/decisions/0014`): made
+once for an instance, alive whether or not an editor is open, never
+on the audio thread.
+
+```rust
+const BACK: usize = 4096;                  // bytes that may wait
+
+fn side() -> Option<Box<dyn Side>> { Some(Box::new(Mine::default())) }
+
+impl Side for Mine {
+    // The page said tellSide({ pattern: [...] }).
+    fn hear(&mut self, message: &str, hand: &Hand) {
+        hand.keep().put("pattern", message.as_bytes());   // saved, and built for process
+        hand.say("{\"ok\":true}");                        // onSide hears it
+    }
+    // process said block.send_back(bytes).
+    fn heard(&mut self, bytes: &[u8], hand: &Hand) {}
+    // About thirty times a second.
+    fn tick(&mut self, hand: &Hand) {}
+}
+```
+
+- `block.send_back` never waits and never allocates. With no room
+  left of `BACK` the message is not sent and is counted
+  (`hand.dropped()`).
+- A side's calls come one at a time, and `hear` on the host's own
+  thread: long work goes on a thread of the side's own.
+- `hand.set(index, norm)` moves a setting as a hand would: the host
+  is told from the next block and can automate and undo it.
+- `hand.name("note", "A3 +12c")` has the meter with that key say
+  words where it would say its number, until given others or `""`.
+
 ## 4. The editor
 
 Read `docs/design.md` first: it is the bar an editor is held to, the
@@ -393,6 +429,10 @@ would overwrite each other. `npm run new` does the naming. They ship in the rele
 plugin the daily run made until a person plays these, so pick the
 settings that show what is new about it.
 
+## More than one plugin in a library
+
+`kit_vst3::export!(Voice, Line);` and `kit_clap::export!(Voice, Line);` ship several plugins in one file: an instrument and an effect built on one engine, say. Each is a `Plugin` of its own with its own ids. In a VST3, plugins that give the same `vst3_controller` share one controller class, as a library written by hand may have done before it was built on the kit; they must then have the same settings and meters, and `kit_vst3::testing::classes_of` refuses a list that does not. Each still runs the suite alone.
+
 ## What the kit does not do yet
 
 - Sample-accurate automation: a setting takes one value a block.
@@ -407,8 +447,6 @@ settings that show what is new about it.
   from the page: `docs/design.md` lists them.
 - A/B and undo are forgotten when the editor closes. They can be
   kept with the project now (below), and nothing does yet.
-- A way for the editor's page or a plugin's own worker to put a part:
-  today only opening a project does.
 - More than the one sidechain bus, mono-only or surround layouts.
 - macOS and Linux editors. The audio side builds and is tested on
   Linux; the editor is Windows only. The owner's order, 9 December
@@ -783,7 +821,7 @@ The rules that come with it:
   or by looking again, until the store has earned more.
 - A project's own state does not go in it.
 
-The setup puts the library in place with the first plugin it
+The store is parked, and since `docs/decisions/0015` no release carries its library: `Client::installed()` fails on every machine until that changes. What a person chose for every editor is in a plain file instead (`kit_webui::choices`). A setup that is given the library puts it in place with the first plugin it
 installs and keeps it in step after (`docs/setup.md`): `home_in`
 gives the folder for a machine's own application data, and the setup
 is held to the same one. A test that needs the library as a plugin
