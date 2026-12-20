@@ -24,7 +24,7 @@ npm run gallery                    # the kit's own pictures, both themes
   written.
 - Never weaken a check in `kit/test` to pass a plugin.
 - Never change an id that has shipped.
-- `process` never allocates, locks or waits.
+- `process` never allocates and never waits. A lock may be tried there (`try_lock`) and never waited on: a block that does not get it goes on without what it guards (`docs/decisions/0014-a-side-off-the-audio-thread.md`).
 - Kit changes go in their own commit with their own tests.
 - Look at every screenshot before committing it, in both themes.
 - Every interaction and feature is compared with what the leaders of

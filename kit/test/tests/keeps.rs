@@ -7,6 +7,7 @@ use kit::state::{self, Adopt};
 use kit::{Adopted, Block, Built, Info, Keep, Param, Parts, Plugin, Role, Runner, Spec, range};
 use kit::{Desk, Hand, Shared, Side, Transport, meter};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 #[global_allocator]
 static ALLOC: kit_test::Counting = kit_test::Counting;
@@ -345,11 +346,23 @@ fn saving_asks_nothing_of_the_audio_thread() {
 // it plays and is saved. `process` sends back the loudest sample of
 // each block that had any sound, which the side keeps too: something
 // only the audio thread knew, saved with the project.
-struct Sided;
+struct Sided {
+    common: Option<Arc<Common>>,
+}
+
+// What the two halves of a Sided hold in common: how many blocks have
+// played, counted on the audio thread and read by the side with
+// nothing sent between them.
+#[derive(Default)]
+struct Common {
+    blocks: AtomicU32,
+}
 
 struct Desked {
     loudest: f32,
     dropped: u64,
+    common: Arc<Common>,
+    counted: u32,
 }
 
 impl Side for Desked {
@@ -382,6 +395,15 @@ impl Side for Desked {
             hand.keep()
                 .put("dropped", self.dropped.to_string().as_bytes());
         }
+        let blocks = self.common.blocks.load(Ordering::Relaxed);
+        if blocks != self.counted {
+            self.counted = blocks;
+            hand.keep().put("blocks", blocks.to_string().as_bytes());
+        }
+    }
+
+    fn common(&self) -> Option<kit::Common> {
+        Some(self.common.clone())
     }
 }
 
@@ -398,7 +420,11 @@ impl Plugin for Sided {
     const BACK: usize = 24;
 
     fn new() -> Self {
-        Self
+        Self { common: None }
+    }
+
+    fn join(&mut self, common: &kit::Common) {
+        self.common = common.clone().downcast::<Common>().ok();
     }
 
     fn prepare(&mut self, _rate: f32, _max_block: usize) {}
@@ -411,10 +437,15 @@ impl Plugin for Sided {
         Some(Box::new(Desked {
             loudest: 0.0,
             dropped: 0,
+            common: Arc::default(),
+            counted: 0,
         }))
     }
 
     fn process(&mut self, block: &mut Block) {
+        if let Some(common) = &self.common {
+            common.blocks.fetch_add(1, Ordering::Relaxed);
+        }
         let gain = block.kept::<Loud>().map_or(1.0, |loud| loud.0);
         let mut peak = 0.0f32;
         for ch in 0..block.outputs() {
@@ -452,7 +483,7 @@ impl Whole {
         let shared = Arc::new(Shared::new(&Spec::of::<Sided>()));
         let keep = Arc::new(Keep::of::<Sided>());
         let desk = Desk::of::<Sided>(&shared, &keep).expect("Sided has a side");
-        let mut runner = Runner::<Sided>::new(48_000.0, 64);
+        let mut runner = Runner::<Sided>::joined(48_000.0, 64, desk.common().as_ref());
         runner.keep(keep.clone());
         runner.send_back_to(desk.back().expect("and a ring"));
         Self {
@@ -559,6 +590,71 @@ fn an_instance_goes_while_its_audio_side_is_still_sending() {
             |_, _, _| {},
             |_| {},
         );
+    }
+}
+
+#[test]
+fn the_two_halves_of_an_instance_hold_one_thing_in_common() {
+    let mut whole = Whole::new();
+    let blocks = |whole: &Whole| {
+        let saved = state::save(&Spec::of::<Sided>(), &whole.shared, &whole.keep);
+        state::parts(&saved)
+            .get("blocks")
+            .map(|b| String::from_utf8_lossy(b).into_owned())
+    };
+    assert_eq!(blocks(&whole), None);
+    // The audio thread counts in it, with nothing sent, and the side
+    // reads the count.
+    for _ in 0..3 {
+        whole.block(0.0);
+    }
+    within("the side to read three blocks", || {
+        blocks(&whole).as_deref() == Some("3")
+    });
+    // The plugin is made again when a host stops and starts it, at
+    // another rate say. The side is not, and what they hold in common
+    // is still the one thing.
+    whole.runner = Runner::<Sided>::joined(96_000.0, 64, whole.desk.common().as_ref());
+    whole.runner.keep(whole.keep.clone());
+    for _ in 0..2 {
+        whole.block(0.0);
+    }
+    within("the count to go on from where it was", || {
+        blocks(&whole).as_deref() == Some("5")
+    });
+    // A plugin run with no side beside it, as the kit's own checks
+    // run one, is joined to nothing and plays.
+    let mut alone = Runner::<Sided>::new(48_000.0, 64);
+    let mut out = [0.0f32; 64];
+    alone.run(
+        64,
+        Transport::default(),
+        |_, _, into| into.fill(1.0),
+        |_, _, from| out[..from.len()].copy_from_slice(from),
+        |_| {},
+    );
+    assert_eq!(out[63], 1.0);
+}
+
+#[test]
+fn what_the_halves_hold_in_common_is_joined_in_every_format() {
+    let hosts: Vec<(&str, Box<dyn Stand>)> = vec![
+        (
+            "VST3",
+            Box::new(kit_vst3::testing::Host::load::<Sided>(48_000.0, 64)),
+        ),
+        (
+            "CLAP",
+            Box::new(kit_clap::testing::Host::load::<Sided>(48_000.0, 64)),
+        ),
+    ];
+    for (format, mut host) in hosts {
+        assert_eq!(host.out(), 1.0, "{format}");
+        within(format, || {
+            state::parts(&host.save(WHOLE))
+                .get("blocks")
+                .is_some_and(|b| b != b"0")
+        });
     }
 }
 

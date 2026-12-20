@@ -3665,6 +3665,34 @@ export const ownList = (items, { empty = '', label = '' } = {}) => {
   return list
 }
 
+// A field to type in to find one of a product's own things: `said()`
+// is what stands in it and `heard(words)` is told at every letter.
+// The down arrow goes to the list beside it, and Escape empties it
+// before it shuts whatever it is in.
+export const ownFind = (label, { said = () => '', heard }) => {
+  const field = h('input.kit-find.kit-own-find', {
+    type: 'text', placeholder: label, 'aria-label': label
+  })
+  field.value = said()
+  field.addEventListener('input', () => heard(field.value))
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !field.value) return
+    // A letter typed here is not a shortcut of the page's.
+    event.stopPropagation()
+    if (event.key === 'Escape') {
+      field.value = ''
+      return heard('')
+    }
+    if (event.key !== 'ArrowDown') return
+    const near = field.closest('.kit-own, .kit-sheet, .kit-panel') ?? document
+    const first = near.querySelector('.kit-own-list [tabindex="0"]')
+    if (!first) return
+    event.preventDefault()
+    first.focus()
+  })
+  return field
+}
+
 // A drawer of a product's own, beside Settings: `tabs` is [{ name,
 // handles, own }], each a tab of rows. `handles` are settings; `own`
 // makes the product's own rows, which come first, and is given a
@@ -3752,7 +3780,15 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
 const heldIn = (box) => {
   const all = () => [...box.querySelectorAll('button, input, [tabindex]')]
   const at = all().indexOf(document.activeElement)
-  return at < 0 ? null : () => all()[at]?.focus()
+  if (at < 0) return null
+  return () => {
+    const el = all()[at]
+    el?.focus()
+    // A field drawn again is typed on from where the words end.
+    if (el?.matches('input[type="text"]')) {
+      el.setSelectionRange(el.value.length, el.value.length)
+    }
+  }
 }
 
 // ---- two settings that move as one
