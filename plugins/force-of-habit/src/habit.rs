@@ -1,0 +1,407 @@
+//! What is usual at each place in the bar, and the gain that follows
+//! from what is not.
+//!
+//! A round (a beat, a bar, a few bars) is cut into cells, and each
+//! keeps the level usually heard there, in dB. The level now is read
+//! once a tick, a millisecond, and held against its own cell. Two
+//! things keep that from being a nonsense on a played part:
+//!
+//! - Nobody lands twice on the same sample. Both the level now and the
+//!   level usual are the loudest within a little of the moment, so a
+//!   hit is a flat top and not an edge, and the level now is only
+//!   louder or softer than usual if it is outside everything usual
+//!   within Slack of it.
+//! - A hit where there is never one, or none where there always is,
+//!   is not the usual hit played too loud or too soft. Past
+//!   `STRANGE`, or where no hit usually starts, it is another thing,
+//!   and is not treated as the usual hit.
+//!
+//! One stray teaches nothing. What is well off the usual level is
+//! learned from only when it comes twice running, the same way, which
+//! is the part having changed and not the player having slipped.
+
+/// How many cells a round is cut into.
+pub const CELLS: usize = 2048;
+/// How many columns the picture draws a round in.
+pub const COLUMNS: usize = 96;
+/// Nothing under this is told apart from silence, in dB.
+pub const FLOOR_DB: f32 = -60.0;
+/// The most Slack, in ticks of a millisecond.
+pub const MOST_SLACK: usize = 12;
+// How long before a hit, however early in its Slack, the gain for it
+// is known, so that Ease has time to bring it there.
+const LEAD: usize = 8;
+/// How far ahead the gain is worked out, in ticks. It is how late the
+/// sound is.
+pub const AHEAD: usize = MOST_SLACK * 2 + LEAD;
+/// How far from usual a hit may be and be the usual hit still, whole
+/// at the first and not at all at the second, in dB.
+pub const STRANGE: (f32, f32) = (8.0, 13.0);
+// A level this far from usual, in dB, is learned from when it comes
+// twice and not once.
+const STRAY_DB: f32 = 3.0;
+// A rise of this much within this many ticks is a new hit.
+const STRUCK_DB: f32 = 3.0;
+const STRUCK: usize = 4;
+// And a rise of this much in what is usual is a hit that usually
+// starts there.
+const STARTS_DB: f32 = 1.5;
+// Ticks kept: as far ahead as it looks and as far back.
+const KEPT: usize = AHEAD * 2 + 1;
+// What is loaded counts as having been heard this many times.
+const LOADED: u8 = 4;
+
+/// What to do about what is not usual.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Asked {
+    /// How much of what is over the usual level is taken off, -1 to 1:
+    /// under nought it is added to.
+    pub tame: f32,
+    /// How much of what is under it is put on, -1 to 1.
+    pub lift: f32,
+    /// The most the gain moves either way, in dB.
+    pub range: f32,
+    /// How much of Tame a hit gets where there usually is none.
+    pub new_hits: f32,
+    /// How many rounds it looks back over.
+    pub memory: u8,
+    /// How early or late a hit may be, in ticks.
+    pub slack: usize,
+    /// Learning no more, but for places not heard yet.
+    pub kept: bool,
+}
+
+pub struct Habit {
+    // The level usual at each cell, how many rounds it was learned
+    // from (none: not heard yet), and which way it strayed from that
+    // the last time round, if it did.
+    usual: Box<[f32; CELLS]>,
+    rounds: Box<[u8; CELLS]>,
+    strayed: Box<[i8; CELLS]>,
+    // This round as it goes, learned from half a round later.
+    now: Box<[f32; CELLS]>,
+    known: usize,
+    // The last levels, a tick apart, the newest at `newest`.
+    levels: [f32; KEPT],
+    newest: usize,
+    cell: Option<usize>,
+    // How long a round is, in quarter notes: what is learned belongs
+    // to it.
+    beats: f64,
+    // The furthest from usual since the last hit, and the levels it
+    // stood at over the last few ticks.
+    furthest: f32,
+    before: [f32; STRUCK],
+    // Whether this hit is one where none usually starts.
+    new: bool,
+    changed: bool,
+    // How far back and on of a moment the level usual was read from,
+    // in cells, when it was last.
+    read: (usize, usize),
+    // What the picture shows: each column's level and gain this time.
+    pub shown: [(f32, f32); COLUMNS],
+}
+
+fn smoothstep((from, to): (f32, f32), x: f32) -> f32 {
+    let t = ((x - from) / (to - from)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// The gain for a moment `off` dB from usual, where the furthest from
+/// usual this hit has been is `furthest`. The page works it out too
+/// (`ui/round.js`).
+pub fn gain_db(off: f32, furthest: f32, asked: &Asked) -> f32 {
+    let same = 1.0 - smoothstep(STRANGE, furthest.abs().max(off.abs()));
+    let gain = match off > 0.0 {
+        true => -off * asked.tame * (same + (1.0 - same) * asked.new_hits),
+        false => -off * asked.lift * same,
+    };
+    gain.clamp(-asked.range, asked.range)
+}
+
+impl Habit {
+    pub fn new() -> Self {
+        Self {
+            usual: Box::new([FLOOR_DB; CELLS]),
+            rounds: Box::new([0; CELLS]),
+            strayed: Box::new([0; CELLS]),
+            now: Box::new([f32::NAN; CELLS]),
+            known: 0,
+            levels: [FLOOR_DB; KEPT],
+            newest: 0,
+            cell: None,
+            beats: 0.0,
+            furthest: 0.0,
+            before: [FLOOR_DB; STRUCK],
+            new: false,
+            changed: false,
+            read: (0, 0),
+            shown: [(FLOOR_DB, 0.0); COLUMNS],
+        }
+    }
+
+    /// Forgets the sound but not what was learned of it.
+    pub fn rest(&mut self) {
+        self.levels.fill(FLOOR_DB);
+        self.now.fill(f32::NAN);
+        self.cell = None;
+        (self.furthest, self.before, self.new) = (0.0, [FLOOR_DB; STRUCK], false);
+    }
+
+    pub fn forget(&mut self) {
+        self.rest();
+        self.usual.fill(FLOOR_DB);
+        self.rounds.fill(0);
+        self.strayed.fill(0);
+        self.known = 0;
+        self.changed = false;
+        self.shown.fill((FLOOR_DB, 0.0));
+    }
+
+    /// Whether anything has been learned at all.
+    pub fn any(&self) -> bool {
+        self.known > 0
+    }
+
+    /// Whether what was learned is of a round of another length than
+    /// `beats`.
+    pub fn is_of_another(&self, beats: f64) -> bool {
+        self.any() && (beats - self.beats).abs() > 1e-6
+    }
+
+    /// How long the round that was learned is, in quarter notes.
+    pub fn beats(&self) -> f64 {
+        self.beats
+    }
+
+    /// Whether more has been learned since this was last asked.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
+    /// How many rounds have been learned from where it is now.
+    pub fn rounds_here(&self) -> u8 {
+        self.cell.map_or(0, |cell| self.rounds[cell])
+    }
+
+    /// The level usual in a column of the picture, if it is known.
+    /// What is kept is the loudest near each moment, so a hit stands
+    /// in it from before it starts: here that is taken off again, by
+    /// the least of what is kept near the moment, and a hit stands
+    /// where it is heard. A few cells of each column do.
+    pub fn usual_in(&self, column: usize) -> Option<f32> {
+        let (back, on) = self.read;
+        let stride = ((back + on) / 12).max(1);
+        let first = column * CELLS / COLUMNS;
+        (first..first + CELLS / COLUMNS)
+            .step_by(CELLS / COLUMNS / 4)
+            .filter(|cell| self.rounds[*cell] > 0)
+            .map(|cell| {
+                (0..=back + on)
+                    .step_by(stride)
+                    .map(|k| self.usual[(cell + CELLS + k - on) % CELLS])
+                    .fold(self.usual[cell], f32::min)
+            })
+            .reduce(f32::max)
+    }
+
+    /// What was learned, a byte a cell in half decibels: nought for a
+    /// cell not heard yet.
+    pub fn write(&self, into: &mut [u8]) {
+        for (cell, byte) in into.iter_mut().enumerate().take(CELLS) {
+            *byte = match self.rounds[cell] {
+                0 => 0,
+                _ => ((self.usual[cell] + 100.0) * 2.0 + 1.0)
+                    .round()
+                    .clamp(1.0, 255.0) as u8,
+            };
+        }
+    }
+
+    /// Takes up what `write` wrote, for a round of `beats`.
+    pub fn read(&mut self, beats: f64, bytes: &[u8]) {
+        self.forget();
+        self.beats = beats;
+        for (cell, byte) in bytes.iter().enumerate().take(CELLS) {
+            if *byte > 0 {
+                self.usual[cell] = ((*byte as f32 - 1.0) / 2.0 - 100.0).max(FLOOR_DB);
+                self.rounds[cell] = LOADED;
+                self.known += 1;
+            }
+        }
+    }
+
+    // The loudest from `back` ticks before the moment that is leaving
+    // to `on` ticks after it.
+    fn loudest(&self, back: usize, on: usize) -> f32 {
+        (AHEAD - on..=AHEAD + back)
+            .map(|ago| self.levels[(self.newest + KEPT - ago) % KEPT])
+            .fold(FLOOR_DB, f32::max)
+    }
+
+    fn learn(&mut self, cell: usize, asked: &Asked) {
+        let level = std::mem::replace(&mut self.now[cell], f32::NAN);
+        let rounds = self.rounds[cell];
+        if level.is_nan() || (asked.kept && rounds > 0) {
+            return;
+        }
+        self.changed = true;
+        if rounds == 0 {
+            (self.usual[cell], self.rounds[cell]) = (level, 1);
+            self.known += 1;
+            return;
+        }
+        let off = level - self.usual[cell];
+        let strays = match off.abs() > STRAY_DB {
+            true => off.signum() as i8,
+            false => 0,
+        };
+        let again = strays == self.strayed[cell];
+        self.strayed[cell] = strays;
+        if strays != 0 && !again {
+            return;
+        }
+        if off.abs() > STRANGE.1 {
+            // Another thing altogether, twice: this is the pattern now.
+            (self.usual[cell], self.rounds[cell]) = (level, 1);
+            self.strayed[cell] = 0;
+            return;
+        }
+        let rounds = rounds.saturating_add(1).min(asked.memory.max(1));
+        self.usual[cell] += off / rounds as f32;
+        self.rounds[cell] = rounds;
+    }
+
+    // Writes the level now down at `to` and every cell since the last
+    // tick's, and learns from what was written half a round ago.
+    fn pass(&mut self, to: usize, level: f32, asked: &Asked) {
+        let from = self.cell.unwrap_or(to);
+        let on = (to + CELLS - from) % CELLS;
+        // Further than a quarter of a round in a tick is a jump.
+        let (from, on) = match on > CELLS / 4 {
+            true => (to, 0),
+            false => (from, on),
+        };
+        if on == 0 {
+            self.now[to] = self.now[to].max(level);
+        }
+        for step in 1..=on {
+            let cell = (from + step) % CELLS;
+            self.now[cell] = level;
+            self.learn((cell + CELLS / 2) % CELLS, asked);
+        }
+        self.cell = Some(to);
+    }
+
+    // How far `level` is outside all that is usual within `reach`
+    // cells of `cell`; nothing for a place not heard yet.
+    fn off(&self, cell: usize, level: f32, reach: usize) -> Option<f32> {
+        (self.rounds[cell] > 0).then(|| {
+            let near = (0..=reach * 2)
+                .map(|k| (cell + CELLS + k - reach) % CELLS)
+                .filter(|at| self.rounds[*at] > 0);
+            let (low, high) = near.fold((f32::MAX, f32::MIN), |(low, high), at| {
+                (low.min(self.usual[at]), high.max(self.usual[at]))
+            });
+            level - level.clamp(low, high)
+        })
+    }
+
+    // Whether what is usual rises anywhere within `reach` cells of
+    // `cell`: whether a hit usually starts about there.
+    fn starts(&self, cell: usize, reach: usize) -> bool {
+        (0..=reach * 2)
+            .map(|k| (cell + CELLS + k - reach) % CELLS)
+            .filter(|at| self.rounds[*at] > 0)
+            .scan(f32::MAX, |low, at| {
+                *low = low.min(self.usual[at]);
+                Some(self.usual[at] - *low)
+            })
+            .any(|rise| rise >= STARTS_DB)
+    }
+
+    /// One tick: `level` is the loudest of the newest, in dB, and the
+    /// moment now leaving is `at` of the way round (nothing while the
+    /// song is stopped) in a round of `beats` quarter notes that goes
+    /// by in `ticks`. Gives the gain for it, in dB.
+    pub fn next(
+        &mut self,
+        level: f32,
+        at: Option<f64>,
+        beats: f64,
+        ticks: f64,
+        asked: &Asked,
+    ) -> f32 {
+        self.newest = (self.newest + 1) % KEPT;
+        self.levels[self.newest] = level.max(FLOOR_DB);
+        let Some(at) = at else {
+            self.cell = None;
+            return 0.0;
+        };
+        if (beats - self.beats).abs() > 1e-6 {
+            // Another length of round: what was learned is of no use,
+            // and if it is kept it waits until its own comes back.
+            if asked.kept && self.any() {
+                self.cell = None;
+                return 0.0;
+            }
+            let (levels, newest) = (self.levels, self.newest);
+            self.forget();
+            (self.levels, self.newest, self.beats) = (levels, newest, beats);
+        }
+        let cell = ((at * CELLS as f64) as usize).min(CELLS - 1);
+        let slack = asked.slack.min(MOST_SLACK);
+        let level = self.loudest(slack * 2, slack * 2 + LEAD);
+        let cells = |ticks_of: usize| ticks_of as f64 / ticks * CELLS as f64;
+        let reach = cells(slack).ceil() as usize;
+        self.read = (
+            (cells(slack * 2) as usize).min(CELLS / 4),
+            (cells(slack * 2 + LEAD) as usize).min(CELLS / 4),
+        );
+        let reach = reach.clamp(1, CELLS / 8);
+        let off = self.off(cell, level, reach);
+        let before = self.before.iter().copied().fold(level, f32::min);
+        if level > before + STRUCK_DB {
+            self.furthest = 0.0;
+            // A little wider than Slack, so that an edge on its border
+            // is not missed.
+            self.new = !self.starts(cell, reach + 2 + reach / 4);
+        }
+        self.before.rotate_right(1);
+        self.before[0] = level;
+        let gain = off.map_or(0.0, |off| {
+            let same_way = off * self.furthest >= 0.0 && off.abs() >= 0.5;
+            let was = if same_way { self.furthest } else { 0.0 };
+            self.furthest = if off.abs() > was.abs() { off } else { was };
+            // Slack gives a hit dying away the benefit of the doubt: a
+            // moment earlier it was usually louder. Once it is known
+            // how far off this hit is, that is not asked again, and
+            // the whole of it is moved alike.
+            let plain = level - self.usual[cell];
+            let off = plain.clamp(off.min(self.furthest), off.max(self.furthest));
+            let furthest = match self.new && off > 0.0 {
+                true => STRANGE.1,
+                false => self.furthest,
+            };
+            gain_db(off, furthest, asked)
+        });
+        self.show(cell, self.loudest(0, 0), gain);
+        self.pass(cell, level, asked);
+        gain
+    }
+
+    fn show(&mut self, cell: usize, level: f32, gain: f32) {
+        let column = cell * COLUMNS / CELLS;
+        let was = self.cell.map(|cell| cell * COLUMNS / CELLS);
+        let shown = &mut self.shown[column];
+        if was != Some(column) || level > shown.0 {
+            *shown = (level, gain);
+        }
+    }
+}
+
+impl Default for Habit {
+    fn default() -> Self {
+        Self::new()
+    }
+}

@@ -2278,6 +2278,9 @@ export const picture = (ui, draw, opts = {}) => {
     requestAnimationFrame(paint)
   }
   ui.store.on(ask)
+  // And when the plugin's own side says something, which may be what
+  // the picture is of, with no meter moving beside it.
+  onSide(ask)
   if (opts.drag) draggable(el, ui, opts.drag)
   ;['resize', 'kit-theme', 'kit-touch', 'kit-density'].forEach((name) =>
     window.addEventListener(name, ask))
