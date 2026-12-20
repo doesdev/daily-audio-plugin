@@ -6,6 +6,7 @@ import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
   slider, play, record, openTask, taskHeader, starts, drawer, picker,
+  ownRow, ownOptions, ownValue,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -137,7 +138,7 @@ const PAGES = {
   // A product of its own: its wordmark and who made it, and a
   // transport, where a daily plugin has the mark and its name.
   product: (ui) => {
-    const going = { play: false, record: false, part: 'Voice' }
+    const going = { play: false, record: false, part: 'Voice', grid: '1/16' }
     const button = (make, key) => make({
       on: () => going[key], press: () => { going[key] = !going[key] }
     })
@@ -162,7 +163,22 @@ const PAGES = {
           value(ui.p.drive, { ui })),
         foot(ui, starts('More', drawer(ui, 'More', [
           { name: 'Filter', handles: pick(ui, 'cutoff resonance low high') },
-          { name: 'Modes', handles: pick(ui, 'mode freeze match listen') }
+          { name: 'Modes', handles: pick(ui, 'mode freeze match listen') },
+          {
+            name: 'Takes',
+            handles: pick(ui, 'freeze'),
+            own: (again) => [
+              ownRow('Grid', 'Notes to the bar when a take is cleaned',
+                ...ownOptions(['1/4', '1/8', '1/16'].map((grid) => [
+                  grid, grid === going.grid, () => {
+                    going.grid = grid
+                    again()
+                  }
+                ]))),
+              ownRow('Last take', null,
+                ownValue(`Cleaned to ${going.grid}`))
+            ]
+          }
         ])), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),

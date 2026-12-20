@@ -1261,6 +1261,20 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+/* A product's own row says how something stands in as many words as
+   it needs, and the settings under its rows are ruled off from them
+   as one row is from the next. */
+.kit-own .kit-row-value {
+  width: auto;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kit-drawer .kit-own + .kit-rows .kit-prefs-row:first-child {
+  border-top: 1px solid var(--track);
+}
+
 .kit-row-pick {
   flex: none;
   max-width: 190px;
