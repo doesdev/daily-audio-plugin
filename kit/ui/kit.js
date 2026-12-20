@@ -3618,6 +3618,11 @@ export const ownRow = (title, about, ...controls) =>
     h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
     ...controls)
 
+// Rows of a product's own where there is no drawer round them, as on
+// a task's sheet: they look there as they do in a drawer.
+export const ownRows = (...rows) =>
+  h('div.kit-prefs.kit-rows.kit-own.kit-own-rows', {}, rows)
+
 export const ownOptions = (items) => items.map(([name, on, press]) =>
   pill(name, on, press))
 

@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A product's own rows can sit on a task's sheet as well as in a drawer: `ownRows(...rows)`, and they look the same in both.
 - A row of a product's own list can have more done to it than being picked: a sixth thing in its item, `[[name, run, key]]`, gives the row a button at its end that opens those as a list, and a key that does one from the row. When a row goes, the keyboard stays on a row.
 - The rule for `process` is said more exactly: it never allocates and never waits. A lock may be tried there with `try_lock` and never waited on.
 - A plugin's side can hold one thing in common with its audio half, for what is too big or too often changed to send between them, as a recording is: the side gives it as `Side::common`, and the plugin is handed it in `Plugin::join` straight after `new`, every time the host makes the plugin again. What the audio thread does with it is the plugin's to keep honest: `process` still never waits. No plugin uses it yet.
