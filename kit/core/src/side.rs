@@ -47,7 +47,22 @@ pub trait Side: Send + 'static {
     /// About thirty times a second for as long as the instance lives,
     /// editor or no editor.
     fn tick(&mut self, _hand: &Hand) {}
+
+    /// What this side holds in common with the audio half, if
+    /// anything: asked for once, when the instance is made, and
+    /// handed to the plugin each time one is made for it
+    /// (`Plugin::join`). It is for what is too big or too often
+    /// changed to send: a recording the audio thread writes and the
+    /// side reads. The audio thread's use of it is the plugin's to
+    /// keep honest: `process` never waits on it.
+    fn common(&self) -> Option<Common> {
+        None
+    }
 }
+
+/// What the two halves of an instance hold in common, as whatever the
+/// plugin made it: each half takes it back as its own type.
+pub type Common = Arc<dyn std::any::Any + Send + Sync>;
 
 // ---- Back from the audio thread
 
@@ -270,6 +285,7 @@ pub struct Desk {
     inner: Arc<Inner>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    common: Option<Common>,
 }
 
 impl Desk {
@@ -283,6 +299,7 @@ impl Desk {
     /// `process` sends back may wait at once, 0 for a plugin that
     /// sends nothing back.
     pub fn start(side: Box<dyn Side>, shared: &Arc<Shared>, keep: &Arc<Keep>, back: usize) -> Self {
+        let common = side.common();
         let inner = Arc::new(Inner {
             side: Mutex::new(side),
             said: Mutex::default(),
@@ -305,7 +322,14 @@ impl Desk {
             inner,
             stop,
             thread,
+            common,
         }
+    }
+
+    /// What the side holds in common with the audio half, for the
+    /// runner to join each plugin it makes to.
+    pub fn common(&self) -> Option<Common> {
+        self.common.clone()
     }
 
     /// Where `process` sends back to, for the runner.

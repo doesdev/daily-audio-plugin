@@ -86,6 +86,10 @@ them before the plugin that needs them is moved.
   opened late. The kit's own meter shows them with no code in the
   plugin's page.
 
+## Added on 20 December
+
+- **The two halves hold one thing in common** (`Side::common`, `Plugin::join`). The first product to be moved here records what is sung on the audio thread and reads it back on its side: seconds of readings, which a ring of bytes sized for a few notes is not for. In its own build both halves hold one recorder. Here the plugin is made again each time a host stops and starts it, and the side is made once, so the side makes the thing and each new plugin is handed it straight after `new`. It is an `Arc` of anything, taken back by each half as its own type, so the kit knows nothing of what it is. This does give a plugin a way to wait on the audio thread, which the ring could not: the rule that `process` never waits is the plugin's to keep, with atomics or a lock it only tries, and the kit's check that a block allocates nothing does not catch a wait.
+
 ## Not done here
 
 - No plugin has a side yet. The kit's tests have several.
