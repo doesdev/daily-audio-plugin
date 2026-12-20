@@ -167,6 +167,64 @@ fn a_learned_controller_moves_its_setting_and_the_host_is_told() {
     assert_eq!(kit::state::learnt(&spec, &host.save()), learnt);
 }
 
+// Gain passes on whatever MIDI it is handed, so what comes out is
+// what went in.
+#[test]
+fn controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let midi = |offset: u32, data: [u8; 3]| Event { offset, data };
+    // As a host hands each to a VST3: not as an event, but by moving
+    // the parameter that stands in for it.
+    assert!(host.play(midi(40, [0xB2, 7, 100])));
+    assert!(host.play(midi(5, [0xE0, 0x00, 0x40])));
+    assert!(host.play(midi(5, [0xE9, 0x7F, 0x7F])));
+    assert!(host.play(midi(63, [0xDF, 90, 0])));
+    assert!(host.play(midi(0, [0xB0, 1, 0])));
+    host.block(64);
+    let mut sent = host.sent_played();
+    sent.sort();
+    assert_eq!(
+        sent,
+        [
+            (0, 0, 1, 0, 0),
+            // Bend at rest on one channel, and all the way up on
+            // another: fourteen bits, both halves.
+            (5, 0, 129, 0x00, 0x40),
+            (5, 9, 129, 0x7F, 0x7F),
+            (40, 2, 7, 100, 0),
+            (63, 15, 128, 90, 0),
+        ]
+    );
+    // Nothing is played twice, and nothing lingers.
+    host.block(64);
+    assert_eq!(host.sent_played(), []);
+    // What is not a controller, pressure or bend is not for this road.
+    assert!(!host.play(midi(0, [0x90, 60, 100])));
+}
+
+#[test]
+fn a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it() {
+    let spec = kit::Spec::of::<Gain>();
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let learnt: Vec<Option<u8>> = spec
+        .params
+        .iter()
+        .map(|p| (p.id == 10).then_some(74))
+        .collect();
+    let saved = kit::state::encode_learnt(&spec, &spec.defaults(), &learnt);
+    assert!(host.restore(&saved));
+    assert!(host.play(Event {
+        offset: 0,
+        data: [0xB5, 74, 127],
+    }));
+    host.block(64);
+    assert!(
+        host.reported().contains(&(10, 1.0)),
+        "{:?}",
+        host.reported()
+    );
+}
+
 #[test]
 fn a_sidechain_arrives_on_its_own_input_and_is_silent_when_not_fed() {
     let mut host = Host::load::<Gain>(48_000.0, 64);

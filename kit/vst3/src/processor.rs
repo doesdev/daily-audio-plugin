@@ -91,6 +91,9 @@ impl<P: Plugin> Processor<P> {
         };
 
         self.shared.snapshot(&mut runner.params);
+        if self.spec.info.midi_in {
+            unsafe { self.read_played(data.inputParameterChanges, runner) };
+        }
         // Notes are only for a plugin that asked for them.
         let notes = unsafe { ComRef::from_raw(data.inputEvents) };
         if let Some(events) = notes.filter(|_| self.spec.info.midi_in) {
@@ -281,6 +284,41 @@ impl<P: Plugin> Processor<P> {
                     .controller(cc, (value.clamp(0.0, 1.0) * 127.0).round() as u8);
             } else if let Some(index) = self.spec.setting_of(id) {
                 self.shared.set(index, value);
+            }
+        }
+    }
+
+    // What was played to a plugin that takes MIDI in, other than
+    // notes: VST3 hands controllers, pressure and bend over as changes
+    // to the parameters that stand in for them (the controller's
+    // `IMidiMapping`). Each point of each becomes the MIDI it was, at
+    // its own sample, and a controller still moves whatever setting
+    // learned it.
+    unsafe fn read_played(&self, changes: *mut IParameterChanges, runner: &mut Runner<P>) {
+        let Some(changes) = (unsafe { ComRef::from_raw(changes) }) else {
+            return;
+        };
+        for i in 0..unsafe { changes.getParameterCount() } {
+            let Some(queue) = (unsafe { ComRef::from_raw(changes.getParameterData(i)) }) else {
+                continue;
+            };
+            let id = unsafe { queue.getParameterId() };
+            let Some((channel, kind)) = crate::controller::played_of(id) else {
+                continue;
+            };
+            for point in 0..unsafe { queue.getPointCount() } {
+                let (mut offset, mut value) = (0, 0.0);
+                if unsafe { queue.getPoint(point, &mut offset, &mut value) } != kResultTrue {
+                    continue;
+                }
+                let data = crate::controller::played(channel, kind, value);
+                runner.push(kit::Event {
+                    offset: offset.max(0) as u32,
+                    data,
+                });
+                if kind < 128 {
+                    self.shared.controller(kind, data[2]);
+                }
             }
         }
     }

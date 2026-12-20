@@ -1951,6 +1951,24 @@
         "a_new_part_reaches_a_running_plugin_with_nothing_allocated_or_freed_there",
         "what_a_plugin_keeps_opens_with_the_project_plays_and_is_saved_again"
       ]
+    },
+    {
+      "id": "midi-into-a-vst3",
+      "what": "Controllers, pressure and pitch bend played to a plugin in a VST3, which hands a plugin notes and nothing else",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "JUCE's VST3 wrapper, which most plugins are built on",
+          "does": "Stands a hidden parameter in for each controller on each of the sixteen channels, pressure and bend among them, and turns the host's changes to them back into MIDI for the plugin"
+        }
+      ],
+      "ours": "The same for a plugin that takes MIDI in: 130 hidden, unautomated parameters a channel, mapped through IMidiMapping, each point of each change handed to process as the MIDI it was at its own sample, bend in its fourteen bits. A controller still moves the setting that learned it. A plugin that takes no MIDI keeps the 128 it had, for learning alone. Pressure goes out as well as in.",
+      "verdict": "meets",
+      "proof": [
+        "controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample",
+        "a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it",
+        "conforms_as_a_vst3"
+      ]
     }
   ]
 }

@@ -30,6 +30,45 @@ pub fn cc_of(id: u32) -> Option<u8> {
         .filter(|&cc| cc < 128)
 }
 
+/// For a plugin that takes MIDI in: the first of the parameters that
+/// stand in for what is played to it, one for each controller on each
+/// channel, with the channel's pressure and its pitch bend after the
+/// 128 controllers, as VST3 numbers them. The 128 above cannot say
+/// which channel a controller came on, which is enough to move a
+/// setting that learned it and not enough to hand a plugin its MIDI.
+pub const PLAYED_PARAMS: u32 = CC_PARAMS + 0x1000;
+/// Controllers, then pressure and bend.
+pub const PLAYED_KINDS: u32 = 130;
+const PRESSURE: u8 = 128;
+const BEND: u8 = 129;
+
+/// The channel and VST3's controller number a parameter id stands in
+/// for, among those of a plugin that takes MIDI in.
+pub fn played_of(id: u32) -> Option<(u8, u8)> {
+    let at = id.checked_sub(PLAYED_PARAMS)?;
+    let (channel, kind) = (at >> 8, at & 0xFF);
+    (channel < 16 && kind < PLAYED_KINDS).then_some((channel as u8, kind as u8))
+}
+
+fn played_id(channel: u8, kind: u8) -> u32 {
+    PLAYED_PARAMS + (u32::from(channel) << 8) + u32::from(kind)
+}
+
+/// The MIDI a host means by putting such a parameter at `norm`.
+pub fn played(channel: u8, kind: u8, norm: f64) -> [u8; 3] {
+    let norm = norm.clamp(0.0, 1.0);
+    let seven = (norm * 127.0).round() as u8;
+    match kind {
+        PRESSURE => [0xD0 | channel, seven, 0],
+        BEND => {
+            // Fourteen bits, the middle at rest.
+            let bend = (norm * 16383.0).round() as u16;
+            [0xE0 | channel, (bend & 0x7F) as u8, (bend >> 7) as u8]
+        }
+        cc => [0xB0 | channel, cc, seven],
+    }
+}
+
 /// From the editor: a control has been taken hold of, or let go. A
 /// plugin is not started again for a new latency while one is held.
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -66,6 +105,10 @@ pub struct Controller {
     // Where each stand-in for a controller was last put: a host may
     // ask for it back.
     ccs: Rc<[Cell<f64>]>,
+    // The same for what is played to a plugin that takes MIDI in, a
+    // row of `PLAYED_KINDS` for each channel; empty for one that does
+    // not.
+    played: Rc<[Cell<f64>]>,
     // The track the host says this is on. It may say before the
     // processor has handed its scope over, so it is kept to pass on.
     track: RefCell<String>,
@@ -107,15 +150,23 @@ impl IMidiMappingTrait for Controller {
     unsafe fn getMidiControllerAssignment(
         &self,
         bus: i32,
-        _channel: i16,
+        channel: i16,
         controller: CtrlNumber,
         id: *mut ParamID,
     ) -> tresult {
-        let cc = u32::try_from(controller).ok().filter(|&cc| cc < 128);
-        let (0, Some(cc), Some(id)) = (bus, cc, unsafe { id.as_mut() }) else {
+        let kind = u8::try_from(controller).ok();
+        let channel = u8::try_from(channel).ok().filter(|&ch| ch < 16);
+        let (0, Some(kind), Some(id)) = (bus, kind, unsafe { id.as_mut() }) else {
             return kResultFalse;
         };
-        *id = CC_PARAMS + cc;
+        // A plugin that takes MIDI in is handed what is played, with
+        // its channel; any other only has settings that may have
+        // learned a controller, whatever channel it comes on.
+        *id = match (self.played.is_empty(), channel) {
+            (false, Some(channel)) if u32::from(kind) < PLAYED_KINDS => played_id(channel, kind),
+            (true, _) if kind < 128 => CC_PARAMS + u32::from(kind),
+            _ => return kResultFalse,
+        };
         kResultTrue
     }
 }
@@ -165,16 +216,36 @@ impl Controller {
             handler: Rc::default(),
             scope: Rc::default(),
             ccs: (0..128).map(|_| Cell::new(0.0)).collect(),
+            played: match spec.info.midi_in {
+                true => (0..16 * PLAYED_KINDS)
+                    .map(|at| Cell::new(rest(at % PLAYED_KINDS)))
+                    .collect(),
+                false => Rc::new([]),
+            },
             track: RefCell::default(),
         }
     }
 
     fn cell(&self, id: u32) -> Option<&Cell<f64>> {
+        if let Some((channel, kind)) = played_of(id) {
+            let at = usize::from(channel) * PLAYED_KINDS as usize + usize::from(kind);
+            return self.played.get(at);
+        }
         match cc_of(id) {
             Some(cc) => self.ccs.get(usize::from(cc)),
             None => self.spec.index_of(id).and_then(|i| self.values.get(i)),
         }
     }
+
+    // Whether `id` stands in for something played, of either kind.
+    fn stands_in(&self, id: u32) -> bool {
+        cc_of(id).is_some() || (played_of(id).is_some() && !self.played.is_empty())
+    }
+}
+
+// Where a stand-in rests: a pitch bend in the middle, the rest at 0.
+fn rest(kind: u32) -> f64 {
+    if kind == u32::from(BEND) { 0.5 } else { 0.0 }
 }
 
 impl IPluginBaseTrait for Controller {
@@ -223,7 +294,7 @@ impl IEditControllerTrait for Controller {
     }
 
     unsafe fn getParameterCount(&self) -> i32 {
-        self.spec.total() as i32 + 128
+        (self.spec.total() + 128 + self.played.len()) as i32
     }
 
     unsafe fn getParameterInfo(&self, index: i32, info: *mut ParameterInfo) -> tresult {
@@ -242,6 +313,28 @@ impl IEditControllerTrait for Controller {
             copy_wstring("", &mut info.units);
             info.stepCount = 0;
             info.defaultNormalizedValue = 0.0;
+            info.unitId = 0;
+            info.flags = ParameterInfo_::ParameterFlags_::kIsHidden as i32;
+            return kResultOk;
+        }
+        // After those, for a plugin that takes MIDI in: what is
+        // played, channel by channel.
+        let played = at
+            .and_then(|i| i.checked_sub(self.spec.total() + 128))
+            .filter(|&i| i < self.played.len());
+        if let Some(i) = played {
+            let (channel, kind) = (i as u32 / PLAYED_KINDS, i as u32 % PLAYED_KINDS);
+            let what = match kind as u8 {
+                PRESSURE => "Pressure".to_string(),
+                BEND => "Bend".to_string(),
+                cc => format!("CC {cc}"),
+            };
+            info.id = played_id(channel as u8, kind as u8);
+            copy_wstring(&format!("MIDI {} {what}", channel + 1), &mut info.title);
+            copy_wstring(&what, &mut info.shortTitle);
+            copy_wstring("", &mut info.units);
+            info.stepCount = 0;
+            info.defaultNormalizedValue = rest(kind);
             info.unitId = 0;
             info.flags = ParameterInfo_::ParameterFlags_::kIsHidden as i32;
             return kResultOk;
@@ -272,7 +365,7 @@ impl IEditControllerTrait for Controller {
         let Some(out) = (unsafe { string.as_mut() }) else {
             return kInvalidArgument;
         };
-        if cc_of(id).is_some() {
+        if self.stands_in(id) {
             copy_wstring(&format!("{:.0}", norm.clamp(0.0, 1.0) * 127.0), out);
             return kResultOk;
         }
@@ -298,16 +391,16 @@ impl IEditControllerTrait for Controller {
     }
 
     unsafe fn normalizedParamToPlain(&self, id: u32, norm: f64) -> f64 {
-        match cc_of(id) {
-            Some(_) => norm,
-            None => self.spec.by_id(id).map_or(0.0, |p| p.plain(norm)),
+        match self.stands_in(id) {
+            true => norm,
+            false => self.spec.by_id(id).map_or(0.0, |p| p.plain(norm)),
         }
     }
 
     unsafe fn plainParamToNormalized(&self, id: u32, plain: f64) -> f64 {
-        match cc_of(id) {
-            Some(_) => plain,
-            None => self.spec.by_id(id).map_or(0.0, |p| p.normalized(plain)),
+        match self.stands_in(id) {
+            true => plain,
+            false => self.spec.by_id(id).map_or(0.0, |p| p.normalized(plain)),
         }
     }
 

@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A plugin that takes MIDI in is handed controllers, a channel's
+  pressure and pitch bend in a VST3, with their channel and at their
+  sample, as it always was in CLAP: until now only notes arrived
+  there. A setting that learned a controller still follows it,
+  whatever channel it comes on. Such a plugin shows a host 2,080
+  more hidden parameters, which is how VST3 has it done. Pressure
+  now goes out of a VST3 too.
 - A plugin's suite can say a mean ceiling of its own for the budget
   check, `kit_test::suite!(Plugin, mean: 0.15)`, where the owner has
   given it more than a tenth of a core and a decision says why.
