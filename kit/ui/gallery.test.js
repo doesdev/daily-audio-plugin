@@ -2608,3 +2608,24 @@ test('a product has a drawer of its own, its settings one to a row', async (
     assert.false(await has(tab, '.kit-drawer'))
   })
 })
+
+test('a choice of a product\'s own is a pill in the header that opens a list', async (
+  assert
+) => {
+  const said = 'document.querySelector(".kit-picker").textContent'
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    try {
+      assert.is(await tab.evaluate(said), 'Voice')
+      assert.deepEqual(await tab.evaluate(spills), [])
+      await click(tab, '.kit-picker')
+      await click(tab, { sel: '.kit-pop button', text: 'Drums' })
+      assert.is(await tab.evaluate(said), 'Drums')
+      assert.false(await has(tab, '.kit-pop'))
+    } finally {
+      await tab.close()
+    }
+  }))
+})

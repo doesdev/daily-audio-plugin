@@ -239,6 +239,23 @@ button { cursor: pointer; }
   gap: 10px;
 }
 
+/* A choice of a product's own, in the header. */
+.kit-picker {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--target);
+  max-width: 190px;
+  padding: 0 10px 0 16px;
+  border: 0;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* Play and record, for a product that keeps time of its own. */
 .kit-round {
   flex: none;

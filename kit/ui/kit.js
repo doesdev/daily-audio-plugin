@@ -2550,6 +2550,32 @@ const round = (kind, label) => (opts = {}) => {
   return el
 }
 
+// A pill for the header that says one of a product's own choices and
+// opens the list of them: where a row of pills would not fit.
+// `opts.said()` is the choice in words, `opts.items()` is [name, on,
+// run] for each, and `refresh()` reads `said()` again when the choice
+// changes by some other hand.
+export const picker = (label, opts) => {
+  const said = h('span')
+  const button = h('button.kit-picker', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    'aria-label': label,
+    onclick: () => {
+      const box = button.getBoundingClientRect()
+      popup(opts.items().map(([name, on, run]) => [
+        name, on ? 'chosen' : 'blank', '', () => {
+          run()
+          button.refresh()
+        }
+      ]), [box.left, box.bottom + 6])
+    }
+  }, said, icon('chevron'))
+  button.refresh = () => { said.textContent = opts.said() }
+  button.refresh()
+  return button
+}
+
 export const play = round('play', 'Play')
 export const record = round('record', 'Record')
 
