@@ -4,6 +4,7 @@
 use crate::Param;
 use crate::keep::{Built, Parts};
 use crate::runner::Block;
+use crate::side::Side;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
@@ -175,6 +176,11 @@ pub trait Plugin: Send + 'static {
     /// plugin's own tests then say what the stage does at no mix.
     /// Empty for a plugin whose Mix is the last thing it does.
     const PAST_THE_MIX: &'static [(&'static str, f64)] = &[];
+    /// For a plugin with a side of its own (`side`): how many bytes
+    /// of what `process` sends back (`Block::send_back`) may wait to
+    /// be heard at once, each message costing four more than its
+    /// length. 0 for a plugin that sends nothing back.
+    const BACK: usize = 0;
 
     fn new() -> Self;
 
@@ -228,6 +234,15 @@ pub trait Plugin: Send + 'static {
     /// go off the audio thread. A plugin with only settings leaves
     /// this.
     fn build(_parts: &Parts) -> Option<Built> {
+        None
+    }
+
+    /// For a plugin with more to it than settings, a page and
+    /// `process`: its own side off the audio thread (`Side`), made
+    /// once for an instance and kept as long as it lives. It hears
+    /// the page's own words and what `process` sends back, and may
+    /// put the parts kept with the project.
+    fn side() -> Option<Box<dyn Side>> {
         None
     }
 

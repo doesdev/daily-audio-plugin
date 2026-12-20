@@ -137,6 +137,13 @@ pub fn meters(spec: &Spec, values: &[f64]) -> String {
     .to_string()
 }
 
+/// What the plugin's own side said, for its page: the JSON it gave,
+/// or its words as text if they were not JSON.
+pub fn side(said: &str) -> String {
+    let data = serde_json::from_str::<Value>(said).unwrap_or_else(|_| json!(said));
+    json!({ "type": "side", "data": data }).to_string()
+}
+
 /// Which controller each setting has learned, by the setting's id, and
 /// the id of the one waiting for a controller to be moved.
 pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {

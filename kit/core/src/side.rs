@@ -1,0 +1,470 @@
+//! A plugin's own side off the audio thread.
+//!
+//! A daily plugin is its settings, its `process` and a page. A larger
+//! one has things that happen in none of those: a session that learns
+//! a voice, a worker making a plan from what the audio heard, an edit
+//! made on the page that is not a setting. Each needs a place to live
+//! that is not the audio thread's and outlives the editor, and a road
+//! to it from the page and from `process`.
+//!
+//! That place is a `Side`: one for an instance, made by
+//! `Plugin::side`, kept beside the settings and the parts (`Keep`).
+//!
+//! - The page's own words are offered to it (`Side::hear`).
+//! - What `process` sends back (`Block::send_back`) reaches it
+//!   (`Side::heard`): a fixed ring written without a lock, dropped
+//!   from when full, and counted.
+//! - It is ticked about thirty times a second.
+//!
+//! In each it is handed a `Hand`: the parts, which it may put (and so
+//! have saved, and built for the audio thread), the settings as they
+//! stand, and something to say to the page.
+//!
+//! One thread serves an instance's side, and is waited for when the
+//! instance goes. A side's calls are made one at a time, and the page
+//! waits while one runs, so long work is the side's to do elsewhere.
+
+use crate::{Keep, Plugin, Shared};
+use std::cell::UnsafeCell;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+/// A plugin's own side. Every call is off the audio thread, and only
+/// one runs at a time.
+pub trait Side: Send + 'static {
+    /// A message of the plugin's own from its page, as the JSON the
+    /// page gave. Called on the host's own thread, which draws every
+    /// window it has: answer quickly.
+    fn hear(&mut self, _message: &str, _hand: &Hand) {}
+
+    /// Something `process` sent back with `Block::send_back`, whole,
+    /// in the order sent.
+    fn heard(&mut self, _bytes: &[u8], _hand: &Hand) {}
+
+    /// About thirty times a second for as long as the instance lives,
+    /// editor or no editor.
+    fn tick(&mut self, _hand: &Hand) {}
+}
+
+// ---- Back from the audio thread
+
+/// What `process` sends back: whole messages in a ring of bytes, one
+/// writer and one reader, neither ever waiting for the other.
+pub struct Back {
+    ring: Box<[UnsafeCell<u8>]>,
+    // How many bytes have ever been written, and read: only their
+    // difference and their place in the ring matter.
+    written: AtomicUsize,
+    read: AtomicUsize,
+    dropped: AtomicU64,
+}
+
+// Safety: the writer touches only the bytes from `written` on, the
+// reader only those before it, and each moves its own count after it
+// is done with them.
+unsafe impl Sync for Back {}
+
+// Each message is its length, then its bytes.
+const LENGTH: usize = 4;
+
+impl Back {
+    /// A ring with room for `bytes` of messages and their lengths.
+    pub fn new(bytes: usize) -> Self {
+        Self {
+            ring: (0..bytes).map(|_| UnsafeCell::new(0)).collect(),
+            written: AtomicUsize::new(0),
+            read: AtomicUsize::new(0),
+            dropped: AtomicU64::new(0),
+        }
+    }
+
+    fn put(&self, at: usize, byte: u8) {
+        // Safety: see `Sync` above.
+        unsafe { *self.ring[at % self.ring.len()].get() = byte };
+    }
+
+    fn get(&self, at: usize) -> u8 {
+        // Safety: see `Sync` above.
+        unsafe { *self.ring[at % self.ring.len()].get() }
+    }
+
+    /// From the audio thread: sends `message` whole, or not at all
+    /// when there is no room, which is counted. No lock, no
+    /// allocation.
+    pub fn send(&self, message: &[u8]) -> bool {
+        let written = self.written.load(Ordering::Relaxed);
+        let waiting = written.wrapping_sub(self.read.load(Ordering::Acquire));
+        let needed = LENGTH + message.len();
+        if needed > self.ring.len().saturating_sub(waiting) {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+            return false;
+        }
+        let length = (message.len() as u32).to_le_bytes();
+        for (i, &byte) in length.iter().chain(message).enumerate() {
+            self.put(written.wrapping_add(i), byte);
+        }
+        self.written
+            .store(written.wrapping_add(needed), Ordering::Release);
+        true
+    }
+
+    /// Off the audio thread: the next message into `into`, in place of
+    /// what was there. `false` when there is none.
+    pub fn take(&self, into: &mut Vec<u8>) -> bool {
+        let read = self.read.load(Ordering::Relaxed);
+        if read == self.written.load(Ordering::Acquire) {
+            return false;
+        }
+        let byte = |i: usize| self.get(read.wrapping_add(i));
+        let length = u32::from_le_bytes([byte(0), byte(1), byte(2), byte(3)]) as usize;
+        into.clear();
+        into.extend((0..length).map(|i| byte(LENGTH + i)));
+        self.read
+            .store(read.wrapping_add(LENGTH + length), Ordering::Release);
+        true
+    }
+
+    /// How many messages there was no room for.
+    pub fn dropped(&self) -> u64 {
+        self.dropped.load(Ordering::Relaxed)
+    }
+}
+
+// ---- The side, and what it is handed
+
+// How much a side may have waiting to say to a page that is not open:
+// past this the oldest goes.
+const SAID: usize = 256;
+
+struct Inner {
+    side: Mutex<Box<dyn Side>>,
+    said: Mutex<VecDeque<String>>,
+    keep: Arc<Keep>,
+    // Not counted: the settings hold the scope, and the scope holds
+    // the way here.
+    shared: Weak<Shared>,
+    back: Option<Arc<Back>>,
+}
+
+fn held<T: ?Sized>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    // A side that panicked is still the instance's side: the next
+    // call is made all the same.
+    lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// What a side may do, handed to each of its calls.
+pub struct Hand<'a>(&'a Inner);
+
+impl Hand<'_> {
+    /// The parts kept with the project. Putting one saves it with the
+    /// project and hands the audio thread what the plugin builds of
+    /// them now.
+    pub fn keep(&self) -> &Keep {
+        &self.0.keep
+    }
+
+    /// Every setting as it stands, each from 0 to 1 in the order of
+    /// `Plugin::PARAMS`.
+    pub fn settings(&self) -> Vec<f64> {
+        self.0.shared.upgrade().map_or(Vec::new(), |s| s.values())
+    }
+
+    /// Says `json`, one JSON value, to the plugin's page. It waits
+    /// for an editor to be open, the newest few hundred of them.
+    pub fn say(&self, json: &str) {
+        let mut said = held(&self.0.said);
+        if said.len() == SAID {
+            said.pop_front();
+        }
+        said.push_back(json.to_string());
+    }
+
+    /// How many messages `process` sent back that there was no room
+    /// for, since the instance was made.
+    pub fn dropped(&self) -> u64 {
+        self.0.back.as_ref().map_or(0, |back| back.dropped())
+    }
+}
+
+/// The way to an instance's side from its editor. It works for as
+/// long as the instance lives and does nothing after.
+#[derive(Clone)]
+pub struct Reach(Weak<Inner>);
+
+impl Reach {
+    /// Offers the side a message of the plugin's own from its page.
+    pub fn hear(&self, message: &str) {
+        if let Some(inner) = self.0.upgrade() {
+            held(&inner.side).hear(message, &Hand(&inner));
+        }
+    }
+
+    /// The next thing the side has to say to the page, if anything.
+    pub fn said(&self) -> Option<String> {
+        held(&self.0.upgrade()?.said).pop_front()
+    }
+}
+
+// How often the ring is emptied, and how many of those go by between
+// ticks: what the audio thread sends back is heard within a few
+// milliseconds, and a tick comes about thirty times a second.
+const LOOK: Duration = Duration::from_millis(5);
+const LOOKS_A_TICK: u32 = 6;
+
+/// An instance's side and the thread that serves it. Dropped with
+/// the instance, off the audio thread: the thread is told to end and
+/// waited for, since it runs the plugin's code and the host may
+/// unload the plugin next.
+pub struct Desk {
+    inner: Arc<Inner>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Desk {
+    /// The side of plugin `P` for a new instance, started: `None`
+    /// for a plugin without one, which is most.
+    pub fn of<P: Plugin>(shared: &Arc<Shared>, keep: &Arc<Keep>) -> Option<Self> {
+        Some(Self::start(P::side()?, shared, keep, P::BACK))
+    }
+
+    /// Starts serving `side`. `back` is how many bytes of what
+    /// `process` sends back may wait at once, 0 for a plugin that
+    /// sends nothing back.
+    pub fn start(side: Box<dyn Side>, shared: &Arc<Shared>, keep: &Arc<Keep>, back: usize) -> Self {
+        let inner = Arc::new(Inner {
+            side: Mutex::new(side),
+            said: Mutex::default(),
+            keep: keep.clone(),
+            shared: Arc::downgrade(shared),
+            back: (back > 0).then(|| Arc::new(Back::new(back))),
+        });
+        shared.scope().set_side(Reach(Arc::downgrade(&inner)));
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread = {
+            let (inner, stop) = (inner.clone(), stop.clone());
+            std::thread::Builder::new()
+                .name("kit side".into())
+                .spawn(move || serve(&inner, &stop))
+                .ok()
+        };
+        Self {
+            inner,
+            stop,
+            thread,
+        }
+    }
+
+    /// Where `process` sends back to, for the runner.
+    pub fn back(&self) -> Option<Arc<Back>> {
+        self.inner.back.clone()
+    }
+
+    pub fn reach(&self) -> Reach {
+        Reach(Arc::downgrade(&self.inner))
+    }
+}
+
+fn serve(inner: &Inner, stop: &AtomicBool) {
+    let mut message = Vec::new();
+    let mut looks = 0;
+    while !stop.load(Ordering::Acquire) {
+        if let Some(back) = &inner.back {
+            while back.take(&mut message) {
+                held(&inner.side).heard(&message, &Hand(inner));
+            }
+        }
+        looks = (looks + 1) % LOOKS_A_TICK;
+        if looks == 0 {
+            held(&inner.side).tick(&Hand(inner));
+        }
+        std::thread::sleep(LOOK);
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Info, Role, Spec};
+
+    #[test]
+    fn messages_come_back_whole_in_order_and_one_with_no_room_is_counted() {
+        let back = Back::new(32);
+        let mut got = Vec::new();
+        assert!(!back.take(&mut got), "nothing yet");
+        assert!(back.send(b"one"));
+        assert!(back.send(b""));
+        assert!(back.send(b"three, longer"));
+        // 7 + 4 + 17 of 32 are taken: no room for 4 and 5 more.
+        assert!(!back.send(b"fourx"));
+        assert_eq!(back.dropped(), 1);
+        for want in [&b"one"[..], b"", b"three, longer"] {
+            assert!(back.take(&mut got));
+            assert_eq!(got, want);
+        }
+        assert!(!back.take(&mut got));
+        // Room again, and round the end of the ring many times.
+        for n in 0..1000u32 {
+            let message = n.to_le_bytes().repeat(1 + n as usize % 5);
+            assert!(back.send(&message), "{n}");
+            assert!(back.take(&mut got));
+            assert_eq!(got, message, "{n}");
+        }
+        // One longer than the ring could ever hold is never sent.
+        assert!(!back.send(&[0; 29]));
+        assert!(back.send(&[7; 28]));
+        assert_eq!(back.dropped(), 2);
+    }
+
+    #[test]
+    fn one_thread_sends_while_another_takes_and_nothing_is_torn() {
+        let back = Arc::new(Back::new(256));
+        let sending = {
+            let back = back.clone();
+            std::thread::spawn(move || {
+                let mut sent = 0u32;
+                while sent < 20_000 {
+                    let message = [sent.to_le_bytes(), (!sent).to_le_bytes()].concat();
+                    if back.send(&message[..4 + sent as usize % 5]) {
+                        sent += 1;
+                    }
+                }
+            })
+        };
+        let (mut got, mut next) = (Vec::new(), 0u32);
+        while next < 20_000 {
+            if back.take(&mut got) {
+                assert_eq!(got.len(), 4 + next as usize % 5);
+                assert_eq!(got[..4], next.to_le_bytes(), "out of order or torn");
+                next += 1;
+            }
+        }
+        sending.join().unwrap();
+    }
+
+    const INFO: Info = Info {
+        name: "",
+        vendor: "",
+        url: "",
+        description: "",
+        version: "",
+        clap_id: "a.b",
+        vst3_processor: [0; 4],
+        vst3_controller: [1; 4],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        size: (1, 1),
+        min_size: (1, 1),
+    };
+
+    fn spec() -> Spec {
+        Spec {
+            info: &INFO,
+            params: &[],
+            meters: &[],
+            assets: &[],
+            key_in: 0,
+            keys: 0,
+            category: crate::Category::Other,
+        }
+    }
+
+    // Puts what it hears from the page as a part, says so back, and
+    // counts its ticks and what the audio thread sent.
+    #[derive(Default)]
+    struct Notes {
+        ticks: u32,
+        heard: Vec<Vec<u8>>,
+    }
+
+    impl Side for Notes {
+        fn hear(&mut self, message: &str, hand: &Hand) {
+            hand.keep().put("said", message.as_bytes());
+            hand.say(&format!("\"kept {} bytes\"", message.len()));
+        }
+
+        fn heard(&mut self, bytes: &[u8], hand: &Hand) {
+            self.heard.push(bytes.to_vec());
+            hand.keep().put("heard", &self.heard.concat());
+        }
+
+        fn tick(&mut self, hand: &Hand) {
+            self.ticks += 1;
+            hand.keep().put("ticks", &self.ticks.to_le_bytes());
+        }
+    }
+
+    fn within(what: &str, mut done: impl FnMut() -> bool) {
+        let until = std::time::Instant::now() + Duration::from_secs(5);
+        while !done() {
+            assert!(std::time::Instant::now() < until, "{what}");
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+
+    #[test]
+    fn a_side_hears_the_page_and_the_audio_thread_is_ticked_and_can_keep_and_say() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::<Notes>::default(), &shared, &keep, 64);
+        // The editor finds the side by way of the scope, as it finds
+        // the sound.
+        let reach = shared.scope().side().expect("the scope knows the side");
+        reach.hear("{\"do\":\"this\"}");
+        assert_eq!(keep.get("said").as_deref(), Some(&b"{\"do\":\"this\"}"[..]));
+        assert_eq!(reach.said().as_deref(), Some("\"kept 13 bytes\""));
+        assert_eq!(reach.said(), None);
+
+        // What the audio thread sends back is heard, in order.
+        let back = desk.back().expect("a ring was asked for");
+        assert!(back.send(b"ab") && back.send(b"c"));
+        within("what was sent back to be heard", || {
+            keep.get("heard").as_deref() == Some(&b"abc"[..])
+        });
+        // And it is ticked with no editor and no audio at all.
+        within("a few ticks", || {
+            keep.get("ticks")
+                .is_some_and(|t| u32::from_le_bytes([t[0], t[1], t[2], t[3]]) >= 3)
+        });
+
+        // Once the instance has gone, the way to its side does
+        // nothing, and going does not wait long.
+        let going = std::time::Instant::now();
+        drop(desk);
+        assert!(going.elapsed() < Duration::from_millis(500));
+        reach.hear("late");
+        assert_eq!(reach.said(), None);
+        assert_eq!(keep.get("said").as_deref(), Some(&b"{\"do\":\"this\"}"[..]));
+    }
+
+    #[test]
+    fn what_a_side_says_with_no_page_open_is_kept_to_the_newest() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::<Notes>::default(), &shared, &keep, 0);
+        assert!(desk.back().is_none(), "no ring was asked for");
+        let reach = desk.reach();
+        for n in 0..SAID + 10 {
+            reach.hear(&"x".repeat(n));
+        }
+        // The first ten went to make room.
+        assert_eq!(reach.said().as_deref(), Some("\"kept 10 bytes\""));
+        let rest = std::iter::from_fn(|| reach.said()).count();
+        assert_eq!(rest, SAID - 1);
+    }
+}

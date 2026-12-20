@@ -5,7 +5,7 @@
 use crate::events::{from_event, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
-use kit::{Keep, Plugin, Runner, Sample, Shared, Spec, state};
+use kit::{Desk, Keep, Plugin, Runner, Sample, Shared, Spec, state};
 use std::slice;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,8 @@ pub struct Processor<P: Plugin> {
     runner: Mutex<Option<Runner<P>>>,
     // What the plugin keeps with a project beyond its settings.
     keep: Arc<Keep>,
+    // The plugin's own side off the audio thread, if it has one.
+    desk: Option<Desk>,
     // Speaker arrangements in force, input then output.
     arrangement: [AtomicU64; 2],
     // And the sidechain's, for a plugin that has one.
@@ -215,12 +217,15 @@ impl<P: Plugin> Processor<P> {
             kit::defaults::apply(dir, &shared, &spec);
         }
         shared.scope().links.keep_in(defaults);
+        let keep = Arc::new(Keep::of::<P>());
+        let desk = Desk::of::<P>(&shared, &keep);
         Self {
             spec,
             _linking: kit::link::start(&shared, spec),
             shared,
             runner: Mutex::new(None),
-            keep: Arc::new(Keep::of::<P>()),
+            desk,
+            keep,
             arrangement: [
                 AtomicU64::new(speakers(spec.info.audio_in)),
                 AtomicU64::new(speakers(spec.info.audio_out)),
@@ -702,6 +707,9 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         }
         runner.watch(self.shared.scope());
         runner.keep(self.keep.clone());
+        if let Some(back) = self.desk.as_ref().and_then(Desk::back) {
+            runner.send_back_to(back);
+        }
         let every = (setup.sampleRate as f32 / METERS_A_SECOND) as u32;
         self.meter_every.store(every.max(1), Ordering::Relaxed);
         self.latency.store(runner.latency(), Ordering::Relaxed);

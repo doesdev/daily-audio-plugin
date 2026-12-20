@@ -4,6 +4,7 @@
 //! longer than the host promised into pieces that fit.
 
 use crate::keep::{Keep, Made};
+use crate::side::Back;
 use crate::{EqSet, Param, Plugin, Scope, Spec};
 use std::any::Any;
 use std::sync::Arc;
@@ -52,6 +53,7 @@ pub struct Block<'a> {
     hearing: u32,
     kept: Option<&'a (dyn Any + Send + Sync)>,
     kept_is_new: bool,
+    back: Option<&'a Back>,
     /// Notes and controllers in, in order of their offsets.
     pub events: &'a [Event],
     pub transport: Transport,
@@ -67,6 +69,14 @@ impl Block<'_> {
     /// project, if it made a `T`. To read, never to change.
     pub fn kept<T: Any>(&self) -> Option<&T> {
         self.kept?.downcast_ref()
+    }
+
+    /// Sends `message` to the plugin's own side off the audio thread
+    /// (`Side::heard`), whole or not at all: `false` when there is no
+    /// room left of `Plugin::BACK`, or the plugin has no side. Never
+    /// waits and never allocates.
+    pub fn send_back(&self, message: &[u8]) -> bool {
+        self.back.is_some_and(|back| back.send(message))
     }
 
     /// Whether this is the first block to see what `kept` gives: the
@@ -255,6 +265,8 @@ pub struct Runner<P: Plugin> {
     /// Where what the plugin builds of its kept parts arrives from,
     /// and the one being read now.
     keep: Option<Arc<Keep>>,
+    /// Where `Block::send_back` sends to, for a plugin with a side.
+    back: Option<Arc<Back>>,
     kept: Option<Arc<Made>>,
     kept_is_new: bool,
     /// The sound that came in, kept as long as the plugin is late, so
@@ -358,6 +370,7 @@ impl<P: Plugin> Runner<P> {
             fade: 1.0 / (BYPASS_FADE_SECONDS * rate).max(1.0),
             scope: None,
             keep: None,
+            back: None,
             kept: None,
             kept_is_new: false,
             lag: Vec::new(),
@@ -448,6 +461,12 @@ impl<P: Plugin> Runner<P> {
             swap(&mut self.fine_lag, &mut self.fine, self.lag_at, n);
         }
         self.lag_at = (self.lag_at + n) % late;
+    }
+
+    /// Has what `process` sends back go to `back`, which the plugin's
+    /// side is served from. Off the audio thread.
+    pub fn send_back_to(&mut self, back: Arc<Back>) {
+        self.back = Some(back);
     }
 
     /// Has `process` read what the plugin builds of the parts in
@@ -682,6 +701,7 @@ impl<P: Plugin> Runner<P> {
             },
             kept: self.kept.as_deref().map(Made::what),
             kept_is_new: self.kept_is_new,
+            back: self.back.as_deref(),
             events: &self.piece,
             transport,
             rate: self.rate,

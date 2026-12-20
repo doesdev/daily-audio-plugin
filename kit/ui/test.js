@@ -1597,3 +1597,33 @@ test('the phase pill says how the equaliser runs and what it costs', (assert) =>
   assert.is(eqPhaseSays(false, 85), 'As filters')
   assert.is(eqPhaseSays(true, 85), 'Linear, 85 ms')
 })
+
+test('a plugin\'s page and its own side have words of their own', async (
+  assert
+) => {
+  await onPage([], async (tab) => {
+    await tab.evaluate(`(() => {
+      window.heard = []
+      window.stop = window.kit.onSide((said) => window.heard.push(said))
+      window.kit.tellSide({ edit: [1, 2, 3] })
+    })()`)
+    // To the host as the plugin's own, whatever it holds.
+    assert.deepEqual(await posted(tab), [
+      { type: 'side', data: { edit: [1, 2, 3] } }
+    ])
+    // What the side says reaches whoever asked, and is no part of
+    // the settings.
+    const before = await tab.evaluate('JSON.stringify(window.kit.store.get())')
+    await tab.evaluate(
+      'window.kit.receive({ type: "side", data: { plan: "made" } }) ?? true')
+    assert.deepEqual(
+      await tab.evaluate('window.heard'), [{ plan: 'made' }])
+    assert.is(
+      await tab.evaluate('JSON.stringify(window.kit.store.get())'), before)
+    // And no more once it has stopped listening.
+    await tab.evaluate('window.stop() ?? true')
+    await tab.evaluate(
+      'window.kit.receive({ type: "side", data: 2 }) ?? true')
+    assert.deepEqual(await tab.evaluate('window.heard'), [{ plan: 'made' }])
+  })
+})

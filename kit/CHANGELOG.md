@@ -6,6 +6,13 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A plugin can have a side of its own off the audio thread
+  (`Plugin::side`, `Side`): somewhere for a session or a worker to
+  live for as long as the instance does, editor open or not. Its
+  page talks to it in words of their own (`tellSide`, `onSide`),
+  `process` sends to it without waiting (`Block::send_back`, a ring
+  of `Plugin::BACK` bytes), and it can put the parts kept with the
+  project. A plugin without one is as it was.
 - A plugin that takes MIDI in is handed controllers, a channel's
   pressure and pitch bend in a VST3, with their channel and at their
   sample, as it always was in CLAP: until now only notes arrived

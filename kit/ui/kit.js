@@ -1259,6 +1259,17 @@ const applyPrefs = () => {
   document.documentElement.dataset.motion = prefs.motion.toLowerCase()
 }
 
+// A plugin's own words with its own side off the audio thread, for a
+// plugin that has one (`kit::Side`): whatever the two of them mean by
+// them. `tellSide` says one, any JSON; `onSide` has `fn` called with
+// each thing the side says, and gives back a way to stop.
+const sideHeard = new Set()
+export const tellSide = (data) => post({ type: 'side', data })
+export const onSide = (fn) => {
+  sideHeard.add(fn)
+  return () => sideHeard.delete(fn)
+}
+
 // Says a choice to the host side, which keeps it where every editor
 // in every host finds it, if it has anywhere to.
 const say = (name, value) => post({ type: 'choice', key: name, value })
@@ -1396,10 +1407,15 @@ export const mount = (build, opts = {}) => {
   const session = makeSession(store)
   // What a person chose for every editor is the page's own business
   // and no part of the plugin's state.
-  const receive = (msg) => (msg.type === 'choices'
-    ? hearChoices(msg.values ?? {})
-    : store.receive(msg))
-  window.kit = { receive, store, session, touched: () => touched, trail }
+  // So are the plugin's own words with its own side.
+  const receive = (msg) => {
+    if (msg.type === 'choices') return hearChoices(msg.values ?? {})
+    if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
+    return store.receive(msg)
+  }
+  window.kit = {
+    receive, store, session, touched: () => touched, trail, tellSide, onSide
+  }
   store.on((state, prev) => {
     if (state.levels === prev.levels || !prev.ready) return
     trail.push(state.levels)
