@@ -294,10 +294,10 @@ export const prefsFor = (saved) => Object.fromEntries(
 )
 
 // These and the theme and density are kept by the page, which one
-// host's editors share. Where the host side has a store they are
-// kept there too, each under its own name, so they hold in every
-// host and an editor open somewhere else follows at once: the page
-// says each as it is chosen and is told what the store holds.
+// host's editors share. The host side keeps them too, each under its
+// own name in one small file, so they hold in every host and an
+// editor open somewhere else follows at once: the page says each as
+// it is chosen and is told what is kept. "The store" below is that.
 const CHOSEN = {
   theme: ['light', 'dark', 'system'],
   density: DENSITIES,

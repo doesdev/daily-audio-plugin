@@ -50,8 +50,8 @@ struct Link {
     feed: RefCell<Option<Feed>>,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
-    // What the person has chosen for every editor, where there is a
-    // store to keep it in.
+    // What the person has chosen for every editor, where there is
+    // somewhere to keep it.
     choices: Choices,
 }
 
@@ -180,7 +180,7 @@ impl Panel {
             want_hello: Cell::new(false),
             feed: RefCell::new(None),
             hear: RefCell::new(None),
-            choices: Choices::installed(spec.info.name),
+            choices: Choices::installed(),
         });
 
         // Each tick holds its own count on the link: a host closing the
