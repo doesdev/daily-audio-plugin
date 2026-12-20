@@ -341,6 +341,16 @@ export const SCENES = [
     steps: [['click', { sel: '.kit-starts', text: 'More' }], ['away']]
   },
   {
+    name: 'own-rows',
+    page: 'product',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-starts', text: 'More' }],
+      ['click', { sel: '.kit-drawer-tab', text: 'Takes' }],
+      ['away']
+    ]
+  },
+  {
     name: 'eq',
     page: 'eq',
     size: EQ_SIZE,

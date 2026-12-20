@@ -3600,8 +3600,25 @@ export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
     return hinted(el, ui, handle)
   }))
 
+// A row of a product's own, for what is neither a setting nor the
+// host's: it looks as a setting's row does, and what it holds is the
+// product's to make. `ownOptions` is a choice as pills, each [name,
+// chosen, press], and `ownValue` is words where a value would be.
+export const ownRow = (title, about, ...controls) =>
+  h('div.kit-prefs-row', { 'data-own': title },
+    h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
+    ...controls)
+
+export const ownOptions = (items) => items.map(([name, on, press]) =>
+  pill(name, on, press))
+
+export const ownValue = (words) => h('output.kit-row-value', {}, words)
+
 // A drawer of a product's own, beside Settings: `tabs` is [{ name,
-// handles }], each a tab of rows. It returns what opens and shuts it.
+// handles, own }], each a tab of rows. `handles` are settings; `own`
+// makes the product's own rows, which come first, and is given a
+// way to have the tab drawn again when what they show has changed.
+// It returns what opens and shuts the drawer.
 export const drawer = (ui, title, tabs) => () => toggleDrawer(
   title.toLowerCase(), () => {
     let at = 0
@@ -3618,7 +3635,19 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
             draw()
           }
         }, name)))
-      body.replaceChildren(rows(ui, tabs[at].handles))
+      const { handles = [], own } = tabs[at]
+      // Drawn again where it stands: a press in a row must not move
+      // the rows under the pointer or lose the keyboard its place.
+      const again = () => {
+        const [top, held] = [body.scrollTop, heldIn(body)]
+        draw()
+        body.scrollTop = top
+        held?.()
+      }
+      body.replaceChildren(...[
+        own ? h('div.kit-prefs.kit-rows.kit-own', {}, own(again)) : null,
+        handles.length ? rows(ui, handles) : null
+      ].filter(Boolean))
     }
     draw()
     return [
@@ -3630,6 +3659,14 @@ export const drawer = (ui, title, tabs) => () => toggleDrawer(
       body
     ]
   })
+
+// What has the keyboard inside `box`, as a way to give it back to
+// whatever stands in the same place once the box is drawn again.
+const heldIn = (box) => {
+  const all = () => [...box.querySelectorAll('button, input, [tabindex]')]
+  const at = all().indexOf(document.activeElement)
+  return at < 0 ? null : () => all()[at]?.focus()
+}
 
 // ---- two settings that move as one
 

@@ -1988,6 +1988,32 @@
       ]
     },
     {
+      "id": "a-tab-of-a-product-s-own",
+      "what": "A drawer's tab that holds what is the product's own and not a setting: a pick it keeps itself, how something of its own stands",
+      "covers": [
+        "ownRow",
+        "ownOptions",
+        "ownValue"
+      ],
+      "leaders": [
+        {
+          "who": "Celemony Melodyne",
+          "does": "Its inspectors hold what belongs to the document and not to the host beside what the host automates, in the same rows and the same type, so a person does not have to know which is which"
+        },
+        {
+          "who": "Toontrack EZdrummer 3",
+          "does": "Its grid editor keeps state of its own (the grid's step, what is selected) in panels drawn with the same controls as the rest of the product"
+        }
+      ],
+      "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place.",
+      "verdict": "under",
+      "gap": "Only pills and words: a product's own row has no line with a thumb, no list and nothing to type in, and the kit does not carry its state for it, so the product keeps it and says when to draw again. A long list of things (takes, files) with a row each and something to do to each is not here.",
+      "next": "In its first product: a list of things of the product's own, each with what can be done to it",
+      "proof": [
+        "a tab of a drawer holds rows of a product beside its settings"
+      ]
+    },
+    {
       "id": "a-slider-with-a-thumb",
       "what": "A setting that leans between two named things, set on a line with a thumb",
       "covers": [

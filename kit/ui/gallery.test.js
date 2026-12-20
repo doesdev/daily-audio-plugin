@@ -2565,6 +2565,52 @@ test('a task takes the window and gives it back as it was', async (assert) => {
   })
 })
 
+test('a tab of a drawer holds rows of a product beside its settings', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const own = (name) => `.kit-drawer .kit-prefs-row[data-own="${name}"]`
+    const pressed = (name) => tab.evaluate(
+      `[...document.querySelectorAll('${own(name)} .kit-option')]
+        .filter((el) => el.getAttribute('aria-pressed') === 'true')
+        .map((el) => el.textContent).join()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      // Its own rows look as a setting's do, and come first.
+      assert.is(await text(tab, `${own('Grid')} .kit-prefs-name small`),
+        'Notes to the bar when a take is cleaned')
+      assert.true(await tab.evaluate(`document.querySelector(
+        '.kit-drawer-rows').firstElementChild.matches('.kit-own')`))
+      // A setting's row sits under them, in the same tab.
+      assert.true(await has(tab,
+        '.kit-drawer .kit-prefs-row[data-key="freeze"]'))
+      assert.is(await pressed('Grid'), '1/16')
+      assert.is(await text(tab, `${own('Last take')} .kit-row-value`),
+        'Cleaned to 1/16')
+      // However many words it takes, they are all there to read.
+      assert.true(await tab.evaluate(`(({ scrollWidth, clientWidth }) =>
+        scrollWidth <= clientWidth)(document.querySelector(
+        '${own('Last take')} .kit-row-value'))`))
+      // Picking one is the product's to hear: no setting moves, and
+      // the tab is drawn again from what the product now says.
+      await posted(tab)
+      await click(tab, { sel: `${own('Grid')} .kit-option`, text: '1/8' })
+      assert.is(await pressed('Grid'), '1/8')
+      assert.is(await text(tab, `${own('Last take')} .kit-row-value`),
+        'Cleaned to 1/8')
+      assert.deepEqual((await posted(tab)).filter((m) => m.type === 'set'), [])
+      assert.deepEqual(await tab.evaluate(spills), [])
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
 test('a product has a drawer of its own, its settings one to a row', async (
   assert
 ) => {
