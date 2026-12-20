@@ -83,6 +83,7 @@ npm run gallery                    # the kit's own pictures, both themes
   quote (a README's first paragraph, and "What is new" in
   `NOVELTY.md`). `scripts/names.js` has the names and the check.
 - No em or en dashes in any doc.
+- Prose in Markdown is not broken at a set length: a paragraph or a list item is one line, release notes and changelogs included. Lines break only where the meaning does (a new paragraph, item, row or line of code). Files written before this rule are unwrapped when they are next edited.
 
 ## Style
 
