@@ -6,6 +6,11 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- A plugin's suite can say a mean ceiling of its own for the budget
+  check, `kit_test::suite!(Plugin, mean: 0.15)`, where the owner has
+  given it more than a tenth of a core and a decision says why.
+  Brimful has 15% (`docs/decisions/0013`). The slowest block is held
+  to half its own length for every plugin as before.
 - A plugin can keep more with a project than its settings: named
   parts of bytes, saved after the settings and read by `process`
   through something the plugin builds for it off the audio thread

@@ -403,7 +403,15 @@ pub fn hiss_under_a_low_note<P: Plugin>(rate: f32, rendering: bool) -> f64 {
 /// One instance costs under a tenth of a core on average, and no block
 /// takes over half its own length, at any rate and block size.
 pub fn is_within_budget<P: Plugin>() {
-    let over = budget::over(|rate, block| {
+    is_within_a_mean_of::<P>(budget::MEAN_CEILING);
+}
+
+/// The same with a mean ceiling of the plugin's own, where the owner
+/// has given one more room than a tenth of a core and said why
+/// (`docs/decisions/0013`). No block may take over half its own
+/// length whatever the mean.
+pub fn is_within_a_mean_of<P: Plugin>(mean: f64) {
+    let over = budget::over_a_mean_of(mean, |rate, block| {
         let audio = signals::sung(rate);
         let notes = notes::<P>(rate);
         // Where in the signal the instance being timed has got to.

@@ -65,7 +65,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 | `runs_on_a_small_stack` | A plugin too large to make and run on half a megabyte of stack, which a host's thread on Windows may not have to spare: box what is large |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
 | `never_allocates` | Any allocation or free in `process` |
-| `is_within_budget` | Over 10% of a core on average, or a block over half its own length |
+| `is_within_budget` | Over 10% of a core on average (15% for Brimful, `docs/decisions/0013`), or a block over half its own length |
 | `loads_in_every_format` | The VST3 or the CLAP describing itself, saving state or sounding unlike the plugin itself |
 
 Write `tests/sound.rs` next: what this plugin does that no other does,
