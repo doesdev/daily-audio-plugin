@@ -1967,6 +1967,24 @@
       ]
     },
     {
+      "id": "a-slider-with-a-thumb",
+      "what": "A setting that leans between two named things, set on a line with a thumb",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Goodhertz (the whole line)",
+          "does": "Every setting is a horizontal slider with its value printed beside it, dragged, typed, scrolled and reset by a double click"
+        }
+      ],
+      "ours": "slider(handle, { from, to }): a line and a round thumb with a word at each end, dragged as one gesture for the host, and moved by the wheel, the arrow keys and a double click for its default as every control of ours is. It takes the theme's chosen colour for its fill and purple while held, on the sheet and on the glass. It shows no number on purpose: a setting whose number is worth reading is a value, where the number is the control (docs/design.md, \"The controls\").",
+      "verdict": "under",
+      "gap": "No number is shown and none can be typed, by design, which the leader's sliders do. No plugin of ours uses it yet; it is in the kit for a product with a setting that is felt and not read.",
+      "next": "Its first use in a product, and help that says where on the line it rests",
+      "proof": [
+        "a slider is slid along as one gesture, and says no number"
+      ]
+    },
+    {
       "id": "the-host-s-transport",
       "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature and the bar's start",
       "covers": [],
