@@ -29,7 +29,21 @@
   --g-touch: #B3A1FF;
   --g-track: #34343B;
   --g-edge: #3A3A42;
-  --g-red: #F0605A;
+  --g-rim: #3D3D45;
+  --g-faint: #4A4A53;
+  --g-off: #5C5C68;
+  --g-hover: rgba(244, 244, 246, 0.1);
+  --g-pop-hover: #2E2E35;
+
+  /* What a theme may also set (docs/themes.md). In ours what is
+     chosen is ink, what is live is ink on the glass, and nothing
+     glows: purple stays what is being touched. */
+  --chosen: var(--ink);
+  --on-chosen: var(--sheet);
+  --g-chosen: var(--g-ink);
+  --on-g-chosen: var(--glass);
+  --alert: #F0605A;
+  --glow: none;
 
   /* A level's zones, as they read on the sheet. */
   --z-ink: var(--ink);
@@ -238,8 +252,8 @@ button { cursor: pointer; }
   place-items: center;
 }
 
-.kit-tool:hover:not(:disabled) { background: rgba(244, 244, 246, 0.1); }
-.kit-tool:disabled { color: #5C5C68; cursor: default; }
+.kit-tool:hover:not(:disabled) { background: var(--g-hover); }
+.kit-tool:disabled { color: var(--g-off); cursor: default; }
 
 .kit-icon {
   width: 20px;
@@ -553,9 +567,10 @@ button { cursor: pointer; }
 .kit-option:hover { border-color: var(--ink); }
 
 .kit-option[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--sheet);
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+  box-shadow: var(--glow);
 }
 
 .kit-hint {
@@ -589,7 +604,7 @@ button { cursor: pointer; }
   padding: 9px 13px;
   border-radius: 12px;
   background: var(--glass);
-  box-shadow: inset 0 0 0 1px #34343B, 0 14px 26px -12px rgba(0, 0, 0, 0.6);
+  box-shadow: inset 0 0 0 1px var(--g-track), 0 14px 26px -12px rgba(0, 0, 0, 0.6);
   color: var(--g-ink);
   font-size: 12px;
   line-height: 1.4;
@@ -721,11 +736,12 @@ button { cursor: pointer; }
 }
 
 .kit-tool[aria-pressed='true'] {
-  background: var(--g-ink);
-  color: var(--glass);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+  box-shadow: var(--glow);
 }
 
-.kit-tool[aria-pressed='true']:hover:not(:disabled) { background: var(--g-ink); }
+.kit-tool[aria-pressed='true']:hover:not(:disabled) { background: var(--g-chosen); }
 
 .kit-power, .kit-match { background: var(--g-pill); }
 
@@ -783,7 +799,7 @@ button { cursor: pointer; }
 }
 
 .kit-pop button:hover, .kit-pop button:focus-visible {
-  background: #2E2E35;
+  background: var(--g-pop-hover);
   outline: 0;
 }
 
@@ -1025,7 +1041,7 @@ button { cursor: pointer; }
 .kit-tab .kit-bars { opacity: 0.45; }
 
 .kit-tab[aria-selected='true'] {
-  border-color: var(--ink);
+  border-color: var(--chosen);
   color: var(--ink);
 }
 
@@ -1158,9 +1174,10 @@ button { cursor: pointer; }
 }
 
 .kit-link[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--sheet);
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+  box-shadow: var(--glow);
 }
 
 .kit-opposed, .kit-spanned {
@@ -1259,7 +1276,7 @@ button { cursor: pointer; }
   touch-action: none;
 }
 
-.kit-pad i { position: absolute; display: block; background: #4A4A53; }
+.kit-pad i { position: absolute; display: block; background: var(--g-faint); }
 .kit-pad-x { left: calc(var(--x) * 100%); top: 0; bottom: 0; width: 1px; }
 .kit-pad-y { bottom: calc(var(--y) * 100%); left: 0; right: 0; height: 1px; }
 
@@ -1412,9 +1429,9 @@ button { cursor: pointer; }
 .kit-bands-open:hover { background: var(--hover, rgba(127, 127, 140, 0.14)); }
 
 .kit-bands-open[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--sheet);
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
 }
 
 /* By band there is no one number: the bands stand where it was. */
@@ -1632,9 +1649,9 @@ button { cursor: pointer; }
 }
 
 .kit-stereo-open[aria-pressed='true'] {
-  border-color: var(--g-ink);
-  background: var(--g-ink);
-  color: var(--glass);
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
 }
 
 .kit-stereo-open .kit-icon { width: 16px; height: 16px; }
@@ -1656,7 +1673,7 @@ button { cursor: pointer; }
   height: 2px;
   border-radius: 1px;
   background: linear-gradient(90deg,
-    color-mix(in srgb, var(--g-red) 45%, var(--g-line)) 25%,
+    color-mix(in srgb, var(--alert) 45%, var(--g-line)) 25%,
     var(--g-line) 25%);
 }
 
@@ -1691,8 +1708,8 @@ button { cursor: pointer; }
 }
 
 /* Under nought the two sides are taking from each other: news. */
-.kit-alike[data-under] .kit-alike-dot { background: var(--g-red); }
-.kit-alike[data-under] .kit-alike-said { color: var(--g-red); }
+.kit-alike[data-under] .kit-alike-dot { background: var(--alert); }
+.kit-alike[data-under] .kit-alike-said { color: var(--alert); }
 
 .kit-stereo {
   flex: 1 1 0;
@@ -1858,9 +1875,9 @@ button { cursor: pointer; }
    open: seen with the sheet shut. */
 .kit-follow[data-set] .kit-follow-open,
 .kit-follow-open[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--sheet);
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
   box-shadow: none;
 }
 
@@ -2032,17 +2049,18 @@ button { cursor: pointer; }
 
 .kit-notice .kit-options { margin-top: 8px; }
 
-.kit-glass .kit-option { border-color: #3D3D45; color: var(--g-ink); }
+.kit-glass .kit-option { border-color: var(--g-rim); color: var(--g-ink); }
 
 .kit-glass .kit-option[aria-pressed='true'] {
-  border-color: var(--g-ink);
-  background: var(--g-ink);
-  color: var(--glass);
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+  box-shadow: var(--glow);
 }
 
 .kit-glass .kit-hear[aria-pressed='true'] {
-  border-color: #F2C94B;
-  background: #F2C94B;
+  border-color: var(--z-yellow);
+  background: var(--z-yellow);
   color: var(--glass);
 }
 
@@ -2165,9 +2183,9 @@ button { cursor: pointer; }
 }
 
 .kit-rings-link[aria-pressed='true'] {
-  border-color: var(--g-ink);
-  background: var(--g-ink);
-  color: var(--glass);
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
 }
 
 .kit-rings-link .kit-icon { width: 16px; height: 16px; }
@@ -2230,9 +2248,9 @@ button { cursor: pointer; }
 /* A band's power button is filled while the band is on, and its
    listen button wears the colour of a thing held while it listens. */
 .kit-eq-switch[aria-pressed='true'] {
-  border-color: var(--ink);
-  background: var(--ink);
-  color: var(--sheet);
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
 }
 .kit-eq-hear[aria-pressed='true'] {
   border-color: var(--touch);
@@ -2288,8 +2306,8 @@ button { cursor: pointer; }
 }
 .kit-eq-list button[aria-selected='true'],
 .kit-eq-list button[aria-selected='true']:hover {
-  background: var(--g-ink);
-  color: var(--glass);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
 }
 .kit-eq-list button[aria-selected='true'] .kit-eq-says { color: var(--glass); }
 .kit-eq-item { display: flex; align-items: center; border-radius: 16px; }
@@ -2338,9 +2356,9 @@ button { cursor: pointer; }
   font-size: 13px;
 }
 .kit-eq-panel .kit-option[aria-pressed='true'] {
-  border-color: var(--g-ink);
-  background: var(--g-ink);
-  color: var(--glass);
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
 }
 
 .kit-eq-values[data-view='level'] {

@@ -2362,3 +2362,49 @@ test('two equalisers either side open in the page\'s place and are put away', as
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
+
+// What a theme may set beyond our two (docs/themes.md). The jobs are
+// read off the page as it draws them.
+const CHOSEN = '.kit-option[aria-pressed="true"]'
+const drawnAs = (set) => `(() => {
+  const root = document.documentElement
+  Object.entries(${JSON.stringify(set)}).forEach(([name, value]) =>
+    root.style.setProperty(name, value))
+  const probe = document.createElement('i')
+  probe.style.color = 'var(--ink)'
+  document.body.append(probe)
+  const of = (sel) => getComputedStyle(document.querySelector(sel))
+  const said = {
+    ink: getComputedStyle(probe).color,
+    chosen: of('${CHOSEN}').backgroundColor,
+    glow: of('${CHOSEN}').boxShadow,
+    other: of('.kit-option[aria-pressed="false"]').color,
+    value: of('.kit-value').color
+  }
+  probe.remove()
+  return said
+})()`
+
+test('in our own themes what is chosen is ink and nothing glows', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const said = await tab.evaluate(drawnAs({}))
+
+    assert.is(said.chosen, said.ink)
+    assert.is(said.glow, 'none')
+  })
+})
+
+test('a theme sets what is chosen and its glow, and ink stays ink', async (assert) => {
+  const orchid = 'rgb(200, 107, 255)'
+  const theme = { '--chosen': orchid, '--glow': `0 0 18px ${orchid}` }
+  await onGallery('main', [], async (tab) => {
+    const before = await tab.evaluate(drawnAs({}))
+    const said = await tab.evaluate(drawnAs(theme))
+
+    assert.is(said.chosen, orchid)
+    assert.true(said.glow.includes('18px'))
+    assert.is(said.ink, before.ink)
+    assert.is(said.other, before.other)
+    assert.is(said.value, before.value)
+  })
+})

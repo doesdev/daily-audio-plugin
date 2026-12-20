@@ -1913,6 +1913,26 @@
       ]
     },
     {
+      "id": "theme-jobs",
+      "what": "A look a person or a product can change: what is chosen, what warns and what glows are named jobs a theme sets, apart from the page's own colours",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Vital Audio (the Vital synthesiser)",
+          "does": "A skin is a JSON file of hex colours that people write, share and load from the synth's Advanced panel, with an editor for it built in; hundreds are passed round its forum",
+          "source": "https://forum.vital.audio/t/how-to-make-your-own-skin-in-vital-a-free-skin/5602"
+        }
+      ],
+      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and three jobs are new: chosen (the picked option, on the sheet and on the glass), alert, and glow. In our two themes chosen is ink and glow is nothing, so every picture of the kit is the same to the pixel as before; a theme that sets them changes only what is chosen. The first step of docs/themes.md.",
+      "verdict": "under",
+      "gap": "A theme cannot be loaded yet: the jobs can only be set by a page. No file, no choice of theme by name, no check that a theme can be read, no editor. A level's zone colours and one plugin's own news colour are not jobs.",
+      "next": "Read a theme from a plain file, refuse one whose words cannot be read against its ground, and choose one by name for one product or for all",
+      "proof": [
+        "in our own themes what is chosen is ink and nothing glows",
+        "a theme sets what is chosen and its glow, and ink stays ink"
+      ]
+    },
+    {
       "id": "the-host-s-transport",
       "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature and the bar's start",
       "covers": [],
