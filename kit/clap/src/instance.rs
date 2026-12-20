@@ -20,7 +20,7 @@ use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{
     CLAP_PROCESS_CONTINUE, CLAP_PROCESS_ERROR, clap_process, clap_process_status,
 };
-use kit::{BEGIN, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Spec};
+use kit::{BEGIN, Desk, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Spec};
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Arc;
@@ -35,6 +35,8 @@ pub struct Core {
     pub shared: Arc<Shared>,
     /// What the plugin keeps with a project beyond its settings.
     pub keep: Arc<Keep>,
+    // The plugin's own side off the audio thread, if it has one.
+    desk: Option<Desk>,
     /// How the plugin reads a state its older build wrote.
     pub adopt: kit::state::Adopt,
     // Stopped, and waited for, when the instance goes.
@@ -144,6 +146,8 @@ pub fn create<P: Plugin>(
         kit::defaults::apply(dir, &shared, &spec);
     }
     shared.scope().links.keep_in(defaults);
+    let keep = Arc::new(Keep::of::<P>());
+    let desk = Desk::of::<P>(&shared, &keep);
     let instance = Box::new(Instance::<P> {
         core: Core {
             raw: clap_plugin {
@@ -164,7 +168,8 @@ pub fn create<P: Plugin>(
             spec,
             _linking: kit::link::start(&shared, spec),
             shared,
-            keep: Arc::new(Keep::of::<P>()),
+            desk,
+            keep,
             adopt: P::adopt,
             latency: AtomicU32::new(0),
             rendering: AtomicBool::new(false),
@@ -217,6 +222,9 @@ unsafe extern "C" fn activate<P: Plugin>(
     }
     runner.watch(this.core.shared.scope());
     runner.keep(this.core.keep.clone());
+    if let Some(back) = this.core.desk.as_ref().and_then(Desk::back) {
+        runner.send_back_to(back);
+    }
     // The host tells of a track's name only when it changes: this is
     // the first chance, on the main thread, to ask what it is now.
     this.core.read_track();

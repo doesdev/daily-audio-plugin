@@ -5,7 +5,7 @@
 
 use kit::state::{self, Adopt};
 use kit::{Adopted, Block, Built, Info, Keep, Param, Parts, Plugin, Role, Runner, Spec, range};
-use kit::{Transport, meter};
+use kit::{Desk, Hand, Shared, Side, Transport, meter};
 use std::sync::Arc;
 
 #[global_allocator]
@@ -337,4 +337,293 @@ fn saving_asks_nothing_of_the_audio_thread() {
     drop(runner);
     assert_eq!(state::save(&spec(), &shared, &keep), before);
     assert_eq!(state::parts(&before), parts_of("3"));
+}
+
+// ---- A plugin with a side of its own off the audio thread
+
+// The page tells its side a gain, which the side keeps as a part, so
+// it plays and is saved. `process` sends back the loudest sample of
+// each block that had any sound, which the side keeps too: something
+// only the audio thread knew, saved with the project.
+struct Sided;
+
+struct Desked {
+    loudest: f32,
+    dropped: u64,
+}
+
+impl Side for Desked {
+    fn hear(&mut self, message: &str, hand: &Hand) {
+        // The page's own JSON: here just a number.
+        if message.parse::<f32>().is_ok() {
+            hand.keep().put("gain", message.as_bytes());
+            hand.say(&format!("{{\"gain\":{message}}}"));
+        }
+    }
+
+    fn heard(&mut self, bytes: &[u8], hand: &Hand) {
+        let Ok(peak) = <[u8; 4]>::try_from(bytes) else {
+            return;
+        };
+        let peak = f32::from_le_bytes(peak);
+        // The loudest it can be told of: it turns its own Level down,
+        // as a person would, for the host to hear of.
+        if peak == 2.0 {
+            hand.set(0, 0.25);
+        }
+        self.loudest = self.loudest.max(peak);
+        hand.keep()
+            .put("loudest", self.loudest.to_string().as_bytes());
+    }
+
+    fn tick(&mut self, hand: &Hand) {
+        if hand.dropped() != self.dropped {
+            self.dropped = hand.dropped();
+            hand.keep()
+                .put("dropped", self.dropped.to_string().as_bytes());
+        }
+    }
+}
+
+impl Plugin for Sided {
+    const INFO: &'static Info = &Info {
+        name: "Sided",
+        clap_id: "dev.kit.sided",
+        vst3_processor: [0x1313_0001, 0x2424_0002, 0x3535_0003, 0x4646_0004],
+        vst3_controller: [0x5757_0005, 0x6868_0006, 0x7979_0007, 0x8a8a_0008],
+        ..*Keeps::INFO
+    };
+    const PARAMS: &'static [Param] = Keeps::PARAMS;
+    // Room for three of its messages and no more.
+    const BACK: usize = 24;
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn build(parts: &Parts) -> Option<Built> {
+        Keeps::build(parts)
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Desked {
+            loudest: 0.0,
+            dropped: 0,
+        }))
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let gain = block.kept::<Loud>().map_or(1.0, |loud| loud.0);
+        let mut peak = 0.0f32;
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output
+                .iter_mut()
+                .zip(input)
+                .for_each(|(o, i)| *o = i * gain);
+            peak = output.iter().fold(peak, |p, o| p.max(o.abs()));
+        }
+        if peak > 0.0 {
+            block.send_back(&peak.to_le_bytes());
+        }
+    }
+}
+
+fn within(what: &str, mut done: impl FnMut() -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !done() {
+        assert!(std::time::Instant::now() < until, "{what}");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+}
+
+// An instance as a format makes one, without a host round it.
+struct Whole {
+    shared: Arc<Shared>,
+    keep: Arc<Keep>,
+    desk: Desk,
+    runner: Runner<Sided>,
+}
+
+impl Whole {
+    fn new() -> Self {
+        let shared = Arc::new(Shared::new(&Spec::of::<Sided>()));
+        let keep = Arc::new(Keep::of::<Sided>());
+        let desk = Desk::of::<Sided>(&shared, &keep).expect("Sided has a side");
+        let mut runner = Runner::<Sided>::new(48_000.0, 64);
+        runner.keep(keep.clone());
+        runner.send_back_to(desk.back().expect("and a ring"));
+        Self {
+            shared,
+            keep,
+            desk,
+            runner,
+        }
+    }
+
+    // One block of a steady `level` in, and the last sample out.
+    fn block(&mut self, level: f32) -> f32 {
+        let mut out = [0.0f32; 64];
+        self.runner.run(
+            64,
+            Transport::default(),
+            |_, _, into| into.fill(level),
+            |_, _, from| out[..from.len()].copy_from_slice(from),
+            |_| {},
+        );
+        out[63]
+    }
+}
+
+#[test]
+fn what_the_page_tells_a_plugin_s_side_plays_in_the_next_block_and_is_saved() {
+    let mut whole = Whole::new();
+    assert_eq!(whole.block(1.0), 1.0);
+    // The page's own words, by the road an editor uses.
+    let page = whole.shared.scope().side().expect("the editor's way in");
+    page.hear("5");
+    assert_eq!(whole.block(1.0), 5.0, "the very next block");
+    assert_eq!(page.said().as_deref(), Some("{\"gain\":5}"));
+    // Saved with the project, with no editor needed again.
+    let saved = state::save(&Spec::of::<Sided>(), &whole.shared, &whole.keep);
+    assert_eq!(state::parts(&saved).get("gain"), Some(&b"5"[..]));
+    // What is not its kind of word changes nothing.
+    page.hear("{\"something\":\"else\"}");
+    assert_eq!(whole.block(1.0), 5.0);
+}
+
+#[test]
+fn what_only_the_audio_thread_knew_is_sent_back_kept_and_opens_again() {
+    let mut whole = Whole::new();
+    for level in [0.25, 0.75, 0.5] {
+        whole.block(level);
+        // Each is heard before the next, so none is dropped here.
+        let want = if level == 0.5 { 0.75 } else { level };
+        within("the side to hear the block", || {
+            whole.keep.get("loudest").as_deref() == Some(want.to_string().as_bytes())
+        });
+    }
+    let spec = Spec::of::<Sided>();
+    let saved = state::save(&spec, &whole.shared, &whole.keep);
+    drop(whole);
+    // Another instance opens the project and has it.
+    let other = Whole::new();
+    let loaded = state::load(&spec, Sided::adopt, &saved).expect("the kit's own state");
+    state::take(&other.shared, &other.keep, loaded);
+    assert_eq!(other.keep.get("loudest").as_deref(), Some(&b"0.75"[..]));
+}
+
+#[test]
+fn the_audio_thread_sends_back_with_nothing_allocated_and_is_never_held_up_when_full() {
+    let mut whole = Whole::new();
+    whole.block(1.0);
+    // Far more blocks than the ring has room for, faster than the
+    // side is served: some are heard, the rest are counted, and the
+    // audio thread neither waits nor allocates.
+    let counted = kit_test::budget::allocations(|| {
+        for _ in 0..5_000 {
+            whole.block(0.5);
+        }
+    });
+    assert_eq!(counted, 0, "the audio thread allocated or freed");
+    // What there was no room for was counted, and the side is told
+    // how many: it knows what it missed.
+    within("the side to be told what was dropped", || {
+        let dropped = whole.keep.get("dropped");
+        let dropped = dropped.and_then(|d| String::from_utf8(d).ok()?.parse::<u64>().ok());
+        dropped.is_some_and(|dropped| (1..5_000).contains(&dropped))
+    });
+    assert_eq!(whole.keep.get("loudest").as_deref(), Some(&b"1"[..]));
+}
+
+#[test]
+fn an_instance_goes_while_its_audio_side_is_still_sending() {
+    for _ in 0..20 {
+        let mut whole = Whole::new();
+        for _ in 0..50 {
+            whole.block(0.5);
+        }
+        // The side's thread is waited for; the audio side, which a
+        // host stops first, goes after it here and still has
+        // somewhere to send.
+        let Whole {
+            desk, mut runner, ..
+        } = whole;
+        drop(desk);
+        runner.run(
+            64,
+            Transport::default(),
+            |_, _, into| into.fill(0.5),
+            |_, _, _| {},
+            |_| {},
+        );
+    }
+}
+
+#[test]
+fn a_plugin_with_a_side_is_served_in_every_format() {
+    let hosts: Vec<(&str, Box<dyn Stand>)> = vec![
+        (
+            "VST3",
+            Box::new(kit_vst3::testing::Host::load::<Sided>(48_000.0, 64)),
+        ),
+        (
+            "CLAP",
+            Box::new(kit_clap::testing::Host::load::<Sided>(48_000.0, 64)),
+        ),
+    ];
+    for (format, mut host) in hosts {
+        assert_eq!(host.out(), 1.0, "{format}");
+        // What process sent back was heard by the side and kept: it
+        // is in what the host saves, a moment later.
+        within(format, || {
+            state::parts(&host.save(WHOLE)).get("loudest") == Some(&b"1"[..])
+        });
+        // And it loads back, plays, and the instance goes cleanly.
+        let saved = host.save(WHOLE);
+        assert!(host.restore(&saved, WHOLE, false), "{format}");
+        assert_eq!(host.out(), 1.0, "{format}");
+    }
+}
+
+#[test]
+fn a_setting_a_side_moves_is_told_to_the_host_in_every_format() {
+    // Sided's side turns Level to a quarter of its travel when it is
+    // sent back a peak of 2. In a VST3 the host is told in the
+    // changes a block gives back; in a CLAP it is told a gesture and
+    // can ask.
+    let mut vst3 = kit_vst3::testing::Host::load::<Sided>(48_000.0, 64);
+    let loud = |host: &mut kit_vst3::testing::Host| {
+        for ch in 0..2 {
+            host.input(ch).fill(2.0);
+        }
+        host.block(64);
+        host.reported()
+    };
+    let mut told = false;
+    within("a VST3 host to be told", || {
+        told = told || loud(&mut vst3).contains(&(LEVEL, 0.25));
+        told
+    });
+
+    let mut clap = kit_clap::testing::Host::load::<Sided>(48_000.0, 64);
+    assert_eq!(clap.value(LEVEL), Some(1.0), "as it ships");
+    let mut gestured = false;
+    within("a CLAP host to be told", || {
+        for ch in 0..2 {
+            clap.input(ch).fill(2.0);
+        }
+        clap.block(64);
+        // Begun, moved and ended: something a host can undo.
+        let sent = clap.sent();
+        let has = |out: kit_clap::testing::Out| sent.contains(&out);
+        gestured = gestured
+            || (has(kit_clap::testing::Out::Begin(LEVEL))
+                && has(kit_clap::testing::Out::Value(LEVEL, 0.5))
+                && has(kit_clap::testing::Out::End(LEVEL)));
+        gestured
+    });
+    assert_eq!(clap.value(LEVEL), Some(0.5));
 }

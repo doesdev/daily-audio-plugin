@@ -39,7 +39,28 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
     let told = Cell::new(None);
     let tied = Cell::new(None);
     let ticks = Cell::new(0);
+    let worded = Cell::new(0);
     Box::new(move || {
+        // What the plugin's own side has to say comes first: it is
+        // seldom anything, and the sound can wait a tick.
+        let said = link
+            .borrow()
+            .as_ref()
+            .and_then(|scope| scope.side()?.said());
+        if let Some(said) = said {
+            return Some(bridge::side(&said));
+        }
+        // Then what it has meters say, when that has changed, and now
+        // and then for a page that opened late.
+        let words = link.borrow().as_ref().and_then(|scope| scope.side());
+        let words = words.map(|reach| reach.words());
+        if let Some((version, words)) = words
+            && (version != worded.get() || (version != 0 && ticks.get() == RETELL / 3))
+        {
+            worded.set(version);
+            ticks.set((ticks.get() + 1) % RETELL);
+            return Some(bridge::says(&words));
+        }
         let versions = link
             .borrow()
             .as_ref()
@@ -78,6 +99,17 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             return false;
         };
         let kind = msg.get("type").and_then(|t| t.as_str());
+        // The plugin's own words go to its own side, as they came.
+        if kind == Some("side") {
+            if let Some(reach) = link.borrow().as_ref().and_then(|scope| scope.side()) {
+                reach.hear(
+                    &msg.get("data")
+                        .unwrap_or(&serde_json::Value::Null)
+                        .to_string(),
+                );
+            }
+            return true;
+        }
         let index = msg
             .get("id")
             .and_then(|id| u32::try_from(id.as_u64()?).ok())
@@ -325,6 +357,90 @@ mod tests {
     fn linked() -> (ScopeLink, Arc<Scope>) {
         let scope = Arc::new(Scope::default());
         (Rc::new(RefCell::new(Some(scope.clone()))), scope)
+    }
+
+    // Answers the page with what it was told, twice over.
+    struct Echo;
+
+    impl kit::Side for Echo {
+        fn hear(&mut self, message: &str, hand: &kit::Hand) {
+            hand.say(message);
+            hand.say("not json at all");
+        }
+    }
+
+    #[test]
+    fn the_plugin_s_own_words_go_between_its_page_and_its_side() {
+        let shared = Arc::new(kit::Shared::new(&SPEC));
+        let keep = Arc::new(kit::Keep::new(|_| None));
+        let desk = kit::Desk::start(Box::new(Echo), &shared, &keep, 0);
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let (hear, feed) = (learner(SPEC, link.clone()), live(SPEC, link));
+
+        assert!(hear(r#"{"type":"side","data":{"edit":[1,2,3]}}"#));
+        // The side's words reach the page before anything else does,
+        // one a tick, as it gave them.
+        let told = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        assert_eq!(
+            told(feed().unwrap()),
+            serde_json::json!({ "type": "side", "data": { "edit": [1, 2, 3] } })
+        );
+        assert_eq!(
+            told(feed().unwrap()),
+            serde_json::json!({ "type": "side", "data": "not json at all" })
+        );
+        let next = feed().map(told);
+        assert!(next.as_ref().is_none_or(|msg| msg["type"] != "side"));
+
+        // With the instance gone, the page's words are still taken as
+        // the plugin's own and go nowhere.
+        drop(desk);
+        assert!(hear(r#"{"type":"side","data":1}"#));
+        let next = feed().map(told);
+        assert!(next.is_none_or(|msg| msg["type"] != "side"));
+    }
+
+    // Names the one meter whatever it is told.
+    struct Namer;
+
+    impl kit::Side for Namer {
+        fn hear(&mut self, message: &str, hand: &kit::Hand) {
+            hand.name("out", message.trim_matches('"'));
+        }
+    }
+
+    #[test]
+    fn the_page_is_told_what_a_side_has_its_meters_say_when_it_changes_and_again() {
+        let shared = Arc::new(kit::Shared::new(&SPEC));
+        let keep = Arc::new(kit::Keep::new(|_| None));
+        let _desk = kit::Desk::start(Box::new(Namer), &shared, &keep, 0);
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let (hear, feed) = (learner(SPEC, link.clone()), live(SPEC, link));
+        let said = |feed: &Feed| {
+            let told = feed().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+            told.filter(|msg| msg["type"] == "says")
+                .map(|msg| msg["texts"].clone())
+        };
+        // Nothing named: nothing told, however long.
+        assert!((0..RETELL * 2).all(|_| said(&feed).is_none()));
+
+        assert!(hear(r#"{"type":"side","data":"A3 +12c"}"#));
+        assert_eq!(said(&feed), Some(serde_json::json!({ "out": "A3 +12c" })));
+        // Not again at once, and again within a second or so for a
+        // page that opened late.
+        assert_eq!(said(&feed), None);
+        let again = (0..RETELL * 2).filter_map(|_| said(&feed)).count();
+        assert!((1..=3).contains(&again), "{again}");
+        // Given back its number: told so, with nothing named.
+        assert!(hear(r#"{"type":"side","data":""}"#));
+        assert_eq!(said(&feed), Some(serde_json::json!({})));
+    }
+
+    #[test]
+    fn a_plugin_with_no_side_takes_its_page_s_own_words_and_drops_them() {
+        let (link, _scope) = linked();
+        let hear = learner(SPEC, link);
+        assert!(hear(r#"{"type":"side","data":{"edit":1}}"#));
     }
 
     #[test]
