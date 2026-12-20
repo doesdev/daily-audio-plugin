@@ -741,3 +741,11 @@ same moves takes 31%, against 17% with nothing moved.
   buffer of 16 lasts 333 at the rate it is held to. It passed when
   run again. A reset timed while the machine is busy is not a
   measure of the reset.
+- Seen on 19 and 20 December 2026: Brimful's `is_within_budget`
+  failed on four full checks on the Linux machine for changes that
+  did not touch it (means of 10.0% to 11.8% in single rows, where it
+  sits at 6% to 8%), and once in CI on Windows (44.1 kHz in blocks
+  of 64, 11.45%, the other eleven rows 6.3% to 7.9%). The owner's
+  word was to raise Brimful's limit: its suite now holds it to 15%
+  on average, and to the same half a block for the slowest
+  (`docs/decisions/0013`). No other plugin's limit moved.

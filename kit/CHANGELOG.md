@@ -4,6 +4,14 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-20
+
+- A plugin's suite can say a mean ceiling of its own for the budget
+  check, `kit_test::suite!(Plugin, mean: 0.15)`, where the owner has
+  given it more than a tenth of a core and a decision says why.
+  Brimful has 15% (`docs/decisions/0013`). The slowest block is held
+  to half its own length for every plugin as before.
+
 ## 2026-12-19
 
 - A plugin is told more of where the host stands: the time

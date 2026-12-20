@@ -77,7 +77,13 @@ pub struct Cost {
 
 impl Cost {
     pub fn within(&self) -> bool {
-        self.mean < MEAN_CEILING && self.worst < WORST_CEILING
+        self.within_a_mean_of(MEAN_CEILING)
+    }
+
+    /// The same against a mean of the caller's, for the one plugin
+    /// the owner has given more room (`docs/decisions/0013`).
+    pub fn within_a_mean_of(&self, mean: f64) -> bool {
+        self.mean < mean && self.worst < WORST_CEILING
     }
 }
 
@@ -129,7 +135,12 @@ pub fn cost<S>(
 
 /// The cost at every rate and block, with any over the ceilings, as
 /// lines a failing test prints.
-pub fn over(mut at: impl FnMut(f32, usize) -> Cost) -> Vec<String> {
+pub fn over(at: impl FnMut(f32, usize) -> Cost) -> Vec<String> {
+    over_a_mean_of(MEAN_CEILING, at)
+}
+
+/// The same against a mean of the caller's.
+pub fn over_a_mean_of(mean: f64, mut at: impl FnMut(f32, usize) -> Cost) -> Vec<String> {
     let mut over = Vec::new();
     for rate in RATES {
         for block in BLOCKS {
@@ -140,10 +151,37 @@ pub fn over(mut at: impl FnMut(f32, usize) -> Cost) -> Vec<String> {
                 cost.worst * 100.0
             );
             eprintln!("{line}");
-            if !cost.within() {
+            if !cost.within_a_mean_of(mean) {
                 over.push(line);
             }
         }
     }
     over
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plugin_given_more_room_is_held_to_that_and_to_the_same_worst_block() {
+        let cost = |mean, worst| Cost { mean, worst };
+        // (the cost, within a tenth, within 15%)
+        let cases = [
+            (cost(0.07, 0.2), true, true),
+            (cost(0.12, 0.2), false, true),
+            (cost(0.16, 0.2), false, false),
+            // More room on average is none for the slowest block.
+            (cost(0.07, 0.6), false, false),
+            (cost(0.12, 0.6), false, false),
+        ];
+        for (cost, a_tenth, more) in cases {
+            assert_eq!(cost.within(), a_tenth, "{cost:?}");
+            assert_eq!(cost.within_a_mean_of(0.15), more, "{cost:?}");
+            let every = RATES.len() * BLOCKS.len();
+            assert_eq!(over(|_, _| cost).len(), if a_tenth { 0 } else { every });
+            let over_more = over_a_mean_of(0.15, |_, _| cost).len();
+            assert_eq!(over_more, if more { 0 } else { every });
+        }
+    }
 }
