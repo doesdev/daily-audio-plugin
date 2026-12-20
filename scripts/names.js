@@ -73,7 +73,9 @@ export const NOT_PRODUCTS = [
   /^Rnonlin/, /^JUCE$/, /Cubase/, /^Ableton Live$/, /^Logic Pro/,
   /^dime\[mb\]$/,
   // The authors of a paper are not a product.
-  /^Defraene, /
+  /^Defraene, /,
+  // Nor are the formats every plugin here is shipped in.
+  /^The VST3 and CLAP formats/
 ]
 
 const escaped = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
