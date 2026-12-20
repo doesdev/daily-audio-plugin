@@ -1993,6 +1993,7 @@
       "what": "A drawer's tab that holds what is the product's own and not a setting: a pick it keeps itself, how something of its own stands",
       "covers": [
         "ownRow",
+        "ownRows",
         "ownOptions",
         "ownValue"
       ],
@@ -2006,12 +2007,13 @@
           "does": "Its grid editor keeps state of its own (the grid's step, what is selected) in panels drawn with the same controls as the rest of the product"
         }
       ],
-      "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place.",
+      "ours": "A tab is { name, handles, own }. own(again) returns the product's rows, made with ownRow(title, about, ...controls): the same name, the same line under it and the same room as a setting's row, with ownOptions for a choice as pills and ownValue for words where a value would be. They come first in the tab, the settings under them. A press is the product's to hear and no setting moves; again() draws the tab again from what the product now says, keeping the place scrolled to and the keyboard's place. ownRows(...rows) puts the same rows where there is no drawer round them, as on a task's sheet, and they look there as they do in a drawer.",
       "verdict": "under",
       "gap": "Only pills and words: a product's own row has no line with a thumb, no list and nothing to type in, and the kit does not carry its state for it, so the product keeps it and says when to draw again. A list of things is its own element (a-list-of-a-product-s-own).",
       "next": "In its first product: a line with a thumb and a place to type, where its own state needs them",
       "proof": [
-        "a tab of a drawer holds rows of a product beside its settings"
+        "a tab of a drawer holds rows of a product beside its settings",
+        "rows of a product look the same in a task as in a drawer"
       ]
     },
     {
