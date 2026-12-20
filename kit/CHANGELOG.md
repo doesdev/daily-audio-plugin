@@ -36,6 +36,11 @@ is in that plugin's own `CHANGELOG.md`.
 - Every format loads and saves through one piece of code
   (`state::load`, `state::save`), so none can come to open a project
   the others do not. `Controller::new` takes the plugin's `adopt`.
+- A plugin's suite can say a mean ceiling of its own for the budget
+  check, `kit_test::suite!(Plugin, mean: 0.15)`, where the owner has
+  given it more than a tenth of a core and a decision says why.
+  Brimful has 15% (`docs/decisions/0013`). The slowest block is held
+  to half its own length for every plugin as before.
 
 ## 2026-12-19
 
