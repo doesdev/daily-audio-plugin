@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- The page names three more colours by the job they do: `--chosen` and `--g-chosen` for the picked option (with `--on-chosen` and `--on-g-chosen` for what is written on it), `--alert` in place of `--g-red`, and `--glow`. Nothing looks different: in both themes chosen is ink and glow is nothing. A page that used `--g-red` uses `--alert`. This is the first step towards themes (`docs/themes.md`).
 - A plugin's side can move a setting, which the host hears of as it
   would a move by hand (`Hand::set`), and can have a meter say words
   where it would say a number, a note's name for one (`Hand::name`).

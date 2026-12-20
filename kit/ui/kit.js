@@ -2170,7 +2170,7 @@ const inkOf = (el) => {
     soft: token('--g-soft'),
     line: token('--g-line'),
     accent: token('--g-touch'),
-    hot: token('--g-red')
+    hot: token('--alert')
   }
 }
 
