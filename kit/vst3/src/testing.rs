@@ -19,6 +19,8 @@ const QUEUES: usize = 1024;
 struct Queue {
     id: Cell<ParamID>,
     point: Cell<Option<f64>>,
+    // The sample in the block the point is at.
+    offset: Cell<i32>,
 }
 
 impl Class for Queue {
@@ -39,7 +41,7 @@ impl IParamValueQueueTrait for Queue {
             return kResultFalse;
         };
         unsafe {
-            *offset = 0;
+            *offset = self.offset.get();
             *value = point;
         }
         kResultTrue
@@ -80,6 +82,7 @@ impl Changes {
         let slot = self.queues.get(self.used.get())?;
         slot.0.id.set(id);
         slot.0.point.set(None);
+        slot.0.offset.set(0);
         self.used.set(self.used.get() + 1);
         Some(slot)
     }
@@ -469,6 +472,34 @@ impl Host {
         queue.0.point.set(Some(norm));
     }
 
+    /// A controller, a channel's pressure or a pitch bend played to
+    /// the plugin, as a host hands one to a VST3: it asks which
+    /// parameter stands in for it and moves that, at the message's
+    /// sample. `false` if the plugin has no parameter for it.
+    pub fn play(&self, midi: Midi) -> bool {
+        let [status, a, b] = midi.data;
+        let (kind, norm) = match status & 0xF0 {
+            0xB0 => (i16::from(a), f64::from(b) / 127.0),
+            0xD0 => (128, f64::from(a) / 127.0),
+            0xE0 => (129, f64::from(u16::from(b) << 7 | u16::from(a)) / 16383.0),
+            _ => return false,
+        };
+        let mapping = self
+            .controller
+            .cast::<IMidiMapping>()
+            .expect("a MIDI mapping");
+        let channel = i16::from(status & 0x0F);
+        let mut id = 0;
+        if unsafe { mapping.getMidiControllerAssignment(0, channel, kind, &mut id) } != kResultTrue
+        {
+            return false;
+        }
+        let queue = self.changes_in.0.take(id).expect("room for a change");
+        queue.0.point.set(Some(norm));
+        queue.0.offset.set(midi.offset as i32);
+        true
+    }
+
     /// A note or controller for the next block.
     pub fn send(&self, midi: Midi) {
         if let Some(ev) = crate::events::to_event(midi) {
@@ -656,6 +687,27 @@ impl Host {
         notes.iter().map(|e| (e.r#type, e.sampleOffset)).collect()
     }
 
+    /// The controllers, pressure and bend the last block sent, each as
+    /// its offset, channel, VST3's number for it and its two values.
+    pub fn sent_played(&self) -> Vec<(i32, i8, u8, i8, i8)> {
+        let events = self.notes_out.0.0.borrow();
+        let legacy = Event_::EventTypes_::kLegacyMIDICCOutEvent as u16;
+        events
+            .iter()
+            .filter(|e| e.r#type == legacy)
+            .map(|e| {
+                let cc = unsafe { e.__field0.midiCCOut };
+                (
+                    e.sampleOffset,
+                    cc.channel,
+                    cc.controlNumber,
+                    cc.value,
+                    cc.value2,
+                )
+            })
+            .collect()
+    }
+
     /// What the host would save with a project.
     pub fn save(&self) -> Vec<u8> {
         self.save_through(Manner::PLAIN)
@@ -767,47 +819,62 @@ pub fn conforms<P: Plugin>() {
         assert_eq!(bus.flags, 0, "off until the host routes something to it");
     }
 
-    let count = unsafe { host.controller.getParameterCount() };
+    let count = unsafe { host.controller.getParameterCount() } as usize;
+    let takes_midi = spec.info.midi_in;
+    let played = if takes_midi { 16 * 130 } else { 0 };
     assert_eq!(
-        count as usize,
-        spec.total() + 128,
-        "every setting and meter, then a stand-in for each MIDI controller"
+        count,
+        spec.total() + 128 + played,
+        "every setting and meter, a stand-in for each MIDI controller, and for a \
+         plugin that takes MIDI one for each thing played on each channel"
     );
-    // The stand-ins: hidden, never automated, and where the mapping
-    // sends each controller.
+    // The stand-ins: hidden, never automated, no setting's id, and
+    // where the mapping sends what is played.
     let mapping = host
         .controller
         .cast::<IMidiMapping>()
         .expect("a MIDI mapping");
-    for cc in [0_u32, 74, 127] {
-        let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
-        let at = (spec.total() as u32 + cc) as i32;
-        assert_eq!(
-            unsafe { host.controller.getParameterInfo(at, &mut info) },
-            kResultOk
-        );
-        assert_eq!(info.id, crate::controller::CC_PARAMS + cc);
+    let stand_ins: std::collections::HashMap<u32, i32> = (spec.total()..count)
+        .map(|at| {
+            let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
+            let rc = unsafe { host.controller.getParameterInfo(at as i32, &mut info) };
+            assert_eq!(rc, kResultOk, "parameter {at}");
+            assert!(spec.index_of(info.id).is_none(), "{at} is no setting's id");
+            (info.id, info.flags)
+        })
+        .collect();
+    assert_eq!(stand_ins.len(), 128 + played, "each has an id of its own");
+    for flags in stand_ins.values() {
         use ParameterInfo_::ParameterFlags_::{kCanAutomate, kIsHidden};
-        assert_ne!(info.flags & kIsHidden as i32, 0, "CC {cc} is hidden");
-        assert_eq!(
-            info.flags & kCanAutomate as i32,
-            0,
-            "CC {cc} is not automated"
-        );
-        let mut id = 0;
-        let rc = unsafe { mapping.getMidiControllerAssignment(0, 0, cc as i16, &mut id) };
-        assert_eq!((rc, id), (kResultTrue, info.id), "CC {cc} is mapped");
-        assert!(
-            spec.index_of(info.id).is_none(),
-            "CC {cc} is no setting's id"
-        );
+        assert_ne!(flags & kIsHidden as i32, 0, "a stand-in is hidden");
+        assert_eq!(flags & kCanAutomate as i32, 0, "and not automated");
     }
-    let mut id = 0;
-    let beyond = unsafe { mapping.getMidiControllerAssignment(0, 0, 128, &mut id) };
-    assert_eq!(
-        beyond, kResultFalse,
-        "pitch bend and the rest are not mapped"
-    );
+    let mapped = |channel: i16, kind: i16| {
+        let mut id = 0;
+        let rc = unsafe { mapping.getMidiControllerAssignment(0, channel, kind, &mut id) };
+        (rc == kResultTrue).then_some(id)
+    };
+    for kind in [0_i16, 74, 127] {
+        for channel in [0_i16, 9, 15] {
+            let id = mapped(channel, kind).expect("a controller is mapped");
+            assert!(stand_ins.contains_key(&id), "CC {kind} to a stand-in");
+            // Only a plugin that takes MIDI is told the channel.
+            let same = mapped(0, kind) == Some(id);
+            assert_eq!(same, !takes_midi || channel == 0, "CC {kind}");
+        }
+    }
+    // Pressure and bend, VST3's 128 and 129: for a plugin that takes
+    // MIDI, and nothing past them for anyone.
+    for kind in [128_i16, 129] {
+        let id = mapped(3, kind);
+        assert_eq!(id.is_some(), takes_midi, "{kind}");
+        assert!(id.is_none_or(|id| stand_ins.contains_key(&id)));
+    }
+    assert_eq!(mapped(0, 130), None);
+    // A channel there is not: nothing to hand a plugin that takes
+    // MIDI, and of no account to one that does not.
+    assert_eq!(mapped(16, 1).is_some(), !takes_midi);
+    assert_eq!(mapped(0, -1), None);
     for (i, p) in spec.rows().enumerate() {
         let mut info: ParameterInfo = unsafe { std::mem::zeroed() };
         let rc = unsafe { host.controller.getParameterInfo(i as i32, &mut info) };

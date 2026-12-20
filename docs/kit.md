@@ -396,11 +396,12 @@ settings that show what is new about it.
 ## What the kit does not do yet
 
 - Sample-accurate automation: a setting takes one value a block.
-- MIDI controllers into a VST3: notes arrive, CC and pitch bend do not
-  (VST3 hands them over as parameters; wispidi's `controls.rs` shows
-  how).
-  This is the largest gap against the bar in `docs/design.md` and the
-  next thing the kit needs.
+- Polyphonic pressure and program changes into a VST3. Controllers,
+  a channel's pressure and pitch bend arrive, with their channel and
+  at their sample, as they always have in CLAP: VST3 hands them over
+  as changes to hidden parameters that stand in for them, 130 for
+  each channel, which a plugin that takes MIDI in now has
+  (`kit/vst3/src/controller.rs`).
 - What `kit/benchmarks.json` marks `under`: the check prints the list.
 - The parts of the design canvas that need a live signal or notes
   from the page: `docs/design.md` lists them.

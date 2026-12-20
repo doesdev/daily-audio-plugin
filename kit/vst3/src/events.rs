@@ -43,6 +43,7 @@ pub fn to_event(midi: Midi) -> Option<Event> {
             },
         ),
         0xB0 => cc_out(a, channel, b, 0),
+        0xD0 => cc_out(ControllerNumbers_::kAfterTouch as u8, channel, a, 0),
         0xE0 => cc_out(ControllerNumbers_::kPitchBend as u8, channel, a, b),
         _ => return None,
     };

@@ -16,7 +16,7 @@ mod strings;
 pub mod testing;
 mod transport;
 
-pub use controller::{CC_PARAMS, Controller};
+pub use controller::{CC_PARAMS, Controller, PLAYED_PARAMS, played, played_of};
 pub use processor::Processor;
 
 use kit::{Plugin, Spec};
