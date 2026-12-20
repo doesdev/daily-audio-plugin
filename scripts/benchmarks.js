@@ -166,6 +166,7 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 const RUST = [
   'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
   'setup/src/install.rs', 'kit/webui/src/choices.rs',
+  'kit/webui/src/themes.rs',
   'kit/clap/src/transport.rs', 'kit/vst3/src/transport.rs',
   'kit/test/tests/keeps.rs', 'kit/core/src/keep.rs', 'kit/core/src/side.rs',
   'kit/test/src/heard.rs', 'kit/test/src/words.rs',
