@@ -429,6 +429,10 @@ would overwrite each other. `npm run new` does the naming. They ship in the rele
 plugin the daily run made until a person plays these, so pick the
 settings that show what is new about it.
 
+## More than one plugin in a library
+
+`kit_vst3::export!(Voice, Line);` and `kit_clap::export!(Voice, Line);` ship several plugins in one file: an instrument and an effect built on one engine, say. Each is a `Plugin` of its own with its own ids. In a VST3, plugins that give the same `vst3_controller` share one controller class, as a library written by hand may have done before it was built on the kit; they must then have the same settings and meters, and `kit_vst3::testing::classes_of` refuses a list that does not. Each still runs the suite alone.
+
 ## What the kit does not do yet
 
 - Sample-accurate automation: a setting takes one value a block.
