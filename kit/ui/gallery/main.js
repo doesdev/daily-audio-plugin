@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  slider,
+  slider, play, record,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide
 } from './kit/kit.js'
@@ -134,6 +134,27 @@ const PAGES = {
         slider(ui.p.cutoff, { ui, title: 'Filter', from: 'Closed', to: 'Open' })),
       foot(ui, toggle(ui.p.freeze, { ui })))
   ],
+  // A product of its own: its wordmark and who made it, and a
+  // transport, where a daily plugin has the mark and its name.
+  product: (ui) => {
+    const going = { play: false, record: false }
+    const button = (make, key) => make({
+      on: () => going[key], press: () => { going[key] = !going[key] }
+    })
+    return [
+      glass(
+        header(ui, {
+          wordmark: 'songbird',
+          extra: [button(play, 'play'), button(record, 'record')]
+        }),
+        stage(picture(ui, curve(ui)))),
+      sheet(
+        values(
+          slider(ui.p.cutoff, { ui, title: 'Feel', from: 'Quick', to: 'Steady' }),
+          value(ui.p.drive, { ui })),
+        foot(ui))
+    ]
+  },
   tone: (ui) => [
     glass(
       header(ui, { note: 'Mid and side, a valve and a transformer' }),

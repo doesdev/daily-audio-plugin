@@ -45,7 +45,7 @@ export const OTHERS = [
   'Teletronix', 'LA-2A', '1176', 'Urei', 'Studer', 'Ampex', 'Lexicon',
   'EMT', 'Marshall', 'Fender', 'Vox', 'Moog', 'Leslie', 'Hammond',
   'Sonnox', 'Weiss', 'Plugin Alliance', 'Native Instruments', 'JUCE',
-  'Vital Audio',
+  'Vital Audio', 'Toontrack',
   'Arturia', 'Airwindows', 'Audio Modeling', 'SWAM', 'RipplerX',
   'GenericDrum', 'Synth Berry', 'Membrum', 'Physical Audio', 'Kawai',
   "Odin's Box", 'Pianobook', 'Kontakt', 'Eternal Research', 'Demon Box',

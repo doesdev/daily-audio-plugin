@@ -325,6 +325,9 @@ const EQ_SIZE = [960, 640]
 
 export const SCENES = [
   { name: 'main' },
+  // A wordmark and a transport beside the kit's own tools want a
+  // wider window than a daily plugin's.
+  { name: 'product', page: 'product', size: EQ_SIZE },
   {
     name: 'eq',
     page: 'eq',

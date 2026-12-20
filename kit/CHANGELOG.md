@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-20
 
+- For a product that is not one of the daily plugins: `header(ui, { wordmark: 'name' })` shows its own wordmark with "by DAP" under it in place of the mark, and `play()` and `record()` are round buttons for the header's `extra`. A `slider` among `values` now takes the room of two. No daily plugin changes.
 - A new control, `slider(handle, { from, to })`: a line and a round thumb with a word at each end and no number, for a setting that leans between two things. A setting whose number matters stays a `value`. Nothing uses it yet but the gallery.
 - A product can ship themes as its own: `const THEMES` on its `Plugin`, each the text of a theme file. They come first in Settings, a person's file cannot take their names, and the product's editor opens in the first until a person chooses another. `Spec` has `themes`, `Choices::installed` takes them, and the page is told the `default`. No plugin of ours ships one, so nothing looks different.
 - Settings opens in a drawer from the right, under the header, in every plugin: the header and most of the picture stay in reach, and nothing behind it moves. It has tabs: Look, Feel, and the plugin's own. Under Look it says which of a person's theme files were left out and why, and where the themes folder is. A plugin's page needs no change; a scene that opened Settings now shows the drawer, on its Look tab.

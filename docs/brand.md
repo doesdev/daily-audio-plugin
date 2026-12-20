@@ -18,6 +18,10 @@ It ships everywhere a plugin does, and it is said one way.
   (`kit::HOME`). It is the name the first releases used, and moving it
   would strand what people have saved.
 
+## A product of its own
+
+A product on the kit that is not one of the daily plugins wears its own wordmark at the top left of the glass, where they wear the mark, with "by DAP" under it: `header(ui, { wordmark: 'name' })`. The owner's decision, 20 December 2026. DAP remains its vendor (`kit::VENDOR`), and it keeps to everything else here.
+
 ## The mark
 
 `brand/dap-dark.svg` is for a dark ground and `brand/dap-light.svg`
