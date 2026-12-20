@@ -1,0 +1,68 @@
+{
+  "plugin": "force-of-habit",
+  "kind": "Compressors and levellers for rhythmic parts",
+  "leaders": [
+    {
+      "who": "Sound Radix Drum Leveler",
+      "does": "Finds each beat and turns the whole of it up or down towards one target level; a low and a high threshold pick which beats are worked on, Compression from -100 to 100% levels or expands round the target, with a gain range, hold, recovery and least time between beats; the input is drawn scrolling by in grey with boosts in orange, cuts in light blue and the output in white",
+      "source": "https://assets.soundradix.com/downloads/Drum%20Leveler%201.1.2%20User%20Manual.pdf"
+    },
+    {
+      "who": "FabFilter Pro-C 3",
+      "does": "Fourteen styles, a range that limits the change, lookahead, Auto Threshold, triggering by a pulse in time with the host, the sound in and out with the gain reduction drawn over it, a double click to type a value and Shift for fine moves, a resizable window and full screen",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffproc3-manual.pdf"
+    },
+    {
+      "who": "Sonnox Oxford Drum Gate 2",
+      "does": "Tells drums apart by timbre; its leveller parts loud hits from soft ones at a threshold and moves each group towards a target of its own",
+      "source": "https://producelikeapro.com/blog/the-drum-plugin-14000-engineers-voted-1-just-got-dangerous/amp/"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "One bar (or however long a round is) from left to right: a dashed line for how loud each place usually is, solid columns for how loud it was this time round, and the part of each column that was taken off or put on drawn apart, with the place now marked. Drum Leveler and Pro-C 3 scroll the sound past with its gain changes; neither shows the bar, so a stray beat is not seen against the same beat before. Under in one way: 96 columns a round, so a long round is drawn coarsely."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, its default a double click away. Pro-C 3 has the same by double click and Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit. Both are forgotten when the editor closes, as everywhere in the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has a line in the foot; the glass says in words how many times round it has learned, that it is kept, or that the song has stopped; and with nothing heard it shows a bar of its own and says that it is one."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the picture drawn at whatever size its glass is. Pro-C 3 resizes and has a full screen besides, which is the host's here."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look in ink, dashed for what is usual and solid for what came out, purple only for what is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own, each a use. Pro-C 3's collection is far larger and can be searched by tag. Next: more, once a person has played the demos and said which are worth it."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It rides the level of the whole sound with one gain on both sides, so that the picture stays where it was; the middle and the sides are only told apart in what it listens to",
+    "tube": "There is no valve in it: it moves a level and bends nothing",
+    "transformer": "There is no transformer in it: it moves a level and bends nothing",
+    "quality": "It bends nothing: the gain is eased over a millisecond or more and is the same for every part of the sound, so there are no harmonics for an oversampler to keep from folding",
+    "levels": "How hard the sound goes in changes nothing, since each place is measured against itself; Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true,
+    "eq": "It rides a level and leaves the tone alone; which pitches it listens to is in the Sidechain sheet",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the level is read and the gain worked out the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play"
+  }
+}

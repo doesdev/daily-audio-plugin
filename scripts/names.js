@@ -63,7 +63,9 @@ export const OTHERS = [
   'Zeptosecond', 'CA Additive', 'Filterscape', 'SoundGhost', 'Cableguys',
   'PanShaper', 'Sound Particles', 'Brightness Panner', 'Energy Panner',
   'Brauer Motion', 'Pivotuner', 'Volkov', 'Entonal', 'Node Audio',
-  'Harmor', 'Soniccouture', 'BeepStreet'
+  'Harmor', 'Soniccouture', 'BeepStreet', 'Sound Radix', 'Drum Leveler',
+  'MDrumLeveler', 'Oxford Drum Gate', '23DSP', 'PumpComp', 'HARMONICO',
+  'Spectral Mass Rebalance'
 ]
 
 // Who a register may name that is not a product measured against: a
@@ -73,7 +75,9 @@ export const NOT_PRODUCTS = [
   /^Rnonlin/, /^JUCE$/, /Cubase/, /^Ableton Live$/, /^Logic Pro/,
   /^dime\[mb\]$/,
   // The authors of a paper are not a product.
-  /^Defraene, /
+  /^Defraene, /,
+  // Nor are the formats every plugin here is shipped in.
+  /^The VST3 and CLAP formats/
 ]
 
 const escaped = (name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
