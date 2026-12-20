@@ -1969,7 +1969,9 @@
     {
       "id": "a-slider-with-a-thumb",
       "what": "A setting that leans between two named things, set on a line with a thumb",
-      "covers": [],
+      "covers": [
+        "slider"
+      ],
       "leaders": [
         {
           "who": "Goodhertz (the whole line)",
