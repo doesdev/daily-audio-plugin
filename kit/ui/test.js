@@ -1747,6 +1747,11 @@ test('a theme chosen by name is drawn when there is one, else ours', (
   assert.deepEqual(lookFor('Dusk', [], false), ours('dark'))
   assert.deepEqual(lookFor('light', [dusk], false), ours('light'))
   assert.deepEqual(lookFor(null, [dusk], false), ours('dark'))
+  // A product that ships Dusk as its own opens in it until told.
+  assert.deepEqual(lookFor(null, [dusk], true, 'Dusk'), dusk)
+  assert.deepEqual(lookFor('Gone', [dusk], true, 'Dusk'), dusk)
+  assert.deepEqual(lookFor('dark', [dusk], true, 'Dusk'), ours('dark'))
+  assert.deepEqual(lookFor(null, [], true, 'Dusk'), ours('light'))
 })
 
 test('a theme of a person\'s own is put on, followed and taken off', async (
@@ -1800,7 +1805,31 @@ test('what was left out is said in plain words of a size, or not at all', (
   assert.deepEqual(refused[0], { file: 'a.json', why: 'it is not JSON' })
   assert.deepEqual(refused.map(({ file, why }) => [file.length, why.length]),
     [[6, 14], [64, 200]])
-  assert.deepEqual(leftFrom({}), { refused: [], folder: '' })
-  assert.deepEqual(leftFrom({ refused: 'all', folder: 7 }),
-    { refused: [], folder: '' })
+  assert.deepEqual(leftFrom({}), { refused: [], folder: '', standing: '' })
+  assert.deepEqual(leftFrom({ refused: 'all', folder: 7, default: 7 }),
+    { refused: [], folder: '', standing: '' })
+  assert.is(leftFrom({ default: 'Dusk' }).standing, 'Dusk')
+  assert.is(leftFrom({ default: 'x'.repeat(40) }).standing.length, 32)
+})
+
+test('a product opens in the theme it ships until a person chooses', async (
+  assert
+) => {
+  const root = 'document.documentElement'
+  const house = { name: 'House', base: 'dark', vars: { '--chosen': '#C86BFF' } }
+  const tell = (msg) => `window.kit.receive(${JSON.stringify(msg)}) ?? true`
+  const told = { type: 'themes', themes: [house], refused: [], default: 'House' }
+  await onPage([], async (tab) => {
+    // As on a machine where nothing has been chosen yet.
+    await tab.evaluate('localStorage.removeItem("kit-theme") ?? true')
+    await tab.evaluate(tell(told))
+    assert.is(await tab.evaluate(`${root}.dataset.look`), 'House')
+    // Chosen otherwise, here or in another editor, it is as chosen.
+    await tab.evaluate(tell({ type: 'choices', values: { theme: 'light' } }))
+    assert.is(await tab.evaluate(`${root}.dataset.look ?? null`), null)
+    assert.is(await tab.evaluate(`${root}.dataset.theme`), 'light')
+    // And told to follow again, it is the product's own once more.
+    await tab.evaluate(tell({ type: 'choices', values: { theme: 'system' } }))
+    assert.is(await tab.evaluate(`${root}.dataset.look`), 'House')
+  })
 })

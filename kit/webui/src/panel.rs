@@ -180,7 +180,7 @@ impl Panel {
             want_hello: Cell::new(false),
             feed: RefCell::new(None),
             hear: RefCell::new(None),
-            choices: Choices::installed(),
+            choices: Choices::installed(spec.themes),
         });
 
         // Each tick holds its own count on the link: a host closing the

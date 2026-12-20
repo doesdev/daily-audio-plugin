@@ -269,9 +269,15 @@ pub fn read(text: &str) -> Result<Theme, String> {
     })
 }
 
-/// Every theme in `dir` that can be taken, by file name, and every
-/// file that cannot with why. A folder that is not there holds none.
-pub fn scan(dir: &Path) -> (Vec<Theme>, Vec<Refused>) {
+// What a theme the product ships is called where a file's name would
+// be, if it is refused: its maker reads that, not a person.
+const BUILT_IN: &str = "built in";
+
+/// The themes a product ships as its own (`Plugin::THEMES`), then
+/// every theme in `dir` that can be taken, by file name; and each
+/// that cannot, with why. A folder that is not there holds none. A
+/// file cannot take the name of a theme the product ships.
+pub fn scan(dir: &Path, own: &[&str]) -> (Vec<Theme>, Vec<Refused>) {
     let mut files: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
         .flatten()
@@ -284,6 +290,19 @@ pub fn scan(dir: &Path) -> (Vec<Theme>, Vec<Refused>) {
         .collect();
     files.sort();
     let (mut themes, mut refused): (Vec<Theme>, Vec<Refused>) = (Vec::new(), Vec::new());
+    for text in own {
+        match read(text) {
+            Ok(theme) if themes.iter().all(|t: &Theme| t.name != theme.name) => themes.push(theme),
+            Ok(theme) => refused.push(Refused {
+                file: BUILT_IN.into(),
+                why: format!("another theme here is already called {}", theme.name),
+            }),
+            Err(why) => refused.push(Refused {
+                file: BUILT_IN.into(),
+                why,
+            }),
+        }
+    }
     for (n, path) in files.iter().enumerate() {
         let file = path
             .file_name()
@@ -327,9 +346,24 @@ pub fn stamp(dir: &Path) -> Vec<(std::ffi::OsString, u64, Option<std::time::Syst
     all
 }
 
-/// What the page is told the folder holds, and where the folder is,
-/// for a person who wants to put a theme there.
-pub fn message(folder: &Path, themes: &[Theme], refused: &[Refused]) -> String {
+/// The name of the theme a product opens in: the first it ships, if
+/// that one could be taken.
+pub fn standing(own: &[&str]) -> Option<String> {
+    own.first()
+        .and_then(|text| read(text).ok())
+        .map(|theme| theme.name)
+}
+
+/// What the page is told there is: the themes, what was left out,
+/// where the folder is for a person who wants to put a theme there
+/// (nothing where there is no folder), and the theme the product
+/// opens in until a person chooses, if it has one.
+pub fn message(
+    folder: Option<&Path>,
+    themes: &[Theme],
+    refused: &[Refused],
+    standing: Option<&str>,
+) -> String {
     let themes: Vec<Value> = themes
         .iter()
         .map(|theme| {
@@ -349,8 +383,12 @@ pub fn message(folder: &Path, themes: &[Theme], refused: &[Refused]) -> String {
         .iter()
         .map(|r| json!({ "file": r.file, "why": r.why }))
         .collect();
-    let folder = folder.display().to_string();
-    json!({ "type": "themes", "themes": themes, "refused": refused, "folder": folder }).to_string()
+    let folder = folder.map(|f| f.display().to_string());
+    json!({
+        "type": "themes", "themes": themes, "refused": refused,
+        "folder": folder.unwrap_or_default(), "default": standing.unwrap_or_default()
+    })
+    .to_string()
 }
 
 #[cfg(test)]
@@ -569,7 +607,7 @@ mod tests {
         std::fs::write(dir.join("e-huge.json"), vec![b' '; LARGEST as usize + 1]).unwrap();
         std::fs::create_dir(dir.join("f-folder.json")).unwrap();
 
-        let (themes, refused) = scan(&dir);
+        let (themes, refused) = scan(&dir, &[]);
         let names: Vec<_> = themes.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(names, ["Plain", "Dusk"]);
         let said: Vec<_> = refused.iter().map(|r| (r.file.as_str(), &r.why)).collect();
@@ -580,7 +618,32 @@ mod tests {
         assert!(said[3].1.contains("too large"), "a folder is not a file");
 
         // No folder at all is no themes, and nothing wrong.
-        assert_eq!(scan(&dir.join("nowhere")), (vec![], vec![]));
+        assert_eq!(scan(&dir.join("nowhere"), &[]), (vec![], vec![]));
+    }
+
+    #[test]
+    fn the_themes_a_product_ships_come_first_and_keep_their_names() {
+        let dir = fresh("own");
+        std::fs::write(dir.join("a-dusk.json"), DUSK).unwrap();
+        let plain = r#"{"name":"Plain","base":"light"}"#;
+        std::fs::write(dir.join("b-plain.json"), plain).unwrap();
+        let other = r#"{"name":"Other","base":"dark"}"#;
+
+        let (themes, refused) = scan(&dir, &[DUSK, other, "{", DUSK]);
+        let names: Vec<_> = themes.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Dusk", "Other", "Plain"]);
+        let said: Vec<_> = refused.iter().map(|r| r.file.as_str()).collect();
+        // Its own broken one and its own doubled one, said to its
+        // maker, then the person's file that took a name it ships.
+        assert_eq!(said, [BUILT_IN, BUILT_IN, "a-dusk.json"]);
+        assert!(refused[2].why.contains("already called Dusk"));
+
+        // It opens in the first it ships, if that is a theme at all.
+        assert_eq!(standing(&[DUSK, other]).as_deref(), Some("Dusk"));
+        assert_eq!(standing(&["{", DUSK]), None);
+        assert_eq!(standing(&[]), None);
+        // With no folder there are still its own.
+        assert_eq!(scan(&dir.join("nowhere"), &[other]).0.len(), 1);
     }
 
     #[test]
@@ -590,7 +653,7 @@ mod tests {
             let text = json!({ "name": format!("T{n:03}"), "base": "dark" }).to_string();
             std::fs::write(dir.join(format!("t{n:03}.json")), text).unwrap();
         }
-        let (themes, refused) = scan(&dir);
+        let (themes, refused) = scan(&dir, &[]);
         assert_eq!((themes.len(), refused.len()), (MOST, 5));
         assert!(refused[0].why.contains("more than"));
     }
@@ -618,8 +681,17 @@ mod tests {
             }],
         );
         let folder = Path::new("somewhere").join(FOLDER);
-        let msg: Value = serde_json::from_str(&message(&folder, &themes, &refused)).unwrap();
+        let said = message(Some(&folder), &themes, &refused, Some("Dusk"));
+        let msg: Value = serde_json::from_str(&said).unwrap();
         assert_eq!(msg["folder"], folder.display().to_string());
+        assert_eq!(msg["default"], "Dusk");
+        // With no folder and no theme of its own, both are said as
+        // nothing rather than left out.
+        let bare: Value = serde_json::from_str(&message(None, &[], &[], None)).unwrap();
+        assert_eq!(
+            (&bare["folder"], &bare["default"]),
+            (&json!(""), &json!(""))
+        );
         assert_eq!(msg["type"], "themes");
         assert_eq!(msg["themes"][0]["name"], "Dusk");
         assert_eq!(msg["themes"][0]["base"], "dark");

@@ -428,6 +428,7 @@ mod tests {
             params: &[],
             meters: &[],
             assets: &[],
+            themes: &[],
             key_in: 0,
             keys: 0,
             category: crate::Category::Other,

@@ -182,6 +182,12 @@ pub trait Plugin: Send + 'static {
     /// length. 0 for a plugin that sends nothing back.
     const BACK: usize = 0;
 
+    /// Themes this product ships as its own (`docs/themes.md`), each
+    /// the text of a theme file. The first is the look its editor
+    /// opens in until a person chooses another; with none it opens
+    /// in ours, as the computer has it.
+    const THEMES: &'static [&'static str] = &[];
+
     fn new() -> Self;
 
     /// Called off the audio thread before any processing, and again
@@ -273,6 +279,8 @@ pub struct Spec {
     pub params: &'static [Param],
     pub meters: &'static [Param],
     pub assets: &'static [Asset],
+    /// The themes it ships as its own, the first the one it opens in.
+    pub themes: &'static [&'static str],
     /// Channels of each sidechain input, 0 for none.
     pub key_in: u32,
     /// How many sidechain inputs, 0 for none.
@@ -288,6 +296,7 @@ impl Spec {
             params: P::PARAMS,
             meters: P::METERS,
             assets: P::ASSETS,
+            themes: P::THEMES,
             key_in: match P::INFO.audio_in {
                 0 => 0,
                 _ => P::KEY_IN,

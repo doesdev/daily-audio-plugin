@@ -320,6 +320,7 @@ mod tests {
             "text/javascript",
             "import { mount, auto } from './kit/kit.js'\nmount(auto)\n",
         )],
+        themes: &[],
         key_in: 0,
         keys: 0,
         category: kit::Category::Other,
