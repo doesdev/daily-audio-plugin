@@ -18,6 +18,12 @@ pub use budget::{Counting, allocations};
 #[macro_export]
 macro_rules! suite {
     ($plugin:ty) => {
+        $crate::suite!($plugin, mean: $crate::budget::MEAN_CEILING);
+    };
+    // For a plugin the owner has given more of a core than a tenth,
+    // on average: the share is said here, in the plugin's own suite,
+    // beside why.
+    ($plugin:ty, mean: $mean:expr) => {
         #[global_allocator]
         static ALLOC: $crate::Counting = $crate::Counting;
 
@@ -68,7 +74,7 @@ macro_rules! suite {
 
         #[test]
         fn is_within_budget() {
-            $crate::checks::is_within_budget::<$plugin>();
+            $crate::checks::is_within_a_mean_of::<$plugin>($mean);
         }
 
         #[test]
