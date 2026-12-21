@@ -299,7 +299,7 @@ export const withGallery = async (fn) => {
   const site = mkdtempSync(join(tmpdir(), 'kit-gallery-'))
   try {
     mkdirSync(join(site, 'kit'))
-    ;['kit.js', 'kit.css', 'fonts.css'].forEach((file) =>
+    ;['kit.js', 'kit.css', 'look.css', 'fonts.css'].forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
     cpSync(join(UI, 'index.html'), join(site, 'index.html'))
     cpSync(join(UI, 'gallery', 'main.js'), join(site, 'main.js'))

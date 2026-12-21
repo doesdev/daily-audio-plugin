@@ -1,0 +1,103 @@
+/* The house look, apart from the elements that wear it: the type,
+   the colours of both themes, a level's zones and the sizes density
+   changes. The kit's own page links this and then `kit.css`. A page a
+   product brings links this alone, with the fonts, and has the same
+   look to draw with; a theme a person picks sets these same names.
+   docs/design.md says why they are what they are. */
+
+:root {
+  --font: 'Bricolage Grotesque', 'Segoe UI Variable Text', 'Segoe UI',
+    system-ui, sans-serif;
+
+  /* The page and the sheet. */
+  --ground: #D9D9DE;
+  --sheet: #F6F6F8;
+  --ink: #151518;
+  --soft: #5B5B66;
+  --track: #DADAE0;
+  --edge: #C9C9D0;
+  --touch: #6142D6;
+  --sheet-shadow: 0 -10px 30px -12px rgba(0, 0, 0, 0.45),
+    0 18px 30px -18px rgba(20, 20, 40, 0.4);
+
+  /* The glass: dark in both themes. */
+  --glass: #151518;
+  --glass-edge: transparent;
+  --g-ink: #F4F4F6;
+  --g-soft: #9494A0;
+  --g-line: #2A2A30;
+  --g-pill: #232328;
+  --g-touch: #B3A1FF;
+  --g-track: #34343B;
+  --g-edge: #3A3A42;
+  --g-rim: #3D3D45;
+  --g-faint: #4A4A53;
+  --g-off: #5C5C68;
+  --g-hover: rgba(244, 244, 246, 0.1);
+  --g-pop-hover: #2E2E35;
+
+  /* What a theme may also set (docs/themes.md). In ours what is
+     chosen is ink, what is live is ink on the glass, and nothing
+     glows: purple stays what is being touched. */
+  --chosen: var(--ink);
+  --on-chosen: var(--sheet);
+  --g-chosen: var(--g-ink);
+  --on-g-chosen: var(--glass);
+  --alert: #F0605A;
+  --glow: none;
+
+  /* A level's zones, as they read on the sheet. */
+  --z-ink: var(--ink);
+  --z-green: #23895A;
+  --z-yellow: #A87A08;
+  --z-orange: #C2601A;
+  --z-red: #C93A33;
+
+  /* What density changes. */
+  --num: 46px;
+  --target: 44px;
+  --gap: 12px;
+  --pad: 20px;
+  --lap: 64px;
+
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --ground: #0B0B0D;
+  --sheet: #28282D;
+  --ink: #F4F4F6;
+  --soft: #A3A3AE;
+  --track: #3D3D45;
+  --edge: #4A4A53;
+  --touch: #B3A1FF;
+  --sheet-shadow: 0 -10px 30px -12px rgba(0, 0, 0, 0.45),
+    0 18px 30px -18px rgba(0, 0, 0, 0.7);
+  --glass: #17171A;
+  --glass-edge: #25252A;
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'], .kit-glass {
+  --z-ink: #F4F4F6;
+  --z-green: #5FCB8E;
+  --z-yellow: #F2C94B;
+  --z-orange: #F2994B;
+  --z-red: #F0605A;
+}
+
+:root[data-density='regular'] {
+  --num: 34px;
+  --target: 38px;
+  --gap: 9px;
+  --pad: 16px;
+  --lap: 52px;
+}
+
+:root[data-density='dense'] {
+  --num: 26px;
+  --target: 32px;
+  --gap: 6px;
+  --pad: 12px;
+  --lap: 40px;
+}

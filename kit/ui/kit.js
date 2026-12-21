@@ -1639,6 +1639,34 @@ export const mount = (build, opts = {}) => {
   return store
 }
 
+// A product that brings a page of its own (its markup, its styles and
+// its modules, given as the plugin's assets in place of the kit's)
+// joins the kit's editor with this where a page of the kit's calls
+// `mount`. Nothing of the kit's page is built. What a person chose
+// for every editor is put on the page as it is on any other (the
+// theme and the density as `data-theme` and `data-density` on the
+// root, and the kit's colours and sizes with them where the page
+// links the kit's stylesheet), and the page talks with the plugin's
+// own side: `tellSide` and `onSide`, as they are for any page.
+// `opts.hear` is given whatever else the kit says (its hello, its
+// meters, settings moved outside the page) for a page that wants it;
+// one whose side says all of that in the product's words leaves it out.
+export const attach = (opts = {}) => {
+  startTheme()
+  startDensity(opts.density, opts.densities)
+  prefs = readPrefs()
+  applyPrefs()
+  const receive = (msg) => {
+    if (msg?.type === 'choices') return hearChoices(msg.values ?? {})
+    if (msg?.type === 'themes') return hearThemes(msg)
+    if (msg?.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
+    return opts.hear?.(msg)
+  }
+  window.kit = { receive, tellSide, onSide }
+  post({ type: 'ready' })
+  return { tellSide, onSide }
+}
+
 // ---- how still the pitch is (kit_dsp::Stillness)
 
 // The same sums as kit_dsp::Stillness, for a page that draws what a
