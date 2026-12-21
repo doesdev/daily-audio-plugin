@@ -1,0 +1,68 @@
+{
+  "plugin": "fall-in",
+  "kind": "Struck and modal synthesizer, additive",
+  "leaders": [
+    {
+      "who": "Applied Acoustics Systems Chromaphone 3",
+      "does": "Physically modelled struck and blown bodies: 'two layers of two modelled resonators' chosen from String, Beam, Drumhead, Marimba, Membrane, Plate, Closed Tube, Open Tube and Manual, a mallet and noise exciter, four macros a layer grouped by Modulation, Timbre, Envelope and Effects, a multi-effect of five slots, and a browser of 421 new presets and the remastered library, over a thousand, tagged by Pack, Sound, Category and Creator",
+      "source": "https://www.musicradar.com/reviews/aas-chromaphone-3"
+    },
+    {
+      "who": "Image-Line Harmor",
+      "does": "An additive synthesizer of up to 516 partials a note, whose Prism 'shifts the position of the partials from their original relationship to the fundamental frequency' with an articulator envelope on its amount, two parts, a harmonizer and a visual feedback panel that 'shows partials sent to the synthesis engine'",
+      "source": "https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Harmor.htm"
+    },
+    {
+      "who": "ZetaCarinae Firefly (VCV Rack)",
+      "does": "Five oscillators coupled by Kuramoto's rule, 'an oscillator based on the Kuramoto model of phase-coupled oscillator systems', each with its frequency set by hand and a coupling strength, which draws them into step with each other: the nearest found by how it works",
+      "source": "https://github.com/mhampton/ZetaCarinaeModules"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The ladder of the note's harmonics with each overtone's path onto its rung, drawn from the settings by the same rule the sound follows (a test on each side holds the two to the same numbers), how far the pull reaches about each rung, and each overtone of the last note struck where it is now, so what is caught and what never will be is seen before it is heard. Dragging it sets Settle across and Pull up. Harmor's feedback panel shows the partials going out; Chromaphone's pages describe no picture of its resonators."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: drag, fine with Shift, wheel and arrows by a step, a default one double-click away, typed in its own units (%, ms, s). Neither leader's pages read say how fine their controls go or that a value can be typed."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, each a gesture to the host. Neither leader's pages mention undo or a compare (Chromaphone's A and B are its layers, Harmor's its parts). Forgotten when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot of the sheet and help adds its range, and the picture says under it how many overtones are caught. The leaders explain their controls in manuals."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window shape, with three densities. Neither leader's pages say whether the window can be resized; Harmor's manual says hosts that do not allow a resize hide its larger view."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; what a setting shapes turns purple while it is held: Pull lights the reach about each rung, Settle and Hold the paths as they curve in, Body the overtones where they start."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Eight, each a different use of the pull, and a person's own are files to copy and share. Chromaphone ships over a thousand and Harmor several hundred. Next: more once a person has played it and said which they reach for."
+    }
+  },
+  "tools": {
+    "mix": "An instrument has nothing coming in to mix its sound against",
+    "match": "An instrument has nothing coming in to match its level to",
+    "mid_side": true,
+    "tube": "Its notes are sums of sines pulled in pitch: there is no valve in them",
+    "transformer": "Its notes are sums of sines pulled in pitch: there is no transformer in them",
+    "quality": "Nothing in it bends the sound: each overtone is a sine whose pitch moves, and any that would lie over the top of the rate is left out, so there is nothing to oversample",
+    "levels": "An instrument has nothing coming in to set the level of: its Output is its one level",
+    "stereo": true,
+    "bands": "It is an instrument: there is no sound coming in for a Mix to blend it with, so there is no Mix to set by band",
+    "follow": "What pulls each overtone is its own note: there is no sound in it that another track could stand in for",
+    "eq": "An instrument: its tone is the body, Bright and Damp. An equaliser after it is another plugin in the chain",
+    "coil": "It has no band of an equaliser for a coil to make",
+    "render": "It makes nothing cheaper while playing: every overtone is worked out at every sample, played or rendered",
+    "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
+    "played": "It makes nothing cheaper while playing, so what plays is already the whole of it"
+  }
+}
