@@ -227,12 +227,27 @@ export const differences = (from, to) => to
 
 export const DENSITIES = ['roomy', 'regular', 'dense']
 
-// The density to start in: the one chosen before, else the plugin's.
-export const densityFor = (saved, preferred = 'roomy') =>
-  DENSITIES.includes(saved) ? saved : preferred
+// The densities a plugin offers: those it asked for that there are,
+// in the kit's order, and all of them when it asked for none. One
+// with more on its page than a roomy page holds leaves roomy out.
+export const densitiesFor = (asked) => {
+  const kept = DENSITIES.filter((density) => (asked ?? []).includes(density))
+  return kept.length ? kept : DENSITIES
+}
 
-export const nextDensity = (density) =>
-  DENSITIES[(DENSITIES.indexOf(density) + 1) % DENSITIES.length]
+// The density to show: the one chosen before, else the plugin's own,
+// and where the plugin does not offer that, the nearest closer one it
+// does (or its closest, when it offers nothing closer).
+export const densityFor = (saved, preferred = 'roomy', offered = DENSITIES) => {
+  const wanted = [saved, preferred, 'roomy']
+    .find((density) => DENSITIES.includes(density))
+  const from = DENSITIES.indexOf(wanted)
+  return offered.find((density) => DENSITIES.indexOf(density) >= from) ??
+    offered.at(-1)
+}
+
+export const nextDensity = (density, offered = DENSITIES) =>
+  offered[(offered.indexOf(density) + 1) % offered.length]
 
 // ---- meters: six segments, and a peak that holds for a moment
 
@@ -1378,8 +1393,14 @@ const matchTheme = () => {
   say('theme', 'system')
 }
 
+// What this plugin offers, set once as the page is built.
+let densities = DENSITIES
+
+// What a person chose is kept as they chose it, for every editor, and
+// shown here as near to it as this plugin goes.
 const holdDensity = (density) => {
-  document.documentElement.dataset.density = density
+  document.documentElement.dataset.density =
+    densityFor(density, density, densities)
   try { window.localStorage.setItem(DENSITY_KEY, density) } catch {}
   window.dispatchEvent(new Event('kit-density'))
 }
@@ -1393,14 +1414,16 @@ const DENSITY_KEY = 'kit-density'
 
 const currentDensity = () => document.documentElement.dataset.density
 
-const startDensity = (preferred) => {
+const startDensity = (preferred, asked) => {
   let saved = null
   try { saved = window.localStorage.getItem(DENSITY_KEY) } catch {}
-  document.documentElement.dataset.density = densityFor(saved, preferred)
+  densities = densitiesFor(asked)
+  document.documentElement.dataset.density =
+    densityFor(saved, preferred, densities)
 }
 
 const switchDensity = () => {
-  const next = nextDensity(currentDensity())
+  const next = nextDensity(currentDensity(), densities)
   setDensity(next)
   return next
 }
@@ -1482,13 +1505,14 @@ const fitTo = (root, base) => {
 
 // Builds the page once the host says hello. `build` gets the handles
 // and returns a node or a list of them. `opts.density` is the density
-// the plugin starts in until the person picks one, and `opts.presets`
+// the plugin starts in until the person picks one, `opts.densities`
+// the ones it offers when it has no room for all three, and `opts.presets`
 // the presets it ships: [{ name, values: { key: value in its own
 // terms } }].
 export const mount = (build, opts = {}) => {
   const root = opts.root ?? document.getElementById('app')
   startTheme()
-  startDensity(opts.density)
+  startDensity(opts.density, opts.densities)
   prefs = readPrefs()
   applyPrefs()
   let touched = null
@@ -2390,12 +2414,14 @@ export const themeSwitch = () => {
   return button
 }
 
-// Roomy, Regular, Dense: each press steps to the next, and the icon
-// shows which it is.
+// Roomy, Regular, Dense: each press steps to the next the plugin
+// offers, and the icon shows which it is. A plugin with one has
+// nothing to step to and no switch.
 export const densitySwitch = () => {
+  if (densities.length < 2) return null
   const label = () => {
     const now = currentDensity()
-    return `Density: ${now}. Switch to ${nextDensity(now)}`
+    return `Density: ${now}. Switch to ${nextDensity(now, densities)}`
   }
   const button = tool('density', currentDensity(), label(), switchDensity,
     'Smaller numbers leave more room for the picture.')
@@ -3307,8 +3333,11 @@ const settingsPanel = (ui) => () => {
           : setTheme(themes.some(({ name }) => name === pick)
             ? pick
             : pick.toLowerCase()))],
-      ['Density', 'How much is shown at once', DENSITIES.map(title),
-        title(currentDensity()), (pick) => setDensity(pick.toLowerCase())],
+      ...(densities.length < 2
+        ? []
+        : [['Density', 'How much is shown at once', densities.map(title),
+            title(currentDensity()),
+            (pick) => setDensity(pick.toLowerCase())]]),
       ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
         (pick) => setPref('motion', pick)]
     ]],

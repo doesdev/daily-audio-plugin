@@ -269,4 +269,11 @@ const PAGES = {
   ]
 }
 
-mount(PAGES[page], { presets: PRESETS })
+// A plugin with more on its page than a roomy one holds offers only
+// the densities it has room for.
+const CLOSE = {
+  close: ['regular', 'dense'],
+  closest: ['dense']
+}
+
+mount(PAGES[page] ?? PAGES.main, { presets: PRESETS, densities: CLOSE[page] })

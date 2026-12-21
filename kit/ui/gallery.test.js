@@ -2990,3 +2990,56 @@ test('a choice of a product\'s own is a pill in the header that opens a list', a
     }
   }))
 })
+
+test('a plugin too full for roomy is never shown roomier than it says', async (
+  assert
+) => {
+  const density = 'document.documentElement.dataset.density'
+  const press = 'document.querySelector(".kit-density").click() ?? true'
+  await onGallery('close', [], async (tab) => {
+    assert.is(await tab.evaluate(density), 'regular')
+    await tab.evaluate(press)
+    assert.is(await tab.evaluate(density), 'dense')
+    await tab.evaluate(press)
+    assert.is(await tab.evaluate(density), 'regular')
+    assert.is(
+      await tab.evaluate('document.querySelector(".kit-density").ariaLabel'),
+      'Density: regular. Switch to dense'
+    )
+    // Settings offers the same two and no more.
+    await click(tab, '.kit-settings')
+    assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-prefs-row[data-setting="density"] button')]
+      .map((b) => b.textContent.trim())`), ['Regular', 'Dense'])
+  })
+})
+
+test('what a person chose for every editor is kept by one that cannot show it',
+  async (assert) => {
+    const density = 'document.documentElement.dataset.density'
+    await onGallery('close', [], async (tab) => {
+      await tab.evaluate(`window.kit.receive({
+        type: 'choices', values: { density: 'roomy' }
+      }) ?? true`)
+      // Shown as close as this plugin goes, and the choice is not
+      // written over nor said back: the next editor is still roomy.
+      assert.is(await tab.evaluate(density), 'regular')
+      assert.is(await tab.evaluate('localStorage.getItem("kit-density")'),
+        'roomy')
+      assert.deepEqual(
+        (await posted(tab)).filter((m) => m.key === 'density'), [])
+    })
+  })
+
+test('a plugin with one density has no switch for it and no row in Settings',
+  async (assert) => {
+    await onGallery('closest', [], async (tab) => {
+      assert.is(
+        await tab.evaluate('document.documentElement.dataset.density'), 'dense')
+      assert.false(await has(tab, '.kit-density'))
+      await click(tab, '.kit-settings')
+      assert.false(await has(tab, '.kit-prefs-row[data-setting="density"]'))
+      assert.true(await has(tab, '.kit-prefs-row[data-setting="motion"]'))
+    })
+  })
+
