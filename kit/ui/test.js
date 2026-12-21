@@ -5,7 +5,8 @@
 
 import test from 'mvt'
 import {
-  DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densityFor, describe,
+  DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
+  densityFor, describe,
   differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
@@ -119,6 +120,47 @@ test('density is one of three, stepped round in order', (assert) => {
   assert.is(nextDensity('roomy'), 'regular')
   assert.is(nextDensity('regular'), 'dense')
   assert.is(nextDensity('dense'), 'roomy')
+})
+
+test('a plugin offers the densities it has room for, and no others', (
+  assert
+) => {
+  const cases = [
+    // Asked for nothing, or for nothing there is: all three.
+    [undefined, DENSITIES],
+    [[], DENSITIES],
+    [['vast'], DENSITIES],
+    // Always in the kit's order, whatever order they were asked in.
+    [['dense', 'regular'], ['regular', 'dense']],
+    [['dense'], ['dense']],
+    [['roomy', 'tiny', 'dense'], ['roomy', 'dense']]
+  ]
+  cases.forEach(([asked, want]) =>
+    assert.deepEqual(densitiesFor(asked), want, JSON.stringify(asked)))
+})
+
+test('a density a plugin leaves out is shown as the nearest closer one', (
+  assert
+) => {
+  const close = ['regular', 'dense']
+  const cases = [
+    // [chosen before, the plugin's own, what it offers, what is shown]
+    ['roomy', 'roomy', close, 'regular'],
+    ['regular', 'roomy', close, 'regular'],
+    ['dense', 'roomy', close, 'dense'],
+    [null, 'roomy', close, 'regular'],
+    [null, 'dense', close, 'dense'],
+    ['roomy', 'roomy', ['dense'], 'dense'],
+    // Nothing closer is offered: the closest that is.
+    ['dense', 'roomy', ['roomy', 'regular'], 'regular'],
+    ['tiny', 'tiny', close, 'regular']
+  ]
+  cases.forEach(([saved, own, offered, want]) => assert.is(
+    densityFor(saved, own, offered), want, JSON.stringify([saved, own, offered])
+  ))
+  assert.is(nextDensity('regular', close), 'dense')
+  assert.is(nextDensity('dense', close), 'regular')
+  assert.is(nextDensity('dense', ['dense']), 'dense')
 })
 
 test('a value in its own terms, and back', (assert) => {

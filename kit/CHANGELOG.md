@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-21
+
+- A plugin with more on its page than a roomy page holds can leave the roomier densities out: `mount(build, { densities: ['regular', 'dense'] })`. The switch steps through only those, Settings offers only those, and with one there is no switch and no row. What a person chose for every editor is not changed by it: a choice the plugin cannot show is shown as the nearest closer one, and the next editor is as roomy as they asked.
+
 ## 2026-12-20
 
 - A picture can be asked to draw again: the element `picture` returns has a `refresh()`, for a picture of something of the product's own that is neither a setting, a meter nor what its side said.

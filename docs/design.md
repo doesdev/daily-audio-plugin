@@ -45,7 +45,7 @@ interaction in the kit as well, one entry each in
 | Precision | Drag a number, Shift to go a tenth as fast, wheel and arrow keys by a step, double-click its line for the default, double-click the number (or Enter) to type one: `8k`, `1.2k Hz`, `-6`, the name of a choice. While it is held, the ends of its range and its default are shown. |
 | Compare and recover | Undo and redo (the buttons, Ctrl+Z, Ctrl+Shift+Z) and an A/B switch, in every header. Each step goes to the host as a proper gesture. |
 | Explains itself | The foot of the sheet says what the control under the pointer is and does, from the spec's `about`. Write an `about` for every setting. |
-| Fits the screen | The page is scaled by as much as the window allows and then laid out to fill it, whatever its shape: the glass and its picture take the room. Density (Roomy, Regular, Dense) trades the size of the numbers for room on the glass. |
+| Fits the screen | The page is scaled by as much as the window allows and then laid out to fill it, whatever its shape: the glass and its picture take the room. Density (Roomy, Regular, Dense) trades the size of the numbers for room on the glass, and a plugin whose controls are too many for the roomier ones offers only those they fit in. |
 | A character | The house look, below. |
 
 ### Where the kit is still under the bar

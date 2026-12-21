@@ -168,11 +168,16 @@
           "source": "https://prod.fabfilter.com/help/pro-q/using/overview"
         }
       ],
-      "ours": "The page is scaled by as much as the tighter direction of the window allows, then laid out as wide and as tall as the window is, so a window of another shape is filled: the glass and its picture take the room, and no empty band is left. Three densities trade the size of the numbers for room on the glass. No full screen.",
+      "ours": "The page is scaled by as much as the tighter direction of the window allows, then laid out as wide and as tall as the window is, so a window of another shape is filled: the glass and its picture take the room, and no empty band is left. Three densities trade the size of the numbers for room on the glass, and a plugin with more on its page than a roomier one holds offers only the closer ones: a choice it cannot show is shown as the nearest it can and kept as it was for every other editor. No full screen.",
       "verdict": "meets",
       "proof": [
         "the page scales whole to its window, in proportion",
         "density steps through three, shrinks the numbers and is remembered",
+        "a plugin offers the densities it has room for, and no others",
+        "a density a plugin leaves out is shown as the nearest closer one",
+        "a plugin too full for roomy is never shown roomier than it says",
+        "what a person chose for every editor is kept by one that cannot show it",
+        "a plugin with one density has no switch for it and no row in Settings",
         "nothing on the page runs past its edge",
         "a window of another shape is filled, not left with an empty band",
         "in a tall or a wide window the glass takes the room and nothing is cut"

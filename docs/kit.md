@@ -357,9 +357,7 @@ and the picture can tell when it is held.
 - A person's own presets are files, one JSON file each, under
   `%APPDATA%\VENDOR\NAME\Presets`. The plugin writes nothing for
   that either.
-- `mount(auto)` lays out a whole page from the spec alone: a start,
-  never the end. `mount(build, { density: 'regular' })` starts a page
-  with many settings smaller.
+- `mount(auto)` lays out a whole page from the spec alone: a start, never the end. `mount(build, { density: 'regular' })` starts a page with many settings smaller. A page with too much on it for the roomier densities does not offer them: `mount(build, { densities: ['regular', 'dense'] })`, or `['dense']` alone, which takes the switch away. A person's choice for every editor is left as it was, and shown here as near as the plugin goes.
 - Anything the page works out for itself that must agree with the
   sound (a curve drawn from the settings) is held to the plugin by a
   test on each side with the same numbers: one in `tests/sound.rs`,
