@@ -357,7 +357,7 @@ and the picture can tell when it is held.
 - A person's own presets are files, one JSON file each, under
   `%APPDATA%\VENDOR\NAME\Presets`. The plugin writes nothing for
   that either.
-- A product whose editor is its own kind of thing brings its own page: its files as `ASSETS` with its own `/index.html`, and `attach()` from `/kit/kit.js` in place of `mount`. `attach` says the page is ready, puts a person's theme and density on the root, and returns `tellSide` and `onSide` for talking with the plugin's side. `attach({ hear })` is also given what the kit says to its own page. Such a page links `/kit/fonts.css` and `/kit/look.css` to draw with the kit's type, colours and sizes by name, which a person's theme then sets. `docs/decisions/0016-a-page-a-product-brings.md` has the reasons and what such a page does not get yet.
+- A product whose editor is its own kind of thing brings its own page: its files as `ASSETS` with its own `/index.html`, and `attach()` from `/kit/kit.js` in place of `mount`. `attach` says the page is ready, puts a person's theme and density on the root, and returns `tellSide` and `onSide` for talking with the plugin's side. It also returns `look`, the theme as a choice (`options()`, `now()`, `pick(name)`, `on(fn)`), for a control of the page's own. `attach({ hear })` is also given what the kit says to its own page. Such a page links `/kit/fonts.css` and `/kit/look.css` to draw with the kit's type, colours and sizes by name, which a person's theme then sets. `docs/decisions/0016-a-page-a-product-brings.md` has the reasons and what such a page does not get yet.
 - `mount(auto)` lays out a whole page from the spec alone: a start, never the end. `mount(build, { density: 'regular' })` starts a page with many settings smaller. A page with too much on it for the roomier densities does not offer them: `mount(build, { densities: ['regular', 'dense'] })`, or `['dense']` alone, which takes the switch away. A person's choice for every editor is left as it was, and shown here as near as the plugin goes.
 - Anything the page works out for itself that must agree with the
   sound (a curve drawn from the settings) is held to the plugin by a
@@ -385,6 +385,8 @@ in `pen.accent` only the part that `pen.touched` shapes. The template
 draws one cycle of a wave before and after its shaper, over the level
 that went out. `picture(ui, draw, { drag: { x, y } })` makes the
 picture the control: dragging across moves `x` and up moves `y`.
+
+`picture(ui, draw, { live: true, seconds: 4 })` is drawn every frame, for what moves whether or not anything is said. Its pen also has `now` (the clock, in seconds) and `heard(meter)` (that meter's readings over those seconds as `{ at, value }`), and `sweep(readings, { now, head, speed, y })` turns them into lines that run left at a steady speed with the newest at `head`.
 
 `ui/style.css` comes after the kit's and may set its tokens (`kit/ui/look.css`) or anything else. Every file the page needs
 is listed in `ASSETS` in `src/lib.rs`; the screenshots are taken from

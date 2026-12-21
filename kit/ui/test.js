@@ -13,6 +13,7 @@ import {
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
+  sweep, heardSince,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
@@ -1904,5 +1905,49 @@ test('the look is apart from the elements that wear it', (assert) => {
   // The kit's own page takes the look first, then its elements.
   const at = (href) => page.indexOf(`href="kit/${href}"`)
   assert.true(at('look.css') > 0 && at('look.css') < at('kit.css'))
+})
+
+test('readings that carry their time are swept across at a steady speed', (
+  assert
+) => {
+  // Higher is nearer the top: a value of 1 is drawn at 0, 0 at 100.
+  const y = (value) => 100 - value * 100
+  const at = (opts) => ({ now: 10, head: 200, speed: 50, y, ...opts })
+  const cases = [
+    ['nothing heard', [], at(), { lines: [], tip: null }],
+    ['the newest sits at the head, older ones run left',
+      [{ at: 9, value: 0 }, { at: 10, value: 1 }], at(),
+      { lines: [[[150, 100], [200, 0]]], tip: [200, 0] }],
+    ['a reading that is no reading breaks the line',
+      [{ at: 8, value: 0.5 }, { at: 9, value: null }, { at: 10, value: 0.5 }],
+      at(), { lines: [[[100, 50]], [[200, 50]]], tip: [200, 50] }],
+    ['with nothing at the last reading there is no tip',
+      [{ at: 9, value: 0.5 }, { at: 10, value: null }], at(),
+      { lines: [[[150, 50]]], tip: null }],
+    ['what has run off the left edge is gone, and the line starts again',
+      [{ at: 5, value: 0.5 }, { at: 9.5, value: 0.5 }], at(),
+      { lines: [[[175, 50]]], tip: [175, 50] }],
+    // Between two readings the clock still moves: the same readings a
+    // moment later are all further left.
+    ['drawn later, with nothing new, it has all moved on',
+      [{ at: 9, value: 0 }, { at: 10, value: 1 }], at({ now: 10.5 }),
+      { lines: [[[125, 100], [175, 0]]], tip: [175, 0] }]
+  ]
+  cases.forEach(([name, readings, opts, want]) =>
+    assert.deepEqual(sweep(readings, opts), want, name))
+})
+
+test('a reading is kept with its time for as long as it is on the picture', (
+  assert
+) => {
+  const one = heardSince([], 0.25, 1, 4)
+  assert.deepEqual(one, [{ at: 1, value: 0.25 }])
+  const two = heardSince(one, 0.5, 2, 4)
+  assert.deepEqual(two.map((r) => r.at), [1, 2])
+  // Older than the picture is wide is let go, with a little kept past
+  // the edge so the line runs off it and does not stop short.
+  const later = heardSince(two, 0.75, 6.2, 4)
+  assert.deepEqual(later.map((r) => r.at), [2, 6.2])
+  assert.deepEqual(one, [{ at: 1, value: 0.25 }], 'what was given is not changed')
 })
 

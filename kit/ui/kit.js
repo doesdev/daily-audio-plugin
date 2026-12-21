@@ -634,6 +634,38 @@ export const stereoTrail = (trail, signal) => {
   ].slice(-TRAIL_MOST)
 }
 
+// Readings that carry their time, as lines across a picture drawn
+// against the clock: `readings` are { at, value } oldest first, `at`
+// in seconds, a null value a break in the line. The newest sits
+// `head` px from the left and older ones run left at `speed` px a
+// second, falling off the edge; `y` says how high a value is drawn.
+// Because where a reading is depends on `now` and not on when one
+// last came, a picture drawn every frame moves evenly however
+// unevenly it is told. `tip` is where the line ends, or null when the
+// last reading is a break.
+export const sweep = (readings, { now, head, speed, y }) => {
+  const placed = readings.map(({ at, value }) => {
+    const x = head - (now - at) * speed
+    return value === null || x < 0 ? null : [x, y(value)]
+  })
+  const lines = placed.reduce((all, point, i) => {
+    if (!point) return all
+    return placed[i - 1]
+      ? [...all.slice(0, -1), [...all.at(-1), point]]
+      : [...all, [point]]
+  }, [])
+  const tip = placed.at(-1) ? lines.at(-1).at(-1) : null
+  return { lines, tip }
+}
+
+// `readings` with one more, heard at `at`, and without those older
+// than a picture `seconds` wide shows: half a second past its edge is
+// kept, so a line runs off the edge and does not stop short of it.
+export const heardSince = (readings, value, at, seconds) => [
+  ...readings.filter((reading) => reading.at >= at - seconds - 0.5),
+  { at, value }
+]
+
 // How much of its ink a moment that many seconds old still has: all
 // of it now and none once the picture has forgotten it, going fastest
 // at first, as the eye expects of something fading.
@@ -1393,6 +1425,25 @@ const matchTheme = () => {
   say('theme', 'system')
 }
 
+// The theme as a choice, for Settings and for a page a product brings
+// that offers it as a control of its own: what there is to pick, which
+// is picked, and picking one. Match is no theme of a person's own:
+// the product's, or the computer's light or dark.
+const themeOptions = () =>
+  ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match']
+
+const themeNow = () => {
+  if (!savedTheme()) return 'Match'
+  const base = currentTheme()
+  return currentLook() ?? base[0].toUpperCase() + base.slice(1)
+}
+
+const pickTheme = (pick) => (pick === 'Match'
+  ? matchTheme()
+  : setTheme(themes.some(({ name }) => name === pick)
+    ? pick
+    : pick.toLowerCase()))
+
 // What this plugin offers, set once as the page is built.
 let densities = DENSITIES
 
@@ -1648,6 +1699,8 @@ export const mount = (build, opts = {}) => {
 // root, and the kit's colours and sizes with them where the page
 // links the kit's stylesheet), and the page talks with the plugin's
 // own side: `tellSide` and `onSide`, as they are for any page.
+// `look` is the theme as a choice (`options()`, `now()`, `pick(name)`,
+// `on(fn)`), for a page that offers it in a control of its own.
 // `opts.hear` is given whatever else the kit says (its hello, its
 // meters, settings moved outside the page) for a page that wants it;
 // one whose side says all of that in the product's words leaves it out.
@@ -1664,7 +1717,17 @@ export const attach = (opts = {}) => {
   }
   window.kit = { receive, tellSide, onSide }
   post({ type: 'ready' })
-  return { tellSide, onSide }
+  // The theme, for a page that offers it as a control of its own in
+  // place of the kit's Settings: `on` is told when it changes, here or
+  // in another editor, or when the themes there are do.
+  const look = {
+    options: themeOptions,
+    now: themeNow,
+    pick: pickTheme,
+    on: (fn) => ['kit-theme', 'kit-choices'].forEach((name) =>
+      window.addEventListener(name, fn))
+  }
+  return { tellSide, onSide, look }
 }
 
 // ---- how still the pitch is (kit_dsp::Stillness)
@@ -2322,6 +2385,10 @@ const inkOf = (el) => {
 // `soft`, `line`, `accent` and `hot`, and `touched`, the key of the
 // setting being dragged now or null: purple is for that alone.
 // `pen.trail(meter)` is that meter's last few seconds, oldest first.
+// `picture(ui, draw, { live: true, seconds })` is drawn every frame
+// instead of when something changes: its pen also has `now`, the
+// clock in seconds, and `heard(meter)`, that meter's readings over
+// the last `seconds` (6 unless said) as { at, value }, for `sweep`.
 // `pen.signal` is the sound itself while audio runs, or null: `{ rate,
 // input, output }`, the latest samples each way. `steady` finds where
 // to start drawing one so it stands still, and `spectrum` turns one
@@ -2356,8 +2423,30 @@ export const picture = (ui, draw, opts = {}) => {
       touched: ui.touched(),
       trail: ui.trail,
       signal: ui.store.get().signal,
+      ...live(),
       ...inkOf(el)
     })
+  }
+  // A live picture is drawn every frame against the clock, for what
+  // moves whether or not anything is said: a line of what was heard.
+  // Each frame it notes every meter as it then stands, with the time,
+  // and hands the pen the clock and those readings.
+  let heard = []
+  const clock = () => window.performance.now() / 1000
+  const live = () => {
+    if (!opts.live) return {}
+    const now = clock()
+    heard = heardSince(heard, ui.store.get().levels, now, opts.seconds ?? 6)
+    return {
+      now,
+      heard: (meter) => heard.map(({ at, value }) =>
+        ({ at, value: value[meter.index] ?? 0 }))
+    }
+  }
+  const run = () => {
+    // Not while it is off the page or has no room: nothing to draw on.
+    if (el.isConnected && canvas.clientWidth) paint()
+    requestAnimationFrame(run)
   }
   const ask = () => {
     if (queued) return
@@ -2375,7 +2464,7 @@ export const picture = (ui, draw, opts = {}) => {
   // may size itself once it is laid out, as the knob of two rings
   // does. Drawn again at the new size, it is never shown stretched.
   new ResizeObserver(ask).observe(el)
-  requestAnimationFrame(paint)
+  requestAnimationFrame(opts.live ? run : paint)
   // For a picture of something neither a setting nor a meter nor the
   // side's words: the product says when that has changed.
   el.refresh = ask
@@ -3342,9 +3431,6 @@ const qualityRows = (ui, kept) => {
 const settingsPanel = (ui) => () => {
   const body = h('div.kit-prefs')
   const kept = { reach: null, at: null }
-  const saved = () => {
-    try { return window.localStorage.getItem(THEME_KEY) } catch { return null }
-  }
   const title = (text) => text[0].toUpperCase() + text.slice(1)
   let at = 0
   // What is for every plugin, by what it changes, then this plugin's
@@ -3354,13 +3440,7 @@ const settingsPanel = (ui) => () => {
       ['Theme', themesLeft.standing
         ? `${themesLeft.standing} unless told`
         : 'Follows the computer unless told',
-        ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match'],
-        saved() ? currentLook() ?? title(currentTheme()) : 'Match',
-        (pick) => (pick === 'Match'
-          ? matchTheme()
-          : setTheme(themes.some(({ name }) => name === pick)
-            ? pick
-            : pick.toLowerCase()))],
+        themeOptions(), themeNow(), pickTheme],
       ...(densities.length < 2
         ? []
         : [['Density', 'How much is shown at once', densities.map(title),
