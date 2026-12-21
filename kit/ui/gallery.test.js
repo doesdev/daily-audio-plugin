@@ -3153,3 +3153,65 @@ test('a page a product brings can offer the theme as its own control', async (
   })
 })
 
+test('a page a product brings asks the editor to scale it to its window', async (
+  assert
+) => {
+  const zooms = `window.posted.filter((m) => m.type === 'zoom')
+    .map((m) => Math.round(m.value * 1000) / 1000)`
+  // As the editor would: at a zoom, the page sees that much less room.
+  const seen = (tab, [width, height], zoom) =>
+    tab.send('Emulation.setDeviceMetricsOverride', {
+      width: Math.round(width / zoom),
+      height: Math.round(height / zoom),
+      deviceScaleFactor: 2,
+      mobile: false
+    })
+  const settle = 'new Promise((r) => setTimeout(() => r(true), 150))'
+  await onGallery('own', [], async (tab) => {
+    // Laid out for half the window it opened in: asked for twice the size.
+    assert.deepEqual(await tab.evaluate(zooms), [2])
+    await seen(tab, [820, 536], 2)
+    await tab.evaluate(settle)
+    // Given it, the page is content: nothing more is asked.
+    assert.deepEqual(await tab.evaluate(zooms), [2])
+    // A window half as big again, of the same shape: half as much again.
+    await seen(tab, [1230, 804], 2)
+    await tab.evaluate(settle)
+    assert.deepEqual(await tab.evaluate(zooms), [2, 3])
+    // Never asked to be smaller than half the size it was laid out at.
+    await seen(tab, [120, 80], 3)
+    await tab.evaluate(settle)
+    assert.deepEqual(await tab.evaluate(zooms), [2, 3, 0.5])
+  })
+})
+
+test('a header with more than its window holds folds away what Settings has',
+  async (assert) => {
+    const header = 'document.querySelector(".kit-header")'
+    const fits = `${header}.scrollWidth <= ${header}.clientWidth + 1`
+    const shown = (sel) => `(() => {
+      const el = document.querySelector(${JSON.stringify(sel)})
+      return Boolean(el && el.getClientRects().length)
+    })()`
+    // A wordmark and a transport beside every tool, in a daily
+    // plugin's window: more than it holds.
+    await onGallery('product', [], async (tab) => {
+      assert.true(await tab.evaluate(fits))
+      assert.false(await tab.evaluate(shown('.kit-density')))
+      // What stays is what has no other home: Settings, where density
+      // still is, help, and the plugin's own.
+      assert.true(await tab.evaluate(shown('.kit-settings')))
+      assert.true(await tab.evaluate(shown('.kit-help')))
+      assert.true(await tab.evaluate(shown('.kit-play')))
+    })
+  })
+
+test('a header with room folds nothing away', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-header").dataset.fold ?? ""'), '')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-density").getClientRects().length > 0'))
+  })
+})
+

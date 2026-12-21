@@ -64,6 +64,12 @@ button { cursor: pointer; }
   gap: 12px;
 }
 
+.kit-header[data-fold~='density'] .kit-density,
+.kit-header[data-fold~='theme'] .kit-theme { display: none; }
+.kit-header[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }
+.kit-header[data-fold~='tight'] { gap: 6px; }
+.kit-header[data-fold~='tight'] .kit-tools { gap: 4px; }
+
 .kit-heading { min-width: 0; }
 
 /* The DAP mark, at the top left corner of the glass, with the

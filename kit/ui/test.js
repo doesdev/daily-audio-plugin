@@ -13,7 +13,7 @@ import {
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
-  sweep, heardSince,
+  sweep, heardSince, foldsFor,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
@@ -1949,5 +1949,16 @@ test('a reading is kept with its time for as long as it is on the picture', (
   const later = heardSince(two, 0.75, 6.2, 4)
   assert.deepEqual(later.map((r) => r.at), [2, 6.2])
   assert.deepEqual(one, [{ at: 1, value: 0.25 }], 'what was given is not changed')
+})
+
+test('a header folds by the fewest steps that make it fit', (assert) => {
+  // [the fewest steps it fits at, how many there are, what is folded]
+  const cases = [[0, 3, 0], [1, 3, 1], [3, 3, 3], [5, 3, 3], [0, 0, 0]]
+  cases.forEach(([needs, count, want]) =>
+    assert.is(foldsFor((n) => n >= needs, count), want, `${needs} of ${count}`))
+  // Each step is tried once, in order, and no further than needed.
+  const tried = []
+  foldsFor((n) => tried.push(n) && n >= 2, 3)
+  assert.deepEqual(tried, [0, 1, 2])
 })
 

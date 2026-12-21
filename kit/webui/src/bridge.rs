@@ -30,6 +30,22 @@ pub enum Action {
     Set(usize, f64),
 }
 
+/// The least and the most a page may ask its view to be zoomed by.
+pub const ZOOMS: (f64, f64) = (0.5, 4.0);
+
+/// How much a page a product brings asks the whole view to be zoomed
+/// by, to fill its window (`attach({ size })` in the kit's page code),
+/// held within `ZOOMS`; `None` for any other message. The editor does
+/// it and tells nobody: it is no setting and no gesture.
+pub fn zoom(text: &str) -> Option<f64> {
+    let msg: Value = serde_json::from_str(text).ok()?;
+    if msg.get("type")?.as_str()? != "zoom" {
+        return None;
+    }
+    let value = msg.get("value")?.as_f64().filter(|v| v.is_finite())?;
+    Some(value.clamp(ZOOMS.0, ZOOMS.1))
+}
+
 /// An action from the page, or `None` for anything malformed or aimed
 /// at something the page may not change.
 pub fn parse(spec: &Spec, text: &str) -> Option<Action> {
@@ -424,6 +440,22 @@ mod tests {
 
         assert_eq!(state["texts"], json!(["0 ms", "Tape"]));
         assert_eq!(meters["levelTexts"], json!(["silent"]));
+    }
+
+    #[test]
+    fn a_page_may_ask_its_view_to_be_zoomed_and_only_within_reason() {
+        let cases = [
+            (r#"{"type":"zoom","value":1.25}"#, Some(1.25)),
+            (r#"{"type":"zoom","value":0.01}"#, Some(0.5)),
+            (r#"{"type":"zoom","value":40}"#, Some(4.0)),
+            (r#"{"type":"zoom","value":"big"}"#, None),
+            (r#"{"type":"zoom"}"#, None),
+            (r#"{"type":"set","id":1,"value":1.25}"#, None),
+            ("zoom", None),
+        ];
+        for (said, want) in cases {
+            assert_eq!(zoom(said), want, "{said}");
+        }
     }
 
     #[test]
