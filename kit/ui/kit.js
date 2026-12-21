@@ -2276,6 +2276,8 @@ const inkOf = (el) => {
 // into bands.
 // `opts.drag` makes the picture itself the control: `{ x, y }` are
 // settings moved by dragging across and up, as one gesture.
+// The element's own `refresh()` has it drawn again, for a picture of
+// something the kit does not know has changed.
 export const picture = (ui, draw, opts = {}) => {
   const canvas = h('canvas')
   const el = h('div.kit-picture', {
@@ -2322,6 +2324,9 @@ export const picture = (ui, draw, opts = {}) => {
   // does. Drawn again at the new size, it is never shown stretched.
   new ResizeObserver(ask).observe(el)
   requestAnimationFrame(paint)
+  // For a picture of something neither a setting nor a meter nor the
+  // side's words: the product says when that has changed.
+  el.refresh = ask
   return el
 }
 
@@ -3617,6 +3622,11 @@ export const ownRow = (title, about, ...controls) =>
   h('div.kit-prefs-row', { 'data-own': title },
     h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
     ...controls)
+
+// Rows of a product's own where there is no drawer round them, as on
+// a task's sheet: they look there as they do in a drawer.
+export const ownRows = (...rows) =>
+  h('div.kit-prefs.kit-rows.kit-own.kit-own-rows', {}, rows)
 
 export const ownOptions = (items) => items.map(([name, on, press]) =>
   pill(name, on, press))
