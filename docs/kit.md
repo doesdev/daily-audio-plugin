@@ -357,6 +357,7 @@ and the picture can tell when it is held.
 - A person's own presets are files, one JSON file each, under
   `%APPDATA%\VENDOR\NAME\Presets`. The plugin writes nothing for
   that either.
+- A product whose editor is its own kind of thing brings its own page: its files as `ASSETS` with its own `/index.html`, and `attach()` from `/kit/kit.js` in place of `mount`. `attach` says the page is ready, puts a person's theme and density on the root, and returns `tellSide` and `onSide` for talking with the plugin's side. `attach({ hear })` is also given what the kit says to its own page. `docs/decisions/0016-a-page-a-product-brings.md` has the reasons and what such a page does not get yet.
 - `mount(auto)` lays out a whole page from the spec alone: a start,
   never the end. `mount(build, { density: 'regular' })` starts a page
   with many settings smaller.

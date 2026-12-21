@@ -2990,3 +2990,49 @@ test('a choice of a product\'s own is a pill in the header that opens a list', a
     }
   }))
 })
+
+test('a page a product brings says it is ready and wears what a person chose',
+  async (assert) => {
+    const root = 'document.documentElement.dataset'
+    await onGallery('own', [], async (tab) => {
+      assert.deepEqual(await tab.evaluate('window.posted[0]'),
+        { type: 'ready' })
+      // None of the kit's own page is built.
+      assert.false(await has(tab, '.kit-glass'))
+      await tab.evaluate(`window.kit.receive({
+        type: 'choices', values: { theme: 'light', density: 'dense' }
+      }) ?? true`)
+      assert.is(await tab.evaluate(`${root}.theme`), 'light')
+      assert.is(await tab.evaluate(`${root}.density`), 'dense')
+    })
+  })
+
+test('a page a product brings talks with its side through the kit',
+  async (assert) => {
+    await onGallery('own', [], async (tab) => {
+      await click(tab, '.own-say')
+      assert.deepEqual((await posted(tab)).at(-1),
+        { type: 'side', data: { type: 'sung', note: 57 } })
+      await tab.evaluate(`window.kit.receive({
+        type: 'side', data: { type: 'heard', note: 57 }
+      }) ?? true`)
+      assert.is(await text(tab, '.own-heard'), '{"type":"heard","note":57}')
+    })
+  })
+
+test('what the kit says to its own page does not trouble one a product brings',
+  async (assert) => {
+    await onGallery('own', [], async (tab) => {
+      const said = [
+        { type: 'meters', levels: [0.5], levelTexts: ['-6 dB'] },
+        { type: 'state', values: [] },
+        { type: 'signal' },
+        { type: 'presets', list: [] }
+      ]
+      for (const msg of said) {
+        await tab.evaluate(`window.kit.receive(${JSON.stringify(msg)}) ?? true`)
+      }
+      assert.is(await text(tab, '.own-say'), 'Say')
+    })
+  })
+

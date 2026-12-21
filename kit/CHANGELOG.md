@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-21
+
+- A product can bring a page of its own in place of the kit's: its files are the plugin's `ASSETS`, with its own `/index.html`, and the page joins the editor with `attach()` where a page of the kit's calls `mount`. It wears the theme and density a person chose and talks with the plugin's side (`tellSide`, `onSide`). Nothing of the kit's page is built for it. `docs/decisions/0016-a-page-a-product-brings.md` says why and what follows.
+
 ## 2026-12-20
 
 - A picture can be asked to draw again: the element `picture` returns has a `refresh()`, for a picture of something of the product's own that is neither a setting, a meter nor what its side said.

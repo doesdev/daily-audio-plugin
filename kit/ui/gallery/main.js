@@ -8,7 +8,7 @@ import {
   slider, play, record, openTask, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows, equaliser, eitherSide
+  follows, equaliser, eitherSide, attach
 } from './kit/kit.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
@@ -269,4 +269,21 @@ const PAGES = {
   ]
 }
 
-mount(PAGES[page], { presets: PRESETS })
+// A product with a page of its own: its own markup, joined to the
+// kit's editor with `attach` and nothing of the kit's page built.
+const own = () => {
+  const app = document.getElementById('app')
+  const kit = attach()
+  const heard = document.createElement('output')
+  heard.className = 'own-heard'
+  kit.onSide((data) => { heard.textContent = JSON.stringify(data) })
+  const say = document.createElement('button')
+  say.className = 'own-say'
+  say.textContent = 'Say'
+  say.addEventListener('click', () => kit.tellSide({ type: 'sung', note: 57 }))
+  app.append(say, heard)
+  app.dataset.ready = 'true'
+}
+
+if (page === 'own') own()
+else mount(PAGES[page], { presets: PRESETS })
