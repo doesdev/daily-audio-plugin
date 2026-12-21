@@ -65,7 +65,8 @@ export const OTHERS = [
   'Brauer Motion', 'Pivotuner', 'Volkov', 'Entonal', 'Node Audio',
   'Harmor', 'Soniccouture', 'BeepStreet', 'Sound Radix', 'Drum Leveler',
   'MDrumLeveler', 'Oxford Drum Gate', '23DSP', 'PumpComp', 'HARMONICO',
-  'Spectral Mass Rebalance'
+  'Spectral Mass Rebalance', 'ZetaCarinae', 'Overtonium',
+  'Kuramoto drone', 'Synchronized Synthesis', 'Rossum'
 ]
 
 // Who a register may name that is not a product measured against: a

@@ -1,0 +1,161 @@
+# Fall In
+
+Fall In is an instrument whose struck notes tune themselves as they ring. Each key strikes a body: a bar, a bowl, a drumhead or a stiff wire. Like real ones, these ring with overtones that lie between the harmonics of the note, which is what makes a bell clang and a drum thud rather than sing.
+
+From the moment of the strike, each overtone is pulled towards the harmonic of the note nearest it, and the pull grows over **Settle**. An overtone near its harmonic is caught early; one further off holds out longer, sliding towards its place and snapping onto it once the pull is strong enough. One too far off for the pull is never caught: it is drawn nearer and goes on beating beside its harmonic. So a note begins as a clang and falls into a tone, one overtone at a time.
+
+The rule each overtone follows is the one that pulls one clock into step with another, known to engineers as Adler's and to physicists as the one-sided form of Kuramoto's. It is not a fade from one sound to another: every overtone is caught at its own moment.
+
+The overtones not yet caught stand apart to the left and right, and each comes to the middle as it is caught. The clang is on the sides, and the tone in the middle; in mono you hear the tone and its tuning alone.
+
+![The editor at its defaults, a note struck almost a second ago](images/editor.png)
+
+## Getting started
+
+Put Fall In on an instrument track and play a note, then hold it and listen. At the defaults a bowl is struck, and over about three seconds two of its overtones are pulled onto harmonics while a third never quite gets there. Then:
+
+- Turn **Pull** to 100% and every overtone is caught in the end; turn it down and more of them go on beating.
+- Turn **Settle** down for a note that is in tune almost at once; up, for one that takes its time.
+- Play softly, then hard: with **Hold** up, a harder strike holds out longer before it falls in.
+- Try each **Body**: a bar's overtones are far apart and far from the harmonics; a drumhead's are many and close together; a wire's lie sharp, more so the higher they are.
+
+### The picture
+
+The dark glass shows each overtone of the body, one lane each, the highest at the top. The number beside a lane is the harmonic it is pulled to, and the **dashed line** through the middle of the lane is that harmonic: up from it is sharp of it, down is flat, half a note each way. Across is time, from the strike.
+
+- The **open circle** at the left is where the body puts the overtone, before any pull.
+- The **solid line** is its path, worked out from the settings by the same rule the sound follows. It bends towards the harmonic as the pull grows and lands on it with a **tick**. On the right of the lane it says when, or that it is **never caught**.
+- While you play, a **thin line** across the lanes is the last note struck, as long since as it is, and a **dot** in each lane is where that overtone is now, larger the louder it is.
+- Under the picture it says what was struck and how many overtones are caught.
+
+The paths are drawn for the strike you last played, or a fairly firm one before you have played. How far an overtone is heard from its harmonic and when it is caught are held to the picture by a test.
+
+![Just struck: every dot still where the body put it](images/struck.png)
+
+![Settled, in the light theme: the line of the last note is past the last tick](images/settled.png)
+
+Each body looks different on the glass. A bar has three overtones under the ninth harmonic, each far from it; a drumhead has many, several to a harmonic, and the glass shows its lowest eight; a wire's start close and lie further sharp the higher they are.
+
+![A bar, pulled to the full over three seconds](images/bar.png)
+
+![A drumhead, in the light theme](images/drum.png)
+
+![A wire, pulled only part of the way: two of its overtones are never caught](images/wire.png)
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it: the paths for Pull, Settle and Hold, and the starting circles for Body. While you hold **Pull**, a band about each harmonic shows how far it reaches: an overtone that starts inside its band will be caught.
+
+![Pull being dragged: the band each harmonic catches within](images/reach.png)
+
+![The same in the light theme](images/reach-light.png)
+
+You can also drag on the glass itself: across for Settle, up for Pull.
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
+
+The settings are on three tabs, **Pull**, **Ring** and **Level**; each tab's small bars show its settings even while another is open. The foot of the sheet says what the control under the pointer does.
+
+![The Ring tab, in the light theme](images/ring.png)
+
+![The Level tab](images/level.png)
+
+Right-click a number for its menu: type a value, return to the default, copy, paste, or lock it so a preset leaves it alone.
+
+At the far right of the top row is **On**, the plugin's **Bypass**. Press it to silence Fall In: it fades out in a hundredth of a second, so it does not click, and it is the same bypass your host's own button works.
+
+### Comparing and undoing
+
+Undo and redo are the arrows in the top row (or Ctrl+Z and Ctrl+Shift+Z). **A** and **B** hold two settings of the whole plugin: make a change, press the other letter to hear where you were, and press back. Both are forgotten when the editor is closed; the settings themselves are saved with your project.
+
+### Presets
+
+The menu at the top left of the glass holds Fall In's own presets and your own. Pointing at one plays it until you move away; clicking it loads it, as one step you can undo.
+
+- **A bowl falls in**: the defaults.
+- **Bar into a tone**: a bar pulled all the way over three seconds; a long, low clang that turns into an organ-like tone.
+- **Drumhead finds its note**: a bright drumhead caught in under a second, a thud with a pitch.
+- **Half-caught wire**: a wire pulled less than half way, so its upper overtones never settle and stand wide.
+- **Hard strikes hold out**: a quick settle that a hard strike stretches to four times as long.
+- **Wide while it settles**: a slow pull with the strays all the way out, so each note starts wide and narrows.
+- **Never quite in**: a bar whose far overtones are only drawn nearer, beating for as long as it rings.
+- **Quick and in tune**: caught at once; a plain, short struck tone.
+
+![Hard strikes hold out, in the light theme](images/hard.png)
+
+### Size, density and theme
+
+The editor fills its window at any size and shape. The density button in the top row trades the size of the numbers for room on the glass.
+
+![Dense, in the light theme: smaller numbers, more glass](images/dense.png)
+
+The theme button switches the sheet between light and dark; the glass is dark in both.
+
+![The light theme](images/light.png)
+
+![With nothing played yet, the paths are drawn for a fairly firm strike](images/resting.png)
+
+## The settings
+
+### Pull
+
+**Pull** is how far off its harmonic an overtone can be and still be caught, from 0 to 100%. At 100% it reaches half way to the next harmonic, so every overtone is caught in the end. At 0% nothing is pulled and the body rings as it is.
+
+**Settle** is how long the pull takes to grow to its full strength after a strike, from 10 ms to 10 s. An overtone a quarter of the way to its next harmonic, with Pull at 100%, is caught half way through Settle.
+
+**Hold** is how much longer a harder strike holds out, from 0 to 100%. At 100%, a strike at full force takes four times as long as Settle to be pulled in full; a soft one hardly longer than Settle.
+
+**Strays** is how far to the sides the overtones not yet caught stand, from 0 to 100%. Each overtone stands to one side or the other by turns, the note itself in the middle, and comes to the middle as it is caught. Strays never changes what is heard in mono. At 0% the instrument is mono.
+
+### Ring
+
+**Bright** is how much of the upper overtones a strike rings with, from 0 to 100%. A harder strike rings brighter than this, a softer one duller.
+
+**Decay** is how long the note itself rings, to 60 dB down, from 0.2 to 30 s.
+
+**Damp** is how much sooner the upper overtones die than the note, from 0 to 100%. At 0% every overtone rings as long as the note.
+
+**Release** is how long a note takes to die once it is let go, from 20 ms to 5 s. The sustain pedal holds notes as a piano's does.
+
+### Strike
+
+**Body** is what a key strikes, at the foot of the sheet:
+
+- **Bar**: a bar free at both ends, as a glockenspiel's. Its overtones are far apart: under the ninth harmonic, near the third, the fifth and the ninth.
+- **Bowl**: a ring bending, as a bowl or a bell's rim. Near the third, the fifth and the ninth, and the fifth too far off to be caught at the default Pull.
+- **Drum**: a round drumhead. Many overtones close together, several to each of the second, third and fourth harmonics, which, once caught, sound as one.
+- **Wire**: a stiff wire, as a piano's string, only far stiffer. Its lowest overtones lie just sharp of their harmonics, and each one up lies further sharp, so that the higher ones are drawn to harmonics other than their own.
+
+A note keeps the body it was struck with; a change is heard from the next strike.
+
+### Level
+
+**Balance** weighs the middle against the sides, from -100 to 100%. Below 0% the sides are turned down, above it the middle; neither is ever turned up.
+
+**Output** is the level of everything, from -24 to +24 dB.
+
+**Listen** is the three buttons on the glass above the meters. **Both**, **Mid** and **Side** choose what you hear: everything, the middle alone, or the sides alone, which is what has not yet been caught.
+
+The meters beside them are the peak levels of the **Mid** and the **Side**.
+
+### Stereo
+
+Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. It is only read. The round button before it opens the Stereo sheet, which draws left against right and has the levels of the middle and the sides.
+
+**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all.
+
+## Troubleshooting
+
+**Nothing seems to change as a note rings.** Pull is at 0%, or Settle is so short that the note is in tune almost from the strike. Raise Settle to a second or two to hear it fall in.
+
+**An overtone beats for ever.** It starts too far from its harmonic for Pull. Raise Pull, or choose that sound on purpose.
+
+**High notes are plainer than low ones.** Overtones above the top of what the sample rate can carry are left out, so the highest notes have fewer of them.
+
+**The sustain pedal does nothing.** Some hosts do not pass controllers to a VST3 plugin yet. The CLAP version hears it.
+
+**Notes cost more than expected.** Each note is twelve overtones, each worked out at every sample. Twelve notes can sound at once; a thirteenth takes the quietest.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project.
