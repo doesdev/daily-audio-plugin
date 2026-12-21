@@ -2750,6 +2750,59 @@ test('typing in a field of a product is told to it, and the arrow goes to its li
   }))
 })
 
+test('a row of a list has things to do to it, by press and by key', async (
+  assert
+) => {
+  await withGallery((site) => withBrowser(async (browser) => {
+    const tab = await openGallery(browser, site, {
+      name: 'test', page: 'product', size: [960, 640], steps: []
+    })
+    const list = '.kit-drawer .kit-own-list'
+    const names = () => tab.evaluate(
+      `[...document.querySelectorAll('${list} .kit-own-item b')]
+        .map((el) => el.textContent).join()`)
+    const menu = () => tab.evaluate(
+      `[...document.querySelectorAll('.kit-pop button span')]
+        .map((el) => el.textContent).join()`)
+    try {
+      await click(tab, { sel: '.kit-starts', text: 'More' })
+      await click(tab, { sel: '.kit-drawer-tab', text: 'Takes' })
+      // Each row with something to do has a button for it, named for
+      // the row, which is not the row's own press.
+      assert.is(await tab.evaluate(`document.querySelector(
+        '${list} .kit-own-more').getAttribute('aria-label')`),
+      'More for Take 3')
+      await click(tab, `${list} .kit-own-line:nth-child(2) .kit-own-more`)
+      assert.is(await menu(), 'Rename,Delete')
+      await click(tab, { sel: '.kit-pop button', text: 'Delete' })
+      assert.is(await names(), 'Take 3,Take 1')
+      // By key: right from a row is its button, left is back, and
+      // Delete on a row does what its list says Delete does.
+      await tab.evaluate(
+        `document.querySelector('${list} [tabindex="0"]').focus()`)
+      await STEPS.key(tab, ['ArrowRight'])
+      assert.is(await tab.evaluate(
+        "document.activeElement.getAttribute('aria-label')"),
+      'More for Take 3')
+      await STEPS.key(tab, ['ArrowLeft'])
+      assert.is(await tab.evaluate(
+        "document.activeElement.querySelector('b')?.textContent ?? ''"),
+      'Take 3')
+      await STEPS.key(tab, ['ArrowDown'])
+      await STEPS.key(tab, ['Delete'])
+      assert.is(await names(), 'Take 3')
+      // The keyboard is left on a row, not lost with the one that went.
+      assert.is(await tab.evaluate(
+        "document.activeElement.querySelector('b')?.textContent ?? ''"),
+      'Take 3')
+      assert.deepEqual(await tab.evaluate(spills), [])
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+    } finally {
+      await tab.close()
+    }
+  }))
+})
+
 test('a list of a product with nothing in it says so', async (assert) => {
   await onGallery('product', [], async (tab) => {
     const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {

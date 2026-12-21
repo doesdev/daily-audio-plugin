@@ -144,7 +144,12 @@ const PAGES = {
       part: 'Voice',
       grid: '1/16',
       take: 'Take 3',
-      find: ''
+      find: '',
+      takes: [
+        ['Take 3', 'Voice, 8 bars', '0:16'],
+        ['Take 2', 'Voice, 4 bars', '0:08'],
+        ['Take 1', 'Bass, 8 bars', '0:16']
+      ]
     }
     const button = (make, key) => make({
       on: () => going[key], press: () => { going[key] = !going[key] }
@@ -191,17 +196,19 @@ const PAGES = {
                   again()
                 }
               }),
-              ownList([
-                ['Take 3', 'Voice, 8 bars', '0:16'],
-                ['Take 2', 'Voice, 4 bars', '0:08'],
-                ['Take 1', 'Bass, 8 bars', '0:16']
-              ].filter((take) => take.join(' ').toLowerCase()
-                .includes(going.find.trim().toLowerCase())
+              ownList(going.takes.filter((take) => take.join(' ')
+                .toLowerCase().includes(going.find.trim().toLowerCase())
               ).map(([name, about, end]) => [
                 name, about, name === going.take, () => {
                   going.take = name
                   again()
-                }, end
+                }, end, [
+                  ['Rename', () => {}, 'F2'],
+                  ['Delete', () => {
+                    going.takes = going.takes.filter(([it]) => it !== name)
+                    again()
+                  }, 'Delete']
+                ]
               ]), {
                 label: 'Takes',
                 empty: `No take goes by "${going.find.trim()}"`
