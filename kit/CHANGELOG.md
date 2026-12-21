@@ -7,6 +7,7 @@ is in that plugin's own `CHANGELOG.md`.
 ## 2026-12-21
 
 - A plugin with more on its page than a roomy page holds can leave the roomier densities out: `mount(build, { densities: ['regular', 'dense'] })`. The switch steps through only those, Settings offers only those, and with one there is no switch and no row. What a person chose for every editor is not changed by it: a choice the plugin cannot show is shown as the nearest closer one, and the next editor is as roomy as they asked.
+- The look is a stylesheet of its own, `kit/ui/look.css`: the type, the colours of both themes, a level's zones and the sizes density changes. `kit.css` keeps the elements. The kit's page links both, so nothing a person sees changes; a page a product brings links `look.css` and the fonts and has the same names to draw with. A plugin's `style.css` that sets the kit's names works as before.
 - A product can bring a page of its own in place of the kit's: its files are the plugin's `ASSETS`, with its own `/index.html`, and the page joins the editor with `attach()` where a page of the kit's calls `mount`. It wears the theme and density a person chose and talks with the plugin's side (`tellSide`, `onSide`). Nothing of the kit's page is built for it. `docs/decisions/0016-a-page-a-product-brings.md` says why and what follows.
 
 ## 2026-12-20

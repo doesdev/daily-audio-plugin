@@ -2263,14 +2263,15 @@
           "does": "A web view a product fills with any page it likes, with values and events passed between the page and the plugin by name, and nothing of the look or of a person's choices shared between one product's page and the next"
         }
       ],
-      "ours": "A plugin gives the kit its own files in place of the kit's page (Plugin::ASSETS) and the page joins the editor with attach where a page of the kit's calls mount. It says it is ready, wears the theme and density a person chose for every editor, and talks with the plugin's own side in the product's own words. Nothing of the kit's page is built (docs/decisions/0016).",
+      "ours": "A plugin gives the kit its own files in place of the kit's page (Plugin::ASSETS) and the page joins the editor with attach where a page of the kit's calls mount. It says it is ready, wears the theme and density a person chose for every editor, and talks with the plugin's own side in the product's own words. Nothing of the kit's page is built (docs/decisions/0016). The kit's look is a stylesheet of its own (look.css: the type, both themes' colours, a level's zones, what density changes), apart from the rules for the kit's elements, so such a page links it with the fonts and draws with the same names a person's theme sets.",
       "verdict": "under",
-      "gap": "Only the join. A page a product brings draws with its own type, colours and sizes unless it takes the kit's by hand, is not scaled to its window by the kit, and has none of the kit's tools (undo, the two states, presets, level matching, help, Settings). What such a page does better than the kit's (a line drawn against the clock, lists the page draws, a bar that folds as it narrows) is not yet in the kit for every plugin. Run in a headless page; not in a host.",
-      "next": "The look as one: the kit's type, colours, sizes and themes split from the rules for its own elements, so a page a product brings can take them. Then the window, then what such a page does better taken into the kit, then the kit's tools as pieces such a page can place (docs/decisions/0016).",
+      "gap": "The join and the names of the look. A page a product brings still has to draw with those names itself, is not scaled to its window by the kit, and has none of the kit's tools (undo, the two states, presets, level matching, help, Settings). What such a page does better than the kit's (a line drawn against the clock, lists the page draws, a bar that folds as it narrows) is not yet in the kit for every plugin. Run in a headless page; not in a host.",
+      "next": "The first product's page drawn with the look's names, so a theme colours it. Then the window, then what such a page does better taken into the kit, then the kit's tools as pieces such a page can place (docs/decisions/0016).",
       "proof": [
         "a page a product brings says it is ready and wears what a person chose",
         "a page a product brings talks with its side through the kit",
-        "what the kit says to its own page does not trouble one a product brings"
+        "what the kit says to its own page does not trouble one a product brings",
+        "the look is apart from the elements that wear it"
       ]
     }
   ]

@@ -4,6 +4,8 @@
 // this checks everywhere: a drag is one gesture, the host's word wins.
 
 import test from 'mvt'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
   densityFor, describe,
@@ -1875,3 +1877,32 @@ test('a product opens in the theme it ships until a person chooses', async (
     assert.is(await tab.evaluate(`${root}.dataset.look`), 'House')
   })
 })
+
+test('the look is apart from the elements that wear it', (assert) => {
+  const read = (name) =>
+    readFileSync(join(import.meta.dirname, name), 'utf8')
+  const [look, elements, page] = ['look.css', 'kit.css', 'index.html'].map(read)
+  // What a rule is for, without what it sets or any comment.
+  const rules = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\{[^}]*\}/g, '\n').split('\n')
+    .map((line) => line.trim()).filter(Boolean)
+  // The look is said of the page as a whole, and of the glass where a
+  // level's zones read as they do in the dark: no element is styled.
+  const wide = /^:root(\[data-(theme|density)='\w+'\])?(, \.kit-glass)?$/
+  rules(look).forEach((rule) => assert.true(wide.test(rule), rule))
+  // Each name a theme may set, and what density changes, is set there
+  // and nowhere at the root of the elements' sheet.
+  const names = ['--font', '--ground', '--sheet', '--ink', '--soft',
+    '--touch', '--glass', '--g-ink', '--chosen', '--glow', '--z-green',
+    '--num', '--target', '--gap', '--pad']
+  const roots = [...elements.matchAll(/^:root[^{]*\{([^}]*)\}/gm)]
+    .map((m) => m[1]).join('\n')
+  names.forEach((name) => {
+    assert.true(look.includes(`  ${name}: `), `look.css sets ${name}`)
+    assert.false(roots.includes(`${name}: `), `kit.css sets ${name}`)
+  })
+  // The kit's own page takes the look first, then its elements.
+  const at = (href) => page.indexOf(`href="kit/${href}"`)
+  assert.true(at('look.css') > 0 && at('look.css') < at('kit.css'))
+})
+

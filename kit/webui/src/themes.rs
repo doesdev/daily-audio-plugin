@@ -36,7 +36,7 @@ pub enum Base {
 type Rgb = [u8; 3];
 
 // What ours set for the jobs a theme is checked against, which a
-// test holds to `kit.css`: sheet, ink, soft, glass, the glass's ink.
+// test holds to `look.css`: sheet, ink, soft, glass, the glass's ink.
 const DARK: [Rgb; 5] = [
     [0x28, 0x28, 0x2D],
     [0xF4, 0xF4, 0xF6],
@@ -565,7 +565,7 @@ mod tests {
 
     #[test]
     fn what_ours_set_is_what_a_theme_is_checked_against() {
-        let css = include_str!("../../ui/kit.css");
+        let css = include_str!("../../ui/look.css");
         let (light, rest) = css.split_once(":root[data-theme='dark']").unwrap();
         let dark = rest.split_once('}').unwrap().0;
         let set = |block: &str, name: &str| {
