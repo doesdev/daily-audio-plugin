@@ -634,6 +634,15 @@ export const stereoTrail = (trail, signal) => {
   ].slice(-TRAIL_MOST)
 }
 
+// How far a header folds: the fewest steps, tried in order from none,
+// at which it fits, and every step when it fits at none. `fits(n)`
+// lays it out with the first `n` steps folded and says whether it
+// holds. Taken from the first product that brings its own page, whose
+// bar keeps to one line this way.
+export const foldsFor = (fits, count) =>
+  Array.from({ length: count + 1 }, (_, n) => n)
+    .find((n) => fits(n)) ?? count
+
 // Readings that carry their time, as lines across a picture drawn
 // against the clock: `readings` are { at, value } oldest first, `at`
 // in seconds, a null value a break in the line. The newest sits
@@ -2647,11 +2656,41 @@ export const header = (ui, opts = {}) => {
       h('span.kit-mark', { role: 'img', 'aria-label': 'DAP' }),
       name(ui.name),
       note)
-  return h('header.kit-header', {},
+  return folding(h('header.kit-header', {},
     heading,
     presetPill(ui),
     opts.extra,
-    h('div.kit-tools', {}, tools(ui)))
+    h('div.kit-tools', {}, tools(ui))))
+}
+
+// What a header with more than its window holds puts away, in order,
+// each staying away for every step after it (`kit.css` reads them
+// from `data-fold`). Only what has another home goes: density and the
+// theme are both in Settings, which stays. Then the gaps close up.
+// Last, undo and redo, which the keyboard still does. Nothing of the
+// plugin's own, and nothing that is the only way to something, is
+// ever folded.
+const FOLDS = ['density', 'theme', 'tight', 'undo']
+
+const folding = (bar) => {
+  let busy = false
+  const fold = (n) => {
+    if (n) bar.dataset.fold = FOLDS.slice(0, n).join(' ')
+    else delete bar.dataset.fold
+    return bar.scrollWidth <= bar.clientWidth + 1
+  }
+  const fit = () => {
+    if (busy || !bar.isConnected) return
+    busy = true
+    fold(foldsFor(fold, FOLDS.length))
+    busy = false
+  }
+  // After the size settles, not in the observer itself, which would
+  // see its own changes.
+  const watch = new ResizeObserver(() => setTimeout(fit, 0))
+  watch.observe(bar)
+  ;[...bar.children].forEach((child) => watch.observe(child))
+  return bar
 }
 
 // ---- a task that takes the window

@@ -3185,3 +3185,33 @@ test('a page a product brings asks the editor to scale it to its window', async 
   })
 })
 
+test('a header with more than its window holds folds away what Settings has',
+  async (assert) => {
+    const header = 'document.querySelector(".kit-header")'
+    const fits = `${header}.scrollWidth <= ${header}.clientWidth + 1`
+    const shown = (sel) => `(() => {
+      const el = document.querySelector(${JSON.stringify(sel)})
+      return Boolean(el && el.getClientRects().length)
+    })()`
+    // A wordmark and a transport beside every tool, in a daily
+    // plugin's window: more than it holds.
+    await onGallery('product', [], async (tab) => {
+      assert.true(await tab.evaluate(fits))
+      assert.false(await tab.evaluate(shown('.kit-density')))
+      // What stays is what has no other home: Settings, where density
+      // still is, help, and the plugin's own.
+      assert.true(await tab.evaluate(shown('.kit-settings')))
+      assert.true(await tab.evaluate(shown('.kit-help')))
+      assert.true(await tab.evaluate(shown('.kit-play')))
+    })
+  })
+
+test('a header with room folds nothing away', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-header").dataset.fold ?? ""'), '')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-density").getClientRects().length > 0'))
+  })
+})
+

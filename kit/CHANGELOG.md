@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-21
 
+- A header with more in it than its window holds folds some away, a step at a time and no further than it needs: the density and theme switches first (both are in Settings), then the gaps close up, and last undo and redo (Ctrl+Z still works). A header that fits is as it was. Before, the last tool was pushed off the window.
 - A page a product brings is scaled to its window: `attach({ size: [width, height] })` says what it was laid out for, and the editor zooms the whole view by as much as the tighter direction allows, never under half. The page then lays out in the room left over. Its own pointer sums need no change, since everything is scaled as one. The kit's own page scales itself as before.
 - A page a product brings can offer the theme in a control of its own: `attach()` also returns `look`, with `options()`, `now()`, `pick(name)` and `on(fn)`. It is the choice Settings makes and every other editor follows it.
 - A picture can be drawn every frame against the clock: `picture(ui, draw, { live: true, seconds })`. Its pen has `now` and `heard(meter)`, that meter's readings with the time each was heard, and `sweep` places them as lines running left at a steady speed with the newest at the head. For a line of what was heard that must move evenly whether or not anything is said. A picture without `live` is drawn as before, only when something changes.
