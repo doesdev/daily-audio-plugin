@@ -634,6 +634,38 @@ export const stereoTrail = (trail, signal) => {
   ].slice(-TRAIL_MOST)
 }
 
+// Readings that carry their time, as lines across a picture drawn
+// against the clock: `readings` are { at, value } oldest first, `at`
+// in seconds, a null value a break in the line. The newest sits
+// `head` px from the left and older ones run left at `speed` px a
+// second, falling off the edge; `y` says how high a value is drawn.
+// Because where a reading is depends on `now` and not on when one
+// last came, a picture drawn every frame moves evenly however
+// unevenly it is told. `tip` is where the line ends, or null when the
+// last reading is a break.
+export const sweep = (readings, { now, head, speed, y }) => {
+  const placed = readings.map(({ at, value }) => {
+    const x = head - (now - at) * speed
+    return value === null || x < 0 ? null : [x, y(value)]
+  })
+  const lines = placed.reduce((all, point, i) => {
+    if (!point) return all
+    return placed[i - 1]
+      ? [...all.slice(0, -1), [...all.at(-1), point]]
+      : [...all, [point]]
+  }, [])
+  const tip = placed.at(-1) ? lines.at(-1).at(-1) : null
+  return { lines, tip }
+}
+
+// `readings` with one more, heard at `at`, and without those older
+// than a picture `seconds` wide shows: half a second past its edge is
+// kept, so a line runs off the edge and does not stop short of it.
+export const heardSince = (readings, value, at, seconds) => [
+  ...readings.filter((reading) => reading.at >= at - seconds - 0.5),
+  { at, value }
+]
+
 // How much of its ink a moment that many seconds old still has: all
 // of it now and none once the picture has forgotten it, going fastest
 // at first, as the eye expects of something fading.
@@ -2322,6 +2354,10 @@ const inkOf = (el) => {
 // `soft`, `line`, `accent` and `hot`, and `touched`, the key of the
 // setting being dragged now or null: purple is for that alone.
 // `pen.trail(meter)` is that meter's last few seconds, oldest first.
+// `picture(ui, draw, { live: true, seconds })` is drawn every frame
+// instead of when something changes: its pen also has `now`, the
+// clock in seconds, and `heard(meter)`, that meter's readings over
+// the last `seconds` (6 unless said) as { at, value }, for `sweep`.
 // `pen.signal` is the sound itself while audio runs, or null: `{ rate,
 // input, output }`, the latest samples each way. `steady` finds where
 // to start drawing one so it stands still, and `spectrum` turns one
@@ -2356,8 +2392,30 @@ export const picture = (ui, draw, opts = {}) => {
       touched: ui.touched(),
       trail: ui.trail,
       signal: ui.store.get().signal,
+      ...live(),
       ...inkOf(el)
     })
+  }
+  // A live picture is drawn every frame against the clock, for what
+  // moves whether or not anything is said: a line of what was heard.
+  // Each frame it notes every meter as it then stands, with the time,
+  // and hands the pen the clock and those readings.
+  let heard = []
+  const clock = () => window.performance.now() / 1000
+  const live = () => {
+    if (!opts.live) return {}
+    const now = clock()
+    heard = heardSince(heard, ui.store.get().levels, now, opts.seconds ?? 6)
+    return {
+      now,
+      heard: (meter) => heard.map(({ at, value }) =>
+        ({ at, value: value[meter.index] ?? 0 }))
+    }
+  }
+  const run = () => {
+    // Not while it is off the page or has no room: nothing to draw on.
+    if (el.isConnected && canvas.clientWidth) paint()
+    requestAnimationFrame(run)
   }
   const ask = () => {
     if (queued) return
@@ -2375,7 +2433,7 @@ export const picture = (ui, draw, opts = {}) => {
   // may size itself once it is laid out, as the knob of two rings
   // does. Drawn again at the new size, it is never shown stretched.
   new ResizeObserver(ask).observe(el)
-  requestAnimationFrame(paint)
+  requestAnimationFrame(opts.live ? run : paint)
   // For a picture of something neither a setting nor a meter nor the
   // side's words: the product says when that has changed.
   el.refresh = ask

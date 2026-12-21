@@ -8,7 +8,7 @@ import {
   slider, play, record, openTask, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows, equaliser, eitherSide, attach
+  follows, equaliser, eitherSide, attach, sweep
 } from './kit/kit.js'
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
@@ -261,6 +261,14 @@ const PAGES = {
         value(ui.p.output, { ui, bipolar: true })),
       foot(ui, follows(ui)))
   ],
+  live: (ui) => [
+    glass(
+      header(ui, { note: 'Drawn against the clock' }),
+      stage(
+        picture(ui, swept(ui, 'live'), { live: true, seconds: 4 }),
+        picture(ui, swept(ui, 'still')))),
+    sheet(values(value(ui.p.drive, { ui })), foot(ui))
+  ],
   mirror: (ui) => [
     glass(header(ui), stage(picture(ui, curve(ui)))),
     sheet(
@@ -274,6 +282,38 @@ const PAGES = {
 const CLOSE = {
   close: ['regular', 'dense'],
   closest: ['dense']
+}
+
+// A line of the level as it was heard, swept across against the
+// clock, beside the same drawn only when something changes. Each
+// counts its draws, and the live one leaves what it heard to be read.
+window.drawn = { live: 0, still: 0 }
+const swept = (ui, key) => (pen) => {
+  const { ctx, width, height } = pen
+  window.drawn[key] += 1
+  if (!pen.heard) return
+  const heard = pen.heard(ui.m.level)
+  window.heard = heard
+  window.now = pen.now
+  const { lines, tip } = sweep(heard, {
+    now: pen.now,
+    head: width - 24,
+    speed: (width - 24) / 4,
+    y: (level) => height * (0.9 - level * 0.8)
+  })
+  ctx.lineWidth = 2
+  ctx.lineJoin = 'round'
+  ctx.strokeStyle = pen.ink
+  lines.forEach((line) => {
+    ctx.beginPath()
+    line.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+    ctx.stroke()
+  })
+  if (!tip) return
+  ctx.fillStyle = pen.ink
+  ctx.beginPath()
+  ctx.arc(tip[0], tip[1], 4, 0, Math.PI * 2)
+  ctx.fill()
 }
 
 // A product with a page of its own: its own markup, joined to the

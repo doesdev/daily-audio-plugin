@@ -386,6 +386,8 @@ draws one cycle of a wave before and after its shaper, over the level
 that went out. `picture(ui, draw, { drag: { x, y } })` makes the
 picture the control: dragging across moves `x` and up moves `y`.
 
+`picture(ui, draw, { live: true, seconds: 4 })` is drawn every frame, for what moves whether or not anything is said. Its pen also has `now` (the clock, in seconds) and `heard(meter)` (that meter's readings over those seconds as `{ at, value }`), and `sweep(readings, { now, head, speed, y })` turns them into lines that run left at a steady speed with the newest at `head`.
+
 `ui/style.css` comes after the kit's and may set its tokens (`kit/ui/look.css`) or anything else. Every file the page needs
 is listed in `ASSETS` in `src/lib.rs`; the screenshots are taken from
 the page as the binary serves it, so a file left out shows up as a

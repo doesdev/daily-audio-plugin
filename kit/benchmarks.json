@@ -2273,6 +2273,27 @@
         "what the kit says to its own page does not trouble one a product brings",
         "the look is apart from the elements that wear it"
       ]
+    },
+    {
+      "id": "a-picture-against-the-clock",
+      "what": "A picture of something that moves all the time, such as a line of the pitch or the level as it was heard, moving evenly however unevenly the plugin tells it",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Celemony Melodyne and Antares Auto-Tune Pro",
+          "does": "A pitch line that scrolls across the editor at the display's own rate while sound plays, steady whatever the host's block size"
+        }
+      ],
+      "ours": "picture(ui, draw, { live: true }) is drawn every frame. Its pen has the clock and each meter's readings with the time they were heard, and sweep places them by that clock: the newest at the head, older ones running left at a steady speed, a reading that is no reading a break in the line. Taken from the first product that brings its own page, where it was made for a sung line (docs/decisions/0016).",
+      "verdict": "under",
+      "gap": "Between two readings the line holds the last one, so at thirty readings a second a fast slide is drawn as small steps where the leaders draw a curve. Only meters are kept with their time: what a plugin's own side says is not. No plugin of ours uses it yet, and it has run in a headless page and not in a host.",
+      "next": "The readings a side says kept with their time too, and the first product's stage drawn with this in place of its own.",
+      "proof": [
+        "readings that carry their time are swept across at a steady speed",
+        "a reading is kept with its time for as long as it is on the picture",
+        "a live picture is drawn every frame, with nothing said to it",
+        "a live picture has each reading with the time it was heard"
+      ]
     }
   ]
 }

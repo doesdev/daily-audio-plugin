@@ -3088,3 +3088,45 @@ test('what the kit says to its own page does not trouble one a product brings',
     })
   })
 
+test('a live picture is drawn every frame, with nothing said to it', async (
+  assert
+) => {
+  const drawn = (key) => `window.drawn[${JSON.stringify(key)}]`
+  const wait = 'new Promise((r) => setTimeout(() => r(true), 400))'
+  await onGallery('live', [], async (tab) => {
+    await tab.evaluate(wait)
+    const [live, still] = [await tab.evaluate(drawn('live')),
+      await tab.evaluate(drawn('still'))]
+    await tab.evaluate(wait)
+    // Nothing was said in between: the live one kept on, and the one
+    // drawn only when something changes did not.
+    assert.true(await tab.evaluate(drawn('live')) - live >= 5,
+      `${await tab.evaluate(drawn('live'))} after ${live}`)
+    assert.is(await tab.evaluate(drawn('still')), still)
+  })
+})
+
+test('a live picture has each reading with the time it was heard', async (
+  assert
+) => {
+  const say = (level) => `window.kit.receive({
+    type: 'meters', levels: [${level}, 0.5], levelTexts: ['', '']
+  }) ?? true`
+  const wait = (ms) => `new Promise((r) => setTimeout(() => r(true), ${ms}))`
+  await onGallery('live', [], async (tab) => {
+    await tab.evaluate(say(0.25))
+    await tab.evaluate(wait(250))
+    await tab.evaluate(say(0.75))
+    await tab.evaluate(wait(100))
+    const heard = await tab.evaluate('window.heard')
+    const first = heard.find((r) => r.value === 0.25)
+    const next = heard.find((r) => r.value === 0.75)
+    assert.true(Boolean(first && next), JSON.stringify(heard.slice(-4)))
+    // A quarter of a second apart as they were said, by the clock the
+    // picture is drawn against, and the clock has moved on since.
+    assert.true(Math.abs(next.at - first.at - 0.25) < 0.08,
+      `${next.at - first.at}`)
+    assert.true(await tab.evaluate('window.now') > next.at)
+  })
+})
+
