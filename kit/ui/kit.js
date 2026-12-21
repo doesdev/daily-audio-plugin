@@ -1425,6 +1425,25 @@ const matchTheme = () => {
   say('theme', 'system')
 }
 
+// The theme as a choice, for Settings and for a page a product brings
+// that offers it as a control of its own: what there is to pick, which
+// is picked, and picking one. Match is no theme of a person's own:
+// the product's, or the computer's light or dark.
+const themeOptions = () =>
+  ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match']
+
+const themeNow = () => {
+  if (!savedTheme()) return 'Match'
+  const base = currentTheme()
+  return currentLook() ?? base[0].toUpperCase() + base.slice(1)
+}
+
+const pickTheme = (pick) => (pick === 'Match'
+  ? matchTheme()
+  : setTheme(themes.some(({ name }) => name === pick)
+    ? pick
+    : pick.toLowerCase()))
+
 // What this plugin offers, set once as the page is built.
 let densities = DENSITIES
 
@@ -1680,6 +1699,8 @@ export const mount = (build, opts = {}) => {
 // root, and the kit's colours and sizes with them where the page
 // links the kit's stylesheet), and the page talks with the plugin's
 // own side: `tellSide` and `onSide`, as they are for any page.
+// `look` is the theme as a choice (`options()`, `now()`, `pick(name)`,
+// `on(fn)`), for a page that offers it in a control of its own.
 // `opts.hear` is given whatever else the kit says (its hello, its
 // meters, settings moved outside the page) for a page that wants it;
 // one whose side says all of that in the product's words leaves it out.
@@ -1696,7 +1717,17 @@ export const attach = (opts = {}) => {
   }
   window.kit = { receive, tellSide, onSide }
   post({ type: 'ready' })
-  return { tellSide, onSide }
+  // The theme, for a page that offers it as a control of its own in
+  // place of the kit's Settings: `on` is told when it changes, here or
+  // in another editor, or when the themes there are do.
+  const look = {
+    options: themeOptions,
+    now: themeNow,
+    pick: pickTheme,
+    on: (fn) => ['kit-theme', 'kit-choices'].forEach((name) =>
+      window.addEventListener(name, fn))
+  }
+  return { tellSide, onSide, look }
 }
 
 // ---- how still the pitch is (kit_dsp::Stillness)
@@ -3400,9 +3431,6 @@ const qualityRows = (ui, kept) => {
 const settingsPanel = (ui) => () => {
   const body = h('div.kit-prefs')
   const kept = { reach: null, at: null }
-  const saved = () => {
-    try { return window.localStorage.getItem(THEME_KEY) } catch { return null }
-  }
   const title = (text) => text[0].toUpperCase() + text.slice(1)
   let at = 0
   // What is for every plugin, by what it changes, then this plugin's
@@ -3412,13 +3440,7 @@ const settingsPanel = (ui) => () => {
       ['Theme', themesLeft.standing
         ? `${themesLeft.standing} unless told`
         : 'Follows the computer unless told',
-        ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match'],
-        saved() ? currentLook() ?? title(currentTheme()) : 'Match',
-        (pick) => (pick === 'Match'
-          ? matchTheme()
-          : setTheme(themes.some(({ name }) => name === pick)
-            ? pick
-            : pick.toLowerCase()))],
+        themeOptions(), themeNow(), pickTheme],
       ...(densities.length < 2
         ? []
         : [['Density', 'How much is shown at once', densities.map(title),

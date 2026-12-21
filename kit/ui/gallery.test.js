@@ -3130,3 +3130,26 @@ test('a live picture has each reading with the time it was heard', async (
   })
 })
 
+test('a page a product brings can offer the theme as its own control', async (
+  assert
+) => {
+  const look = 'window.own.look'
+  await onGallery('own', [], async (tab) => {
+    assert.deepEqual(await tab.evaluate(`${look}.options()`),
+      ['Light', 'Dark', 'Match'])
+    assert.is(await tab.evaluate(`${look}.now()`), 'Dark')
+    await tab.evaluate(`${look}.on(() => { window.looked = ${look}.now() })`)
+    await tab.evaluate(`${look}.pick('Light') ?? true`)
+    assert.is(await tab.evaluate('document.documentElement.dataset.theme'),
+      'light')
+    assert.is(await tab.evaluate('window.looked'), 'Light')
+    // Said to the host as Settings says it, for every other editor.
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'choice', key: 'theme', value: 'light' })
+    await tab.evaluate(`${look}.pick('Match') ?? true`)
+    assert.is(await tab.evaluate(`${look}.now()`), 'Match')
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'choice', key: 'theme', value: 'system' })
+  })
+})
+

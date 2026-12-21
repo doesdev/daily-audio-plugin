@@ -321,6 +321,7 @@ const swept = (ui, key) => (pen) => {
 const own = () => {
   const app = document.getElementById('app')
   const kit = attach()
+  window.own = kit
   const heard = document.createElement('output')
   heard.className = 'own-heard'
   kit.onSide((data) => { heard.textContent = JSON.stringify(data) })
