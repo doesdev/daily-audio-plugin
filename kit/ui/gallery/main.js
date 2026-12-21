@@ -320,7 +320,8 @@ const swept = (ui, key) => (pen) => {
 // kit's editor with `attach` and nothing of the kit's page built.
 const own = () => {
   const app = document.getElementById('app')
-  const kit = attach()
+  // Laid out for a window half the size of the gallery's.
+  const kit = attach({ size: [410, 268] })
   window.own = kit
   const heard = document.createElement('output')
   heard.className = 'own-heard'

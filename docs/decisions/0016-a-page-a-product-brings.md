@@ -21,7 +21,7 @@ The owner's rule for the choice was that work already done counts for nothing ei
 ## What follows, in order
 
 1. The look as one. The kit's type, colours, sizes and themes are split from the rules for the kit's own elements, so a page a product brings can take them without taking the elements. A theme's jobs (docs/themes.md) then colour both. The split is done (`kit/ui/look.css`); the first product's page drawn with those names is not.
-2. The window as one: scaling to the window, and the sizes a product asks for.
+2. The window as one: scaling to the window, and the sizes a product asks for. Done as far as can be here: the page says what it was laid out for and asks the editor to zoom the whole view, which keeps a page the kit did not write from needing any of its pointer sums changed. The editor's part runs only on Windows and has not been seen to work.
 3. From such a page into the kit, each with its own tests and benchmark: a picture drawn every frame against the clock from readings that carry their time (done: `picture` with `live`, and `sweep`); a list the page draws in place of the system's; a header that folds as it narrows, one step at a time.
 4. From the kit onto such a page, as pieces that can be placed without the kit's layout: Settings, help, presets, undo and the two states.
 

@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-21
 
+- A page a product brings is scaled to its window: `attach({ size: [width, height] })` says what it was laid out for, and the editor zooms the whole view by as much as the tighter direction allows, never under half. The page then lays out in the room left over. Its own pointer sums need no change, since everything is scaled as one. The kit's own page scales itself as before.
 - A page a product brings can offer the theme in a control of its own: `attach()` also returns `look`, with `options()`, `now()`, `pick(name)` and `on(fn)`. It is the choice Settings makes and every other editor follows it.
 - A picture can be drawn every frame against the clock: `picture(ui, draw, { live: true, seconds })`. Its pen has `now` and `heard(meter)`, that meter's readings with the time each was heard, and `sweep` places them as lines running left at a steady speed with the newest at the head. For a line of what was heard that must move evenly whether or not anything is said. A picture without `live` is drawn as before, only when something changes.
 - A plugin with more on its page than a roomy page holds can leave the roomier densities out: `mount(build, { densities: ['regular', 'dense'] })`. The switch steps through only those, Settings offers only those, and with one there is no switch and no row. What a person chose for every editor is not changed by it: a choice the plugin cannot show is shown as the nearest closer one, and the next editor is as roomy as they asked.

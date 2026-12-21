@@ -1554,6 +1554,31 @@ const fitTo = (root, base) => {
   fit()
 }
 
+// How a page a product brings fills its window. The kit's own page
+// scales itself, which it can because it knows every sum it does with
+// the pointer. A page the kit did not write is scaled from outside:
+// it asks the editor to zoom the whole view, so its window, its
+// pointer and everything it measures are scaled as one and none of
+// its own sums change. Laid out for `base`, it is zoomed by as much
+// as the tighter direction of the window allows, as the kit's page
+// is, and then has whatever room is left over to lay out in. The page
+// sees less room once it is zoomed, so the window is worked out from
+// what it sees and the zoom it last asked for, and it asks again only
+// when that changes.
+const fitWindow = (base) => {
+  let zoom = 1
+  const fit = () => {
+    const room = [window.innerWidth * zoom, window.innerHeight * zoom]
+    const want = Math.round(fitScale(room, base) * 1000) / 1000
+    // Within a hundredth is the rounding of what it sees, not a change.
+    if (Math.abs(want - zoom) < 0.01) return
+    zoom = want
+    post({ type: 'zoom', value: want })
+  }
+  window.addEventListener('resize', fit)
+  fit()
+}
+
 // Builds the page once the host says hello. `build` gets the handles
 // and returns a node or a list of them. `opts.density` is the density
 // the plugin starts in until the person picks one, `opts.densities`
@@ -1699,6 +1724,8 @@ export const mount = (build, opts = {}) => {
 // root, and the kit's colours and sizes with them where the page
 // links the kit's stylesheet), and the page talks with the plugin's
 // own side: `tellSide` and `onSide`, as they are for any page.
+// `opts.size` is the size the page was laid out for: given it, the
+// editor is asked to scale the whole page to its window.
 // `look` is the theme as a choice (`options()`, `now()`, `pick(name)`,
 // `on(fn)`), for a page that offers it in a control of its own.
 // `opts.hear` is given whatever else the kit says (its hello, its
@@ -1717,6 +1744,7 @@ export const attach = (opts = {}) => {
   }
   window.kit = { receive, tellSide, onSide }
   post({ type: 'ready' })
+  if (opts.size) fitWindow(opts.size)
   // The theme, for a page that offers it as a control of its own in
   // place of the kit's Settings: `on` is told when it changes, here or
   // in another editor, or when the themes there are do.

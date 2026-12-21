@@ -211,6 +211,13 @@ impl Panel {
                 if heard || link.choices.hear(req.body()) {
                     return;
                 }
+                // A page a product brings is scaled from here, whole.
+                if let Some(zoom) = bridge::zoom(req.body()) {
+                    if let Some(view) = link.view.borrow().as_ref() {
+                        let _ = view.zoom(zoom);
+                    }
+                    return;
+                }
                 let kept = presets::dir(&link.spec)
                     .and_then(|dir| presets::handle(&link.spec, &dir, req.body()));
                 if let Some(now) = kept {
