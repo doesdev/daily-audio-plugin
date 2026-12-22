@@ -5,7 +5,7 @@
 use crate::events::{from_event, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
-use kit::{Desk, Keep, Plugin, Runner, Sample, Shared, Spec, state};
+use kit::{Desk, Keep, Plugin, Role, Runner, Sample, Shared, Spec, state};
 use std::slice;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -470,7 +470,15 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
             _ => channels,
         };
         copy_wstring(name, &mut info.name);
-        info.busType = BusTypes_::kMain as BusType;
+        // An instrument that listens has no channel of its own to be
+        // handed: told as a sidechain, a host offers to route one.
+        let listens = input
+            && media as MediaTypes == MediaTypes_::kAudio
+            && self.spec.info.role == Role::Instrument;
+        info.busType = match listens {
+            true => BusTypes_::kAux,
+            false => BusTypes_::kMain,
+        } as BusType;
         info.flags = BusInfo_::BusFlags_::kDefaultActive as u32;
         kResultOk
     }

@@ -213,3 +213,22 @@ fn the_entry_points_of_a_library_that_names_several_list_them_all() {
     );
     unsafe { (*plugin).destroy.expect("destroy")(plugin) };
 }
+
+// An instrument that listens: it is sung into and plays notes.
+struct Sung;
+plain!(
+    Sung,
+    Info {
+        audio_in: 2,
+        midi_out: true,
+        vst3_controller: [0xd0d0_0005, 2, 3, 4],
+        ..info("Sung", "dev.kit.sung", 5, Role::Instrument)
+    },
+    SETTINGS
+);
+
+#[test]
+fn an_instrument_that_listens_is_told_to_a_host_as_one_with_a_sidechain() {
+    kit_vst3::testing::conforms::<Sung>();
+    kit_clap::testing::conforms::<Sung>();
+}
