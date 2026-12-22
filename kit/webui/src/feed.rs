@@ -41,17 +41,9 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
     let ticks = Cell::new(0);
     let worded = Cell::new(0);
     Box::new(move || {
-        // What the plugin's own side has to say comes first: it is
-        // seldom anything, and the sound can wait a tick.
-        let said = link
-            .borrow()
-            .as_ref()
-            .and_then(|scope| scope.side()?.said());
-        if let Some(said) = said {
-            return Some(bridge::side(&said));
-        }
-        // Then what it has meters say, when that has changed, and now
-        // and then for a page that opened late.
+        // What the plugin's own side has meters say comes first, when
+        // that has changed, and now and then for a page that opened
+        // late.
         let words = link.borrow().as_ref().and_then(|scope| scope.side());
         let words = words.map(|reach| reach.words());
         if let Some((version, words)) = words
@@ -79,6 +71,18 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
             return Some(bridge::links(&spec, &link.as_ref()?.links));
         }
         sound()
+    })
+}
+
+/// Everything the plugin's own side has said to its page since the
+/// last tick, in order, as messages for it. All of it every tick: a
+/// side that shows something moving may say several things between two
+/// ticks, and a page handed one of them at a time falls further
+/// behind for as long as it goes on.
+pub fn said(link: &ScopeLink) -> Vec<String> {
+    let side = link.borrow().as_ref().and_then(|scope| scope.side());
+    side.map_or(Vec::new(), |reach| {
+        reach.all_said().iter().map(|s| bridge::side(s)).collect()
     })
 }
 
@@ -376,29 +380,45 @@ mod tests {
         let keep = Arc::new(kit::Keep::new(|_| None));
         let desk = kit::Desk::start(Box::new(Echo), &shared, &keep, 0);
         let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
-        let (hear, feed) = (learner(SPEC, link.clone()), live(SPEC, link));
+        let hear = learner(SPEC, link.clone());
 
         assert!(hear(r#"{"type":"side","data":{"edit":[1,2,3]}}"#));
-        // The side's words reach the page before anything else does,
-        // one a tick, as it gave them.
-        let told = |text: String| serde_json::from_str::<serde_json::Value>(&text).unwrap();
+        // The side's words reach the page as it gave them, in order.
+        let told = |text: &String| serde_json::from_str::<serde_json::Value>(text).unwrap();
         assert_eq!(
-            told(feed().unwrap()),
-            serde_json::json!({ "type": "side", "data": { "edit": [1, 2, 3] } })
+            said(&link).iter().map(told).collect::<Vec<_>>(),
+            [
+                serde_json::json!({ "type": "side", "data": { "edit": [1, 2, 3] } }),
+                serde_json::json!({ "type": "side", "data": "not json at all" }),
+            ]
         );
-        assert_eq!(
-            told(feed().unwrap()),
-            serde_json::json!({ "type": "side", "data": "not json at all" })
-        );
-        let next = feed().map(told);
-        assert!(next.as_ref().is_none_or(|msg| msg["type"] != "side"));
+        assert!(said(&link).is_empty());
 
         // With the instance gone, the page's words are still taken as
         // the plugin's own and go nowhere.
         drop(desk);
         assert!(hear(r#"{"type":"side","data":1}"#));
-        let next = feed().map(told);
-        assert!(next.is_none_or(|msg| msg["type"] != "side"));
+        assert!(said(&link).is_empty());
+    }
+
+    #[test]
+    fn a_page_is_never_behind_what_its_side_says_however_much_that_is() {
+        let shared = Arc::new(kit::Shared::new(&SPEC));
+        let keep = Arc::new(kit::Keep::new(|_| None));
+        let _desk = kit::Desk::start(Box::new(Echo), &shared, &keep, 0);
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let hear = learner(SPEC, link.clone());
+        // A side that says several things between two ticks, for ten
+        // seconds: a line as it is sung and where a loop is. Each tick
+        // the page has the newest of them, and nothing is dropped.
+        for tick in 0..300 {
+            for _ in 0..3 {
+                assert!(hear(&format!(r#"{{"type":"side","data":{tick}}}"#)));
+            }
+            let now = said(&link);
+            assert_eq!(now.len(), 6, "tick {tick}");
+            assert_eq!(now[4], bridge::side(&tick.to_string()), "tick {tick}");
+        }
     }
 
     // Names the one meter whatever it is told.

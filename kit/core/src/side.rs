@@ -334,6 +334,13 @@ impl Reach {
     pub fn said(&self) -> Option<String> {
         held(&self.0.upgrade()?.said).pop_front()
     }
+
+    /// Everything it has to say to the page by now, in order.
+    pub fn all_said(&self) -> Vec<String> {
+        self.0
+            .upgrade()
+            .map_or(Vec::new(), |inner| held(&inner.said).drain(..).collect())
+    }
 }
 
 // How often the ring is emptied, and how many of those go by between

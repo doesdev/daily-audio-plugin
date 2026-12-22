@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-22
 
+- Everything a plugin's side says reaches its page at the next tick. It went one message a tick, so a side that said more than thirty a second, a line as it is sung and where a loop is say, left its page further behind for as long as it went on, by as much as eight seconds, and then lost the oldest.
 - An instrument that takes audio in (`Role::Instrument` with `audio_in`) has it told to a VST3 host as a sidechain and not as its main input, so a host offers to route a track to it. No plugin in the line-up is one yet.
 - A plugin's side is told when a project has been opened (`Side::opened`) and when one is about to be saved (`Side::saving`), both before the host's own call returns. Before, a side found a project at its next tick, so a host that opened one and rendered it at once could play its first blocks without what the side makes of it, and a save had only what the side happened to have put. What `process` sent back before the save is heard before it, and what it sent before another project opened is never taken for the new one's. A side that does neither is as it was.
 

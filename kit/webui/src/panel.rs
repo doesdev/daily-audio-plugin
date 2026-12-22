@@ -4,7 +4,7 @@
 
 use crate::bridge::{self, Action};
 use crate::choices::Choices;
-use crate::feed::{Feed, Hear};
+use crate::feed::{Feed, Hear, ScopeLink, said};
 use crate::presets;
 use crate::window::{self, Hwnd};
 use kit::Spec;
@@ -48,6 +48,9 @@ struct Link {
     sent: RefCell<Vec<f64>>,
     // What else there is to tell the page each tick: the sound itself.
     feed: RefCell<Option<Feed>>,
+    // The way to the plugin's own side, if it has one: what it says
+    // goes to the page as it comes.
+    side: RefCell<Option<ScopeLink>>,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
     // What the person has chosen for every editor, where there is
@@ -95,6 +98,20 @@ impl Link {
         // After the hello, so the page is there to hear it.
         for kept in self.choices.tell(hello) {
             self.send(&kept);
+        }
+        // The side's own words, all there are by now, in one go: a
+        // script for each would be a crossing into the page for each.
+        let words = self.side.borrow().as_ref().map_or(Vec::new(), said);
+        if !words.is_empty()
+            && let Some(view) = self.view.borrow().as_ref()
+        {
+            // One the page trips on does not cost it the rest.
+            let _ = view.evaluate_script(&format!(
+                "for (const msg of [{}]) {{ \
+                 try {{ window.kit?.receive(msg) }} \
+                 catch (ex) {{ console.error(ex) }} }}",
+                words.join(",")
+            ));
         }
         let more = self.feed.borrow().as_ref().and_then(|feed| feed());
         if let Some(msg) = more {
@@ -179,6 +196,7 @@ impl Panel {
             view: RefCell::new(None),
             want_hello: Cell::new(false),
             feed: RefCell::new(None),
+            side: RefCell::new(None),
             hear: RefCell::new(None),
             choices: Choices::installed(spec.themes),
         });
@@ -243,6 +261,12 @@ impl Panel {
     /// Has `feed` asked each tick for something more to tell the page.
     pub fn feed(&self, feed: Feed) {
         *self.link.feed.borrow_mut() = Some(feed);
+    }
+
+    /// Has what the plugin's own side says told to the page, by the
+    /// way to it that `link` holds.
+    pub fn side(&self, link: ScopeLink) {
+        *self.link.side.borrow_mut() = Some(link);
     }
 
     /// Has `hear` offered each message from the page first.

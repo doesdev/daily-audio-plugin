@@ -129,6 +129,7 @@ impl Editor {
                 crate::controller::ask_restart(&handler, &link);
                 live()
             }));
+            panel.side(scope.clone());
             panel.hear(kit_webui::feed::learner(self.spec, scope));
         }
 
