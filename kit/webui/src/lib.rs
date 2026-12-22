@@ -7,6 +7,8 @@
 pub mod bridge;
 pub mod choices;
 pub mod docs;
+#[cfg(windows)]
+mod drag;
 pub mod feed;
 #[cfg(windows)]
 mod panel;

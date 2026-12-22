@@ -4,10 +4,11 @@
 
 use crate::bridge::{self, Action};
 use crate::choices::Choices;
-use crate::feed::{Feed, Hear};
+use crate::drag;
+use crate::feed::{Feed, Hear, ScopeLink, said};
 use crate::presets;
 use crate::window::{self, Hwnd};
-use kit::Spec;
+use kit::{Ask, Spec};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroIsize;
@@ -38,8 +39,10 @@ const TICK_MS: u32 = 33;
 // What the IPC handler and the tick share.
 struct Link {
     spec: Spec,
-    // The window the host gave us, which gets the keyboard back.
+    // The window the host gave us, which gets the keyboard back, and
+    // ours inside it, which a drag starts from.
     parent: Hwnd,
+    hwnd: Cell<Hwnd>,
     values: Values,
     on_action: OnAction,
     pull: Pull,
@@ -48,6 +51,9 @@ struct Link {
     sent: RefCell<Vec<f64>>,
     // What else there is to tell the page each tick: the sound itself.
     feed: RefCell<Option<Feed>>,
+    // The way to the plugin's own side, if it has one: what it says
+    // goes to the page as it comes.
+    side: RefCell<Option<ScopeLink>>,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
     // What the person has chosen for every editor, where there is
@@ -70,7 +76,25 @@ impl Link {
         }
     }
 
+    // What the plugin's own side has asked of the window. A drag runs
+    // its own message loop, so it starts here on the timer and not
+    // inside the webview's message event, and with nothing borrowed:
+    // ticks go on under it.
+    fn answer(&self) {
+        let side = self.side.borrow().as_ref().and_then(way_to);
+        let Some(side) = side else { return };
+        side.answer(|ask| match ask {
+            Ask::Keyboard => {
+                window::focus(self.parent);
+                Ok(())
+            }
+            Ask::Drag(file) => drag::drag(self.hwnd.get(), file).map(|_| ()),
+            Ask::Show(file) => drag::reveal(file),
+        });
+    }
+
     fn tick(&self) {
+        self.answer();
         (self.pull)();
         let now: Vec<f64> = self.values.iter().map(Cell::get).collect();
         let count = self.spec.params.len().min(now.len());
@@ -96,11 +120,29 @@ impl Link {
         for kept in self.choices.tell(hello) {
             self.send(&kept);
         }
+        // The side's own words, all there are by now, in one go: a
+        // script for each would be a crossing into the page for each.
+        let words = self.side.borrow().as_ref().map_or(Vec::new(), said);
+        if !words.is_empty()
+            && let Some(view) = self.view.borrow().as_ref()
+        {
+            // One the page trips on does not cost it the rest.
+            let _ = view.evaluate_script(&format!(
+                "for (const msg of [{}]) {{ \
+                 try {{ window.kit?.receive(msg) }} \
+                 catch (ex) {{ console.error(ex) }} }}",
+                words.join(",")
+            ));
+        }
         let more = self.feed.borrow().as_ref().and_then(|feed| feed());
         if let Some(msg) = more {
             self.send(&msg);
         }
     }
+}
+
+fn way_to(link: &ScopeLink) -> Option<kit::Reach> {
+    link.borrow().as_ref().and_then(|scope| scope.side())
 }
 
 /// The asset at `path`, or 404.
@@ -172,6 +214,7 @@ impl Panel {
         let link = Rc::new(Link {
             spec,
             parent,
+            hwnd: Cell::new(std::ptr::null_mut()),
             sent: RefCell::new(vec![f64::NAN; values.len()]),
             values,
             on_action,
@@ -179,6 +222,7 @@ impl Panel {
             view: RefCell::new(None),
             want_hello: Cell::new(false),
             feed: RefCell::new(None),
+            side: RefCell::new(None),
             hear: RefCell::new(None),
             choices: Choices::installed(spec.themes),
         });
@@ -193,6 +237,7 @@ impl Panel {
             TICK_MS,
             Box::new(move || Rc::clone(&ticker).tick()),
         )?;
+        link.hwnd.set(hwnd);
         let ipc = Rc::downgrade(&link);
         let mut context = WebContext::new(Some(data_dir(&spec)));
         let built = WebViewBuilder::new_with_web_context(&mut context)
@@ -243,6 +288,12 @@ impl Panel {
     /// Has `feed` asked each tick for something more to tell the page.
     pub fn feed(&self, feed: Feed) {
         *self.link.feed.borrow_mut() = Some(feed);
+    }
+
+    /// Has what the plugin's own side says told to the page and what
+    /// it asks of the window done, by the way to it that `link` holds.
+    pub fn side(&self, link: ScopeLink) {
+        *self.link.side.borrow_mut() = Some(link);
     }
 
     /// Has `hear` offered each message from the page first.
