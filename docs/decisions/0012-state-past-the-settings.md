@@ -69,6 +69,8 @@ build had saved. This is how the kit takes both, for any plugin.
    by counting down: the host's side holds everything it has handed
    over until the audio thread has let go, and frees it there.
 
+9. **A project an earlier release saved** (added 22 December 2026). `Plugin::adopt` is for what a plugin saved before it was built on the kit. A plugin already on it may also change its mind: some settings follow others, or something it keeps, and a release that moves what they follow should move them in a project whose owner never touched them. `Plugin::reopened` is given the settings and the parts as saved and may change the settings. It sits in `state::load`, the one reader (5), so the two halves of a VST3 and a CLAP agree, and it runs before anything has read the project: done by a side afterwards it would be an edit, told to the host and marking the project changed.
+
 ## What this gives up
 
 - What `process` reads of its parts it cannot change. A plugin whose

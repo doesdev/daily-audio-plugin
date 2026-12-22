@@ -268,7 +268,23 @@ pub trait Plugin: Send + 'static {
     fn adopt(_bytes: &[u8]) -> Option<Adopted> {
         None
     }
+
+    /// A project this plugin saved on the kit, by this release or an
+    /// earlier one, brought up to this one: `settings` as they were
+    /// saved, each from 0 to 1 in the order of `PARAMS`, and the parts
+    /// saved with them. For a plugin whose settings follow something
+    /// it keeps, when a later release moves what they follow. Change
+    /// nothing in a project this release saved.
+    ///
+    /// It is asked before anything reads the project, in every format
+    /// and by both halves of a VST3, so what it changes is how the
+    /// project opens and no edit that a host is told of. A setting the
+    /// project does not name is at its default here.
+    fn reopened(_settings: &mut [f64], _parts: &Parts) {}
 }
+
+/// `Plugin::reopened`, without the plugin's type.
+pub type Reopened = fn(&mut [f64], &Parts);
 
 /// What an older build's state holds, in the kit's terms.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -296,6 +312,8 @@ pub struct Spec {
     pub keys: u32,
     /// What kind of thing it is, for a host's menus.
     pub category: Category,
+    /// Brings a project an earlier release saved up to this one.
+    pub reopened: Reopened,
 }
 
 impl Spec {
@@ -321,6 +339,7 @@ impl Spec {
                 }
             },
             category: P::CATEGORY,
+            reopened: P::reopened,
         }
     }
 

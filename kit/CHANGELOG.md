@@ -6,6 +6,7 @@ is in that plugin's own `CHANGELOG.md`.
 
 ## 2026-12-22
 
+- A plugin can bring a project that an earlier release of it saved up to this one: `Plugin::reopened(settings, parts)`, for settings that follow something it keeps when a later release moves what they follow. It is asked before the sound, the VST3's controller or the host reads the project, so no host is told of an edit or marks the project changed. A plugin without it opens projects as before.
 - A plugin's side can ask the editor's window for what only a window can do (`Hand::ask`): a file dragged out of the editor into the host as Explorer drags one (`Ask::Drag`), a file shown in its folder (`Ask::Show`), and the keyboard given back to the host (`Ask::Keyboard`). It hears how each went (`Side::answered`). The file is the side's to name and never the page's, and what was asked with no editor open is not done by one opened later.
 - Everything a plugin's side says reaches its page at the next tick. It went one message a tick, so a side that said more than thirty a second, a line as it is sung and where a loop is say, left its page further behind for as long as it went on, by as much as eight seconds, and then lost the oldest.
 - An instrument that takes audio in (`Role::Instrument` with `audio_in`) has it told to a VST3 host as a sidechain and not as its main input, so a host offers to route a track to it. No plugin in the line-up is one yet.

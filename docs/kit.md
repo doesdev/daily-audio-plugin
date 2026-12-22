@@ -138,6 +138,7 @@ fn process(&mut self, block: &mut Block) {
   save reads only that and never waits for the audio thread.
 - `process` reads what `build` made and cannot change it. The swap
   is one pointer; nothing is allocated or freed on the audio thread.
+- A later release may move what a setting follows. `fn reopened(settings: &mut [f64], parts: &Parts)` is asked for every project saved on the kit, before anything reads it, and may put its settings where this release would have them. Change nothing in a project this release saved.
 - A plugin that was something else before it was built on the kit
   says how to read what it saved then: `fn adopt(bytes) ->
   Option<Adopted>`, settings by id and parts. The kit asks only when

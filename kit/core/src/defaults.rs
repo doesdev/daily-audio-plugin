@@ -141,6 +141,7 @@ mod tests {
             key_in: 0,
             keys: 0,
             category: crate::Category::Tools,
+            reopened: |_, _| {},
         }
     }
 
