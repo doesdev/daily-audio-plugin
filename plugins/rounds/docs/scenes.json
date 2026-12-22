@@ -1,0 +1,13 @@
+[
+  { "name": "editor", "values": { "input": 0.6, "level": 0.7, "row_now": 0.0446, "place_now": 0.375, "stroke_now": 0.1667 } },
+  { "name": "light", "theme": "light", "values": { "input": 0.6, "level": 0.7, "row_now": 0.0446, "place_now": 0.375, "stroke_now": 0.1667 } },
+  { "name": "bob", "values": { "method": "Plain bob", "bells": 6, "fall": -1, "row_now": 0.1696, "place_now": 0.25, "stroke_now": 0.1667, "input": 0.55, "level": 0.68 } },
+  { "name": "bob-light", "theme": "light", "values": { "method": "Plain bob", "bells": 6, "fall": -1, "row_now": 0.1696, "place_now": 0.25, "stroke_now": 0.1667, "input": 0.55, "level": 0.68 } },
+  { "name": "frozen", "values": { "bells": 4, "freeze": "On", "row_now": 0.0446, "place_now": 0.125, "stroke_now": 0.1667, "input": 0.0, "level": 0.66 } },
+  { "name": "frozen-light", "theme": "light", "values": { "bells": 4, "freeze": "On", "row_now": 0.0446, "place_now": 0.125, "stroke_now": 0.1667, "input": 0.0, "level": 0.66 } },
+  { "name": "held", "values": { "row_now": 0.0446, "place_now": 0.375, "stroke_now": 0.1667, "input": 0.6, "level": 0.7 }, "steps": [["press", "[data-key=\"bells\"] .kit-scrub", 20]] },
+  { "name": "held-light", "theme": "light", "values": { "row_now": 0.0446, "place_now": 0.375, "stroke_now": 0.1667, "input": 0.6, "level": 0.7 }, "steps": [["press", "[data-key=\"fall\"] .kit-scrub", 20]] },
+  { "name": "level", "steps": [["click", ".kit-tab:nth-child(2)"], ["away"]], "crop": [".kit-sheet"] },
+  { "name": "dense", "theme": "light", "values": { "row_now": 0.0446, "place_now": 0.375, "stroke_now": 0.1667 }, "steps": [["click", ".kit-density"], ["click", ".kit-density"], ["away"]] },
+  { "name": "mix-bands", "values": { "row_now": 0.0446, "place_now": 0.375, "stroke_now": 0.1667 }, "steps": [["click", ".kit-tab:nth-child(2)"], ["click", ".kit-bands-open"], ["bands", [120, 800, 5000], [20, 100, 60, 0]], ["away"]] }
+]
