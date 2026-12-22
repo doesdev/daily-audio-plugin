@@ -30,10 +30,11 @@
 use crate::{Keep, Plugin, Shared};
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A plugin's own side. Every call is off the audio thread, and only
 /// one runs at a time.
@@ -66,6 +67,12 @@ pub trait Side: Send + 'static {
     /// editor or no editor.
     fn tick(&mut self, _hand: &Hand) {}
 
+    /// What came of something it asked of the window (`Hand::ask`):
+    /// done, or why not in words a person can read. A drag let go
+    /// where nothing takes it is done. Not called for one no window
+    /// was open to do.
+    fn answered(&mut self, _ask: &Ask, _went: Result<(), String>, _hand: &Hand) {}
+
     /// What this side holds in common with the audio half, if
     /// anything: asked for once, when the instance is made, and
     /// handed to the plugin each time one is made for it
@@ -81,6 +88,28 @@ pub trait Side: Send + 'static {
 /// What the two halves of an instance hold in common, as whatever the
 /// plugin made it: each half takes it back as its own type.
 pub type Common = Arc<dyn std::any::Any + Send + Sync>;
+
+/// Something only the editor's window can do, for a side to ask of it
+/// (`Hand::ask`). A file is named here and never by the page: a page
+/// says it wants the take dragged, and the side knows which file that
+/// is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ask {
+    /// The page is done with the keyboard: the host has it back, so
+    /// that its own keys work.
+    Keyboard,
+    /// This file dragged out of the editor, into the host or anywhere
+    /// that takes one, by the hand already holding the button down.
+    Drag(PathBuf),
+    /// This file picked out in its folder, for whoever would sooner
+    /// not drag.
+    Show(PathBuf),
+}
+
+// How long an ask waits for a window to do it: long enough for one
+// that is open and busy, and not so long that an editor opened later
+// does something nobody is asking for any more.
+const ASKED_FOR: Duration = Duration::from_millis(500);
 
 // ---- Back from the audio thread
 
@@ -189,6 +218,8 @@ struct Inner {
     // meter's key, and a count that moves whenever that changes.
     words: Mutex<Vec<(String, String)>>,
     worded: AtomicU64,
+    // What it has asked of the window, and when.
+    asked: Mutex<VecDeque<(Instant, Ask)>>,
     keep: Arc<Keep>,
     // Not counted: the settings hold the scope, and the scope holds
     // the way here.
@@ -264,6 +295,18 @@ impl Hand<'_> {
         said.push_back(json.to_string());
     }
 
+    /// Asks the editor's window for something only it can do. It is
+    /// done at the window's next tick, and the side is told what came
+    /// of it (`Side::answered`). With no editor open nothing is done
+    /// and nothing is told.
+    pub fn ask(&self, ask: Ask) {
+        let mut asked = held(&self.0.asked);
+        let now = Instant::now();
+        // What no window came for goes, so nothing gathers here.
+        asked.retain(|(at, _)| now.duration_since(*at) < ASKED_FOR);
+        asked.push_back((now, ask));
+    }
+
     /// How many messages `process` sent back that there was no room
     /// for, since the instance was made.
     pub fn dropped(&self) -> u64 {
@@ -335,6 +378,31 @@ impl Reach {
         held(&self.0.upgrade()?.said).pop_front()
     }
 
+    /// Has `does` do each thing the side has asked of its window, and
+    /// tells the side what came of it. For the editor, on its own
+    /// thread, at a tick. Nothing is held while `does` runs: a drag
+    /// lasts as long as a person takes over it, and the editor goes on
+    /// ticking under it.
+    pub fn answer(&self, mut does: impl FnMut(&Ask) -> Result<(), String>) {
+        let next = || {
+            let inner = self.0.upgrade()?;
+            let mut asked = held(&inner.asked);
+            while let Some((at, ask)) = asked.pop_front() {
+                if at.elapsed() < ASKED_FOR {
+                    return Some(ask);
+                }
+            }
+            None
+        };
+        while let Some(ask) = next() {
+            let went = does(&ask);
+            // The instance may have gone while it was done.
+            if let Some(inner) = self.0.upgrade() {
+                held(&inner.side).answered(&ask, went, &Hand(&inner));
+            }
+        }
+    }
+
     /// Everything it has to say to the page by now, in order.
     pub fn all_said(&self) -> Vec<String> {
         self.0
@@ -377,6 +445,7 @@ impl Desk {
             said: Mutex::default(),
             words: Mutex::default(),
             worded: AtomicU64::new(0),
+            asked: Mutex::default(),
             keep: keep.clone(),
             shared: Arc::downgrade(shared),
             back: (back > 0).then(|| Arc::new(Back::new(back))),
@@ -556,9 +625,9 @@ mod tests {
     }
 
     fn within(what: &str, mut done: impl FnMut() -> bool) {
-        let until = std::time::Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + Duration::from_secs(5);
         while !done() {
-            assert!(std::time::Instant::now() < until, "{what}");
+            assert!(Instant::now() < until, "{what}");
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -590,7 +659,7 @@ mod tests {
 
         // Once the instance has gone, the way to its side does
         // nothing, and going does not wait long.
-        let going = std::time::Instant::now();
+        let going = Instant::now();
         drop(desk);
         assert!(going.elapsed() < Duration::from_millis(500));
         reach.hear("late");
@@ -648,6 +717,91 @@ mod tests {
             assert_eq!(reach.said().as_deref(), Some("false"), "{refused}");
         }
         assert_eq!((shared.value(0), shared.take_edit(0)), (Some(1.0), 0));
+    }
+
+    // Asks the window for what it is told, and keeps what came of it.
+    struct Asker;
+
+    impl Side for Asker {
+        fn hear(&mut self, message: &str, hand: &Hand) {
+            hand.ask(match message.split_once(' ') {
+                Some(("drag", file)) => Ask::Drag(file.into()),
+                Some(("show", file)) => Ask::Show(file.into()),
+                _ => Ask::Keyboard,
+            });
+        }
+
+        fn answered(&mut self, ask: &Ask, went: Result<(), String>, hand: &Hand) {
+            hand.say(&format!("{ask:?} {went:?}"));
+        }
+    }
+
+    #[test]
+    fn a_side_asks_the_window_for_what_only_a_window_can_do_and_hears_how_it_went() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::new(Asker), &shared, &keep, 0);
+        let reach = desk.reach();
+        let done = |went: &dyn Fn(&Ask) -> Result<(), String>| {
+            let mut asked = Vec::new();
+            reach.answer(|ask| {
+                asked.push(ask.clone());
+                went(ask)
+            });
+            asked
+        };
+        assert!(done(&|_| Ok(())).is_empty(), "nothing asked");
+
+        for message in ["drag a.mid", "show b.mid", "keyboard"] {
+            reach.hear(message);
+        }
+        let asked = done(&|ask| match ask {
+            Ask::Show(_) => Err("b.mid is gone".into()),
+            _ => Ok(()),
+        });
+        let want = [
+            Ask::Drag("a.mid".into()),
+            Ask::Show("b.mid".into()),
+            Ask::Keyboard,
+        ];
+        assert_eq!(asked, want, "each once, in order");
+        assert!(done(&|_| Ok(())).is_empty(), "and not again");
+        let said = reach.all_said();
+        assert_eq!(said.len(), 3);
+        assert_eq!(said[0], r#"Drag("a.mid") Ok(())"#);
+        assert_eq!(said[1], r#"Show("b.mid") Err("b.mid is gone")"#);
+
+        // While the window is at one, a drag that is held for a while
+        // say, the side is free: it hears, and may ask for more.
+        reach.hear("drag c.mid");
+        let mut inside = Vec::new();
+        reach.answer(|ask| {
+            if matches!(ask, Ask::Drag(_)) {
+                reach.hear("keyboard");
+            }
+            inside.push(ask.clone());
+            Ok(())
+        });
+        assert_eq!(inside, [Ask::Drag("c.mid".into()), Ask::Keyboard]);
+    }
+
+    #[test]
+    fn what_was_asked_with_no_window_open_is_not_done_by_the_next_one_to_open() {
+        // A drag begun by nobody's hand, or a folder thrown open when
+        // an editor is opened an hour later, is worse than neither.
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::new(Asker), &shared, &keep, 0);
+        let reach = desk.reach();
+        reach.hear("drag a.mid");
+        std::thread::sleep(ASKED_FOR + Duration::from_millis(50));
+        reach.hear("keyboard");
+        let mut asked = Vec::new();
+        reach.answer(|ask| {
+            asked.push(ask.clone());
+            Ok(())
+        });
+        assert_eq!(asked, [Ask::Keyboard]);
     }
 
     #[test]

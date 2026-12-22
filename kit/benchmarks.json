@@ -2214,7 +2214,7 @@
           "does": "Leaves it to the plugin: the processor object lives with the instance and the editor is handed a reference to it, with timers, async updaters and lock-free FIFOs offered as pieces to build the roads from"
         }
       ],
-      "ours": "One side for an instance, made by the plugin and served by one thread that is waited for when the instance goes. The page's own words go to it and its words come back, through the scope both halves of a VST3 already share. process sends to it through a ring with no lock and nothing allocated, a full ring counted and never waited on. Each call is handed the parts kept with the project, which it may put, the settings, which it may move as a hand would and the host hears of as a gesture, something to say, and a way to have a meter say words in place of its number (docs/decisions/0014). A side may also hold one thing in common with the audio half (Side::common), for what is too big or too often changed to send, as a recording is: the plugin is handed it each time one is made for the instance (Plugin::join), since a host makes the plugin again when it stops and starts it and the side outlives them all. A side is told when a project has been opened and asked for what it holds when one is about to be saved, both before the host's own call returns, so a host that opens and renders at once has what the side makes of the project in its first block, and a save has everything the audio thread had sent by then. Everything a side says reaches its page at the next tick, however much it is.",
+      "ours": "One side for an instance, made by the plugin and served by one thread that is waited for when the instance goes. The page's own words go to it and its words come back, through the scope both halves of a VST3 already share. process sends to it through a ring with no lock and nothing allocated, a full ring counted and never waited on. Each call is handed the parts kept with the project, which it may put, the settings, which it may move as a hand would and the host hears of as a gesture, something to say, and a way to have a meter say words in place of its number (docs/decisions/0014). A side may also hold one thing in common with the audio half (Side::common), for what is too big or too often changed to send, as a recording is: the plugin is handed it each time one is made for the instance (Plugin::join), since a host makes the plugin again when it stops and starts it and the side outlives them all. A side is told when a project has been opened and asked for what it holds when one is about to be saved, both before the host's own call returns, so a host that opens and renders at once has what the side makes of the project in its first block, and a save has everything the audio thread had sent by then. Everything a side says reaches its page at the next tick, however much it is. A side asks the editor's window for what only a window can do, a file of its own dragged out into the host, one shown in its folder, or the keyboard given back, and hears how it went; the page can ask for none of these by a file's name.",
       "verdict": "under",
       "gap": "No plugin has one yet, and no real editor has carried a plugin's own words: the kit's tests and a headless page have. A setting a side moves reaches a host that is not running audio only when it next does. The thread wakes two hundred times a second to empty a ring the audio thread cannot signal from.",
       "next": "The first plugin with a side",
@@ -2238,7 +2238,11 @@
         "a_side_has_what_a_project_kept_before_the_first_block_after_it_opens",
         "a_side_puts_what_it_holds_before_a_save_is_written",
         "what_was_sent_before_a_project_opened_is_not_taken_for_the_new_ones",
-        "a_page_is_never_behind_what_its_side_says_however_much_that_is"
+        "a_page_is_never_behind_what_its_side_says_however_much_that_is",
+        "a_side_asks_the_window_for_what_only_a_window_can_do_and_hears_how_it_went",
+        "what_was_asked_with_no_window_open_is_not_done_by_the_next_one_to_open",
+        "what_a_side_asks_of_its_window_is_done_and_its_page_told",
+        "the_drag_carries_the_file_as_explorer_does"
       ]
     },
     {

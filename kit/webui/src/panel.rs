@@ -4,10 +4,11 @@
 
 use crate::bridge::{self, Action};
 use crate::choices::Choices;
+use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, said};
 use crate::presets;
 use crate::window::{self, Hwnd};
-use kit::Spec;
+use kit::{Ask, Spec};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroIsize;
@@ -38,8 +39,10 @@ const TICK_MS: u32 = 33;
 // What the IPC handler and the tick share.
 struct Link {
     spec: Spec,
-    // The window the host gave us, which gets the keyboard back.
+    // The window the host gave us, which gets the keyboard back, and
+    // ours inside it, which a drag starts from.
     parent: Hwnd,
+    hwnd: Cell<Hwnd>,
     values: Values,
     on_action: OnAction,
     pull: Pull,
@@ -73,7 +76,25 @@ impl Link {
         }
     }
 
+    // What the plugin's own side has asked of the window. A drag runs
+    // its own message loop, so it starts here on the timer and not
+    // inside the webview's message event, and with nothing borrowed:
+    // ticks go on under it.
+    fn answer(&self) {
+        let side = self.side.borrow().as_ref().and_then(way_to);
+        let Some(side) = side else { return };
+        side.answer(|ask| match ask {
+            Ask::Keyboard => {
+                window::focus(self.parent);
+                Ok(())
+            }
+            Ask::Drag(file) => drag::drag(self.hwnd.get(), file).map(|_| ()),
+            Ask::Show(file) => drag::reveal(file),
+        });
+    }
+
     fn tick(&self) {
+        self.answer();
         (self.pull)();
         let now: Vec<f64> = self.values.iter().map(Cell::get).collect();
         let count = self.spec.params.len().min(now.len());
@@ -118,6 +139,10 @@ impl Link {
             self.send(&msg);
         }
     }
+}
+
+fn way_to(link: &ScopeLink) -> Option<kit::Reach> {
+    link.borrow().as_ref().and_then(|scope| scope.side())
 }
 
 /// The asset at `path`, or 404.
@@ -189,6 +214,7 @@ impl Panel {
         let link = Rc::new(Link {
             spec,
             parent,
+            hwnd: Cell::new(std::ptr::null_mut()),
             sent: RefCell::new(vec![f64::NAN; values.len()]),
             values,
             on_action,
@@ -211,6 +237,7 @@ impl Panel {
             TICK_MS,
             Box::new(move || Rc::clone(&ticker).tick()),
         )?;
+        link.hwnd.set(hwnd);
         let ipc = Rc::downgrade(&link);
         let mut context = WebContext::new(Some(data_dir(&spec)));
         let built = WebViewBuilder::new_with_web_context(&mut context)
@@ -263,8 +290,8 @@ impl Panel {
         *self.link.feed.borrow_mut() = Some(feed);
     }
 
-    /// Has what the plugin's own side says told to the page, by the
-    /// way to it that `link` holds.
+    /// Has what the plugin's own side says told to the page and what
+    /// it asks of the window done, by the way to it that `link` holds.
     pub fn side(&self, link: ScopeLink) {
         *self.link.side.borrow_mut() = Some(link);
     }

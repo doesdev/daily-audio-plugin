@@ -398,4 +398,107 @@ mod tests {
             free(plugin);
         }
     }
+
+    // A plugin whose side asks the window for whatever its page says,
+    // and says back what came of it.
+    struct Asking;
+
+    struct Desk;
+
+    impl kit::Side for Desk {
+        fn hear(&mut self, message: &str, hand: &kit::Hand) {
+            hand.ask(match message {
+                "\"keyboard\"" => kit::Ask::Keyboard,
+                "\"drag\"" => kit::Ask::Drag("nowhere/take 1.mid".into()),
+                _ => kit::Ask::Show("nowhere/take 2.mid".into()),
+            });
+        }
+
+        fn answered(&mut self, _: &kit::Ask, went: Result<(), String>, hand: &kit::Hand) {
+            hand.say(&format!("{:?}", went.err().unwrap_or("done".into())));
+        }
+    }
+
+    impl Plugin for Asking {
+        const INFO: &'static Info = &Info {
+            name: "Asking test",
+            clap_id: "dev.kit.asking-test",
+            vst3_processor: [1, 2, 3, 5],
+            vst3_controller: [5, 6, 7, 9],
+            ..*Gain::INFO
+        };
+        const PARAMS: &'static [Param] = Gain::PARAMS;
+        const ASSETS: &'static [Asset] = &[(
+            "/main.js",
+            "text/javascript",
+            "import { attach } from './kit/kit.js'\n\
+             const { tellSide, onSide } = attach()\n\
+             window.heard = []\n\
+             onSide((said) => window.heard.push(said))\n\
+             window.tell = tellSide\n\
+             document.getElementById('app').dataset.ready = 'true'\n",
+        )];
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, _block: &mut Block) {}
+
+        fn side() -> Option<Box<dyn kit::Side>> {
+            Some(Box::new(Desk))
+        }
+    }
+
+    #[test]
+    #[ignore = "opens a WebView2; npm run check runs it on Windows"]
+    fn what_a_side_asks_of_its_window_is_done_and_its_page_told() {
+        let window_host = HostWindow::open();
+        let desc = Descriptor::of::<Asking>();
+        let host = no_host();
+        let plugin = crate::create::<Asking>(desc.raw(), &host);
+        let core = unsafe { Core::from(plugin) }.expect("plugin");
+        let window = clap_window {
+            api: CLAP_WINDOW_API_WIN32.as_ptr(),
+            specific: clap_window_handle {
+                win32: window_host.hwnd(),
+            },
+        };
+        assert!(unsafe { create(plugin, CLAP_WINDOW_API_WIN32.as_ptr(), false) });
+        assert!(unsafe { set_parent(plugin, &window) });
+        let within = |js: &str, want: &str| {
+            let until = Instant::now() + Duration::from_secs(20);
+            loop {
+                let got = eval(core, js);
+                if got.as_deref() == Some(want) {
+                    return;
+                }
+                assert!(Instant::now() < until, "{js}: {got:?}, not {want}");
+            }
+        };
+        within("document.getElementById('app').dataset.ready", "\"true\"");
+
+        // From the page's word, through the side, to the window and
+        // back: a file that is not there is said so, in words.
+        let cases = [
+            ("keyboard", "done"),
+            ("drag", "take 1.mid is not there any more"),
+            ("show", "take 2.mid is not there any more"),
+        ];
+        for (word, said) in cases {
+            eval(
+                core,
+                &format!("window.heard.length = 0; window.tell('{word}')"),
+            );
+            within("window.heard.join()", &format!("{said:?}"));
+        }
+
+        unsafe {
+            destroy(plugin);
+            let free = (*plugin).destroy.expect("destroy");
+            free(plugin);
+        }
+    }
 }
