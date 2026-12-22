@@ -66,7 +66,10 @@ export const OTHERS = [
   'Harmor', 'Soniccouture', 'BeepStreet', 'Sound Radix', 'Drum Leveler',
   'MDrumLeveler', 'Oxford Drum Gate', '23DSP', 'PumpComp', 'HARMONICO',
   'Spectral Mass Rebalance', 'ZetaCarinae', 'Overtonium',
-  'Kuramoto drone', 'Synchronized Synthesis', 'Rossum'
+  'Kuramoto drone', 'Synchronized Synthesis', 'Rossum', 'BBCut',
+  'LiveCut', 'Smart Electronix', 'Sonic Charge', 'Permut8', 'alter.audio',
+  'Timetosser', 'slix', 'de la Mancha', 'Chase Bliss', 'Recirculate',
+  'Music Thing', 'Workshop Computer'
 ]
 
 // Who a register may name that is not a product measured against: a

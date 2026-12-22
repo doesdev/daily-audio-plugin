@@ -141,6 +141,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Well Timed | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Force of Habit | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 | Fall In | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no |
+| Rounds | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 "Next" under Played is owed, not declined: those make something cheaper while playing that is not a rate, and cannot yet play their full path. Each gets the kit's When playing setting once its full path has been measured played.

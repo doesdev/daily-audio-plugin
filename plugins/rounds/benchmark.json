@@ -1,0 +1,68 @@
+{
+  "plugin": "rounds",
+  "kind": "Echo in time with the song whose repeats are cut and rearranged",
+  "leaders": [
+    {
+      "who": "Sonic Charge Permut8",
+      "does": "A delay whose read position is moved by operators: AND clears bits of it for sudden jumps and beat repeats, MUL changes how fast it reads, OSC swings it back and forth; the operators are set by switches over the bits of a counter",
+      "source": "https://www.manualsdir.com/manuals/349728/sonic-charge-permut8.html?page=5"
+    },
+    {
+      "who": "alter.audio Timetosser",
+      "does": "Captures sixteen beats of the sound in time with the host and plays them back reordered or repeated, from buttons a beat each or from a few preset patterns that shuffle beats, shift them off the beat, mute and reverse",
+      "source": "https://www.soundonsound.com/reviews/alteraudio-timetosser"
+    },
+    {
+      "who": "Chase Bliss Habit",
+      "does": "An echo with three minutes of memory whose Modifier sits in the feedback loop, so its stepped pitch, filter, trimming or dropouts grow with each repeat; Scan has it choose where in its memory to read from",
+      "source": "https://www.perfectcircuit.com/signal/chase-bliss-habit"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The course as ringers write it, on its side: a column for each time round, a line for each place's sound through the rows, the row now in ink with the stroke that is sounding, and how many more until it comes back round. Permut8 shows its operators' bits and Timetosser its sixteen beat buttons; neither shows where a piece of the sound will be next time round, because in neither does that follow from where it was."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every number is a kit value: typed with its unit, fine with Shift, stepped by wheel and arrows, a default a double click away; the stroke as a note of the host's tempo or in ms."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit, and Held as a method: the same echo with nothing swapped, to hear the changes against. Forgotten when the editor closes, as everywhere in the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has a line in the foot, and the glass says in words which row of the course is sounding and how far it is from coming round."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole, three densities, the course drawn at whatever size its glass is, as many rows as fit."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: ink lines on the glass, the sound as it was played dashed, purple only for what is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, one for each use (eight bells hunting, bob minor, a beat on four, a frozen bar, held). Permut8 ships a library of programs. Next: more, and touches of other methods, once a person has played the demos."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It rings both sides alike, so a sound keeps its place in the field as it moves through the row; ringing the middle and the sides apart would split each stroke's front from its width",
+    "tube": "There is no valve in it: each repeat is the sound as it was, at another place in the row",
+    "transformer": "There is no transformer in it: each repeat is the sound as it was, at another place in the row",
+    "quality": "It bends nothing: a repeat is the sound read back at a gain, with a fade at each place's edge, which make no harmonics for an oversampler to keep from folding",
+    "levels": "It bends nothing, so how hard the sound goes in changes no tone; Fall, Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": "Where each place is read from is worked out from the method and the song's time alone; there is nothing for another track to steer",
+    "eq": "An equaliser would be a second picture with nothing to do with the ringing, and the repeats keep their tone so a stroke is known when it comes back; it is a plugin of its own",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: every place is read and faded the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play"
+  }
+}
