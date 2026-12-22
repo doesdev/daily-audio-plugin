@@ -356,6 +356,9 @@ struct Sided {
 #[derive(Default)]
 struct Common {
     blocks: AtomicU32,
+    // Added to every sample: what a project kept as its lift, put
+    // here by the side for `process` to play. As the bits of an f32.
+    lift: AtomicU32,
 }
 
 struct Desked {
@@ -363,9 +366,27 @@ struct Desked {
     dropped: u64,
     common: Arc<Common>,
     counted: u32,
+    // How many peaks it has heard, which it puts nowhere until a save
+    // asks for it.
+    heard: u32,
 }
 
 impl Side for Desked {
+    fn opened(&mut self, hand: &Hand) {
+        let part = |name| {
+            let bytes = hand.keep().get(name)?;
+            String::from_utf8(bytes).ok()?.parse::<f32>().ok()
+        };
+        let lift = part("lift").unwrap_or(0.0);
+        self.common.lift.store(lift.to_bits(), Ordering::Relaxed);
+        self.loudest = part("loudest").unwrap_or(0.0);
+        self.heard = part("heard").unwrap_or(0.0) as u32;
+    }
+
+    fn saving(&mut self, hand: &Hand) {
+        hand.keep().put("heard", self.heard.to_string().as_bytes());
+    }
+
     fn hear(&mut self, message: &str, hand: &Hand) {
         // The page's own JSON: here just a number.
         if message.parse::<f32>().is_ok() {
@@ -379,6 +400,7 @@ impl Side for Desked {
             return;
         };
         let peak = f32::from_le_bytes(peak);
+        self.heard += 1;
         // The loudest it can be told of: it turns its own Level down,
         // as a person would, for the host to hear of.
         if peak == 2.0 {
@@ -439,6 +461,7 @@ impl Plugin for Sided {
             dropped: 0,
             common: Arc::default(),
             counted: 0,
+            heard: 0,
         }))
     }
 
@@ -446,6 +469,9 @@ impl Plugin for Sided {
         if let Some(common) = &self.common {
             common.blocks.fetch_add(1, Ordering::Relaxed);
         }
+        let lift = self.common.as_ref().map_or(0.0, |common| {
+            f32::from_bits(common.lift.load(Ordering::Relaxed))
+        });
         let gain = block.kept::<Loud>().map_or(1.0, |loud| loud.0);
         let mut peak = 0.0f32;
         for ch in 0..block.outputs() {
@@ -453,7 +479,7 @@ impl Plugin for Sided {
             output
                 .iter_mut()
                 .zip(input)
-                .for_each(|(o, i)| *o = i * gain);
+                .for_each(|(o, i)| *o = i * gain + lift);
             peak = output.iter().fold(peak, |p, o| p.max(o.abs()));
         }
         if peak > 0.0 {
@@ -722,4 +748,77 @@ fn a_setting_a_side_moves_is_told_to_the_host_in_every_format() {
         gestured
     });
     assert_eq!(clap.value(LEVEL), Some(0.5));
+}
+
+// Either format's host with a Sided in it.
+fn sided() -> [(&'static str, Box<dyn Stand>); 2] {
+    [
+        (
+            "VST3",
+            Box::new(kit_vst3::testing::Host::load::<Sided>(48_000.0, 64)),
+        ),
+        (
+            "CLAP",
+            Box::new(kit_clap::testing::Host::load::<Sided>(48_000.0, 64)),
+        ),
+    ]
+}
+
+// A project whose side kept a lift, which only the side can put where
+// `process` reads it.
+fn lifted(lift: &str) -> Vec<u8> {
+    let mut parts = Parts::new();
+    parts.put("lift", lift.as_bytes());
+    parts.put("heard", b"7");
+    state::encode_whole(&Spec::of::<Sided>(), &[0.5], &[None], &[0], &parts)
+}
+
+#[test]
+fn a_side_has_what_a_project_kept_before_the_first_block_after_it_opens() {
+    // A host that renders opens the project and asks for sound at
+    // once. Nothing here waits: a side that heard of the project at
+    // its next tick would be a few blocks late, every time.
+    for (format, mut host) in sided() {
+        for lift in ["2", "0.5", "3"] {
+            assert!(host.restore(&lifted(lift), WHOLE, false), "{format}");
+            let want = 1.0 + lift.parse::<f32>().unwrap();
+            assert_eq!(host.out(), want, "{format}: a lift of {lift}");
+        }
+    }
+}
+
+#[test]
+fn a_side_puts_what_it_holds_before_a_save_is_written() {
+    // What the audio thread sent before the save is in it too, heard
+    // or not when the host asked: the count is never one short.
+    for (format, mut host) in sided() {
+        for round in 0..30 {
+            assert!(host.restore(&lifted("0"), WHOLE, false), "{format}");
+            host.out();
+            host.out();
+            let saved = host.save(WHOLE);
+            assert_eq!(
+                state::parts(&saved).get("heard"),
+                Some(&b"9"[..]),
+                "{format}, round {round}: seven before and two since"
+            );
+        }
+    }
+}
+
+#[test]
+fn what_was_sent_before_a_project_opened_is_not_taken_for_the_new_ones() {
+    for (format, mut host) in sided() {
+        for round in 0..30 {
+            // The last project's, not yet heard as the next one opens.
+            host.out();
+            assert!(host.restore(&lifted("0"), WHOLE, false), "{format}");
+            let saved = host.save(WHOLE);
+            assert_eq!(
+                state::parts(&saved).get("heard"),
+                Some(&b"7"[..]),
+                "{format}, round {round}"
+            );
+        }
+    }
 }

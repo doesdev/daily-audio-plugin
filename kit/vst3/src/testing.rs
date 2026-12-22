@@ -4,7 +4,7 @@
 //! counted across it is the plugin's.
 
 use crate::{Factory, class_id};
-use kit::{Event as Midi, Plugin, Spec};
+use kit::{Event as Midi, Plugin, Role, Spec};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use vst3::Steinberg::Vst::ChannelContext::IInfoListenerTrait;
@@ -863,6 +863,20 @@ pub fn conforms<P: Plugin>() {
     let into = BusDirections_::kInput as BusDirection;
     let wanted = i32::from(spec.info.audio_in > 0) + spec.keys as i32;
     assert_eq!(unsafe { host.component.getBusCount(audio, into) }, wanted);
+    if spec.info.audio_in > 0 {
+        let mut bus: BusInfo = unsafe { std::mem::zeroed() };
+        assert_eq!(
+            unsafe { host.component.getBusInfo(audio, into, 0, &mut bus) },
+            kResultOk
+        );
+        // An instrument sits on no channel of its own to be handed
+        // one: a host only offers to route a sidechain to it.
+        let kind = match spec.info.role {
+            Role::Instrument => BusTypes_::kAux,
+            Role::Effect => BusTypes_::kMain,
+        };
+        assert_eq!(bus.busType, kind as BusType, "what the input is told as");
+    }
     for index in 1..=spec.keys as i32 {
         let mut bus: BusInfo = unsafe { std::mem::zeroed() };
         assert_eq!(

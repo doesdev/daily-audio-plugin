@@ -4,6 +4,11 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-22
+
+- An instrument that takes audio in (`Role::Instrument` with `audio_in`) has it told to a VST3 host as a sidechain and not as its main input, so a host offers to route a track to it. No plugin in the line-up is one yet.
+- A plugin's side is told when a project has been opened (`Side::opened`) and when one is about to be saved (`Side::saving`), both before the host's own call returns. Before, a side found a project at its next tick, so a host that opened one and rendered it at once could play its first blocks without what the side makes of it, and a save had only what the side happened to have put. What `process` sent back before the save is heard before it, and what it sent before another project opened is never taken for the new one's. A side that does neither is as it was.
+
 ## 2026-12-21
 
 - A header with more in it than its window holds folds some away, a step at a time and no further than it needs: the density and theme switches first (both are in Settings), then the gaps close up, and last undo and redo (Ctrl+Z still works). A header that fits is as it was. Before, the last tool was pushed off the window.

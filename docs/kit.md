@@ -167,6 +167,10 @@ impl Side for Mine {
     fn heard(&mut self, bytes: &[u8], hand: &Hand) {}
     // About thirty times a second.
     fn tick(&mut self, hand: &Hand) {}
+    // A project has been opened: the settings and parts are its own.
+    fn opened(&mut self, hand: &Hand) {}
+    // One is about to be saved: put what is not put yet.
+    fn saving(&mut self, hand: &Hand) {}
 }
 ```
 
@@ -175,6 +179,7 @@ impl Side for Mine {
   (`hand.dropped()`).
 - A side's calls come one at a time, and `hear` on the host's own
   thread: long work goes on a thread of the side's own.
+- `opened` and `saving` are called before the host's own load or save returns. What a side makes of its parts for `process` belongs in `opened` and not in `tick`: a host may open a project and render it with no time between. `saving` is on the host's thread and some hosts save at every change, so put only what differs.
 - `hand.set(index, norm)` moves a setting as a hand would: the host
   is told from the next block and can automate and undo it.
 - `hand.name("note", "A3 +12c")` has the meter with that key say
