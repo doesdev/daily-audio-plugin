@@ -134,6 +134,7 @@ mod tests {
         key_in: 0,
         keys: 0,
         category: kit::Category::Other,
+        reopened: |_, _| {},
     };
 
     #[test]

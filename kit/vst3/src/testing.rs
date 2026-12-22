@@ -672,6 +672,11 @@ impl Host {
         }
     }
 
+    /// What the controller says the setting with `id` is, from 0 to 1.
+    pub fn value(&self, id: u32) -> f64 {
+        unsafe { self.controller.getParamNormalized(id) }
+    }
+
     /// The meters the last block reported, as (host id, value).
     pub fn reported(&self) -> Vec<(u32, f64)> {
         let changes = &self.changes_out.0;

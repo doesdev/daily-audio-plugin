@@ -189,14 +189,27 @@ pub struct Loaded {
 /// Reads what a host hands back, as far as it reads: a state of the
 /// kit's, or failing that one the plugin's older build wrote. `None`
 /// for bytes that are neither. Every format loads through here, so
-/// that none of them can come to read a project differently.
+/// that none of them can come to read a project differently. One of
+/// the kit's own is brought up to this release on the way
+/// (`Plugin::reopened`).
 pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
-    if let Some(values) = decode(spec, bytes) {
+    if let Some(mut values) = decode(spec, bytes) {
+        let parts = parts(bytes);
+        (spec.reopened)(&mut values, &parts);
+        // Whatever the plugin made of them, they are settings.
+        let shipped = spec.defaults();
+        for (value, shipped) in values.iter_mut().zip(shipped) {
+            *value = if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                shipped
+            };
+        }
         return Some(Loaded {
             values,
             learnt: learnt(spec, bytes),
             links: linked(spec, bytes),
-            parts: parts(bytes),
+            parts,
         });
     }
     let old = adopt(bytes)?;
@@ -395,6 +408,7 @@ mod tests {
             key_in: 0,
             keys: 0,
             category: crate::Category::Other,
+            reopened: |_, _| {},
         }
     }
 

@@ -822,3 +822,75 @@ fn what_was_sent_before_a_project_opened_is_not_taken_for_the_new_ones() {
         }
     }
 }
+
+// A plugin whose Level goes with something it keeps: `mark`, a word
+// for where Level was meant to be. A later release of it means
+// something else by "low", and a project saved before then follows.
+struct Marked;
+
+impl Plugin for Marked {
+    const INFO: &'static Info = &Info {
+        name: "Marked",
+        clap_id: "dev.kit.marked",
+        vst3_processor: [0x1414_0001, 0x2525_0002, 0x3636_0003, 0x4747_0004],
+        vst3_controller: [0x5858_0005, 0x6969_0006, 0x7a7a_0007, 0x8b8b_0008],
+        ..*Keeps::INFO
+    };
+    const PARAMS: &'static [Param] = Keeps::PARAMS;
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn reopened(settings: &mut [f64], parts: &Parts) {
+        if parts.get("mark") == Some(b"low") {
+            settings[0] = 0.125;
+        }
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let level = block.value(0);
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output
+                .iter_mut()
+                .zip(input)
+                .for_each(|(o, i)| *o = i * level);
+        }
+    }
+}
+
+#[test]
+fn a_project_an_earlier_release_saved_is_brought_up_to_this_one_before_anything_reads_it() {
+    let saved = |mark: &[u8]| {
+        let mut parts = Parts::new();
+        parts.put("mark", mark);
+        state::encode_whole(&Spec::of::<Marked>(), &[0.5], &[None], &[0], &parts)
+    };
+    let mut vst3 = kit_vst3::testing::Host::load::<Marked>(48_000.0, 64);
+    let mut clap = kit_clap::testing::Host::load::<Marked>(48_000.0, 64);
+    // (what it kept, where Level is, from 0 to 1, as it is heard)
+    for (mark, level) in [(&b"low"[..], 0.125), (b"yours", 0.5)] {
+        assert!(Stand::restore(&mut vst3, &saved(mark), WHOLE, false));
+        assert!(Stand::restore(&mut clap, &saved(mark), WHOLE, false));
+        // The very first block, and what each host is told: in a VST3
+        // the controller reads the state for itself, and has the same.
+        assert_eq!(vst3.out(), level as f32 * 2.0, "VST3");
+        assert_eq!(clap.out(), level as f32 * 2.0, "CLAP");
+        assert_eq!(vst3.value(LEVEL), level, "the controller");
+        assert_eq!(clap.value(LEVEL), Some(level * 2.0));
+        // It is how the project opens and nobody's move: no host is
+        // told of an edit, which would mark the project changed.
+        assert!(vst3.reported().iter().all(|(id, _)| *id != LEVEL));
+        assert!(clap.sent().is_empty());
+        // And saved again it is this release's.
+        for bytes in [Stand::save(&mut vst3, WHOLE), Stand::save(&mut clap, WHOLE)] {
+            assert_eq!(
+                state::decode(&Spec::of::<Marked>(), &bytes),
+                Some(vec![level])
+            );
+        }
+    }
+}
