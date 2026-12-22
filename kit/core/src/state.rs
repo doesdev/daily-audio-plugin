@@ -209,18 +209,30 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     })
 }
 
-/// Puts what was loaded where an instance keeps it.
+/// Puts what was loaded where an instance keeps it, and tells the
+/// plugin's side, if it has one, before it returns (`Side::opened`).
 pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
-    shared.set_all(&loaded.values);
-    shared.set_learnt(&loaded.learnt);
-    shared.set_links(&loaded.links);
-    keep.load(loaded.parts);
+    let put = || {
+        shared.set_all(&loaded.values);
+        shared.set_learnt(&loaded.learnt);
+        shared.set_links(&loaded.links);
+        keep.load(loaded.parts);
+    };
+    match shared.scope().side() {
+        Some(side) => side.open(put),
+        None => put(),
+    }
 }
 
 /// Everything an instance has to save, as bytes for the host. Nothing
 /// here asks the audio thread for anything, so a host that saves
-/// while it plays, as some do at every change, costs no sound.
+/// while it plays, as some do at every change, costs no sound. A
+/// plugin's side is asked first for what it has not put
+/// (`Side::saving`).
 pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
+    if let Some(side) = shared.scope().side() {
+        side.save();
+    }
     encode_whole(
         spec,
         &shared.values(),

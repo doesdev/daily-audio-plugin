@@ -15,6 +15,9 @@
 //!   (`Side::heard`): a fixed ring written without a lock, dropped
 //!   from when full, and counted.
 //! - It is ticked about thirty times a second.
+//! - It is told when a project has been opened (`Side::opened`) and
+//!   when one is about to be saved (`Side::saving`), both before the
+//!   host's own call returns.
 //!
 //! In each it is handed a `Hand`: the parts, which it may put (and so
 //! have saved, and built for the audio thread), the settings as they
@@ -43,6 +46,21 @@ pub trait Side: Send + 'static {
     /// Something `process` sent back with `Block::send_back`, whole,
     /// in the order sent.
     fn heard(&mut self, _bytes: &[u8], _hand: &Hand) {}
+
+    /// A project has been opened, or a host has given back a state for
+    /// any other reason: the settings and the parts are now what it
+    /// held. Called before the host's own call returns, so what a side
+    /// makes of its parts is in place before the next block is asked
+    /// for, as it must be for a host that opens a project and renders
+    /// it. A part the state does not have is one it did not keep.
+    fn opened(&mut self, _hand: &Hand) {}
+
+    /// The host is about to be given what to save: the last chance to
+    /// put what this side holds and has not put. Everything `process`
+    /// had sent back by then has been heard. Called on the host's own
+    /// thread, by some hosts at every change while they play: put only
+    /// what is not already there, and be quick.
+    fn saving(&mut self, _hand: &Hand) {}
 
     /// About thirty times a second for as long as the instance lives,
     /// editor or no editor.
@@ -140,6 +158,16 @@ impl Back {
         self.read
             .store(read.wrapping_add(LENGTH + length), Ordering::Release);
         true
+    }
+
+    // How many bytes have ever been written and read: the same when
+    // nothing waits.
+    fn sent(&self) -> usize {
+        self.written.load(Ordering::Acquire)
+    }
+
+    fn heard(&self) -> usize {
+        self.read.load(Ordering::Acquire)
     }
 
     /// How many messages there was no room for.
@@ -243,8 +271,23 @@ impl Hand<'_> {
     }
 }
 
-/// The way to an instance's side from its editor. It works for as
-/// long as the instance lives and does nothing after.
+impl Inner {
+    // Hands the side what `process` has sent back up to now, and no
+    // more: an audio thread that sends as fast as this hears cannot
+    // keep it here. The ring has one reader, which is whoever holds
+    // the side, so this is only ever called with it held.
+    fn listen(&self, side: &mut dyn Side, message: &mut Vec<u8>) {
+        let Some(back) = &self.back else { return };
+        let until = back.sent();
+        while back.heard() != until && back.take(message) {
+            side.heard(message, &Hand(self));
+        }
+    }
+}
+
+/// The way to an instance's side from its editor, and from a load or
+/// a save. It works for as long as the instance lives and does
+/// nothing after.
 #[derive(Clone)]
 pub struct Reach(Weak<Inner>);
 
@@ -253,6 +296,28 @@ impl Reach {
     pub fn hear(&self, message: &str) {
         if let Some(inner) = self.0.upgrade() {
             held(&inner.side).hear(message, &Hand(&inner));
+        }
+    }
+
+    // Opens a project: `put` places what it holds, and the side is
+    // told before anything else can reach it. What `process` sent
+    // before belongs to the project before, and is heard first.
+    pub(crate) fn open(&self, put: impl FnOnce()) {
+        let Some(inner) = self.0.upgrade() else {
+            return put();
+        };
+        let mut side = held(&inner.side);
+        inner.listen(&mut **side, &mut Vec::new());
+        put();
+        side.opened(&Hand(&inner));
+    }
+
+    // Has the side put what it holds, for a save about to be written.
+    pub(crate) fn save(&self) {
+        if let Some(inner) = self.0.upgrade() {
+            let mut side = held(&inner.side);
+            inner.listen(&mut **side, &mut Vec::new());
+            side.saving(&Hand(&inner));
         }
     }
 
@@ -346,10 +411,9 @@ fn serve(inner: &Inner, stop: &AtomicBool) {
     let mut message = Vec::new();
     let mut looks = 0;
     while !stop.load(Ordering::Acquire) {
-        if let Some(back) = &inner.back {
-            while back.take(&mut message) {
-                held(&inner.side).heard(&message, &Hand(inner));
-            }
+        // The side is held only when there is something for it.
+        if inner.back.as_ref().is_some_and(|b| b.heard() != b.sent()) {
+            inner.listen(&mut **held(&inner.side), &mut message);
         }
         looks = (looks + 1) % LOOKS_A_TICK;
         if looks == 0 {
