@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-23
+
+- The setup replaces, and removes, a VST3 that is a single file, as one copied in by hand can be. It had failed on one, since its own are folders.
+
 ## 2026-12-22
 
 - A plugin can bring a project that an earlier release of it saved up to this one: `Plugin::reopened(settings, parts)`, for settings that follow something it keeps when a later release moves what they follow. It is asked before the sound, the VST3's controller or the host reads the project, so no host is told of an edit or marks the project changed. A plugin without it opens projects as before.
