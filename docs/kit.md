@@ -106,7 +106,9 @@ fn process(&mut self, block: &mut Block) {
   sample: whether it plays and records, the tempo, the place in
   quarter notes and in samples, the time signature and where the bar
   began. Each is there only if the host says it has it, so a plugin
-  that keeps time has to say what it does without.
+  that keeps time has to say what it does without. A plugin with MIDI
+  in is also told the scale the song is in (`block.transport.scale`),
+  where a VST3 host has sent one.
 - `latency()` and `tail()` say what `prepare` last set up.
 - A block worth reusing (a filter, a pitch shifter, a voice allocator)
   goes in `kit/dsp` with its own tests, in its own commit, not in the

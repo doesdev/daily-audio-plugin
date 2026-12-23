@@ -7,6 +7,7 @@ is in that plugin's own `CHANGELOG.md`.
 ## 2026-12-23
 
 - The setup replaces, and removes, a VST3 that is a single file, as one copied in by hand can be. It had failed on one, since its own are folders.
+- A VST3 with MIDI in is told the scale the song is in when the host sends one, a chord track's say (`block.transport.scale`): its root and its notes above it, holding until another is sent. No plugin in the line-up reads it yet, no host has been confirmed to send one, and a CLAP is never sent one.
 
 ## 2026-12-22
 

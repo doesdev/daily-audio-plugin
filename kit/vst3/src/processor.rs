@@ -2,10 +2,10 @@
 //! built off the audio thread that `process` only ever try-locks, so it
 //! never waits. Meters go back to the host as read-only parameters.
 
-use crate::events::{from_event, to_event};
+use crate::events::{from_event, scale_of, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
-use kit::{Desk, Keep, Plugin, Role, Runner, Sample, Shared, Spec, state};
+use kit::{Desk, Keep, Plugin, Role, Runner, Sample, Scale, Shared, Spec, state};
 use std::slice;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -49,6 +49,10 @@ pub struct Processor<P: Plugin> {
     meter_since: AtomicU32,
     latency: AtomicU32,
     tail: AtomicU32,
+    // The scale the host last sent: the root over the steps, and 0,
+    // which has no steps, for none. Kept here since the plugin is made
+    // again whenever the host stops and starts it.
+    scale: AtomicU32,
 }
 
 impl<P: Plugin> Class for Processor<P> {
@@ -101,20 +105,32 @@ impl<P: Plugin> Processor<P> {
         if let Some(events) = notes.filter(|_| self.spec.info.midi_in) {
             for i in 0..unsafe { events.getEventCount() } {
                 let mut ev: Event = unsafe { std::mem::zeroed() };
-                if unsafe { events.getEvent(i, &mut ev) } == kResultOk
-                    && let Some(midi) = from_event(&ev)
-                {
+                if unsafe { events.getEvent(i, &mut ev) } != kResultOk {
+                    continue;
+                }
+                if let Some(midi) = from_event(&ev) {
                     runner.push(midi);
+                }
+                if let Some(scale) = scale_of(&ev) {
+                    let kept = u32::from(scale.root) << 16 | u32::from(scale.steps);
+                    self.scale.store(kept, Ordering::Relaxed);
                 }
             }
         }
+
+        let mut stands = transport::read(unsafe { data.processContext.as_ref() });
+        let kept = self.scale.load(Ordering::Relaxed);
+        stands.scale = (kept != 0).then_some(Scale {
+            root: (kept >> 16) as u8,
+            steps: kept as u16,
+        });
 
         let sink = unsafe { ComRef::from_raw(data.outputEvents) };
         let made = self.spec.info.audio_out as usize;
         T::run(
             runner,
             n,
-            transport::read(unsafe { data.processContext.as_ref() }),
+            stands,
             |ch, start, into| {
                 let src = match ch < main {
                     true => ins.get(ch).or(ins.last()),
@@ -236,6 +252,7 @@ impl<P: Plugin> Processor<P> {
             // Due at once: the first block tells where the meters are.
             meter_since: AtomicU32::new(u32::MAX / 2),
             latency: AtomicU32::new(0),
+            scale: AtomicU32::new(0),
             tail: AtomicU32::new(0),
         }
     }
