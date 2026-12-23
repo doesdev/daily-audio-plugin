@@ -1,0 +1,180 @@
+# Rough Patch
+
+Rough Patch is a valve that grits up where the notes rub. As the sound plays it listens to how rough it is, the way an ear finds two notes rough: how many of its partials sit close enough to each other to beat fast, and how strongly. The rougher the sound, the harder the valve is pushed, from **Smooth** to **Rough**. A cluster, a minor second, a sour chord, or two voices a little out with each other drive it hard; a lone note, an octave or a fifth leave it clean, and when the harmony resolves the grit goes with it. Turned the other way round it blooms on the sweet chords and keeps the rough ones clean. How loud the sound is plays no part in the reading, and what the push adds in level is taken off again after the valve, so a sour chord comes out grittier, not louder.
+
+![The editor at its defaults, on a semitone](images/editor.png)
+
+## Getting started
+
+Put Rough Patch on anything that plays more than one note at once: keys, a pad, a guitar's chords, strings, a choir, two singers, a bus of several parts. Play a few chords. Those that rub (a semitone, a cluster, a seventh with a flat ninth) are pushed into the valve; those that sit sweetly (a fifth, an octave, a lone note) go through as **Smooth** leaves them, which at its default is clean.
+
+**From** and **To** say how rough the sound must read for the push to start and to be all the way to Rough. **Rise** and **Fall** are how fast the push follows the harmony, into a rough chord and out of it.
+
+### The picture
+
+The dark glass shows what Rough Patch hears. Along the bottom runs a line of pitch from 40 Hz to 6 kHz, an octave as wide everywhere. Each partial it finds in the sound now is a soft tick standing on that line, as tall as it is loud beside the loudest. Over every pair of partials that rub there is an arch in ink, its feet on the two partials and its height that pair's share of the roughness: the taller the arch, the more those two rub. Two partials a semitone apart are closer than the line can show, so their arch swells out past its feet to be seen.
+
+A semitone is one tall arch and a few smaller ones over its harmonics; a cluster is a knot of tall arches; a major chord a few low ones; a lone pure note none at all.
+
+![A cluster of four notes a semitone apart: a knot of tall arches, the push at Rough](images/cluster.png)
+
+![The same in the light theme](images/cluster-light.png)
+
+![A major chord: a few low arches, a little push](images/major.png)
+
+![A fifth low down, in the light theme: two low arches and hardly any push](images/fifth.png)
+
+On the right is the reading on its own scale, from 0 to 300%, with the column filled to how rough the sound reads now (eased by Rise and Fall). The dashed line across it is **From** and the solid line **To**. At the top left, in words, is the reading and how hard it pushes the valve.
+
+The reading is counted against two pure tones as loud as each other at the spacing where they rub most, which read 100%. A chord of several voices can be rougher than any two, so the scale goes to 300%. As a guide, from an organ with a few harmonics: a lone note reads under 10%, a fifth 15 to 45% (more the lower it is), a major chord about 60%, a major seventh about 75%, a semitone about 95%, a seventh with a flat ninth about 110%, and four notes a semitone apart about 250%.
+
+With no sound playing yet, the glass draws a semitone of an organ softly, as it would read.
+
+![No sound yet](images/resting.png)
+
+![No sound yet, in the light theme](images/resting-light.png)
+
+Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+
+The glass is also a control: drag it up for Rough and across for To. Double-click it to put both back.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it: From and To their lines on the scale, Rise and Fall the column, Smooth and Rough the words that say how hard the valve is pushed.
+
+![From being dragged: its line on the scale turns purple](images/from.png)
+
+![Rough being dragged, in the light theme](images/rough.png)
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Rough Patch\Presets`. Rough Patch comes with five: Sour notes bite; Sweet chords bloom; A gentle edge on the rub; Two voices out of tune; and The pad drives the guitar.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Push
+
+**Smooth** is how hard the valve is pushed while the notes agree, from -12 to +24 dB on top of Input: a reading at or under From. At 0 dB a sweet chord goes through the valve as Input sets it.
+
+**Rough** is how hard it is pushed once the notes rub as much as To, from -12 to +24 dB. Between From and To the push goes in a straight line in dB. Whatever the push, a quiet sound comes out as loud as the valve alone would make it: the push is taken off again after the valve, so what grows is the bend, not the level. Rough may be under Smooth, and then the sweet chords are the ones driven and the rough ones go clean.
+
+### Reading
+
+**From** is how rough the sound must read before the push starts to move from Smooth, from 0 to 300%.
+
+**To** is how rough it must read to be pushed all the way to Rough, from 0 to 300%. With To at or under From the push is a step: Smooth under From, Rough from it up.
+
+**Rise** is how quickly the push follows the sound as it turns rougher, from 5 ms to 1 s. Short and the grit is on the chord from its start; long and it comes in over the chord.
+
+**Fall** is how quickly it lets go as the notes resolve, from 10 ms to 4 s. Long and a resolution keeps some of the grit of the chord before it.
+
+What Rough Patch hears is the sound's partials up to 6 kHz, the 24 loudest of them, read about a sixth of a second at a time. It needs that long to tell two close partials apart, and it waits that long's half before the valve, so the reading lies over the sound it pushes: Rough Patch comes out about 85 ms late, and tells your host, which lines the other tracks up with it. Under about 150 Hz two notes a semitone apart are closer than it can part, and read smoother than they sound. It hears roughness, the ear's and not the theorist's: it knows nothing of keys or of where a chord is going, and a bright sound rubs more than a pure one with the same notes, as it does to the ear.
+
+### Sidechain
+
+**Sidechain**, at the foot of the sheet, hands the listening to another track. Route that track to Rough Patch's sidechain input in your host (the second input, named Sidechain), then switch it on. That track's harmony now decides how hard this track is driven, and this track's own decides nothing: a pad's sour chords can make a guitar under them bite. The sidechain itself is never heard. With it on and nothing routed, nothing rubs and Rough Patch stays at Smooth.
+
+![The sidechain listened to](images/sidechain.png)
+
+#### What it follows
+
+The round button set inside the Sidechain switch opens the Sidechain sheet, which narrows down what is listened to. The button is filled whenever something there has been changed, so that is seen with the sheet shut.
+
+- **Follows** is the switch itself: Input or Sidechain.
+- **Of it** (a host lists it as **Part followed**) is which part of that sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them the listening hears less the further out, by 24 dB an octave, and that part of the strip is dimmed. Double-click the strip to put both back. Given the whole window (the button by Done) the two are also numbers to type. Narrowing it keeps a kick or a hat out of the reading.
+- **Hear it** (**Hear followed** in a host) plays what is followed in place of what Rough Patch makes, for setting the rest by ear. Click it to leave it on, or hold it for a quick listen.
+
+None of this filters the sound itself: it changes only what the roughness is read from.
+
+![The Sidechain sheet, in the light theme](images/follow.png)
+
+### The tube window
+
+**Tube**, at the foot of the sheet, opens a window on the valve itself. Every plugin of ours with a valve in it has this same window. It draws the curve its settings make; the dashed line is a sound left alone. A dot on the Tube button means something in there has been moved, **At rest** puts it all back, and **Done** closes the window. In Rough Patch, Smooth and Rough work this valve: the window sets what it is, and the harmony how hard it is worked.
+
+![The tube window, set as an EF86 pentode, open](images/tube.png)
+
+**Character** is a list of settings of the whole window, each after a kind of valve stage: an EF86 as a pentode, open or tight; an EF86 strapped as a triode; a 12AX7 stage; a starved plate; a push-pull pair. Choosing one sets everything in the window in one step, which one undo takes back. They are places to start from, not copies of a part.
+
+**Stage** is how the valve is wired. **Pentode**, where it rests, has a curve that is the same either side, so it adds odd harmonics. **Triode** is lopsided: it adds the second harmonic at any level, cuts off on the way down, and its top is a little darker. **Strapped** is a pentode wired as a triode, between the two.
+
+**Bias** is where on its curve the valve rests, from -100 to 100%. Off 0% it adds even harmonics.
+
+**Grid** is how suddenly the top half of the curve gives out, from 0 to 100%. Higher is harder and brighter.
+
+**Bloom** is what a loud sound leaves behind, from 0 to 100%: after a hit the sound is thinner for a moment and then fills out again.
+
+**Feedback** is how much the stage holds itself straight, from 0 to 100%. Higher is cleaner and firmer up to the point where it runs out.
+
+**Sag** is how far a held loud sound eases back, from 0 to 100%, as a valve's supply droops under load.
+
+**Glow** is how high the harmonics the valve adds sit, from 0 to 100%. Only what the curve adds is made brighter.
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet, where the mix is set for each part of the spectrum instead of for the whole of it: all of the grit in the middle and none of it in the bass, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it is one band, which is the plain Mix. Double-click the band to cut it in two where you clicked; do it again for more, up to six. Each band is as tall as its mix: drag a band up or down to set it. Drag the border between two bands to move it, and double-click a border to take it away. With the keyboard, the arrow keys set a band or move a border, Enter cuts a band in two and Delete takes a border away. **One band** puts it back to the plain Mix.
+
+Only what Rough Patch changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
+
+**A mix by band adds latency**, and the sheet says how much beside its name: 5, 10, 20 or 40 ms, as the bands you have drawn need. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does.
+
+In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
+
+![The Mix sheet with three bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends what Rough Patch makes with the sound that came in, from 0 to 100%. What it is mixed with waits as long as the valve, so the two stay in step.
+
+**Input** and **Output** are the two rings of the knob on the glass, under "Level". The inner ring is Input: the level of the sound as it comes in, before anything else, from -24 to +24 dB. It is how hard the valve is worked before Smooth and Rough add to it, and it does not change what is read: a chord is as rough at any level. The outer ring is Output: the level after everything else, from -24 to +24 dB. Each ring fills from the top, to the right for more and to the left for less. The number in the middle is Input's, and Output's while you are on the outer ring.
+
+![Input up and Output down by the same](images/levels.png)
+
+**Link levels** is the round button at the foot of the knob, and it starts on. With it on the whole knob is one control: drag it up and Input rises while Output falls by the same amount, so you hear the valve work harder and not simply more level. Turn it off and each ring is its own. The link is the editor's: automation of Input from your host moves Input alone.
+
+**Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in, so you hear what the grit does to the tone and are not fooled by its being louder or quieter. It works before Output and moves over a few tenths of a second, so it never pumps.
+
+### Quality
+
+A valve adds harmonics, and pushed hard it adds them high enough that at an ordinary sample rate the highest would fold back down as tones that were never played. Rough Patch runs its valves at a higher rate inside where there is room. Two settings say how, in Settings (the button with two sliders), under the line that says they are Rough Patch's own.
+
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2, 4, 8 or 16 times. Leave it at Auto: it follows how far up its curve each valve is driven, and spends only what would be heard.
+
+**When rendering** is what an export to a file gets. **Best** is 16 times with finer filters and a more exact valve. **As playing** uses the Oversampling setting, and the rest are a rate by hand. The reading of the harmony is the same playing and rendering.
+
+**Keep as default** makes the two, as they stand, where every new Rough Patch starts, and sets every Rough Patch open in the project to match: **For Rough Patch**. **For every DAP plugin** does the same for all of ours that have these settings.
+
+![Quality, in Settings, in the light theme](images/quality.png)
+
+### Left and right
+
+Each side has its own valve, and both are worked by the one reading, taken from the middle of the sound: a sour chord bites on both sides alike, wherever in the field its notes sit. Rough Patch never splits the sound into middle and side.
+
+## Troubleshooting
+
+**Nothing bites.** Watch the column on the right of the glass: if it stays under the dashed line, the sound does not read as rough as **From** asks. Lower From and To. A bass line alone, a single voice or a drum has little to rub against; Rough Patch is for more than one note at once.
+
+**Everything bites.** A bright, dense sound rubs a good deal even on a sweet chord, as it does to the ear. Raise **From** and **To** until the sweet chords sit under the dashed line, or narrow what is read in the Sidechain sheet.
+
+**The grit comes in late.** Shorten **Rise**. The reading itself already lies over the sound it was taken from.
+
+**The rough chords get quieter.** A valve pushed hard flattens the peaks and gives some of the level to the harmonics; the push is taken off a quiet sound, not a loud one. Turn on **Match**, or bring **Rough** down.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link. The tube window's settings link with any other DAP plugin with a valve.

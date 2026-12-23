@@ -49,6 +49,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on
 | Well Timed, sixteen of them with the second string up, all it can sound | 4.9% | not measured |
 | Force of Habit (20 December), at its defaults, the suite's phrase | 0.22% | 0.36% |
 | Rounds (22 December), at its defaults, the suite's phrase | 0.56% | 1.04% |
+| Rough Patch (23 December), at its defaults, the suite's phrase | 1.7% | 2.9% |
 
 A core runs four to five hundred of any of the first three, and
 nearly three hundred of Ironside, which runs its core twice (once

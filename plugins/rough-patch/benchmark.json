@@ -1,0 +1,63 @@
+{
+  "plugin": "rough-patch",
+  "kind": "Valve saturation steered by the sound: a stage driven harder or softer by what it hears",
+  "leaders": [
+    {
+      "who": "Soundtoys Decapitator",
+      "does": "Five saturation styles (A, E, N, T and P, after an Ampex 350, a Chandler TG, a Neve 1057 and a Culture Vulture's triode and pentode), Drive as the input into the circuit with Punish adding 20 dB, Auto gain turning the output down as Drive goes up, a Tone tilt before the saturation, Low Cut with Thump, High Cut with Steep after, Mix, and an Attitude meter of the input against Drive. Drive is set by hand: nothing in the manual moves it with the sound. Its manual names no picture of the saturation, no presets, no undo or A/B and no resizing",
+      "source": "https://www.soundtoys.com/wp-content/uploads/Decapitator-Manual.pdf"
+    },
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "28 distortion styles in up to 6 bands with drive, mix, feedback, dynamics, tone and level a band, a 50 slot modulation matrix whose sources include envelope followers, XLFOs, XY controllers and MIDI, live modulation shown on the interactive band display, oversampling to 32 times, undo, redo and A/B, interface sizes and full screen, and curated factory presets",
+      "source": "https://www.fabfilter.com/products/saturn-2-saturation-plug-in"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The partials sounding now along a line of pitch, an arch over each pair that rubs as tall as that pair is rough, and the reading on its scale beside them with From and To marked and the push it gives in words. Decapitator shows a needle for the drive going in; Saturn shows bands and its modulation moving. Neither shows the harmony, so neither can show why its drive moved, and here the drive moves for no other reason."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: dragged with Shift for fine, wheel and arrows by a step, a default one double click away, typed with its unit; the one knob for the two levels. Decapitator's manual describes plain knobs."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, as Saturn has; Decapitator's manual names neither. Match holds the level so the grit is heard and not the gain. Under where the kit is: forgotten when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about at the foot of the sheet as the pointer moves over it, and the glass says how rough the sound reads and how far that pushes the valve. Saturn has hints; Decapitator's manual is its explanation."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole to any window, three densities, and the partials drawn at whatever width the glass has. Saturn also has full screen, which the kit leaves to the host's window."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: partials and arches in ink on the glass, the scale soft, purple only for what a held setting shapes."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, one a use (sour notes bite, sweet chords bloom, a pad steering a guitar from the sidechain, a gentle edge, two voices out of tune). Saturn ships a large curated library. Next: more, once a person has played the demos and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "Both sides are one valve each pushed by one reading of the whole sound; how rough a chord is belongs to the chord and not to where it sits, and what is new here is when the valve bites, not where",
+    "tube": true,
+    "transformer": "Its colour is a valve's, pushed; there is no transformer in it",
+    "quality": true,
+    "levels": true,
+    "stereo": "It never splits the sound into middle and side, so it has no listen pills and no Stereo sheet",
+    "bands": true,
+    "follow": true,
+    "eq": "It drives a valve by the harmony; shaping the tone before or after is an equaliser's work, and the kit's is a plugin of its own beside this one",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": true,
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes; the reading of the harmony is the same playing and rendering"
+  }
+}
