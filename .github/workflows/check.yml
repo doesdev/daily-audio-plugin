@@ -38,8 +38,10 @@ jobs:
     # and its scenes. At thirty plugins it took 34 to 42 minutes, and
     # on 19 December a run with a cold build was stopped at 45 with
     # only the scenes left. An hour, until the check itself is made
-    # shorter.
-    timeout-minutes: 60
+    # shorter. On 23 December, at forty-two plugins, a new plugin's
+    # cold build passed the check in 55 minutes and was stopped while
+    # it saved the cache: an hour and a half, for the same reason.
+    timeout-minutes: 90
     steps:
       # The whole history: the check compares the branch with main to
       # see that what changed is in a changelog.
