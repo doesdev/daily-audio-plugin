@@ -181,33 +181,48 @@ fn busy(name: &str, file: &Path) -> String {
     )
 }
 
+// The first of a plugin's files a host has open, if any. The VST3 may
+// itself be one: ours is a folder, but one copied in by hand can be a
+// single file by the same name.
+fn held(layout: &Layout, plugin: &Carried) -> Option<PathBuf> {
+    let mut files = layout.files_of(&plugin.name);
+    files.push(layout.vst3_of(&plugin.name));
+    files.into_iter().find(|file| in_use(file))
+}
+
 fn put(layout: &Layout, plugin: &Carried, library: &[u8]) -> Result<(), String> {
-    let files = layout.files_of(&plugin.name);
-    if let Some(held) = files.iter().find(|file| in_use(file)) {
-        return Err(busy(&plugin.name, held));
+    if let Some(held) = held(layout, plugin) {
+        return Err(busy(&plugin.name, &held));
     }
-    files
-        .iter()
-        .try_for_each(|file| {
-            fs::create_dir_all(file.parent().unwrap_or(file))?;
-            fs::write(file, library)
+    let vst3 = layout.vst3_of(&plugin.name);
+    let cleared = match vst3.is_file() {
+        true => fs::remove_file(&vst3),
+        false => Ok(()),
+    };
+    cleared
+        .and_then(|()| {
+            layout.files_of(&plugin.name).iter().try_for_each(|file| {
+                fs::create_dir_all(file.parent().unwrap_or(file))?;
+                fs::write(file, library)
+            })
         })
         .map_err(|e| format!("{} could not be written: {e}", plugin.name))
 }
 
 fn take(layout: &Layout, plugin: &Carried) -> Result<(), String> {
-    if let Some(held) = layout
-        .files_of(&plugin.name)
-        .iter()
-        .find(|file| in_use(file))
-    {
-        return Err(busy(&plugin.name, held));
+    if let Some(held) = held(layout, plugin) {
+        return Err(busy(&plugin.name, &held));
     }
     let gone = |result: io::Result<()>| match result {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     };
-    gone(fs::remove_dir_all(layout.vst3_of(&plugin.name)))
+    let vst3 = layout.vst3_of(&plugin.name);
+    let removed = match vst3.is_file() {
+        true => fs::remove_file(&vst3),
+        false => fs::remove_dir_all(&vst3),
+    };
+    gone(removed)
         .and_then(|()| match layout.clap_of(&plugin.name) {
             Some(clap) => gone(fs::remove_file(clap)),
             None => Ok(()),
@@ -449,6 +464,28 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn a_vst3_that_is_a_single_file_is_replaced_and_removed_like_any() {
+        // As one copied in by hand can be, where the setup's is a folder.
+        let scratch = Scratch::new("single");
+        let layout = Layout::user(&scratch.0);
+        let at = layout.vst3_of("Alpha");
+        let by_hand = || {
+            fs::create_dir_all(&layout.vst3).unwrap();
+            fs::write(&at, b"by hand").unwrap();
+        };
+        let bytes = made_of(&[("a", "Alpha", "0.1.0", b"alpha")]);
+
+        by_hand();
+        assert!(failures(&run(&bytes, &layout, true)).is_empty());
+        assert_eq!(fs::read(inner(&layout, "Alpha")).unwrap(), b"alpha");
+
+        fs::remove_dir_all(&at).unwrap();
+        by_hand();
+        assert!(failures(&run(&bytes, &layout, false)).is_empty());
+        assert!(!at.exists());
     }
 
     #[test]
