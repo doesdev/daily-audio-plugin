@@ -500,6 +500,20 @@ impl Host {
         true
     }
 
+    /// The scale of the song for the next block, as a host's chord
+    /// track sends one: the root as a note, and the notes above it.
+    pub fn send_scale(&self, root: i16, steps: u16) {
+        let mut ev: Event = unsafe { std::mem::zeroed() };
+        ev.r#type = Event_::EventTypes_::kScaleEvent as u16;
+        ev.__field0.scale = ScaleEvent {
+            root,
+            mask: steps as i16,
+            textLen: 0,
+            text: std::ptr::null(),
+        };
+        self.notes_in.0.0.borrow_mut().push(ev);
+    }
+
     /// A note or controller for the next block.
     pub fn send(&self, midi: Midi) {
         if let Some(ev) = crate::events::to_event(midi) {

@@ -31,6 +31,8 @@ pub fn read(t: Option<&clap_event_transport>, rate: f32) -> Transport {
         bar: has(CLAP_TRANSPORT_HAS_BEATS_TIMELINE)
             .then_some(t.bar_start as f64 / CLAP_BEATTIME_FACTOR as f64),
         recording: has(CLAP_TRANSPORT_IS_RECORDING),
+        // CLAP has no word for one.
+        scale: None,
     }
 }
 
@@ -64,6 +66,7 @@ mod tests {
             signature: Some((6, 8)),
             bar: Some(12.0),
             recording: false,
+            scale: None,
         };
         let recording = Transport {
             recording: true,

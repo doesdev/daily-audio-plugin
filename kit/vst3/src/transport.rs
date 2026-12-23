@@ -43,6 +43,8 @@ pub fn read(ctx: Option<&ProcessContext>) -> Transport {
             .then_some(ctx.barPositionMusic)
             .filter(|b| b.is_finite()),
         recording: has(State::kRecording as u32),
+        // Sent apart from the rest, as an event: see `Processor`.
+        scale: None,
     }
 }
 
@@ -76,6 +78,7 @@ mod tests {
             signature: Some((3, 4)),
             bar: Some(16.0),
             recording: false,
+            scale: None,
         };
         let recording = Transport {
             recording: true,

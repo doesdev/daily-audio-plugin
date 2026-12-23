@@ -552,3 +552,52 @@ fn a_sidechain_in_doubles_is_heard() {
         assert!((got - (x + 0.25)).abs() < 4e-8, "{got}");
     }
 }
+
+// Plays the scale the song is in: the root out of the left, the notes
+// above it out of the right, and silence while it knows of none.
+struct Tells;
+
+impl Plugin for Tells {
+    const INFO: &'static Info = &Info {
+        name: "Tells",
+        clap_id: "dev.kit.tells",
+        vst3_processor: [0x1111_0021, 0x2222_0022, 0x3333_0023, 0x4444_0024],
+        vst3_controller: [0x5555_0025, 0x6666_0026, 0x7777_0027, 0x8888_0028],
+        ..*Gain::INFO
+    };
+    const PARAMS: &'static [Param] = Gain::PARAMS;
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        let told = block.transport.scale;
+        let said = told.map_or([0.0; 2], |s| [f32::from(s.root), f32::from(s.steps)]);
+        for (ch, said) in said.into_iter().enumerate() {
+            block.io(ch).1.fill(said);
+        }
+    }
+}
+
+#[test]
+fn a_scale_the_host_sends_is_told_until_another_is() {
+    let mut host = Host::load::<Tells>(48_000.0, 64);
+    let still = vec![vec![0.0; 64]; 2];
+    let heard = |host: &mut Host| {
+        let out = host.render(&still, 64, 64);
+        [out[0][0], out[1][0]]
+    };
+    assert_eq!(heard(&mut host), [0.0, 0.0], "none sent");
+    // D minor pentatonic, its root sent as a note.
+    host.send_scale(62, 0x4A9);
+    assert_eq!(heard(&mut host), [2.0, f32::from(0x4A9u16)]);
+    assert_eq!(heard(&mut host), [2.0, f32::from(0x4A9u16)], "it holds");
+    // One with no notes is no scale.
+    host.send_scale(5, 0);
+    assert_eq!(heard(&mut host), [2.0, f32::from(0x4A9u16)], "let by");
+    host.send_scale(0, 0xAB5);
+    assert_eq!(heard(&mut host), [0.0, f32::from(0xAB5u16)], "another");
+}

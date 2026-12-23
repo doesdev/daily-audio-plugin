@@ -48,7 +48,7 @@ pub use param::{
     tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
-pub use runner::{Block, EVENTS, Event, Runner, Sample, Transport, source};
+pub use runner::{Block, EVENTS, Event, Runner, Sample, Scale, Transport, source};
 pub use scope::{LONG, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};
 pub use side::{Ask, Back, Common, Desk, Hand, Reach, Side};

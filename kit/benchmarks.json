@@ -2154,13 +2154,14 @@
           "source": "https://docs.juce.com/master/classAudioPlayHead_1_1PositionInfo.html"
         }
       ],
-      "ours": "block.transport gives playing and recording, the tempo, the place in quarter notes and in samples, the time signature and where the bar began, read alike from VST3 and CLAP, each there only when the host marks it so and never a number that is no tempo or no signature.",
+      "ours": "block.transport gives playing and recording, the tempo, the place in quarter notes and in samples, the time signature and where the bar began, read alike from VST3 and CLAP, each there only when the host marks it so and never a number that is no tempo or no signature. A VST3 with MIDI in is also told the scale the song is in, where the host sends one (few do, and none has been confirmed to), and it holds until another is sent. The reference's position tells of no scale.",
       "verdict": "under",
       "gap": "No loop and its points, no count of bars, no frame rate and no host clock. Nothing of ours has needed them.",
       "next": "The loop's points when a plugin first works to a loop",
       "proof": [
         "reads_what_the_host_says_it_has",
-        "reads_what_the_host_marks_valid"
+        "reads_what_the_host_marks_valid",
+        "a_scale_the_host_sends_is_told_until_another_is"
       ]
     },
     {

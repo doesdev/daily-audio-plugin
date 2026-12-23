@@ -36,6 +36,21 @@ pub struct Transport {
     /// Whether the host is recording, which is how a plugin that
     /// keeps takes knows one began.
     pub recording: bool,
+    /// The scale the song is in, once the host has sent one: only a
+    /// VST3 is ever sent one, by its event input, and few hosts do. The
+    /// last sent holds until another is, from the start of the block it
+    /// came in.
+    pub scale: Option<Scale>,
+}
+
+/// A scale as a host tells of one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Scale {
+    /// The root's pitch class, C as 0.
+    pub root: u8,
+    /// Its notes as semitones above the root, a bit to each, the root
+    /// the first. Never without the root.
+    pub steps: u16,
 }
 
 impl Transport {
@@ -969,6 +984,7 @@ mod tests {
                 signature,
                 bar: Some(8.0),
                 recording: false,
+                scale: None,
             };
             runner.run(1_100, transport, |_, _, _| {}, |_, _, _| {}, |_| {});
             [runner.meters()[0] * 100.0, runner.meters()[1] * 100.0]

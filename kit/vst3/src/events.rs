@@ -3,7 +3,7 @@
 //! A keyboard's notes come back the other way; VST3 hands controllers
 //! in as parameters, not events, so only notes come in here.
 
-use kit::Event as Midi;
+use kit::{Event as Midi, Scale};
 use vst3::Steinberg::Vst::{
     ControllerNumbers_, Event, Event_, Event__type0, LegacyMIDICCOutEvent, NoteOffEvent,
     NoteOnEvent,
@@ -86,6 +86,21 @@ pub fn from_event(ev: &Event) -> Option<Midi> {
         }
     };
     Some(Midi { offset, data })
+}
+
+/// A scale from the host, a chord track's say; `None` for anything else,
+/// and for one with no notes, which is no scale. The root comes as a
+/// note or a pitch class.
+pub fn scale_of(ev: &Event) -> Option<Scale> {
+    if ev.r#type as Event_::EventTypes != Event_::EventTypes_::kScaleEvent {
+        return None;
+    }
+    let sent = unsafe { ev.__field0.scale };
+    let steps = sent.mask as u16 & 0xFFF;
+    (steps != 0).then(|| Scale {
+        root: sent.root.rem_euclid(12) as u8,
+        steps: steps | 1,
+    })
 }
 
 fn cc_out(control: u8, channel: i16, value: u8, value2: u8) -> (Event_::EventTypes, Event__type0) {
