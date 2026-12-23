@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes
 one. An entry a day, newest first. What a person using a plugin sees
 is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-23
+
+- The setup replaces, and removes, a VST3 that is a single file, as one copied in by hand can be. It had failed on one, since its own are folders.
+
 ## 2026-12-22
 
 - A plugin's side can ask the editor's window for what only a window can do (`Hand::ask`): a file dragged out of the editor into the host as Explorer drags one (`Ask::Drag`), a file shown in its folder (`Ask::Show`), and the keyboard given back to the host (`Ask::Keyboard`). It hears how each went (`Side::answered`). The file is the side's to name and never the page's, and what was asked with no editor open is not done by one opened later.
