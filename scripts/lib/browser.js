@@ -33,6 +33,9 @@ const fail = (code, message) => Object.assign(new Error(message), { code })
 
 const HANDOFF_MS = 5000
 
+// A proxy that leads nowhere.
+const NOWHERE = 'http://127.0.0.1:9'
+
 export const OFFLINE = [
   '--no-first-run',
   '--no-default-browser-check',
@@ -53,7 +56,7 @@ export const OFFLINE = [
   '--no-service-autorun',
   '--password-store=basic',
   '--mute-audio',
-  '--proxy-server=http://127.0.0.1:9',
+  `--proxy-server=${NOWHERE}`,
   '--host-resolver-rules=MAP * ~NOTFOUND',
   '--allow-file-access-from-files'
 ]
@@ -138,10 +141,11 @@ const connect = (url) => new Promise((resolve, reject) => {
   })
 })
 
-// One tab, its commands bound to its session.
-const tab = async (cdp) => {
+// One tab, its commands bound to its session, in `context` where one
+// is given.
+const tab = async (cdp, context = {}) => {
   const { targetId } = await cdp.send(
-    'Target.createTarget', { url: 'about:blank' }
+    'Target.createTarget', { url: 'about:blank', ...context }
   )
   const { sessionId } = await cdp.send(
     'Target.attachToTarget', { targetId, flatten: true }
@@ -166,7 +170,7 @@ const tab = async (cdp) => {
   // Every request the page makes is let through only if it stays on
   // this machine. What the page throws or logs as an error is kept,
   // so a scene with a broken page fails instead of being shot.
-  cdp.on((msg) => {
+  const deaf = cdp.on((msg) => {
     if (msg.sessionId !== sessionId) return
     if (msg.method === 'Runtime.exceptionThrown') {
       const details = msg.params.exceptionDetails
@@ -234,13 +238,16 @@ const tab = async (cdp) => {
       })
       return Buffer.from(data, 'base64')
     },
-    close: () => cdp.send('Target.closeTarget', { targetId })
+    close: () => {
+      deaf()
+      return cdp.send('Target.closeTarget', { targetId })
+    }
   }
 }
 
-// Runs `fn` with a browser to open tabs in, and always closes it and
-// deletes its profile, whatever `fn` does.
-export const withBrowser = async (fn) => {
+// A browser started, and how to end it: closed, and its profile
+// deleted.
+const launch = async () => {
   const path = browserPath()
   if (!path) {
     throw fail('BROWSERMISSING',
@@ -261,20 +268,7 @@ export const withBrowser = async (fn) => {
   let gone = 0
   child.on('exit', () => { exited = true; gone = Date.now() })
   let cdp = null
-  try {
-    const portFile = join(profile, 'DevToolsActivePort')
-    const url = await waitFor(() => {
-      const ready = existsSync(portFile) && activePort(portFile)
-      // The launcher can hand off to a new process and exit 0 at once,
-      // so its exit only counts if nothing opens soon after.
-      if (!ready && exited && Date.now() - gone > HANDOFF_MS) {
-        throw fail('BROWSEREXITED', `the browser exited at start (${path})`)
-      }
-      return ready
-    }, 30000, 'open its DevTools')
-    cdp = await connect(url)
-    return await fn({ open: () => tab(cdp) })
-  } finally {
+  const end = async () => {
     if (cdp) {
       const closed = cdp.send('Browser.close').catch(() => {})
       await Promise.race([closed, sleep(3000)])
@@ -293,6 +287,64 @@ export const withBrowser = async (fn) => {
       } catch {
         await sleep(250)
       }
+    }
+  }
+
+  try {
+    const portFile = join(profile, 'DevToolsActivePort')
+    const url = await waitFor(() => {
+      const ready = existsSync(portFile) && activePort(portFile)
+      // The launcher can hand off to a new process and exit 0 at once,
+      // so its exit only counts if nothing opens soon after.
+      if (!ready && exited && Date.now() - gone > HANDOFF_MS) {
+        throw fail('BROWSEREXITED', `the browser exited at start (${path})`)
+      }
+      return ready
+    }, 30000, 'open its DevTools')
+    cdp = await connect(url)
+    return { cdp, end }
+  } catch (ex) {
+    await end()
+    throw ex
+  }
+}
+
+// Runs `fn` with a browser to open tabs in, and always closes it and
+// deletes its profile, whatever `fn` does.
+export const withBrowser = async (fn) => {
+  const { cdp, end } = await launch()
+  try {
+    return await fn({ open: () => tab(cdp) })
+  } finally {
+    await end()
+  }
+}
+
+// One browser for many uses, started at the first: `withBrowser` as
+// above, but each `fn` is given a context of its own in it, which
+// keeps nothing of the last one's (storage, tabs) and costs a few
+// milliseconds where a browser costs seconds. `close` ends it.
+export const keptBrowser = () => {
+  let kept = null
+  return {
+    withBrowser: async (fn) => {
+      kept ??= launch()
+      const { cdp } = await kept
+      const context = await cdp.send('Target.createBrowserContext', {
+        disposeOnDetach: true, proxyServer: NOWHERE
+      })
+      try {
+        return await fn({ open: () => tab(cdp, context) })
+      } finally {
+        await cdp.send('Target.disposeBrowserContext', context)
+      }
+    },
+    close: async () => {
+      if (!kept) return
+
+      const { end } = await kept
+      kept = null
+      await end()
     }
   }
 }

@@ -9,9 +9,13 @@ import {
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
   presetMoves, presetValues, recorded, redone, reduce, tagFor, undone
 } from './kit.js'
-import { withBrowser } from '../../scripts/lib/browser.js'
+import { keptBrowser } from '../../scripts/lib/browser.js'
 import { PARAMS, openGallery, withGallery } from '../../scripts/gallery.js'
 import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
+
+// One browser for the whole file, a fresh context in it for each test.
+const { withBrowser, close } = keptBrowser()
+test.after(close)
 
 const [DRIVE, TONE, MIX, OUTPUT, SHAPE] = PARAMS
 
