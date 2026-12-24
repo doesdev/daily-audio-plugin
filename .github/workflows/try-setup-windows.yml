@@ -40,3 +40,6 @@ jobs:
           rmdir /s /q node_modules
           rustup toolchain uninstall 1.97.0
           powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1 --install --all
+      - name: its test
+        if: always()
+        run: node scripts/setup-windows.test.js
