@@ -23,10 +23,12 @@ Exits 0 when everything needed is here, 1 when something is not, and 2
 when it was asked for something it does not know.
 '@
 
+# winget is told its own source each time: asked without one, it stops
+# to have the Microsoft Store's terms agreed to.
 $Root = Split-Path -Parent $PSScriptRoot
-$BuildTools = 'winget install --id Microsoft.VisualStudio.2022.BuildTools -e ' +
+$BuildTools = 'winget install --id Microsoft.VisualStudio.2022.BuildTools -e --source winget ' +
   '--override "--wait --passive --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"'
-$WebView2 = '{F3017226-FE2A-4795-8BDF-00C3A9A7E4C5}'
+$WebView2 = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
 
 # The Rust CI checks with, from the workflow's env.
 function Get-PinnedRust([string] $Workflow) {
@@ -49,19 +51,19 @@ function New-Found([string] $Name, [bool] $Needed, [string] $Why, $Have, [string
 
 function Find-Git {
   New-Found 'Git' $true 'the repository, and the shell Claude Code uses' `
-    (Get-Said 'git' @('--version')) 'winget install --id Git.Git -e'
+    (Get-Said 'git' @('--version')) 'winget install --id Git.Git -e --source winget'
 }
 
 function Find-Node([string] $Want) {
   $have = Get-Said 'node' @('--version')
   if ($have -and $have -notmatch "^v$Want\.") { $have = $null }
   New-Found "Node $Want" $true 'every script, and the page tests' $have `
-    "winget install --id OpenJS.NodeJS.$Want -e"
+    "winget install --id OpenJS.NodeJS.$Want -e --source winget"
 }
 
 function Find-Rustup {
   New-Found 'rustup' $true 'installs the Rust that CI checks with' `
-    (Get-Said 'rustup' @('--version')) 'winget install --id Rustlang.Rustup -e'
+    (Get-Said 'rustup' @('--version')) 'winget install --id Rustlang.Rustup -e --source winget'
 }
 
 # Looked for in the lists rustup keeps, and not by running it: asked to
@@ -107,7 +109,7 @@ function Find-Browser {
   )
   $have = $places | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
   New-Found 'Edge or Chrome' $true 'the page tests, the screenshots and the manuals' $have `
-    'winget install --id Microsoft.Edge -e'
+    'winget install --id Microsoft.Edge -e --source winget'
 }
 
 function Find-WebView2 {
@@ -120,7 +122,7 @@ function Find-WebView2 {
     ForEach-Object { (Get-ItemProperty -Path $_ -ErrorAction SilentlyContinue).pv } |
     Where-Object { $_ -and $_ -ne '0.0.0.0' } | Select-Object -First 1
   New-Found 'WebView2' $true 'what every editor is drawn in' $have `
-    'winget install --id Microsoft.EdgeWebView2Runtime -e'
+    'winget install --id Microsoft.EdgeWebView2Runtime -e --source winget'
 }
 
 function Find-Packages {
@@ -133,7 +135,7 @@ function Find-Gh {
   $have = Get-Said 'gh' @('--version')
   if ($have) { $have = ($have -split "`n")[0] }
   New-Found 'GitHub CLI' $false 'pull requests, CI logs and the validators' $have `
-    'winget install --id GitHub.cli -e'
+    'winget install --id GitHub.cli -e --source winget'
 }
 
 function Find-GhLogin {
@@ -161,13 +163,13 @@ function Find-Python {
   $have = Get-Said 'python' @('-c', 'import sys, numpy, scipy; print(sys.version.split()[0], numpy.__version__, scipy.__version__)')
   if ($have) { $have = "Python, numpy, scipy $have" }
   New-Found 'Python with numpy and scipy' $false 'cutting recordings to measure on' $have `
-    'winget install --id Python.Python.3.13 -e; python -m pip install numpy scipy'
+    'winget install --id Python.Python.3.13 -e --source winget; python -m pip install numpy scipy'
 }
 
 function Find-Ffmpeg {
   $have = Get-Said 'ffmpeg' @('-version')
   if ($have) { $have = ($have -split "`n")[0] }
-  New-Found 'ffmpeg' $false 'the same' $have 'winget install --id Gyan.FFmpeg -e'
+  New-Found 'ffmpeg' $false 'the same' $have 'winget install --id Gyan.FFmpeg -e --source winget'
 }
 
 # The debug build of the whole line-up came to 17 GB at forty-two
@@ -217,11 +219,12 @@ function Show-Found($Found) {
 }
 
 # What a fresh install put on the PATH, which this window has not seen.
+# It goes last: what this window was already using stays in use.
 function Update-Path {
   $env:Path = @(
+    $env:Path
     [Environment]::GetEnvironmentVariable('Path', 'Machine')
     [Environment]::GetEnvironmentVariable('Path', 'User')
-    $env:Path
   ) -join ';'
 }
 
