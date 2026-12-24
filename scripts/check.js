@@ -70,6 +70,7 @@ export const STEPS = [
     : []),
   ['markdown', node('scripts/lib/markdown.test.js')],
   ['scripts', node('scripts/test.js')],
+  ['the Windows setup', node('scripts/setup-windows.test.js')],
   ['licences', node('scripts/licences.test.js')],
   ['the played sounds', node('scripts/played-sounds.test.js')],
   ['every licence allows shipping', node('scripts/licences.js')],
