@@ -1,0 +1,42 @@
+name: try-setup-windows
+on:
+  push:
+    branches: [try-setup-windows]
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      RUST: 1.97.0
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          rustup toolchain install $env:RUST --profile minimal -c clippy,rustfmt
+          rustup default $env:RUST
+      - run: npm ci
+      - name: look
+        continue-on-error: true
+        shell: cmd
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1
+      - name: what is there
+        continue-on-error: true
+        shell: powershell
+        run: |
+          rustup --version; rustup toolchain list; rustup show active-toolchain
+          rustup component list --toolchain 1.97.0 --installed
+          & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          Get-ChildItem 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients' | ForEach-Object { $_.PSChildName }
+          winget --version
+      - name: install
+        continue-on-error: true
+        shell: cmd
+        run: |
+          rmdir /s /q node_modules
+          rustup toolchain uninstall 1.97.0
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-windows.ps1 --install --all
