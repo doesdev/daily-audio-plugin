@@ -1,67 +1,45 @@
 # Kit Room: what changed
 
+## 0.4.3 (2026-12-24)
+
+- You can now hear what a render at Best will be before making it. When playing, in Settings, starts at Light, which is Kit Room as it has always played. Set it to As rendered and the room runs at your session's own rate over 64 kHz: it starts a little sooner and keeps what is over 24 kHz, for about half as much processor again at 96 kHz. At 44.1 and 48 kHz the two are the same.
+- With When playing at As rendered, a render is what you heard, whichever way When rendering is set.
+
 ## 0.4.2 (2026-12-09)
 
-- A When rendering setting, in Settings, starting at Best. Best is what
-  a render already got; As playing renders exactly what you hear
-  while playing, for when a render must be what was heard.
+- A When rendering setting, in Settings, starting at Best. Best is what a render already got; As playing renders exactly what you hear while playing, for when a render must be what was heard.
 
 ## 0.4.1 (2026-12-09)
 
-- A render to a file at 88.2 kHz and up runs the room at your
-  session's own rate, where playing runs it at half or a quarter: it
-  falls in the same time, starts a little sooner and keeps what is
-  over 24 kHz. Playing is as it was.
+- A render to a file at 88.2 kHz and up runs the room at your session's own rate, where playing runs it at half or a quarter: it falls in the same time, starts a little sooner and keeps what is over 24 kHz. Playing is as it was.
 
 ## 0.4.0 (2026-12-07)
 
-- Listening to a band: a click on the headphones stays, and a hold
-  lasts as long as it is held. While it lasts the foot offers what
-  is heard: the sound round the band, or only what the band adds or
-  takes away.
-- A band's Level view: Over and Under are among the numbers, as
-  Moves when, and the foot has room for what it says.
+- Listening to a band: a click on the headphones stays, and a hold lasts as long as it is held. While it lasts the foot offers what is heard: the sound round the band, or only what the band adds or takes away.
+- A band's Level view: Over and Under are among the numbers, as Moves when, and the foot has room for what it says.
 
 ## 0.3.2 (2026-12-07)
 
-- The equalisers' picture can be given the whole window, with the
-  mark at its corner; the band's numbers stay, small, under its row.
+- The equalisers' picture can be given the whole window, with the mark at its corner; the band's numbers stay, small, under its row.
 - The pill that names the chosen band stands by its dot.
 
 ## 0.3.1 (2026-12-06)
 
-- The words at the foot of the sheet no longer show the top of a
-  third line under the second when a long one is drawn small, as it
-  is beside a busy row of buttons.
+- The words at the foot of the sheet no longer show the top of a third line under the second when a long one is drawn small, as it is beside a busy row of buttons.
 
 ## 0.3.0 (2026-12-05)
 
-- Each band of the equalisers before and after the room has a power
-  button, which switches it off and keeps it, and headphones, which
-  play the sound round that band alone, after every band has changed
-  it. Listening is never saved or rendered.
+- Each band of the equalisers before and after the room has a power button, which switches it off and keeps it, and headphones, which play the sound round that band alone, after every band has changed it. Listening is never saved or rendered.
 
 ## 0.2.1 (2026-12-05)
 
-- Nothing you will notice: the way its two equalisers open and are
-  put away is now the kit's own, so Stillroom's are the same.
+- Nothing you will notice: the way its two equalisers open and are put away is now the kit's own, so Stillroom's are the same.
 
 ## 0.2.0 (2026-12-05)
 
-- An equaliser before the room and one after it, eight bands each:
-  what goes into the room and what comes out of it, shaped apart.
-  The sound itself, in the Mix, is left as it came. Open either from
-  the glass; it takes the picture and the sheet until you press
-  Done. A band can be a bell, a shelf, a cut, a notch, a band pass or
-  a tilt, work on both sides or the left, right, middle or sides
-  alone, and follow the level. Drag its dot, double-click the glass
-  to add one.
-- The editor is a little larger, for the row the equalisers open
-  from.
+- An equaliser before the room and one after it, eight bands each: what goes into the room and what comes out of it, shaped apart. The sound itself, in the Mix, is left as it came. Open either from the glass; it takes the picture and the sheet until you press Done. A band can be a bell, a shelf, a cut, a notch, a band pass or a tilt, work on both sides or the left, right, middle or sides alone, and follow the level. Drag its dot, double-click the glass to add one.
+- The editor is a little larger, for the row the equalisers open from.
 
 ## 0.1.0 (2026-12-04)
 
-- First release: the kit's reverb on its own, free. The room's size,
-  how long it rings at each of five pitches, how far its lines
-  wander, a freeze, Mix (plain or by band), Match and an output
-  level.
+- First release: the kit's reverb on its own, free. The room's size, how long it rings at each of five pitches, how far its lines wander, a freeze, Mix (plain or by band), Match and an output level.

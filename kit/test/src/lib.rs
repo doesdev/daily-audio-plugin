@@ -103,6 +103,26 @@ macro_rules! suite {
         }
 
         #[test]
+        fn played_as_rendered_is_what_a_render_gets() {
+            $crate::checks::played_as_rendered_is_what_a_render_gets::<$plugin>();
+        }
+
+        // Not a check: prints what When playing costs, for the plugin's
+        // manual and `docs/performance.md`. It waits to be asked, as the
+        // one for the hiss does:
+        // `DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`
+        #[test]
+        #[ignore]
+        fn what_playing_as_rendered_costs() {
+            if std::env::var_os("DAP_MEASURE").is_none() {
+                return;
+            }
+            for line in $crate::checks::cost_of_playing_as_rendered::<$plugin>(&[]) {
+                println!("{line}");
+            }
+        }
+
+        #[test]
         fn with_every_band_at_nought_it_gives_back_what_it_was_given() {
             $crate::checks::with_every_band_at_nought_it_gives_back_what_it_was_given::<$plugin>();
         }

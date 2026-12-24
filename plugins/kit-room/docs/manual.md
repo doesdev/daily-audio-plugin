@@ -1,419 +1,138 @@
 # Kit Room
 
-Kit Room is a reverb on its own. It is the room every Daily Audio
-Plugin that puts a sound in a room is built on (Stillroom's), with
-nothing put in front of it and nothing after: the same room, set by
-the room's own settings. It is free, and it stays free.
+Kit Room is a reverb on its own. It is the room every Daily Audio Plugin that puts a sound in a room is built on (Stillroom's), with nothing put in front of it and nothing after: the same room, set by the room's own settings. It is free, and it stays free.
 
-What it lets you set that most free reverbs do not is how long the
-room rings at each of five pitches, in seconds. A real room does not
-ring as long at the top as in the bass, and what makes one room dark
-and another bright is mostly that. Here it is five numbers, and a
-picture of them.
+What it lets you set that most free reverbs do not is how long the room rings at each of five pitches, in seconds. A real room does not ring as long at the top as in the bass, and what makes one room dark and another bright is mostly that. Here it is five numbers, and a picture of them.
 
 ![The editor at its defaults](images/editor.png)
 
 ## Getting started
 
-Put Kit Room on a track and bring **Mix** down until the sound sits
-in the room rather than behind it, about 30%. On a send, leave Mix at
-100%, where it opens, so that only the room comes back.
+Put Kit Room on a track and bring **Mix** down until the sound sits in the room rather than behind it, about 30%. On a send, leave Mix at 100%, where it opens, so that only the room comes back.
 
-Then set how long it rings. The five numbers at the left of the
-sheet are the time, in seconds, for the room to fall 60 dB at 63 Hz,
-250 Hz, 1 kHz, 4 kHz and 16 kHz. Drag one, or drag its dot on the
-glass.
+Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. Drag one, or drag its dot on the glass.
 
 ### The picture
 
-The dark glass shows how long each pitch rings. Pitch runs along the
-bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The
-line is where the room has fallen 60 dB: high where a pitch rings
-long, low where it dies soon. The five dots on it are the five
-times. Between two dots the room's time runs smoothly from one to
-the other; the line drawn there is close to the room's own and is
-not measured from it.
+The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. The five dots on it are the five times. Between two dots the room's time runs smoothly from one to the other; the line drawn there is close to the room's own and is not measured from it.
 
-Under the line the sound is drawn dying away: bright at the bottom,
-where it has only just been made, and fading up to the line. It is
-brighter the more the room is ringing now, so a room with nothing in
-it is dim.
+Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
 
-Drag a dot up or down to set that time. Double-click near a dot to
-put it back to its default.
+Drag a dot up or down to set that time. Double-click near a dot to put it back to its default.
 
 ![A long, dark room: the bass rings five seconds and the top half of one](images/dark.png)
 
 ### Setting things
 
-The numbers are the controls. Drag a number, or the line under it,
-left and right. While you hold it, it turns purple, the ends of its
-range and a mark at its default appear, and what it shapes on the
-glass turns purple with it.
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it.
 
 ![The 4 kHz time being dragged: its dot and its pitch turn purple](images/held.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for
-single steps, and double-click a line to put it back to its default.
-Double-click a number to type one. The foot of the sheet says what
-the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
 
-Right-click a number for its menu: type a value, return to the
-default, copy, paste, lock it so a preset leaves it alone, or learn a
-controller for it. With a number selected you can also start typing
-digits, and Delete puts it back to its default.
+Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside
-the name is the preset that is loaded. Press it to open the presets:
-point at one to hear it, press it to keep it, and **Save as new**
-keeps your own, as a file under
-`%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall,
-A small bright room, A plate, more or less, Long and dark, A stone
-church, and Only the top rings.
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, and Only the top rings.
 
-At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
-and **A B** flips between two sets of settings. The stacked bars step
-through three densities, the split disc switches theme, the two
-sliders open the settings, and the question mark turns help on.
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
 ![Dense: smaller numbers, more glass](images/dense.png)
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller.
-Every setting can be automated by the host, and the host saves them
-with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
 
 ## The settings
 
 ### The five times
 
-**63 Hz**, **250 Hz**, **1 kHz**, **4 kHz** and **16 kHz** are each
-how long the room rings at that pitch: the seconds it takes to fall
-60 dB there, from 0.1 to 30.0. They open at 2.6, 2.2, 2.0, 1.6 and
-0.8 s, which is a hall: the bass rings longest and the top dies
-first, as it does in air.
+**63 Hz**, **250 Hz**, **1 kHz**, **4 kHz** and **16 kHz** are each how long the room rings at that pitch: the seconds it takes to fall 60 dB there, from 0.1 to 30.0. They open at 2.6, 2.2, 2.0, 1.6 and 0.8 s, which is a hall: the bass rings longest and the top dies first, as it does in air.
 
-All five alike is a room that rings the same at every pitch, which
-no real room does and which sounds bright and a little metallic. The
-top two shorter than the rest is a dark room. The top two longer is
-a plate, or nothing that was ever built.
+All five alike is a room that rings the same at every pitch, which no real room does and which sounds bright and a little metallic. The top two shorter than the rest is a dark room. The top two longer is a plate, or nothing that was ever built.
 
 ![A small bright room: every pitch about half a second](images/small.png)
 
-The room meets the time you ask at each of the five pitches. Two
-times far apart side by side (a tenth of a second beside thirty) are
-more than its filters can do, and it then gives the nearest it can:
-the long one shorter than asked.
+The room meets the time you ask at each of the five pitches. Two times far apart side by side (a tenth of a second beside thirty) are more than its filters can do, and it then gives the nearest it can: the long one shorter than asked.
 
 ### The room
 
-**Size**, from 25 to 200%, is how big the room is. Bigger, and its
-echoes are further apart and slower to gather into a tail: the
-sound takes longer to arrive and longer to become smooth. Size does
-not change how long the room rings; the five times do that.
+**Size**, from 25 to 200%, is how big the room is. Bigger, and its echoes are further apart and slower to gather into a tail: the sound takes longer to arrive and longer to become smooth. Size does not change how long the room rings; the five times do that.
 
-**Wander**, from 0 to 100%, is how far some of the room's lines
-drift in length, slowly. It keeps a long tail from settling on any
-one pitch and ringing there. At 0% nothing moves, which is cleanest
-on a piano or anything else whose pitch must not waver. It opens at
-50%.
+**Wander**, from 0 to 100%, is how far some of the room's lines drift in length, slowly. It keeps a long tail from settling on any one pitch and ringing there. At 0% nothing moves, which is cleanest on a piano or anything else whose pitch must not waver. It opens at 50%.
 
-**Freeze**, at the foot, holds what is in the room for as long as it
-is on. Nothing dies away and nothing new goes in. The line on the
-glass turns dashed and the sound under it stops fading, since
-nothing in it is dying. Turn it off and the room rings out from
-where it was.
+**Freeze**, at the foot, holds what is in the room for as long as it is on. Nothing dies away and nothing new goes in. The line on the glass turns dashed and the sound under it stops fading, since nothing in it is dying. Turn it off and the room rings out from where it was.
 
 ![Frozen: the room holds what it had](images/frozen.png)
 
 ### The equalisers
 
-Two equalisers stand either side of the room. **Before the room**
-shapes what goes into it: keep the bass out and the room does not
-boom; keep the top out and it does not hiss. **After the room** shapes
-what comes out of it. Neither touches the sound itself: with Mix part
-way, the dry sound is as it came.
+Two equalisers stand either side of the room. **Before the room** shapes what goes into it: keep the bass out and the room does not boom; keep the top out and it does not hiss. **After the room** shapes what comes out of it. Neither touches the sound itself: with Mix part way, the dry sound is as it came.
 
 ![The equaliser after the room](images/eq-after.png)
 
-Press either name on the glass and that equaliser takes the picture
-and the sheet. Press it again, or **Done**, to go back to the room.
+Press either name on the glass and that equaliser takes the picture and the sheet. Press it again, or **Done**, to go back to the room.
 
-The picture is the curve: pitch along the bottom, dB up the side, and
-a dot for each band. Behind it, as dim columns, is the sound coming
-out of the plugin. Double-click the glass to add a band where you
-click: at the very bottom it is a low cut, at the very top a high
-cut, and a bell anywhere between. Drag a dot to move its band's pitch
-and gain; hold Shift for a tenth of the speed and Ctrl to keep the
-pitch. The wheel over a dot is its width. Right-click a dot for its
-shape, or to take the band away. A double-click on a dot puts its
-gain back to nothing.
+The picture is the curve: pitch along the bottom, dB up the side, and a dot for each band. Behind it, as dim columns, is the sound coming out of the plugin. Double-click the glass to add a band where you click: at the very bottom it is a low cut, at the very top a high cut, and a bell anywhere between. Drag a dot to move its band's pitch and gain; hold Shift for a tenth of the speed and Ctrl to keep the pitch. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
 
-On the sheet, the arrows step through the bands, lowest first, and
-the pill between them lists every band to choose from. The plus adds
-a band and the bin takes the chosen one away. Each equaliser has up
-to eight.
+On the sheet, the arrows step through the bands, lowest first, and the pill between them lists every band to choose from. The plus adds a band and the bin takes the chosen one away. Each equaliser has up to eight.
 
-The mark at a corner of the equaliser's picture gives the picture
-the whole window: the sheet keeps the band's row, with its numbers
-small in a line under it. Press it again, or Escape, to come back.
+The mark at a corner of the equaliser's picture gives the picture the whole window: the sheet keeps the band's row, with its numbers small in a line under it. Press it again, or Escape, to come back.
 
 ![The equaliser's picture as large as the window](images/eq-full.png)
 
-The power button beside the part switches the chosen band off and
-keeps it: it stays on the glass as a ring, with its numbers, and the
-curve is the sound without it. Alt and a click on a dot is the same
-switch, and every band has its own in the list. The bin is different:
-it takes the band away.
+The power button beside the part switches the chosen band off and keeps it: it stays on the glass as a ring, with its numbers, and the curve is the sound without it. Alt and a click on a dot is the same switch, and every band has its own in the list. The bin is different: it takes the band away.
 
-The headphones listen to the chosen band alone. What is heard is the
-sound round the band's pitch, as wide as the band, after every band
-has changed it, so what the other bands do there is heard too; a
-shelf or a cut is heard on the side of its pitch it works on, and a
-band on one part of the sound plays that part alone. The glass goes
-dark but for what is heard. Drag the dot across to sweep, choose
-another band to hear that one, and press the button again, or
-Escape, to stop. Listening is never saved and never in a render: a
-project cannot come back playing one band. Listening to a band
-before the room, what goes into the room is that band alone.
+The headphones listen to the chosen band alone. What is heard is the sound round the band's pitch, as wide as the band, after every band has changed it, so what the other bands do there is heard too; a shelf or a cut is heard on the side of its pitch it works on, and a band on one part of the sound plays that part alone. The glass goes dark but for what is heard. Drag the dot across to sweep, choose another band to hear that one, and press the button again, or Escape, to stop. Listening is never saved and never in a render: a project cannot come back playing one band. Listening to a band before the room, what goes into the room is that band alone.
 
-A click on the headphones stays; hold them and it lasts as long as
-they are held. While it lasts the foot offers which is heard: the
-sound round the band, or what it changes, which is only what the
-band adds or takes away, with every other band still in it. A band
-that is off changes nothing, and is silence.
+A click on the headphones stays; hold them and it lasts as long as they are held. While it lasts the foot offers which is heard: the sound round the band, or what it changes, which is only what the band adds or takes away, with every other band still in it. A band that is off changes nothing, and is silence.
 
 ![The equaliser before the room, in the light theme](images/eq-before.png)
 
-A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High
-cut, Notch, Band pass, Tilt or All pass. Its numbers follow its
-shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q:
-higher is narrower). A shelf or a tilt has a Frequency, a Gain and a
-**Slope** of 6 or 12 dB an octave. A cut has a Frequency, a Slope of
-6 to 96 dB an octave and a **Ring**, which is how much it lifts at
-its corner: 0.71 is flat.
+A band has a **Shape**: Bell, Low shelf, High shelf, Low cut, High cut, Notch, Band pass, Tilt or All pass. Its numbers follow its shape. A bell has a **Frequency**, a **Gain** and a **Width** (its Q: higher is narrower). A shelf or a tilt has a Frequency, a Gain and a **Slope** of 6 or 12 dB an octave. A cut has a Frequency, a Slope of 6 to 96 dB an octave and a **Ring**, which is how much it lifts at its corner: 0.71 is flat.
 
-The pill at the right of the row is the part of the sound the band
-works on: **Both** sides alike, the **Left** or the **Right** alone,
-the **Mid** (what the two sides share) or the **Side** (what differs
-between them). A low cut on the sides alone keeps a room's bass in
-the middle.
+The pill at the right of the row is the part of the sound the band works on: **Both** sides alike, the **Left** or the **Right** alone, the **Mid** (what the two sides share) or the **Side** (what differs between them). A low cut on the sides alone keeps a room's bass in the middle.
 
-**Follows level**, at the foot, makes a bell, a shelf or a tilt move
-its gain with how loud the sound is where the band listens, and the
-row gains a second view, **Level**. There, **Threshold** is the level
-where the gain starts to move, **Range** how far it moves at most and
-which way, **Reach** how far past the threshold the level is when it
-has moved all of that, and **Attack** and **Release** how fast it
-goes and comes back. Moves when is **Over**, which moves it as the level rises
-past the threshold, or **Under**, as it falls below. Whole sound,
-which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet
-one are treated alike. On the picture, a faint line is where the band
-was set, a dotted one where it goes at most, and the curve is where
-it is now.
+**Follows level**, at the foot, makes a bell, a shelf or a tilt move its gain with how loud the sound is where the band listens, and the row gains a second view, **Level**. There, **Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now.
 
-A host lists every band's settings by name, for automation. Before
-the room:
+A host lists every band's settings by name, for automation. Before the room:
 
-- **Before, band 1**, **Before, band 1 shape**,
-  **Before, band 1 frequency**, **Before, band 1 gain**,
-  **Before, band 1 width**, **Before, band 1 slope**,
-  **Before, band 1 part**, **Before, band 1 follows level**,
-  **Before, band 1 threshold**, **Before, band 1 range**,
-  **Before, band 1 reach**, **Before, band 1 attack**,
-  **Before, band 1 release**, **Before, band 1 over or under**,
-  **Before, band 1 against the whole sound**, **Before, band 1 key**,
-  **Before, band 1 bypass**.
-- **Before, band 2**, **Before, band 2 shape**,
-  **Before, band 2 frequency**, **Before, band 2 gain**,
-  **Before, band 2 width**, **Before, band 2 slope**,
-  **Before, band 2 part**, **Before, band 2 follows level**,
-  **Before, band 2 threshold**, **Before, band 2 range**,
-  **Before, band 2 reach**, **Before, band 2 attack**,
-  **Before, band 2 release**, **Before, band 2 over or under**,
-  **Before, band 2 against the whole sound**, **Before, band 2 key**,
-  **Before, band 2 bypass**.
-- **Before, band 3**, **Before, band 3 shape**,
-  **Before, band 3 frequency**, **Before, band 3 gain**,
-  **Before, band 3 width**, **Before, band 3 slope**,
-  **Before, band 3 part**, **Before, band 3 follows level**,
-  **Before, band 3 threshold**, **Before, band 3 range**,
-  **Before, band 3 reach**, **Before, band 3 attack**,
-  **Before, band 3 release**, **Before, band 3 over or under**,
-  **Before, band 3 against the whole sound**, **Before, band 3 key**,
-  **Before, band 3 bypass**.
-- **Before, band 4**, **Before, band 4 shape**,
-  **Before, band 4 frequency**, **Before, band 4 gain**,
-  **Before, band 4 width**, **Before, band 4 slope**,
-  **Before, band 4 part**, **Before, band 4 follows level**,
-  **Before, band 4 threshold**, **Before, band 4 range**,
-  **Before, band 4 reach**, **Before, band 4 attack**,
-  **Before, band 4 release**, **Before, band 4 over or under**,
-  **Before, band 4 against the whole sound**, **Before, band 4 key**,
-  **Before, band 4 bypass**.
-- **Before, band 5**, **Before, band 5 shape**,
-  **Before, band 5 frequency**, **Before, band 5 gain**,
-  **Before, band 5 width**, **Before, band 5 slope**,
-  **Before, band 5 part**, **Before, band 5 follows level**,
-  **Before, band 5 threshold**, **Before, band 5 range**,
-  **Before, band 5 reach**, **Before, band 5 attack**,
-  **Before, band 5 release**, **Before, band 5 over or under**,
-  **Before, band 5 against the whole sound**, **Before, band 5 key**,
-  **Before, band 5 bypass**.
-- **Before, band 6**, **Before, band 6 shape**,
-  **Before, band 6 frequency**, **Before, band 6 gain**,
-  **Before, band 6 width**, **Before, band 6 slope**,
-  **Before, band 6 part**, **Before, band 6 follows level**,
-  **Before, band 6 threshold**, **Before, band 6 range**,
-  **Before, band 6 reach**, **Before, band 6 attack**,
-  **Before, band 6 release**, **Before, band 6 over or under**,
-  **Before, band 6 against the whole sound**, **Before, band 6 key**,
-  **Before, band 6 bypass**.
-- **Before, band 7**, **Before, band 7 shape**,
-  **Before, band 7 frequency**, **Before, band 7 gain**,
-  **Before, band 7 width**, **Before, band 7 slope**,
-  **Before, band 7 part**, **Before, band 7 follows level**,
-  **Before, band 7 threshold**, **Before, band 7 range**,
-  **Before, band 7 reach**, **Before, band 7 attack**,
-  **Before, band 7 release**, **Before, band 7 over or under**,
-  **Before, band 7 against the whole sound**, **Before, band 7 key**,
-  **Before, band 7 bypass**.
-- **Before, band 8**, **Before, band 8 shape**,
-  **Before, band 8 frequency**, **Before, band 8 gain**,
-  **Before, band 8 width**, **Before, band 8 slope**,
-  **Before, band 8 part**, **Before, band 8 follows level**,
-  **Before, band 8 threshold**, **Before, band 8 range**,
-  **Before, band 8 reach**, **Before, band 8 attack**,
-  **Before, band 8 release**, **Before, band 8 over or under**,
-  **Before, band 8 against the whole sound**, **Before, band 8 key**,
-  **Before, band 8 bypass**.
+- **Before, band 1**, **Before, band 1 shape**, **Before, band 1 frequency**, **Before, band 1 gain**, **Before, band 1 width**, **Before, band 1 slope**, **Before, band 1 part**, **Before, band 1 follows level**, **Before, band 1 threshold**, **Before, band 1 range**, **Before, band 1 reach**, **Before, band 1 attack**, **Before, band 1 release**, **Before, band 1 over or under**, **Before, band 1 against the whole sound**, **Before, band 1 key**, **Before, band 1 bypass**.
+- **Before, band 2**, **Before, band 2 shape**, **Before, band 2 frequency**, **Before, band 2 gain**, **Before, band 2 width**, **Before, band 2 slope**, **Before, band 2 part**, **Before, band 2 follows level**, **Before, band 2 threshold**, **Before, band 2 range**, **Before, band 2 reach**, **Before, band 2 attack**, **Before, band 2 release**, **Before, band 2 over or under**, **Before, band 2 against the whole sound**, **Before, band 2 key**, **Before, band 2 bypass**.
+- **Before, band 3**, **Before, band 3 shape**, **Before, band 3 frequency**, **Before, band 3 gain**, **Before, band 3 width**, **Before, band 3 slope**, **Before, band 3 part**, **Before, band 3 follows level**, **Before, band 3 threshold**, **Before, band 3 range**, **Before, band 3 reach**, **Before, band 3 attack**, **Before, band 3 release**, **Before, band 3 over or under**, **Before, band 3 against the whole sound**, **Before, band 3 key**, **Before, band 3 bypass**.
+- **Before, band 4**, **Before, band 4 shape**, **Before, band 4 frequency**, **Before, band 4 gain**, **Before, band 4 width**, **Before, band 4 slope**, **Before, band 4 part**, **Before, band 4 follows level**, **Before, band 4 threshold**, **Before, band 4 range**, **Before, band 4 reach**, **Before, band 4 attack**, **Before, band 4 release**, **Before, band 4 over or under**, **Before, band 4 against the whole sound**, **Before, band 4 key**, **Before, band 4 bypass**.
+- **Before, band 5**, **Before, band 5 shape**, **Before, band 5 frequency**, **Before, band 5 gain**, **Before, band 5 width**, **Before, band 5 slope**, **Before, band 5 part**, **Before, band 5 follows level**, **Before, band 5 threshold**, **Before, band 5 range**, **Before, band 5 reach**, **Before, band 5 attack**, **Before, band 5 release**, **Before, band 5 over or under**, **Before, band 5 against the whole sound**, **Before, band 5 key**, **Before, band 5 bypass**.
+- **Before, band 6**, **Before, band 6 shape**, **Before, band 6 frequency**, **Before, band 6 gain**, **Before, band 6 width**, **Before, band 6 slope**, **Before, band 6 part**, **Before, band 6 follows level**, **Before, band 6 threshold**, **Before, band 6 range**, **Before, band 6 reach**, **Before, band 6 attack**, **Before, band 6 release**, **Before, band 6 over or under**, **Before, band 6 against the whole sound**, **Before, band 6 key**, **Before, band 6 bypass**.
+- **Before, band 7**, **Before, band 7 shape**, **Before, band 7 frequency**, **Before, band 7 gain**, **Before, band 7 width**, **Before, band 7 slope**, **Before, band 7 part**, **Before, band 7 follows level**, **Before, band 7 threshold**, **Before, band 7 range**, **Before, band 7 reach**, **Before, band 7 attack**, **Before, band 7 release**, **Before, band 7 over or under**, **Before, band 7 against the whole sound**, **Before, band 7 key**, **Before, band 7 bypass**.
+- **Before, band 8**, **Before, band 8 shape**, **Before, band 8 frequency**, **Before, band 8 gain**, **Before, band 8 width**, **Before, band 8 slope**, **Before, band 8 part**, **Before, band 8 follows level**, **Before, band 8 threshold**, **Before, band 8 range**, **Before, band 8 reach**, **Before, band 8 attack**, **Before, band 8 release**, **Before, band 8 over or under**, **Before, band 8 against the whole sound**, **Before, band 8 key**, **Before, band 8 bypass**.
 
 And after it:
 
-- **After, band 1**, **After, band 1 shape**,
-  **After, band 1 frequency**, **After, band 1 gain**,
-  **After, band 1 width**, **After, band 1 slope**,
-  **After, band 1 part**, **After, band 1 follows level**,
-  **After, band 1 threshold**, **After, band 1 range**,
-  **After, band 1 reach**, **After, band 1 attack**,
-  **After, band 1 release**, **After, band 1 over or under**,
-  **After, band 1 against the whole sound**, **After, band 1 key**,
-  **After, band 1 bypass**.
-- **After, band 2**, **After, band 2 shape**,
-  **After, band 2 frequency**, **After, band 2 gain**,
-  **After, band 2 width**, **After, band 2 slope**,
-  **After, band 2 part**, **After, band 2 follows level**,
-  **After, band 2 threshold**, **After, band 2 range**,
-  **After, band 2 reach**, **After, band 2 attack**,
-  **After, band 2 release**, **After, band 2 over or under**,
-  **After, band 2 against the whole sound**, **After, band 2 key**,
-  **After, band 2 bypass**.
-- **After, band 3**, **After, band 3 shape**,
-  **After, band 3 frequency**, **After, band 3 gain**,
-  **After, band 3 width**, **After, band 3 slope**,
-  **After, band 3 part**, **After, band 3 follows level**,
-  **After, band 3 threshold**, **After, band 3 range**,
-  **After, band 3 reach**, **After, band 3 attack**,
-  **After, band 3 release**, **After, band 3 over or under**,
-  **After, band 3 against the whole sound**, **After, band 3 key**,
-  **After, band 3 bypass**.
-- **After, band 4**, **After, band 4 shape**,
-  **After, band 4 frequency**, **After, band 4 gain**,
-  **After, band 4 width**, **After, band 4 slope**,
-  **After, band 4 part**, **After, band 4 follows level**,
-  **After, band 4 threshold**, **After, band 4 range**,
-  **After, band 4 reach**, **After, band 4 attack**,
-  **After, band 4 release**, **After, band 4 over or under**,
-  **After, band 4 against the whole sound**, **After, band 4 key**,
-  **After, band 4 bypass**.
-- **After, band 5**, **After, band 5 shape**,
-  **After, band 5 frequency**, **After, band 5 gain**,
-  **After, band 5 width**, **After, band 5 slope**,
-  **After, band 5 part**, **After, band 5 follows level**,
-  **After, band 5 threshold**, **After, band 5 range**,
-  **After, band 5 reach**, **After, band 5 attack**,
-  **After, band 5 release**, **After, band 5 over or under**,
-  **After, band 5 against the whole sound**, **After, band 5 key**,
-  **After, band 5 bypass**.
-- **After, band 6**, **After, band 6 shape**,
-  **After, band 6 frequency**, **After, band 6 gain**,
-  **After, band 6 width**, **After, band 6 slope**,
-  **After, band 6 part**, **After, band 6 follows level**,
-  **After, band 6 threshold**, **After, band 6 range**,
-  **After, band 6 reach**, **After, band 6 attack**,
-  **After, band 6 release**, **After, band 6 over or under**,
-  **After, band 6 against the whole sound**, **After, band 6 key**,
-  **After, band 6 bypass**.
-- **After, band 7**, **After, band 7 shape**,
-  **After, band 7 frequency**, **After, band 7 gain**,
-  **After, band 7 width**, **After, band 7 slope**,
-  **After, band 7 part**, **After, band 7 follows level**,
-  **After, band 7 threshold**, **After, band 7 range**,
-  **After, band 7 reach**, **After, band 7 attack**,
-  **After, band 7 release**, **After, band 7 over or under**,
-  **After, band 7 against the whole sound**, **After, band 7 key**,
-  **After, band 7 bypass**.
-- **After, band 8**, **After, band 8 shape**,
-  **After, band 8 frequency**, **After, band 8 gain**,
-  **After, band 8 width**, **After, band 8 slope**,
-  **After, band 8 part**, **After, band 8 follows level**,
-  **After, band 8 threshold**, **After, band 8 range**,
-  **After, band 8 reach**, **After, band 8 attack**,
-  **After, band 8 release**, **After, band 8 over or under**,
-  **After, band 8 against the whole sound**, **After, band 8 key**,
-  **After, band 8 bypass**.
+- **After, band 1**, **After, band 1 shape**, **After, band 1 frequency**, **After, band 1 gain**, **After, band 1 width**, **After, band 1 slope**, **After, band 1 part**, **After, band 1 follows level**, **After, band 1 threshold**, **After, band 1 range**, **After, band 1 reach**, **After, band 1 attack**, **After, band 1 release**, **After, band 1 over or under**, **After, band 1 against the whole sound**, **After, band 1 key**, **After, band 1 bypass**.
+- **After, band 2**, **After, band 2 shape**, **After, band 2 frequency**, **After, band 2 gain**, **After, band 2 width**, **After, band 2 slope**, **After, band 2 part**, **After, band 2 follows level**, **After, band 2 threshold**, **After, band 2 range**, **After, band 2 reach**, **After, band 2 attack**, **After, band 2 release**, **After, band 2 over or under**, **After, band 2 against the whole sound**, **After, band 2 key**, **After, band 2 bypass**.
+- **After, band 3**, **After, band 3 shape**, **After, band 3 frequency**, **After, band 3 gain**, **After, band 3 width**, **After, band 3 slope**, **After, band 3 part**, **After, band 3 follows level**, **After, band 3 threshold**, **After, band 3 range**, **After, band 3 reach**, **After, band 3 attack**, **After, band 3 release**, **After, band 3 over or under**, **After, band 3 against the whole sound**, **After, band 3 key**, **After, band 3 bypass**.
+- **After, band 4**, **After, band 4 shape**, **After, band 4 frequency**, **After, band 4 gain**, **After, band 4 width**, **After, band 4 slope**, **After, band 4 part**, **After, band 4 follows level**, **After, band 4 threshold**, **After, band 4 range**, **After, band 4 reach**, **After, band 4 attack**, **After, band 4 release**, **After, band 4 over or under**, **After, band 4 against the whole sound**, **After, band 4 key**, **After, band 4 bypass**.
+- **After, band 5**, **After, band 5 shape**, **After, band 5 frequency**, **After, band 5 gain**, **After, band 5 width**, **After, band 5 slope**, **After, band 5 part**, **After, band 5 follows level**, **After, band 5 threshold**, **After, band 5 range**, **After, band 5 reach**, **After, band 5 attack**, **After, band 5 release**, **After, band 5 over or under**, **After, band 5 against the whole sound**, **After, band 5 key**, **After, band 5 bypass**.
+- **After, band 6**, **After, band 6 shape**, **After, band 6 frequency**, **After, band 6 gain**, **After, band 6 width**, **After, band 6 slope**, **After, band 6 part**, **After, band 6 follows level**, **After, band 6 threshold**, **After, band 6 range**, **After, band 6 reach**, **After, band 6 attack**, **After, band 6 release**, **After, band 6 over or under**, **After, band 6 against the whole sound**, **After, band 6 key**, **After, band 6 bypass**.
+- **After, band 7**, **After, band 7 shape**, **After, band 7 frequency**, **After, band 7 gain**, **After, band 7 width**, **After, band 7 slope**, **After, band 7 part**, **After, band 7 follows level**, **After, band 7 threshold**, **After, band 7 range**, **After, band 7 reach**, **After, band 7 attack**, **After, band 7 release**, **After, band 7 over or under**, **After, band 7 against the whole sound**, **After, band 7 key**, **After, band 7 bypass**.
+- **After, band 8**, **After, band 8 shape**, **After, band 8 frequency**, **After, band 8 gain**, **After, band 8 width**, **After, band 8 slope**, **After, band 8 part**, **After, band 8 follows level**, **After, band 8 threshold**, **After, band 8 range**, **After, band 8 reach**, **After, band 8 attack**, **After, band 8 release**, **After, band 8 over or under**, **After, band 8 against the whole sound**, **After, band 8 key**, **After, band 8 bypass**.
 
-A band a host switches on appears on the picture; the bands are
-counted there from the lowest pitch up, not by these numbers.
+A band a host switches on appears on the picture; the bands are counted there from the lowest pitch up, not by these numbers.
 
 ### Mix by band
 
-Beside the word Mix is a small round button. It opens the Mix sheet,
-where the mix is set for each part of the spectrum instead of for the
-whole of it: all of the effect in the low mids and none of it in the
-bass, say.
+Beside the word Mix is a small round button. It opens the Mix sheet, where the mix is set for each part of the spectrum instead of for the whole of it: all of the effect in the low mids and none of it in the bass, say.
 
-The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
-is one band, which is the plain Mix. Double-click the band to cut it
-in two where you clicked; do it again for more, up to six. Each band
-is as tall as its mix: drag a band up or down to set it. Drag the
-border between two bands left or right to move it, and double-click a
-border to take it away. With the keyboard, the arrow keys set a band
-or move a border, Enter cuts a band in two and Delete takes a border
-away. **One band** puts it back to the plain Mix.
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it is one band, which is the plain Mix. Double-click the band to cut it in two where you clicked; do it again for more, up to six. Each band is as tall as its mix: drag a band up or down to set it. Drag the border between two bands left or right to move it, and double-click a border to take it away. With the keyboard, the arrow keys set a band or move a border, Enter cuts a band in two and Delete takes a border away. **One band** puts it back to the plain Mix.
 
-The line across the bands is the mix as you will hear it. It does not
-step at a border, it crosses it, and the crossing is the same width
-in Hz wherever the border is: wide to look at in the bass and a hair
-in the treble.
+The line across the bands is the mix as you will hear it. It does not step at a border, it crosses it, and the crossing is the same width in Hz wherever the border is: wide to look at in the bass and a hair in the treble.
 
-Only what Kit Room changed is divided into bands. The sound that came
-in is never filtered, so with every band at 0% you get it back
-exactly, and with every band at the same mix you get exactly the
-plain Mix.
+Only what Kit Room changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
 
-**A mix by band adds latency**, and the sheet says how much beside
-its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
-Wide bands high up need little, and a narrow band low down needs the
-most, because telling 90 Hz from 190 Hz takes a longer look at the
-sound than telling 2 kHz from 5 kHz. The sheet says when a move
-changes it. Your host is told the new figure when you let go, and
-keeps the track in time; expect a short gap in the sound as it does.
-There is no way of doing this with no latency that leaves the dry
-sound untouched, so there is none here: for no latency, keep to one
-band.
+**A mix by band adds latency**, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Wide bands high up need little, and a narrow band low down needs the most, because telling 90 Hz from 190 Hz takes a longer look at the sound than telling 2 kHz from 5 kHz. The sheet says when a move changes it. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. There is no way of doing this with no latency that leaves the dry sound untouched, so there is none here: for no latency, keep to one band.
 
-While Mix is set by band the Mix number on the main sheet is replaced
-by the bands themselves. Press them, or the button, to open the sheet
-again.
+While Mix is set by band the Mix number on the main sheet is replaced by the bands themselves. Press them, or the button, to open the sheet again.
 
-In a host's automation list these are **Bands**, the count of bands;
-**Border 1**, **Border 2**, **Border 3**, **Border 4** and
-**Border 5**, counted from the bottom; and **Band 1 mix**,
-**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
-**Band 6 mix**. Borders and mixes past the count of bands are kept
-but not heard.
+In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
 
 ![The Mix sheet with four bands](images/mix-bands.png)
 
@@ -423,42 +142,27 @@ but not heard.
 
 **Output** is the level after everything else, from -24 to +24 dB.
 
-The two meters at the left of the glass are the level coming **In**
-and the level going **Out**.
+The two meters at the left of the glass are the level coming **In** and the level going **Out**.
 
-**Match**, beside the bypass at the top, holds what goes out at the
-loudness of what came in, so adding the room does not make the track
-louder. It follows slowly, over about a second, so it never pumps.
-Output is still yours on top of it.
+**Match**, beside the bypass at the top, holds what goes out at the loudness of what came in, so adding the room does not make the track louder. It follows slowly, over about a second, so it never pumps. Output is still yours on top of it.
 
-### When rendering
+### When rendering, and When playing
 
-**When rendering**, in Settings (the button with two sliders), is what
-an export to a file gets. **Best**, where it starts, runs the room at
-your session's own rate whatever it is, whatever that costs, since
-nobody is waiting on a render in time. **As playing** renders just
-what you hear while playing, which over 64 kHz runs the room at half
-or a quarter of the rate to save the processor. At 44.1 and 48 kHz
-the two are the same. **Keep as default**, under it, makes it where
-every new Kit Room starts.
+**When rendering**, in Settings (the button with two sliders), is what an export to a file gets. **Best**, where it starts, runs the room at your session's own rate whatever it is, whatever that costs, since nobody is waiting on a render in time. **As playing** renders just what you hear while playing, which over 64 kHz runs the room at half or a quarter of the rate to save the processor. At 44.1 and 48 kHz the two are the same.
+
+**When playing**, beside it, is what you hear while playing. **Light**, where it starts, is Kit Room made cheap as above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: it runs the room at your session's own rate over 64 kHz. On the machine it was measured on that takes 2% of a core at 96 kHz, where Light takes 1.5%, and 5% at 192 kHz, where Light takes a little over 2%. It is no later. At 44.1 and 48 kHz the two are the same. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
+
+**Keep as default**, under them, makes both where every new Kit Room starts.
 
 ### Left and right
 
-The room is one stereo room: what goes in on the left is heard on
-both sides, as in a real one, and the two sides of its tail are
-unlike. Kit Room never splits the sound into middle and sides.
+The room is one stereo room: what goes in on the left is heard on both sides, as in a real one, and the two sides of its tail are unlike. Kit Room never splits the sound into middle and sides.
 
-Kit Room adds no latency unless Mix is set by band. It tells your
-host how long it rings, so a render does not cut the tail short. At
-sample rates over 64 kHz it runs the room at half or a quarter of
-your session's rate while playing, to save the processor, and at the
-session's own rate in a render to a file, where nothing over 24 kHz
-is left out.
+Kit Room adds no latency unless Mix is set by band. It tells your host how long it rings, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
 
 ## Troubleshooting
 
-**The sound is all room.** Mix opens at 100%, for a send. On a
-track, bring it down.
+**The sound is all room.** Mix opens at 100%, for a send. On a track, bring it down.
 
 **A long tail rings at one note.** Turn Wander up.
 
@@ -466,28 +170,12 @@ track, bring it down.
 
 **Nothing new goes into the room.** Freeze is on.
 
-**A time does not ring as long as its number says.** Its neighbour
-is set far shorter. The room gives the nearest it can; bring the two
-closer.
+**A time does not ring as long as its number says.** Its neighbour is set far shorter. The room gives the nearest it can; bring the two closer.
 
-**The tail is cut off at the end of a render.** Kit Room tells the
-host how long it rings, but some hosts ask only when playback
-starts. Stop and start again after changing the times.
+**The tail is cut off at the end of a render.** Kit Room tells the host how long it rings, but some hosts ask only when playback starts. Stop and start again after changing the times.
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances,
-whichever plugins they are. Right-click a setting and choose **Link
-with other instances**: every DAP instance open is listed with a box.
-Tick the ones to link; one that has no such setting is dimmed.
-**All** ticks every one that can be, and **None** unlinks. From then
-on, moving the setting in any of them moves it in all, in its own
-units: 6 dB is 6 dB everywhere, and a value past another's range
-stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
 
-Right-click the power button to link Bypass, so several come on and
-off together. A linked setting has a small link mark by its name.
-Links are saved with your project. Each instance is listed by the
-track it is on and then its plugin, as in "Drum Bus, Undertow". Where
-a host does not tell a plugin its track, or two would read alike,
-they are numbered in the order they were added.
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

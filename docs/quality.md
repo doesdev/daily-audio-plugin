@@ -1,173 +1,74 @@
 # Quality: oversampling, rendering, and defaults
 
-Asked for by the owner on 2026-11-28 and built the same day. This is
-what there is, why it is the way it is, and where it is under.
+Asked for by the owner on 2026-11-28 and built the same day. This is what there is, why it is the way it is, and where it is under.
 
 ## What was asked for
 
-1. **Oversampling that looks after itself**: not seen by the person
-   using the plugin, and spent only where it makes the sound better.
+1. **Oversampling that looks after itself**: not seen by the person using the plugin, and spent only where it makes the sound better.
 2. **Oversampling by hand**, set apart for playing and for rendering.
 3. **Quality at any cost when rendering**, as an option.
-4. **Any of these choices kept as the default**: for every instance
-   of that plugin in the session, for that plugin from now on, and
-   the same again for every DAP plugin.
+4. **Any of these choices kept as the default**: for every instance of that plugin in the session, for that plugin from now on, and the same again for every DAP plugin.
 
-The owner's two decisions: playing starts at Auto, and rendering
-starts at Best.
+The owner's two decisions: playing starts at Auto, and rendering starts at Best.
 
 ## Why oversample at all
 
-A valve or a transformer bends the sound. Bending makes harmonics,
-and those above half the sample rate fold back down as tones that
-were never played. Running the bend at several times the rate,
-between two steep filters, puts the fold out of hearing. The cost is
-processor time and a little delay.
+A valve or a transformer bends the sound. Bending makes harmonics, and those above half the sample rate fold back down as tones that were never played. Running the bend at several times the rate, between two steep filters, puts the fold out of hearing. The cost is processor time and a little delay.
 
 ## What a person sees
 
-Two settings, in Settings, under the plugin's own tab, of any plugin that bends the
-sound, under a line that says they are that plugin's own and saved
-with the project:
+Two settings, in Settings, under the plugin's own tab, of any plugin that bends the sound, under a line that says they are that plugin's own and saved with the project:
 
 - **Oversampling**, while playing: Auto, Off, 2x, 4x, 8x, 16x.
 - **When rendering**, to a file: Best, As playing, Off, 2x to 16x.
-- **Keep as default**: For this plugin, or For every DAP plugin.
-  Pressing one does two things at once. Every instance open now that
-  it reaches is set to match, and every instance made from now on
-  starts there. A project saved before keeps what it was saved with.
+- **Keep as default**: For this plugin, or For every DAP plugin. Pressing one does two things at once. Every instance open now that it reaches is set to match, and every instance made from now on starts there. A project saved before keeps what it was saved with.
 
 ## How it works
 
 ### The oversampler (`kit_dsp::Oversampled`)
 
-- Rates of 2, 4, 8 and 16, each doubling one half-band filter. Every
-  other tap of a half-band is nought, so a doubling costs one sum on
-  the way up and one on the way down.
-- Two sets of filters. When playing, they hold what they stop 80 dB
-  down and the sound is 39 samples late. When rendering they hold
-  it 130 dB down and it is 65 samples late.
-- **The delay is the same whole number of samples at every rate**,
-  Off included. A plugin tells its host that number once for playing
-  and once for rendering, and moving between rates never moves the
-  sound in time. Everything the bend is mixed with waits as long.
-- **Changing rate is not heard.** The new rate runs beside the old
-  until its filters are full, then the two are crossed over 32
-  samples.
-- A second signal that steers the bend (Undertow's bias) is carried
-  up to the high rate and held back to meet the sound there.
+- Rates of 2, 4, 8 and 16, each doubling one half-band filter. Every other tap of a half-band is nought, so a doubling costs one sum on the way up and one on the way down.
+- Two sets of filters. When playing, they hold what they stop 80 dB down and the sound is 39 samples late. When rendering they hold it 130 dB down and it is 65 samples late.
+- **The delay is the same whole number of samples at every rate**, Off included. A plugin tells its host that number once for playing and once for rendering, and moving between rates never moves the sound in time. Everything the bend is mixed with waits as long.
+- **Changing rate is not heard.** The new rate runs beside the old until its filters are full, then the two are crossed over 32 samples.
+- A second signal that steers the bend (Undertow's bias) is carried up to the high rate and held back to meet the sound there.
 
 ### Auto (`kit_dsp::Need`)
 
-A curve as smooth as a valve's makes harmonics that fall away by a
-steady ratio from each to the next, and the ratio depends on how far
-up the curve the sound reaches: gently driven each is a small part
-of the last, driven hard they barely fall. The first harmonic that
-can fold into hearing is the one that reaches past the running rate
-less 20 kHz. So from two things the plugin already knows, how far up
-the curve the sound reaches and how fast the sound going in moves,
-the lowest rate that keeps what folds 100 dB down can be worked out,
-sixteen samples at a time. That floor is `kit_dsp::FLOOR`.
+A curve as smooth as a valve's makes harmonics that fall away by a steady ratio from each to the next, and the ratio depends on how far up the curve the sound reaches: gently driven each is a small part of the last, driven hard they barely fall. The first harmonic that can fold into hearing is the one that reaches past the running rate less 20 kHz. So from two things the plugin already knows, how far up the curve the sound reaches and how fast the sound going in moves, the lowest rate that keeps what folds 100 dB down can be worked out, sixteen samples at a time. That floor is `kit_dsp::FLOOR`.
 
-- A bass driven hard runs at the plain rate: its harmonics run out
-  long before they reach the fold. So does anything barely driven.
+- A bass driven hard runs at the plain rate: its harmonics run out long before they reach the fold. So does anything barely driven.
 - A bright sound driven hard goes to 8 or 16.
-- A rate is taken up at once and let go a step at a time, a quarter
-  of a second after it stops being needed.
-- A triode has a corner where it cuts off, and a sound that reaches
-  near it is given the most there is.
+- A rate is taken up at once and let go a step at a time, a quarter of a second after it stops being needed.
+- A triode has a corner where it cuts off, and a sound that reaches near it is given the most there is.
 
 ### Rendering
 
-A host says when it is rendering to a file: VST3 in its process
-setup, CLAP through its render extension. The kit reads both and
-tells the plugin (`Plugin::rendering`) before it asks how late the
-plugin is, so the lateness told is the lateness for rendering.
+A host says when it is rendering to a file: VST3 in its process setup, CLAP through its render extension. The kit reads both and tells the plugin (`Plugin::rendering`) before it asks how late the plugin is, so the lateness told is the lateness for rendering.
 
-At **Best** a render gets 16 times the rate, the steeper filters,
-and the finest of whatever else a plugin solves by steps: a valve's
-feedback is found in 8 turns of Newton's method, not 3.
+At **Best** a render gets 16 times the rate, the steeper filters, and the finest of whatever else a plugin solves by steps: a valve's feedback is found in 8 turns of Newton's method, not 3.
 
-What is made cheaper for playing is whole in a render. The owner's
-standing rule, from 9 December 2026: a plugin that makes anything
-cheaper while playing, at any cost to the sound however small, ships
-a **When rendering** setting that starts at Best, and in a render at
-Best takes the full path. The kit's is `kit::render_best`: Best or As
-playing, with the same key as the oversampling plugins' own
-(`render_quality`, whose first two choices are these), so it shows in
-Settings beside theirs and a default kept for one reaches
-the other. `kit::renders_best(choice, rendering)` says which path to
-take. Every plugin says in its `benchmark.json` (`tools.render`) that
-it has it, or that it makes nothing cheaper; the check fails
-otherwise.
+What is made cheaper for playing is whole in a render. The owner's standing rule, from 9 December 2026: a plugin that makes anything cheaper while playing, at any cost to the sound however small, ships a **When rendering** setting that starts at Best, and in a render at Best takes the full path. The kit's is `kit::render_best`: Best or As playing, with the same key as the oversampling plugins' own (`render_quality`, whose first two choices are these), so it shows in Settings beside theirs and a default kept for one reaches the other. `kit::renders_best(choice, rendering)` says which path to take. Every plugin says in its `benchmark.json` (`tools.render`) that it has it, or that it makes nothing cheaper; the check fails otherwise.
 
-So far: a room runs at the host's own rate however high
-(`Reverb::whole`; Kit Room, Stillroom), Hindsight and Second Wind
-find what they find at the full rate and not at half of it,
-Brimful's ceiling held by true peak keeps the design of the plain
-rates (`Ceiling::finest`), and before that ceiling Brimful holds
-what is over by the least change that holds it
-(`kit_dsp::LeastChange`), which is far heavier than its playing.
+So far: a room runs at the host's own rate however high (`Reverb::whole`; Kit Room, Stillroom), Hindsight and Second Wind find what they find at the full rate and not at half of it, Brimful's ceiling held by true peak keeps the design of the plain rates (`Ceiling::finest`), and before that ceiling Brimful holds what is over by the least change that holds it (`kit_dsp::LeastChange`), which is far heavier than its playing.
 
 ### Playing it
 
-A render that is better than what was played is a render nobody has
-heard until it is made. Where the full path is a rate that is no
-trouble: the Oversampling setting plays at any rate a render takes.
-Where it is something else, a plugin ships the kit's When playing
-setting as well (`kit::play_best`, Light or As rendered, Light where
-it starts, beside When rendering in Settings), and takes the full
-path whenever `kit::takes_best` says: in a render at Best, and
-playing or rendering alike at As rendered, so that a render is then
-what was played. As rendered may be as late and as heavy as it must;
-the manual says how late and how heavy, measured. Brimful had it
-first and has since taken both settings to its face, as four depths
-for Playing and for Rendering with a link between them: the owner
-judged that what a mastering limiter plays and what it puts in a
-file is too much of the sound to sit in Settings
-(`docs/limiter.md`, "On the face"). That is Brimful's own and not
-the kit's way: a plugin whose full path is a small matter keeps the
-two settings in Settings.
-Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ are owed it
-(`docs/daily-run.md`, the Played column). Playing keeps its boundaries, and As
-playing renders what is heard.
+A render that is better than what was played is a render nobody has heard until it is made. Where the full path is a rate that is no trouble: the Oversampling setting plays at any rate a render takes. Where it is something else, a plugin ships the kit's When playing setting as well (`kit::play_best`, Light or As rendered, Light where it starts, beside When rendering in Settings), and takes the full path whenever `kit::takes_best` says: in a render at Best, and playing or rendering alike at As rendered, so that a render is then what was played. As rendered may be as late and as heavy as it must; the manual says how late and how heavy, measured. Brimful had it first and has since taken both settings to its face, as four depths for Playing and for Rendering with a link between them: the owner judged that what a mastering limiter plays and what it puts in a file is too much of the sound to sit in Settings (`docs/limiter.md`, "On the face"). That is Brimful's own and not the kit's way: a plugin whose full path is a small matter keeps the two settings in Settings. Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ have it that way since 24 December 2026, Kit EQ in its phase panel too, where its When rendering is. Measured, their full paths turned out light enough to play anywhere (`docs/performance.md`, "The full paths, played"). The suite holds every plugin with it to what it says: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played, and the host is asked to start it again when it is moved. Playing keeps its boundaries, and As playing renders what is heard.
 
-A plugin with the guard for bass on the sides also does that with no
-turn of phase in a render at Best, where playing it turns the middle
-to match the sides (`docs/mid-side.md`). It adds latency to the
-render, told to the host.
+A plugin with the guard for bass on the sides also does that with no turn of phase in a render at Best, where playing it turns the middle to match the sides (`docs/mid-side.md`). It adds latency to the render, told to the host.
 
 ### Defaults (`kit::defaults`, and linking's `take`)
 
-Two small files beside the presets, one for the plugin and one for
-every DAP plugin: a setting's key and its value on each line. A new
-instance reads them when it is made, the plugin's own after the one
-for all. Saying a default for all takes that setting out of every
-plugin's own file, so the last thing said is what holds. Instances
-open now are told over the same loopback channel linking uses.
+Two small files beside the presets, one for the plugin and one for every DAP plugin: a setting's key and its value on each line. A new instance reads them when it is made, the plugin's own after the one for all. Saying a default for all takes that setting out of every plugin's own file, so the last thing said is what holds. Instances open now are told over the same loopback channel linking uses.
 
 ## Doubles
 
-A float is a single or a double: seven digits or sixteen. A host
-gives a plugin singles and takes singles back, and a single holds a
-sound to 150 dB under itself, which is finer than any converter. So
-singles are enough for a sound passing through. They stop being
-enough in two places, and both were found by measuring, on
-2026-12-01, when "rendering in doubles throughout" came up from the
-list of what was not done.
+A float is a single or a double: seven digits or sixteen. A host gives a plugin singles and takes singles back, and a single holds a sound to 150 dB under itself, which is finer than any converter. So singles are enough for a sound passing through. They stop being enough in two places, and both were found by measuring, on 2026-12-01, when "rendering in doubles throughout" came up from the list of what was not done.
 
-**Where a memory is large beside the steps it is made of.** A filter
-with a low corner at a high rate adds a ten-thousandth of the sound
-to what it holds each sample. A transformer adds the sound up into
-flux and takes each sample's bend from the last to turn it back: a
-30 Hz note is a flux thousands of times the size of one sample's
-step. The rounding of the large number comes out as hiss under the
-small one.
+**Where a memory is large beside the steps it is made of.** A filter with a low corner at a high rate adds a ten-thousandth of the sound to what it holds each sample. A transformer adds the sound up into flux and takes each sample's bend from the last to turn it back: a 30 Hz note is a flux thousands of times the size of one sample's step. The rounding of the large number comes out as hiss under the small one.
 
-**Where a quiet sound is added to something large.** A triode's
-curve begins by adding the sound to one, and every valve reads its
-curve the sound's distance from where it rests. A sound 66 dB down
-loses eleven of its bits to the one it is added to.
+**Where a quiet sound is added to something large.** A triode's curve begins by adding the sound to one, and every valve reads its curve the sound's distance from where it rests. A sound 66 dB down loses eleven of its bits to the one it is added to.
 
 What was measured, and what was done:
 
@@ -184,104 +85,36 @@ What was measured, and what was done:
 | the oversampler's filters, each sum | 144 dB under | left in singles |
 | mid and side apart and together again | 140 dB under | left in singles |
 
-So the rule is not "doubles when rendering" but: **whatever is kept
-between samples and whatever a quiet sound is added to is in
-doubles, always, playing or rendering.** One number worked in
-doubles costs what it costs in singles: the valve, the core and the
-filter cost the same after as before to the second figure
-(`docs/performance.md`). What is summed many at once, eight abreast,
-stays in singles where it was measured to be fine, since there
-doubles would halve what is done at a time.
+So the rule is not "doubles when rendering" but: **whatever is kept between samples and whatever a quiet sound is added to is in doubles, always, playing or rendering.** One number worked in doubles costs what it costs in singles: the valve, the core and the filter cost the same after as before to the second figure (`docs/performance.md`). What is summed many at once, eight abreast, stays in singles where it was measured to be fine, since there doubles would halve what is done at a time.
 
-The hiss is measured by one tool: a 30 Hz note at a high rate, and
-whatever a gentle curve adds to it, is smooth, so each sample is the
-mean of its two neighbours to 150 dB. What is left after taking each
-from that mean is rounding (`kit_dsp::hiss` in the kit's tests,
-`kit_test::checks::hiss_under_a_low_note` for a whole plugin, printed
-by `DAP_MEASURE=1 cargo test --release -p NAME how_far_under -- --ignored
---nocapture`). It reads high with nothing wrong for an effect that
-adds a bright sound of its own, as Shiver's ringing wire does, so it
-is a measure and not a check on every plugin. Rounding that is as
-slow as the sound it is under does not show this way, and for the
-filter and the choke the measure is the same sums done with nothing
-rounded.
+The hiss is measured by one tool: a 30 Hz note at a high rate, and whatever a gentle curve adds to it, is smooth, so each sample is the mean of its two neighbours to 150 dB. What is left after taking each from that mean is rounding (`kit_dsp::hiss` in the kit's tests, `kit_test::checks::hiss_under_a_low_note` for a whole plugin, printed by `DAP_MEASURE=1 cargo test --release -p NAME how_far_under -- --ignored --nocapture`). It reads high with nothing wrong for an effect that adds a bright sound of its own, as Shiver's ringing wire does, so it is a measure and not a check on every plugin. Rounding that is as slow as the sound it is under does not show this way, and for the filter and the choke the measure is the same sums done with nothing rounded.
 
 Not done, and why:
 
-- **What a plugin changes is worked in singles, even for a host in
-  doubles.** See "A host in doubles" below: what the plugin leaves
-  alone comes back to the bit, and what it changes is as fine as a
-  single. Working that part in doubles too means every plugin's
-  `process` and every kit block written for both, and the
-  oversampler's sums done four abreast and not eight. Nothing
-  measured asks for it.
-- **A plugin's own memory is not held to this by the suite.** The
-  kit's blocks are, each by its own test. A plugin that writes a
-  filter of its own is trusted to keep it in a double, and
-  `docs/daily-run.md` says so.
+- **What a plugin changes is worked in singles, even for a host in doubles.** See "A host in doubles" below: what the plugin leaves alone comes back to the bit, and what it changes is as fine as a single. Working that part in doubles too means every plugin's `process` and every kit block written for both, and the oversampler's sums done four abreast and not eight. Nothing measured asks for it.
+- **A plugin's own memory is not held to this by the suite.** The kit's blocks are, each by its own test. A plugin that writes a filter of its own is trusted to keep it in a double, and `docs/daily-run.md` says so.
 
 ### Aftersound's strings
 
-Reckoned at 117 dB under their own ring before they were measured.
-Measured, by striking a string and striking it a third as hard and
-taking three of the one from the other, they were 129 to 135 dB
-under: on the line, and better than reckoned. They are in doubles
-now, with the filter that takes out what stands still, and by the
-same measure read in doubles they are off by less than 250 dB, which
-is to say not at all. It costs what it did: 0.14% of a core.
+Reckoned at 117 dB under their own ring before they were measured. Measured, by striking a string and striking it a third as hard and taking three of the one from the other, they were 129 to 135 dB under: on the line, and better than reckoned. They are in doubles now, with the filter that takes out what stands still, and by the same measure read in doubles they are off by less than 250 dB, which is to say not at all. It costs what it did: 0.14% of a core.
 
 ### A host in doubles
 
-A host that works in doubles (Cubase since 9.5, among others) asks a
-plugin whether it takes them, and one that says no is handed
-singles: the host rounds its sound to a single on the way in, even
-for a plugin that is switched off. The kit now says yes, in VST3
-(`kSample64`) and in CLAP (every port takes 64 bits), and does this
-with them (`Runner::run_fine`):
+A host that works in doubles (Cubase since 9.5, among others) asks a plugin whether it takes them, and one that says no is handed singles: the host rounds its sound to a single on the way in, even for a plugin that is switched off. The kit now says yes, in VST3 (`kSample64`) and in CLAP (every port takes 64 bits), and does this with them (`Runner::run_fine`):
 
-- The plugin is run as ever, in singles, on the sound rounded to a
-  single.
-- What it did to the sound, what it gave less what it was given as
-  late as it is late, is added to the sound in doubles.
+- The plugin is run as ever, in singles, on the sound rounded to a single.
+- What it did to the sound, what it gave less what it was given as late as it is late, is added to the sound in doubles.
 
-So whatever a plugin leaves alone comes back **to the bit**:
-bypassed, or with its Mix at nought, or the half of the sound it
-does not touch at a moment it is not touching it. A plugin in a
-chain that is doing nothing no longer costs the chain its last
-bits. And whatever it changes is as fine as it is in singles, off by
-no more than a single rounds, because the change is all that passed
-through a single. Tests hold both, in the runner and through each
-format as a host would ask.
+So whatever a plugin leaves alone comes back **to the bit**: bypassed, or with its Mix at nought, or the half of the sound it does not touch at a moment it is not touching it. A plugin in a chain that is doing nothing no longer costs the chain its last bits. And whatever it changes is as fine as it is in singles, off by no more than a single rounds, because the change is all that passed through a single. Tests hold both, in the runner and through each format as a host would ask.
 
-It is not a path in doubles from end to end, and the register says
-so (`doubles`, under).
+It is not a path in doubles from end to end, and the register says so (`doubles`, under).
 
 ## Where it is under
 
-- **No setting has next to no delay.** The leaders' "zero latency"
-  modes use filters that are not the same shape either side of the
-  middle; the kit's are, so even Off is 39 samples late. Next: a
-  minimum-phase set for playing.
-- **A sudden brightening is caught a moment late.** Auto takes up a
-  rate at once, but the new rate's filters take about two
-  milliseconds to fill and cross in, and until then the old rate is
-  heard. A render
-  at Best is not affected. Next: look ahead by that much.
-- **The top of the band at 44.1 kHz.** The filters leave everything
-  up to 0.417 of the sample rate alone: 20 kHz at 48 kHz, 18.4 kHz
-  at 44.1 kHz. Above that what the bend adds starts to fall, and
-  what folds lands there too, out of hearing. The sound itself no
-  longer meets the filters at all: only what the bend adds does
-  (`docs/mid-side.md`), so its own level holds to the top.
-- **A hard grid, lifted and driven at the very top of the band**
-  still leaves 80 dB down at 16 times, not 100: the curve has a join
-  in it there that no rate here cures.
-- **A render at Best is not sample for sample what was heard.** It
-  is the same sound with less folded into it, and the editor's row
-  says "Best". As playing is there for whoever wants the two alike.
-- **Only Undertow uses it so far**: it is the one plugin with a
-  valve. The transformer can be run through it and has a test, and
-  no plugin has one yet.
-- Not verified: any of this in a real host. That a host re-reads the
-  lateness when it starts a render is the format's rule, and is what
-  the kit's own test hosts do.
+- **No setting has next to no delay.** The leaders' "zero latency" modes use filters that are not the same shape either side of the middle; the kit's are, so even Off is 39 samples late. Next: a minimum-phase set for playing.
+- **A sudden brightening is caught a moment late.** Auto takes up a rate at once, but the new rate's filters take about two milliseconds to fill and cross in, and until then the old rate is heard. A render at Best is not affected. Next: look ahead by that much.
+- **The top of the band at 44.1 kHz.** The filters leave everything up to 0.417 of the sample rate alone: 20 kHz at 48 kHz, 18.4 kHz at 44.1 kHz. Above that what the bend adds starts to fall, and what folds lands there too, out of hearing. The sound itself no longer meets the filters at all: only what the bend adds does (`docs/mid-side.md`), so its own level holds to the top.
+- **A hard grid, lifted and driven at the very top of the band** still leaves 80 dB down at 16 times, not 100: the curve has a join in it there that no rate here cures.
+- **A render at Best is not sample for sample what was heard.** It is the same sound with less folded into it, and the editor's row says "Best". As playing is there for whoever wants the two alike.
+- **Only Undertow uses it so far**: it is the one plugin with a valve. The transformer can be run through it and has a test, and no plugin has one yet.
+- Not verified: any of this in a real host. That a host re-reads the lateness when it starts a render is the format's rule, and is what the kit's own test hosts do.

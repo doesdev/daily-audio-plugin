@@ -4,12 +4,12 @@
 use kit::{Param, Plugin, Runner};
 use kit_dsp::PitchRead;
 use kit_test::signals;
-use stillroom::RENDER;
 use stillroom::{
     AS_HELD, AS_MOVING, BLOOM, HELD, KEEP, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT, PREDELAY,
     SETTLE, STEADY, STILL, Stillness, Stillroom, decay_at, feed, note_fraction, room_fraction,
     tilt,
 };
+use stillroom::{PLAYED, RENDER};
 
 const RATE: f32 = 48_000.0;
 const SECOND: usize = RATE as usize;
@@ -459,15 +459,17 @@ fn over_34_khz_db(x: &[f32], rate: f32) -> f32 {
 }
 
 // Playing at 96 kHz the room runs at half the rate and carries next
-// to nothing over 34 kHz; in a render it runs whole and carries the
-// click's top as a room does.
+// to nothing over 34 kHz; in a render, or played As rendered, it runs
+// whole and carries the click's top as a room does.
 #[test]
-fn rendering_at_96_khz_the_room_runs_whole_and_carries_the_top() {
+fn at_96_khz_the_room_runs_whole_in_a_render_and_when_asked_to_playing() {
     let rate = 96_000.0;
-    let over = |rendering: bool| {
+    let over = |rendering: bool, played: f64| {
         let mut runner = Runner::<Stillroom>::new(rate, 256);
         runner.params[MIX] = Stillroom::PARAMS[MIX].normalized(100.0);
+        runner.params[PLAYED] = played;
         runner.set_rendering(rendering);
+        runner.settle();
         let lead = rate as usize / 2;
         runner.render(&[vec![0.0; lead], vec![0.0; lead]], lead, 256);
         let mut click = vec![0.0f32; rate as usize];
@@ -475,15 +477,14 @@ fn rendering_at_96_khz_the_room_runs_whole_and_carries_the_top() {
         let out = runner.render(&[click.clone(), click], rate as usize, 256);
         over_34_khz_db(&out[0][200..], rate)
     };
-    let (playing, rendering) = (over(false), over(true));
-    assert!(
-        playing < -60.0,
-        "playing, {playing} dB of it is over 34 kHz"
-    );
-    assert!(
-        rendering > -40.0,
-        "rendering, {rendering} dB of it is over 34 kHz"
-    );
+    let light = over(false, 0.0);
+    assert!(light < -60.0, "playing, {light} dB of it is over 34 kHz");
+    for (name, top) in [
+        ("rendering", over(true, 0.0)),
+        ("played as rendered", over(false, 1.0)),
+    ] {
+        assert!(top > -40.0, "{name}, {top} dB of it is over 34 kHz");
+    }
 }
 
 // A render at As playing is what is heard, to the bit, at 96 kHz,

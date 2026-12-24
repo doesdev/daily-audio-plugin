@@ -7,12 +7,12 @@
 //! first key and the bass note as it was is the second, so what the
 //! chain did to each is known to the sample.
 
-use hindsight::RENDER;
 use hindsight::{
     ABOVE, BACK, EDGE, HEAR, HEAR_FOUND, HEAR_REST, HEAR_SENT, Hindsight, LAG, LEVEL, MATCH,
     METERS_PER_KEY, MORE, PER_KEY, READS, READS_AS_STRIKES, THERE, lag_read, lag_told, more_read,
     more_told,
 };
+use hindsight::{PLAYED, RENDER};
 use kit::{Param, Plugin, Runner};
 use kit_dsp::Svf;
 
@@ -745,9 +745,10 @@ fn phasor(x: &[f32], hz: f32, rate: f32) -> (f64, f64) {
 }
 
 // A bus that is the whole mix, turned 12 dB down, with tones at the
-// top of hearing in it, at `rate`, playing or rendering: for each tone
-// how far it is from where it should be and what is beside it, in dB.
-fn top_of_hearing(rate: f32, rendering: bool) -> Vec<(f32, f64, f64)> {
+// top of hearing in it, at `rate`, playing or rendering and with When
+// playing at `played`: for each tone how far it is from where it should
+// be and what is beside it, in dB.
+fn top_of_hearing(rate: f32, rendering: bool, played: f64) -> Vec<(f32, f64, f64)> {
     let tones = [16_000.0f32, 19_000.0, 19_500.0, 20_000.0];
     let n = 4 * rate as usize;
     let mut seed = 0x9E37_79B9u32;
@@ -772,7 +773,9 @@ fn top_of_hearing(rate: f32, rendering: bool) -> Vec<(f32, f64, f64)> {
     let silent = vec![0.0f32; n];
     let mut runner = Runner::<Hindsight>::new(rate, 256);
     runner.params[LEVEL] = Hindsight::PARAMS[LEVEL].normalized(-12.0);
+    runner.params[PLAYED] = played;
     runner.set_rendering(rendering);
+    runner.settle();
     let input: Vec<Vec<f32>> = [&mix, &mix, &mix, &mix, &silent, &silent]
         .iter()
         .map(|x| x.to_vec())
@@ -801,7 +804,7 @@ fn top_of_hearing(rate: f32, rendering: bool) -> Vec<(f32, f64, f64)> {
 // they did until 0.1.1.
 #[test]
 fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
-    for (hz, level, off) in top_of_hearing(88_200.0, false) {
+    for (hz, level, off) in top_of_hearing(88_200.0, false, 0.0) {
         assert!(
             level.abs() <= 0.05 && off <= -50.0,
             "{hz} Hz is {level:+.2} dB from where it should be, with {off:.0} dB beside it"
@@ -811,14 +814,18 @@ fn at_88_khz_the_top_of_hearing_is_turned_down_with_the_rest() {
 
 // A render has no hurry: at 96 kHz it works at the full rate too, and
 // what is beside the top of hearing is as far under as at 88.2, where
-// playing at half the rate leaves it 40 dB under.
+// playing at half the rate leaves it 40 dB under. Played As rendered it
+// is the same.
 #[test]
-fn rendering_at_96_khz_it_works_at_the_full_rate() {
-    for (hz, level, off) in top_of_hearing(96_000.0, true) {
-        assert!(
-            level.abs() <= 0.05 && off <= -50.0,
-            "rendering, {hz} Hz is {level:+.2} dB off, with {off:.0} dB beside it"
-        );
+fn at_96_khz_it_works_at_the_full_rate_in_a_render_and_when_asked_to_playing() {
+    for (name, rendering, played) in [("rendering", true, 0.0), ("played as rendered", false, 1.0)]
+    {
+        for (hz, level, off) in top_of_hearing(96_000.0, rendering, played) {
+            assert!(
+                level.abs() <= 0.05 && off <= -50.0,
+                "{name}, {hz} Hz is {level:+.2} dB off, with {off:.0} dB beside it"
+            );
+        }
     }
 }
 

@@ -3,8 +3,8 @@
 
 use kit::{Param, Plugin, Runner};
 use kit_dsp::{Reverb, Room};
-use kit_room::RENDER;
 use kit_room::{DECAY, FREEZE, KitRoom, MIX, OUTPUT, SIZE, WANDER};
+use kit_room::{PLAYED, RENDER};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -299,9 +299,10 @@ fn a_band_that_follows_the_level_says_how_far_it_has_moved() {
 }
 
 // Playing at 96 kHz it is the kit's room, run at half the rate; in a
-// render it is the kit's room run whole, sample for sample both ways.
+// render, or played As rendered, it is the kit's room run whole, sample
+// for sample every way.
 #[test]
-fn rendering_it_is_the_kit_s_room_run_whole_and_playing_halved() {
+fn rendering_or_asked_to_it_is_the_kit_s_room_run_whole_and_playing_halved() {
     let rate = 96_000.0;
     let input = signals::sung(rate);
     let room = Room {
@@ -310,7 +311,7 @@ fn rendering_it_is_the_kit_s_room_run_whole_and_playing_halved() {
         wander: 0.3,
         frozen: false,
     };
-    for rendering in [false, true] {
+    for (rendering, played) in [(false, 0.0), (true, 0.0), (false, 1.0)] {
         let mut runner = Runner::<KitRoom>::new(rate, 256);
         let settings = [
             times([3.1, 2.6, 1.9, 1.2, 0.6]),
@@ -320,13 +321,15 @@ fn rendering_it_is_the_kit_s_room_run_whole_and_playing_halved() {
         for (index, plain) in settings {
             runner.params[index] = KitRoom::PARAMS[index].normalized(plain);
         }
+        runner.params[PLAYED] = played;
         runner.set_rendering(rendering);
+        runner.settle();
         let lead = rate as usize / 2;
         runner.render(&[vec![0.0; lead], vec![0.0; lead]], lead, 256);
         let whole: Vec<f32> = input.iter().copied().chain(vec![0.0; lead]).collect();
         let out = runner.render(&[whole.clone(), whole.clone()], whole.len(), 256);
 
-        let mut reverb = match rendering {
+        let mut reverb = match rendering || played > 0.5 {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         };
@@ -339,7 +342,10 @@ fn rendering_it_is_the_kit_s_room_run_whole_and_playing_halved() {
             .zip(&out[0])
             .map(|(x, got)| (reverb.next(*x, *x).0 - got).abs())
             .fold(0.0f32, f32::max);
-        assert!(worst < 1e-5, "rendering {rendering}: off by up to {worst}");
+        assert!(
+            worst < 1e-5,
+            "rendering {rendering}, played {played}: off by up to {worst}"
+        );
     }
 }
 
