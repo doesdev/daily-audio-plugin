@@ -1429,26 +1429,26 @@ const forgetTheme = () => {
   window.dispatchEvent(new Event('kit-theme'))
 }
 
-const matchTheme = () => {
+const followComputer = () => {
   forgetTheme()
   say('theme', 'system')
 }
 
 // The theme as a choice, for Settings and for a page a product brings
 // that offers it as a control of its own: what there is to pick, which
-// is picked, and picking one. Match is no theme of a person's own:
+// is picked, and picking one. Auto is no theme of a person's own:
 // the product's, or the computer's light or dark.
 const themeOptions = () =>
-  ['Light', 'Dark', ...themes.map(({ name }) => name), 'Match']
+  ['Light', 'Dark', ...themes.map(({ name }) => name), 'Auto']
 
 const themeNow = () => {
-  if (!savedTheme()) return 'Match'
+  if (!savedTheme()) return 'Auto'
   const base = currentTheme()
   return currentLook() ?? base[0].toUpperCase() + base.slice(1)
 }
 
-const pickTheme = (pick) => (pick === 'Match'
-  ? matchTheme()
+const pickTheme = (pick) => (pick === 'Auto'
+  ? followComputer()
   : setTheme(themes.some(({ name }) => name === pick)
     ? pick
     : pick.toLowerCase()))

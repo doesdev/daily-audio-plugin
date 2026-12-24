@@ -862,7 +862,7 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
       { hold: 'Until pressed', motion: 'Still', fine: 'With Shift', fall: 'Medium' })
     assert.deepEqual(await tab.evaluate(spills), [])
 
-    await click(tab, pick('theme', 'Match'))
+    await click(tab, pick('theme', 'Auto'))
     assert.is(await tab.evaluate('localStorage.getItem("kit-theme")'), null)
     await STEPS.key(tab, ['Escape'])
     assert.false(await has(tab, '.kit-panel'))
@@ -3176,7 +3176,7 @@ test('a page a product brings can offer the theme as its own control', async (
   const look = 'window.own.look'
   await onGallery('own', [], async (tab) => {
     assert.deepEqual(await tab.evaluate(`${look}.options()`),
-      ['Light', 'Dark', 'Match'])
+      ['Light', 'Dark', 'Auto'])
     assert.is(await tab.evaluate(`${look}.now()`), 'Dark')
     await tab.evaluate(`${look}.on(() => { window.looked = ${look}.now() })`)
     await tab.evaluate(`${look}.pick('Light') ?? true`)
@@ -3186,8 +3186,8 @@ test('a page a product brings can offer the theme as its own control', async (
     // Said to the host as Settings says it, for every other editor.
     assert.deepEqual((await posted(tab)).at(-1),
       { type: 'choice', key: 'theme', value: 'light' })
-    await tab.evaluate(`${look}.pick('Match') ?? true`)
-    assert.is(await tab.evaluate(`${look}.now()`), 'Match')
+    await tab.evaluate(`${look}.pick('Auto') ?? true`)
+    assert.is(await tab.evaluate(`${look}.now()`), 'Auto')
     assert.deepEqual((await posted(tab)).at(-1),
       { type: 'choice', key: 'theme', value: 'system' })
   })

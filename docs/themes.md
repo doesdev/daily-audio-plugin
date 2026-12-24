@@ -45,14 +45,14 @@ A person's own themes are plain JSON files in a `themes` folder beside the choic
 }
 ```
 
-- `name` is what Settings calls it: 1 to 32 letters, and not Light, Dark, System or Match.
+- `name` is what Settings calls it: 1 to 32 letters, and not Light, Dark, System, Auto or Match (which Auto was called before).
 - `base` is `dark` or `light`: which of ours fills in whatever the theme does not name.
 - `colours` are by job, each six hex digits. Beside the jobs in the table, a theme may set the finer `track`, `edge`, `glass-ink`, `glass-soft`, `glass-line` and `glass-pill`.
 - `glow` is light round what is chosen, in the chosen colour: a `size` up to 40 and a `strength` from 0 to 1.
 
 What is written on the chosen colour is not the theme's to say: it is the theme's ink or its sheet, whichever reads better there.
 
-A theme is chosen in Settings, under Theme, beside Light, Dark and Match, and holds for every editor of ours in every host, as those do. One added or mended while an editor is open shows within a couple of seconds.
+A theme is chosen in Settings, under Theme, beside Light, Dark and Auto, which follows the computer, and holds for every editor of ours in every host, as those do. One added or mended while an editor is open shows within a couple of seconds.
 
 ## A product's own theme
 
