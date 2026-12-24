@@ -9,9 +9,13 @@ import {
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
   presetMoves, presetValues, recorded, redone, reduce, tagFor, undone
 } from './kit.js'
-import { withBrowser } from '../../scripts/lib/browser.js'
+import { keptBrowser } from '../../scripts/lib/browser.js'
 import { PARAMS, openGallery, withGallery } from '../../scripts/gallery.js'
 import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
+
+// One browser for the whole file, a fresh context in it for each test.
+const { withBrowser, close } = keptBrowser()
+test.after(close)
 
 const [DRIVE, TONE, MIX, OUTPUT, SHAPE] = PARAMS
 
@@ -1998,10 +2002,10 @@ test('every icon is drawn in the middle of its box, and sits in the middle of it
 // ---- the equaliser (design/canvas/eq)
 
 const EQ_SIZE = [960, 640]
-const onEq = (steps, fn) => withGallery((site) =>
+const onEq = (steps, fn, size = EQ_SIZE) => withGallery((site) =>
   withBrowser(async (browser) => {
     const tab = await openGallery(browser, site, {
-      name: 'test', page: 'eq', size: EQ_SIZE, steps
+      name: 'test', page: 'eq', size, steps
     })
     try {
       await fn(tab)
@@ -2314,6 +2318,42 @@ test('a band that follows the level has a second view, with how it follows', asy
   })
 })
 
+test('a panel taller than the window stays in it and scrolls', async (assert) => {
+  const at = `(() => {
+    const el = document.querySelector('.kit-eq-panel')
+    const { top, bottom } = el.getBoundingClientRect()
+    return [top >= 0, bottom <= innerHeight, el.scrollHeight > el.clientHeight]
+  })()`
+  await onEq([['click', '.kit-eq-phase']], async (tab) => {
+    assert.deepEqual(await tab.evaluate(at), [true, true, true])
+  }, [720, 400])
+})
+
+test('the phase panel leaves the pill it opens from in sight', async (assert) => {
+  const clear = `(() => {
+    const box = (sel) => document.querySelector(sel).getBoundingClientRect()
+    const el = document.querySelector('.kit-eq-panel')
+    return [box('.kit-eq-panel').top >= box('.kit-eq-phase').bottom,
+      el.scrollHeight <= el.clientHeight, el.scrollWidth <= el.clientWidth]
+  })()`
+  await onEq([['click', '.kit-eq-phase']], async (tab) => {
+    assert.deepEqual(await tab.evaluate(clear), [true, true, true])
+  })
+})
+
+test('as filters the phase panel dims what only linear phase uses', async (assert) => {
+  const dimmed = `[...document.querySelectorAll(
+    '.kit-eq-panel .kit-eq-group[data-off="true"] .kit-title')]
+    .map((el) => el.textContent)`
+  await onEq([['click', '.kit-eq-phase']], async (tab) => {
+    assert.deepEqual(await tab.evaluate(dimmed), [])
+    await click(tab, { sel: '.kit-eq-panel .kit-option', text: 'As filters' })
+    // What a render gets, and what playing does, count either way.
+    assert.deepEqual(await tab.evaluate(dimmed),
+      ['Length', 'Bands that follow the level', 'They hear ahead by'])
+  })
+})
+
 test('the phase pill says what linear phase costs and opens where it is chosen', async (assert) => {
   await onEq([['click', '.kit-eq-phase']], async (tab) => {
     assert.is(await text(tab, '.kit-eq-phase span'), 'Linear, 85 ms')
@@ -2321,7 +2361,7 @@ test('the phase pill says what linear phase costs and opens where it is chosen',
       `[...document.querySelectorAll('.kit-eq-panel .kit-title')]
         .map((el) => el.textContent)`),
     ['Phase', 'Length', 'Bands that follow the level', 'They hear ahead by',
-      'When rendering'])
+      'When playing', 'When rendering'])
     // How many following bands are linear is said, not chosen, here:
     // each band says for itself.
     const counted = '.kit-eq-group:nth-child(3) .kit-eq-note'

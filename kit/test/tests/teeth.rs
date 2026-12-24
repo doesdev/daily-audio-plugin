@@ -678,6 +678,83 @@ fn a_render_at_its_best_that_turns_the_middle_is_caught() {
     checks::rendering_at_its_best_the_guard_turns_no_phase::<Turned>();
 }
 
+// Plays at full level where a render at Best is a quarter down, with
+// the kit's When playing to hear that before it is made. `F` 0 does as
+// it should; 1 has the setting and plays light all the same; 2 says
+// nothing to the host when it is moved.
+struct Played<const F: u8> {
+    rendering: bool,
+    render: usize,
+    played: usize,
+    gain: f32,
+}
+
+impl<const F: u8> Plugin for Played<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.played", 320 + F as u32);
+    const PARAMS: &'static [Param] = &[kit::render_best(1), kit::play_best(2)];
+
+    fn new() -> Self {
+        Self {
+            rendering: false,
+            render: 0,
+            played: 0,
+            gain: 1.0,
+        }
+    }
+
+    fn settle(&mut self, settings: &[f64]) {
+        [self.render, self.played] = [settings[0], settings[1]].map(|v| v.round() as usize);
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        match F {
+            2 => 0,
+            _ => settings[1].round() as u32,
+        }
+    }
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {
+        let full = match F {
+            1 => kit::renders_best(self.render, self.rendering),
+            _ => kit::takes_best(self.render, self.rendering, self.played),
+        };
+        self.gain = if full { 0.75 } else { 1.0 };
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let gain = self.gain;
+        for ch in 0..block.outputs() {
+            let (input, output) = block.io(ch);
+            output
+                .iter_mut()
+                .zip(input)
+                .for_each(|(o, i)| *o = i * gain);
+        }
+    }
+}
+
+#[test]
+fn a_render_that_can_be_played_first_passes() {
+    checks::played_as_rendered_is_what_a_render_gets::<Played<0>>();
+}
+
+#[test]
+#[should_panic(expected = "is not what a render at Best gets")]
+fn when_playing_that_plays_light_all_the_same_is_caught() {
+    checks::played_as_rendered_is_what_a_render_gets::<Played<1>>();
+}
+
+#[test]
+#[should_panic(expected = "not asked to start it again")]
+fn when_playing_that_the_host_never_hears_of_is_caught() {
+    checks::played_as_rendered_is_what_a_render_gets::<Played<2>>();
+}
+
 // A sidechain with the kit's settings for it. `F` 1 follows what they
 // say through `kit_dsp::Follow`, as every plugin should; 0 has the
 // settings and follows the whole sidechain whatever they are set to.

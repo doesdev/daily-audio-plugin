@@ -68,10 +68,15 @@ const fn every_band() -> [Param; EQ_SETTINGS] {
 }
 static WITH_BANDS: [Param; 9 + EQ_SETTINGS] = joined(OWN, every_band());
 // Whether each band is linear as it follows the level: ids from 800.
-static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS] =
+static WITH_LINEARS: [Param; 9 + EQ_SETTINGS + EQ_BANDS] =
     joined(WITH_BANDS, kit::eq_linears::<EQ_BANDS>(EqSet::Main, 800));
+// And last, what playing gets, so nothing that shipped before it moves.
+// Ids 10 to 15 are the meters'.
+static ALL: [Param; 9 + EQ_SETTINGS + EQ_BANDS + 1] = joined(WITH_LINEARS, [kit::play_best(16)]);
 /// The first of those: one a band, after every band's settings.
 pub const LINEAR: usize = BANDS + EQ_SETTINGS;
+/// When playing: Light, or As rendered, a render at Best played.
+pub const PLAYED: usize = LINEAR + EQ_BANDS;
 // Ids 10 to 15 are the levels'; the bands' meters are from 700.
 static METERS: [Param; 6 + EQ_BANDS] = joined(
     [
@@ -95,8 +100,8 @@ struct Run {
 }
 
 impl Run {
-    // `every` is a render at Best: a long filter for each band that
-    // follows the level, whatever the band says of itself.
+    // `every` is a render at Best, or that played: a long filter for
+    // each band that follows the level, whatever the band says of itself.
     fn read(at: impl Fn(usize) -> f32, every: bool) -> Self {
         let which = |i: usize| at(i).round().max(0.0) as usize;
         let ms = eq_latency_ms(which(PHASE), which(LENGTH));
@@ -132,8 +137,8 @@ fn ahead(at: impl Fn(usize) -> f32) -> f32 {
 }
 
 // The bands, each in its own terms as `at` gives them.
-// `every` is a render at Best, where each that follows the level is
-// linear whatever it says of itself.
+// `every` is a render at Best, or that played, where each that follows
+// the level is linear whatever it says of itself.
 fn bands(at: impl Fn(usize) -> f32, every: bool) -> [EqBand; EQ_BANDS] {
     let ahead = ahead(&at);
     std::array::from_fn(|n| {
@@ -155,8 +160,8 @@ pub struct KitEq {
     settled: Vec<f32>,
     // Whether the host is rendering to a file.
     rendering: bool,
-    // In a render at Best as filters: the way to twice the rate
-    // and back.
+    // At Best as filters, in a render or played: the way to twice the
+    // rate and back.
     twice: Option<Twice>,
     matcher: Match,
     output: Smooth,
@@ -232,17 +237,20 @@ impl Plugin for KitEq {
     // Differs whenever the equaliser would have to be made again:
     // for another length, or another count of long filters.
     fn latency_key(settings: &[f64]) -> u32 {
-        let run = Run::read(|i| Self::PARAMS[i].plain(settings[i]) as f32, false);
-        run.ms * 32 + run.slots as u32
+        let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
+        let played = at(PLAYED) > 0.5;
+        let run = Run::read(at, played);
+        (run.ms * 32 + run.slots as u32) * 2 + played as u32
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         self.rate = rate;
         let at = |i: usize| self.settled[i];
         // A render at Best has a long filter for every band that
-        // follows the level. It is made here, off the audio thread:
-        // the host starts the plugin again to render.
-        let every = self.rendering && at(RENDER) < 0.5;
+        // follows the level, and so has playing As rendered. It is
+        // made here, off the audio thread: the host starts the plugin
+        // again for either.
+        let every = kit::takes_best(at(RENDER) as usize, self.rendering, at(PLAYED) as usize);
         let run = Run::read(at, every);
         // And as filters, at 44.1 and 48 kHz, it runs the bands at
         // twice the rate, where their curves are the ones drawn to
@@ -280,7 +288,8 @@ impl Plugin for KitEq {
     fn process(&mut self, block: &mut Block) {
         // Set once a block: a band that has not moved costs a
         // comparison.
-        let every = self.rendering && block.choice(RENDER) == 0;
+        let played = self.settled[PLAYED] as usize;
+        let every = kit::takes_best(block.choice(RENDER), self.rendering, played);
         for (n, band) in bands(|i| block.value(i), every).iter().enumerate() {
             self.eq.set(n, band);
         }

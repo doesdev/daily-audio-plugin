@@ -2725,7 +2725,9 @@ button { cursor: pointer; }
   border: 1px dashed var(--g-edge);
 }
 
-.kit-eq-panel { width: 400px; padding: 8px 14px; }
+.kit-eq-panel { flex-direction: row; gap: 18px; padding: 8px 14px; }
+.kit-eq-column { flex: none; width: 386px; }
+.kit-eq-column + .kit-eq-column { width: 268px; }
 .kit-eq-panel span { flex: none; }
 .kit-eq-group {
   display: flex;
@@ -2734,7 +2736,11 @@ button { cursor: pointer; }
   padding: 8px 0;
 }
 .kit-eq-group[data-off='true'] { opacity: 0.45; }
-.kit-eq-group .kit-title { font-size: 13px; font-weight: 600; }
+.kit-eq-group .kit-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--g-soft);
+}
 .kit-eq-note {
   margin: 0;
   font-size: 12px;

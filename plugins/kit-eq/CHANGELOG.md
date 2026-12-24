@@ -1,76 +1,48 @@
 # Kit EQ: what changed
 
+## 0.6.1 (2026-12-24)
+
+- You can now hear what a render at Best will be before making it. When playing, in the phase panel and in Settings, starts at Light, which is Kit EQ as it has always played. Set it to As rendered and the bands run at twice the rate in a 44.1 or 48 kHz project, 53 samples late, or in linear phase every band that follows the level is linear.
+- With When playing at As rendered, a render is what you heard, whichever way When rendering is set.
+- When rendering is no longer dimmed in the phase panel while the bands run as filters: it counts there too.
+- The phase panel is in two columns, so it no longer covers the button it opens from, and in a small window it scrolls where its top could be out of reach. Its titles can be read in the light theme.
+
 ## 0.6.0 (2026-12-07)
 
-- A render at Best with the phase as filters, in a 44.1 or 48 kHz
-  project, runs the bands at twice the rate: a band near the top is
-  the curve drawn to 19 kHz and beyond, where it was up to an eighth
-  of a dB off. The render is 53 samples late, which the host is
-  told. As playing is as it was heard.
+- A render at Best with the phase as filters, in a 44.1 or 48 kHz project, runs the bands at twice the rate: a band near the top is the curve drawn to 19 kHz and beyond, where it was up to an eighth of a dB off. The render is 53 samples late, which the host is told. As playing is as it was heard.
 
 ## 0.5.0 (2026-12-07)
 
-- Listening to a band: a click on the headphones stays, and a hold
-  lasts as long as it is held. While it lasts the foot offers what
-  is heard: the sound round the band, or only what the band adds or
-  takes away.
-- A band's Level view: Over and Under are among the numbers, as
-  Moves when, and the foot has room for what it says.
+- Listening to a band: a click on the headphones stays, and a hold lasts as long as it is held. While it lasts the foot offers what is heard: the sound round the band, or only what the band adds or takes away.
+- A band's Level view: Over and Under are among the numbers, as Moves when, and the foot has room for what it says.
 
 ## 0.4.2 (2026-12-07)
 
-- The pill that names the chosen band stands by its dot, where it
-  was at the top of the picture, far from it.
-- With the picture as large as the window the band's numbers stay,
-  small, in a line under its row, to read and to drag.
+- The pill that names the chosen band stands by its dot, where it was at the top of the picture, far from it.
+- With the picture as large as the window the band's numbers stay, small, in a line under its row, to read and to drag.
 
 ## 0.4.1 (2026-12-06)
 
-- The words at the foot of the sheet no longer show the top of a
-  third line under the second when a long one is drawn small, as it
-  is beside a busy row of buttons.
+- The words at the foot of the sheet no longer show the top of a third line under the second when a long one is drawn small, as it is beside a busy row of buttons.
 
 ## 0.4.0 (2026-12-05)
 
-- A band that follows the level says for itself whether it is linear
-  too, with Linear at the foot of its Level view, in place of the
-  choice of two or four, lowest first. A project saved with that
-  choice comes back with none set linear.
-- When rendering, in the phase panel: at Best a render has every
-  band that follows the level linear, where the parts allow, and is
-  no later.
-- Each band's dot is drawn as the part of the sound it works on: a
-  disc for both sides, half a disc for the left or the right, the
-  lens for the middle and two crescents for the sides.
+- A band that follows the level says for itself whether it is linear too, with Linear at the foot of its Level view, in place of the choice of two or four, lowest first. A project saved with that choice comes back with none set linear.
+- When rendering, in the phase panel: at Best a render has every band that follows the level linear, where the parts allow, and is no later.
+- Each band's dot is drawn as the part of the sound it works on: a disc for both sides, half a disc for the left or the right, the lens for the middle and two crescents for the sides.
 - Whether the column is put away is remembered.
 
 ## 0.3.0 (2026-12-05)
 
-- The column beside the picture is used: Both, Mid and Side to
-  choose what is heard, how alike the two sides are, a bar for the
-  middle and one for the sides, and Output and Balance as numbers to
-  drag. Output had been a setting with no place on the face.
-- The column can be put away with the arrow above it, and the
-  picture given the whole window with the mark at its corner, which
-  moves to whichever corner has nothing drawn in it.
+- The column beside the picture is used: Both, Mid and Side to choose what is heard, how alike the two sides are, a bar for the middle and one for the sides, and Output and Balance as numbers to drag. Output had been a setting with no place on the face.
+- The column can be put away with the arrow above it, and the picture given the whole window with the mark at its corner, which moves to whichever corner has nothing drawn in it.
 - The window is taller: 960 by 720.
 
 ## 0.2.0 (2026-12-05)
 
-- Every band has a power button: off, it keeps its place and its
-  numbers and is not heard. Alt and a click on its dot does the same,
-  and each band has one in the list. A host sees it as the band's
-  bypass.
-- Every band can be listened to alone, with the headphones: the sound
-  round its pitch after every band has changed it. It latches, moves
-  with the band chosen, and is never saved or rendered.
+- Every band has a power button: off, it keeps its place and its numbers and is not heard. Alt and a click on its dot does the same, and each band has one in the list. A host sees it as the band's bypass.
+- Every band can be listened to alone, with the headphones: the sound round its pitch after every band has changed it. It latches, moves with the band chosen, and is never saved or rendered.
 
 ## 0.1.0 (2026-12-05)
 
-- First release: the kit's equaliser on its own, free. Up to 24
-  bands, each a bell, a shelf, a cut, a notch, a band pass, a tilt or
-  an all pass, on both sides or the left, right, middle or sides
-  alone. Drag a band's dot on the picture or its numbers on the
-  sheet. A band can follow the level, of the sound or of a sidechain.
-  As filters with no latency, or in linear phase at five lengths.
-  Match holds the level so a curve is judged by its tone.
+- First release: the kit's equaliser on its own, free. Up to 24 bands, each a bell, a shelf, a cut, a notch, a band pass, a tilt or an all pass, on both sides or the left, right, middle or sides alone. Drag a band's dot on the picture or its numbers on the sheet. A band can follow the level, of the sound or of a sidechain. As filters with no latency, or in linear phase at five lengths. Match holds the level so a curve is judged by its tone.

@@ -3,10 +3,10 @@
 //! it a note that dies away at a set number of decibels a second.
 
 use kit::{Param, Plugin, Runner};
-use second_wind::RENDER;
 use second_wind::{
     DEPTH, FALL, FIRST, LENGTH, MATCH, MIX, OUTPUT, REPEATS, SPREAD, SecondWind, TONE,
 };
+use second_wind::{PLAYED, RENDER};
 
 const RATE: f32 = 48_000.0;
 const SR: usize = RATE as usize;
@@ -359,6 +359,7 @@ fn played_again_as(
         runner.params[index] = SecondWind::PARAMS[index].normalized(plain);
     }
     runner.set_rendering(rendering);
+    runner.settle();
     let lead = vec![vec![0.0; rate as usize / 2]];
     runner.render(&lead, lead[0].len(), 256);
     let out = runner.render(&[input.to_vec()], input.len(), 256).remove(0);
@@ -466,29 +467,31 @@ fn at_96_khz_dry_is_the_input_as_late_as_it_says() {
 
 // A render has no hurry: at 96 kHz what comes again is made at the
 // full rate and keeps the hit's top, the dry sound is the input as
-// late as it says, and the hits come back when they do playing.
+// late as it says, and the hits come back when they do playing. Played
+// As rendered it is the same.
 #[test]
-fn rendering_at_96_khz_the_hits_are_made_whole() {
+fn at_96_khz_the_hits_are_made_whole_in_a_render_and_when_asked_to_playing() {
     let rate = 96_000.0;
-    let settings = plain(&[(DEPTH, 6.0), (REPEATS, 1.0)]);
     let input = pluck_at(rate, 2.0, true);
-    let added = played_again_as(rate, &input, &settings, true);
-    let found = comebacks_at(&added, rate);
-    assert_eq!(found.len(), 1, "{found:?}");
-    let from = (found[0].0 * rate) as usize;
-    let top = over_db(&added[from..from + 2048], rate, 26_000.0);
-    assert!(top > -50.0, "rendering, {top} dB of it is over 26 kHz");
-    let played = comebacks_at(&played_again_at(rate, &input, &settings), rate);
-    assert!(
-        (played[0].0 - found[0].0).abs() < 0.004,
-        "{played:?} playing, {found:?} rendering"
-    );
-    let dry = played_again_as(rate, &input, &plain(&[(MIX, 0.0)]), true);
-    let worst = dry.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-    assert!(
-        worst < 1e-4,
-        "rendering, off the dry signal by up to {worst}"
-    );
+    let hits = [(DEPTH, 6.0), (REPEATS, 1.0)];
+    let light = comebacks_at(&played_again_at(rate, &input, &plain(&hits)), rate);
+    for (name, rendering, played) in [("rendering", true, 0.0), ("played as rendered", false, 1.0)]
+    {
+        let set = |more: &[(usize, f64)]| plain(&[more, &[(PLAYED, played)]].concat());
+        let added = played_again_as(rate, &input, &set(&hits), rendering);
+        let found = comebacks_at(&added, rate);
+        assert_eq!(found.len(), 1, "{name}, {found:?}");
+        let from = (found[0].0 * rate) as usize;
+        let top = over_db(&added[from..from + 2048], rate, 26_000.0);
+        assert!(top > -50.0, "{name}, {top} dB of it is over 26 kHz");
+        assert!(
+            (light[0].0 - found[0].0).abs() < 0.004,
+            "{light:?} playing, {found:?} {name}"
+        );
+        let dry = played_again_as(rate, &input, &set(&[(MIX, 0.0)]), rendering);
+        let worst = dry.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+        assert!(worst < 1e-4, "{name}, off the dry signal by up to {worst}");
+    }
 }
 
 // A render at As playing is what is heard, to the bit, at 96 kHz,

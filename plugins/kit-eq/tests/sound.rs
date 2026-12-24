@@ -7,8 +7,8 @@ use kit::{
 };
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
-    BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, RENDER, SIDE,
-    SIDE_IN,
+    BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MOVED, PHASE, PLAYED,
+    RENDER, SIDE, SIDE_IN,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -305,6 +305,31 @@ fn a_render_at_best_makes_every_following_band_linear_and_is_no_later() {
     assert_eq!(apart(&same, &linear_with_a_following_band(0, &sound)), 0.0);
 }
 
+#[test]
+fn played_as_rendered_every_following_band_is_linear_and_is_no_later() {
+    let sound = signals::white(RATE, 0.25);
+    let settings = a_following_band(false, 0.0);
+    let late = with(&settings).latency();
+    let played = [settings, vec![(PLAYED, 1.0)]].concat();
+    let mut runner = with(&played);
+    assert_eq!(runner.latency(), late, "it is no later");
+    let heard = both(&mut runner, &sound);
+    assert_eq!(apart(&heard, &linear_with_a_following_band(1, &sound)), 0.0);
+}
+
+// One more band set to follow the level needs one more long filter when
+// that is what is played, and the host is asked to start it again.
+#[test]
+fn played_as_rendered_another_following_band_asks_for_another_start() {
+    let settings = [a_following_band(false, 0.0), vec![(PLAYED, 1.0)]].concat();
+    let mut runner = with(&settings);
+    assert!(!runner.unsettled());
+    for (index, plain) in band(2, &[(EQ_FOLLOWS, 1.0)]) {
+        runner.params[index] = KitEq::PARAMS[index].normalized(plain);
+    }
+    assert!(runner.unsettled());
+}
+
 // A narrow cut near the top, where a band strays most from its curve.
 fn near_the_top() -> (Vec<(usize, f64)>, EqBand) {
     let settings = band(0, &[(EQ_HZ, 18_000.0), (EQ_GAIN, -9.0), (EQ_Q, 4.0)]);
@@ -335,6 +360,11 @@ fn a_render_at_best_runs_the_bands_at_twice_the_rate_and_says_how_late() {
         .map(|x| twice.next((*x, *x), |l, r| eq.next(l, r)).0)
         .collect();
     assert_eq!(apart(&both(&mut runner, &sound), &want), 0.0);
+
+    // As rendered, it is what is played.
+    let mut played = with(&[settings.clone(), vec![(PLAYED, 1.0)]].concat());
+    assert_eq!(played.latency() as usize, twice.delay());
+    assert_eq!(apart(&both(&mut played, &sound), &want), 0.0);
 
     // As playing, a render is what was heard, and no later.
     settings.push((RENDER, 1.0));
@@ -457,4 +487,40 @@ fn lifts_stacked_past_all_sense_stop_at_a_ceiling() {
     let out = both(&mut with(&one), &signals::sine(RATE, 0.2, 1000.0, 0.5));
     let peak = out[4800..].iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!((db(peak / 0.5) - 12.0).abs() < 0.1, "{peak}");
+}
+
+// Not a check: prints what When playing costs with eight bands at work,
+// as filters and in linear phase with four of them following the level.
+// `DAP_MEASURE=1 cargo test --release -p kit-eq what_eight -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn what_eight_bands_cost_played_as_rendered() {
+    if std::env::var_os("DAP_MEASURE").is_none() {
+        return;
+    }
+    let bands = |following: usize| -> Vec<(usize, f64)> {
+        (0..8)
+            .flat_map(|n| {
+                let hz = 60.0 * 2.0f64.powi(n as i32);
+                let follows = if n < following { 1.0 } else { 0.0 };
+                band(
+                    n,
+                    &[
+                        (EQ_HZ, hz),
+                        (EQ_GAIN, 3.0),
+                        (EQ_FOLLOWS, follows),
+                        (EQ_THRESHOLD, -50.0),
+                        (EQ_RANGE, -6.0),
+                    ],
+                )
+            })
+            .collect()
+    };
+    let linear = [bands(4), vec![(PHASE, 1.0), (LENGTH, 1.0)]].concat();
+    for (name, settings) in [("as filters", bands(0)), ("linear phase", linear)] {
+        println!("{name}");
+        for line in kit_test::checks::cost_of_playing_as_rendered::<KitEq>(&settings) {
+            println!("  {line}");
+        }
+    }
 }

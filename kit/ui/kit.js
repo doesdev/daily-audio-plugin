@@ -3459,7 +3459,7 @@ const presetPill = (ui) => {
 const QUALITY = ['oversampling', 'played', 'render']
 const QUALITY_NOTES = {
   oversampling: 'While playing',
-  played: 'As rendered is late and heavy',
+  played: 'As rendered is what a file gets',
   render: 'To a file'
 }
 
@@ -6178,6 +6178,8 @@ const floated = (el, anchor, opts = {}) => {
     close()
     anchor.focus()
   }
+  // No taller than the window: what does not fit is scrolled to.
+  el.style.maxHeight = `${app.clientHeight - 16}px`
   app.append(el)
   const zoom = Number(app.style.zoom) || 1
   const page = app.getBoundingClientRect()
@@ -7080,8 +7082,10 @@ export const equaliser = (ui, opts = {}) => {
 const eqPhase = (ui) => {
   const [phase, length] = [ui.p.eq_phase, ui.p.eq_length]
   const said = h('span')
-  const rows = [phase, length, ui.p.eq_ahead, ui.p.eq_render]
-    .filter(Boolean)
+  // Where the full path can be played, that is chosen beside what a
+  // render gets, as the one is a preview of the other.
+  const rows = [phase, length, ui.p.eq_ahead,
+    ui.p.eq_render && ui.p.played, ui.p.eq_render].filter(Boolean)
   // Where each band says for itself whether it is linear as it
   // follows the level, the panel says how many do, in the place the
   // choice of how many used to be.
@@ -7096,10 +7100,19 @@ const eqPhase = (ui) => {
     h('span.kit-title', {}, handle.row.short),
     choice(handle, { ui }),
     h('p.kit-eq-note', {}, handle.row.about)))
-  if (count) groups.splice(2, 0, count)
+  // What only linear phase uses is dimmed while the bands are filters.
+  const linearOnly = [count, ...groups.filter((_, i) =>
+    [length, ui.p.eq_ahead].includes(rows[i]))].filter(Boolean)
+  // How the bands run in one column, and what playing and a render get
+  // in another beside it, so the panel leaves its pill in sight.
+  const paths = groups.filter((_, i) =>
+    [ui.p.played, ui.p.eq_render].includes(rows[i]))
+  const runs = groups.filter((group) => !paths.includes(group))
+  if (count) runs.splice(2, 0, count)
   const panel = h('div.kit-pop.kit-eq-panel', {
     role: 'dialog', 'aria-label': 'Phase and latency'
-  }, groups)
+  }, [runs, paths].filter((column) => column.length)
+    .map((column) => h('div.kit-eq-column', {}, column)))
   let close = null
   const pill = opener('.kit-eq-phase', 'Phase and latency', () => {
     if (close) return close()
@@ -7114,7 +7127,7 @@ const eqPhase = (ui) => {
     const linear = phase.plain === 1
     const ms = parseInt(length?.text ?? '0', 10)
     said.textContent = eqPhaseSays(linear, ms)
-    groups.slice(1).forEach((group) => { group.dataset.off = String(!linear) })
+    linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
       ui.p[`eq${n}_on`].plain === 1 && ui.p[`eq${n}_follows`].plain === 1)
     const set = following.filter((n) => ui.p[`eq${n}_linear`].plain === 1)
