@@ -18,8 +18,9 @@ const MOST: usize = 64;
 const LARGEST: u64 = 16 * 1024;
 const LONGEST_NAME: usize = 32;
 // What ours are called: a file cannot take their names.
-// "Match" is the settings' word for following the computer.
-const OURS: [&str; 4] = ["light", "dark", "system", "match"];
+// "Auto" is the settings' word for following the computer, and "Match"
+// was, which editors already out there still say.
+const OURS: [&str; 5] = ["light", "dark", "system", "auto", "match"];
 // How far apart two colours must be to read one on the other, as the
 // usual measure has it: words, and then labels and large marks.
 const WORDS: f64 = 4.5;
@@ -480,6 +481,10 @@ mod tests {
             ("[1]", "it is not a theme"),
             (r#"{"base":"dark"}"#, "its name must be"),
             (r#"{"name":"Dark","base":"dark"}"#, "not one of ours"),
+            // Following the computer, as Settings says it now and as the
+            // editors already out there do.
+            (r#"{"name":"Auto","base":"dark"}"#, "not one of ours"),
+            (r#"{"name":"Match","base":"dark"}"#, "not one of ours"),
             (r#"{"name":" x","base":"dark"}"#, "its name must be"),
             (r#"{"name":"X"}"#, "its base must be"),
             (r#"{"name":"X","base":"dim"}"#, "its base must be"),

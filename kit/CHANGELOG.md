@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-24
 
+- In Settings, under Look, the theme that follows the computer is called Auto. It was called Match, which is also what holds the level going out to the level coming in. Nobody's choice changes. A theme of your own cannot be called Auto.
 - `kit_dsp::find_partials` finds the partials of a frame's spectrum, each peak's pitch and size, loudest first, with the window's skirts beside a loud one left out (`PartialShape` says how quiet and how close). It was Rough Patch's own, which now uses the kit's and is the same to the sample.
 - The suite holds a plugin with the kit's When playing setting to what it says: at As rendered it plays what a render at Best gets, to the last bit, a render is then what was played, and the host is asked to start it again when the setting is moved. It can also print what that costs, for the manual.
 - When playing says what As rendered is and no longer that it is late and heavy, which is true of one plugin and not of the rest.
