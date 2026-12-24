@@ -5,7 +5,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-24
 
 - `scripts/setup-windows.ps1` says what a Windows machine is missing to work on the repository, with the command for each, and runs them with `--install`. It reads the versions CI pins, so it asks for the same ones.
-- The check draws several plugins' scenes at once, as many as the machine has room for up to six, and builds each plugin's example once where it asked cargo again for every file of its page. The scenes were 12 of the 53 minutes a cold check took on GitHub. The pictures are made as before.
+- The check draws several plugins' scenes at once, as many as the machine has room for up to six, and builds each plugin's example once where it asked cargo again for every file of its page. The scenes were 12 of the 53 minutes a cold check took on GitHub, and are 5 now. The pictures are made as before.
 - The tests of the kit's page and of its gallery share one browser, with nothing one test leaves there found by the next, where each started its own. The gallery's take 66 seconds on the machine this was written on and took 162; the page's take 21 and took 38.
 - `npm run check` and a release's zip work from Git Bash on Windows, where the first `tar` found is one that cannot write them.
 
