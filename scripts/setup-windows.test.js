@@ -31,9 +31,11 @@ test('it writes down no version that is pinned elsewhere', (assert) => {
 if (process.platform === 'win32') {
   test('the machine that passes the check is one it calls ready', (assert) => {
     const { status, stdout, stderr } = run()
-    assert.is(status, 0, stdout + stderr)
-    assert.true(stdout.includes('ready'), stdout)
-    assert.false(stdout.includes('MISSING'), stdout)
+    // Compared as a list, so a failure says which.
+    const missing = stdout.split(/\r?\n/).filter((l) => /MISSING/.test(l))
+    assert.deepEqual(missing, [])
+    assert.deepEqual([status, stderr], [0, ''])
+    assert.true(stdout.includes('ready'))
   })
 
   test('a flag it does not know is refused, not passed by', (assert) => {
