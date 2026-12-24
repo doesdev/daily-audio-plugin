@@ -676,6 +676,10 @@ in it and change in the same call, so the change lies over exactly
 what was measured. Keep a gain smooth from bin to bin: one that jumps
 smears in time. Roundabout is the first plugin on it (43 ms frames).
 
+### The partials of a frame
+
+`kit_dsp::find_partials(sizes, peaks, into, hz, &PartialShape { .. })` takes the amplitudes of a frame's bins, `hz` apart, and puts the loudest partials in `into`, loudest first, as a pitch and an amplitude, and says how many. A partial is a peak whose top is found from the parabola through its three bins in dB; the shape says how far under the loudest and how quiet a peak may be and still count, the highest pitch looked for, and how close and how much louder a neighbour must be for a peak to be its window's skirt. `peaks` is room to work in, made with half the bins' capacity in `prepare`, so nothing is allocated. Rough Patch reads roughness from what it finds, and Seating Plan tells a chord's notes apart by it.
+
 ### A ceiling, and bands ridden into it
 
 `kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or

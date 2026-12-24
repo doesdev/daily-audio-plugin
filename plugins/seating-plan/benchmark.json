@@ -1,0 +1,63 @@
+{
+  "plugin": "seating-plan",
+  "kind": "A stereo imager that places the parts of a sound across the field",
+  "leaders": [
+    {
+      "who": "iZotope Ozone Imager",
+      "does": "Free; width and Stereoize (two modes) with simple controls, three vectorscope meters (Polar Sample, Polar Level, Lissajous) in fluid visuals, full resizability, a manual online",
+      "source": "https://www.izotope.com/en/products/ozone-imager.html"
+    },
+    {
+      "who": "MeldaProduction MSpectralPan",
+      "does": "Pans each frequency by itself along a curve a person draws, moved by LFOs, step sequencers and level followers; classic meters and time graphs, a resizable interface, automatic gain compensation, multiparameters, MIDI learn, and preset management with an online exchange",
+      "source": "https://www.kvraudio.com/product/mspectralpan-by-meldaproduction/details"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The field from left to right with each note it hears standing at its seat, its overtones stacked over it up a scale of pitch, named, the middle marked and the reach of Spread drawn. Ozone Imager draws the field as a vectorscope and MSpectralPan a curve over pitch; neither knows a note, so neither can show where one sits. The kit's Stereo sheet adds the goniometer and correlation line Ozone Imager has."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: dragged, with Shift for fine, stepped by wheel and arrows, typed, and put back with a double-click. MSpectralPan has multiparameters and MIDI learn; every kit setting learns a controller too."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo and redo of every setting and A/B; neither leader's page speaks of either. The kit forgets both when the editor closes."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "What the control under the pointer does is said at the foot of the sheet, and the glass says how many notes are heard; Ozone Imager sends a person to its manual online."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Any size and three densities, as both leaders resize."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look: the notes in ink on the glass, purple only while a setting that moves them is held."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, one for each kind of sound it is for, where MSpectralPan has an online exchange. Next: more once a person has listened and said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": true,
+    "tube": "There is no valve in it",
+    "transformer": "There is no transformer in it",
+    "quality": "It bends nothing: each note is turned up on one side and down on the other, slowly, which adds no harmonics to fold back",
+    "levels": "The one knob is for a plugin that drives a valve or a core; nothing here is driven harder by a louder input",
+    "stereo": true,
+    "bands": true,
+    "follow": "It seats the notes of its own sound: another track's notes are not in this sound to be seated, and what is not a note is left where it was",
+    "eq": "It moves the notes of a sound and leaves its tone alone; shaping the tone is an equaliser's work before or after it",
+    "coil": "It has no band made by a coil",
+    "render": "Nothing in it is made cheaper while playing: a render takes the same frames at the same size",
+    "dither": "Dither is done once, last of all, by whatever writes the file; this works before that",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
+  }
+}

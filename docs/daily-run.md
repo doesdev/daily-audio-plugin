@@ -143,6 +143,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Fall In | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no |
 | Rounds | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 | Rough Patch | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
+| Seating Plan | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
 A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).
