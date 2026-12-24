@@ -1,0 +1,140 @@
+# Seating Plan
+
+Seating Plan gives every note of a chord a seat of its own across the stereo field. It listens for the notes in what comes in, each with the overtones that belong to it, and puts each one whole at its own place from left to right: the lowest on one side and the highest on the other, or the lowest in the middle with the rest opening out either side of it. A single note stays in the middle. A chord fans out, and when the harmony changes the notes walk to their new seats. Whatever is not a note (a hit, a breath, hiss) stays where it was, and in mono the sound is exactly as it came in.
+
+![The editor at its defaults](images/editor.png)
+
+## Getting started
+
+Put Seating Plan on something that plays chords and holds them: an organ, a pad, a choir, strummed or picked guitar, a piano, a string section. It works on mono as well as stereo. Listen on headphones or two speakers and play a chord: each note goes to its seat. Turn **Spread** up for more. Try the three **Order** buttons at the foot of the sheet.
+
+It does nothing to a single note, which has nowhere to go but the middle, and little to a sound with no clear notes in it, such as drums. It is about 91 ms late at 48 kHz, which your host makes up for in a mix but which you will notice if you play through it.
+
+### The picture
+
+The glass shows the stereo field from left to right, with the dashed line for the middle, and pitch up the side. Each note it hears stands in its seat as a column of short lines: the lowest and longest is the note itself, with its name under it, and over it are its overtones, shorter as they go up. A loud note is drawn brighter than a quiet one. The line along the foot shows how far **Spread** lets the end seats go.
+
+With no sound playing, a chord of four notes (C3, E3, G3 and B3) is drawn seated as your settings would seat it, so you can see what Order, Seats and Spread will do before you play.
+
+![A chord of five notes heard, each in its seat](images/heard.png)
+
+![The same in the light theme](images/heard-light.png)
+
+The picture is also a control. Drag it across for **Spread**; double-click it to put Spread back.
+
+![Spread being dragged: the seats and their reach turn purple](images/held.png)
+
+### Setting things
+
+The settings are on three tabs. **Seats** has how far apart and how many, how fast they change, and the Mix; **Notes** has how a note's overtones are found; and **Output** has the balance of middle and sides, the guard for bass and the level. Each tab's small chart shows where its settings stand. **Order** is at the foot of the sheet, whichever tab is open.
+
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it.
+
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+
+Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
+
+At the far right of the top row is **On**, the plugin's bypass. Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Seating Plan\Presets`. Seating Plan comes with five: A pad opens out; Bass in the middle, the rest either side; A choir across the stage; Piano, stretched overtones; and Slow walk on every change.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+
+## The settings
+
+### Seats
+
+**Spread** is how far from the middle the end seats are, from 0 to 100%. At 100% the outermost notes are hard left and hard right, and the rest are spaced evenly between. At 0% nothing moves and the sound is as it came in.
+
+**Order** says which note sits where:
+
+- **Low to high**: the lowest note on the left, the highest on the right.
+- **High to low**: the other way round.
+- **From the middle**: the lowest note in the middle, the next on the left, the next on the right, and so on outwards, so the bass stays central and the chord opens round it.
+
+![From the middle: the lowest note in the middle, the rest either side](images/from-the-middle.png)
+
+**Seats** is the most notes given a seat at once, from 2 to 8. When more are sounding, the loudest are seated and the rest stand in the middle. The seats are shared out among the notes there are, so two notes sit at the two ends whatever this is set to.
+
+![Seats held at 3: the fourth note stands in the middle](images/held-light.png)
+
+**Glide** is how long a note takes to walk to its new seat when the chord changes, from 0 to 2 seconds. At 0 the notes jump to their seats. Longer, and a chord change is heard as the notes moving over to make room. A note that has only just begun sits straight down in its seat, so the notes of a chord struck together open out at once and never start from the middle.
+
+![Two notes, at the two ends](images/two.png)
+
+### Notes
+
+**Fit** is how far an overtone may be from a whole multiple of its note, in cents, and still go with it: 30 to begin with. Raise it for a piano, whose upper overtones are stretched sharp, or a voice with vibrato. Lower it to keep two notes that lie close together apart. An overtone that fits no note stays in the middle.
+
+![The Notes tab](images/notes.png)
+
+### How notes are found
+
+Seating Plan looks at the sound about a twelfth of a second at a time. In each look it finds the peaks of the spectrum and gathers them into notes from the lowest up: a peak that no note has yet claimed starts a note, and claims every peak above it that is within **Fit** of a whole multiple of it. A note must have at least one overtone, and must be heard for about a fifteenth of a second, before it is given a seat, so the chance peaks of noise or a drum never sit down anywhere. Each note's peaks are then moved to its seat; what lies between them, and everything that belongs to no note, is left where it was.
+
+Some things follow from that:
+
+- Two notes closer together than the look can tell apart, a semitone below about 120 Hz, are heard as one.
+- A note an octave above another shares all its overtones, so it sits in the lower note's seat.
+- An overtone two notes share goes with the lower of them.
+- A note sits down about a fifteenth of a second after it starts, so a hit's first moment stays in the middle.
+
+### Mid and side
+
+**Listen** is the three buttons on the glass above the meters. **Both**, **Mid** and **Side** choose what you hear: everything, the middle alone, or the sides alone. **Mid** is what one speaker plays, and is the sound as it came in; **Side** is the notes that have been seated, with whatever the sound had on its sides already. They are for listening while you work and come in without a click. Set it back to Both before you print, since it is a setting like any other and your host saves it.
+
+**Balance**, on the Output tab, weighs the middle against the sides in what comes out. Towards the middle it turns the sides down, until at one end there is nothing but the middle; towards the sides it turns the middle down. It never turns anything up.
+
+### Stereo
+
+Under the Listen buttons a line shows how alike the left and the right are, from -1 at its left end to +1 at its right, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound. Near 0 they have little in common, which is a wide sound. Below 0 the two sides are working against each other: the dot and the number turn red, and what you hear will thin out or vanish on a single speaker. The line shows nothing while nothing plays, and it is only read.
+
+The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. It is drawn to fill the square however quiet the sound is, so it shows a shape and not a level. It remembers the last second: what is playing now is bright, and behind it, fainter the older, is where the sound has just been. Beside it are **Alike**, the same number as on the glass, and the peak levels of the **Middle** and the **Sides**. **Mono** plays the middle alone, which is exactly what one speaker would play. It is the Mid button on the glass by another name, and like it is saved with the project.
+
+The small button beside Done gives the sheet the whole window, and with the room it shows three more things. Under the picture, **Dots** and **Fan** choose how it is drawn: every sample a dot, which shows the shape of the sound, or a ray for each direction, as long as the sound reaches that way, which is quicker to read. **Alike, the last ten seconds** draws the number against time, newest at the right, and fills in red wherever it went under 0, so a moment out of phase is still there to see after it has passed. **On the sides, by pitch** shows how much of the sound is on the sides from 20 Hz to 20 kHz: nothing at the bottom, all of it at the top. The line on it is **Sides from**. Press or drag anywhere along the strip to put it there, under the bass you can see on the sides.
+
+**Sides from**, on the Output tab and in the Stereo sheet, keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level, so a bass note's low end stays in the centre wherever its seat is, as a club system or a cutting lathe needs. At its lowest it reads Off and does nothing at all. It works on what comes out, after everything else. With it on, Mix at 0% no longer gives back the dry sound sample for sample: the middle is turned in phase to stay in step with the filtered sides, which is not heard on its own.
+
+![The Output tab](images/output.png)
+
+### Mix by band
+
+Beside the word Mix is a small round button. It opens the Mix sheet, where the mix is set for each part of the spectrum instead of for the whole of it: the middle of the range seated fully and the bass and the top less, say.
+
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it is one band, which is the plain Mix. Double-click the band to cut it in two where you clicked; do it again for more, up to six. Each band is as tall as its mix: drag a band up or down to set it. Drag the border between two bands left or right to move it, and double-click a border to take it away. With the keyboard, the arrow keys set a band or move a border, Enter cuts a band in two and Delete takes a border away. **One band** puts it back to the plain Mix.
+
+The line across the bands is the mix as you will hear it. It does not step at a border, it crosses it.
+
+Only what Seating Plan changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
+
+**A mix by band adds latency** to the 91 ms there already is, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. For no more than there is, keep to one band.
+
+In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
+
+![The Mix sheet with three bands](images/mix-bands.png)
+
+### Output
+
+**Mix** blends the seated sound with the sound that came in, from 0 to 100%. The middle is the same in both, so it is a second way to set how far everything goes.
+
+**Output** sets the level after everything else, from -24 to +12 dB.
+
+**In** and **Out** on the glass show the peak level before and after.
+
+**Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
+
+**Match** holds the level going out to the level coming in. Moving a note to one side makes it louder there and quieter on the other, which together comes to a little more (up to 3 dB for a note at one end); Match takes that back. It works before Output, and moves over a few tenths of a second, so it never pumps.
+
+## Troubleshooting
+
+**Nothing moves.** Look at the glass: if it says there is no sound, nothing is reaching the plugin; if it shows one note, only one note is clear enough to seat. A sound with no overtones, such as a sine, is not seated. Raise **Fit** for an instrument whose overtones are out of true.
+
+**A note is in the wrong seat.** Its overtones may sit closer to another note's than the look can tell apart, or it may be an octave over another note, in which case it shares that note's seat. Try another **Order**, or fewer **Seats** so only the loudest notes move.
+
+**The bass wanders off centre.** Turn **Sides from** up to keep the low end in the middle, or choose **From the middle** so the lowest note sits there.
+
+**It moves too much when I play fast.** Lengthen **Glide**, so the notes walk rather than jump as the chords go by.

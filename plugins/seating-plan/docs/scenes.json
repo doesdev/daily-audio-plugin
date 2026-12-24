@@ -1,0 +1,238 @@
+[
+  {
+    "name": "editor",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    }
+  },
+  {
+    "name": "light",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    }
+  },
+  {
+    "name": "heard",
+    "values": {
+      "input": 0.78,
+      "level": 0.84,
+      "place_1": 0.1,
+      "pitch_1": 0.1014,
+      "size_1": 0.8,
+      "place_2": 0.3,
+      "pitch_2": 0.1847,
+      "size_2": 0.7,
+      "place_3": 0.5,
+      "pitch_3": 0.2918,
+      "size_3": 0.75,
+      "place_4": 0.7,
+      "pitch_4": 0.3752,
+      "size_4": 0.6,
+      "place_5": 0.9,
+      "pitch_5": 0.4109,
+      "size_5": 0.55
+    }
+  },
+  {
+    "name": "heard-light",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84,
+      "place_1": 0.1,
+      "pitch_1": 0.1014,
+      "size_1": 0.8,
+      "place_2": 0.3,
+      "pitch_2": 0.1847,
+      "size_2": 0.7,
+      "place_3": 0.5,
+      "pitch_3": 0.2918,
+      "size_3": 0.75,
+      "place_4": 0.7,
+      "pitch_4": 0.3752,
+      "size_4": 0.6,
+      "place_5": 0.9,
+      "pitch_5": 0.4109,
+      "size_5": 0.55
+    }
+  },
+  {
+    "name": "from-the-middle",
+    "values": {
+      "input": 0.78,
+      "level": 0.84,
+      "place_1": 0.5,
+      "pitch_1": 0.1014,
+      "size_1": 0.8,
+      "place_2": 0.25,
+      "pitch_2": 0.1847,
+      "size_2": 0.7,
+      "place_3": 0.75,
+      "pitch_3": 0.2918,
+      "size_3": 0.75,
+      "place_4": 0.0,
+      "pitch_4": 0.3752,
+      "size_4": 0.6,
+      "place_5": 1.0,
+      "pitch_5": 0.4109,
+      "size_5": 0.55,
+      "order": "From the middle",
+      "spread": 100
+    }
+  },
+  {
+    "name": "two",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84,
+      "place_1": 0.1,
+      "pitch_1": 0.3513,
+      "size_1": 0.8,
+      "place_2": 0.9,
+      "pitch_2": 0.4349,
+      "size_2": 0.7
+    }
+  },
+  {
+    "name": "held",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"spread\"] .kit-scrub",
+        -30
+      ]
+    ]
+  },
+  {
+    "name": "held-light",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "press",
+        "[data-key=\"seats\"] .kit-scrub",
+        -75
+      ]
+    ]
+  },
+  {
+    "name": "notes",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        {
+          "sel": ".kit-tab",
+          "text": "Notes"
+        }
+      ],
+      [
+        "away"
+      ]
+    ],
+    "crop": [
+      ".kit-sheet"
+    ]
+  },
+  {
+    "name": "output",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        {
+          "sel": ".kit-tab",
+          "text": "Output"
+        }
+      ],
+      [
+        "away"
+      ]
+    ],
+    "crop": [
+      ".kit-sheet"
+    ]
+  },
+  {
+    "name": "dense",
+    "theme": "light",
+    "values": {
+      "input": 0.78,
+      "level": 0.84,
+      "place_1": 0.1,
+      "pitch_1": 0.1014,
+      "size_1": 0.8,
+      "place_2": 0.3,
+      "pitch_2": 0.1847,
+      "size_2": 0.7,
+      "place_3": 0.5,
+      "pitch_3": 0.2918,
+      "size_3": 0.75,
+      "place_4": 0.7,
+      "pitch_4": 0.3752,
+      "size_4": 0.6,
+      "place_5": 0.9,
+      "pitch_5": 0.4109,
+      "size_5": 0.55
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "click",
+        ".kit-density"
+      ],
+      [
+        "away"
+      ]
+    ]
+  },
+  {
+    "name": "mix-bands",
+    "values": {
+      "input": 0.78,
+      "level": 0.84
+    },
+    "steps": [
+      [
+        "click",
+        ".kit-bands-open"
+      ],
+      [
+        "bands",
+        [
+          300,
+          4000
+        ],
+        [
+          40,
+          100,
+          60
+        ]
+      ],
+      [
+        "away"
+      ]
+    ]
+  }
+]
