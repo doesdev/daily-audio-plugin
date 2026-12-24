@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-24
 
+- `kit_dsp::find_partials` finds the partials of a frame's spectrum, each peak's pitch and size, loudest first, with the window's skirts beside a loud one left out (`PartialShape` says how quiet and how close). It was Rough Patch's own, which now uses the kit's and is the same to the sample.
 - `scripts/setup-windows.ps1` says what a Windows machine is missing to work on the repository, with the command for each, and runs them with `--install`. It reads the versions CI pins, so it asks for the same ones.
 - The check draws several plugins' scenes at once, as many as the machine has room for up to six, and builds each plugin's example once where it asked cargo again for every file of its page. The scenes were 12 of the 53 minutes a cold check took on GitHub. The pictures are made as before.
 - `npm run check` and a release's zip work from Git Bash on Windows, where the first `tar` found is one that cannot write them.

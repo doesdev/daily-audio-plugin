@@ -1858,6 +1858,33 @@
       ]
     },
     {
+      "id": "partials",
+      "what": "Finding the partials of a sound in its spectrum: each peak's pitch and size, for an effect that reads or moves notes",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "PARSHL (Smith and Serra)",
+          "does": "Fits a parabola through the three tallest bins of a peak in dB, which it finds about twice as near as in plain amplitude, takes the whole peak away and looks again, until the number of peaks a person set is found",
+          "source": "https://ccrma.stanford.edu/~jos/parshl/Peak_Detection_Steps_3.html"
+        },
+        {
+          "who": "SPEAR (Klingbeil)",
+          "does": "Analyses a sound into partials by the McAulay and Quatieri method and plays hundreds of them back at once",
+          "source": "https://www.klingbeil.com/spear/"
+        }
+      ],
+      "ours": "kit_dsp::find_partials takes the amplitudes of a frame's bins and gives the loudest partials, loudest first, as many as there is room for: every bin taller than the one under it and no shorter than the one over it, its top found from PARSHL's parabola in dB, with a floor under the loudest and one for silence, nothing over a highest pitch, and a peak within a few bins of one far louder left out as that one's window showing, while it still counts as loud for its own neighbours. On a frame of 4,096 at 48 kHz three tones are found to a tenth of a bin and within 1.5 dB of how tall they are. It allocates nothing. Rough Patch and Seating Plan are built on it.",
+      "verdict": "meets",
+      "proof": [
+        "three_tones_are_found_where_they_are_and_within_a_decibel_and_a_half_of_how_tall",
+        "a_loud_tone_is_one_partial_and_not_its_skirts",
+        "a_quiet_tone_beside_a_loud_one_is_still_found_past_its_skirt",
+        "silence_has_no_partials",
+        "only_as_many_as_there_is_room_for_and_the_loudest_first",
+        "nothing_over_the_highest_pitch_is_looked_for"
+      ]
+    },
+    {
       "id": "a-shared-store",
       "what": "One store on the machine that every plugin can keep things in and read each other's from",
       "covers": [],

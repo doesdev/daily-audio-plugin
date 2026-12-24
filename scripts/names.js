@@ -70,7 +70,7 @@ export const OTHERS = [
   'LiveCut', 'Smart Electronix', 'Sonic Charge', 'Permut8', 'alter.audio',
   'Timetosser', 'slix', 'de la Mancha', 'Chase Bliss', 'Recirculate',
   'Music Thing', 'Workshop Computer', 'MPolySaturator',
-  'Modality Machine', 'harmonic-tension-vst3', 'Essentia'
+  'Modality Machine', 'harmonic-tension-vst3', 'Essentia', 'PARSHL', 'SPEAR'
 ]
 
 // Who a register may name that is not a product measured against: a

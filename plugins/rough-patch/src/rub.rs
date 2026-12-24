@@ -12,7 +12,7 @@
 //! the sound is plays no part, and counted in WORSTs: two pure tones
 //! as loud as each other at the spacing where they rub most read one.
 
-use kit_dsp::{Frames, Halved};
+use kit_dsp::{Frames, Halved, PartialShape, find_partials};
 
 /// The most partials a frame is read by: the loudest, which carry
 /// nearly all of a chord's roughness.
@@ -37,15 +37,16 @@ const FRAME_MS: f32 = 170.0;
 // cymbals and breath, and the ear's band is wide enough that it would
 // read every bright sound as rough.
 const HIGHEST_HZ: f64 = 6_000.0;
-// A partial this far under the loudest is left out, in amplitude.
-const FLOOR: f64 = 0.01;
-// Nothing quieter than this is a partial at all, in amplitude: about
-// -90 dB.
-const SILENCE: f64 = 3e-5;
-// A peak within this many bins of one louder by `SIDELOBE` or more is
-// that one's window showing and not a partial of its own.
-const NEIGHBOURS: f64 = 6.0;
-const SIDELOBE: f64 = 8.0;
+// What counts as a partial: one a hundredth of the loudest in
+// amplitude or more, and nothing under about -90 dB; a peak within
+// six bins of one eight times louder is that one's window showing.
+const PARTIAL: PartialShape = PartialShape {
+    highest_hz: HIGHEST_HZ,
+    floor: 0.01,
+    silence: 3e-5,
+    neighbours: 6.0,
+    sidelobe: 8.0,
+};
 
 /// How rough two pure tones at `f1` and `f2` Hz, of amplitudes `a1`
 /// and `a2`, are together.
@@ -180,84 +181,11 @@ impl Ear {
             for (k, s) in sizes.iter_mut().enumerate().take(top) {
                 *s = (re[k] * re[k] + im[k] * im[k]).sqrt() * scale;
             }
-            *count = find(sizes, peaks, partials, *rate / size);
+            *count = find_partials(sizes, peaks, partials, *rate / size, &PARTIAL);
             *reading = roughness(&partials[..*count]);
         });
         *reading
     }
-}
-
-// Finds the partials among `sizes`, `hz` a bin apart, and puts the
-// loudest in `into`: how many there are.
-fn find(
-    sizes: &[f64],
-    peaks: &mut Vec<(f64, f64)>,
-    into: &mut [(f64, f64); MOST_PARTIALS],
-    hz: f64,
-) -> usize {
-    let top = ((HIGHEST_HZ / hz) as usize).min(sizes.len() - 2);
-    let loudest = sizes[1..=top].iter().fold(0.0f64, |m, s| m.max(*s));
-    if loudest < SILENCE {
-        return 0;
-    }
-    let floor = (loudest * FLOOR).max(SILENCE);
-    peaks.clear();
-    for k in 2..top {
-        let (l, c, r) = (sizes[k - 1], sizes[k], sizes[k + 1]);
-        if c < floor || c <= l || c < r {
-            continue;
-        }
-        // Where the top of the peak lies between the bins, from the
-        // parabola through the three in dB, and how tall it is there.
-        let (l, c, r) = (l.max(1e-30).ln(), c.ln(), r.max(1e-30).ln());
-        let bend = l - 2.0 * c + r;
-        let off = match bend < 0.0 {
-            true => (0.5 * (l - r) / bend).clamp(-0.5, 0.5),
-            false => 0.0,
-        };
-        let tall = (c - 0.25 * (l - r) * off).exp();
-        peaks.push((k as f64 + off, tall));
-    }
-    // A peak beside a far louder one is the window's skirt of that one.
-    // The peaks are in order of pitch, so only those near are looked
-    // at; one found to be a skirt is marked by its sign and still
-    // counts as loud for those beside it.
-    for i in 0..peaks.len() {
-        let (bin, tall) = (peaks[i].0, peaks[i].1.abs());
-        let near = |&(other, louder): &(f64, f64)| {
-            (other - bin).abs() <= NEIGHBOURS && louder.abs() >= tall * SIDELOBE
-        };
-        let before = peaks[..i]
-            .iter()
-            .rev()
-            .take_while(|(other, _)| bin - other <= NEIGHBOURS)
-            .any(near);
-        let after = peaks[i + 1..]
-            .iter()
-            .take_while(|(other, _)| other - bin <= NEIGHBOURS)
-            .any(near);
-        if before || after {
-            peaks[i].1 = -tall;
-        }
-    }
-    let mut kept = 0;
-    for i in 0..peaks.len() {
-        if peaks[i].1 > 0.0 {
-            peaks[kept] = peaks[i];
-            kept += 1;
-        }
-    }
-    peaks.truncate(kept);
-    // The loudest, loudest first: only those are put in order.
-    let count = peaks.len().min(MOST_PARTIALS);
-    if peaks.len() > count {
-        peaks.select_nth_unstable_by(count, |a, b| b.1.total_cmp(&a.1));
-    }
-    peaks[..count].sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
-    for (to, &(bin, tall)) in into.iter_mut().zip(peaks.iter()) {
-        *to = (bin * hz, tall);
-    }
-    count
 }
 
 #[cfg(test)]
