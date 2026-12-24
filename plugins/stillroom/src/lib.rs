@@ -33,6 +33,8 @@ pub const KEY: usize = 14;
 pub const BANDS: usize = 15;
 // What a render to a file gets: Best, the full path, or As playing.
 pub const RENDER: usize = 303;
+// When playing: Light, or As rendered, the render's full path played.
+pub const PLAYED: usize = 304;
 pub const KEY_OF: usize = 27;
 pub const KEY_FROM: usize = 28;
 pub const KEY_TO: usize = 29;
@@ -231,14 +233,14 @@ const fn before() -> [Param; EQ_SETTINGS] {
 const fn after() -> [Param; EQ_SETTINGS] {
     kit::eq_bands(EqSet::After, 300)
 }
-// And last, What a render gets, after every setting that shipped
-// before it, so none of theirs moves.
-static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 1] = joined(
+// And last, what a render gets and what playing gets, each after every
+// setting that shipped before it, so none of theirs moves.
+static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 2] = joined(
     joined::<EQ_BEFORE, { 2 * EQ_SETTINGS }, { EQ_BEFORE + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(before(), after()),
     ),
-    [kit::render_best(36)],
+    [kit::render_best(36), kit::play_best(37)],
 );
 static METERS: [Param; 5 + 2 * EQ_EACH] = joined(
     [
@@ -268,6 +270,8 @@ pub struct Stillroom {
     // The When rendering setting as it was when the plugin was last
     // started: Best takes the full path in a render.
     render: usize,
+    // When playing, as it stood then: As rendered takes it there too.
+    played: usize,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
@@ -354,6 +358,7 @@ impl Plugin for Stillroom {
             stillness: Stillness::new(rate),
             rendering: false,
             render: 0,
+            played: 0,
             reverb: Reverb::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
@@ -382,6 +387,7 @@ impl Plugin for Stillroom {
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         let longest = at(MOVING).max(at(HELD)) * tilt(1.0, at(DARK))[0];
@@ -391,7 +397,8 @@ impl Plugin for Stillroom {
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
+        BandMix::read(at, MIX, BANDS).latency_ms() * 2 + played
     }
 
     fn rendering(&mut self, on: bool) {
@@ -409,7 +416,7 @@ impl Plugin for Stillroom {
         self.follow = Follow::new(rate);
         self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
         self.stillness = Stillness::new(rate);
-        self.reverb = match kit::renders_best(self.render, self.rendering) {
+        self.reverb = match kit::takes_best(self.render, self.rendering, self.played) {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         };

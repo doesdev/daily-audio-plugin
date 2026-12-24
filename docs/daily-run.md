@@ -109,14 +109,14 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Aftersound | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no |
 | Shiver | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
 | Grit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
-| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | next |
+| Stillroom | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | yes |
 | Stillwide | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no |
 | Kit Valve | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
 | Kit Iron | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
 | Kit Sides | no | no | yes | no | no | no | no | yes | no | no | no | no | no | no |
 | Kit Meters | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
-| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | next |
-| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no | next |
+| Kit Room | yes | yes | no | no | no | no | no | no | yes | yes | no | yes | no | yes |
+| Kit EQ | no | yes | no | no | no | no | no | no | no | yes | no | yes | no | yes |
 | Yoke | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no |
 | Quench | no | no | yes | yes | no | yes | no | yes | no | no | no | yes | no | no |
 | Stillglow | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
@@ -125,8 +125,8 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Tickler | yes | yes | no | yes | no | yes | yes | no | no | no | no | yes | no | no |
 | Bifilar | yes | yes | yes | no | no | yes | yes | yes | no | no | yes | yes | no | no |
 | Small Hours | yes | yes | no | no | no | yes | yes | no | no | no | yes | yes | no | no |
-| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | next |
-| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | next |
+| Second Wind | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes |
+| Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes |
 | Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | own | yes | own |
 | Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no |
 | Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no |
@@ -145,7 +145,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Rough Patch | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no |
 
-"Next" under Played is owed, not declined: those make something cheaper while playing that is not a rate, and cannot yet play their full path. Each gets the kit's When playing setting once its full path has been measured played.
+A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).
 
 Each "no" has its reason in that plugin's `benchmark.json`.
 

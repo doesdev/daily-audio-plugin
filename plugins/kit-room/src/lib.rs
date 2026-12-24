@@ -32,6 +32,8 @@ pub const MATCH: usize = 11;
 pub const BANDS: usize = 12;
 // What a render to a file gets: Best, the full path, or As playing.
 pub const RENDER: usize = 296;
+// When playing: Light, or As rendered, the render's full path played.
+pub const PLAYED: usize = 297;
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -105,9 +107,9 @@ const OWN: [Param; 24] = [
 const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // The equaliser before the room has ids from 100 and the one after
 // from 300, twenty a band.
-// And last, What a render gets, after every setting that shipped
-// before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 1] = joined(
+// And last, what a render gets and what playing gets, each after every
+// setting that shipped before it, so none of theirs moves.
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 2] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -115,7 +117,7 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 1] = joined(
             kit::eq_bands(EqSet::After, 300),
         ),
     ),
-    [kit::render_best(27)],
+    [kit::render_best(27), kit::play_best(28)],
 );
 
 const LEVELS: [Param; 3] = [
@@ -143,6 +145,8 @@ pub struct KitRoom {
     // The When rendering setting as it was when the plugin was last
     // started: Best takes the full path in a render.
     render: usize,
+    // When playing, as it stood then: As rendered takes it there too.
+    played: usize,
     reverb: Reverb,
     // What is let into the room and what is let out of it.
     before: Eq,
@@ -202,6 +206,7 @@ impl Plugin for KitRoom {
             rate,
             rendering: false,
             render: 0,
+            played: 0,
             reverb: Reverb::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
@@ -229,6 +234,7 @@ impl Plugin for KitRoom {
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.render = Self::PARAMS[RENDER].plain(settings[RENDER]).round() as usize;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as usize;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         self.tail_secs = (0..TIMES).map(|k| at(DECAY + k)).fold(0.0, f32::max);
@@ -237,7 +243,8 @@ impl Plugin for KitRoom {
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let played = Self::PARAMS[PLAYED].plain(settings[PLAYED]).round() as u32;
+        BandMix::read(at, MIX, BANDS).latency_ms() * 2 + played
     }
 
     fn rendering(&mut self, on: bool) {
@@ -247,7 +254,7 @@ impl Plugin for KitRoom {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.reverb = match kit::renders_best(self.render, self.rendering) {
+        self.reverb = match kit::takes_best(self.render, self.rendering, self.played) {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         };

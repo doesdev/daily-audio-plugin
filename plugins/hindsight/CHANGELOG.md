@@ -1,41 +1,26 @@
 # Hindsight: what changed
 
+## 0.1.5 (2026-12-24)
+
+- You can now hear what a render at Best will be before making it. When playing, in Settings, starts at Light, which is Hindsight as it has always played. Set it to As rendered and it works at your session's full rate at 96 kHz and up, for a little under twice the processor at 96 kHz. Below 96 kHz the two are the same.
+- With When playing at As rendered, a render is what you heard, whichever way When rendering is set.
+
 ## 0.1.4 (2026-12-10)
 
-- About a fifth lighter on the processor at every sample rate, with
-  the sound the same to the last bit.
+- About a fifth lighter on the processor at every sample rate, with the sound the same to the last bit.
 
 ## 0.1.3 (2026-12-09)
 
-- A When rendering setting, in Settings, starting at Best. Best is what
-  a render already got; As playing renders exactly what you hear
-  while playing, for when a render must be what was heard.
+- A When rendering setting, in Settings, starting at Best. Best is what a render already got; As playing renders exactly what you hear while playing, for when a render must be what was heard.
 
 ## 0.1.2 (2026-12-09)
 
-- A render to a file at 96 kHz and up finds the buses and gives back
-  at your session's own rate, where playing there works at half of
-  it: what is left beside a bus turned down is 60 dB under it, as at
-  48 kHz, where playing leaves it 40 dB under, and nothing over 20 kHz
-  is left out. Playing is as it was.
+- A render to a file at 96 kHz and up finds the buses and gives back at your session's own rate, where playing there works at half of it: what is left beside a bus turned down is 60 dB under it, as at 48 kHz, where playing leaves it 40 dB under, and nothing over 20 kHz is left out. Playing is as it was.
 
 ## 0.1.1 (2026-12-09)
 
-- At 88.2 kHz the top of hearing is turned with the rest. Hindsight
-  worked at half the rate over 64 kHz, and at 88.2 kHz the filters
-  that halve it left a bus turned down 12 dB some 0.6 dB too loud at
-  19.5 kHz and 1.9 dB at 20 kHz. It now works at the full rate there,
-  as a mastering plugin should: to within 0.01 dB, with what is left
-  beside the mix 64 dB under it. That is nearly twice the work of
-  48 kHz. From 96 kHz up it still works at half the rate, where a bus
-  is turned to within 0.02 dB to 20 kHz.
+- At 88.2 kHz the top of hearing is turned with the rest. Hindsight worked at half the rate over 64 kHz, and at 88.2 kHz the filters that halve it left a bus turned down 12 dB some 0.6 dB too loud at 19.5 kHz and 1.9 dB at 20 kHz. It now works at the full rate there, as a mastering plugin should: to within 0.01 dB, with what is left beside the mix 64 dB under it. That is nearly twice the work of 48 kHz. From 96 kHz up it still works at half the rate, where a bus is turned to within 0.02 dB to 20 kHz.
 
 ## 0.1.0 (2026-12-09)
 
-- First release: on the master, after whatever squeezes the mix, with
-  the drum bus and the bass bus each sent to a side input. It finds
-  each bus in the finished mix as it sits there, shows it beside the
-  bus as it was sent, and gives it some of what the chain took (Back),
-  lifts the top of its hits and nothing else (Edge), trims it where it
-  sits (Level), and plays it alone as found or as sent, or the mix
-  without it (Hear).
+- First release: on the master, after whatever squeezes the mix, with the drum bus and the bass bus each sent to a side input. It finds each bus in the finished mix as it sits there, shows it beside the bus as it was sent, and gives it some of what the chain took (Back), lifts the top of its hits and nothing else (Edge), trims it where it sits (Level), and plays it alone as found or as sent, or the mix without it (Hear).
