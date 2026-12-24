@@ -24,7 +24,7 @@ import {
   eqLinearSays, eqDot, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
-import { withBrowser } from '../../scripts/lib/browser.js'
+import { keptBrowser } from '../../scripts/lib/browser.js'
 import { openScene, withSite, writeScene } from '../../scripts/shots.js'
 
 const range = {
@@ -303,7 +303,12 @@ test('the store folds what the host says', (assert) => {
   assert.deepEqual(metered.levelTexts, ['-30 dB'])
   assert.is(reduce(ready, { type: 'unheard-of' }), ready)
 })
+
 // ---- the page itself
+
+// One browser for the whole file, a fresh context in it for each test.
+const { withBrowser, close } = keptBrowser()
+test.after(close)
 
 const PLUGIN = 'template'
 const MIX = '[data-key="mix"]'
@@ -328,6 +333,17 @@ const onPage = (steps, fn) => {
       }
     }))
 }
+
+test('what one test leaves in the browser the next does not find', async (assert) => {
+  const left = 'localStorage.getItem("left")'
+  const found = await onPage([], async (tab) => {
+    await tab.evaluate('localStorage.setItem("left", "here") ?? true')
+    return tab.evaluate(left)
+  })
+
+  assert.is(found, 'here')
+  assert.is(await onPage([], (tab) => tab.evaluate(left)), null)
+})
 
 test('the page builds itself from the hello', async (assert) => {
   await onPage([], async (tab) => {
