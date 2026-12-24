@@ -95,13 +95,19 @@ export const zipEntries = (buffer) => {
   return names
 }
 
+// Windows' own tar, by its whole path: in Git Bash the first `tar` on
+// the PATH is GNU's, which writes no zip and reads C: as another machine.
+const TAR = process.platform === 'win32'
+  ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  : 'tar'
+
 // How to zip `dir` into `file` on `platform`. Windows ships bsdtar,
 // which writes a zip by the file's extension, and `tar` is its name
 // there. What is in `dir` is named one by one rather than as ".":
 // bsdtar puts ./ before every entry of ".", and Windows' own zip
 // handling then shows the archive as empty.
 export const zipCommand = (dir, file, opts = {}) => {
-  const { platform = process.platform, tar = 'tar' } = opts
+  const { platform = process.platform, tar = TAR } = opts
   const entries = readdirSync(dir).sort()
   return platform === 'win32'
     ? { cmd: tar, args: ['-a', '-cf', file, '-C', dir, ...entries] }

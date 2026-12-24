@@ -39,33 +39,55 @@ export const readScenes = (plugin, root = ROOT) => {
 // Cargo where rustup puts it when it is not on PATH.
 const cargo = () => process.env.CARGO || 'cargo'
 
-// The plugin's `spec` example: its stdout for `args`, given `input`.
-const spec = (plugin, args, input = '') => {
-  const run = spawnSync(
+// The program among what cargo says it built, a line of JSON to a thing.
+export const programOf = (said, name) => said.split('\n')
+  .filter((line) => line.startsWith('{'))
+  .map((line) => JSON.parse(line))
+  .find((one) => one.target?.name === name && one.executable)
+  ?.executable ?? null
+
+// The plugin's `spec` example, built, as a function: its stdout for
+// `args`, given `input`. It is built once and then run by itself:
+// cargo looks the whole workspace over each time it is asked, which a
+// page of many files would pay for every one of.
+const specOf = (plugin) => {
+  const name = exampleOf(plugin, 'spec')
+  const opts = { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+  const built = spawnSync(
     cargo(),
-    ['run', '-q', '-p', plugin, '--example', exampleOf(plugin, 'spec'), '--',
-      ...args],
-    { cwd: ROOT, input, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
+    ['build', '-q', '-p', plugin, '--example', name, '--message-format',
+      'json-render-diagnostics'],
+    opts
   )
-  if (run.error?.code === 'ENOENT') {
+  if (built.error?.code === 'ENOENT') {
     throw fail('NOCARGO', 'cargo was not found: put it on PATH or set CARGO')
   }
-  if (run.status !== 0) {
-    throw fail('SPEC', `${plugin}'s spec example failed:\n${run.stderr}`)
+  const program = built.status === 0 ? programOf(built.stdout, name) : null
+  if (!program) {
+    throw fail('SPEC', `${plugin}'s spec example did not build:\n` +
+      built.stderr)
   }
-  return run.stdout
+
+  return (args, input = '') => {
+    const run = spawnSync(program, args, { ...opts, input })
+    if (run.status !== 0) {
+      throw fail('SPEC', `${plugin}'s spec example failed:\n` +
+        (run.stderr || run.error?.message))
+    }
+    return run.stdout
+  }
 }
 
 // What the code says of the plugin: its hello, one per scene, the
 // paths its page is made of and its window's size.
-export const dump = (plugin, scenes) =>
-  JSON.parse(spec(plugin, ['--scenes'], JSON.stringify(scenes)))
+export const dump = (plugin, scenes, spec = specOf(plugin)) =>
+  JSON.parse(spec(['--scenes'], JSON.stringify(scenes)))
 
 // The page as the plugin's binary serves it, written under `site`.
-export const writeSite = (plugin, paths, site) => paths.forEach((path) => {
+const writeSite = (spec, paths, site) => paths.forEach((path) => {
   const file = join(site, path)
   mkdirSync(dirname(file), { recursive: true })
-  writeFileSync(file, spec(plugin, ['--asset', path]))
+  writeFileSync(file, spec(['--asset', path]))
 })
 
 const STILL = `*, *::before, *::after {
@@ -483,8 +505,9 @@ const shoot = async (browser, url, scene, size) => {
 export const withSite = async (plugin, scenes, fn) => {
   const work = mkdtempSync(join(tmpdir(), `kit-shots-${plugin}-`))
   try {
-    const dumped = dump(plugin, scenes)
-    writeSite(plugin, dumped.paths, work)
+    const spec = specOf(plugin)
+    const dumped = dump(plugin, scenes, spec)
+    writeSite(spec, dumped.paths, work)
     return await fn({ site: work, dumped })
   } finally {
     // SHOTS_KEEP keeps the stand-in pages, to open one by hand.
