@@ -15,6 +15,7 @@ import {
   imagesShown, sectionsOf
 } from './docs.js'
 import { browserPath, readActivePort } from './lib/browser.js'
+import { inLanes } from './lib/lanes.js'
 import {
   KEBAB, ROOT, displayName, exampleOf, exampleProblems, examplesIn, manifest,
   pageTests, pascal, pending, plugins, ships, snake, tagOf, versionOf
@@ -23,6 +24,7 @@ import { classId, create, rewrite } from './new.js'
 import {
   FORMATS, notes, releaseArgs, setupNotes, zip, zipEntries, zipName
 } from './release.js'
+import { programOf } from './shots.js'
 
 test('finds every em and en dash by line', (assert) => {
   const text = `fine - line\nan em${EM_DASH}dash\n\n2${EN_DASH}3 and ${EM_DASH}`
@@ -228,10 +230,11 @@ test('a release zip names its files with no ./ before them', (assert) => {
     writeFileSync(join(stage, 'Thing.vst3', 'Contents', 'Thing.vst3'), 'x')
     writeFileSync(join(stage, 'demos', 'one.wav'), 'y')
     // This platform's way, and Windows' way wherever bsdtar is found.
-    const bsdtar = process.platform === 'win32' ||
+    const bsdtar = process.platform !== 'win32' &&
       spawnSync('bsdtar', ['--version']).status === 0
-    const tar = process.platform === 'win32' ? 'tar' : 'bsdtar'
-    const ways = [{}, ...(bsdtar ? [{ platform: 'win32', tar }] : [])]
+    const ways = [
+      {}, ...(bsdtar ? [{ platform: 'win32', tar: 'bsdtar' }] : [])
+    ]
     ways.forEach((way, i) => {
       const file = join(root, `thing-${i}.zip`)
       zip(stage, file, way)
@@ -248,6 +251,47 @@ test('a release zip names its files with no ./ before them', (assert) => {
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('work in lanes is all done, no more at once than asked', async (assert) => {
+  let now = 0
+  let most = 0
+  const done = []
+  const problems = await inLanes([1, 2, 3, 4, 5], 2, async (n) => {
+    most = Math.max(most, ++now)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    now--
+    done.push(n)
+  })
+
+  assert.deepEqual(problems, [])
+  assert.deepEqual(done.sort(), [1, 2, 3, 4, 5])
+  assert.is(most, 2)
+})
+
+test('once one lane fails, nothing new is started and it is said', async (assert) => {
+  const begun = []
+  const problems = await inLanes([1, 2, 3, 4, 5, 6], 2, async (n) => {
+    begun.push(n)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    if (n === 2) throw new Error('two')
+  })
+
+  assert.deepEqual(problems.map((ex) => ex.message), ['two'])
+  assert.true(begun.length < 6, `begun: ${begun.join(', ')}`)
+})
+
+test('the program a build made is found in what cargo said', (assert) => {
+  const line = (name, executable) =>
+    JSON.stringify({ target: { name }, executable })
+  const said = [
+    line('thing', null), line('thing-spec', '/t/thing-spec'),
+    '{"reason":"build-finished","success":true}', ''
+  ].join('\n')
+
+  assert.is(programOf(said, 'thing-spec'), '/t/thing-spec')
+  assert.is(programOf(said, 'thing'), null)
+  assert.is(programOf('', 'thing-spec'), null)
 })
 
 test('a bundle is laid out as hosts expect', (assert) => {

@@ -5,6 +5,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-24
 
 - `scripts/setup-windows.ps1` says what a Windows machine is missing to work on the repository, with the command for each, and runs them with `--install`. It reads the versions CI pins, so it asks for the same ones.
+- The check draws several plugins' scenes at once, as many as the machine has room for up to six, and builds each plugin's example once where it asked cargo again for every file of its page. The scenes were 12 of the 53 minutes a cold check took on GitHub. The pictures are made as before.
+- `npm run check` and a release's zip work from Git Bash on Windows, where the first `tar` found is one that cannot write them.
 
 ## 2026-12-23
 
@@ -90,7 +92,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 ## 2026-12-12
 
 - The valve oscillator can be starved: told how much current a cathode not yet at its heat can give, it swings lower and flatter at the top, and the valve's own current can be heard before the tank takes its harmonics out. Kindling is the first to use it; Quench and Tickler sound as they did, to the sample.
-- The least-change ceiling can be told that a tone hides less than noise as loud, and then puts less of its change under a voice or a held note. No plugin tells it so yet, so nothing sounds different.
+- The least-change ceiling can be told that a tone hides less than noise as loud, and then puts less of its change under a voice or a held note. Brimful tells it so from its 0.1.8, as Spare tones.
 
 ## 2026-12-11
 

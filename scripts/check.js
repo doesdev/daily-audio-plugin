@@ -7,15 +7,21 @@
 
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkDocs } from './docs.js'
+import { inLanes } from './lib/lanes.js'
 import { ROOT, pageTests, plugins } from './lib/plugins.js'
 import { takeShots } from './shots.js'
 
 const WINDOWS = process.platform === 'win32'
 const cargo = process.env.CARGO || 'cargo'
+
+// How many plugins' scenes are drawn at once, each in a browser of its
+// own. A scene that plays its meters mostly waits on the clock, so more
+// at once costs little, up to what the machine can draw.
+const LANES = Math.min(6, Math.max(2, availableParallelism() - 1))
 
 const run = (command, args) => () => {
   const done = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit' })
@@ -42,14 +48,14 @@ const pages = () => pageTests()
 const scenes = async () => {
   const out = mkdtempSync(join(tmpdir(), 'kit-check-shots-'))
   try {
-    for (const plugin of plugins()) {
+    const problems = await inLanes(plugins(), LANES, async (plugin) => {
       const taken = await takeShots(plugin, [], join(out, plugin))
       console.log(`scenes: ${plugin}: ${taken.length} drawn`)
-    }
-    return true
-  } catch (err) {
-    console.error(`scenes: ${err.message}${err.code ? ` (${err.code})` : ''}`)
-    return false
+    })
+    problems.forEach((err) => console.error(
+      `scenes: ${err.message}${err.code ? ` (${err.code})` : ''}`
+    ))
+    return problems.length === 0
   } finally {
     rmSync(out, { recursive: true, force: true })
   }
