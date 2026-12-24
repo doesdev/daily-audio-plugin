@@ -450,7 +450,7 @@ pub const fn play_best(id: u32) -> Param {
         &["Light", "As rendered"],
         0,
     )
-    .about("What you hear while playing. As rendered is what a render at Best gets: later, and far heavier on the processor, so it is for listening back and not for tracking")
+    .about("What you hear while playing. Light is made cheap for the processor. As rendered is what a render at Best gets, whatever it costs and however late, so it can be heard before it is made")
 }
 
 /// Whether the full path is taken: in a render that `renders_best`,

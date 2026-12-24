@@ -296,6 +296,137 @@ pub fn is_deterministic<P: Plugin>() {
     assert_eq!(differs, None, "two runs part at this sample");
 }
 
+// The kit's When playing setting and the plugin's When rendering, for
+// a plugin that has both.
+fn played_and_render<P: Plugin>() -> Option<(usize, usize)> {
+    let render = setting::<P>("render").or_else(|| setting::<P>("eq_render"));
+    setting::<P>("played").zip(render)
+}
+
+// The plugin as a host starts it: rendering or not, and its When
+// playing and When rendering at these.
+fn started<P: Plugin>(
+    rate: f32,
+    block: usize,
+    rendering: bool,
+    (played, render): ((usize, f64), (usize, f64)),
+) -> Runner<P> {
+    let mut runner = Runner::<P>::new(rate, block);
+    for (index, value) in [played, render] {
+        runner.params[index] = P::PARAMS[index].normalized(value);
+    }
+    runner.set_rendering(rendering);
+    runner.settle();
+    runner
+}
+
+/// A plugin with the kit's When playing setting (`kit::play_best`)
+/// starts at Light. At As rendered it plays what a render at Best
+/// gets, to the last bit and only as much later as it says, and then a
+/// render is what was played, whatever When rendering is at. The host
+/// is asked to start it again when the setting is moved, or nothing
+/// would change until something else did.
+pub fn played_as_rendered_is_what_a_render_gets<P: Plugin>() {
+    let Some((played, render)) = played_and_render::<P>() else {
+        return;
+    };
+    assert_eq!(
+        P::PARAMS[played].default_norm(),
+        0.0,
+        "When playing does not start at Light"
+    );
+    let mut settings: Vec<f64> = P::PARAMS.iter().map(|p| p.default_norm()).collect();
+    let light = P::latency_key(&settings);
+    settings[played] = 1.0;
+    assert_ne!(
+        P::latency_key(&settings),
+        light,
+        "the host is not asked to start it again for When playing"
+    );
+
+    // 96 kHz as well: what is cheaper while playing is often cheaper
+    // only there.
+    for rate in [44_100.0, 96_000.0] {
+        let audio = signals::sung(rate);
+        let through = |rendering, as_played: f64, render_as: f64| {
+            let mut runner = started::<P>(
+                rate,
+                256,
+                rendering,
+                ((played, as_played), (render, render_as)),
+            );
+            let late = runner.latency() as usize;
+            (late, play(&mut runner, &audio, &notes::<P>(rate), 256))
+        };
+        let same = |a: &[f32], b: &[f32]| a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits());
+
+        let (late, best) = through(true, 0.0, 0.0);
+        let (later, heard) = through(false, 1.0, 0.0);
+        let more = later
+            .checked_sub(late)
+            .expect("played as rendered it says it is sooner than the render");
+        assert!(
+            same(&best, &heard[more..]),
+            "at {rate} Hz, played as rendered is not what a render at Best gets"
+        );
+        for render_as in [0.0, 1.0] {
+            let (told, out) = through(true, 1.0, render_as);
+            assert!(
+                told == later && same(&out, &heard),
+                "at {rate} Hz, When rendering at {render_as}, a render is not what was played"
+            );
+        }
+    }
+}
+
+/// What playing costs at Light and at As rendered, as lines to print:
+/// the share of a core, mean and worst block, for a plugin with the
+/// kit's When playing setting.
+pub fn cost_of_playing_as_rendered<P: Plugin>(settings: &[(usize, f64)]) -> Vec<String> {
+    let Some((played, render)) = played_and_render::<P>() else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    for rate in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
+        let audio = signals::sung(rate);
+        for block in [64usize, 512] {
+            for (as_played, name) in [(0.0, "Light"), (1.0, "As rendered")] {
+                let mut late = 0;
+                let cost = cost(
+                    rate,
+                    block,
+                    &audio,
+                    || {
+                        let mut runner =
+                            started::<P>(rate, block, false, ((played, as_played), (render, 0.0)));
+                        for &(index, value) in settings {
+                            runner.params[index] = P::PARAMS[index].normalized(value);
+                        }
+                        runner.settle();
+                        late = runner.latency();
+                        runner
+                    },
+                    |runner, chunk| {
+                        runner.run(
+                            chunk.len(),
+                            Transport::default(),
+                            |_, s, into| into.copy_from_slice(&chunk[s..s + into.len()]),
+                            |_, _, _| {},
+                            |_| {},
+                        );
+                    },
+                );
+                lines.push(format!(
+                    "{rate} Hz, blocks of {block}, {name}: {:.2}% of a core, worst block {:.1}%, {late} samples late",
+                    cost.mean * 100.0,
+                    cost.worst * 100.0
+                ));
+            }
+        }
+    }
+    lines
+}
+
 /// The host's block size is not heard: a bounce at one buffer size
 /// matches a bounce at another.
 pub fn block_size_is_not_heard<P: Plugin>() {

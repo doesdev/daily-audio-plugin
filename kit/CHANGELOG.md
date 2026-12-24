@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-24
 
+- The suite holds a plugin with the kit's When playing setting to what it says: at As rendered it plays what a render at Best gets, to the last bit, a render is then what was played, and the host is asked to start it again when the setting is moved. It can also print what that costs, for the manual.
+- When playing says what As rendered is and no longer that it is late and heavy, which is true of one plugin and not of the rest.
+- The equaliser's phase panel has what playing and a render get in a column of its own beside the rest, with When playing where a plugin has it, so that the panel leaves the pill it opens from in sight. Its titles can be read in the light theme, and it no longer dims When rendering while the bands run as filters, where it counts as much.
+- A panel that is taller than the window stays in it and scrolls, where its top could be out of reach.
 - `scripts/setup-windows.ps1` says what a Windows machine is missing to work on the repository, with the command for each, and runs them with `--install`. It reads the versions CI pins, so it asks for the same ones.
 - The check draws several plugins' scenes at once, as many as the machine has room for up to six, and builds each plugin's example once where it asked cargo again for every file of its page. The scenes were 12 of the 53 minutes a cold check took on GitHub. The pictures are made as before.
 - The tests of the kit's page and of its gallery share one browser, with nothing one test leaves there found by the next, where each started its own. The gallery's take 66 seconds on the machine this was written on and took 162; the page's take 21 and took 38.
