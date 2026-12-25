@@ -4,6 +4,11 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- What a limiter is made of is the kit's: `kit_dsp::Held` is a ceiling held any of the four ways, `kit_dsp::Wait` holds a sound back to be in time with one that is late, and the settings that go with a ceiling and with ridden bands are `kit::ceiling`, `kit::held_playing` and the rest, and `kit::ride` and the rest. They were Brimful's own, and Brimful sounds the same to the last bit on them.
+- The parts of a limiter's page are in `kit/ui/limit.js`, which a page asks for as it does `kit.js`: how a ceiling is held and what that costs, a ridden band's lane, a level about a mark, and what was taken.
+- One of the kit's settings can open somewhere else in a plugin whose whole job it is (`Param::starts_at`).
+- `kit::level::told` and `read` send a reading that is not a level, a loudness or a true peak, as a share of its span, and `lean_told` a band's lean.
+- `kit_test::signals::made_mix` is the loud bar of a mix that limiters are tried on, and `kit_test::scenes::tells` what a page is told of a sound, for an example that writes scenes.
 - A plugin's own side is always let go of on the host's own thread as the instance goes. If a thread of its own was waiting in `Main::fetch` just then, it was let go of on that one, and whatever can only be ended on the host's thread was left in memory.
 - The kit's valve no longer leaves an offset on the sound. It is taken off by `kit_dsp::Coupling`, which leaves the low notes where they were, where a plain high-pass would turn them. `Tube::plate` is the sample before it. The six plugins with the valve sound the same above 20 Hz to 52 dB or better in all but one of their demos; Quench, Kindling and Tickler, which run it in a loop, are untouched.
 - A coil taken off a second winding (`Inductor::tapped`) no longer leaves an offset on a lopsided sound, and its low notes stay where they were. Of the plugins, only Small Hours has one. `Coupling::standing` gives the offset itself, for a bend worked in doubles.

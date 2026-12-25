@@ -7,6 +7,7 @@ pub mod again;
 pub mod budget;
 pub mod checks;
 pub mod heard;
+pub mod scenes;
 pub mod signals;
 pub mod wav;
 pub mod words;

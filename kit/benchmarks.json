@@ -1258,7 +1258,7 @@
           "source": "https://blog.dubspot.com/es/plugins/compare/voxengo-span-vs-youlean-loudness-meter-2"
         }
       ],
-      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 within a tenth of a unit, case 15's true peak within its tolerance, and Tech 3342 cases 1 to 3 within one unit. Nothing allocates after it is made. Not verified: any leader's dither measured on the same sounds, any listening, and a host writing the file at the word length with no rounding or gain of its own after the plugin.",
+      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 within a tenth of a unit, case 15's true peak within its tolerance, and Tech 3342 cases 1 to 3 within one unit. Nothing allocates after it is made.",
       "verdict": "under",
       "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The true peak's filter is twelve taps a point, inside the EBU's tolerance on its test tone and not the forty-eight tap filter the standard draws. Only the nine EBU cases above are tried, of twenty-three and six.",
       "next": "The rest of the EBU's cases as tests, then 5.1 when a plugin wants it.",
@@ -1693,7 +1693,7 @@
           "source": "https://service-tcgroup.tcelectronic.com/media/Level_paper_AES109.pdf"
         }
       ],
-      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as the standard meter reads it, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter 32 times finer with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, the standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. Under in two respects. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling holds the same and the delay is the same), but no plugin sets it yet and its times are not chosen, where the leaders ship theirs tuned; unset, the release is the lookahead. And both sides always take the one gain, where the leaders let them part by a knob. Next is choosing the release by ear and by `docs/limiter.md`'s measure, then the sides.",
+      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as the standard meter reads it, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter 32 times finer with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, the standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. Under in two respects. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling holds the same and the delay is the same), and Kit Ceiling offers one speed of it, which takes what a steady bass gathers from 23 dB under it to 42 at 100 ms; but no pair of times is tuned, where the leaders ship theirs so and following the sound; unset, the release is the lookahead. And both sides always take the one gain, where the leaders let them part by a knob. Next is choosing the release by ear and by `docs/limiter.md`'s measure, then the sides.",
       "verdict": "meets",
       "proof": [
         "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
@@ -1709,7 +1709,11 @@
         "with_a_release_nothing_between_the_samples_passes_the_ceiling_either",
         "with_a_release_the_gain_is_never_over_the_gain_without_and_differs_from_it",
         "a_ceiling_told_no_release_is_the_ceiling_as_it_was_to_the_last_bit",
-        "a_strike_is_let_go_at_the_fast_speed_and_a_loud_stretch_at_the_slow"
+        "a_strike_is_let_go_at_the_fast_speed_and_a_loud_stretch_at_the_slow",
+        "each_way_is_the_kits_own_parts_in_a_row_to_the_last_bit",
+        "made_for_a_host_that_waits_it_is_the_same_sound_half_a_frame_later",
+        "what_goes_in_comes_out_that_many_samples_later",
+        "a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own"
       ]
     },
     {
@@ -1826,6 +1830,45 @@
         "a_strike_turned_down_for_its_first_milliseconds_loses_its_edge_and_its_rise_and_does_not_sag",
         "sides_turned_down_read_narrower_and_as_clear_and_hiss_put_in_them_reads_as_new",
         "a_change_in_one_section_is_read_in_that_section_and_not_the_other"
+      ]
+    },
+    {
+      "id": "a-limiter-on-its-face",
+      "what": "What a limiter does, drawn, and how its ceiling is held, chosen and said on the face",
+      "covers": [
+        "fontOf",
+        "wordsAt",
+        "footWords",
+        "levelLane",
+        "rideLane",
+        "takenHang",
+        "waySaidAt",
+        "heldWays"
+      ],
+      "leaders": [
+        {
+          "who": "FabFilter Pro-L 2",
+          "does": "Draws the level coming in, the level going out and the gain taken over time on one glass, with a choice of what is shown and for how long, and the ceiling as a line; its quality is a choice of oversampling and lookahead under it, and a render is what was played",
+          "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+        },
+        {
+          "who": "DMG Limitless",
+          "does": "Draws peak level across the spectrum with what each band takes shaded, and the threshold as a line",
+          "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
+        }
+      ],
+      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. Under in two respects. The picture is four seconds and no choice of longer, where Pro-L 2's can be set, and nothing on it can be read at a moment by pointing at it. The words and choices are tested; the drawing is looked at in screenshots, in both themes, and not held by a test.",
+      "verdict": "under",
+      "gap": "Four seconds with no choice of longer, and no reading a moment by pointing at it",
+      "next": "A choice of how long the picture is",
+      "proof": [
+        "a file that follows is held as what is played",
+        "it is news only where the file is not what is heard",
+        "each depth says what it costs, in full and in short",
+        "each line has its lever, and a file's only where it differs",
+        "what a way costs is said in the plugin's own figures",
+        "a band says where it reaches and how hard it is pushed",
+        "a band says where it now sits in the balance"
       ]
     },
     {
