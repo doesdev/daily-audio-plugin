@@ -15,6 +15,7 @@
 //! }
 //! ```
 
+mod editor;
 mod held;
 mod host;
 mod installed;
@@ -22,6 +23,7 @@ mod library;
 mod runs;
 
 pub use clap_sys as sys;
+pub use editor::Editor;
 pub use held::{Asked, Held, Setting};
 pub use installed::{Installed, folders, installed};
 pub use library::{Library, Listed, file_of};
@@ -49,6 +51,12 @@ pub enum Refused {
     WouldNotSave,
     /// It would not take what it was given as its own.
     NotItsState,
+    /// It has no editor, or none for this system.
+    NoEditor,
+    /// Its editor is open, and there is only one.
+    Showing,
+    /// It has an editor and would not show it.
+    WouldNotShow,
 }
 
 impl std::fmt::Display for Refused {
@@ -63,6 +71,9 @@ impl std::fmt::Display for Refused {
             Self::Running => "The plugin is already playing",
             Self::WouldNotSave => "The plugin would not say what its settings are",
             Self::NotItsState => "The plugin would not take the settings it was given",
+            Self::NoEditor => "The plugin has no window of its own",
+            Self::Showing => "The plugin's window is already open",
+            Self::WouldNotShow => "The plugin would not open its window",
         };
         f.write_str(words)
     }

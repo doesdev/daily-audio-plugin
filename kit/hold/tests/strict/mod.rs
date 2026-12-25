@@ -6,6 +6,7 @@
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
+use clap_sys::ext::gui::*;
 use clap_sys::ext::params::{CLAP_EXT_PARAMS, clap_host_params, clap_plugin_params};
 use clap_sys::ext::tail::{CLAP_EXT_TAIL, clap_plugin_tail};
 use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
@@ -39,6 +40,10 @@ pub struct Seen {
     /// The track it was last told it is on.
     pub track: Mutex<String>,
     pub tail: AtomicU32,
+    /// The size its editor is, which is never under 300 by 200.
+    pub size: Mutex<(u32, u32)>,
+    /// Where its editor is, and how large things are there.
+    pub window: Mutex<(usize, f64)>,
 }
 
 struct Strict {
@@ -257,10 +262,97 @@ unsafe extern "C" fn tail(plugin: *const clap_plugin) -> u32 {
     unsafe { this(plugin) }.seen.tail.load(Ordering::Relaxed)
 }
 
+static GUI: clap_plugin_gui = clap_plugin_gui {
+    is_api_supported: Some(can_show),
+    get_preferred_api: None,
+    create: Some(gui_create),
+    destroy: Some(gui_destroy),
+    set_scale: Some(gui_scale),
+    get_size: Some(gui_size),
+    can_resize: Some(gui_can_resize),
+    get_resize_hints: None,
+    adjust_size: Some(gui_adjust),
+    set_size: Some(gui_resize),
+    set_parent: Some(gui_parent),
+    set_transient: None,
+    suggest_title: None,
+    show: Some(gui_show),
+    hide: Some(gui_hide),
+};
+
+unsafe extern "C" fn can_show(_: *const clap_plugin, _: *const c_char, floats: bool) -> bool {
+    !floats
+}
+
+unsafe extern "C" fn gui_create(p: *const clap_plugin, _: *const c_char, _: bool) -> bool {
+    let this = unsafe { this(p) };
+    this.note("gui.create");
+    *this.seen.size.lock().unwrap() = (600, 400);
+    true
+}
+
+unsafe extern "C" fn gui_destroy(p: *const clap_plugin) {
+    unsafe { this(p) }.note("gui.destroy");
+}
+
+unsafe extern "C" fn gui_scale(p: *const clap_plugin, scale: f64) -> bool {
+    unsafe { this(p) }.seen.window.lock().unwrap().1 = scale;
+    true
+}
+
+unsafe extern "C" fn gui_size(p: *const clap_plugin, w: *mut u32, h: *mut u32) -> bool {
+    unsafe { (*w, *h) = *this(p).seen.size.lock().unwrap() };
+    true
+}
+
+unsafe extern "C" fn gui_can_resize(_: *const clap_plugin) -> bool {
+    true
+}
+
+unsafe extern "C" fn gui_adjust(_: *const clap_plugin, w: *mut u32, h: *mut u32) -> bool {
+    unsafe { (*w, *h) = ((*w).max(300), (*h).max(200)) };
+    true
+}
+
+unsafe extern "C" fn gui_resize(p: *const clap_plugin, w: u32, h: u32) -> bool {
+    *unsafe { this(p) }.seen.size.lock().unwrap() = (w, h);
+    true
+}
+
+unsafe extern "C" fn gui_parent(p: *const clap_plugin, window: *const clap_window) -> bool {
+    let this = unsafe { this(p) };
+    this.note("gui.set_parent");
+    this.seen.window.lock().unwrap().0 = unsafe { (*window).specific.ptr } as usize;
+    true
+}
+
+unsafe extern "C" fn gui_show(p: *const clap_plugin) -> bool {
+    unsafe { this(p) }.note("gui.show");
+    true
+}
+
+unsafe extern "C" fn gui_hide(p: *const clap_plugin) -> bool {
+    unsafe { this(p) }.note("gui.hide");
+    true
+}
+
+/// Has the editor of the plugin behind `host` ask to be another size.
+pub fn asks_for_size(host: *const clap_host, w: u32, h: u32) -> bool {
+    let ext: &clap_host_gui = unsafe { host_has(host, CLAP_EXT_GUI) };
+    unsafe { ext.request_resize.unwrap()(host, w, h) }
+}
+
+/// Has it say that its editor has gone.
+pub fn says_it_shut(host: *const clap_host) {
+    let ext: &clap_host_gui = unsafe { host_has(host, CLAP_EXT_GUI) };
+    unsafe { ext.closed.unwrap()(host, true) };
+}
+
 unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
     let id = unsafe { CStr::from_ptr(id) };
-    let all: [(&CStr, *const c_void); 4] = [
+    let all: [(&CStr, *const c_void); 5] = [
         (CLAP_EXT_AUDIO_PORTS, &PORTS as *const _ as _),
+        (CLAP_EXT_GUI, &GUI as *const _ as _),
         (CLAP_EXT_PARAMS, &PARAMS as *const _ as _),
         (CLAP_EXT_TRACK_INFO, &TRACK as *const _ as _),
         (CLAP_EXT_TAIL, &TAIL as *const _ as _),

@@ -1,5 +1,6 @@
 //! One plugin, as the thread that made it has it.
 
+use crate::editor::Shown;
 use crate::host::{self, Host};
 use crate::runs::{Events, Moved, Runs, Shape};
 use crate::{Refused, words};
@@ -14,8 +15,10 @@ use clap_sys::ext::track_info::*;
 use clap_sys::host::clap_host;
 use clap_sys::plugin::clap_plugin;
 use clap_sys::stream::{clap_istream, clap_ostream};
+use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::marker::PhantomData;
+use std::rc::Rc;
 use std::sync::Arc;
 
 // The plugin and its host, which both halves have.
@@ -33,7 +36,7 @@ impl Made {
         unsafe { &*self.plugin }
     }
 
-    fn extension<T>(&self, id: &CStr) -> Option<&T> {
+    pub fn extension<T>(&self, id: &CStr) -> Option<&T> {
         let get = self.raw().get_extension?;
         unsafe { (get(self.plugin, id.as_ptr()) as *const T).as_ref() }
     }
@@ -83,6 +86,8 @@ pub struct Held {
     shape: Shape,
     // Between being made ready to play and being let rest.
     ready: bool,
+    // Its editor, while that is open and after.
+    shown: RefCell<Option<Rc<Shown>>>,
     _here: PhantomData<*const ()>,
 }
 
@@ -100,6 +105,7 @@ impl Held {
             made: Arc::new(made),
             shape: Shape::default(),
             ready: false,
+            shown: RefCell::default(),
             _here: PhantomData,
         };
         let init = held.raw().init.ok_or(Refused::WouldNotStart)?;
@@ -109,6 +115,18 @@ impl Held {
         }
         held.shape = held.asked_shape();
         Ok(held)
+    }
+
+    pub(crate) fn made(&self) -> &Arc<Made> {
+        &self.made
+    }
+
+    pub(crate) fn shown(&self) -> Option<Rc<Shown>> {
+        self.shown.borrow().clone()
+    }
+
+    pub(crate) fn shows(&self, shown: Rc<Shown>) {
+        *self.shown.borrow_mut() = Some(shown);
     }
 
     fn raw(&self) -> &clap_plugin {
@@ -361,6 +379,9 @@ impl Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
+        if let Some(shown) = self.shown() {
+            shown.close();
+        }
         if !self.rest() {
             // Its other half is still in the audio thread's hands: it
             // is left alive for good, which costs what it holds. To

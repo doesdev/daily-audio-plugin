@@ -39,6 +39,11 @@ impl WndClassW {
             class_name: name.as_ptr(),
         }
     }
+
+    /// The pointer shown over it, for one with nothing of its own.
+    pub(crate) fn points_with(&mut self, cursor: *mut c_void) {
+        self.cursor = cursor;
+    }
 }
 
 windows_link::link!("user32.dll" "system" fn RegisterClassW(class: *const WndClassW) -> u16);
@@ -127,6 +132,7 @@ fn register() {
 pub fn unregister() {
     unsafe { UnregisterClassW(class_name().as_ptr(), module()) };
     crate::knock::unregister();
+    crate::apart::unregister();
 }
 
 /// A child window of `parent` that calls `tick` every `ms`.

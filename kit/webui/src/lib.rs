@@ -4,6 +4,8 @@
 //! binary; `bridge` is everything the page and the plugin say to each
 //! other. Windows only for now; elsewhere there is no editor.
 
+#[cfg(windows)]
+pub mod apart;
 pub mod bridge;
 pub mod choices;
 pub mod docs;

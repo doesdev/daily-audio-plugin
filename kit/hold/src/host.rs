@@ -2,6 +2,7 @@
 //! Asking only leaves a mark: it may be done from any thread, and is
 //! seen to when the plugin is next tended.
 
+use clap_sys::ext::gui::{CLAP_EXT_GUI, clap_host_gui};
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_host_latency};
 use clap_sys::ext::params::*;
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_host_state};
@@ -12,7 +13,7 @@ use clap_sys::host::clap_host;
 use clap_sys::version::CLAP_VERSION;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 
 pub const RESTART: u32 = 1;
 pub const CALLBACK: u32 = 1 << 1;
@@ -37,6 +38,9 @@ pub struct Host {
     audio: AtomicUsize,
     asked: AtomicU32,
     track: Mutex<String>,
+    /// Whether its editor has gone by itself.
+    pub gone: AtomicBool,
+    size: Mutex<Option<(u32, u32)>>,
 }
 
 impl Host {
@@ -58,6 +62,8 @@ impl Host {
             audio: AtomicUsize::new(0),
             asked: AtomicU32::new(0),
             track: Mutex::default(),
+            gone: AtomicBool::new(false),
+            size: Mutex::default(),
         });
         host.raw.host_data = &*host as *const Self as *mut c_void;
         host
@@ -82,6 +88,17 @@ impl Host {
 
     pub fn name_track(&self, name: &str) {
         *self.track.lock().unwrap_or_else(|e| e.into_inner()) = name.to_string();
+    }
+
+    /// The size its editor has asked for since this was last called.
+    pub fn wants(&self) -> Option<(u32, u32)> {
+        self.size.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    /// Lets go of what an editor before this one asked for.
+    pub fn forget_editor(&self) {
+        self.wants();
+        self.gone.store(false, Ordering::Release);
     }
 
     pub fn ask(&self, what: u32) {
@@ -171,6 +188,35 @@ unsafe extern "C" fn flush(host: *const clap_host) {
     unsafe { ask(host, FLUSH) };
 }
 
+static GUI: clap_host_gui = clap_host_gui {
+    resize_hints_changed: Some(process),
+    request_resize: Some(resize),
+    request_show: Some(not_by_itself),
+    request_hide: Some(not_by_itself),
+    closed: Some(closed),
+};
+
+// A window is made the size that is asked for when it is next looked
+// at, and the answer is yes: one has yet to be told no.
+unsafe extern "C" fn resize(host: *const clap_host, w: u32, h: u32) -> bool {
+    let Some(host) = (unsafe { Host::from(host) }).filter(|_| w > 0 && h > 0) else {
+        return false;
+    };
+    *host.size.lock().unwrap_or_else(|e| e.into_inner()) = Some((w, h));
+    true
+}
+
+// Its window is opened and shut by a person.
+unsafe extern "C" fn not_by_itself(_: *const clap_host) -> bool {
+    false
+}
+
+unsafe extern "C" fn closed(host: *const clap_host, _: bool) {
+    if let Some(host) = unsafe { Host::from(host) } {
+        host.gone.store(true, Ordering::Release);
+    }
+}
+
 static TRACK: clap_host_track_info = clap_host_track_info { get: Some(track) };
 
 unsafe extern "C" fn track(host: *const clap_host, info: *mut clap_track_info) -> bool {
@@ -200,12 +246,13 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
         return std::ptr::null();
     }
     let id = unsafe { CStr::from_ptr(id) };
-    let offered: [(&CStr, *const c_void); 7] = [
+    let offered: [(&CStr, *const c_void); 8] = [
         (CLAP_EXT_THREAD_CHECK, &THREADS as *const _ as _),
         (CLAP_EXT_LATENCY, &LATE as *const _ as _),
         (CLAP_EXT_STATE, &STATE as *const _ as _),
         (CLAP_EXT_TAIL, &TAIL as *const _ as _),
         (CLAP_EXT_PARAMS, &PARAMS as *const _ as _),
+        (CLAP_EXT_GUI, &GUI as *const _ as _),
         (CLAP_EXT_TRACK_INFO, &TRACK as *const _ as _),
         (CLAP_EXT_TRACK_INFO_COMPAT, &TRACK as *const _ as _),
     ];
