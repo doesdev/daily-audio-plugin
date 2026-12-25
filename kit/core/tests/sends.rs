@@ -210,6 +210,27 @@ fn what_one_sends_is_the_others_sidechain_at_the_same_moment() {
 }
 
 #[test]
+fn a_copy_sends_nothing_and_takes_what_it_took() {
+    let board = Arc::new(Board::own(4));
+    let sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+    let copy = Instance::<Halves>::on(&board, &[]);
+    copy.shared.scope().links.keep_quiet();
+    let mut copy = copy;
+    copy.set("send", 1.0);
+    copy.tend();
+    assert!(!copy.told().sending);
+
+    let taker = Instance::<Follows>::on(&board, &[("key", 1.0), ("key_sent", 1.0)]);
+    taker.shared.scope().links.keep_quiet();
+    let me = sender.shared.scope().links.uid();
+    let sends = &taker.shared.scope().sends;
+    sends.choose(0, me, &taker.shared.scope().links);
+    taker.tend();
+    assert_eq!(taker.told().offered.len(), 1, "only the one that is no copy");
+    assert_eq!(taker.told().taken[0].owner, me);
+}
+
+#[test]
 fn a_taker_run_before_its_sender_is_one_block_late_and_stays_so() {
     for playing in [true, false] {
         let board = Arc::new(Board::own(4));

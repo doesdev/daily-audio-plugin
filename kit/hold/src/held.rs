@@ -1,7 +1,7 @@
 //! One plugin, as the thread that made it has it.
 
 use crate::editor::Shown;
-use crate::host::{self, Host};
+use crate::host::{self, Host, WHO, Who};
 use crate::runs::{Events, Moved, Runs, Shape};
 use crate::{Refused, words};
 use clap_sys::ext::audio_ports::*;
@@ -95,7 +95,22 @@ impl Held {
     /// One made by `make`, which is given its host. For a plugin from
     /// a file, `Library::make`.
     pub fn of(make: impl FnOnce(*const clap_host) -> *const clap_plugin) -> Result<Self, Refused> {
-        let host = Host::new();
+        Self::with(Host::new(false), make)
+    }
+
+    /// The same as a copy of another, which it stands in for or is
+    /// tried in place of: one of ours then says nothing to the others
+    /// and sends them no sound. Another maker's knows no difference.
+    pub fn copy_of(
+        make: impl FnOnce(*const clap_host) -> *const clap_plugin,
+    ) -> Result<Self, Refused> {
+        Self::with(Host::new(true), make)
+    }
+
+    fn with(
+        host: Box<Host>,
+        make: impl FnOnce(*const clap_host) -> *const clap_plugin,
+    ) -> Result<Self, Refused> {
         let plugin = make(host.raw());
         if plugin.is_null() {
             return Err(Refused::WouldNotStart);
@@ -174,6 +189,14 @@ impl Held {
         let has = unsafe { ext.count?(self.at(), true) } > 0
             && unsafe { ext.get?(self.at(), 0, true, &mut info) };
         Some(has && info.supported_dialects & CLAP_NOTE_DIALECT_MIDI != 0)
+    }
+
+    /// The number one of ours goes by among the others while it lives,
+    /// for whoever would look at it (`kit::look`). `None` for another
+    /// maker's, and for one of ours that was built before it could say.
+    pub fn uid(&self) -> Option<u64> {
+        let who = self.made.extension::<Who>(WHO)?;
+        Some(unsafe { who.uid?(self.at()) }).filter(|uid| *uid != 0)
     }
 
     /// How many channels its sound has, in and out.

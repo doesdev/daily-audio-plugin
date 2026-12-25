@@ -343,7 +343,7 @@ impl Sends {
         let Ok(mut kept) = self.kept.lock() else {
             return;
         };
-        let sends = self.at(shared, SEND) > 0.5;
+        let sends = self.at(shared, SEND) > 0.5 && !shared.scope().links.is_quiet();
         let keys = self.keys.load(Ordering::Relaxed) as usize;
         let takes = |k: usize| k < keys && self.at(shared, SEND_ROWS + k) > 0.5;
         let any = (0..keys).any(|k| takes(k) && (kept.from[k].0 != 0 || kept.waits[k] != 0));

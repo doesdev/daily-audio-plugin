@@ -10,6 +10,7 @@ use clap_sys::ext::tail::{CLAP_EXT_TAIL, clap_host_tail};
 use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
 use clap_sys::ext::track_info::*;
 use clap_sys::host::clap_host;
+use clap_sys::plugin::clap_plugin;
 use clap_sys::version::CLAP_VERSION;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Mutex;
@@ -22,6 +23,19 @@ pub const DIRTY: u32 = 1 << 3;
 pub const VALUES: u32 = 1 << 4;
 pub const SETTINGS: u32 = 1 << 5;
 pub const FLUSH: u32 = 1 << 6;
+
+/// What only a host and a plugin of ours say to each other, as
+/// `kit_clap::held` has it: that it is a copy, and which one it is.
+pub const COPY: &CStr = c"dev.doesdev.dap.copy/1";
+pub const WHO: &CStr = c"dev.doesdev.dap.who/1";
+
+#[repr(C)]
+pub struct Who {
+    pub uid: Option<unsafe extern "C" fn(*const clap_plugin) -> u64>,
+}
+
+// It is there or it is not: there is nothing in it.
+static COPIED: u8 = 1;
 
 // A number for the thread this is on, for as long as it lives: where
 // a byte of its own is. Asking allocates nothing, on any thread.
@@ -41,10 +55,12 @@ pub struct Host {
     /// Whether its editor has gone by itself.
     pub gone: AtomicBool,
     size: Mutex<Option<(u32, u32)>>,
+    // Whether what it holds is a copy of another.
+    copy: bool,
 }
 
 impl Host {
-    pub fn new() -> Box<Self> {
+    pub fn new(copy: bool) -> Box<Self> {
         let mut host = Box::new(Self {
             raw: clap_host {
                 clap_version: CLAP_VERSION,
@@ -64,6 +80,7 @@ impl Host {
             track: Mutex::default(),
             gone: AtomicBool::new(false),
             size: Mutex::default(),
+            copy,
         });
         host.raw.host_data = &*host as *const Self as *mut c_void;
         host
@@ -241,7 +258,7 @@ unsafe extern "C" fn track(host: *const clap_host, info: *mut clap_track_info) -
     true
 }
 
-unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const c_void {
+unsafe extern "C" fn extension(host: *const clap_host, id: *const c_char) -> *const c_void {
     if id.is_null() {
         return std::ptr::null();
     }
@@ -256,6 +273,10 @@ unsafe extern "C" fn extension(_: *const clap_host, id: *const c_char) -> *const
         (CLAP_EXT_TRACK_INFO, &TRACK as *const _ as _),
         (CLAP_EXT_TRACK_INFO_COMPAT, &TRACK as *const _ as _),
     ];
+    let copy = unsafe { Host::from(host) }.is_some_and(|host| host.copy);
+    if id == COPY && copy {
+        return &COPIED as *const _ as _;
+    }
     offered
         .iter()
         .find(|(name, _)| *name == id)

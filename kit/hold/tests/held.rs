@@ -11,6 +11,7 @@ use kit_hold::{Held, Library, Moved, Refused, Runs, What};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use strict::Seen;
 
 #[global_allocator]
@@ -445,4 +446,36 @@ fn an_editor_can_be_opened_again_and_starts_anew() {
     drop(editor);
     let editor = held.editor(1.0).unwrap();
     assert_eq!((editor.is_gone(), editor.wants()), (false, None));
+}
+
+// The others are asked over the links, which no process keeps to
+// itself: a plugin made for a test says it is here as any does.
+#[test]
+fn one_says_which_it_is_and_a_copy_of_it_says_nothing_to_the_others() {
+    let spec = kit::Spec::of::<Gain>();
+    let other = Arc::new(kit::Shared::new(&spec));
+    let _linking = kit::link::start(&other, spec);
+    let here = |uid| {
+        let peers = other.scope().links.peers();
+        peers.iter().any(|peer| peer.uid == uid)
+    };
+    let copy = library().copy(&library().plugins()[0].id).unwrap();
+    let real = gain();
+    let (real_uid, copy_uid) = (real.uid().unwrap(), copy.uid().unwrap());
+    assert_ne!(real_uid, copy_uid);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !here(real_uid) {
+        assert!(Instant::now() < until, "it never said it was here");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Made first, it would have been heard of first.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!here(copy_uid));
+}
+
+#[test]
+fn another_makers_plugin_is_nobody_the_others_know() {
+    let seen = Arc::new(Seen::default());
+    let held = Held::of(|host| strict::make(host, &seen)).unwrap();
+    assert_eq!(held.uid(), None);
 }

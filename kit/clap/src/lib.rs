@@ -7,6 +7,7 @@
 
 #[cfg(windows)]
 mod gui;
+pub mod held;
 mod instance;
 mod params;
 mod ports;

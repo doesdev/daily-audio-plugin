@@ -142,6 +142,15 @@ impl Library {
     /// A new one of the plugin that goes by `id`. It belongs to the
     /// thread that asks for it.
     pub fn make(&self, id: &str) -> Result<Held, Refused> {
+        self.made(id, false)
+    }
+
+    /// The same as a copy of one there already is (`Held::copy_of`).
+    pub fn copy(&self, id: &str) -> Result<Held, Refused> {
+        self.made(id, true)
+    }
+
+    fn made(&self, id: &str, copy: bool) -> Result<Held, Refused> {
         if !self.plugins.iter().any(|one| one.id == id) {
             return Err(Refused::Unknown);
         }
@@ -149,7 +158,11 @@ impl Library {
         let create = unsafe { &*self.factory }
             .create_plugin
             .ok_or(Refused::NotAPlugin)?;
-        Held::of(|host| unsafe { create(self.factory, host, id.as_ptr()) })
+        let make = |host| unsafe { create(self.factory, host, id.as_ptr()) };
+        match copy {
+            true => Held::copy_of(make),
+            false => Held::of(make),
+        }
     }
 }
 

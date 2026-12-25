@@ -192,6 +192,8 @@ pub struct Links {
     // kept on this machine, if the instance was told.
     tells: Mutex<Vec<Said>>,
     kept: Mutex<Option<PathBuf>>,
+    // Whether the others are to know nothing of it.
+    quiet: AtomicBool,
 }
 
 impl Default for Links {
@@ -205,6 +207,7 @@ impl Default for Links {
             asks: Mutex::default(),
             tells: Mutex::default(),
             kept: Mutex::default(),
+            quiet: AtomicBool::new(false),
         }
     }
 }
@@ -230,13 +233,25 @@ impl Links {
         self.version.load(Ordering::Acquire)
     }
 
+    /// Has it say nothing to the others and send them no sound, while
+    /// it takes what it takes. For a copy that stands in for another
+    /// or is only tried on: the one it is a copy of is the one that is
+    /// there.
+    pub fn keep_quiet(&self) {
+        self.quiet.store(true, Ordering::Release);
+    }
+
+    pub(crate) fn is_quiet(&self) -> bool {
+        self.quiet.load(Ordering::Acquire)
+    }
+
     /// This instance's own number, once its thread is running.
     pub fn uid(&self) -> u64 {
         self.uid.load(Ordering::Relaxed)
     }
 
     /// The same, given one now if it has none yet.
-    pub(crate) fn own(&self) -> u64 {
+    pub fn own(&self) -> u64 {
         let new = fresh(self as *const Self as usize);
         match self
             .uid
@@ -396,6 +411,10 @@ fn to(port: u16) -> SocketAddrV4 {
 
 impl Station {
     fn send(&self, port: u16, said: &Said) {
+        let quiet = |shared: Arc<Shared>| shared.scope().links.is_quiet();
+        if self.shared.upgrade().is_some_and(quiet) {
+            return;
+        }
         // A peer that has gone is found out by its silence, not here.
         let _ = self.socket.send_to(encode(said).as_bytes(), to(port));
     }

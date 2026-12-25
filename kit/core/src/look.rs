@@ -298,8 +298,14 @@ pub type Copier = Arc<dyn Fn(&Trial, &AtomicBool) -> Option<Tried> + Send + Sync
 /// Puts `trial` through a plugin of its own, made for it and let go
 /// after. Never on the audio thread.
 pub fn try_out<P: Plugin>(trial: &Trial, stop: &AtomicBool) -> Option<Tried> {
+    run_through(&mut copy::<P>(trial, None), trial, stop)
+}
+
+/// A plugin ready for `trial`, joined to `common` where it has a side.
+/// For a side that makes its own copies (`Side::copier`).
+pub fn copy<P: Plugin>(trial: &Trial, common: Option<&crate::Common>) -> Runner<P> {
     let block = trial.block.clamp(1, 8192);
-    let mut runner = Runner::<P>::new(trial.rate, block);
+    let mut runner = Runner::<P>::joined(trial.rate, block, common);
     for (to, from) in runner.params.iter_mut().zip(&trial.values) {
         *to = from.clamp(0.0, 1.0);
     }
@@ -308,6 +314,16 @@ pub fn try_out<P: Plugin>(trial: &Trial, stop: &AtomicBool) -> Option<Tried> {
     runner.keep(keep);
     runner.set_rendering(trial.rendering);
     runner.settle();
+    runner
+}
+
+/// Puts the sound of `trial` through a copy made ready for it.
+pub fn run_through<P: Plugin>(
+    runner: &mut Runner<P>,
+    trial: &Trial,
+    stop: &AtomicBool,
+) -> Option<Tried> {
+    let block = runner.max_block();
     let frames = trial.sound[0].len().min(trial.sound[1].len());
     let mut out = [vec![0.0; frames], vec![0.0; frames]];
     let mut took = Duration::ZERO;
@@ -365,6 +381,8 @@ pub struct Looks {
     spec: OnceLock<Spec>,
     keep: OnceLock<Weak<Keep>>,
     copier: OnceLock<Copier>,
+    // What it is made of, where only a running instance knows.
+    chain: Mutex<Option<String>>,
     room: OnceLock<Arc<Room>>,
     uid: AtomicU64,
     // When it was last asked for over the links, or by itself.
@@ -408,6 +426,17 @@ impl Looks {
     /// parts alone.
     pub(crate) fn copy_by(&self, copier: Copier) {
         let _ = self.copier.set(copier);
+    }
+
+    /// Says what it is made of, in place of what a project keeps of
+    /// that: for one that holds others, who each go by another number
+    /// every time they are made.
+    pub(crate) fn made_of(&self, chain: &str) {
+        if let Ok(mut kept) = self.chain.lock()
+            && kept.as_deref() != Some(chain)
+        {
+            *kept = Some(chain.to_string());
+        }
     }
 
     /// Has it use `room` and no other.
@@ -466,6 +495,7 @@ impl Looks {
             spec,
             shared,
             self.keep.get().and_then(Weak::upgrade).as_deref(),
+            self.chain.lock().ok().and_then(|chain| chain.clone()),
         );
         if trying.said.as_ref() != Some(&said) {
             head.about.write(said.as_bytes());
@@ -778,7 +808,7 @@ fn row_line(what: &str, row: &Param) -> String {
     line(&parts.iter().map(String::as_str).collect::<Vec<_>>())
 }
 
-fn about(spec: &Spec, shared: &Shared, keep: Option<&Keep>) -> String {
+fn about(spec: &Spec, shared: &Shared, keep: Option<&Keep>, chain: Option<String>) -> String {
     let scope = shared.scope();
     let (id, name) = scope.sends.known();
     let info = spec.info;
@@ -799,8 +829,9 @@ fn about(spec: &Spec, shared: &Shared, keep: Option<&Keep>) -> String {
     }
     lines.extend(spec.params.iter().map(|p| row_line("setting", p)));
     lines.extend(spec.meters.iter().map(|p| row_line("meter", p)));
-    if let Some(chain) = keep.and_then(|keep| keep.get(CHAIN)) {
-        lines.push(line(&["chain", &String::from_utf8_lossy(&chain)]));
+    let kept = || Some(String::from_utf8_lossy(&keep?.get(CHAIN)?).into_owned());
+    if let Some(chain) = chain.or_else(kept) {
+        lines.push(line(&["chain", &chain]));
     }
     lines.join("\n")
 }
@@ -1547,6 +1578,17 @@ mod tests {
         let keys: Vec<&str> = about.rows.iter().map(|row| row.key.as_str()).collect();
         assert_eq!(keys, ["cutoff", "mix"]);
         assert_eq!(about.rows[0].text(0.25), about.rows[1].text(0.25));
+    }
+
+    #[test]
+    fn what_it_is_made_of_now_comes_before_what_a_project_kept_of_it() {
+        let mut set = Set::<false>::seen();
+        set._keep.put(CHAIN, b"kept");
+        set.tend();
+        assert_eq!(set.look.about().chain.as_deref(), Some("kept"));
+        set.shared.scope().looks.made_of("now");
+        set.tend();
+        assert_eq!(set.look.about().chain.as_deref(), Some("now"));
     }
 
     #[test]
