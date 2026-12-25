@@ -1,0 +1,117 @@
+# Kit Limiter
+
+Kit Limiter makes a mix louder by riding it in three bands. It cuts the sound at 250 Hz and 3.5 kHz, unless you move the borders, and turns each band down on its own when it goes over a mark, so a kick does not pull the voice down with it. Pushing the bands by different amounts moves the balance of the mix, and Kit Limiter shows you how far and gives as much of it back as you want. It is the part of Brimful that brings a mix up, on its own, with a plain ceiling after it to catch what is left. It is free, and it stays free.
+
+![The editor, with a made mix driven 9 dB into it](images/editor.png)
+
+## Getting started
+
+1. Put Kit Limiter near the end of the master, or on a bus of drums.
+2. It opens doing next to nothing to a sound under full scale. Start from the preset **A loud mix, ridden**, which pushes the bands as a loud mix wants and sets the ceiling at -1 dB.
+3. Turn the **Level** knob up. With its rings linked the drive goes up and the ceiling comes down by as much, so you hear how much harder it works at one loudness.
+4. Watch the bands. Where a solid column stands under the dim one, that band has been ridden down.
+5. If the top comes forward more than you like, turn up **Hold** on the Bands tab.
+
+### The picture
+
+The glass has a lane for each band, four seconds across with now at the right, and the ceiling under them.
+
+- The dim column is the band as it came in, after the drive. The solid one in front of it is the band as it went on. What shows of the dim one is what was taken.
+- The dashed line is the band's mark: the ceiling, less the band's push.
+- Over each lane, on the left, is where the band reaches and how hard it is pushed. On the right is where it now sits in the balance against where it came in, over the last few seconds.
+- Under the lanes, what **Catch** took after the bands hangs from the ceiling's line, 6 dB to its foot. With Catch off the line is dashed, and what goes on over the ceiling stands on it in yellow, with how far over the highest is.
+
+While you hold **Ride**, what it takes turns purple. A push or the ceiling turns the marks purple, and **Hold** the words on the balance. Drag the picture up or down for Ride.
+
+![Ride held at 90%: what it takes off each band is purple](images/ride.png)
+
+![At rest](images/resting.png)
+
+### Setting things
+
+Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
+
+## The settings
+
+### Ride
+
+**Ride** is how far a band over its mark is brought back towards it, from 0 to 100%. At 75%, the default, a band 12 dB over comes out 3 dB over. At 0 the bands are left alone. Each band has one gain for both sides, so the picture between the speakers does not move.
+
+**Round** is how much of the sound goes round the bands untouched, from 0 to 100%: 15% by default.
+
+**Rise** is how soon a band's gain follows it down, from 0.05 to 10 ms: 0.3 ms by default. Slower lets the front of a hit through.
+
+**Fall** is how soon it comes back up once the band is under its mark, from 10 to 1000 ms: 120 ms by default. Shorter is denser, and can be heard moving on a held bass.
+
+**Catch** is what holds the ceiling after the bands, which alone hold nothing for certain. **True peak**, where it opens, holds it between the samples too, and takes off what lies above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz to do it. **Samples** holds it at the samples alone. Both are a gain that looks 3 ms ahead. **Off** holds nothing: choose it when Kit Ceiling, or another limiter, comes next, so that the sound is not held twice. The glass then says in yellow how far over the ceiling it goes on.
+
+![Catch off: what goes on over the ceiling is in yellow](images/loose.png)
+
+![The same in the light theme](images/loose-light.png)
+
+**Mix** is how much of the ridden bands is heard against the sound as it was driven in: 100% by default. It comes before Catch, which holds whatever it makes. The small button beside it sets it by band: up to six bands of its own, each with its share. That adds 5 to 40 ms of latency, and none while it is one band.
+
+In a host's list the Mix by band is **Bands**, the count; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Those past the count are kept and not heard.
+
+### Bands
+
+**Low**, **Middle** and **Top** are how much harder each band is pushed into its ride, from -5 to +10 dB. A band's mark is that far under the ceiling. All are 0 by default. A loud mix has most of its peaks in the low end, so that is the band to push.
+
+**Low to** is where the low band meets the middle, from 60 to 1000 Hz: 250 Hz by default. **Middle to** is where the middle meets the top, from 1000 to 12,000 Hz: 3,500 Hz by default. The three add up to the sound exactly, so with nothing over its mark and Catch off the sound goes through to the sample.
+
+**Hold** is how much of its place in the balance each band is given back, from 0 to 100%. At 0, the default, the band ridden hardest sits lower and the others stand forward. At 100 each is raised, slowly, over a few seconds, to sit where it came in, while it is still ridden moment by moment. More is then left to the ceiling.
+
+![Hold at 100%: each band in its place](images/hold.png)
+
+![The Bands tab in the light theme](images/bands-light.png)
+
+### Hear and level
+
+**Hear** plays **Out**, what goes on; **Taken**, only what was taken off; or **Low**, **Middle** or **Top**, one band alone as it went on. Only Out is held under the ceiling.
+
+**Input**, **Ceiling** and **Link levels** are the knob on the glass. The inner ring is Input, how hard the sound is driven into the bands, from -24 to +24 dB. The outer ring is Ceiling, from -24 to 0 dB: what each band's mark is set against, and what Catch holds. **Link levels** is the round button at its foot: on, turning one up brings the other down by as much. The link is the editor's: automation of Input moves Input alone.
+
+**Match** holds the level going out to the level coming in, so you hear what the limiting does and not its being louder. It only ever turns the sound down.
+
+**Bypass** passes the sound through unchanged, as late as Kit Limiter is. It is the On button at the top right, and your host's own bypass.
+
+### Settings
+
+The two sliders at the top open the settings.
+
+- **When rendering**: Best, or As playing. At a session rate of 88.2 kHz and over, the true peak catch is made cheaper while playing: it takes off what lies above 22 kHz, and reads between the samples less closely. A render at Best gets the full one. Below 88.2 kHz the two are the same.
+- **When playing**: Light, or As rendered, which plays the full one, a little later, so you can hear a render before it is made.
+
+### Latency
+
+The bands are 20 ms late. Catch adds 3 ms by the samples and 7.7 ms by true peak at 48 kHz, so it opens 27.7 ms late. Your host is told, and keeps the track in time.
+
+## Good to know
+
+**With Kit Ceiling after it.** Set **Catch** to Off here, and the two ceilings to the same level. That and Kit Dither after it, at Brimful's settings, do what Brimful does. Brimful has all three on one face, and the loudness beside them.
+
+**The bass sounds as if it is moving.** Lengthen **Fall**, or push the low band less and leave more to the ceiling.
+
+**The cost.** About 2.6% of one core at 48 kHz with the true peak catch, and 1% without it.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Kit Limiter, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Kit Limiter from the list. Picking it there also works on its own: Kit Limiter is then switched on for you.
+
+What you hear from Kit Limiter is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Kit Limiter makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Limiter". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Kit Limiter's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project.
+
+![The editor at its densest, in the light theme](images/dense.png)
+
+![The editor in the light theme](images/light.png)

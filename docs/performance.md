@@ -238,6 +238,17 @@ In the release build, timed three times the same afternoon on a machine that was
 
 The budget check never moves a setting, and moving one is where the bands were dear. A border moved while playing had its new filter worked out in one block, an inverse transform of 8,192 points at 96 kHz, and again in every block while the last move was still being crossed to. Timed as the check times, each block the middle of five runs, in the check's build, with the low border moved every 400 blocks of 16 at 96 kHz: the block of the move took 118% of its length, a dropout. The filter is now worked out a part a block, the same to the bit (`kit_dsp::BandRide`), and the worst block with the same moves takes 31%, against 17% with nothing moved.
 
+Its parts on their own (25 December 2026), release build, the owner's Windows machine, as a share of one core, mean and worst block. Kit Ceiling on a sound that is over the ceiling all the time, which is the most it can cost, in blocks of 512:
+
+| | 48 kHz | 96 kHz |
+|---|---|---|
+| Light | 1.9%, 2% | 1.8%, 2% |
+| Fair | 7.6%, 10% | 17%, 26% |
+| Fine | 17%, 21% | 32%, 43% |
+| Pristine | 52%, 63% | 98%, 125% |
+
+So past Light each costs about 4, 9 and 26 times Light at 48 kHz, which is what its face says; Brimful's multiples are smaller, 3, 5 and 13, as its bands are paid for at every depth. Kit Limiter on a made mix 9 dB over: 0.9% with Catch off, 1.0% by the samples and 2.6% by true peak at 48 kHz, and 2.0%, 2.1% and 3.5% at 96. Each is a single run of `what_each_way_costs_to_play` and `what_each_catch_costs_to_play`, best of the passes the budget takes. Kit Dither was held to the suite's budget and not timed apart.
+
 ## Sending
 
 What it costs a plugin to send its sound to another (`docs/decisions/0017-sound-sent-from-plugin-to-plugin.md`), timed on Kit Send, which does nothing else: the best of seven passes over twenty seconds at 48 kHz, release build, on the owner's Windows machine, 25 December 2026, as a share of one core.

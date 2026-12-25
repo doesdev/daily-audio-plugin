@@ -1,0 +1,70 @@
+{
+  "plugin": "kit-limiter",
+  "kind": "Limiting in three bands, to bring a mix up, free",
+  "leaders": [
+    {
+      "who": "DMG Limitless",
+      "does": "Paid. Up to six bands, each with a fast and a slow limiter, and Separation for how far the bands go their own way; a clipper, dither, and a picture of peak level across the spectrum with what is taken shaded",
+      "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
+    },
+    {
+      "who": "iZotope Ozone 12 Maximizer",
+      "does": "Paid. IRC 5 limits in four bands with different timing in each, a transient emphasis and a soft clip before it, and gain reduction over time; sold inside a mastering suite",
+      "source": "https://www.izotope.com/en/learn/inside-ozone-12"
+    },
+    {
+      "who": "FabFilter Pro-L 2",
+      "does": "Paid. One band with a fast and a slow stage and eight styles, lookahead to 5 ms, true peak limiting with oversampling to 32 times, level and gain reduction over time on its face, loudness meters, dither, audition at matched level and of the difference",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "Each band over four seconds as it came in and as it went on, with its mark, and in words where it now sits in the balance against where it came in, which none of the leaders tells. Under them what the ceiling took, or in yellow how far over it the sound goes on."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed with its unit, stepped, fine with Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; the level knob's two rings, linked, keep the loudness while it is pushed harder. Hear plays what was taken, or one band."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Each band says where it reaches, how hard it is pushed and where it sits; every setting has an about at the foot."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and nobody has listened to it on its own yet, or in a real host. Its bands have been heard in Brimful, on one mix."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Seven, by use. The leaders ship many by genre."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "Both sides take each band's one gain, so the picture between the speakers does not move. Middle and side are a later stage of the limiter's plan (docs/limiter.md)",
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It bends nothing: its gains move over a fraction of a millisecond or more, and what the catch adds has room above it",
+    "levels": true,
+    "stereo": "It never splits the sound into middle and side",
+    "bands": true,
+    "follow": "It is worked by the sound it limits; a key from another track is a later stage of the limiter's plan (docs/limiter.md)",
+    "eq": "Its bands ride the mix and do not shape it: Hold gives each back its place",
+    "coil": "It has no band made by a coil",
+    "render": true,
+    "dither": "It is Kit Limiter: the kit's dither on its own is Kit Dither, which goes last",
+    "played": true,
+    "send": true,
+    "sent": "It is worked by the sound it limits; a key from another track is a later stage of the limiter's plan (docs/limiter.md)"
+  }
+}

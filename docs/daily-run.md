@@ -148,6 +148,9 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Chain | yes | yes | no | no | no | no | yes | no | yes | no | no | no | no | no | yes |
+| Kit Limiter | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | no | yes | no |
+| Kit Ceiling | no | yes | no | no | no | no | yes | no | no | no | no | own | no | own | no |
+| Kit Dither | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
 
 A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).
@@ -158,7 +161,7 @@ Each "no" has its reason in that plugin's `benchmark.json`.
 
 ## The kit's pieces, given away
 
-Nine plugins are not daily plugins and a run does not make more like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters, Kit Room, Kit EQ, Kit Send, Kit Introspect and Kit Chain. Each is one piece of the kit with nothing before it and nothing after (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`, `kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`, for Kit Send `kit::send`, for Kit Introspect `kit::look` and `kit-probe`, and for Kit Chain `kit-hold`), and each is free and stays free: the owner's decision of 3 December 2026 is that the kit's pieces that make sense alone always are. They claim nothing new, and their `NOVELTY.md` says so in its first line. Their first test is that they are the kit's piece sample for sample, so a change to the kit's valve is a change to Kit Valve: it gets a version and a changelog line like any plugin the change reaches.
+Twelve plugins are not daily plugins and a run does not make more like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters, Kit Room, Kit EQ, Kit Send, Kit Introspect, Kit Chain, Kit Limiter, Kit Ceiling and Kit Dither. Each is one piece of the kit with nothing before it and nothing after (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`, `kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`, for Kit Send `kit::send`, for Kit Introspect `kit::look` and `kit-probe`, for Kit Chain `kit-hold`, then `kit_dsp::BandRide`, `kit_dsp::Held` and `kit_dsp::Dither`), and each is free and stays free: the owner's decision of 3 December 2026 is that the kit's pieces that make sense alone always are. They claim nothing new, and their `NOVELTY.md` says so in its first line. Their first test is that they are the kit's piece sample for sample, so a change to the kit's valve is a change to Kit Valve: it gets a version and a changelog line like any plugin the change reaches.
 
 Kit Meters is the fourth: `kit_dsp::Loudness` with a face. A meter worth giving away measures loudness and true peak, which the kit did not, so the loudness meter was built first, in the kit, to BS.1770 and against the EBU's test signals (`docs/kit.md`, "Loudness").
 
@@ -171,6 +174,8 @@ Kit Send is the seventh, asked for by the owner on 25 December 2026: the sending
 Kit Introspect is the eighth, asked for by the owner on 25 December 2026: what another plugin, or a chain that Kit Send names, does to the sound, read from the music and from tests, and put down as a capture that a run can act on (`docs/captures.md`). The track it is on goes through to the bit.
 
 Kit Chain is the ninth, asked for by the owner on 25 December 2026: several plugins held as one and changed as they play (`docs/decisions/0021`). A plugin a run makes should sit well in it with nothing written for that: the suite holds every one of ours to playing from its own file what it plays when run directly. One that keeps something it does not save loses it when it is moved in a chain.
+
+Kit Limiter, Kit Ceiling and Kit Dither are the tenth to the twelfth, asked for by the owner on 25 December 2026 as extracts from Brimful, and split where its own tabs are: the ridden bands, the ceiling with its four ways of being held, and the dither. In a row, with Kit Limiter's Catch off, they are Brimful, but for the hundredth of a dB or less that Brimful lowers its own ceiling by for its dither. What the four share is the kit's and is written once (`kit_dsp::Held`, `kit_dsp::Wait`, the settings `kit::ride` to `kit::held_tones`, and `kit/ui/limit.js`), so a change to one of these reaches Brimful and the piece alike.
 
 ## The benchmark comes first
 

@@ -1,0 +1,70 @@
+{
+  "plugin": "kit-dither",
+  "kind": "Dither, the last thing before a file, free",
+  "leaders": [
+    {
+      "who": "Goodhertz Good Dither",
+      "does": "A dither with a mode, Optimal, that picks the dither and the noise shaping for any word length and sample rate, shaped to keep the peaks it adds in bounds",
+      "source": "https://goodhertz.com/good-dither"
+    },
+    {
+      "who": "FabFilter Pro-L 2",
+      "does": "Paid. One band with a fast and a slow stage and eight styles, lookahead to 5 ms, true peak limiting with oversampling to 32 times, level and gain reduction over time on its face, loudness meters, dither, audition at matched level and of the difference",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+    },
+    {
+      "who": "MDA Dither",
+      "does": "Free. The usual kinds of dither with a control on the noise shaping",
+      "source": "https://www.kvraudio.com/product/dither_by_mda"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The hiss by pitch against what the ear can just hear and against the same hiss left flat, worked out for the rate in use and held to the sound's own by a test; and how many bits come in and go out, a cell to a bit, with a word in yellow when it was cut down before it got here. None of the leaders' pages describes either."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Two lists, each stepped from the keyboard. There is nothing in it to be fine about."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit. Hear plays the hiss alone, as loud at any word length."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Says in words how far the hiss is from being heard, and for what listening level; every setting has an about at the foot."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; a dither wants no more."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Four, by the file being made and one to hear what it adds. A dither has little else to keep."
+    }
+  },
+  "tools": {
+    "mix": "What was mixed back would not be on the word length, which is all it is for",
+    "match": "A gain after it would undo the rounding, and it changes no level that can be heard",
+    "mid_side": "It rounds the left and the right, which are what a file holds, each with a hiss of its own",
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It rounds at the rate the file is made at; at any other it would not be a dither",
+    "levels": "Any level after it would undo it, and one before it is the master's own fader",
+    "stereo": "It never splits the sound into middle and side",
+    "bands": "It has no Mix to set by band",
+    "follow": "It listens to nothing: its hiss does not follow the sound",
+    "eq": "It shapes only its own hiss, by its Shape",
+    "coil": "It has no band made by a coil",
+    "render": "It makes nothing cheaper while playing: a render gets the same bits",
+    "dither": true,
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "It listens to nothing: its hiss does not follow the sound"
+  }
+}

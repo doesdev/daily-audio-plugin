@@ -1,0 +1,70 @@
+{
+  "plugin": "kit-ceiling",
+  "kind": "A ceiling nothing passes, for the end of a chain, free",
+  "leaders": [
+    {
+      "who": "FabFilter Pro-L 2",
+      "does": "Paid. One band with a fast and a slow stage and eight styles, lookahead to 5 ms, true peak limiting with oversampling to 32 times, level and gain reduction over time on its face, loudness meters, dither, audition at matched level and of the difference",
+      "source": "https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf"
+    },
+    {
+      "who": "iZotope Ozone 12 Maximizer",
+      "does": "Paid. IRC 5 limits in four bands with different timing in each, a transient emphasis and a soft clip before it, and gain reduction over time; sold inside a mastering suite",
+      "source": "https://www.izotope.com/en/learn/inside-ozone-12"
+    },
+    {
+      "who": "LoudMax",
+      "does": "Free. A threshold and a ceiling, a short lookahead, and a switch that catches the peaks between the samples",
+      "source": "https://bedroomproducersblog.com/free-vst-plugins/limiter/"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "meets",
+      "note": "The peaks as they came to the ceiling and as they went on, over four seconds, what was taken under them at a larger scale, and the highest true peak since play started. Pro-L 2 draws as much over a longer time; LoudMax two meters."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed with its unit, stepped, fine with Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo, A/B and Match from the kit; Match only ever turns it down, so the ceiling holds. Hear plays what was taken alone, as Pro-L 2's difference does."
+    },
+    "explains": {
+      "verdict": "exceeds",
+      "note": "The face says how the ceiling is held, playing and in a file, what each way costs, and in yellow when a file will not be what is heard. The leaders do not say it."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "under",
+      "note": "The house look, and nobody has listened to it on its own yet, or in a real host. The ceiling in it has been heard and approved in Brimful."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Five, by use. Pro-L 2 ships more, most of them its styles."
+    }
+  },
+  "tools": {
+    "mix": "What was mixed back would go past the ceiling, which is the one thing it promises",
+    "match": true,
+    "mid_side": "Both sides take one gain, so the picture between the speakers does not move",
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It bends nothing: its gain moves over its lookahead, and with true peak on the very top is taken off first, so what it adds has room and does not fold",
+    "levels": true,
+    "stereo": "It never splits the sound into middle and side",
+    "bands": "It has no Mix to set by band",
+    "follow": "It is worked by the sound it holds, and by nothing else: that is how it can promise to",
+    "eq": "It holds a level and shapes nothing",
+    "coil": "It has no band made by a coil",
+    "render": "It has its own, on its face, as Brimful has: Rendering, a line of four depths beside Playing's, with a link that makes a file what is heard to the last bit, and yellow words when it will not be",
+    "dither": "It is Kit Ceiling: the kit's dither on its own is Kit Dither, which goes after it",
+    "played": "It has its own, on its face, as Brimful has: Playing, a line of four depths of which Pristine is all that a render gets",
+    "send": true,
+    "sent": "It is worked by the sound it holds, and by nothing else"
+  }
+}
