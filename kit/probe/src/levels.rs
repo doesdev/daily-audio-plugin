@@ -162,9 +162,15 @@ impl Burst {
         if back.len() < begin + late + (count + 1) * turn {
             return None;
         }
-        let trace: Vec<f64> = (0..count).map(gain).collect();
+        let mut trace: Vec<f64> = (0..count).map(gain).collect();
         let place = |frame: usize| (frame - begin) / turn;
         let (on, off) = (place(self.from), place(self.to));
+        // The first of the quiet still has the end of the loud ringing
+        // in it, wherever there is a filter: no gain, so it is not read
+        // as one where those either side do not bear it out.
+        let mut near = [trace[off - 1], trace[off], trace[off + 1]];
+        near.sort_by(f64::total_cmp);
+        trace[off] = near[1];
         let mean = |from: usize, to: usize| {
             trace[from..to].iter().sum::<f64>() / (to - from).max(1) as f64
         };
@@ -280,6 +286,17 @@ mod tests {
                 assert!((r - release).abs() < release * 0.05 + 3.0, "{release}: {r}");
             }
         }
+    }
+
+    #[test]
+    fn the_loud_ringing_on_in_a_filter_is_not_taken_for_gain() {
+        let burst = Burst::new(RATE, -40.0, -6.0);
+        let back = made::each(&burst.sound(), || Box::new(made::lowpass(700.0, RATE)));
+        let read = burst.read(&back[0], 0).unwrap();
+        let (least, most) = read.gain_db[50..]
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), g| (a.min(*g), b.max(*g)));
+        assert!(most - least < 3.0, "{least} to {most}");
     }
 
     #[test]
