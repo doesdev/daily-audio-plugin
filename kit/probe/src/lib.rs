@@ -16,12 +16,13 @@ mod against;
 pub mod chain;
 mod late;
 mod levels;
+pub mod pictures;
 mod sweep;
 mod tones;
 pub mod wav;
 
 pub use against::{Against, Curve};
-pub use late::{Late, find_late};
+pub use late::{Late, find_late, find_whole};
 pub use levels::{Burst, Bursted, Hush, Hushed, Stepped, Steps};
 pub use sweep::{HARMONICS, Sweep, Swept};
 pub use tones::{Pair, Tone, Tones};

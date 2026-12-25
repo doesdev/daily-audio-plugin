@@ -15,14 +15,22 @@ use std::path::{Path, PathBuf};
 /// The file for every DAP plugin. A plugin's own is its name.
 const ALL: &str = "Every plugin";
 
-/// Where defaults are kept on this machine, if anywhere can be found.
-pub fn dir() -> Option<PathBuf> {
+/// Where everything a person keeps is kept on this machine, if anywhere
+/// can be found: under the roaming application data on Windows, the
+/// configuration folder elsewhere.
+pub fn home() -> Option<PathBuf> {
     let home = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"));
     let base = std::env::var_os("APPDATA")
         .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
         .map(PathBuf::from)
         .or_else(home)?;
-    Some(base.join(crate::HOME).join("Defaults"))
+    // Not the vendor's name: see `crate::HOME`.
+    Some(base.join(crate::HOME))
+}
+
+/// Where defaults are kept.
+pub fn dir() -> Option<PathBuf> {
+    Some(home()?.join("Defaults"))
 }
 
 fn file(dir: &Path, plugin: Option<&str>) -> PathBuf {

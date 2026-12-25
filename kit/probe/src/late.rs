@@ -74,6 +74,50 @@ pub fn find_late(before: &[f32], after: &[f32], most: usize) -> Option<Late> {
     })
 }
 
+/// Where in `within` the whole of `sound` lies, and how nearly what is
+/// there is that sound, from 0 to 1: for one that was played and then
+/// recorded with nothing done to it but its loudness.
+pub fn find_whole(sound: &[f32], within: &[f32]) -> Option<(usize, f64)> {
+    let places = within.len().checked_sub(sound.len())? + 1;
+    let own: f64 = sound.iter().map(|x| (*x as f64).powi(2)).sum();
+    if own <= 0.0 {
+        return None;
+    }
+    let size = (within.len() + 1).next_power_of_two();
+    let fft = Fft::new(size);
+    // Both through one transform, as the two parts of a complex sound.
+    let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
+    re.iter_mut()
+        .zip(within)
+        .for_each(|(to, x)| *to = *x as f64);
+    im.iter_mut().zip(sound).for_each(|(to, x)| *to = *x as f64);
+    fft.run(&mut re, &mut im, false);
+    let (mut cr, mut ci) = (vec![0.0; size], vec![0.0; size]);
+    for k in 0..size {
+        let m = (size - k) % size;
+        let (wr, wi) = ((re[k] + re[m]) * 0.5, (im[k] - im[m]) * 0.5);
+        let (sr, si) = ((im[k] + im[m]) * 0.5, (re[m] - re[k]) * 0.5);
+        cr[k] = wr * sr + wi * si;
+        ci[k] = wi * sr - wr * si;
+    }
+    fft.run(&mut cr, &mut ci, true);
+    let mut there: f64 = within[..sound.len()]
+        .iter()
+        .map(|x| (*x as f64).powi(2))
+        .sum();
+    let mut best = (0, 0.0f64);
+    for at in 0..places {
+        let alike = cr[at] / size as f64 / (own * there.max(own * 1e-9)).sqrt();
+        if alike > best.1 {
+            best = (at, alike);
+        }
+        if let Some(next) = within.get(at + sound.len()) {
+            there += (*next as f64).powi(2) - (within[at] as f64).powi(2);
+        }
+    }
+    Some((best.0, best.1.min(1.0)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -133,5 +177,28 @@ mod tests {
         let late = find_late(&one, &other, 16_384).unwrap();
         assert!(late.sure < 0.1, "{late:?}");
         assert_eq!(find_late(&one, &vec![0.0; N], 100), None);
+    }
+
+    #[test]
+    fn a_sound_is_found_where_it_was_played_with_louder_all_round_it() {
+        let mut next = made::noise(5);
+        let sound: Vec<f32> = (0..6000)
+            .map(|i| (i as f32 * 0.13).sin() * (i as f32 / 9000.0) * 0.1)
+            .collect();
+        let mut within: Vec<f32> = (0..10_000).map(|_| next() as f32).collect();
+        for (to, x) in within[2345..].iter_mut().zip(&sound) {
+            *to = x * 0.5;
+        }
+        let (at, alike) = find_whole(&sound, &within).expect("it is there");
+        assert_eq!(at, 2345);
+        assert!(alike > 0.999, "{alike}");
+        within[2345..8345]
+            .iter_mut()
+            .for_each(|x| *x = next() as f32);
+        assert!(
+            find_whole(&sound, &within).unwrap().1 < 0.2,
+            "it is not there"
+        );
+        assert_eq!(find_whole(&within, &sound), None, "it cannot be there");
     }
 }
