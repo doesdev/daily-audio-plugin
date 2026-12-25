@@ -43,6 +43,9 @@ pub struct Other {
 pub enum Step {
     Ours(Ours),
     Other(Other),
+    /// What this was built too early to know, as it was written: the
+    /// steps of any lanes it holds are still to be had.
+    More(Value),
 }
 
 /// Where a chain ends.
@@ -60,7 +63,8 @@ pub enum End {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Chain {
     pub steps: Vec<Step>,
-    pub end: End,
+    /// Where it says it ends, if it does.
+    pub end: Option<End>,
 }
 
 fn words(value: &Value, key: &str) -> String {
@@ -128,6 +132,8 @@ impl Step {
     pub fn read(value: &Value) -> Option<Self> {
         match value.get("kind").and_then(Value::as_str)? {
             "ours" => Some(Self::Ours(Ours::read(value))),
+            // More than one is held in is no chain of anybody's.
+            _ if value.to_string().len() > WORDS => None,
             "other" => Some(Self::Other(Other {
                 name: words(value, "name"),
                 maker: words(value, "maker"),
@@ -145,7 +151,7 @@ impl Step {
                     .map(str::to_string)
                     .collect(),
             })),
-            _ => None,
+            _ => Some(Self::More(value.clone())),
         }
     }
 
@@ -161,6 +167,7 @@ impl Step {
                 "notes": other.notes,
                 "pictures": other.pictures,
             }),
+            Self::More(value) => value.clone(),
         }
     }
 
@@ -169,7 +176,29 @@ impl Step {
             Self::Ours(ours) => ours.label(),
             Self::Other(other) if other.name.is_empty() => "Something else".into(),
             Self::Other(other) => other.name.clone(),
+            Self::More(value) => match words(value, "name") {
+                name if name.is_empty() => "Something else".into(),
+                name => name,
+            },
         }
+    }
+
+    // It, or the steps of its lanes, one lane after another.
+    fn laid(&self, deep: usize, out: &mut Vec<Self>) {
+        let lanes = match self {
+            Self::More(value) if deep > 0 => value.get("lanes").and_then(Value::as_array),
+            _ => None,
+        };
+        let Some(lanes) = lanes else {
+            return out.push(self.clone());
+        };
+        let steps = lanes
+            .iter()
+            .filter_map(|lane| lane.get("steps")?.as_array())
+            .flatten();
+        steps
+            .filter_map(Self::read)
+            .for_each(|step| step.laid(deep - 1, out));
     }
 }
 
@@ -201,11 +230,29 @@ impl Chain {
                 .take(STEPS)
                 .collect(),
             end: match end.and_then(|end| end.get("kind")).and_then(Value::as_str) {
-                Some("itself") => End::Itself,
-                Some("ours") => End::Ours(Ours::read(end.unwrap_or(&Value::Null))),
-                _ => End::Here,
+                Some("itself") => Some(End::Itself),
+                Some("ours") => Some(End::Ours(Ours::read(end.unwrap_or(&Value::Null)))),
+                Some("here") => Some(End::Here),
+                _ => None,
             },
         }
+    }
+
+    /// Where it ends: one that does not say, and is not told by a
+    /// sender, is held whole by the plugin that tells it.
+    pub fn ends(&self, by_a_sender: bool) -> End {
+        self.end.clone().unwrap_or(match by_a_sender {
+            true => End::Here,
+            false => End::Itself,
+        })
+    }
+
+    /// Its steps in one row, those of lanes one lane after another.
+    pub fn laid_out(&self) -> Vec<Step> {
+        let mut out = Vec::new();
+        self.steps.iter().for_each(|step| step.laid(4, &mut out));
+        out.truncate(STEPS);
+        out
     }
 
     pub fn parse(text: &str) -> Self {
@@ -213,15 +260,18 @@ impl Chain {
     }
 
     pub fn write(&self) -> Value {
-        json!({
-            "chain": 1,
+        let mut out = json!({
+            "form": 1,
             "steps": self.steps.iter().map(Step::write).collect::<Vec<_>>(),
-            "end": match &self.end {
+        });
+        if let Some(end) = &self.end {
+            out["end"] = match end {
                 End::Here => json!({ "kind": "here" }),
                 End::Itself => json!({ "kind": "itself" }),
                 End::Ours(ours) => ours.write(),
-            },
-        })
+            };
+        }
+        out
     }
 }
 
@@ -253,7 +303,7 @@ mod tests {
                     pictures: vec!["a1b2.png".into()],
                 }),
             ],
-            end: End::Ours(kick()),
+            end: Some(End::Ours(kick())),
         };
         assert_eq!(Chain::parse(&chain.write().to_string()), chain);
         let Step::Other(other) = &chain.steps[1] else {
@@ -267,20 +317,41 @@ mod tests {
     }
 
     #[test]
-    fn what_it_does_not_know_is_passed_over() {
+    fn what_it_does_not_know_does_no_harm() {
         for (text, steps, end) in [
-            ("", 0, End::Here),
-            ("[1]", 0, End::Here),
-            (r#"{"end":{"kind":"itself"},"lanes":2}"#, 0, End::Itself),
+            ("", 0, None),
+            ("[1]", 0, None),
             (
-                r#"{"steps":[{"kind":"lanes"},{"kind":"other","more":1}]}"#,
-                1,
-                End::Here,
+                r#"{"end":{"kind":"itself"},"lanes":2}"#,
+                0,
+                Some(End::Itself),
             ),
+            (r#"{"end":{"kind":"moon"}}"#, 0, None),
+            (r#"{"steps":[{"name":"no kind"}, 3]}"#, 0, None),
+            (r#"{"steps":[{"kind":"other","more":1}]}"#, 1, None),
         ] {
             let chain = Chain::parse(text);
             assert_eq!((chain.steps.len(), chain.end), (steps, end), "{text}");
         }
+        assert_eq!(Chain::default().ends(true), End::Here);
+        assert_eq!(Chain::default().ends(false), End::Itself);
+    }
+
+    #[test]
+    fn the_steps_of_lanes_are_not_lost() {
+        let text = r#"{"form":1,"live":true,"steps":[
+            {"kind":"ours","plugin":"Undertow","uid":"811","id":"52","on":true},
+            {"kind":"split","name":"By pitch","at":[150],"lanes":[
+                {"name":"Lows","steps":[{"kind":"other","name":"A"}]},
+                {"name":"The rest","steps":[
+                    {"kind":"other","name":"B"},{"kind":"hologram","name":"C"}]}]},
+            {"kind":"other","name":"D"}]}"#;
+        let chain = Chain::parse(text);
+        assert_eq!(chain.steps.len(), 3);
+        assert_eq!(chain.steps[1].label(), "By pitch");
+        let names: Vec<String> = chain.laid_out().iter().map(Step::label).collect();
+        assert_eq!(names, ["Undertow", "A", "B", "C", "D"]);
+        assert_eq!(Chain::parse(&chain.write().to_string()), chain);
     }
 
     #[test]

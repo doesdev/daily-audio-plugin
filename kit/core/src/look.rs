@@ -775,6 +775,7 @@ fn about(spec: &Spec, shared: &Shared, keep: Option<&Keep>) -> String {
         line(&["in", &info.audio_in.to_string()]),
         line(&["out", &info.audio_out.to_string()]),
         line(&["own", &spec.own.to_string()]),
+        line(&["settings", &spec.params.len().to_string()]),
     ];
     if spec.sender {
         lines.push("sender\t1".into());
@@ -826,8 +827,9 @@ impl Row {
                 kind: Kind::Level,
                 ..blank
             }),
-            "fraction" => Some(blank.fraction()),
-            _ => return None,
+            // One this was built too early to know is still a row, or
+            // every value after it would be taken for another's.
+            _ => Some(blank.fraction()),
         };
         Some(Self {
             key: key.clone(),
@@ -893,6 +895,9 @@ pub struct About {
     pub sender: bool,
     /// How many of the settings are its own and not the kit's.
     pub own: usize,
+    /// How many settings it has in all: there is only room to tell of
+    /// some of them where there are very many.
+    pub in_all: usize,
     /// Its settings, and after them its meters.
     pub rows: Vec<Row>,
     /// What it says a chain is made of, if it does.
@@ -916,6 +921,7 @@ impl About {
                 "in" => out.inputs = number() as u32,
                 "out" => out.outputs = number() as u32,
                 "own" => out.own = number() as usize,
+                "settings" => out.in_all = number() as usize,
                 "sender" => out.sender = true,
                 "chain" => out.chain = Some(first),
                 "setting" | "meter" => out.rows.extend(Row::read(&parts)),
@@ -1511,6 +1517,19 @@ mod tests {
         set.shared.scope().links.set_track("Bass 2");
         set.tend();
         assert_eq!(set.look.about().named.track, "Bass 2");
+    }
+
+    #[test]
+    fn a_row_of_a_kind_it_does_not_know_keeps_its_place() {
+        let about = About::read(
+            "settings\t2113\n\
+             setting\tcutoff\tCutoff\tTone\t0.5\t\ttable\t0=Off\t1=On\n\
+             setting\tmix\tMix\t\t1\t\tfraction",
+        );
+        assert_eq!(about.in_all, 2113);
+        let keys: Vec<&str> = about.rows.iter().map(|row| row.key.as_str()).collect();
+        assert_eq!(keys, ["cutoff", "mix"]);
+        assert_eq!(about.rows[0].text(0.25), about.rows[1].text(0.25));
     }
 
     #[test]

@@ -98,8 +98,9 @@ pub enum Said {
         key: String,
         plain: f64,
     },
-    /// Let yourself be looked at (`crate::look`).
-    Look,
+    /// Let the one with this number be looked at (`crate::look`):
+    /// yourself, or one that you hold.
+    Look(u64),
 }
 
 pub fn encode(said: &Said) -> String {
@@ -126,7 +127,7 @@ pub fn encode(said: &Said) -> String {
             let plugin = plugin.replace(['\t', '\n'], " ");
             format!("{MAGIC}\ttake\t{plugin}\t{key}\t{plain}")
         }
-        Said::Look => format!("{MAGIC}\tlook"),
+        Said::Look(uid) => format!("{MAGIC}\tlook\t{uid}"),
     }
 }
 
@@ -172,7 +173,7 @@ pub fn decode(text: &str) -> Option<Said> {
             key: parts.next()?.to_string(),
             plain: parts.next()?.parse().ok()?,
         },
-        "look" => Said::Look,
+        "look" => Said::Look(parts.next()?.parse().ok()?),
         _ => return None,
     };
     Some(said)
@@ -262,7 +263,7 @@ impl Links {
     /// (`crate::look`). One from before that was thought of does not
     /// answer.
     pub fn have_look(&self, peer: u64) {
-        self.ask(peer, Said::Look);
+        self.ask(peer, Said::Look(peer));
     }
 
     /// The group setting `index` is in: 0 for none.
@@ -490,7 +491,8 @@ impl Station {
                     self.announce(links);
                 }
             }
-            Said::Look => shared.scope().looks.wanted(),
+            Said::Look(uid) if uid == links.own() => shared.scope().looks.wanted(),
+            Said::Look(_) => {}
             Said::Leave { key } => {
                 if let Some(index) = self.index_of(&key) {
                     links.set_group(index, 0);
