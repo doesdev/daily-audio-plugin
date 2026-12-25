@@ -148,6 +148,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Chain | yes | yes | no | no | no | no | yes | no | yes | no | no | no | no | no | yes |
+| Off Script | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
 
 A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).

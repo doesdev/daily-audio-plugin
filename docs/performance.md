@@ -47,6 +47,7 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on 28 November 20
 | Rounds (22 December), at its defaults, the suite's phrase | 0.56% | 1.04% |
 | Rough Patch (23 December), at its defaults, the suite's phrase | 1.7% | 2.9% |
 | Seating Plan (24 December), at its defaults, the suite's phrase | 0.62% | 1.28% |
+| Off Script (25 December), at its defaults, the suite's phrase | 0.37% | 0.66% |
 
 Seating Plan's worst block is the one in which a frame's notes are gathered and its bins seated, which is done all at once where the kit's transform is spread over a sixteenth of a frame: 12.5% of a block of 16 at 48 kHz and 32% at 96 kHz, under the half the suite allows. Spreading that work over the next few blocks as the transform's is would bring it down, if a smaller buffer or a higher rate needs it.
 

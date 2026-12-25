@@ -1,0 +1,70 @@
+{
+  "plugin": "off-script",
+  "kind": "Echo in time with the song",
+  "leaders": [
+    {
+      "who": "Soundtoys EchoBoy",
+      "does": "Thirty echo styles, a note value locked to the song's tempo with a switch, and a Rhythm Editor graph of up to 16 repeats whose timing and loudness are shaped; what goes in is all echoed",
+      "source": "https://www.soundtoys.com/product/echoboy/"
+    },
+    {
+      "who": "iZotope DDLY Dynamic Delay",
+      "does": "Sends what is above a threshold to one delay and what is below it to another, each with its own rhythmic setting: the level decides which echo a sound gets",
+      "source": "https://www.musictech.net/reviews/izotope-ddly-review/"
+    },
+    {
+      "who": "Initial Audio Dynamic Delay",
+      "does": "Ducks its echoes while the input is over a threshold, so they are heard clearly once it falls under, with timings and feedback for each side",
+      "source": "https://www.kvraudio.com/product/dynamic-delay-by-initial-audio"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "One time round the part: the level usual at each place drawn dashed, the level this time solid, what went past it and was sent marked over it, and each of its echoes standing where and as loud as it will land, wrapped round the bar. EchoBoy draws its taps and DDLY its two lines; neither shows why a moment was echoed."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value; Time is a note of the song as EchoBoy's is when locked."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit; forgotten when the editor closes, as everywhere in the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about, and the glass says in words what has been learned and what it is waiting for."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the round turns purple where a held setting shapes it."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Six of its own, each a use; EchoBoy has thirty styles before its presets. More once a person has said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It sends both sides alike by one share, so what is echoed keeps its place in the field; sending the middle and the sides apart would split a hit's front from its width",
+    "tube": "There is no valve in it: each echo is the sound as it was, its top taken off a little",
+    "transformer": "There is no transformer in it: each echo is the sound as it was, its top taken off a little",
+    "quality": "It bends nothing: what is sent is the sound at a share eased over milliseconds, and the echo a line read at a gain through one gentle pole, which make no harmonics for an oversampler to keep from folding",
+    "levels": "How hard the sound goes in changes nothing, since each place is measured against itself; Margin, Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true,
+    "eq": "Tone is the one filter an echo needs, a little more taken off each time round; an equaliser on the echoes would be a second picture with nothing to do with the habit, and the kit's is a plugin of its own",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the habit is learned and the echo read the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true
+  }
+}
