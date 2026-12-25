@@ -229,3 +229,18 @@ fn a_band_that_is_off_has_no_effect_whatever_it_is_set_to() {
         assert!((want - cut[i + late]).abs() < 1e-4, "sample {i}");
     }
 }
+
+#[test]
+fn what_a_steel_shelf_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and with a low shelf on steel pushed as far as it goes.
+    the_bend_leaves_no_offset::<YokeEq>(&[]);
+    the_bend_leaves_no_offset::<YokeEq>(&[
+        (yoke_eq::BAND + yoke_eq::SHAPE, 1.0),
+        (yoke_eq::BAND + yoke_eq::HZ, 100.0),
+        (yoke_eq::BAND + yoke_eq::GAIN, 12.0),
+        (yoke_eq::DRIVE, 100.0),
+        (yoke_eq::SIZE, 500.0),
+        (yoke_eq::IRON, 100.0),
+    ]);
+}
