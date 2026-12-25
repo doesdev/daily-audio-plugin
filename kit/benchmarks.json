@@ -2423,6 +2423,34 @@
         "each_harmonic_is_as_strong_as_the_bend_makes_it",
         "what_has_not_changed_since_comes_back_to_the_bit_moves_and_all"
       ]
+    },
+    {
+      "id": "held",
+      "what": "One plugin holding others that are installed, and running them as a host does",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Blue Cat's PatchWork",
+          "does": "Paid. Holds up to 64 plugins in series with 8 rows side by side, in several formats, on several cores at once if asked, each with a bypass, presets and its latency made up for, and shows their editors",
+          "source": "https://www.bluecataudio.com/Doc/Product_PatchWork/"
+        },
+        {
+          "who": "DDMF Metaplugin",
+          "does": "Paid. Holds plugins, instruments among them, wired to one another freely, with a list of their settings for a host to automate",
+          "source": "https://www.ddmf.eu/pdfmanuals/MetapluginManual.pdf"
+        }
+      ],
+      "ours": "A crate that opens an installed CLAP, ours or another maker's, and runs it in this process: its settings in its own words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file what it plays when run directly, to the last bit. What is installed is listed without opening any of it.",
+      "verdict": "under",
+      "gap": "CLAP alone, where the leaders hold VST3s too. No editor is shown. One plugin at a time, with nothing yet to put them in a row, and no plugin of ours uses it. No other maker's plugin has been tried.",
+      "next": "Several in a row with their latency made up for, then their editors, in Kit Chain. VST3 after that.",
+      "proof": [
+        "held_from_its_own_file_it_is_what_it_is_run_directly",
+        "a_plugin_is_told_which_thread_it_is_on",
+        "what_one_saves_another_opens_with",
+        "what_is_installed_is_listed_by_name_and_not_opened",
+        "a_block_allocates_nothing"
+      ]
     }
   ]
 }

@@ -296,6 +296,14 @@ Every plugin can be looked at by another (`kit::look`, `docs/decisions/0018`), w
 
 `kit-probe` is what is made of it: `against` reads gain, phase and what was added from whatever is playing; `sweep`, `tones` and `levels` make test sounds and read what came back; `late` finds how late a sound is; `chain` and `pictures` are what a person says a chain is. None of it is for the audio thread. Kit Introspect is both of these with a face, and what it writes down is in `docs/captures.md`.
 
+### Holding another plugin
+
+`kit-hold` runs plugins that are installed on the machine, ours and other makers', as a host does (`docs/decisions/0019`). It is what Kit Chain will stand on. `kit_hold::installed(&kit_hold::folders())` lists what there is by the names of the files and opens none of it. `Library::open(file)` opens one, or says why not in words a page can show, and `library.make(id)` gives a `Held`.
+
+A `Held` belongs to the thread that made it: `settings`, `value`, `words` and `read` in the plugin's own words, `save` and `open`, `latency`, `tail`, `rendering`, `on_track`, and `tend`, which has to be called now and then and says what the plugin has asked for. `held.start(rate, block)` gives a `Runs` for the audio thread: fill `input` and `key`, move settings with `set`, and `block` plays, with nothing allocated on this side. Let the `Runs` go, off the audio thread, to stop it.
+
+In a test, `library.alone()` first: a plugin that is loaded has a kit of its own, and would otherwise be heard by whatever is open in a host.
+
 ### The partials of a frame
 
 `kit_dsp::find_partials(sizes, peaks, into, hz, &PartialShape { .. })` takes the amplitudes of a frame's bins, `hz` apart, and puts the loudest partials in `into`, loudest first, as a pitch and an amplitude, and says how many. A partial is a peak whose top is found from the parabola through its three bins in dB; the shape says how far under the loudest and how quiet a peak may be and still count, the highest pitch looked for, and how close and how much louder a neighbour must be for a peak to be its window's skirt. `peaks` is room to work in, made with half the bins' capacity in `prepare`, so nothing is allocated. Rough Patch reads roughness from what it finds, and Seating Plan tells a chord's notes apart by it.

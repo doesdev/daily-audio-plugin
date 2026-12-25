@@ -1,0 +1,29 @@
+[package]
+name = "kit-hold"
+version = "0.1.0"
+description = "Holds installed plugins and runs them, as a host does"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+clap-sys = "0.5"
+libloading = "0.8"
+
+[dev-dependencies]
+kit = { workspace = true }
+kit-clap = { workspace = true }
+kit-test = { workspace = true }
+
+# A plugin in a file of its own, for the tests to open.
+[[example]]
+name = "kit-hold-held"
+path = "examples/held.rs"
+crate-type = ["cdylib"]
+
+# A library that is no plugin.
+[[example]]
+name = "kit-hold-plain"
+path = "examples/plain.rs"
+crate-type = ["cdylib"]

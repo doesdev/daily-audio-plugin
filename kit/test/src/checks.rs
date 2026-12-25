@@ -1680,3 +1680,84 @@ pub fn loads_in_every_format<P: Plugin>() {
         "the CLAP sounds different from the plugin itself"
     );
 }
+
+// The library cargo built of `package`, which it leaves beside the
+// tests that use it.
+fn library_of(package: &str) -> std::path::PathBuf {
+    let tests = std::env::current_exe().expect("where the tests are");
+    tests.with_file_name(kit_hold::file_of(package))
+}
+
+/// Opened from the file that ships and held by another, as Kit Chain
+/// does, it plays what it plays when it is run directly, to the last
+/// bit: at its defaults, with every setting of its own moved while it
+/// plays, and as one that was opened with what that one saved.
+pub fn held_from_its_own_file_it_is_what_it_is_run_directly<P: Plugin>(package: &str) {
+    const BLOCK: usize = 256;
+    let library = kit_hold::Library::open(&library_of(package)).unwrap_or_else(|e| panic!("{e}"));
+    assert!(library.alone(), "it can be told to keep to itself");
+    let listed = library.plugins();
+    let this = listed.iter().find(|one| one.id == P::INFO.clap_id);
+    let this = this.expect("its library lists it");
+    assert_eq!(
+        [&*this.name, &*this.version],
+        [P::INFO.name, P::INFO.version]
+    );
+
+    let spec = Spec::of::<P>();
+    let mut direct = kit_clap::testing::Host::load::<P>(RATE, BLOCK);
+    let mut held = library.make(&this.id).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(held.settings().len(), spec.params.len());
+    let mut runs = held.start(RATE as f64, BLOCK).expect("it starts");
+    assert_eq!(held.latency(), direct.latency());
+
+    let sung = signals::sung(RATE);
+    let sung = &sung[..BLOCK * 200];
+    let notes = notes::<P>(RATE);
+    let (ins, outs) = held.channels();
+    let same = |runs: &mut kit_hold::Runs, direct: &mut kit_clap::testing::Host, when: &str| {
+        for (at, sound) in sung.chunks(BLOCK).enumerate() {
+            for ch in 0..ins {
+                runs.input(ch).copy_from_slice(sound);
+                direct.input(ch).copy_from_slice(sound);
+            }
+            let start = (at * BLOCK) as u32;
+            for e in notes
+                .iter()
+                .filter(|e| e.offset / BLOCK as u32 == at as u32)
+            {
+                let offset = e.offset - start;
+                direct.send(Event { offset, ..*e });
+                runs.midi(e.data, offset);
+            }
+            direct.block(BLOCK);
+            assert!(runs.block(BLOCK, None), "it plays");
+            for ch in 0..outs {
+                let pairs = runs.output(ch).iter().zip(direct.output(ch));
+                let parts = pairs.clone().position(|(a, b)| a.to_bits() != b.to_bits());
+                assert_eq!(parts, None, "{when}, block {at}, channel {ch}");
+            }
+        }
+    };
+    same(&mut runs, &mut direct, "at its defaults");
+
+    // Its own, and not the kit's after them: those send, and what is
+    // sent waits on another thread.
+    for (k, p) in P::PARAMS.iter().enumerate() {
+        let norm = 0.15 + 0.7 * (k as f64 * 0.37).fract();
+        direct.set(p.id, norm);
+        runs.set(p.id, p.plain(norm), 0);
+    }
+    same(&mut runs, &mut direct, "with its settings moved");
+
+    for p in spec.params {
+        assert_eq!(held.value(p.id), direct.value(p.id), "{}", p.key);
+    }
+    // One and then the other, as a project is closed and opened: two
+    // at once would each have to go by a name of its own.
+    let saved = held.save().expect("it saves");
+    drop((runs, held));
+    let another = library.make(&this.id).expect("another");
+    another.open(&saved).expect("it opens with what was saved");
+    assert_eq!(another.save().expect("and saves it"), saved);
+}

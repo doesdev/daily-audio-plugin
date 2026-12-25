@@ -15,6 +15,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - A person can say what a chain of plugins is made of, ours and others', and give pictures of it (`kit_probe::chain`, `kit_probe::pictures`).
 - `kit_dsp::Fft` can be used from outside the crate.
 - A linked instance tells the others what a person has called it.
+- `kit-hold` holds plugins that are installed on this machine and runs them, ours and other makers' CLAPs alike: their settings in their own words, what they save, how late they are, and their sound a block at a time (`docs/decisions/0019`). It is what Kit Chain will stand on, and no plugin uses it yet.
+- The suite opens every plugin from the file it ships as and holds it to playing what it plays when it is run directly, to the last bit, at its defaults and with its settings moved.
+- A test can tell a plugin it has loaded to keep to its own process, so that nothing it sends is heard in a host someone has open.
 - The suite holds every plugin to being looked at: it is what it was, to the sample, with nothing allocated.
 - The suite holds every plugin to what it sends and what it takes: what is sent is what it makes, in time with it, and a sidechain that is sent works it as one that is routed does.
 

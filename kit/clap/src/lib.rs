@@ -108,6 +108,12 @@ impl Descriptor {
     }
 }
 
+/// Keeps every instance this library makes to the process it is in
+/// (`kit::send::alone`).
+pub fn alone() {
+    kit::send::alone();
+}
+
 /// Call from the library's deinit: frees what the editor registered.
 pub fn unload() {
     kit_webui::unregister();
@@ -223,6 +229,13 @@ macro_rules! export {
                     return &FACTORY as *const _ as *const c_void;
                 }
                 ::std::ptr::null()
+            }
+
+            // A library has the kit to itself, so a test that opens one
+            // has to tell it, as it tells its own process.
+            #[unsafe(no_mangle)]
+            pub extern "C" fn dap_alone() {
+                $crate::alone();
             }
 
             #[allow(non_upper_case_globals)]
