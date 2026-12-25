@@ -5,18 +5,17 @@
 
 use brimful::{Brimful, GAIN_IN, HEAR, HEAR_TAKEN, HOLD, RIDE, ROUND};
 use kit::{Plugin, Runner};
+use kit_test::signals::made_mix;
 use kit_test::wav;
 use std::path::PathBuf;
 
-mod sounds;
-
-use sounds::{RATE, made_mix};
+const RATE: f32 = 48_000.0;
 
 fn main() -> std::io::Result<()> {
     let out = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "target/demos/brimful".into());
-    let dry = made_mix(8.0);
+    let dry = made_mix(RATE, 8.0);
     let demos: [(&str, &[(usize, f64)]); 6] = [
         ("driven-6-db", &[(GAIN_IN, 6.0)]),
         ("driven-12-db", &[(GAIN_IN, 12.0)]),
