@@ -7,10 +7,10 @@ use std::ffi::c_void;
 use std::sync::OnceLock;
 
 pub type Hwnd = *mut c_void;
-type Wndproc = unsafe extern "system" fn(Hwnd, u32, usize, isize) -> isize;
+pub(crate) type Wndproc = unsafe extern "system" fn(Hwnd, u32, usize, isize) -> isize;
 
 #[repr(C)]
-struct WndClassW {
+pub(crate) struct WndClassW {
     style: u32,
     wndproc: Option<Wndproc>,
     cls_extra: i32,
@@ -21,6 +21,24 @@ struct WndClassW {
     background: *mut c_void,
     menu_name: *const u16,
     class_name: *const u16,
+}
+
+impl WndClassW {
+    /// A class of this library's with nothing to it but what it does.
+    pub(crate) fn plain(wndproc: Wndproc, name: &'static [u16]) -> Self {
+        Self {
+            style: 0,
+            wndproc: Some(wndproc),
+            cls_extra: 0,
+            wnd_extra: 0,
+            instance: module(),
+            icon: std::ptr::null_mut(),
+            cursor: std::ptr::null_mut(),
+            background: std::ptr::null_mut(),
+            menu_name: std::ptr::null(),
+            class_name: name.as_ptr(),
+        }
+    }
 }
 
 windows_link::link!("user32.dll" "system" fn RegisterClassW(class: *const WndClassW) -> u16);
@@ -59,7 +77,7 @@ const TIMER_ID: usize = 1;
 
 type Tick = Box<dyn Fn()>;
 
-fn wide(s: &str) -> Vec<u16> {
+pub(crate) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 
@@ -69,7 +87,7 @@ fn class_name() -> &'static [u16] {
 }
 
 // This DLL's module handle: classes must belong to it, not the host.
-fn module() -> *mut c_void {
+pub(crate) fn module() -> *mut c_void {
     let anchor = module as fn() -> *mut c_void as *const u16;
     let mut handle = std::ptr::null_mut();
     unsafe { GetModuleHandleExW(FROM_ADDRESS | UNCHANGED_REFCOUNT, anchor, &mut handle) };
@@ -100,18 +118,7 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> i
 fn register() {
     static DONE: OnceLock<()> = OnceLock::new();
     DONE.get_or_init(|| {
-        let class = WndClassW {
-            style: 0,
-            wndproc: Some(wndproc),
-            cls_extra: 0,
-            wnd_extra: 0,
-            instance: module(),
-            icon: std::ptr::null_mut(),
-            cursor: std::ptr::null_mut(),
-            background: std::ptr::null_mut(),
-            menu_name: std::ptr::null(),
-            class_name: class_name().as_ptr(),
-        };
+        let class = WndClassW::plain(wndproc, class_name());
         unsafe { RegisterClassW(&class) };
     });
 }
@@ -119,6 +126,7 @@ fn register() {
 /// Classes a DLL registers outlive it unless removed; call on unload.
 pub fn unregister() {
     unsafe { UnregisterClassW(class_name().as_ptr(), module()) };
+    crate::knock::unregister();
 }
 
 /// A child window of `parent` that calls `tick` every `ms`.

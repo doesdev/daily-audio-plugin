@@ -19,6 +19,7 @@ use clap_sys::version::CLAP_VERSION;
 use kit::{Event, Plugin, Spec};
 use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 // An event the host hands in: each starts with its header.
 #[derive(Clone, Copy)]
@@ -101,12 +102,20 @@ unsafe extern "C" fn nothing(_: *const clap_host) {}
 #[derive(Default)]
 struct Told {
     track: RefCell<String>,
-    restarts: std::cell::Cell<u32>,
+    // Both may be asked for from any thread.
+    restarts: AtomicU32,
+    called: AtomicBool,
 }
 
 unsafe extern "C" fn restart_asked(host: *const clap_host) {
     if let Some(told) = unsafe { ((*host).host_data as *const Told).as_ref() } {
-        told.restarts.set(told.restarts.get() + 1);
+        told.restarts.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+unsafe extern "C" fn callback_asked(host: *const clap_host) {
+    if let Some(told) = unsafe { ((*host).host_data as *const Told).as_ref() } {
+        told.called.store(true, Ordering::Release);
     }
 }
 
@@ -242,6 +251,7 @@ impl Host {
             host_data: &*told as *const Told as *mut c_void,
             get_extension: Some(names_tracks),
             request_restart: Some(restart_asked),
+            request_callback: Some(callback_asked),
             ..no_host()
         });
         let plugin = create::<P>(desc.raw(), &*host);
@@ -580,7 +590,17 @@ impl Host {
 
     /// How many times the plugin has asked to be started again.
     pub fn restarts_asked(&self) -> u32 {
-        self.told.restarts.get()
+        self.told.restarts.load(Ordering::Relaxed)
+    }
+
+    /// As a host does when its own thread is free: calls the plugin
+    /// back, if it has asked for that. Whether it had.
+    pub fn free(&mut self) -> bool {
+        let asked = self.told.called.swap(false, Ordering::AcqRel);
+        if asked {
+            unsafe { self.raw().on_main_thread.expect("on_main_thread")(self.plugin) };
+        }
+        asked
     }
 
     /// As a host does when asked: stops the plugin, starts it again,

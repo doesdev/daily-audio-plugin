@@ -16,6 +16,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - `kit_dsp::Fft` can be used from outside the crate.
 - A linked instance tells the others what a person has called it.
 - `kit-hold` holds plugins that are installed on this machine and runs them, ours and other makers' CLAPs alike: their settings in their own words, what they save, how late they are, and their sound a block at a time (`docs/decisions/0019`). It is what Kit Chain will stand on, and no plugin uses it yet.
+- A plugin's own side can have work done on the host's own thread (`Hand::on_main`), and keep there what may only be touched there (`Home`).
+- A plugin's own side can say how late what it has made is (`Hand::later`), and the host is asked to start the plugin again as it is for a setting, with the editor open or shut (`docs/decisions/0020`).
+- A plugin that holds more than its settings and its parts can make the copy that a trial is run on (`Side::copier`).
 - The suite opens every plugin from the file it ships as and holds it to playing what it plays when it is run directly, to the last bit, at its defaults and with its settings moved.
 - A test can tell a plugin it has loaded to keep to its own process, so that nothing it sends is heard in a host someone has open.
 - The suite holds every plugin to being looked at: it is what it was, to the sample, with nothing allocated.

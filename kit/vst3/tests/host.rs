@@ -601,3 +601,111 @@ fn a_scale_the_host_sends_is_told_until_another_is() {
     host.send_scale(0, 0xAB5);
     assert_eq!(heard(&mut host), [0.0, f32::from(0xAB5u16)], "another");
 }
+
+// As late as its side says, which makes something on a thread of its
+// own and may only say so on the host's.
+struct Grown {
+    late: usize,
+    kept: Vec<f32>,
+    at: usize,
+}
+
+struct Grows {
+    host: std::thread::ThreadId,
+    given: bool,
+}
+
+impl kit::Side for Grows {
+    fn tick(&mut self, hand: &kit::Hand) {
+        if self.given {
+            return;
+        }
+        self.given = true;
+        let host = self.host;
+        hand.on_main(move |hand| {
+            assert_eq!(std::thread::current().id(), host);
+            hand.later(30);
+        });
+    }
+}
+
+impl Plugin for Grown {
+    const INFO: &'static Info = &Info {
+        name: "Grown",
+        clap_id: "dev.kit.grown",
+        vst3_processor: [0x1111_0021, 0x2222_0022, 0x3333_0023, 0x4444_0024],
+        vst3_controller: [0x5555_0025, 0x6666_0026, 0x7777_0027, 0x8888_0028],
+        ..*Follows::INFO
+    };
+    const PARAMS: &'static [Param] = &[];
+
+    fn new() -> Self {
+        Self {
+            late: 0,
+            kept: Vec::new(),
+            at: 0,
+        }
+    }
+
+    fn side() -> Option<Box<dyn kit::Side>> {
+        Some(Box::new(Grows {
+            host: std::thread::current().id(),
+            given: false,
+        }))
+    }
+
+    fn later(&mut self, frames: u32) {
+        self.late = frames as usize;
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {
+        self.kept = vec![0.0; self.late.max(1)];
+        self.at = 0;
+    }
+
+    fn latency(&self) -> u32 {
+        self.late as u32
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let (input, output) = block.io(0);
+        for (o, i) in output.iter_mut().zip(input) {
+            match self.late {
+                0 => *o = *i,
+                _ => {
+                    *o = std::mem::replace(&mut self.kept[self.at], *i);
+                    self.at = (self.at + 1) % self.late;
+                }
+            }
+        }
+    }
+}
+
+// Off Windows a VST3 has no way to the host's thread but the host's
+// own calls: see below.
+#[cfg(windows)]
+#[test]
+fn what_a_side_makes_on_the_hosts_thread_can_make_the_plugin_later() {
+    let ramp = vec![(1..=256).map(|i| i as f32).collect::<Vec<f32>>()];
+    let mut host = Host::load::<Grown>(48_000.0, 64);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    assert_eq!(host.restarts_asked(), 0, "the host is not yet free");
+    kit_webui::testing::pump(50);
+    // With nothing playing the host is asked all the same, once.
+    assert_eq!(host.restarts_asked(), 1);
+    assert_eq!(host.render(&ramp, 256, 64)[0], ramp[0]);
+
+    assert_eq!(host.restart(), 30);
+    let out = host.render(&ramp, 256, 64);
+    assert_eq!(out[0][30..], ramp[0][..226]);
+    kit_webui::testing::pump(20);
+    assert_eq!(host.restarts_asked(), 1, "it has what it asked for");
+}
+
+#[test]
+fn what_waits_for_the_hosts_thread_is_done_when_the_host_saves() {
+    let mut host = Host::load::<Grown>(48_000.0, 64);
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    host.save();
+    assert_eq!(host.restart(), 30);
+}

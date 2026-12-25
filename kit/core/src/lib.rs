@@ -16,6 +16,7 @@ mod board;
 pub mod defaults;
 pub mod denormal;
 mod eq;
+mod home;
 mod keep;
 mod learn;
 pub mod level;
@@ -38,6 +39,7 @@ pub use eq::{
     EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, eq_ahead, eq_band, eq_bands, eq_latency_ms,
     eq_length, eq_linear, eq_linears, eq_moved, eq_moves, eq_phase, eq_render, joined,
 };
+pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use learn::{LEARNABLE, Learn};
 pub use link::{Links, Peer};
@@ -53,6 +55,6 @@ pub use param::{
 };
 pub use plugin::{Adopted, Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Scale, Transport, source};
-pub use scope::{LONG, SCOPE, Scope};
+pub use scope::{LONG, OnLater, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};
-pub use side::{Ask, Back, Common, Desk, Hand, Others, Reach, Side};
+pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

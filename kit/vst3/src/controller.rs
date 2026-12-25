@@ -112,6 +112,17 @@ pub struct Controller {
     // The track the host says this is on. It may say before the
     // processor has handed its scope over, so it is kept to pass on.
     track: RefCell<String>,
+    // How a plugin whose own side makes it later has the host asked
+    // with its editor shut: the side says so from any thread, and the
+    // host is only to be asked on its own.
+    #[cfg(windows)]
+    knock: RefCell<Option<kit_webui::Knock>>,
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        self.stop_hearing();
+    }
 }
 
 impl Class for Controller {
@@ -185,8 +196,10 @@ impl IConnectionPointTrait for Controller {
     unsafe fn notify(&self, message: *mut IMessage) -> tresult {
         match crate::connect::accept(message) {
             Some(scope) => {
+                self.stop_hearing();
                 *self.scope.borrow_mut() = Some(scope);
                 self.tell_track();
+                self.hear_of_later();
                 kResultOk
             }
             None => kResultFalse,
@@ -201,6 +214,33 @@ impl Controller {
         let track = self.track.borrow();
         if let (false, Some(scope)) = (track.is_empty(), self.scope.borrow().as_ref()) {
             scope.links.set_track(&track);
+        }
+    }
+
+    // From when the scope is here: only a plugin with a side can be
+    // later for any other reason than a setting.
+    fn hear_of_later(&self) {
+        #[cfg(windows)]
+        if let Some(scope) = self.scope.borrow().as_ref().filter(|s| s.side().is_some()) {
+            let (handler, link) = (self.handler.clone(), self.scope.clone());
+            let knock = kit_webui::Knock::new(move || {
+                ask_restart(&handler, &link);
+            });
+            if let Some(knocker) = knock.as_ref().map(kit_webui::Knock::knocker) {
+                scope.on_later(Some(std::sync::Arc::new(move |_: &kit::Scope| {
+                    knocker.knock()
+                })));
+            }
+            *self.knock.borrow_mut() = knock;
+        }
+    }
+
+    fn stop_hearing(&self) {
+        #[cfg(windows)]
+        if self.knock.borrow_mut().take().is_some()
+            && let Some(scope) = self.scope.borrow().as_ref()
+        {
+            scope.on_later(None);
         }
     }
 
@@ -223,6 +263,8 @@ impl Controller {
                 false => Rc::new([]),
             },
             track: RefCell::default(),
+            #[cfg(windows)]
+            knock: RefCell::default(),
         }
     }
 
@@ -254,6 +296,7 @@ impl IPluginBaseTrait for Controller {
     }
 
     unsafe fn terminate(&self) -> tresult {
+        self.stop_hearing();
         self.handler.borrow_mut().take();
         kResultOk
     }

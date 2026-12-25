@@ -188,7 +188,49 @@ pub fn create<P: Plugin>(
     }
 }
 
-unsafe extern "C" fn init(_: *const clap_plugin) -> bool {
+// The host, to be asked for what may be asked of it from any thread.
+#[derive(Clone, Copy)]
+struct Asked(*const clap_host);
+
+// Safety: only `request_callback` and `request_restart` are asked of
+// it, which the format lets any thread do, and nobody has one of these
+// once the instance has gone (`destroy`).
+unsafe impl Send for Asked {}
+unsafe impl Sync for Asked {}
+
+impl Asked {
+    fn call_back(&self) {
+        if let Some(host) = unsafe { self.0.as_ref() }
+            && let Some(ask) = host.request_callback
+        {
+            unsafe { ask(host) };
+        }
+    }
+
+    fn restart(&self) {
+        if let Some(host) = unsafe { self.0.as_ref() }
+            && let Some(ask) = host.request_restart
+        {
+            unsafe { ask(host) };
+        }
+    }
+}
+
+// The first call in which the host may be asked for anything.
+unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
+    let Some(core) = (unsafe { Core::from(plugin) }) else {
+        return false;
+    };
+    let Some(desk) = &core.desk else { return true };
+    let host = Asked(core.host);
+    core.shared
+        .scope()
+        .on_later(Some(Arc::new(move |scope: &kit::Scope| {
+            if scope.restart_due() {
+                host.restart();
+            }
+        })));
+    desk.knock_with(move || host.call_back());
     true
 }
 
@@ -197,6 +239,8 @@ unsafe extern "C" fn destroy<P: Plugin>(plugin: *const clap_plugin) {
         return;
     };
 
+    // The scope may be held for longer than the host is there.
+    this.core.shared.scope().on_later(None);
     #[cfg(windows)]
     this.core.gui.borrow_mut().take();
     drop(unsafe { Box::from_raw(this as *const Instance<P> as *mut Instance<P>) });
@@ -212,6 +256,9 @@ unsafe extern "C" fn activate<P: Plugin>(
         return false;
     };
 
+    if let Some(desk) = &this.core.desk {
+        desk.reach().errands();
+    }
     let common = this.core.desk.as_ref().and_then(Desk::common);
     let mut runner = Runner::<P>::joined(rate as f32, (max as usize).max(1), common.as_ref());
     // The settings as they are now, which a project or the editor may
@@ -220,11 +267,11 @@ unsafe extern "C" fn activate<P: Plugin>(
     // asked to start it again for a new latency does it here.
     this.core.shared.scope().sends.tend(&this.core.shared);
     this.core.shared.snapshot(&mut runner.params);
+    runner.watch(this.core.shared.scope());
     match this.core.rendering.load(Ordering::Acquire) {
         true => runner.set_rendering(true),
         false => runner.settle(),
     }
-    runner.watch(this.core.shared.scope());
     runner.keep(this.core.keep.clone());
     if let Some(back) = this.core.desk.as_ref().and_then(Desk::back) {
         runner.send_back_to(back);
@@ -269,7 +316,15 @@ unsafe extern "C" fn reset<P: Plugin>(plugin: *const clap_plugin) {
     }
 }
 
-unsafe extern "C" fn on_main_thread(_: *const clap_plugin) {}
+unsafe extern "C" fn on_main_thread(plugin: *const clap_plugin) {
+    // Not held: the instance may go while one of them is done.
+    let reach = unsafe { Core::from(plugin) }
+        .and_then(|core| core.desk.as_ref())
+        .map(Desk::reach);
+    if let Some(reach) = reach {
+        reach.errands();
+    }
+}
 
 unsafe extern "C" fn get_extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
     if id.is_null() {

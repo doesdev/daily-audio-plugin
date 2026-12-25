@@ -8,8 +8,12 @@ use crate::look::Looks;
 use crate::send::Sends;
 use crate::side::Reach;
 use crate::{Learn, Links};
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// Told that the plugin's side says it is later or earlier than it was
+/// (`Scope::on_later`).
+pub type OnLater = Arc<dyn Fn(&Scope) + Send + Sync>;
 
 /// How many samples are kept each way: enough for a wave on the glass
 /// and for a spectrum of a thousand bins.
@@ -61,8 +65,12 @@ pub struct Scope {
     // key last prepared, the last one the host was asked to restart
     // for, and how many controls the editor has hold of.
     wanted: AtomicU32,
-    settled: AtomicU32,
-    asked: AtomicU32,
+    settled: AtomicU64,
+    asked: AtomicU64,
+    // How late the plugin's side has said it is (`Hand::later`), and
+    // how whoever can ask the host is told that it has.
+    later: AtomicU32,
+    on_later: Mutex<Option<OnLater>>,
     held: AtomicU32,
     // How much sound had gone by when a control was last taken hold of.
     held_since: AtomicU64,
@@ -99,8 +107,10 @@ impl Default for Scope {
             written: AtomicU64::new(0),
             rate: AtomicU32::new(0),
             wanted: AtomicU32::new(0),
-            settled: AtomicU32::new(0),
-            asked: AtomicU32::new(0),
+            settled: AtomicU64::new(0),
+            asked: AtomicU64::new(0),
+            later: AtomicU32::new(0),
+            on_later: Mutex::new(None),
             held: AtomicU32::new(0),
             held_since: AtomicU64::new(0),
             hears: AtomicU32::new(0),
@@ -135,10 +145,46 @@ impl Scope {
     }
 
     /// From wherever the settings are known: the latency key they ask
-    /// for now and the one the plugin was last prepared with.
-    pub fn latency(&self, wanted: u32, settled: u32) {
+    /// for now, and what the plugin was last prepared for, both as
+    /// `asks` puts them together.
+    pub fn latency(&self, wanted: u32, settled: u64) {
         self.wanted.store(wanted, Ordering::Relaxed);
         self.settled.store(settled, Ordering::Relaxed);
+    }
+
+    /// What makes one latency another: the key the settings give, and
+    /// how late the plugin's side says it is.
+    pub fn asks(key: u32, later: u32) -> u64 {
+        u64::from(later) << 32 | u64::from(key)
+    }
+
+    /// From the plugin's side: how late it now is. Whoever can ask the
+    /// host to start the plugin again is told at once.
+    pub(crate) fn later(&self, frames: u32) {
+        if self.later.swap(frames, Ordering::AcqRel) == frames {
+            return;
+        }
+        // Not held while it is told: a host may start the plugin again
+        // before it answers.
+        let tell = self.on_later.lock().ok().and_then(|tell| tell.clone());
+        if let Some(tell) = tell {
+            tell(self);
+        }
+    }
+
+    /// How late the plugin's side says it is.
+    pub fn is_later(&self) -> u32 {
+        self.later.load(Ordering::Acquire)
+    }
+
+    /// Has `tell` called when the plugin's side says it is later or
+    /// earlier than it was, from the thread it says so on: the side's
+    /// own or the host's. The format's wrapper has the host asked, if
+    /// `restart_due`, and takes this back before it goes.
+    pub fn on_later(&self, tell: Option<OnLater>) {
+        if let Ok(mut on_later) = self.on_later.lock() {
+            *on_later = tell;
+        }
     }
 
     /// From the editor: a control has been taken hold of (`true`) or
@@ -201,7 +247,7 @@ impl Scope {
     /// with, nothing is held, and it has not been asked for this one
     /// already. Asking is the caller's to do; this only says once.
     pub fn restart_due(&self) -> bool {
-        let wanted = self.wanted.load(Ordering::Relaxed);
+        let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), self.is_later());
         if wanted == self.settled.load(Ordering::Relaxed) {
             // Nothing to ask for, so the next change is asked afresh.
             self.asked.store(wanted, Ordering::Relaxed);
@@ -483,6 +529,30 @@ mod tests {
         scope.hold(true);
         scope.latency(20, 40);
         assert!(!scope.restart_due());
+    }
+
+    #[test]
+    fn a_side_that_says_it_is_later_is_asked_for_as_a_setting_is() {
+        let scope = Arc::new(Scope::default());
+        let told = Arc::new(AtomicU32::new(0));
+        let count = told.clone();
+        scope.on_later(Some(Arc::new(move |scope: &Scope| {
+            assert!(scope.restart_due());
+            count.fetch_add(1, Ordering::Relaxed);
+        })));
+        scope.latency(5, Scope::asks(5, 0));
+        scope.later(30);
+        scope.later(30);
+        assert_eq!(told.load(Ordering::Relaxed), 1);
+        assert!(!scope.restart_due(), "it has been asked for");
+        scope.latency(5, Scope::asks(5, 30));
+        assert!(!scope.restart_due(), "it has what it asked for");
+        // Thirty by the settings is not thirty by the side.
+        scope.latency(30, Scope::asks(5, 30));
+        assert!(scope.restart_due());
+        scope.on_later(None);
+        scope.later(0);
+        assert_eq!(told.load(Ordering::Relaxed), 1);
     }
 
     #[test]

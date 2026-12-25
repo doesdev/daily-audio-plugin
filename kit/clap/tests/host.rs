@@ -429,3 +429,107 @@ fn a_sidechain_in_doubles_is_heard() {
         assert!((got - (x + 0.25)).abs() < 4e-8, "{got}");
     }
 }
+
+// As late as its side says, which makes something on a thread of its
+// own and may only say so on the host's.
+struct Grown {
+    late: usize,
+    kept: Vec<f32>,
+    at: usize,
+}
+
+struct Grows {
+    host: std::thread::ThreadId,
+    given: bool,
+}
+
+impl kit::Side for Grows {
+    fn tick(&mut self, hand: &kit::Hand) {
+        if self.given {
+            return;
+        }
+        self.given = true;
+        let host = self.host;
+        hand.on_main(move |hand| {
+            assert_eq!(std::thread::current().id(), host);
+            hand.later(30);
+        });
+    }
+}
+
+impl Plugin for Grown {
+    const INFO: &'static Info = &Info {
+        name: "Grown",
+        clap_id: "dev.kit.grown",
+        vst3_processor: [0x1111_0021, 0x2222_0022, 0x3333_0023, 0x4444_0024],
+        vst3_controller: [0x5555_0025, 0x6666_0026, 0x7777_0027, 0x8888_0028],
+        ..*Follows::INFO
+    };
+    const PARAMS: &'static [Param] = &[];
+
+    fn new() -> Self {
+        Self {
+            late: 0,
+            kept: Vec::new(),
+            at: 0,
+        }
+    }
+
+    fn side() -> Option<Box<dyn kit::Side>> {
+        Some(Box::new(Grows {
+            host: std::thread::current().id(),
+            given: false,
+        }))
+    }
+
+    fn later(&mut self, frames: u32) {
+        self.late = frames as usize;
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {
+        self.kept = vec![0.0; self.late.max(1)];
+        self.at = 0;
+    }
+
+    fn latency(&self) -> u32 {
+        self.late as u32
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let (input, output) = block.io(0);
+        for (o, i) in output.iter_mut().zip(input) {
+            match self.late {
+                0 => *o = *i,
+                _ => {
+                    *o = std::mem::replace(&mut self.kept[self.at], *i);
+                    self.at = (self.at + 1) % self.late;
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_side_makes_on_the_hosts_thread_can_make_the_plugin_later() {
+    let ramp = vec![(1..=256).map(|i| i as f32).collect::<Vec<f32>>()];
+    let mut host = Host::load::<Grown>(48_000.0, 64);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    // It asks to be called back, and until it is nothing is changed.
+    let mut before = host.restarts_asked();
+    while !host.free() {
+        assert_eq!(before, 0);
+        before = host.restarts_asked();
+        assert!(std::time::Instant::now() < until, "it never asked");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    // With nothing playing the host is asked all the same, once.
+    assert_eq!(host.restarts_asked(), 1);
+    assert_eq!(host.latency(), 0);
+    assert_eq!(host.render(&ramp, 256, 64)[0], ramp[0]);
+    assert_eq!(host.restarts_asked(), 1);
+
+    assert_eq!(host.restart(), 30);
+    let out = host.render(&ramp, 256, 64);
+    assert_eq!(out[0][30..], ramp[0][..226]);
+    assert_eq!(host.restarts_asked(), 1, "it has what it asked for");
+}

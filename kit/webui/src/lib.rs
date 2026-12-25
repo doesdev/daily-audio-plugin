@@ -11,6 +11,8 @@ pub mod docs;
 mod drag;
 pub mod feed;
 #[cfg(windows)]
+mod knock;
+#[cfg(windows)]
 mod panel;
 pub mod presets;
 pub mod spread;
@@ -22,6 +24,8 @@ pub mod themes;
 mod window;
 
 pub use bridge::Action;
+#[cfg(windows)]
+pub use knock::{Knock, Knocker};
 #[cfg(windows)]
 pub use panel::{OnAction, Panel, Pull, Values};
 /// Call when the DLL holding panels unloads.
