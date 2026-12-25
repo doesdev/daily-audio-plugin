@@ -63,6 +63,8 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": "It has its own, on its face, as the owner chose for a limiter (docs/limiter.md, \"On the face\"): Rendering, a line of four depths on the Ceiling tab beside Playing's, with a link that makes a file what is heard to the last bit. Whatever is cheaper while playing is whole in a file set to Pristine, and the face says in yellow when a file will not be what is heard. A new one starts linked at Light, not at the fullest: the owner's choice, so that nothing is exported unheard",
     "dither": true,
-    "played": "It has its own, on its face: Playing, a line of four depths on the Ceiling tab, Light, Fair, Fine and Pristine, where the kit's setting has two. Pristine is what the kit's As rendered was, and Fair and Fine play a tenth and a third of its work for a machine that cannot pay for all of it"
+    "played": "It has its own, on its face: Playing, a line of four depths on the Ceiling tab, Light, Fair, Fine and Pristine, where the kit's setting has two. Pristine is what the kit's As rendered was, and Fair and Fine play a tenth and a third of its work for a machine that cannot pay for all of it",
+    "send": true,
+    "sent": "It is worked by the sound it limits: a key from another track is a later stage, with the kit's fitted keys (docs/limiter.md)"
   }
 }

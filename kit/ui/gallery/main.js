@@ -119,7 +119,7 @@ const PAGES = {
           ]
         }),
         faders(
-          fader(ui.p.send, { ui }),
+          fader(ui.p.feed, { ui }),
           fader(ui.p.output, { ui, meter: ui.m.level, title: 'Out' })))),
     sheet(
       pairs(

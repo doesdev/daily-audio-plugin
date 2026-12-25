@@ -63,6 +63,8 @@
     "coil": "Its tank is tuned by a ring, not wound on a core that fills",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
+    "send": true,
+    "sent": "The track goes into the tank and is what the tone is made from, not something that steers it: another track in its place would be a second instrument, not a key"
   }
 }

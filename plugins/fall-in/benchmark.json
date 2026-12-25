@@ -63,6 +63,8 @@
     "coil": "It has no band of an equaliser for a coil to make",
     "render": "It makes nothing cheaper while playing: every overtone is worked out at every sample, played or rendered",
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
-    "played": "It makes nothing cheaper while playing, so what plays is already the whole of it"
+    "played": "It makes nothing cheaper while playing, so what plays is already the whole of it",
+    "send": true,
+    "sent": "What pulls each overtone is its own note: there is no sound in it that another track could stand in for"
   }
 }

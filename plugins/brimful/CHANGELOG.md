@@ -1,114 +1,53 @@
 # Brimful: what changed
 
+## 0.2.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+
 ## 0.1.8 (2026-12-13)
 
-- How the ceiling is held is now on the Ceiling tab, where you can
-  see it: a line of four notches for Playing and another for
-  Rendering. Light is the ceiling as a gain, as Brimful has always
-  played. Fair, Fine and Pristine hold it by the least change that
-  will hold it, at a tenth, a third and all of its work, each
-  costing more of the processor than the one before. Pristine is
-  what an export at Best was.
-- The link between the two lines, on when a new Brimful opens, makes
-  the file exactly what you hear, at whichever notch you play. Turn
-  it off, or choose a notch on Rendering, and the file is made its
-  own way: its line then says in yellow that the file will not be
-  what you are hearing, and so does the ceiling's line on the
-  picture, whatever tab is open.
-- A new Brimful now starts with the file as heard, at Light, where it
-  used to start with the export at Best. A project saved before
-  opens as it was saved: Light to play and Pristine to a file, or
-  Pristine for both where When playing was As rendered.
-- Fair and Fine are new: most of what Pristine keeps for a fifth and
-  a third of what it costs to play, about 3 and 5 times Light's cost
-  where Pristine is about 13 times.
-- Spare tones, under a line set past Light, puts less of the change
-  under a voice or a held note, where it is heard soonest, and more
-  under noise as loud, where it is not. It starts at 18 dB, so a file
-  at Pristine sounds a little different from one made by 0.1.7;
-  at 0 it is the same.
-- Fair, Fine and Pristine can be changed between while playing with
-  no break. Going to or from Light changes the latency by about
-  32 ms, so your host may restart the plugin to take it.
-- When rendering and When playing have left Settings: the Ceiling tab
-  is where they are now.
+- How the ceiling is held is now on the Ceiling tab, where you can see it: a line of four notches for Playing and another for Rendering. Light is the ceiling as a gain, as Brimful has always played. Fair, Fine and Pristine hold it by the least change that will hold it, at a tenth, a third and all of its work, each costing more of the processor than the one before. Pristine is what an export at Best was.
+- The link between the two lines, on when a new Brimful opens, makes the file exactly what you hear, at whichever notch you play. Turn it off, or choose a notch on Rendering, and the file is made its own way: its line then says in yellow that the file will not be what you are hearing, and so does the ceiling's line on the picture, whatever tab is open.
+- A new Brimful now starts with the file as heard, at Light, where it used to start with the export at Best. A project saved before opens as it was saved: Light to play and Pristine to a file, or Pristine for both where When playing was As rendered.
+- Fair and Fine are new: most of what Pristine keeps for a fifth and a third of what it costs to play, about 3 and 5 times Light's cost where Pristine is about 13 times.
+- Spare tones, under a line set past Light, puts less of the change under a voice or a held note, where it is heard soonest, and more under noise as loud, where it is not. It starts at 18 dB, so a file at Pristine sounds a little different from one made by 0.1.7; at 0 it is the same.
+- Fair, Fine and Pristine can be changed between while playing with no break. Going to or from Light changes the latency by about 32 ms, so your host may restart the plugin to take it.
+- When rendering and When playing have left Settings: the Ceiling tab is where they are now.
 
 ## 0.1.7 (2026-12-11)
 
-- You can now hear what an export at Best will be before making it.
-  When playing, in Settings, starts at Light, which is Brimful as it
-  has always played. Set it to As rendered and playing holds the
-  ceiling the export's way. That is about 35 ms later than Light, and
-  heavy: on a loud mix it can take half a processor core or more at
-  44.1 or 48 kHz, and more than a slow machine has at 96 kHz. It is for
-  listening back to a master, not for tracking.
-- With When playing at As rendered, an export is what you heard,
-  whichever way When rendering is set.
-- An export at Best is made in about two thirds of the time it took
-  in 0.1.6. Its sound is the same to well under what can be heard.
+- You can now hear what an export at Best will be before making it. When playing, in Settings, starts at Light, which is Brimful as it has always played. Set it to As rendered and playing holds the ceiling the export's way. That is about 35 ms later than Light, and heavy: on a loud mix it can take half a processor core or more at 44.1 or 48 kHz, and more than a slow machine has at 96 kHz. It is for listening back to a master, not for tracking.
+- With When playing at As rendered, an export is what you heard, whichever way When rendering is set.
+- An export at Best is made in about two thirds of the time it took in 0.1.6. Its sound is the same to well under what can be heard.
 
 ## 0.1.6 (2026-12-11)
 
-- An export with When rendering at Best holds the ceiling a better
-  way than playing can afford. Where playing turns the whole sound
-  down for a moment when a drum goes over, the export changes only
-  what has to change, where the sound itself hides it: what rides
-  on the drum stays where it was, the sides keep their clarity, and
-  a hot stretch holds together better. The export will not sound
-  exactly as what you heard while playing; As playing still renders
-  just that.
-- An export at Best is 21 ms later than before at 44.1 and 48 kHz,
-  which your host is told and takes up. It is also slower to make:
-  a minute of a loud mix takes most of a minute.
+- An export with When rendering at Best holds the ceiling a better way than playing can afford. Where playing turns the whole sound down for a moment when a drum goes over, the export changes only what has to change, where the sound itself hides it: what rides on the drum stays where it was, the sides keep their clarity, and a hot stretch holds together better. The export will not sound exactly as what you heard while playing; As playing still renders just that.
+- An export at Best is 21 ms later than before at 44.1 and 48 kHz, which your host is told and takes up. It is also slower to make: a minute of a loud mix takes most of a minute.
 
 ## 0.1.5 (2026-12-10)
 
-- The manual says where the bands are cut in its own words, and names
-  no other product.
+- The manual says where the bands are cut in its own words, and names no other product.
 
 ## 0.1.4 (2026-12-10)
 
-- It opens, and Init leaves it, doing nothing to a sound under full
-  scale: no band is pushed and the ceiling is at 0 dB, where it used
-  to open pushed for a loud mix with the ceiling at -1 dB. Songs you
-  have saved keep their settings. The old opening is the first preset.
-- The first preset is now called A loud mix, ridden, and each preset
-  sets its own pushes and ceiling.
-- A Mix on the Ride tab, plain or by band: how much of the ridden
-  bands is heard against the sound as it was driven in. It comes
-  before the ceiling and the dither, so the ceiling holds at any mix.
+- It opens, and Init leaves it, doing nothing to a sound under full scale: no band is pushed and the ceiling is at 0 dB, where it used to open pushed for a loud mix with the ceiling at -1 dB. Songs you have saved keep their settings. The old opening is the first preset.
+- The first preset is now called A loud mix, ridden, and each preset sets its own pushes and ceiling.
+- A Mix on the Ride tab, plain or by band: how much of the ridden bands is heard against the sound as it was driven in. It comes before the ceiling and the dither, so the ceiling holds at any mix.
 
 ## 0.1.3 (2026-12-09)
 
-- How loud the master is, under the ceiling: a lane with the loudness
-  now and over three seconds across the same four seconds as the
-  bands, your target dashed across it, and in words the integrated
-  loudness against the target, its range and the true peak. It counts
-  from when you press play, keeps what it read when you stop, and
-  starts again at Restart.
-- A Finish tab: Target, Dither, Shape and Restart. Dither rounds what
-  goes out to 24, 22, 20, 18 or 16 bits, last of all, with its hiss
-  Flat or shaped away from where the ear hears best for the session's
-  rate; the ceiling still holds with the dither in, and silence stays
-  silent.
-- The window opens a little larger, so the bands keep their room
-  beside the new lane.
+- How loud the master is, under the ceiling: a lane with the loudness now and over three seconds across the same four seconds as the bands, your target dashed across it, and in words the integrated loudness against the target, its range and the true peak. It counts from when you press play, keeps what it read when you stop, and starts again at Restart.
+- A Finish tab: Target, Dither, Shape and Restart. Dither rounds what goes out to 24, 22, 20, 18 or 16 bits, last of all, with its hiss Flat or shaped away from where the ear hears best for the session's rate; the ceiling still holds with the dither in, and silence stays silent.
+- The window opens a little larger, so the bands keep their room beside the new lane.
 ## 0.1.2 (2026-12-09)
 
-- A When rendering setting, in Settings, starting at Best. Best is what
-  a render already got; As playing renders exactly what you hear
-  while playing, for when a render must be what was heard.
+- A When rendering setting, in Settings, starting at Best. Best is what a render already got; As playing renders exactly what you hear while playing, for when a render must be what was heard.
 
 ## 0.1.1 (2026-12-09)
 
-- A render to a file at 88.2 kHz and up holds the ceiling with true
-  peak as it does at 48 kHz, taking off only what lies over 92% of the
-  way to the top, where playing there takes off everything over
-  22 kHz to save the processor. A tone at 30 kHz under the ceiling
-  now comes through a render untouched; the ceiling holds the same.
+- A render to a file at 88.2 kHz and up holds the ceiling with true peak as it does at 48 kHz, taking off only what lies over 92% of the way to the top, where playing there takes off everything over 22 kHz to save the processor. A tone at 30 kHz under the ceiling now comes through a render untouched; the ceiling holds the same.
 
 ## 0.1.0 (2026-12-09)
 
-- First release: a limiter that rides three bands into a ceiling that
-  holds by true peak, shows how far the riding moves the balance of
-  the mix, and gives as much of it back as you want with Hold.
+- First release: a limiter that rides three bands into a ceiling that holds by true peak, shows how far the riding moves the balance of the mix, and gives as much of it back as you want with Hold.

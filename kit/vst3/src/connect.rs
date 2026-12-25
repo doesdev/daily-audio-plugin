@@ -179,6 +179,8 @@ mod tests {
     const SPEC: Spec = Spec {
         info: &INFO,
         params: &[],
+        own: 0,
+        sender: false,
         meters: &[],
         assets: &[],
         themes: &[],

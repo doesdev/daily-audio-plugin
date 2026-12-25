@@ -58,6 +58,8 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes; the reading of the harmony is the same playing and rendering"
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes; the reading of the harmony is the same playing and rendering",
+    "send": true,
+    "sent": true
   }
 }

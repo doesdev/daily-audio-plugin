@@ -2124,7 +2124,7 @@
         "a list longer than the window stays inside it and scrolls",
         "a header folds by the fewest steps that make it fit",
         "a header with more than its window holds folds away what Settings has",
-        "a header with room folds nothing away"
+        "a header with room for its tools hides none of them"
       ]
     },
     {
@@ -2339,6 +2339,54 @@
         "a reading is kept with its time for as long as it is on the picture",
         "a live picture is drawn every frame, with nothing said to it",
         "a live picture has each reading with the time it was heard"
+      ]
+    },
+    {
+      "id": "sent-sidechain",
+      "what": "One plugin's sound taken by another as its sidechain, with nothing routed in the host",
+      "covers": [
+        "sendParts",
+        "senderPick",
+        "takenSays"
+      ],
+      "leaders": [
+        {
+          "who": "Blue Cat's Connector",
+          "does": "Paid. Audio and MIDI streamed between its own instances, in one program, several, or over a network, with resampling and drift made up for, latency made up for and told to the host, no delay within one program where the order allows, and since version 1.5 a render that waits for the other end. A sender and a receiver are each an instance of it",
+          "source": "https://www.bluecataudio.com/Products/Product_Connector/"
+        },
+        {
+          "who": "DDMF SendIt",
+          "does": "Comes with Metaplugin, paid. A sender on one track and a receiver on another, joined by a channel number, so a kick can reach a compressor's sidechain with nothing routed in the host",
+          "source": "https://www.soundonsound.com/reviews/ddmf-metaplugin-3"
+        },
+        {
+          "who": "Twisted Lemon Sidekick",
+          "does": "A compressor whose instances listen to one another by channel number, with nothing routed in the host",
+          "source": "https://forum.renoise.com/t/sidekickv3-by-twisted-lemon/16949?page=2"
+        }
+      ],
+      "ours": "Every plugin can send and every plugin with a sidechain can take, with nothing written in either: the kit's runner does both (docs/decisions/0017). A sender is picked by name from the Sidechain sheet, by the name a person gave it or else by its track and plugin as a link is, and one that is open and not sending is switched on by being picked. What is sent has a level and a mix by band between the sound that came in and what the plugin made. The sound goes through one piece of shared memory, so it crosses between plugins in one program and between programs, with no lock and no wait on the audio thread. It is lined up by the song's position, to the sample where the host runs the sender first and by a steady block at most where it does not, and the sheet says how late it is or why nothing comes. It is saved with the project by a number that a renamed track does not change. Past the leaders in needing no receiver, in any plugin being the sender, and in the mix by band.",
+      "verdict": "under",
+      "gap": "Connector resamples between two rates, where ours says they differ and gives silence. It tells the host its latency and can wait in a render; ours does neither, so a render can be a block late as playing can. A name given to a sender and the choice of one are saved with the project and not in the undo history or open to automation. Run on Windows through the test hosts; not yet in a real host, nor on macOS.",
+      "next": "Seen in a real host first, Cubase and Reaper, in playing and in a render. Then a render that waits for its sender where the host runs both at once, off the audio thread that plays.",
+      "proof": [
+        "what_one_sends_is_the_others_sidechain_at_the_same_moment",
+        "a_taker_run_before_its_sender_is_one_block_late_and_stays_so",
+        "a_host_that_runs_them_in_either_order_by_turns_costs_one_block_and_no_jitter",
+        "a_loop_is_taken_round_with_the_sender",
+        "with_its_sender_gone_it_hears_silence_and_says_so",
+        "the_mix_is_between_what_came_in_and_what_was_made",
+        "a_send_by_band_leaves_out_the_band_it_is_told_to_and_says_how_late_that_is",
+        "a_project_brings_back_who_it_is_what_it_is_called_and_who_it_takes_from",
+        "one_that_is_not_sending_is_waited_for_and_taken_once_it_does",
+        "two_that_open_the_machines_memory_by_name_reach_one_another",
+        "a_page_is_told_which_sender_a_sidechain_takes_and_how_late_it_is",
+        "a sender goes by what it is called, and how it stands is said",
+        "a plugin is set to send from its header, and named there",
+        "the send has a mix by band of its own, and the Mix keeps its",
+        "the sidechain is its input, the host's, or one a plugin sends",
+        "a preset leaves what is sent and taken as it was"
       ]
     }
   ]

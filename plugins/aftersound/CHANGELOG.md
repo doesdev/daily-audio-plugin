@@ -1,108 +1,70 @@
 # Aftersound: what changed
 
+## 0.4.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+
 ## 0.3.4 (2026-12-06)
 
-- The words at the foot of the sheet no longer show the top of a
-  third line under the second when a long one is drawn small, as it
-  is beside a busy row of buttons.
+- The words at the foot of the sheet no longer show the top of a third line under the second when a long one is drawn small, as it is beside a busy row of buttons.
 
 ## 0.3.3 (2026-12-03)
 
-- The window opens a fifth larger than before, 984 pixels wide where
-  it was 820. It can still be dragged to any size.
-- Icons sit in the middle of their buttons: the chain on the link
-  button and the bars on the Mix by band button were a few pixels to
-  the right, and a few others a pixel high or low.
-- A setting linked to another instance catches up if the message
-  that it moved was lost, which could happen on a busy machine.
+- The window opens a fifth larger than before, 984 pixels wide where it was 820. It can still be dragged to any size.
+- Icons sit in the middle of their buttons: the chain on the link button and the bars on the Mix by band button were a few pixels to the right, and a few others a pixel high or low.
+- A setting linked to another instance catches up if the message that it moved was lost, which could happen on a busy machine.
 
 ## 0.3.2 (2026-12-01)
 
-- The strings are worked more finely. Measured, their rounding was
-  129 to 135 dB under a note's own ring. It is now under anything a
-  sample can hold.
-- The Stereo sheet has more to show when it is given the whole
-  window (the small button beside Done): the picture drawn as Dots
-  or as a Fan, Alike over the last ten seconds with any time under 0
-  filled in red, and how much of each pitch is on the sides, with
-  Sides from as a line on it that you drag to where the bass is.
-- A host that works in doubles (64-bit) is given its sound back in
-  doubles. Bypassed, or wherever the plugin leaves the sound alone,
-  it comes back exactly as it went in, where it was rounded on the
-  way through.
+- The strings are worked more finely. Measured, their rounding was 129 to 135 dB under a note's own ring. It is now under anything a sample can hold.
+- The Stereo sheet has more to show when it is given the whole window (the small button beside Done): the picture drawn as Dots or as a Fan, Alike over the last ten seconds with any time under 0 filled in red, and how much of each pitch is on the sides, with Sides from as a line on it that you drag to where the bass is.
+- A host that works in doubles (64-bit) is given its sound back in doubles. Bypassed, or wherever the plugin leaves the sound alone, it comes back exactly as it went in, where it was rounded on the way through.
 
 ## 0.3.1 (2026-12-01)
 
-- The picture in the Stereo sheet remembers a second of sound: what
-  is playing now as before, and behind it, fainter the older, where
-  the sound has just been. A moment that swings wide is seen to have.
-- The Alike number is measured from every sample over the last third
-  of a second, where it was a glance at the last few hundredths, so
-  it holds still enough to read and can be quoted.
+- The picture in the Stereo sheet remembers a second of sound: what is playing now as before, and behind it, fainter the older, where the sound has just been. A moment that swings wide is seen to have.
+- The Alike number is measured from every sample over the last third of a second, where it was a glance at the last few hundredths, so it holds still enough to read and can be quoted.
 
 ## 0.3.0 (2026-12-01)
 
-- New: a line under the Listen buttons shows how alike the left and
-  the right are, from -1 to +1, and turns red below 0, where the
-  sound would thin out on a single speaker.
-- New: the round button before that line opens the Stereo sheet: a
-  picture of left against right, the levels of the middle and the
-  sides, and Mono.
-- New: Sides from, in the Stereo sheet, takes the sides away below a
-  frequency you set so the bass is in the middle alone. Off until
-  you set it.
+- New: a line under the Listen buttons shows how alike the left and the right are, from -1 to +1, and turns red below 0, where the sound would thin out on a single speaker.
+- New: the round button before that line opens the Stereo sheet: a picture of left against right, the levels of the middle and the sides, and Mono.
+- New: Sides from, in the Stereo sheet, takes the sides away below a frequency you set so the bass is in the middle alone. Off until you set it.
 
 ## 0.2.9 (2026-12-01)
 
-- Fixed: a panel opened in the sheet was cut off and given
-  scrollbars when it needed more height than the sheet had, most
-  easily seen with the rows set to dense. The sheet grows for it
-  again, and nothing in it scrolls unless it is laid over the whole
-  editor.
-- Fixed: with the rows set to dense, the button that widens a panel
-  sat partly under Done.
+- Fixed: a panel opened in the sheet was cut off and given scrollbars when it needed more height than the sheet had, most easily seen with the rows set to dense. The sheet grows for it again, and nothing in it scrolls unless it is laid over the whole editor.
+- Fixed: with the rows set to dense, the button that widens a panel sat partly under Done.
 
 ## 0.2.8 (2026-12-01)
 
-- Nothing to hear: its middle and sides are taken apart by the
-  kit's own sums now.
+- Nothing to hear: its middle and sides are taken apart by the kit's own sums now.
 
 ## 0.2.7 (2026-11-30)
 
-- Presets, linking and Settings open without moving anything, and
-  a button by Done lays any of them over the whole editor.
-- Fixed: a level or a balance put back where it started stopped a
-  hair short of it.
+- Presets, linking and Settings open without moving anything, and a button by Done lays any of them over the whole editor.
+- Fixed: a level or a balance put back where it started stopped a hair short of it.
 
 ## 0.2.6 (2026-11-28)
 
-- On the dark theme the DAP mark and the name sit where they do on
-  the light one, inside the corner of the glass.
+- On the dark theme the DAP mark and the name sit where they do on the light one, inside the corner of the glass.
 
 ## 0.2.5 (2026-11-28)
 
-- Fixed: a linked setting moved straight after it was linked could
-  stay unmoved on the other instance. On Windows, what other
-  instances said could also be read late.
+- Fixed: a linked setting moved straight after it was linked could stay unmoved on the other instance. On Windows, what other instances said could also be read late.
 
 ## 0.2.4 (2026-11-28)
 
-- Fixed: after its notes died away it went on costing about eight
-  times what playing did, for as long as it was left. A quiet
-  instance now costs less than a playing one.
-- Fixed: as a VST3 it told the host of its meters every block, which
-  at small audio buffers is a load on the host and can break up the
-  sound. They are told thirty times a second now.
+- Fixed: after its notes died away it went on costing about eight times what playing did, for as long as it was left. A quiet instance now costs less than a playing one.
+- Fixed: as a VST3 it told the host of its meters every block, which at small audio buffers is a load on the host and can break up the sound. They are told thirty times a second now.
 
 ## 0.2.3 (2026-11-28)
 
-- When linking, other instances are listed by the track they are on,
-  as in "Drum Bus, Undertow", where the host tells a plugin its track.
+- When linking, other instances are listed by the track they are on, as in "Drum Bus, Undertow", where the host tells a plugin its track.
 
 ## 0.2.2 (2026-11-27)
 
-- The DAP mark is at the top left of the editor, with the name under
-  it.
+- The DAP mark is at the top left of the editor, with the name under it.
 
 ## 0.2.1 (2026-11-27)
 
@@ -110,15 +72,11 @@
 
 ## 0.2.0 (2026-11-27)
 
-- Any setting can be linked to the same setting in other DAP
-  instances: right-click it.
-- Fixed: in some hosts every setting went back to its default when a
-  project was reopened.
-- Fixed: a right-click on an empty part of the editor no longer opens
-  a browser menu.
+- Any setting can be linked to the same setting in other DAP instances: right-click it.
+- Fixed: in some hosts every setting went back to its default when a project was reopened.
+- Fixed: a right-click on an empty part of the editor no longer opens a browser menu.
 - The maker shows in hosts as Daily Audio Plugin.
 
 ## 0.1.0 (2026-11-26)
 
-- First release: an instrument in which every note is two coupled
-  strings, one in each channel.
+- First release: an instrument in which every note is two coupled strings, one in each channel.

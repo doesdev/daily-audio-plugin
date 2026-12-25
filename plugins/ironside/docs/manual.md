@@ -1,419 +1,198 @@
 # Ironside
 
-Ironside winds the sides of a stereo sound on a transformer core
-that the middle fills. The middle goes through the core. The sides
-go through a second winding on it, a choke across their path, which
-holds back only their deepest lows while the core is empty. When the
-middle's bass fills the core, the choke gives way and the sides'
-corner climbs: their lows thin out, on each swing of the bass, and
-come back as it lets go.
+Ironside winds the sides of a stereo sound on a transformer core that the middle fills. The middle goes through the core. The sides go through a second winding on it, a choke across their path, which holds back only their deepest lows while the core is empty. When the middle's bass fills the core, the choke gives way and the sides' corner climbs: their lows thin out, on each swing of the bass, and come back as it lets go.
 
-A core fills on flux, the sound added up over time, so a low note
-fills it far sooner than a high one at the same level. A kick or a
-bass line clears room in the sides. A vocal at the same level barely
-touches them. The middle is never heard in the sides, and a mono
-sound, which has no sides, comes out exactly as it went in.
+A core fills on flux, the sound added up over time, so a low note fills it far sooner than a high one at the same level. A kick or a bass line clears room in the sides. A vocal at the same level barely touches them. The middle is never heard in the sides, and a mono sound, which has no sides, comes out exactly as it went in.
 
 ![The editor at its defaults](images/editor.png)
 
 ## Getting started
 
-Put Ironside on a stereo bus or track with weight in the middle (a
-kick, a bass) and something wide with low middle in it (pads, a
-stereo synth, doubled guitars, a room). At its defaults the sides
-give way to the bass. Raise **Fill** until the sides make the room
-you want, then set **Ceiling** for how far up their lows may go and
-**Recover** for how fast they come back.
+Put Ironside on a stereo bus or track with weight in the middle (a kick, a bass) and something wide with low middle in it (pads, a stereo synth, doubled guitars, a room). At its defaults the sides give way to the bass. Raise **Fill** until the sides make the room you want, then set **Ceiling** for how far up their lows may go and **Recover** for how fast they come back.
 
 ### The picture
 
 The dark glass shows the two windings on one core.
 
-On the left is the core's curve: steep in the middle, flat at both
-ends. The solid stretch is how far up it the middle has filled the
-core, either way, and the dot is where it stands. The dotted line
-through the dot is the curve's slope there, which is how much the
-sides' winding gets through: steep is open, flat is shut. Under it,
-how open the core is, as a share.
+On the left is the core's curve: steep in the middle, flat at both ends. The solid stretch is how far up it the middle has filled the core, either way, and the dot is where it stands. The dotted line through the dot is the curve's slope there, which is how much the sides' winding gets through: steep is open, flat is shut. Under it, how open the core is, as a share.
 
-On the right is what the sides' path does to each frequency, from
-10 Hz to 20 kHz, down to 27 dB. The dashed curve is where the sides'
-corner sits with the core empty, at **Corner**. The solid curve is
-where the middle has pushed it now, with a dot where the sides are 3
-dB down and its frequency written under it. The columns between the
-two are what the middle has taken from the sides. The dotted line
-with **Ceiling** beside it is as high as the corner can go. Short
-ticks under the panel show where the corner has been over the last
-few seconds.
+On the right is what the sides' path does to each frequency, from 10 Hz to 20 kHz, down to 27 dB. The dashed curve is where the sides' corner sits with the core empty, at **Corner**. The solid curve is where the middle has pushed it now, with a dot where the sides are 3 dB down and its frequency written under it. The columns between the two are what the middle has taken from the sides. The dotted line with **Ceiling** beside it is as high as the corner can go. Short ticks under the panel show where the corner has been over the last few seconds.
 
-At the left of the glass, **In** and **Out** are the levels before
-and after: each number is the peak, and the segments under it break
-at -24, -12, -6, -3 and 0 dB. The last segment lights if the level
-clips, and stays lit until you click it.
+At the left of the glass, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
 
-The glass is also a control: drag it across for Corner and up for
-Fill. Double-click it to put both back.
+The glass is also a control: drag it across for Corner and up for Fill. Double-click it to put both back.
 
 ![Nothing in the middle: the core empty and the sides untouched](images/empty.png)
 
-The picture is told how full the core is thirty times a second, so
-it shows where the corner is held. The opening and shutting at each
-swing of the bass is faster than that. You hear it, but the picture
-does not show it.
+The picture is told how full the core is thirty times a second, so it shows where the corner is held. The opening and shutting at each swing of the bass is faster than that. You hear it, but the picture does not show it.
 
 ### Setting things
 
-The numbers are the controls. Drag a number, or the line under it,
-left and right. While you hold it, it turns purple, the ends of its
-range and a mark at its default appear, and what it shapes on the
-glass turns purple with it.
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it.
 
 ![Corner being dragged](images/held.png)
 
 ![Fill being dragged, in the light theme](images/held-light.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for
-single steps, and double-click a line to put it back to its default.
-Double-click a number to type one. **Balance** rests in the middle
-of its range, so its line fills from its default.
-The foot of the sheet says what the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. **Balance** rests in the middle of its range, so its line fills from its default. The foot of the sheet says what the control under the pointer does.
 
-Right-click a number for its menu: type a value, return to the
-default, copy, paste, lock it so a preset leaves it alone, or learn a
-controller for it. With a number selected you can also start typing
-digits, and Delete puts it back to its default.
+Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass. Beside
-the name is the preset that is loaded. Press it to open the presets:
-point at one to hear it, press it to keep it, and **Save as new**
-keeps your own, as a file under
-`%APPDATA%\doesdev\Ironside\Presets`. Ironside comes with four: Bass
-makes room, Grain on every swing, Slow steel and Gentle thinning.
+At the far right of the top row is **On**, the plugin's bypass. Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Ironside\Presets`. Ironside comes with four: Bass makes room, Grain on every swing, Slow steel and Gentle thinning.
 
-At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
-and **A B** flips between two sets of settings. The stacked bars step
-through three densities, the split disc switches theme, the two
-sliders open the settings, and the question mark turns help on.
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
 ![Dense: smaller numbers, more glass](images/dense.png)
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller.
-Every setting can be automated by the host, and the host saves them
-with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
 
 ## The settings
 
 ### Core
 
-**Fill** is how hard the middle's flux fills the core the sides are
-wound on, from 0 to 100%. At 0% the sides feel nothing and Ironside
-leaves them as they are. At 50%, where it rests, a bass at -12 dB at
-the core's size all but shuts the core. At 100% a quiet bass does.
+**Fill** is how hard the middle's flux fills the core the sides are wound on, from 0 to 100%. At 0% the sides feel nothing and Ironside leaves them as they are. At 50%, where it rests, a bass at -12 dB at the core's size all but shuts the core. At 100% a quiet bass does.
 
-**Recover** is how long the core takes to let the sides back after
-the middle fills it, from 0 to 500 ms. It closes at once whatever
-this is. At 0 the sides open and shut twice in every wave of the
-bass, at its crests either way up, which is heard as a grain in the
-stereo image. Longer, and the sides stay thinned through the note
-and come back smoothly after it, more like a duck.
+**Recover** is how long the core takes to let the sides back after the middle fills it, from 0 to 500 ms. It closes at once whatever this is. At 0 the sides open and shut twice in every wave of the bass, at its crests either way up, which is heard as a grain in the stereo image. Longer, and the sides stay thinned through the note and come back smoothly after it, more like a duck.
 
 ### Sides
 
-**Corner** is where the sides' lows start to go with the core empty,
-from 10 to 300 Hz. Below it they fall away at 6 dB an octave. With
-nothing in the middle this is all Ironside does to the sides.
+**Corner** is where the sides' lows start to go with the core empty, from 10 to 300 Hz. Below it they fall away at 6 dB an octave. With nothing in the middle this is all Ironside does to the sides.
 
-**Ceiling** is the highest the middle can push the sides' corner,
-from 0.2 to 5 kHz. The corner climbs as the core shuts: half as open,
-twice as high. It never goes past Ceiling, so the sides' upper range
-is always kept. Low, and only the sides' lows give way. High, and a
-full core thins the sides up into their middle.
+**Ceiling** is the highest the middle can push the sides' corner, from 0.2 to 5 kHz. The corner climbs as the core shuts: half as open, twice as high. It never goes past Ceiling, so the sides' upper range is always kept. Low, and only the sides' lows give way. High, and a full core thins the sides up into their middle.
 
 ![Steel, with Fill and Ceiling raised](images/steel.png)
 
 ### Sidechain
 
-**Sidechain**, at the foot of the sheet, hands the filling to another
-track. Route that track to Ironside's sidechain input in your host
-(the second input, named Sidechain), then switch it on. The middle of
-that track now fills the core, and nothing of this track's own does:
-a kick on another channel can clear room in a pad's sides. The
-sidechain itself is never heard. With it on and nothing routed,
-nothing fills the core and the sides pass at Corner.
+**Sidechain**, at the foot of the sheet, hands the filling to another track. Route that track to Ironside's sidechain input in your host (the second input, named Sidechain), then switch it on. The middle of that track now fills the core, and nothing of this track's own does: a kick on another channel can clear room in a pad's sides. The sidechain itself is never heard. With it on and nothing routed, nothing fills the core and the sides pass at Corner.
+
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
 
 ![The sidechain filling the core](images/sidechain.png)
 
 #### What it follows
 
-The round button set inside the Sidechain switch opens the Sidechain
-sheet, which narrows down what fills the core. The
-button is filled whenever something there has been changed, so that
-is seen with the sheet shut.
+The round button set inside the Sidechain switch opens the Sidechain sheet, which narrows down what fills the core. The button is filled whenever something there has been changed, so that is seen with the sheet shut.
 
-- **Follows** is the switch itself: Input or Sidechain.
-- **Of it** (a host lists it as **Part followed**) is which part of that
-  sound is listened to: its **Middle** or its **Sides**.
-- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
-  is at each pitch drawn behind it. Drag in from either end to set
-  **Followed from** and **Followed to**: outside them the effect
-  hears less the further out, by 24 dB an octave, and that part of
-  the strip is dimmed. Double-click the strip to put both back. Given the whole
-  window (the button by Done) the two are also numbers to type.
-- **Hear it** (**Hear followed** in a host) plays what is followed in
-  place of what Ironside makes, for setting the rest by ear. Click it to leave
-  it on, or hold it for a quick listen. The same switch is the Followed pill beside Both, Mid and Side on the glass.
+- **Follows** chooses what is listened to: Input, Sidechain or Sent.
+- **Of it** (a host lists it as **Part followed**) is which part of that sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them the effect hears less the further out, by 24 dB an octave, and that part of the strip is dimmed. Double-click the strip to put both back. Given the whole window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in place of what Ironside makes, for setting the rest by ear. Click it to leave it on, or hold it for a quick listen. The same switch is the Followed pill beside Both, Mid and Side on the glass.
 
-None of this filters the sound itself or makes it late: it changes
-only what the effect follows. With Input chosen the same goes for this track's own sound: Sides fills the core from its sides in place of its middle.
+None of this filters the sound itself or makes it late: it changes only what the effect follows. With Input chosen the same goes for this track's own sound: Sides fills the core from its sides in place of its middle.
 
 ![The Sidechain sheet: the sidechain's low end, from 40 to 300 Hz](images/follow.png)
 
 ### The transformer window
 
-**Transformer**, at the foot of the sheet, opens a window on the core
-itself. In Ironside it is the core both windings are on, so it shapes
-two things: what the middle hears of the core, and how the core fills
-for the sides. Everything in it rests where the middle passes
-untouched. A dot on the button means something in there has been
-moved, **At rest** puts it all back, and **Done** closes the window.
-Every plugin of ours with a transformer has this same window.
+**Transformer**, at the foot of the sheet, opens a window on the core itself. In Ironside it is the core both windings are on, so it shapes two things: what the middle hears of the core, and how the core fills for the sides. Everything in it rests where the middle passes untouched. A dot on the button means something in there has been moved, **At rest** puts it all back, and **Done** closes the window. Every plugin of ours with a transformer has this same window.
 
 ![The transformer window, set as an O-12 kind](images/transformer.png)
 
-**Character** sets the whole window in one step, after a kind of
-transformer: a T14 microphone output, an O-12 ouncer, a gapped LO1166
-output, a clean nickel input or a big steel output. They are places
-to start from, not copies of a part.
+**Character** sets the whole window in one step, after a kind of transformer: a T14 microphone output, an O-12 ouncer, a gapped LO1166 output, a clean nickel input or a big steel output. They are places to start from, not copies of a part.
 
-**Drive** is how hard the middle is pushed into the core for its own
-sound, from 0 to 100%: the lows thicken and then fold. It is the
-middle's colour only. How hard the core fills for the sides is Fill.
+**Drive** is how hard the middle is pushed into the core for its own sound, from 0 to 100%: the lows thicken and then fold. It is the middle's colour only. How hard the core fills for the sides is Fill.
 
-**Size** is how much iron there is: the note at which a full level
-fills the core, from 20 Hz to 1 kHz. It is the same core for both
-windings, so it also says which notes in the middle thin the sides.
-At 60 Hz, where it rests, the kick and the bass do. Raised, the low
-mids join in.
+**Size** is how much iron there is: the note at which a full level fills the core, from 20 Hz to 1 kHz. It is the same core for both windings, so it also says which notes in the middle thin the sides. At 60 Hz, where it rests, the kick and the bass do. Raised, the low mids join in.
 
-**Iron** is what the core is made of, from nickel at 0% to steel at
-100%. Nickel holds straight until a sudden knee. Steel bends sooner
-and more gently, so it starts to thin the sides on a quieter bass,
-and it lags behind the sound.
+**Iron** is what the core is made of, from nickel at 0% to steel at 100%. Nickel holds straight until a sudden knee. Steel bends sooner and more gently, so it starts to thin the sides on a quieter bass, and it lags behind the sound.
 
-**Source** is how much what feeds the core resists, from 0 to 100%:
-more of the core's bend is heard on the middle, and less of its bass
-until it is loud.
+**Source** is how much what feeds the core resists, from 0 to 100%: more of the core's bend is heard on the middle, and less of its bass until it is loud.
 
-**Grip** is a standing current in a gapped core, from 0 to 100%: the
-core leans one way, which adds even harmonics to the middle and gives
-up some of its bass. It also leans the core the sides read, so one
-half of a wave shuts it sooner than the other.
+**Grip** is a standing current in a gapped core, from 0 to 100%: the core leans one way, which adds even harmonics to the middle and gives up some of its bass. It also leans the core the sides read, so one half of a wave shuts it sooner than the other.
 
-**Top** brings the windings' resonance down into hearing, from 0 to
-100%, and **Ring** is how little the load damps it, from 0 to 100%:
-a smooth roll at the top of the middle, or a peak with an edge.
+**Top** brings the windings' resonance down into hearing, from 0 to 100%, and **Ring** is how little the load damps it, from 0 to 100%: a smooth roll at the top of the middle, or a peak with an edge.
 
 ### Mid and side
 
-**Listen** is the three buttons on the glass above the meters. **Both**,
-**Mid** and **Side** choose what you hear: everything, the middle
-alone, or the sides alone. Set it back to Both before you print.
+**Listen** is the three buttons on the glass above the meters. **Both**, **Mid** and **Side** choose what you hear: everything, the middle alone, or the sides alone. Set it back to Both before you print.
 
-**Balance** weighs the two halves, from -100 to 100%. Below 0% the
-sides are turned down, to nothing at -100%; above, the middle is.
+**Balance** weighs the two halves, from -100 to 100%. Below 0% the sides are turned down, to nothing at -100%; above, the middle is.
 
 ![Listening to the sides alone](images/sides.png)
 
 ### Stereo
 
-Under the Listen buttons a line shows how alike the left and the
-right are, from -1 at its left end to +1 at its right, with the
-number beside it, measured over the last third of a second. At +1
-both sides carry the same sound. Near 0 they
-have little in common, which is a wide sound. Below 0 the two sides
-are working against each other: the dot and the number turn red, and
-what you hear will thin out or vanish on a single speaker. The line
-shows nothing while nothing plays, and it is only read.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 at its left end to +1 at its right, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound. Near 0 they have little in common, which is a wide sound. Below 0 the two sides are working against each other: the dot and the number turn red, and what you hear will thin out or vanish on a single speaker. The line shows nothing while nothing plays, and it is only read.
 
-The round button before the line opens the Stereo sheet. Its picture
-draws left against right, turned so that a sound in the middle stands
-upright and a sound on the sides alone lies flat. It is drawn to fill
-the square however quiet the sound is, so it shows a shape and not a
-level. It remembers the last second: what is playing now is bright,
-and behind it, fainter the older, is where the sound has just been.
-Beside it are **Alike**, the same number as on the glass, and
-the peak levels of the **Middle** and the **Sides**. **Mono** plays
-the middle alone, which is exactly what one speaker would play. It is
-the Mid button on the glass by another name, and like it is saved
-with the project.
+The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. It is drawn to fill the square however quiet the sound is, so it shows a shape and not a level. It remembers the last second: what is playing now is bright, and behind it, fainter the older, is where the sound has just been. Beside it are **Alike**, the same number as on the glass, and the peak levels of the **Middle** and the **Sides**. **Mono** plays the middle alone, which is exactly what one speaker would play. It is the Mid button on the glass by another name, and like it is saved with the project.
 
-The small button beside Done gives the sheet the whole window, and
-with the room it shows three more things. Under the picture, **Dots**
-and **Fan** choose how it is drawn: every sample a dot, which shows
-the shape of the sound, or a ray for each direction, as long as the
-sound reaches that way, which is quicker to read. **Alike, the last
-ten seconds** draws the number against time, newest at the right,
-and fills in red wherever it went under 0, so a moment out of phase
-is still there to see after it has passed. **On the sides, by pitch**
-shows how much of the sound is on the sides from 20 Hz to 20 kHz:
-nothing at the bottom, all of it at the top. The line on it is
-**Sides from**. Press or drag anywhere along the strip to put it
-there, under the bass you can see on the sides.
+The small button beside Done gives the sheet the whole window, and with the room it shows three more things. Under the picture, **Dots** and **Fan** choose how it is drawn: every sample a dot, which shows the shape of the sound, or a ray for each direction, as long as the sound reaches that way, which is quicker to read. **Alike, the last ten seconds** draws the number against time, newest at the right, and fills in red wherever it went under 0, so a moment out of phase is still there to see after it has passed. **On the sides, by pitch** shows how much of the sound is on the sides from 20 Hz to 20 kHz: nothing at the bottom, all of it at the top. The line on it is **Sides from**. Press or drag anywhere along the strip to put it there, under the bass you can see on the sides.
 
 ![The Stereo sheet given the whole window, with a moment out of phase still in its trace](images/stereo-wide.png)
 
-**Sides from** keeps bass in the middle. Below the frequency you set,
-up to 300 Hz, the sides are taken away and the middle is left at its
-full level, so a low end that has wandered to one side comes back to
-the centre, where a club system or a cutting lathe needs it. At its
-lowest it reads Off and does nothing at all. It works on what comes
-out, after everything else. With it on, Mix at 0% no longer gives
-back the dry sound sample for sample: the middle is turned in phase
-to stay in step with the filtered sides, which is not heard on its
-own.
+**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level, so a low end that has wandered to one side comes back to the centre, where a club system or a cutting lathe needs it. At its lowest it reads Off and does nothing at all. It works on what comes out, after everything else. With it on, Mix at 0% no longer gives back the dry sound sample for sample: the middle is turned in phase to stay in step with the filtered sides, which is not heard on its own.
 
-Rendered to a file with **When rendering** at Best, the guard is done
-another way, with no turn of phase at all: the sides lose the same
-bass and the middle is not touched, so even that holds. It adds
-latency to the render, 5 to 40 ms by how low the frequency is, which
-your host accounts for. It is decided when the render starts: turn
-the guard on before you render, not part way through.
+Rendered to a file with **When rendering** at Best, the guard is done another way, with no turn of phase at all: the sides lose the same bass and the middle is not touched, so even that holds. It adds latency to the render, 5 to 40 ms by how low the frequency is, which your host accounts for. It is decided when the render starts: turn the guard on before you render, not part way through.
 
 ![The Stereo sheet, with the guard at 120 Hz](images/stereo.png)
 
 ### Mix by band
 
-Beside the word Mix is a small round button. It opens the Mix sheet,
-where the mix is set for each part of the spectrum instead of for the
-whole of it: all of the effect in the low mids and none of it in the
-bass, say.
+Beside the word Mix is a small round button. It opens the Mix sheet, where the mix is set for each part of the spectrum instead of for the whole of it: all of the effect in the low mids and none of it in the bass, say.
 
-The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
-is one band, which is the plain Mix. Double-click the band to cut it
-in two where you clicked; do it again for more, up to six. Each band
-is as tall as its mix: drag a band up or down to set it. Drag the
-border between two bands left or right to move it, and double-click a
-border to take it away. With the keyboard, the arrow keys set a band
-or move a border, Enter cuts a band in two and Delete takes a border
-away. **One band** puts it back to the plain Mix.
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it is one band, which is the plain Mix. Double-click the band to cut it in two where you clicked; do it again for more, up to six. Each band is as tall as its mix: drag a band up or down to set it. Drag the border between two bands left or right to move it, and double-click a border to take it away. With the keyboard, the arrow keys set a band or move a border, Enter cuts a band in two and Delete takes a border away. **One band** puts it back to the plain Mix.
 
-The line across the bands is the mix as you will hear it. It does not
-step at a border, it crosses it, and the crossing is the same width
-in Hz wherever the border is: wide to look at in the bass and a hair
-in the treble.
+The line across the bands is the mix as you will hear it. It does not step at a border, it crosses it, and the crossing is the same width in Hz wherever the border is: wide to look at in the bass and a hair in the treble.
 
-Only what Ironside changed is divided into bands. The sound that came
-in is never filtered, so with every band at 0% you get it back
-exactly, and with every band at the same mix you get exactly the
-plain Mix.
+Only what Ironside changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
 
-**A mix by band adds latency**, and the sheet says how much beside
-its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
-Wide bands high up need little, and a narrow band low down needs the
-most, because telling 90 Hz from 190 Hz takes a longer look at the
-sound than telling 2 kHz from 5 kHz. The sheet says when a move
-changes it. Your host is told the new figure when you let go, and
-keeps the track in time; expect a short gap in the sound as it does.
-There is no way of doing this with no latency that leaves the dry
-sound untouched, so there is none here: for no latency, keep to one
-band.
+**A mix by band adds latency**, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Wide bands high up need little, and a narrow band low down needs the most, because telling 90 Hz from 190 Hz takes a longer look at the sound than telling 2 kHz from 5 kHz. The sheet says when a move changes it. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. There is no way of doing this with no latency that leaves the dry sound untouched, so there is none here: for no latency, keep to one band.
 
-While Mix is set by band the Mix number on the main sheet is replaced
-by the bands themselves. Press them, or the button, to open the sheet
-again.
+While Mix is set by band the Mix number on the main sheet is replaced by the bands themselves. Press them, or the button, to open the sheet again.
 
-In a host's automation list these are **Bands**, the count of bands;
-**Border 1**, **Border 2**, **Border 3**, **Border 4** and
-**Border 5**, counted from the bottom; and **Band 1 mix**,
-**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
-**Band 6 mix**. Borders and mixes past the count of bands are kept
-but not heard.
+In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
 
 ![The Mix sheet with four bands](images/mix-bands.png)
 
 ### Output
 
-**Mix** blends what Ironside makes with the sound that came in, from
-0 to 100%. It mixes both halves: the middle as the core left it and
-the sides as the choke left them.
+**Mix** blends what Ironside makes with the sound that came in, from 0 to 100%. It mixes both halves: the middle as the core left it and the sides as the choke left them.
 
-**Input** and **Output** are the two rings of the knob on the glass,
-under "Level". The inner ring is Input: the level of the sound as it
-comes in, before anything else, from -24 to +24 dB. The more of it,
-the further the middle fills the core. A sidechain is left as it
-comes. The outer ring is Output: the level after everything else,
-from -24 to +12 dB. Each ring fills from the top, to the right for
-more and to the left for less. The number in the middle is Input's,
-and Output's while you are on the outer ring.
+**Input** and **Output** are the two rings of the knob on the glass, under "Level". The inner ring is Input: the level of the sound as it comes in, before anything else, from -24 to +24 dB. The more of it, the further the middle fills the core. A sidechain is left as it comes. The outer ring is Output: the level after everything else, from -24 to +12 dB. Each ring fills from the top, to the right for more and to the left for less. The number in the middle is Input's, and Output's while you are on the outer ring.
 
 ![Input up and Output down by the same](images/levels.png)
 
-**Link levels** is the round button at the foot of the knob, and it
-starts on. With it on the whole knob is one control: drag it up and
-Input rises while Output falls by the same amount, so you hear the
-core work harder and not simply more level. Turn it off and each
-ring is its own: drag on the inner ring for Input, on the outer for
-Output. Turn it on again and the two go on together from where they
-are. The wheel, the arrow keys, Shift for fine moves and a right
-click all work on a ring as they do on a number. The link is the
-editor's: automation of Input from your host moves Input alone.
+**Link levels** is the round button at the foot of the knob, and it starts on. With it on the whole knob is one control: drag it up and Input rises while Output falls by the same amount, so you hear the core work harder and not simply more level. Turn it off and each ring is its own: drag on the inner ring for Input, on the outer for Output. Turn it on again and the two go on together from where they are. The wheel, the arrow keys, Shift for fine moves and a right click all work on a ring as they do on a number. The link is the editor's: automation of Input from your host moves Input alone.
 
-**Bypass** passes the sound through unchanged. It is the On button at
-the top right and your host's own bypass for the plugin.
+**Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in, so you
-hear what a setting does to the tone and are not fooled by its being
-quieter. Thinning the sides takes level away, and Match puts it back
-over the whole sound. It works before Output, and moves over a few
-tenths of a second, so it never pumps.
+**Match** holds the level going out to the level coming in, so you hear what a setting does to the tone and are not fooled by its being quieter. Thinning the sides takes level away, and Match puts it back over the whole sound. It works before Output, and moves over a few tenths of a second, so it never pumps.
 
 ### Quality
 
-The choke's corner moves very fast, and the core bends the middle.
-Both make a little above the top of hearing that would fold back
-down as tones that were never played. Ironside runs both at a higher
-rate inside where there is room for it. Two settings say how, in
-Settings (the button with two sliders), under the line that says
-they are Ironside's own.
+The choke's corner moves very fast, and the core bends the middle. Both make a little above the top of hearing that would fold back down as tones that were never played. Ironside runs both at a higher rate inside where there is room for it. Two settings say how, in Settings (the button with two sliders), under the line that says they are Ironside's own.
 
-**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
-4, 8 or 16 times. Leave it at Auto. It spends only what would be
-heard: the middle's rate follows how far up the core it is driven,
-and the sides' rate follows how hard the core has shut.
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2, 4, 8 or 16 times. Leave it at Auto. It spends only what would be heard: the middle's rate follows how far up the core it is driven, and the sides' rate follows how hard the core has shut.
 
-**When rendering** is what an export to a file gets. **Best** is 16
-times with finer filters. **As playing** uses the Oversampling
-setting, and the rest are a rate by hand.
+**When rendering** is what an export to a file gets. **Best** is 16 times with finer filters. **As playing** uses the Oversampling setting, and the rest are a rate by hand.
 
-**Keep as default** makes the two, as they stand, where every new
-Ironside starts, and sets every Ironside open in the project to
-match: **For Ironside**. **For every DAP plugin** does the same for
-all of ours that have these settings.
+**Keep as default** makes the two, as they stand, where every new Ironside starts, and sets every Ironside open in the project to match: **For Ironside**. **For every DAP plugin** does the same for all of ours that have these settings.
 
-Ironside comes out a little late for this: 39 samples while playing
-and 65 when rendering. It tells your host, which lines the other
-tracks up with it.
+Ironside comes out a little late for this: 39 samples while playing and 65 when rendering. It tells your host, which lines the other tracks up with it.
 
 ## Troubleshooting
 
-**Nothing changes.** Ironside only thins the sides, so a mono track,
-or one with nothing wide in its low end, passes as it is. Check that
-something in the middle is low and loud enough to fill the core:
-raise Fill, or lower Size in the transformer window to let the low
-mids fill it too.
+**Nothing changes.** Ironside only thins the sides, so a mono track, or one with nothing wide in its low end, passes as it is. Check that something in the middle is low and loud enough to fill the core: raise Fill, or lower Size in the transformer window to let the low mids fill it too.
 
-**The sides got thin all the time.** Corner is high, or Recover is
-long against a busy bass. Bring either down.
+**The sides got thin all the time.** Corner is high, or Recover is long against a busy bass. Bring either down.
 
-**It sounds gritty.** That is Recover near 0: the sides open and
-shut at every swing of the bass. Raise Recover to smooth it.
+**It sounds gritty.** That is Recover near 0: the sides open and shut at every swing of the bass. Raise Recover to smooth it.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Ironside, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Ironside from the list. Picking it there also works on its own: Ironside is then switched on for you.
+
+What you hear from Ironside is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Ironside makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Ironside". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Ironside's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances,
-whichever plugins they are. Right-click a setting and choose **Link
-with other instances**, and tick the ones to link. The transformer
-window's settings link with the same settings in any other DAP
-plugin with a transformer.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link. The transformer window's settings link with the same settings in any other DAP plugin with a transformer.

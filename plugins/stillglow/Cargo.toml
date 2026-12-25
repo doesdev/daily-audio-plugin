@@ -1,6 +1,6 @@
 [package]
 name = "stillglow"
-version = "0.1.0"
+version = "0.2.0"
 description = "A valve that blooms while the note holds still"
 edition.workspace = true
 license.workspace = true

@@ -9,7 +9,7 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, choice, foot, h, TRAIL
+  value, choice, foot, h, senderPick, TRAIL
 } from './kit/kit.js'
 import { dbOf, givenDb, saidOf, shown } from './seen.js'
 
@@ -221,9 +221,11 @@ mount((ui) => {
   ], {
     render: (handle) => value(handle, { ui })
   })
-  // Hear is the key's own, in the foot, beside the tab it belongs to.
-  const hears = [1, 2].map((n) =>
-    h('div.hindsight-hear', {}, choice(ui.p[`hear_${n}`], { ui })))
+  // Whose sound a key is and hearing it are the key's own, in the
+  // foot, beside the tab they belong to.
+  const hears = [1, 2].map((n) => h('div.hindsight-hear', {},
+    senderPick(ui, n - 1, { routed: true, title: `Key ${n} from` }),
+    choice(ui.p[`hear_${n}`], { ui })))
   const showHear = () => {
     const at = [...tabs.children]
       .findIndex((tab) => tab.getAttribute('aria-selected') === 'true')

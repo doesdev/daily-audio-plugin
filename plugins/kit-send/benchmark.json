@@ -1,0 +1,65 @@
+{
+  "plugin": "kit-send",
+  "kind": "Sends a track to other plugins as their sidechain, free",
+  "leaders": [
+    {
+      "who": "Blue Cat's Connector",
+      "does": "Paid. Audio and MIDI streamed between its own instances, in one program, several, or over a network, with resampling and drift made up for, latency made up for and told to the host, no delay within one program where the order allows, and since version 1.5 a render that waits for the other end. A sender and a receiver are each an instance of it",
+      "source": "https://www.bluecataudio.com/Products/Product_Connector/"
+    },
+    {
+      "who": "DDMF SendIt",
+      "does": "Comes with Metaplugin, paid. A sender on one track and a receiver on another, joined by a channel number, so a kick can reach a compressor's sidechain with nothing routed in the host",
+      "source": "https://www.soundonsound.com/reviews/ddmf-metaplugin-3"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "The track by pitch with what of it is sent drawn solid, and a line to each plugin that takes it, by name. The leaders show a list and a level."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit. The name, and whose sound is taken, are saved with the project but are not in the undo history."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Says in words who takes it, or why nobody does; every setting has an about at the foot."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; a send wants no more."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Five, each a part of a track something else is likely to be worked by; a person's are files they can copy and share."
+    }
+  },
+  "tools": {
+    "mix": "Its Send mix is a mix by band of what is sent; the track itself is never changed, so there is no effect on it to blend",
+    "match": "It changes nothing in the track, so there is no level to hold",
+    "mid_side": "It sends a left and a right as they are; the plugin that takes them chooses the middle or the sides",
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It bends nothing, so there is nothing to oversample",
+    "levels": "It has one level, of what is sent; the track goes through at its own",
+    "stereo": "It sends a left and a right as they are and changes neither",
+    "bands": "Its bands are those of the send, which every plugin has; it has no Mix of its own",
+    "follow": "It is what others follow: nothing in it follows a sound",
+    "eq": "What is sent is set by band, and the plugin that takes it narrows what it follows; an equaliser before it is Kit EQ, which can send too",
+    "coil": "It bends nothing",
+    "render": "It makes nothing cheaper while playing: what is sent is the same in a render",
+    "dither": "It changes nothing in the track: dither is done once, last of all, by the last thing that changes the sound",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "It is what others follow: nothing in it follows a sound"
+  }
+}

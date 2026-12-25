@@ -236,6 +236,19 @@ In the release build, timed three times the same afternoon on a machine that was
 
 The budget check never moves a setting, and moving one is where the bands were dear. A border moved while playing had its new filter worked out in one block, an inverse transform of 8,192 points at 96 kHz, and again in every block while the last move was still being crossed to. Timed as the check times, each block the middle of five runs, in the check's build, with the low border moved every 400 blocks of 16 at 96 kHz: the block of the move took 118% of its length, a dropout. The filter is now worked out a part a block, the same to the bit (`kit_dsp::BandRide`), and the worst block with the same moves takes 31%, against 17% with nothing moved.
 
+## Sending
+
+What it costs a plugin to send its sound to another (`docs/decisions/0017-sound-sent-from-plugin-to-plugin.md`), timed on Kit Send, which does nothing else: the best of seven passes over twenty seconds at 48 kHz, release build, on the owner's Windows machine, 25 December 2026, as a share of one core.
+
+| | blocks of 64 | blocks of 512 |
+| --- | --- | --- |
+| Off | 0.04% | 0.03% |
+| Sending, one band | 0.07% | 0.06% |
+| Three bands, 10 ms | 0.35% | 0.33% |
+| Three bands with a narrow one low down | 0.49% | 0.49% |
+
+So one that is off costs next to nothing, and it is the bands that cost, as they do in any plugin's Mix. Taking was not timed apart.
+
 ## Open
 
 - Hindsight on the budget's line on CI's Windows machine (10 December 2026): three pull requests that did not touch it failed on its budget at 44.1 kHz, one block size of the four reading 10.05% to 11.5% of a core while the others read 6% to 7.5%. Timing noise on a plugin too near the line, so the plugin was made lighter and no check was touched. Counted under callgrind over the check's own pass (the sung sound on every input, from a cold start, in the check's build), a sample cost 16,330 instructions at 44.1 kHz and now costs 13,090; 17,920 and 14,250 at 48 kHz; 10,620 and 8,770 at 96 kHz, where it works at half the rate. A fifth less, and on the daily machine 3.75% of a core became 3.1%. All of it is in the fit of keys to a mix (`kit_dsp` `transient_fit`), and all of it gives the same sound to the last bit, each change held to the code as first written by a test: a band's taps read from one ring holding every key's two sides at each place; the sums added a row at a time, both sides in one visit; what is due counted, where it was divided for at every sample; and a lag's look searching for the runner-up only when the strongest lag stands out. Tried and not kept: reading each lag as it is added to, which cost more than the look it saved. What is left is spread evenly: ten bands' fits (29%), the six ladders (12%), the two lags (12%, and an eighth of that once four seconds have gone by, which the check never reaches), the sums a band keeps for the squeeze, and Hindsight's own. If CI's noise reaches past this, the next lever is not free: the lag finder's first four seconds at full pace, which is how soon a key that arrives early is found.

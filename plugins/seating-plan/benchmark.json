@@ -58,6 +58,8 @@
     "coil": "It has no band made by a coil",
     "render": "Nothing in it is made cheaper while playing: a render takes the same frames at the same size",
     "dither": "Dither is done once, last of all, by whatever writes the file; this works before that",
-    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "It seats the notes of its own sound: another track's notes are not in this sound to be seated, and what is not a note is left where it was"
   }
 }

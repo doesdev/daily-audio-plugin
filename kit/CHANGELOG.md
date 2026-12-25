@@ -2,6 +2,15 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-25
+
+- Every plugin can send its sound to any other of ours, which takes it as its sidechain with nothing routed in the host. A plugin has it with nothing written: fifteen settings of the kit's go after its own (Send, a level, and a mix by band between what came in and what it made), with a tool for them in the header. A plugin with a sidechain has one more for each, and its Sidechain sheet offers Input, Sidechain and Sent, with a list of who there is to take from. `Block` counts as it did, and no id moved.
+- A sender goes by the name a person gives it, or else by its track and plugin as a linked instance does.
+- `Plugin::SENDER` is for a plugin that only sends. `sendParts` gives a page the pieces of the send to lay out itself, and `senderPick` the choice of a sender.
+- A header with too much in it closes its gaps before it puts any tool away, and the mark no longer gives up its room to the preset beside it.
+- A number too wide for its column is made to fit once the typeface has loaded, where it could be left cut off at the top with its unit under it.
+- The suite holds every plugin to what it sends and what it takes: what is sent is what it makes, in time with it, and a sidechain that is sent works it as one that is routed does.
+
 ## 2026-12-24
 
 - In Settings, under Look, the theme that follows the computer is called Auto. It was called Match, which is also what holds the level going out to the level coming in. Nobody's choice changes. A theme of your own cannot be called Auto.

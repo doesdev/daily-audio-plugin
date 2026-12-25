@@ -184,6 +184,8 @@ pub struct Loaded {
     pub learnt: Vec<Option<u8>>,
     pub links: Vec<u64>,
     pub parts: Parts,
+    /// What the kit keeps of sending and taking (`send::Sends::save`).
+    pub sends: Option<Vec<u8>>,
 }
 
 /// Reads what a host hands back, as far as it reads: a state of the
@@ -194,7 +196,8 @@ pub struct Loaded {
 /// (`Plugin::reopened`).
 pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     if let Some(mut values) = decode(spec, bytes) {
-        let parts = parts(bytes);
+        let mut parts = parts(bytes);
+        let sends = crate::send::part_of(&mut parts);
         (spec.reopened)(&mut values, &parts);
         // Whatever the plugin made of them, they are settings.
         let shipped = spec.defaults();
@@ -210,6 +213,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
             learnt: learnt(spec, bytes),
             links: linked(spec, bytes),
             parts,
+            sends,
         });
     }
     let old = adopt(bytes)?;
@@ -219,6 +223,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
         learnt,
         links: vec![0; spec.params.len()],
         parts: old.parts,
+        sends: None,
     })
 }
 
@@ -229,12 +234,16 @@ pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
         shared.set_all(&loaded.values);
         shared.set_learnt(&loaded.learnt);
         shared.set_links(&loaded.links);
+        shared.scope().sends.load(loaded.sends.as_deref());
         keep.load(loaded.parts);
     };
     match shared.scope().side() {
         Some(side) => side.open(put),
         None => put(),
     }
+    // Now, and not when it is next tended to: a render may start at
+    // once.
+    shared.scope().sends.tend(shared);
 }
 
 /// Everything an instance has to save, as bytes for the host. Nothing
@@ -246,12 +255,16 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     if let Some(side) = shared.scope().side() {
         side.save();
     }
+    let mut parts = keep.parts();
+    if let Some(sends) = shared.scope().sends.save(shared) {
+        parts.put(crate::send::PART, &sends);
+    }
     encode_whole(
         spec,
         &shared.values(),
         &shared.learnt(),
         &shared.links(),
-        &keep.parts(),
+        &parts,
     )
 }
 
@@ -402,6 +415,8 @@ mod tests {
         Spec {
             info: &INFO,
             params,
+            own: params.len(),
+            sender: false,
             meters: &[],
             assets: &[],
             themes: &[],

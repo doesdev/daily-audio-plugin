@@ -3,6 +3,7 @@
 
 use crate::bridge;
 use crate::spread::Spread;
+use kit::send::Told;
 use kit::{LONG, Scope, Spec};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -30,6 +31,9 @@ pub type Hear = Box<dyn Fn(&str) -> bool>;
 // nothing has changed: a page that opened late still hears within a
 // second.
 const RETELL: u32 = 30;
+// And between looks at who sends and who takes, which is told only
+// where it has changed.
+const LOOKS: u32 = 6;
 
 /// The feed for everything the audio thread and the editor share:
 /// what has been learned, whenever it changes and now and then besides,
@@ -40,6 +44,7 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
     let tied = Cell::new(None);
     let ticks = Cell::new(0);
     let worded = Cell::new(0);
+    let posted: RefCell<Option<Told>> = RefCell::new(None);
     Box::new(move || {
         // What the plugin's own side has meters say comes first, when
         // that has changed, and now and then for a page that opened
@@ -70,6 +75,17 @@ pub fn live(spec: Spec, link: ScopeLink) -> Feed {
             let link = link.borrow();
             return Some(bridge::links(&spec, &link.as_ref()?.links));
         }
+        if tick % LOOKS == LOOKS / 2 {
+            let link = link.borrow();
+            let told = link.as_ref().map(|scope| scope.sends.told(&scope.links));
+            // Once a turn all the same, for a page that opened late.
+            if told.is_some() && (*posted.borrow() != told || tick == LOOKS / 2) {
+                let rate = link.as_ref()?.rate();
+                let said = told.as_ref().map(|told| bridge::sends(told, rate));
+                *posted.borrow_mut() = told;
+                return said;
+            }
+        }
         sound()
     })
 }
@@ -96,7 +112,10 @@ pub fn said(link: &ScopeLink) -> Vec<String> {
 /// `all`, for every DAP plugin. `hear` with an equaliser's `set`
 /// (`eq`, `pre` or `post`) and a `band` from one has that band heard
 /// alone, and with no band the whole sound again; with `how` of
-/// `change` it is only what that band adds or takes away.
+/// `change` it is only what that band adds or takes away. `call`
+/// names this instance for those that take its sound, and `takes` has
+/// sidechain `input` take the sound of the instance `peer`, or with no
+/// peer of nobody.
 pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
     Box::new(move |text| {
         let Ok(msg) = serde_json::from_str::<serde_json::Value>(text) else {
@@ -125,6 +144,17 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
         let key = index.map(|i| spec.params[i].key);
         let link = link.borrow();
         match (kind, link.as_ref(), index) {
+            (Some("call"), Some(scope), _) => {
+                scope
+                    .sends
+                    .call(msg.get("name").and_then(|n| n.as_str()).unwrap_or(""));
+            }
+            (Some("takes"), Some(scope), _) => {
+                let input = msg.get("input").and_then(|i| i.as_u64()).unwrap_or(0);
+                scope
+                    .sends
+                    .choose(input as usize, peer.unwrap_or(0), &scope.links);
+            }
             (Some("learn"), Some(scope), index) => scope.learn.listen(index),
             (Some("forget"), Some(scope), Some(index)) => scope.learn.bind(index, None),
             (Some("tie"), Some(scope), Some(index)) => {
@@ -168,7 +198,11 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     0
                 });
             }
-            (Some("learn" | "forget" | "tie" | "untie" | "default" | "hear"), _, _) => {}
+            (
+                Some("learn" | "forget" | "tie" | "untie" | "default" | "hear" | "call" | "takes"),
+                _,
+                _,
+            ) => {}
             _ => return false,
         }
         true
@@ -351,6 +385,8 @@ mod tests {
             range(4, "time", "Time", "", (0.0, 500.0, 120.0), "ms"),
             list(9, "mode", "Mode", "", &["Tape", "Clean"], 0),
         ],
+        own: 2,
+        sender: false,
         meters: &[],
         assets: &[],
         themes: &[],

@@ -174,6 +174,18 @@ Kit Room adds no latency unless Mix is set by band. It tells your host how long 
 
 **The tail is cut off at the end of a render.** Kit Room tells the host how long it rings, but some hosts ask only when playback starts. Stop and start again after changing the times.
 
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Kit Room, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Kit Room from the list. Picking it there also works on its own: Kit Room is then switched on for you.
+
+What you hear from Kit Room is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Kit Room makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Room". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Kit Room's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
 ## Linking
 
 Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.

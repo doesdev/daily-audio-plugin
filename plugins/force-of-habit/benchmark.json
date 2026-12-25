@@ -63,6 +63,8 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": "It makes nothing cheaper while playing: the level is read and the gain worked out the same way in a render",
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "It makes nothing cheaper while playing, so there is no fuller path to play"
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true
   }
 }

@@ -4,6 +4,7 @@
 //! longer than the host promised into pieces that fit.
 
 use crate::keep::{Keep, Made};
+use crate::send::{self, Post};
 use crate::side::Back;
 use crate::{EqSet, Param, Plugin, Scope, Spec};
 use std::any::Any;
@@ -327,6 +328,9 @@ pub struct Runner<P: Plugin> {
     /// The plugin's `latency_key` for the settings it was last
     /// prepared with.
     settled: u32,
+    /// What sends its sound to others and takes theirs, once there is
+    /// a `Scope` to say to whom.
+    post: Option<Post>,
 }
 
 /// What a host's sound comes in: singles or doubles. A format's
@@ -398,7 +402,7 @@ impl<P: Plugin> Runner<P> {
         if let Some(common) = common {
             plugin.join(common);
         }
-        let params: Vec<f64> = P::PARAMS.iter().map(Param::default_norm).collect();
+        let params = Spec::of::<P>().defaults();
         plugin.settle(&params);
         plugin.prepare(rate, max);
         fn buffers<T: Clone + Default>(n: u32, max: usize) -> Vec<Vec<T>> {
@@ -433,6 +437,7 @@ impl<P: Plugin> Runner<P> {
             fine_lag: Vec::new(),
             fine_out: buffers(P::INFO.audio_out, max),
             rendering: false,
+            post: None,
         }
         .lagged()
     }
@@ -472,6 +477,13 @@ impl<P: Plugin> Runner<P> {
         self.settled = P::latency_key(&self.params);
         self.keep_lag();
         self.tell_latency();
+        self.settle_post();
+    }
+
+    fn settle_post(&mut self) {
+        if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
+            post.settle(&self.params, self.plugin.latency(), &scope.sends);
+        }
     }
 
     /// Whether the settings now ask for another latency than the
@@ -538,7 +550,9 @@ impl<P: Plugin> Runner<P> {
     pub fn watch(&mut self, scope: Arc<Scope>) {
         scope.set_rate(self.rate);
         self.scope = Some(scope);
+        self.post = Some(Post::new(&Spec::of::<P>(), self.rate, self.max));
         self.tell_latency();
+        self.settle_post();
     }
 
     fn show(&self, n: usize) {
@@ -736,6 +750,11 @@ impl<P: Plugin> Runner<P> {
             self.kept = Some(newer);
             self.kept_is_new = true;
         }
+        let at = send::where_it_stands(&transport);
+        if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
+            let width = Spec::of::<P>().key_in as usize;
+            post.take(n, at, &self.params, &mut self.keys, width, &scope.sends);
+        }
         self.plugin.process(&mut Block {
             frames: n,
             ins: &self.ins,
@@ -743,7 +762,7 @@ impl<P: Plugin> Runner<P> {
             key_in: Spec::of::<P>().key_in as usize,
             outs: &mut self.outs,
             params: &self.params,
-            spec: P::PARAMS,
+            spec: Spec::of::<P>().params,
             out: &mut self.sent,
             meters: &mut self.meters,
             followed: &mut self.followed[..],
@@ -765,6 +784,18 @@ impl<P: Plugin> Runner<P> {
         self.hold_back(n, fine);
         self.fade_to_dry(n);
         self.show(n);
+        if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
+            let late = self.lag.first().map_or(0, Vec::len) as u32;
+            post.send(
+                n,
+                at,
+                &self.params,
+                &self.ins,
+                &self.outs,
+                late,
+                &scope.sends,
+            );
+        }
         for e in &self.sent {
             send(Event {
                 offset: e.offset + start as u32,

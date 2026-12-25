@@ -20,6 +20,8 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(spec: &Spec) -> Self {
+        let scope = Arc::<Scope>::default();
+        scope.sends.know(spec);
         Self {
             values: spec
                 .defaults()
@@ -29,7 +31,7 @@ impl Shared {
             meters: spec.meters.iter().map(|_| AtomicU64::new(0)).collect(),
             edits: spec.params.iter().map(|_| AtomicU8::new(0)).collect(),
             dirty: AtomicBool::new(true),
-            scope: Arc::default(),
+            scope,
         }
     }
 

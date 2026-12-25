@@ -1,48 +1,22 @@
 # Cone Rider
 
-Cone Rider puts the sides of a stereo sound on a loudspeaker cone that
-the middle's bass moves. A cone carrying a bass note goes back and
-forth, and anything else it plays comes from a little nearer and then
-a little further away: a touch higher in pitch on the way out, a touch
-lower on the way back. Here only the sides ride the cone, so the wide
-part of the sound bends in pitch in time with every swing of the bass,
-while the middle, and so the sound in mono, comes out as it went in.
+Cone Rider puts the sides of a stereo sound on a loudspeaker cone that the middle's bass moves. A cone carrying a bass note goes back and forth, and anything else it plays comes from a little nearer and then a little further away: a touch higher in pitch on the way out, a touch lower on the way back. Here only the sides ride the cone, so the wide part of the sound bends in pitch in time with every swing of the bass, while the middle, and so the sound in mono, comes out as it went in.
 
-The cone is a mass on a spring. Notes below its resonance throw it as
-far as they push it, notes above it far less, so a low bass moves the
-sides a great deal and a high one hardly at all. Its suspension stops
-it softly at the end of its travel, however hard it is pushed.
+The cone is a mass on a spring. Notes below its resonance throw it as far as they push it, notes above it far less, so a low bass moves the sides a great deal and a high one hardly at all. Its suspension stops it softly at the end of its travel, however hard it is pushed.
 
 ![The editor at its defaults](images/editor.png)
 
 ## Getting started
 
-Put Cone Rider on anything with a bass in the middle and something
-wide beside it: a mix bus, a synth with a stereo pad over a sub, a
-band with doubled guitars. At its defaults the sides bend by a few
-cents with each swing of the bass, enough to make them shimmer. Raise
-**Throw** for more, and listen to the sides alone (**Side**, on the
-glass) to hear exactly what the cone is doing.
+Put Cone Rider on anything with a bass in the middle and something wide beside it: a mix bus, a synth with a stereo pad over a sub, a band with doubled guitars. At its defaults the sides bend by a few cents with each swing of the bass, enough to make them shimmer. Raise **Throw** for more, and listen to the sides alone (**Side**, on the glass) to hear exactly what the cone is doing.
 
 ## The picture
 
-On the left is the cone itself, in profile, facing you on the right.
-Dashed is where it rests; solid is where it is now. The marks above
-and below are the ends of its travel, with how far that is written
-over them. While audio plays the cone moves with the bass.
+On the left is the cone itself, in profile, facing you on the right. Dashed is where it rests; solid is where it is now. The marks above and below are the ends of its travel, with how far that is written over them. While audio plays the cone moves with the bass.
 
-On the right is how far each note moves the cone, from 20 Hz to 2 kHz,
-for a bass at -12 dB: low notes on the left, high on the right. The
-solid curve is how far it goes; the dashed curve, where it shows, is
-how far the push would throw it with nothing to stop it, so the space
-between the two is the suspension at work. The line marked **End of
-travel** is as far as the cone can go, and **Lately** is as far as it
-has gone in the last moments. Above it all is what a 50 Hz bass at
--12 dB bends the riders by, in cents either way at the cone's fastest.
+On the right is how far each note moves the cone, from 20 Hz to 2 kHz, for a bass at -12 dB: low notes on the left, high on the right. The solid curve is how far it goes; the dashed curve, where it shows, is how far the push would throw it with nothing to stop it, so the space between the two is the suspension at work. The line marked **End of travel** is as far as the cone can go, and **Lately** is as far as it has gone in the last moments. Above it all is what a 50 Hz bass at -12 dB bends the riders by, in cents either way at the cone's fastest.
 
-Drag across the picture for **Cone** and up for **Push**. Whatever a
-held setting shapes turns purple: the cone and its curve for Push,
-Cone and Damping; the travel marks and the bend for Throw.
+Drag across the picture for **Cone** and up for **Push**. Whatever a held setting shapes turns purple: the cone and its curve for Push, Cone and Damping; the travel marks and the bend for Throw.
 
 ![Cone being dragged](images/held.png)
 
@@ -52,261 +26,118 @@ Cone and Damping; the travel marks and the bend for Throw.
 
 ### Cone
 
-**Throw** is how far the cone travels either way when it is pushed to
-its end, from 0 to 16 cm. The further it goes, the faster it moves,
-and the more what rides it bends. At 2 cm a bass bends the sides by
-a few cents; at 16 cm by over two semitones. At 0 the cone is still
-and the sound passes through untouched, only late.
+**Throw** is how far the cone travels either way when it is pushed to its end, from 0 to 16 cm. The further it goes, the faster it moves, and the more what rides it bends. At 2 cm a bass bends the sides by a few cents; at 16 cm by over two semitones. At 0 the cone is still and the sound passes through untouched, only late.
 
-**Push** is how hard the middle's bass pushes the cone toward the end
-of its travel, from -24 to +24 dB. Pushed hard, the cone spends more
-of each swing near its ends and the bend takes on a harder shape.
+**Push** is how hard the middle's bass pushes the cone toward the end of its travel, from -24 to +24 dB. Pushed hard, the cone spends more of each swing near its ends and the bend takes on a harder shape.
 
 ![A far throw, pushed hard](images/thrown.png)
 
-**Cone** is the cone's resonance, from 20 to 400 Hz. Notes below it
-move the cone fully; above it, each octave moves it a quarter as far.
-Lower it so only the deepest bass rides; raise it to let the low mids
-move the cone as well.
+**Cone** is the cone's resonance, from 20 to 400 Hz. Notes below it move the cone fully; above it, each octave moves it a quarter as far. Lower it so only the deepest bass rides; raise it to let the low mids move the cone as well.
 
-**Damping** is how much the cone is held from ringing at its
-resonance, from 0 to 100%. At 100% it does not ring at all. Lowered,
-notes near the resonance throw it much further than the rest, so one
-note of a bass line can bend the sides far more than its neighbours.
+**Damping** is how much the cone is held from ringing at its resonance, from 0 to 100%. At 100% it does not ring at all. Lowered, notes near the resonance throw it much further than the rest, so one note of a bass line can bend the sides far more than its neighbours.
 
 ![A ringing cone](images/ringing.png)
 
-**Rides**, at the foot of the sheet, says what rides the cone.
-**Sides**, where it starts, puts only the sides on it and leaves mono
-untouched. **Both** puts the whole sound on it, as one full range
-speaker would: the middle bends too.
+**Rides**, at the foot of the sheet, says what rides the cone. **Sides**, where it starts, puts only the sides on it and leaves mono untouched. **Both** puts the whole sound on it, as one full range speaker would: the middle bends too.
 
 ![Both halves riding](images/both.png)
 
 ### Sidechain
 
-**Sidechain**, at the foot of the sheet, hands the pushing to another
-track. Route that track to Cone Rider's sidechain input in your host
-(the second input, named Sidechain), then switch it on. The middle of
-that track now moves the cone, and nothing of this track's own does:
-a kick or a bass on another channel can bend a pad's sides. The
-sidechain itself is never heard. With it on and nothing routed,
-nothing moves the cone. **Input** still sets how hard it pushes.
+**Sidechain**, at the foot of the sheet, hands the pushing to another track. Route that track to Cone Rider's sidechain input in your host (the second input, named Sidechain), then switch it on. The middle of that track now moves the cone, and nothing of this track's own does: a kick or a bass on another channel can bend a pad's sides. The sidechain itself is never heard. With it on and nothing routed, nothing moves the cone. **Input** still sets how hard it pushes.
 
-The picture draws the cone from what this track hears. With the
-sidechain on the page is not sent the other track, so the cone is
-drawn from its travel meter, which moves more slowly than a bass.
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
+
+The picture draws the cone from what this track hears. With the sidechain on the page is not sent the other track, so the cone is drawn from its travel meter, which moves more slowly than a bass.
 
 ![The sidechain moving the cone](images/sidechain.png)
 
 #### What it follows
 
-The round button set inside the Sidechain switch opens the Sidechain
-sheet, which narrows down what pushes the cone. The
-button is filled whenever something there has been changed, so that
-is seen with the sheet shut.
+The round button set inside the Sidechain switch opens the Sidechain sheet, which narrows down what pushes the cone. The button is filled whenever something there has been changed, so that is seen with the sheet shut.
 
-- **Follows** is the switch itself: Input or Sidechain.
-- **Of it** (a host lists it as **Part followed**) is which part of that
-  sound is listened to: its **Middle** or its **Sides**.
-- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
-  is at each pitch drawn behind it. Drag in from either end to set
-  **Followed from** and **Followed to**: outside them the effect
-  hears less the further out, by 24 dB an octave, and that part of
-  the strip is dimmed. Double-click the strip to put both back. Given the whole
-  window (the button by Done) the two are also numbers to type.
-- **Hear it** (**Hear followed** in a host) plays what is followed in
-  place of what Cone Rider makes, for setting the rest by ear. Click it to leave
-  it on, or hold it for a quick listen. The same switch is the Followed pill beside Both, Mid and Side on the glass.
+- **Follows** chooses what is listened to: Input, Sidechain or Sent.
+- **Of it** (a host lists it as **Part followed**) is which part of that sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them the effect hears less the further out, by 24 dB an octave, and that part of the strip is dimmed. Double-click the strip to put both back. Given the whole window (the button by Done) the two are also numbers to type.
+- **Hear it** (**Hear followed** in a host) plays what is followed in place of what Cone Rider makes, for setting the rest by ear. Click it to leave it on, or hold it for a quick listen. The same switch is the Followed pill beside Both, Mid and Side on the glass.
 
-None of this filters the sound itself or makes it late: it changes
-only what the effect follows. With Input chosen the same goes for this track's own sound: Sides pushes the cone from its sides in place of its middle.
+None of this filters the sound itself or makes it late: it changes only what the effect follows. With Input chosen the same goes for this track's own sound: Sides pushes the cone from its sides in place of its middle.
 
 ![The Sidechain sheet: the sidechain's low end, from 40 to 300 Hz](images/follow.png)
 
 ### Mid and side
 
-**Listen** is the three buttons on the glass above the meters.
-**Both**, **Mid** and **Side** choose what you hear: everything, the
-middle alone, or the sides alone. Set it back to Both before you
-print.
+**Listen** is the three buttons on the glass above the meters. **Both**, **Mid** and **Side** choose what you hear: everything, the middle alone, or the sides alone. Set it back to Both before you print.
 
-**Balance** weighs the two halves, from -100 to 100%. Below 0% the
-sides are turned down, to nothing at -100%; above, the middle is.
+**Balance** weighs the two halves, from -100 to 100%. Below 0% the sides are turned down, to nothing at -100%; above, the middle is.
 
 ![Listening to the sides alone](images/sides.png)
 
 ### Stereo
 
-Under the Listen buttons a line shows how alike the left and the
-right are, from -1 at its left end to +1 at its right, with the
-number beside it, measured over the last third of a second. At +1
-both sides carry the same sound. Near 0 they
-have little in common, which is a wide sound. Below 0 the two sides
-are working against each other: the dot and the number turn red, and
-what you hear will thin out or vanish on a single speaker. The line
-shows nothing while nothing plays, and it is only read.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 at its left end to +1 at its right, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound. Near 0 they have little in common, which is a wide sound. Below 0 the two sides are working against each other: the dot and the number turn red, and what you hear will thin out or vanish on a single speaker. The line shows nothing while nothing plays, and it is only read.
 
-The round button before the line opens the Stereo sheet. Its picture
-draws left against right, turned so that a sound in the middle stands
-upright and a sound on the sides alone lies flat. It is drawn to fill
-the square however quiet the sound is, so it shows a shape and not a
-level. It remembers the last second: what is playing now is bright,
-and behind it, fainter the older, is where the sound has just been.
-Beside it are **Alike**, the same number as on the glass, and
-the peak levels of the **Middle** and the **Sides**. **Mono** plays
-the middle alone, which is exactly what one speaker would play. It is
-the Mid button on the glass by another name, and like it is saved
-with the project.
+The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. It is drawn to fill the square however quiet the sound is, so it shows a shape and not a level. It remembers the last second: what is playing now is bright, and behind it, fainter the older, is where the sound has just been. Beside it are **Alike**, the same number as on the glass, and the peak levels of the **Middle** and the **Sides**. **Mono** plays the middle alone, which is exactly what one speaker would play. It is the Mid button on the glass by another name, and like it is saved with the project.
 
-The small button beside Done gives the sheet the whole window, and
-with the room it shows three more things. Under the picture, **Dots**
-and **Fan** choose how it is drawn: every sample a dot, which shows
-the shape of the sound, or a ray for each direction, as long as the
-sound reaches that way, which is quicker to read. **Alike, the last
-ten seconds** draws the number against time, newest at the right,
-and fills in red wherever it went under 0, so a moment out of phase
-is still there to see after it has passed. **On the sides, by pitch**
-shows how much of the sound is on the sides from 20 Hz to 20 kHz:
-nothing at the bottom, all of it at the top. The line on it is
-**Sides from**. Press or drag anywhere along the strip to put it
-there, under the bass you can see on the sides.
+The small button beside Done gives the sheet the whole window, and with the room it shows three more things. Under the picture, **Dots** and **Fan** choose how it is drawn: every sample a dot, which shows the shape of the sound, or a ray for each direction, as long as the sound reaches that way, which is quicker to read. **Alike, the last ten seconds** draws the number against time, newest at the right, and fills in red wherever it went under 0, so a moment out of phase is still there to see after it has passed. **On the sides, by pitch** shows how much of the sound is on the sides from 20 Hz to 20 kHz: nothing at the bottom, all of it at the top. The line on it is **Sides from**. Press or drag anywhere along the strip to put it there, under the bass you can see on the sides.
 
 ![The Stereo sheet given the whole window, with a moment out of phase still in its trace](images/stereo-wide.png)
 
-**Sides from** keeps bass in the middle. Below the frequency you set,
-up to 300 Hz, the sides are taken away and the middle is left at its
-full level, so a low end that has wandered to one side comes back to
-the centre, where a club system or a cutting lathe needs it. At its
-lowest it reads Off and does nothing at all. It works on what comes
-out, after everything else. With it on, Mix at 0% no longer gives
-back the dry sound sample for sample: the middle is turned in phase
-to stay in step with the filtered sides, which is not heard on its
-own.
+**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level, so a low end that has wandered to one side comes back to the centre, where a club system or a cutting lathe needs it. At its lowest it reads Off and does nothing at all. It works on what comes out, after everything else. With it on, Mix at 0% no longer gives back the dry sound sample for sample: the middle is turned in phase to stay in step with the filtered sides, which is not heard on its own.
 
-Rendered to a file with **When rendering** at Best, the guard is done
-another way, with no turn of phase at all: the sides lose the same
-bass and the middle is not touched, so even that holds. It adds
-latency to the render, 5 to 40 ms by how low the frequency is, which
-your host accounts for. It is decided when the render starts: turn
-the guard on before you render, not part way through.
+Rendered to a file with **When rendering** at Best, the guard is done another way, with no turn of phase at all: the sides lose the same bass and the middle is not touched, so even that holds. It adds latency to the render, 5 to 40 ms by how low the frequency is, which your host accounts for. It is decided when the render starts: turn the guard on before you render, not part way through.
 
 ![The Stereo sheet, with the guard at 120 Hz](images/stereo.png)
 
 ### Levels
 
-The knob on the glass beside the meters is two levels in one. The
-inner ring is **Input**, from -24 to +24 dB: how hard the sound comes
-in, which in Cone Rider is how hard the bass pushes the cone as well
-as how loud the rest is. The outer ring is **Output**, from -24 to
-+24 dB: the level after everything else. **Link levels**, the button
-at its foot, ties the two while it is on, which is how it starts:
-drag the knob and Input goes up while Output comes down by the same,
-so the cone is pushed harder and the result is no louder. Press it to
-part them, and each ring is dragged by itself.
+The knob on the glass beside the meters is two levels in one. The inner ring is **Input**, from -24 to +24 dB: how hard the sound comes in, which in Cone Rider is how hard the bass pushes the cone as well as how loud the rest is. The outer ring is **Output**, from -24 to +24 dB: the level after everything else. **Link levels**, the button at its foot, ties the two while it is on, which is how it starts: drag the knob and Input goes up while Output comes down by the same, so the cone is pushed harder and the result is no louder. Press it to part them, and each ring is dragged by itself.
 
 ![The knob being turned](images/levels.png)
 
 ### Mix by band
 
-Beside the word Mix is a small round button. It opens the Mix sheet,
-where the mix is set for each part of the spectrum instead of for the
-whole of it: all of the effect in the low mids and none of it in the
-bass, say.
+Beside the word Mix is a small round button. It opens the Mix sheet, where the mix is set for each part of the spectrum instead of for the whole of it: all of the effect in the low mids and none of it in the bass, say.
 
-The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
-is one band, which is the plain Mix. Double-click the band to cut it
-in two where you clicked; do it again for more, up to six. Each band
-is as tall as its mix: drag a band up or down to set it. Drag the
-border between two bands left or right to move it, and double-click a
-border to take it away. With the keyboard, the arrow keys set a band
-or move a border, Enter cuts a band in two and Delete takes a border
-away. **One band** puts it back to the plain Mix.
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it is one band, which is the plain Mix. Double-click the band to cut it in two where you clicked; do it again for more, up to six. Each band is as tall as its mix: drag a band up or down to set it. Drag the border between two bands left or right to move it, and double-click a border to take it away. With the keyboard, the arrow keys set a band or move a border, Enter cuts a band in two and Delete takes a border away. **One band** puts it back to the plain Mix.
 
-The line across the bands is the mix as you will hear it. It does not
-step at a border, it crosses it, and the crossing is the same width
-in Hz wherever the border is: wide to look at in the bass and a hair
-in the treble.
+The line across the bands is the mix as you will hear it. It does not step at a border, it crosses it, and the crossing is the same width in Hz wherever the border is: wide to look at in the bass and a hair in the treble.
 
-Only what Cone Rider changed is divided into bands. The sound that came
-in is never filtered, so with every band at 0% you get it back
-exactly, and with every band at the same mix you get exactly the
-plain Mix.
+Only what Cone Rider changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
 
-**A mix by band adds latency**, and the sheet says how much beside
-its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
-Wide bands high up need little, and a narrow band low down needs the
-most, because telling 90 Hz from 190 Hz takes a longer look at the
-sound than telling 2 kHz from 5 kHz. The sheet says when a move
-changes it. Your host is told the new figure when you let go, and
-keeps the track in time; expect a short gap in the sound as it does.
-There is no way of doing this with no latency that leaves the dry
-sound untouched, so there is none here: for no latency, keep to one
-band.
+**A mix by band adds latency**, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Wide bands high up need little, and a narrow band low down needs the most, because telling 90 Hz from 190 Hz takes a longer look at the sound than telling 2 kHz from 5 kHz. The sheet says when a move changes it. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. There is no way of doing this with no latency that leaves the dry sound untouched, so there is none here: for no latency, keep to one band.
 
-While Mix is set by band the Mix number on the main sheet is replaced
-by the bands themselves. Press them, or the button, to open the sheet
-again.
+While Mix is set by band the Mix number on the main sheet is replaced by the bands themselves. Press them, or the button, to open the sheet again.
 
-In a host's automation list these are **Bands**, the count of bands;
-**Border 1**, **Border 2**, **Border 3**, **Border 4** and
-**Border 5**, counted from the bottom; and **Band 1 mix**,
-**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
-**Band 6 mix**. Borders and mixes past the count of bands are kept
-but not heard.
+In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
 
 ![The Mix sheet with four bands](images/mix-bands.png)
 
 ### Output
 
-**Mix** blends what Cone Rider makes with the sound that came in, from
-0 to 100%. At 0% it is the sound that came in, only late.
+**Mix** blends what Cone Rider makes with the sound that came in, from 0 to 100%. At 0% it is the sound that came in, only late.
 
-**Bypass** passes the sound through unchanged. It is the On button at
-the top right and your host's own bypass for the plugin.
+**Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in, before
-Input, so a change is heard as tone and not as louder. Bending the
-pitch barely changes the level, so it matters most with Input up:
-then Input only pushes the cone. It works before Output and moves
-over a few tenths of a second, so it never pumps.
+**Match** holds the level going out to the level coming in, before Input, so a change is heard as tone and not as louder. Bending the pitch barely changes the level, so it matters most with Input up: then Input only pushes the cone. It works before Output and moves over a few tenths of a second, so it never pumps.
 
 ### Quality
 
-A cone that moves fast bends what rides it by enough to put a little
-above the top of hearing, which would fold back down as tones that
-were never played. Cone Rider runs whatever rides the cone at a higher
-rate inside where that is needed, which also makes the in-between
-reading of the moving sound finer. Two settings say how, in Settings
-(the button with two sliders), under the line that says they are Cone
-Rider's own.
+A cone that moves fast bends what rides it by enough to put a little above the top of hearing, which would fold back down as tones that were never played. Cone Rider runs whatever rides the cone at a higher rate inside where that is needed, which also makes the in-between reading of the moving sound finer. Two settings say how, in Settings (the button with two sliders), under the line that says they are Cone Rider's own.
 
 ![Settings, on the plugin's own tab](images/quality.png)
 
-**Oversampling** is the rate while you play: **Auto**, **Off**, or 2,
-4, 8 or 16 times. Leave it at Auto. It spends only what would be
-heard: a half that is silent, or that is not riding, or a cone that is
-still, runs at the plain rate, and the faster the cone moves the
-higher the rate.
+**Oversampling** is the rate while you play: **Auto**, **Off**, or 2, 4, 8 or 16 times. Leave it at Auto. It spends only what would be heard: a half that is silent, or that is not riding, or a cone that is still, runs at the plain rate, and the faster the cone moves the higher the rate.
 
-**When rendering** is what an export to a file gets. **Best** is 16
-times with finer filters. **As playing** uses the Oversampling
-setting, and the rest are a rate by hand.
+**When rendering** is what an export to a file gets. **Best** is 16 times with finer filters. **As playing** uses the Oversampling setting, and the rest are a rate by hand.
 
-**Keep as default** makes the two, as they stand, where every new
-Cone Rider starts, and sets every Cone Rider open in the project to
-match: **For Cone Rider**. **For every DAP plugin** does the same for
-all of ours that have these settings.
+**Keep as default** makes the two, as they stand, where every new Cone Rider starts, and sets every Cone Rider open in the project to match: **For Cone Rider**. **For every DAP plugin** does the same for all of ours that have these settings.
 
-Cone Rider comes out a little late: the cone needs room to come
-toward you, and the higher rate needs its filters. At 48 kHz that is
-63 samples while playing and 89 when rendering (61 and 87 at 44.1
-kHz). It tells your host, which lines the other tracks up with it.
+Cone Rider comes out a little late: the cone needs room to come toward you, and the higher rate needs its filters. At 48 kHz that is 63 samples while playing and 89 when rendering (61 and 87 at 44.1 kHz). It tells your host, which lines the other tracks up with it.
 
 ## Dense and light
 
-Density, in the header, trades the size of the numbers for room on the
-glass, and the theme button sets light or dark.
+Density, in the header, trades the size of the numbers for room on the glass, and the theme button sets light or dark.
 
 ![Dense, in the light theme](images/dense.png)
 
@@ -316,19 +147,24 @@ glass, and the theme button sets light or dark.
 
 ## Troubleshooting
 
-**Nothing changes.** Cone Rider only bends what rides the cone, and
-at Sides that is the sides, so a mono track passes as it is. Check
-that there is something wide, and something low in the middle to move
-the cone. Raise Throw, or Push, or lower Cone toward the bass.
+**Nothing changes.** Cone Rider only bends what rides the cone, and at Sides that is the sides, so a mono track passes as it is. Check that there is something wide, and something low in the middle to move the cone. Raise Throw, or Push, or lower Cone toward the bass.
 
-**It sounds seasick.** Throw is far for this bass. Bring it down, or
-raise Cone so less of the bass moves it.
+**It sounds seasick.** Throw is far for this bass. Bring it down, or raise Cone so less of the bass moves it.
 
-**One note jumps out.** Damping is low and that note sits on the
-cone's resonance. Raise Damping, or move Cone away from it.
+**One note jumps out.** Damping is low and that note sits on the cone's resonance. Raise Damping, or move Cone away from it.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Cone Rider, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Cone Rider from the list. Picking it there also works on its own: Cone Rider is then switched on for you.
+
+What you hear from Cone Rider is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Cone Rider makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Cone Rider". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Cone Rider's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances,
-whichever plugins they are. Right-click a setting and choose **Link
-with other instances**, and tick the ones to link.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link.

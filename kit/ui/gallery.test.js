@@ -7,10 +7,12 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  presetMoves, presetValues, recorded, redone, reduce, tagFor, undone
+  presetMoves, presetValues, recorded, redone, reduce, tagFor, takenSays, undone
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
-import { PARAMS, openGallery, withGallery } from '../../scripts/gallery.js'
+import {
+  PARAMS, SCENES, SENDS, TAKEN, openGallery, withGallery
+} from '../../scripts/gallery.js'
 import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
 
 // One browser for the whole file, a fresh context in it for each test.
@@ -96,9 +98,10 @@ const has = (tab, sel) => tab.evaluate(
   `Boolean(document.querySelector(${JSON.stringify(sel)}))`
 )
 
-const onGallery = (page, steps, fn) => withGallery((site) =>
+const onGallery = (page, steps, fn, size) => withGallery((site) =>
   withBrowser(async (browser) => {
-    const tab = await openGallery(browser, site, { name: 'test', page, steps })
+    const scene = { name: 'test', page, steps, size }
+    const tab = await openGallery(browser, site, scene)
     try {
       await fn(tab)
       if (tab.errors.length) throw new Error(tab.errors.join('; '))
@@ -935,7 +938,7 @@ test('groups show one at a time, and every group\'s values in its tab', async (a
 
 test('a fader is dragged up and down, as one gesture', async (assert) => {
   await onGallery('pairs', [], async (tab) => {
-    await STEPS.drag(tab, [`${key('send')} .kit-fader-track`, 30])
+    await STEPS.drag(tab, [`${key('feed')} .kit-fader-track`, 30])
     const sent = await posted(tab)
 
     assert.is(types(sent), 'begin set end')
@@ -1354,6 +1357,48 @@ test('a number too wide for its column is drawn smaller, not over its neighbour,
     ]
     assert.true(Math.abs(fitted - neighbour) < 0.5,
       `line at ${fitted}, its neighbour's at ${neighbour}`)
+  })
+})
+
+test('a fitted number keeps its unit beside it, whatever size it comes to', async (assert) => {
+  // A typeface's widths are rounded at each size, so a number drawn at
+  // seven tenths is not always seven tenths as wide.
+  const wraps = `(() => {
+    const box = document.querySelector('${key('tone')} .kit-value')
+    const [number, unit] = ['.kit-number', '.kit-unit']
+      .map((name) => box.querySelector(name))
+    return Array.from({ length: 60 }, (_, i) => 80 + i).filter((width) => {
+      box.style.width = \`\${width}px\`
+      document.fonts.dispatchEvent(new Event('loadingdone'))
+      // Under the least size there is no more to take off.
+      return Number(box.style.getPropertyValue('--fit')) > 0.6 &&
+        unit.getBoundingClientRect().left <
+          number.getBoundingClientRect().right - 1
+    })
+  })()`
+  const texts = PARAMS.map((row, i) => (i === 1 ? '3500 Hz' : 'x'))
+  const state = { type: 'state', values: PARAMS.map((r) => r.default), texts }
+  await onGallery('main', [['tell', state]], async (tab) => {
+    await tab.evaluate('document.fonts.ready.then(() => true)')
+    assert.deepEqual(await tab.evaluate(wraps), [])
+  })
+})
+
+test('a number is fitted again once the typeface it is drawn in has come', async (assert) => {
+  const texts = PARAMS.map((row, i) => (i === 1 ? '16000.0 Hz' : 'x'))
+  const state = { type: 'state', values: PARAMS.map((r) => r.default), texts }
+  const fit = `Number(document.querySelector('${key('tone')} .kit-value')
+    .style.getPropertyValue('--fit'))`
+  await onGallery('main', [['tell', state]], async (tab) => {
+    await tab.evaluate('document.fonts.ready.then(() => true)')
+    // As it is left where what stood in for the typeface was narrow
+    // enough to need no fitting.
+    await tab.evaluate(`document.querySelector('${key('tone')} .kit-value')
+      .style.setProperty('--fit', 1)`)
+    await tab.evaluate(`document.fonts.dispatchEvent(new Event('loadingdone'))
+      && new Promise((r) => requestAnimationFrame(() =>
+        requestAnimationFrame(() => r(true))))`)
+    assert.true(await tab.evaluate(fit) < 1)
   })
 })
 
@@ -1805,6 +1850,142 @@ test('instances are told apart, and each stands somewhere to a setting', (assert
     'Drum Bus, Undertow', 'Bass, Undertow 1', 'Bass, Undertow 2',
     'Aftersound', 'Undertow'
   ])
+})
+
+test('a sender goes by what it is called, and how it stands is said', (assert) => {
+  const { sends } = reduce(EMPTY, SENDS)
+  assert.is(EMPTY.sends, null)
+  assert.deepEqual(linkNames(sends.offered).map(({ label }) => label),
+    ['The kick', 'Snare, Kit Send', 'Bass, Kit Iron'])
+  ;[
+    [{ stands: 'unset' }, '', 'Choose a plugin to take its sound'],
+    [{ stands: 'away' }, 'The kick', 'The kick is not here, so it hears silence'],
+    [{ stands: 'away' }, '', 'Waiting for it to send'],
+    [{ stands: 'quiet' }, 'The kick', 'Nothing is coming from The kick'],
+    [{ stands: 'apart' }, 'The kick', 'The kick is at another sample rate'],
+    [{ stands: 'taking', late: 0 }, 'The kick', 'On time'],
+    [{ stands: 'taking', late: 1.3 }, 'The kick', '1.3 ms late']
+  ].forEach(([taken, label, said]) =>
+    assert.is(takenSays(taken, label), said))
+})
+
+// What the page has asked of the host since it was last looked at.
+const POSTS = `window.posted.splice(0)
+  .filter(({ type }) => ['call', 'takes', 'set'].includes(type))`
+const visible = (tab, sel) => tab.evaluate(
+  `Boolean(document.querySelector(${JSON.stringify(sel)})?.offsetParent)`
+)
+
+test('a plugin is set to send from its header, and named there', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(SENDS)}) ?? true`)
+    assert.is(await attr(tab, '.kit-send', 'aria-pressed'), 'false')
+    await click(tab, '.kit-send')
+    assert.is(await tab.evaluate(panelOpen), 'send')
+    assert.is(await text(tab, '.kit-send-said'), 'Not sending')
+    await click(tab, '.kit-send-on')
+    assert.is(await attr(tab, '.kit-send', 'aria-pressed'), 'true')
+    assert.is(await text(tab, '.kit-send-said'),
+      'Taken by Bass, Undertow; Keys, Stillroom')
+    // Unnamed it goes by its track and plugin, as a link does.
+    assert.is(await attr(tab, '.kit-send-name', 'placeholder'),
+      'Drum Bus, Gallery')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await tab.evaluate(POSTS)
+    await tab.evaluate(`(() => {
+      const field = document.querySelector('.kit-send-name')
+      field.focus()
+      field.value = ' The drums '
+      field.blur()
+      return true
+    })()`)
+    // The name, and then something the host sees, so that the project
+    // is known to have changed.
+    const [call, set] = await tab.evaluate(POSTS)
+    assert.deepEqual(call, { type: 'call', name: 'The drums' })
+    assert.deepEqual([set.type, set.id, set.value], ['set', 900, 1])
+  })
+})
+
+test('the send has a mix by band of its own, and the Mix keeps its', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    const at = (key) => tab.evaluate(`(() => {
+      const { params, values } = window.kit.store.get()
+      return values[params.findIndex((p) => p.key === '${key}')]
+    })()`)
+    await click(tab, '.kit-send')
+    await tab.evaluate(`document.querySelector('.kit-send-mix .kit-band')
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })) ?? true`)
+    assert.is(await tab.evaluate(
+      'document.querySelectorAll(".kit-send-mix .kit-band").length'), 2)
+    assert.is(await at('send_bands'), 0.2)
+    assert.is(await at('bands'), 0)
+    assert.true((await text(tab, '.kit-send-mix .kit-bands-late')).includes('ms'))
+  })
+})
+
+test('the sidechain is its input, the host\'s, or one a plugin sends', async (assert) => {
+  const chosen = `[...document.querySelectorAll('.kit-follow-of .kit-option')]
+    .filter((el) => el.getAttribute('aria-pressed') === 'true')
+    .map((el) => el.textContent)[0]`
+  const pick = (name) => ({ sel: '.kit-follow-of .kit-option', text: name })
+  await onGallery('tone', [], async (tab) => {
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(SENDS)}) ?? true`)
+    await click(tab, '.kit-follow-open')
+    assert.is(await tab.evaluate(chosen), 'Input')
+    await click(tab, pick('Sidechain'))
+    assert.is(await tab.evaluate(chosen), 'Sidechain')
+    assert.false(await visible(tab, '.kit-sender-pick'))
+    // With nobody chosen yet, Sent opens the list of who there is.
+    await tab.evaluate(POSTS)
+    await click(tab, pick('Sent'))
+    assert.is(await tab.evaluate(chosen), 'Sent')
+    assert.deepEqual(await tab.evaluate(
+      '[...document.querySelectorAll(".kit-pop button span")].map((b) => b.textContent)'
+    ), ['The kick', 'Snare, Kit Send', 'Bass, Kit Iron'])
+    await click(tab, { sel: '.kit-pop button', text: 'The kick' })
+    const takes = (await tab.evaluate(POSTS)).filter((m) => m.type === 'takes')
+    assert.deepEqual(takes, [{ type: 'takes', input: 0, peer: '11' }])
+    await tab.evaluate(`window.kit.receive(${JSON.stringify(TAKEN)}) ?? true`)
+    assert.is(await text(tab, '.kit-sender-pick'), 'The kick')
+    assert.is(await text(tab, '.kit-follow-said'), '1.3 ms late')
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await click(tab, pick('Input'))
+    assert.false(await visible(tab, '.kit-sender-pick'))
+  })
+})
+
+test('a foot with too much in it cuts the sender short and keeps every pill on the sheet', async (assert) => {
+  const { page, steps, size } = SCENES.find((s) => s.name === 'eq-level')
+  await onGallery(page, steps, async (tab) => {
+    const over = await tab.evaluate(`(() => {
+      const sheet = document.querySelector('.kit-sheet').getBoundingClientRect()
+      const pills = [...document.querySelectorAll('.kit-foot button')]
+        .map((el) => [el.textContent, el.getBoundingClientRect()])
+        .filter(([, box]) => box.width)
+        .sort(([, a], [, b]) => a.left - b.left)
+      return pills.filter(([, box], i) => box.right > sheet.right ||
+        box.right > (pills[i + 1]?.[1].left ?? Infinity) + 1)
+        .map(([name]) => name)
+    })()`)
+    assert.deepEqual(over, [])
+  }, size)
+})
+
+test('a preset leaves what is sent and taken as it was', async (assert) => {
+  await onGallery('tone', [], async (tab) => {
+    await click(tab, '.kit-send')
+    await click(tab, '.kit-send-on')
+    const [on, changed] = await tab.evaluate(`(() => {
+      const { store, session } = window.kit
+      const { params, values } = store.get()
+      return [values[params.findIndex((p) => p.key === 'send')], session.canUndo]
+    })()`)
+    assert.deepEqual([on, changed], [1, true])
+    await click(tab, '.kit-preset')
+    await click(tab, { sel: '.kit-preset-pick', text: 'Init' })
+    assert.is(await attr(tab, '.kit-send', 'aria-pressed'), 'true')
+  })
 })
 
 test('any control links to other instances from its menu, and says while it is', async (assert) => {
@@ -3246,12 +3427,16 @@ test('a header with more than its window holds folds away what Settings has',
     })
   })
 
-test('a header with room folds nothing away', async (assert) => {
+test('a header with room for its tools hides none of them', async (assert) => {
   await onGallery('main', [], async (tab) => {
-    assert.is(await tab.evaluate(
-      'document.querySelector(".kit-header").dataset.fold ?? ""'), '')
-    assert.true(await tab.evaluate(
-      'document.querySelector(".kit-density").getClientRects().length > 0'))
+    assert.is(await tab.evaluate(`[...document.querySelectorAll('.kit-tool')]
+      .filter((el) => !el.getClientRects().length).length`), 0)
+    // And nothing in it lies over anything else.
+    assert.deepEqual(await tab.evaluate(`(() => {
+      const boxes = [...document.querySelector('.kit-header').children]
+        .map((el) => el.getBoundingClientRect())
+      return boxes.slice(1).filter((box, i) => box.left < boxes[i].right).length
+    })()`), 0)
   })
 })
 

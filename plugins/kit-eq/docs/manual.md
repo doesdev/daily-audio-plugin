@@ -82,7 +82,7 @@ The pill at the right of the row is the part of the sound the band works on: **B
 
 ![How a band follows the level](images/level.png)
 
-**Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the track routed to the plugin's sidechain and not to the sound itself. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now.
+**Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the plugin's sidechain and not to the sound itself. Beside it a pill says where that comes from, for every band that listens to it (**Sidechain source** in a host's list): the track the host routes there, or another DAP plugin, picked by name, with nothing routed. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now.
 
 ### Phase
 
@@ -149,7 +149,19 @@ A band a host switches on appears on the picture; the bands are counted there fr
 
 **A band will not follow the level.** Only a bell, a shelf or a tilt can.
 
-**Key does nothing.** Route a track to the plugin's sidechain in your host first.
+**Key does nothing.** Route a track to the plugin's sidechain in your host first, or pick a DAP plugin to take from in the pill beside Key.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Kit EQ, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Kit EQ from the list. Picking it there also works on its own: Kit EQ is then switched on for you.
+
+What you hear from Kit EQ is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Kit EQ makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit EQ". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Kit EQ's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 

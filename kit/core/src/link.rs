@@ -26,7 +26,7 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How many settings can each be linked.
-pub const LINKABLE: usize = 256;
+pub const LINKABLE: usize = 512;
 /// The ports instances take, one each: so at most this many at once.
 pub const FIRST_PORT: u16 = 47_310;
 pub const PORTS: u16 = 64;
@@ -37,6 +37,8 @@ const SAYS: Duration = Duration::from_millis(1000);
 const KEPT: Duration = Duration::from_millis(3500);
 // How often moves are looked for: a linked control lags by this.
 const TICK: Duration = Duration::from_millis(8);
+// How often what is sent and taken is tended to, unless it is hurried.
+const TENDS: Duration = Duration::from_millis(40);
 // How long something asked of a peer is said again before it is
 // given up.
 const ASKED_FOR: Duration = Duration::from_secs(5);
@@ -196,7 +198,7 @@ impl Default for Links {
 // A number no other instance will have picked: the time, stirred with
 // where this one lives in memory. Kept to 52 bits so it survives a
 // trip through a float, which is how states and pages carry numbers.
-fn fresh(salt: usize) -> u64 {
+pub(crate) fn fresh(salt: usize) -> u64 {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos() as u64);
@@ -217,6 +219,30 @@ impl Links {
     /// This instance's own number, once its thread is running.
     pub fn uid(&self) -> u64 {
         self.uid.load(Ordering::Relaxed)
+    }
+
+    /// The same, given one now if it has none yet.
+    pub(crate) fn own(&self) -> u64 {
+        let new = fresh(self as *const Self as usize);
+        match self
+            .uid
+            .compare_exchange(0, new, Ordering::AcqRel, Ordering::Acquire)
+        {
+            Ok(_) => new,
+            Err(had) => had,
+        }
+    }
+
+    /// Asks the instance `peer` to send its sound (`crate::send`).
+    pub(crate) fn have_send(&self, peer: u64) {
+        self.ask(
+            peer,
+            Said::Take {
+                plugin: String::new(),
+                key: crate::send::SEND_KEY.to_string(),
+                plain: 1.0,
+            },
+        );
     }
 
     /// The group setting `index` is in: 0 for none.
@@ -675,19 +701,21 @@ impl Drop for Running {
     }
 }
 
-/// Starts linking for one instance. `None`, and nothing is linked, if
-/// every port is taken or the machine will not give one.
+/// Starts linking for one instance, and tending to what it sends and
+/// takes. Nothing is linked if every port is taken.
 pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
-    let (socket, port) = (FIRST_PORT..FIRST_PORT + PORTS)
-        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))?;
-    socket.set_read_timeout(Some(TICK)).ok()?;
+    let found = (FIRST_PORT..FIRST_PORT + PORTS)
+        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
+        .filter(|(socket, _)| socket.set_read_timeout(Some(TICK)).is_ok());
+    let Some((socket, port)) = found else {
+        // Nothing is linked, and it can send and take all the same.
+        return tending(shared);
+    };
     let stop = Arc::new(AtomicBool::new(false));
     let stopped = stop.clone();
     let weak = Arc::downgrade(shared);
     let links = &shared.scope().links;
-    links
-        .uid
-        .store(fresh(Arc::as_ptr(shared) as usize), Ordering::Relaxed);
+    links.own();
     let mut station = Station {
         last: shared.values(),
         moved: vec![None; shared.values().len()],
@@ -701,8 +729,11 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
         said: Instant::now(),
     };
     let run = move || {
-        let mut buf = [0u8; 8192];
+        // Room for the longest there is: every setting of an equaliser,
+        // each linked.
+        let mut buf = vec![0u8; 32_768];
         let mut first = true;
+        let mut tended = Instant::now();
         loop {
             if stopped.load(Ordering::Acquire) {
                 return;
@@ -756,8 +787,16 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
             station.broadcast(links, false);
             station.settle(&shared, links);
             station.tell(&shared, links);
+            if tended.elapsed() >= TENDS || scope.sends.hurried() {
+                scope.sends.tend(&shared);
+                tended = Instant::now();
+            }
         }
     };
+    spawned(stop, run)
+}
+
+fn spawned(stop: Arc<AtomicBool>, run: impl FnOnce() + Send + 'static) -> Option<Running> {
     let thread = std::thread::Builder::new()
         .name("dap-link".into())
         .spawn(run)
@@ -765,6 +804,22 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
     Some(Running {
         stop,
         thread: Some(thread),
+    })
+}
+
+// What there is to do for one instance that cannot be linked.
+fn tending(shared: &Arc<Shared>) -> Option<Running> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let (stopped, weak) = (stop.clone(), Arc::downgrade(shared));
+    spawned(stop, move || {
+        while !stopped.load(Ordering::Acquire) {
+            let Some(shared) = weak.upgrade() else {
+                return;
+            };
+            shared.scope().sends.tend(&shared);
+            drop(shared);
+            std::thread::sleep(TENDS);
+        }
     })
 }
 
@@ -810,6 +865,8 @@ mod tests {
         Spec {
             info: &INFO,
             params,
+            own: params.len(),
+            sender: false,
             meters: &[],
             assets: &[],
             themes: &[],

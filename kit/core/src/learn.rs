@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicI16, AtomicI32, AtomicU64, Ordering};
 
 /// How many settings can each have a controller.
-pub const LEARNABLE: usize = 256;
+pub const LEARNABLE: usize = 512;
 
 const NONE: i16 = -1;
 

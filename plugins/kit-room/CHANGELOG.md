@@ -1,5 +1,9 @@
 # Kit Room: what changed
 
+## 0.5.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+
 ## 0.4.3 (2026-12-24)
 
 - You can now hear what a render at Best will be before making it. When playing, in Settings, starts at Light, which is Kit Room as it has always played. Set it to As rendered and the room runs at your session's own rate over 64 kHz: it starts a little sooner and keeps what is over 24 kHz, for about half as much processor again at 96 kHz. At 44.1 and 48 kHz the two are the same.

@@ -1,45 +1,28 @@
 # Henry
 
-A wah that nothing sweeps but the note. Two narrow peaks, an octave
-apart, are made by coils on one core. Played quietly they stay where
-they rest. A loud note fills the core, and both go up together, then
-come back as the note dies. There is no pedal and no follower to
-set. It is in VST3 and CLAP, for Windows.
+A wah that nothing sweeps but the note. Two narrow peaks, an octave apart, are made by coils on one core. Played quietly they stay where they rest. A loud note fills the core, and both go up together, then come back as the note dies. There is no pedal and no follower to set. It is in VST3 and CLAP, for Windows.
 
 ![The editor](images/editor.png)
 
 ## Getting started
 
-Put it on a guitar, a clavinet, a bass or a synth line. Play, and
-turn **Drive** up until the bar under the picture fills on the notes
-you dig into. Then set **Rests at** for where the voice starts.
+Put it on a guitar, a clavinet, a bass or a synth line. Play, and turn **Drive** up until the bar under the picture fills on the notes you dig into. Then set **Rests at** for where the voice starts.
 
 ### The picture
 
 ![Played quietly](images/quiet.png)
 
-Pitch runs along the bottom. The line is what the two peaks do
-together, and each has a dot on the line of nothing. The darker
-stretch under each dot is how far that peak can go: from where it
-rests to where a full core leaves it, about an octave and a third
-up. Under them is the core, as one bar, with how full it is and
-where the peaks are in words.
+Pitch runs along the bottom. The line is what the two peaks do together, and each has a dot on the line of nothing. The darker stretch under each dot is how far that peak can go: from where it rests to where a full core leaves it, about an octave and a third up. Under them is the core, as one bar, with how full it is and where the peaks are in words.
 
-When a note is loud enough to fill the core, the line leaves where
-the peaks rest, which stays as a dotted line. The fainter lines
-behind it are where the peaks were a moment ago.
+When a note is loud enough to fill the core, the line leaves where the peaks rest, which stays as a dotted line. The fainter lines behind it are where the peaks were a moment ago.
 
-The line is worked out from how full the core is, to show which way
-the peaks have gone and about how far. It is not a measurement of
-the sound.
+The line is worked out from how full the core is, to show which way the peaks have gone and about how far. It is not a measurement of the sound.
 
-Drag the picture across for where the peaks rest and up for how tall
-the lower one is; hold Shift for fine.
+Drag the picture across for where the peaks rest and up for how tall the lower one is; hold Shift for fine.
 
 ### Setting things
 
-Drag a number to change it, hold Shift for fine, double-click it to
-type one, or double-click its line for the default.
+Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default.
 
 ![The light theme](images/light.png)
 
@@ -47,21 +30,15 @@ type one, or double-click its line for the default.
 
 ## The settings
 
-**Rests at** is the pitch of the lower peak, played quietly. The
-other rests an octave over it.
+**Rests at** is the pitch of the lower peak, played quietly. The other rests an octave over it.
 
-**Peak** is how tall the lower peak is, and **Upper** how tall the
-one an octave over it. With Upper at nothing there is one peak, as a
-pedal has.
+**Peak** is how tall the lower peak is, and **Upper** how tall the one an octave over it. With Upper at nothing there is one peak, as a pedal has.
 
 ![One peak](images/one.png)
 
-**Width** is how narrow the peaks are: higher is narrower, and more
-of a voice. They widen as the core fills.
+**Width** is how narrow the peaks are: higher is narrower, and more of a voice. They widen as the core fills.
 
-**Drive** is how hard the note is pushed into the core. The harder,
-the sooner the core fills and the further both peaks go. At nothing
-they never move.
+**Drive** is how hard the note is pushed into the core. The harder, the sooner the core fills and the further both peaks go. At nothing they never move.
 
 ![Drive held](images/held.png)
 
@@ -69,76 +46,52 @@ they never move.
 
 ![The coil's window](images/coil.png)
 
-Coil, at the foot, opens the core: **Drive** again, with **Size**
-and **Iron**, and a character to choose.
+Coil, at the foot, opens the core: **Drive** again, with **Size** and **Iron**, and a character to choose.
 
-**Size** is the pitch at which a full level fills the core. The
-peaks rest under it, and the further under, the sooner they move.
-Henry starts with it as high as it goes; lower makes the sweep less.
+**Size** is the pitch at which a full level fills the core. The peaks rest under it, and the further under, the sooner they move. Henry starts with it as high as it goes; lower makes the sweep less.
 
-**Iron** is what the core is made of. Nickel, where Henry starts,
-holds straight and then gives way at once: the peaks stay put until
-a level and then go. Steel bends early and gently, damps the peaks
-as it fills, and leans them down a little before they go up.
+**Iron** is what the core is made of. Nickel, where Henry starts, holds straight and then gives way at once: the peaks stay put until a level and then go. Steel bends early and gently, damps the peaks as it fills, and leans them down a little before they go up.
 
-A character is a kind of core to start from; it sets those three.
-At rest puts them back. The small picture is the lower peak as it is
-set, dotted, and as the core has it now.
+A character is a kind of core to start from; it sets those three. At rest puts them back. The small picture is the lower peak as it is set, dotted, and as the core has it now.
 
 ![A character chosen, in the light theme](images/coil-light.png)
 
 ### Levels, Mix and quality
 
-**Input** and **Output** are the knob of two rings beside the meters,
-and **Link levels** ties them so that pushing the input harder does
-not make it louder. Input is the other way to fill the core.
-**Mix** is how much of what comes out is the peaks; the sound it is
-mixed with waits as long as they are late. **Match**, the two bars
-on the header, holds the level going out to the level coming in.
-**Bypass** is the power button.
+**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. Input is the other way to fill the core. **Mix** is how much of what comes out is the peaks; the sound it is mixed with waits as long as they are late. **Match**, the two bars on the header, holds the level going out to the level coming in. **Bypass** is the power button.
 
-**Oversampling** and **When rendering**, in Settings, set the rate
-the coils run at. A coil bends the sound, and at a higher rate what
-it adds does not fold back into hearing.
+**Oversampling** and **When rendering**, in Settings, set the rate the coils run at. A coil bends the sound, and at a higher rate what it adds does not fold back into hearing.
 
 The output never goes past 18 dB over full scale.
 
 ## What it cannot do
 
-It only goes up, as a coil does. There is no pedal, so the peaks
-cannot be held anywhere but where they rest. And nothing slows the
-movement: the core fills and empties inside each turn of the wave,
-so a low note moves the peaks at its own pitch, which adds harmonics
-of its own.
+It only goes up, as a coil does. There is no pedal, so the peaks cannot be held anywhere but where they rest. And nothing slows the movement: the core fills and empties inside each turn of the wave, so a low note moves the peaks at its own pitch, which adds harmonics of its own.
 
 ## Troubleshooting
 
-**Nothing moves.** Turn Drive up, or push the Input: the core only
-fills when the note is loud enough.
+**Nothing moves.** Turn Drive up, or push the Input: the core only fills when the note is loud enough.
 
-**It moves on everything.** Turn Drive down, or lower Size in the
-coil's window.
+**It moves on everything.** Turn Drive down, or lower Size in the coil's window.
 
-**It is harsh on low notes.** That is the core following the wave
-itself. Less Drive, a wider Width or some steel in Iron softens it.
+**It is harsh on low notes.** That is the core following the wave itself. Less Drive, a wider Width or some steel in Iron softens it.
 
-**The line on the picture is not what I hear exactly.** It is worked
-out from how full the core is, not measured.
+**The line on the picture is not what I hear exactly.** It is worked out from how full the core is, not measured.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Henry, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Henry from the list. Picking it there also works on its own: Henry is then switched on for you.
+
+What you hear from Henry is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Henry makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Henry". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Henry's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances,
-whichever plugins they are. Right-click a setting and choose **Link
-with other instances**: every DAP instance open is listed with a box.
-Tick the ones to link; one that has no such setting is dimmed.
-**All** ticks every one that can be, and **None** unlinks. From then
-on, moving the setting in any of them moves it in all, in its own
-units: 6 dB is 6 dB everywhere, and a value past another's range
-stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
 
-Right-click the power button to link Bypass, so several come on and
-off together. A linked setting has a small link mark by its name.
-Links are saved with your project. Each instance is listed by the
-track it is on and then its plugin, as in "Drum Bus, Undertow". Where
-a host does not tell a plugin its track, or two would read alike,
-they are numbered in the order they were added.
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

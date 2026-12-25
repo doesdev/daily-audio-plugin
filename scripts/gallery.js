@@ -71,7 +71,7 @@ export const PARAMS = [
   range(11, 'right', 'Attack, right', [0, 100, 14], 'ms', 'Right attack'),
   range(12, 'cutoff', 'Cutoff', [0, 100, 60], '%', 'Where the filter closes'),
   range(13, 'resonance', 'Resonance', [0, 100, 35], '%', 'The bump there'),
-  range(14, 'send', 'Send', [-60, 0, -18], 'dB', 'How much goes to the echo'),
+  range(14, 'feed', 'Send', [-60, 0, -18], 'dB', 'How much goes to the echo'),
   list(15, 'mode', 'Mode', [
     'Ionian', 'Dorian', 'Phrygian', 'Lydian', 'Mixolydian', 'Aeolian'
   ], 'The scale notes are held to'),
@@ -258,6 +258,57 @@ export const EQ_PARAMS = [
     'listens'), short: 'They hear ahead by', default: 2 / 3 }
 ]
 PARAMS.push(...EQ_PARAMS)
+
+// What the kit puts after every plugin's own settings (`kit::send`).
+PARAMS.push(
+  list(900, 'send', 'Send', ['Off', 'On'],
+    'Sends this plugin\'s sound for any other of ours to take as its sidechain'),
+  range(901, 'send_level', 'Send level', [-24, 24, 0], 'dB',
+    'How loud it is sent. What you hear is not changed', { decimals: 1 }),
+  range(902, 'send_mix', 'Send mix', [0, 100, 100], '%',
+    'What is sent: the sound that came in, what the plugin makes of it, ' +
+    'or between'),
+  ...PARAMS.filter(({ key }) => /^(bands|border_\d|mix_\d)$/.test(key))
+    .map((row, k) => ({
+      ...row, id: 903 + k, key: `send_${row.key}`, title: `Send ${row.title}`
+    })),
+  list(920, 'key_sent', 'Sidechain source', ['Routed', 'Sent'],
+    'Whether the sidechain is the track the host routes or one sent by ' +
+    'another of our plugins')
+)
+
+// Whose sound goes where, as `bridge::sends` tells it.
+export const SENDS = {
+  type: 'sends',
+  called: '',
+  track: 'Drum Bus',
+  sending: true,
+  shut: false,
+  takers: [
+    { called: '', track: 'Bass', name: 'Undertow' },
+    { called: '', track: 'Keys', name: 'Stillroom' }
+  ],
+  taken: [{
+    called: '', track: '', name: '', uid: '0', id: '0', stands: 'unset', late: 0
+  }],
+  offered: [
+    { uid: '11', id: '501', called: 'The kick', track: 'Kick', name: 'Kit Send' },
+    { uid: '12', id: '502', called: '', track: 'Snare', name: 'Kit Send' },
+    { uid: '13', id: '0', called: '', track: 'Bass', name: 'Kit Iron' }
+  ]
+}
+export const TAKEN = {
+  ...SENDS,
+  taken: [{
+    called: 'The kick',
+    track: 'Kick',
+    name: 'Kit Send',
+    uid: '11',
+    id: '501',
+    stands: 'taking',
+    late: 1.3
+  }]
+}
 
 const text = (row, norm) => row.kind === 'list'
   ? row.choices[Math.round(norm * row.steps)]
@@ -592,6 +643,44 @@ export const SCENES = [
       ['set', 'key_to', 300],
       ['set', 'key_hear', 1],
       ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    name: 'send',
+    page: 'tone',
+    steps: [
+      ['tell', SENDS],
+      ['click', '.kit-send'],
+      ['click', '.kit-send-on'],
+      ['away']
+    ]
+  },
+  {
+    name: 'send-by-band',
+    page: 'tone',
+    steps: [
+      ['tell', SENDS],
+      ['click', '.kit-send'],
+      ['click', '.kit-send-on'],
+      ['set', 'send_bands', 3],
+      ['set', 'send_border_1', 150],
+      ['set', 'send_border_2', 4000],
+      ['set', 'send_mix_2', 35],
+      ['set', 'send_mix_3', 0],
+      ['away']
+    ]
+  },
+  {
+    name: 'sidechain-sent',
+    page: 'tone',
+    steps: [
+      ['tell', TAKEN],
+      ['set', 'key', 1],
+      ['set', 'key_sent', 1],
+      ['click', '.kit-follow-open'],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['click', '.kit-sender-pick'],
       ['away']
     ]
   },

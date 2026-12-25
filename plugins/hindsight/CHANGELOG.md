@@ -1,5 +1,10 @@
 # Hindsight: what changed
 
+## 0.2.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+- Either bus can come from another DAP plugin, picked by name at the foot of its tab, in place of the host's routing.
+
 ## 0.1.5 (2026-12-24)
 
 - You can now hear what a render at Best will be before making it. When playing, in Settings, starts at Light, which is Hindsight as it has always played. Set it to As rendered and it works at your session's full rate at 96 kHz and up, for a little under twice the processor at 96 kHz. Below 96 kHz the two are the same.

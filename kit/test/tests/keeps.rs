@@ -101,7 +101,15 @@ fn parts_of(gain: &str) -> Parts {
 
 // A project saved at Level 0.5 (a quarter of its travel) with `parts`.
 fn saved(parts: &Parts) -> Vec<u8> {
-    state::encode_whole(&spec(), &[0.25], &[Some(21)], &[0], parts)
+    state::encode_whole(&spec(), &all(&spec(), 0.25), &[Some(21)], &[0], parts)
+}
+
+// The plugin's one setting at `first` and the kit's own where they
+// start.
+fn all(spec: &Spec, first: f64) -> Vec<f64> {
+    let mut values = spec.defaults();
+    values[0] = first;
+    values
 }
 
 // Either format's host, as far as these cases need one.
@@ -221,7 +229,7 @@ fn a_project_loads_and_saves_whole_however_the_host_s_stream_behaves() {
 #[test]
 fn a_project_cut_short_opens_with_what_reads_of_it() {
     let project = saved(&parts_of("3"));
-    let settings = state::encode(&spec(), &[0.25]).len();
+    let settings = state::encode(&spec(), &all(&spec(), 0.25)).len();
     for (format, mut host) in stands() {
         // The settings whole and the parts cut into: the settings are
         // taken, the part cut is not, and nothing is refused.
@@ -254,8 +262,9 @@ fn a_project_an_older_build_saved_opens_and_is_saved_as_the_kit_s_from_then_on()
         assert_eq!(host.out(), 2.0, "{format}");
         let now = host.save(WHOLE);
         let loaded = state::load(&spec(), |_| None, &now).expect("the kit's own state");
-        assert_eq!(loaded.values, [0.25], "{format}");
-        assert_eq!(loaded.learnt, [Some(74)], "{format}");
+        assert_eq!(loaded.values, all(&spec(), 0.25), "{format}");
+        assert_eq!(loaded.learnt[0], Some(74), "{format}");
+        assert!(loaded.learnt[1..].iter().all(Option::is_none), "{format}");
         assert_eq!(loaded.parts.get("gain"), Some(&b"4"[..]), "{format}");
         // What is neither the kit's nor the older build's is refused.
         assert!(!host.restore(b"OLD2:4:0.5", WHOLE, false), "{format}");
@@ -889,7 +898,7 @@ fn a_project_an_earlier_release_saved_is_brought_up_to_this_one_before_anything_
         for bytes in [Stand::save(&mut vst3, WHOLE), Stand::save(&mut clap, WHOLE)] {
             assert_eq!(
                 state::decode(&Spec::of::<Marked>(), &bytes),
-                Some(vec![level])
+                Some(all(&Spec::of::<Marked>(), level))
             );
         }
     }

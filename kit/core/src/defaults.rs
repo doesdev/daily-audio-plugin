@@ -135,6 +135,8 @@ mod tests {
         Spec {
             info,
             params: PARAMS,
+            own: PARAMS.len(),
+            sender: false,
             meters: &[],
             assets: &[],
             themes: &[],

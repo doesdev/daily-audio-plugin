@@ -68,6 +68,8 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": true
+    "played": true,
+    "send": true,
+    "sent": "It is worked by its settings alone: nothing in it follows a sound"
   }
 }

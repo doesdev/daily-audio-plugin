@@ -63,6 +63,8 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": "Nothing in it is made cheaper while playing: it reads the pitch and makes its sides the same way in a render, from 100 Hz up, the range of the voices it is for",
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true
   }
 }

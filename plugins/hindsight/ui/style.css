@@ -1,3 +1,4 @@
 /* Hindsight's own look, over the kit's. Only the Hear pills of the
    key whose tab is open are shown in the foot. */
+.hindsight-hear { display: flex; gap: 8px; min-width: 0; }
 .hindsight-hear[hidden] { display: none; }

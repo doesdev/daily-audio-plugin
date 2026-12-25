@@ -63,6 +63,8 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
     "dither": "It rides one bus in a finished mix, with a limiter after it: dither is done once, last of all, by that limiter",
-    "played": true
+    "played": true,
+    "send": true,
+    "sent": true
   }
 }

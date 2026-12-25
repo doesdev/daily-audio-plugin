@@ -117,6 +117,8 @@ One stray hit teaches it nothing. A place that is well off its usual level, by m
 
 **Sidechain**, at the foot of the sheet, has another track be what is listened to. Route that track to Force of Habit's sidechain input in your host (the second input, named Sidechain), then switch it on. Its habit is learned in place of this track's, and where it strays this track is moved, by as much. Send a close snare microphone to it on the overheads, and the overheads are evened out by the snare alone. The other track is never heard. With it on and nothing routed, nothing is moved.
 
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
+
 #### What it follows
 
 The round button set inside the Sidechain switch opens the Sidechain sheet, which narrows down what is listened to. The button is filled whenever something there has been changed, so that is seen with the sheet shut.
@@ -166,6 +168,18 @@ Force of Habit is 32 ms late, always: it has to know a hit is coming, however ea
 **A kick and a hat on the same beat are moved together.** One gain moves the whole sound. Use it on the tracks before they are mixed, or draw in the edges on the Sidechain sheet and set the Mix by band.
 
 **My host gives no tempo.** It then counts bars of its own at 100 beats a minute, which is of little use unless the part is at that speed.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Force of Habit, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Force of Habit from the list. Picking it there also works on its own: Force of Habit is then switched on for you.
+
+What you hear from Force of Habit is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Force of Habit makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Force of Habit". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Force of Habit's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 
