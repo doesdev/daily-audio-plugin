@@ -1,28 +1,21 @@
 # Yoke: what changed
 
+## 0.4.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+
 ## 0.3.0 (2026-12-07)
 
-- Each band has a switch on its tab. Off, the band is not there: it
-  does nothing to the sound and puts nothing in the core, whatever
-  it is set to, and its dot is a ring on the line.
+- Each band has a switch on its tab. Off, the band is not there: it does nothing to the sound and puts nothing in the core, whatever it is set to, and its dot is a ring on the line.
 
 ## 0.2.0 (2026-12-07)
 
-- Coil, at the foot, opens the core in a window of its own, with a
-  character to choose: a large steel choke, a small nickel coil and
-  three more. A character sets Drive, Size and Iron and leaves Share
-  alone.
+- Coil, at the foot, opens the core in a window of its own, with a character to choose: a large steel choke, a small nickel coil and three more. A character sets Drive, Size and Iron and leaves Share alone.
 
 ## 0.1.1 (2026-12-06)
 
-- The words at the foot of the sheet no longer show the top of a
-  third line under the second when a long one is drawn small, as it
-  is beside a busy row of buttons.
+- The words at the foot of the sheet no longer show the top of a third line under the second when a long one is drawn small, as it is beside a busy row of buttons.
 
 ## 0.1.0 (2026-12-05)
 
-- First release: three bands of an equaliser, each made by a coil,
-  all wound on one core. A loud low note fills the core and the bands
-  above it move up and widen for as long as it sounds. Share sets how
-  much of one core they are on; Drive, Size and Iron set the core.
-  Each band is a bell or a shelf, dragged on the picture.
+- First release: three bands of an equaliser, each made by a coil, all wound on one core. A loud low note fills the core and the bands above it move up and widen for as long as it sounds. Share sets how much of one core they are on; Drive, Size and Iron set the core. Each band is a bell or a shelf, dragged on the picture.

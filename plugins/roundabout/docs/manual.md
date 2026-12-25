@@ -1,264 +1,117 @@
 # Roundabout
 
-Roundabout turns the beating between notes into movement from side to
-side. Two notes a little apart swell and fade together, as many times
-a second as they are hertz apart. Here each part of the sound crosses
-from one side to the other once for every beat of its own, so a
-detuned chord goes round by itself: slowly in the bass, quickly up
-high, at the speeds its own notes set. A note with no beat in it stays
-in the middle, and in mono it is the sound as it came in.
+Roundabout turns the beating between notes into movement from side to side. Two notes a little apart swell and fade together, as many times a second as they are hertz apart. Here each part of the sound crosses from one side to the other once for every beat of its own, so a detuned chord goes round by itself: slowly in the bass, quickly up high, at the speeds its own notes set. A note with no beat in it stays in the middle, and in mono it is the sound as it came in.
 
 ![The editor at its defaults](images/editor.png)
 
 ## Getting started
 
-Put Roundabout on something that beats: a pad with its voices
-detuned, a twelve-string, a piano, a choir, two takes of one part.
-Hold a chord and listen on headphones or two speakers. Turn **Swing**
-up for more. If a sound hardly moves, its beats are faint: turn
-**Reach** down. If you would hear the movement without the throb, turn
-**Swell** down to -100.
+Put Roundabout on something that beats: a pad with its voices detuned, a twelve-string, a piano, a choir, two takes of one part. Hold a chord and listen on headphones or two speakers. Turn **Swing** up for more. If a sound hardly moves, its beats are faint: turn **Reach** down. If you would hear the movement without the throb, turn **Swell** down to -100.
 
-It does nothing to a lone, steady note, since there is no beat in one.
-It is also 45 ms late at 48 kHz, which your host makes up for in a mix
-but which you will notice if you play through it.
+It does nothing to a lone, steady note, since there is no beat in one. It is also 45 ms late at 48 kHz, which your host makes up for in a mix but which you will notice if you play through it.
 
 ### The picture
 
-The glass shows the sound cut into its parts, low at the foot and
-high at the top, with the pitch marked up the side. Each part is a dot
-going round a ring of its own, as if you looked at it from a little
-above:
+The glass shows the sound cut into its parts, low at the foot and high at the top, with the pitch marked up the side. Each part is a dot going round a ring of its own, as if you looked at it from a little above:
 
-- **Across** is where you hear it, left to right. The dashed line is
-  the middle.
-- **In front**, lower and larger, is loud. **Behind**, higher and
-  smaller, is quiet.
-- **The line it trails** is where it has been for the last second, so
-  a part that beats fast has closed its ring and one that beats slowly
-  has drawn a piece of it.
+- **Across** is where you hear it, left to right. The dashed line is the middle.
+- **In front**, lower and larger, is loud. **Behind**, higher and smaller, is quiet.
+- **The line it trails** is where it has been for the last second, so a part that beats fast has closed its ring and one that beats slowly has drawn a piece of it.
 
-A part that stands still on the dashed line has no beat in it, or one
-too slow, too fast or too faint for your settings. With no sound
-playing, the rings are drawn for a chord made up to show the settings
-by, a little out of tune all the way up.
+A part that stands still on the dashed line has no beat in it, or one too slow, too fast or too faint for your settings. With no sound playing, the rings are drawn for a chord made up to show the settings by, a little out of tune all the way up.
 
-The picture is also a control. Drag it up for more **Swing** and
-across for **Loudest at**; double-click it to put both back.
+The picture is also a control. Drag it up for more **Swing** and across for **Loudest at**; double-click it to put both back.
 
 ![Swing being dragged: the rings turn purple](images/held.png)
 
 ### Setting things
 
-The settings are on four tabs. **Movement** has how far and which
-way the parts go, and the Mix; **Beats** has what counts as a beat;
-**Parts** has how the sound is cut up and how much of it moves; and
-**Output** has the balance of middle and sides, the guard
-for bass and the level. Each tab's small chart shows where its
-settings stand.
+The settings are on four tabs. **Movement** has how far and which way the parts go, and the Mix; **Beats** has what counts as a beat; **Parts** has how the sound is cut up and how much of it moves; and **Output** has the balance of middle and sides, the guard for bass and the level. Each tab's small chart shows where its settings stand.
 
-The numbers are the controls. Drag a number, or the line under it,
-left and right. While you hold it, it turns purple, the ends of its
-range and a mark at its default appear, and what it shapes on the
-glass turns purple with it.
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it.
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for
-single steps, and double-click a line to put it back to its default.
-Double-click a number to type one. The foot of the sheet says what
-the control under the pointer does.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
 
-Right-click a number for its menu: type a value, return to the
-default, copy, paste, lock it so a preset leaves it alone, or learn a
-controller for it. With a number selected you can also start typing
-digits, and Delete puts it back to its default.
+Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass. Beside
-the name is the preset that is loaded. Press it to open the presets:
-point at one to hear it, press it to keep it, and **Save as new**
-keeps your own, as a file under
-`%APPDATA%\doesdev\Roundabout\Presets`. Roundabout comes with six: A
-detuned pad goes round; The throb becomes movement; Twelve strings,
-top only; Six slow parts, one way; Hits thrown left and right; and
-Another track turns it.
+At the far right of the top row is **On**, the plugin's bypass. Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Roundabout\Presets`. Roundabout comes with six: A detuned pad goes round; The throb becomes movement; Twelve strings, top only; Six slow parts, one way; Hits thrown left and right; and Another track turns it.
 
-At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z),
-and **A B** flips between two sets of settings. The stacked bars step
-through three densities, the split disc switches theme, the two
-sliders open the settings, and the question mark turns help on.
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
 ![Dense: smaller numbers, more glass](images/dense.png)
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller.
-Every setting can be automated by the host, and the host saves them
-with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
 
 ## The settings
 
 ### Movement
 
-**Swing** is how far from the middle each part goes, from 0 to 100%.
-At 100% a strong beat goes all the way to one side and then the
-other. A faint beat goes less far (see **Reach**).
+**Swing** is how far from the middle each part goes, from 0 to 100%. At 100% a strong beat goes all the way to one side and then the other. A faint beat goes less far (see **Reach**).
 
-**Swell** is what is done to the swelling itself. At 0% it is left
-as it was. Under 0 it is evened out, by up to 9 dB either way, so that
-at -100% what was a throb is heard mostly as movement. Over 0 it is
-deepened. It works on the middle as well as the sides, so away from 0
-the sound is changed in mono too.
+**Swell** is what is done to the swelling itself. At 0% it is left as it was. Under 0 it is evened out, by up to 9 dB either way, so that at -100% what was a throb is heard mostly as movement. Over 0 it is deepened. It works on the middle as well as the sides, so away from 0 the sound is changed in mono too.
 
-**Loudest at** is where a part is when it is loudest. At 0% it crosses
-the middle then, climbing on one side and fading on the other, and the
-two sides get as much as each other over time. Towards -100% it is
-loudest on the left and quietest on the right, and towards 100% the
-other way about, which leans the whole sound to that side.
+**Loudest at** is where a part is when it is loudest. At 0% it crosses the middle then, climbing on one side and fading on the other, and the two sides get as much as each other over time. Towards -100% it is loudest on the left and quietest on the right, and towards 100% the other way about, which leans the whole sound to that side.
 
 ![Loudest at being dragged towards the left](images/loudest.png)
 
-**Way round**, the two buttons at the foot of the sheet, says whether
-neighbouring parts go round against each other (**Every other**) or
-the same way (**All one way**). Against each other, something is always
-on either side. All one way, a chord whose parts beat together swings
-over as one.
+**Way round**, the two buttons at the foot of the sheet, says whether neighbouring parts go round against each other (**Every other**) or the same way (**All one way**). Against each other, something is always on either side. All one way, a chord whose parts beat together swings over as one.
 
 ![Six parts, all going one way](images/one-way.png)
 
 ### Beats
 
-**Slowest** and **Fastest** are the beats that count, in beats a
-second: a quarter of one to eight to begin with. Slower than Slowest
-is taken for the shape of the note and faster than Fastest for
-roughness, and neither moves anything, or not far. Neither is a sharp
-edge. A note dying away steadily is never a beat.
+**Slowest** and **Fastest** are the beats that count, in beats a second: a quarter of one to eight to begin with. Slower than Slowest is taken for the shape of the note and faster than Fastest for roughness, and neither moves anything, or not far. Neither is a sharp edge. A note dying away steadily is never a beat.
 
-**Reach** is how deep a beat must be, from its loudest to its
-quietest, to go half of the way Swing allows: 5 dB to begin with.
-Twice as deep goes nearly all of the way and half as deep hardly at
-all. Turn it down for a sound that beats only faintly, such as a
-string section, and up to leave all but the strongest alone.
+**Reach** is how deep a beat must be, from its loudest to its quietest, to go half of the way Swing allows: 5 dB to begin with. Twice as deep goes nearly all of the way and half as deep hardly at all. Turn it down for a sound that beats only faintly, such as a string section, and up to leave all but the strongest alone.
 
-**After a hit** is how long everything stands in the middle after a
-note is struck, from 5 ms to a second, on top of the twentieth of a
-second the strike takes to go by. So hits stay in the middle and
-the ring after them opens out. At the bottom of its range it reads
-**Moves too**: hits are then not looked for, and are thrown to the
-side like any other swell.
+**After a hit** is how long everything stands in the middle after a note is struck, from 5 ms to a second, on top of the twentieth of a second the strike takes to go by. So hits stay in the middle and the ring after them opens out. At the bottom of its range it reads **Moves too**: hits are then not looked for, and are thrown to the side like any other swell.
 
 ![The Beats tab](images/beats.png)
 
 ### Parts
 
-**Moves from** and **Moves to** are the pitches between which
-anything moves. Outside them the sound is left where it was. With
-Moves from at 80 Hz, where it starts, the deepest bass stays put;
-turn it up to 500 Hz to set only the top going. Each is drawn as a
-line across the glass when it is in from its end.
+**Moves from** and **Moves to** are the pitches between which anything moves. Outside them the sound is left where it was. With Moves from at 80 Hz, where it starts, the deepest bass stays put; turn it up to 500 Hz to set only the top going. Each is drawn as a line across the glass when it is in from its end.
 
-**Parts** is how many parts the sound is cut into: 6, 12 or 24, spaced
-as the ear spaces pitch. With 24, notes a few semitones apart go
-round by themselves. With 6, whatever lies in the same sixth of the
-range goes along with the strongest beat there. The cuts fall in the
-gaps between notes, so a note is never sent two ways at once.
+**Parts** is how many parts the sound is cut into: 6, 12 or 24, spaced as the ear spaces pitch. With 24, notes a few semitones apart go round by themselves. With 6, whatever lies in the same sixth of the range goes along with the strongest beat there. The cuts fall in the gaps between notes, so a note is never sent two ways at once.
 
 ![The Parts tab, with only 500 Hz to 6 kHz moving](images/parts.png)
 
 ### Mid and side
 
-**Listen** is the first three buttons on the glass above the meters.
-**Both**, **Mid** and **Side** choose what you hear: everything, the
-middle alone, or the sides alone. **Mid** is what one speaker plays,
-and with Swell at 0% is the sound as it came in; **Side** is the
-movement alone, with whatever the sound had on its sides already. The fourth, **Followed**,
-plays what the movement follows: it is **Hear it** on the Sidechain
-sheet by another name. They are for listening while you work and come in without a
-click. Set it back to Both before you print, since it is a setting
-like any other and your host saves it.
+**Listen** is the first three buttons on the glass above the meters. **Both**, **Mid** and **Side** choose what you hear: everything, the middle alone, or the sides alone. **Mid** is what one speaker plays, and with Swell at 0% is the sound as it came in; **Side** is the movement alone, with whatever the sound had on its sides already. The fourth, **Followed**, plays what the movement follows: it is **Hear it** on the Sidechain sheet by another name. They are for listening while you work and come in without a click. Set it back to Both before you print, since it is a setting like any other and your host saves it.
 
-**Balance**, on the Output tab, weighs the middle against the sides in
-what comes out. Towards the middle it turns the sides down, until at
-one end there is nothing but the middle; towards the sides it turns
-the middle down. It never turns anything up.
+**Balance**, on the Output tab, weighs the middle against the sides in what comes out. Towards the middle it turns the sides down, until at one end there is nothing but the middle; towards the sides it turns the middle down. It never turns anything up.
 
 ### Stereo
 
-Under the Listen buttons a line shows how alike the left and the
-right are, from -1 at its left end to +1 at its right, with the
-number beside it, measured over the last third of a second. At +1
-both sides carry the same sound. Near 0 they
-have little in common, which is a wide sound. Below 0 the two sides
-are working against each other: the dot and the number turn red, and
-what you hear will thin out or vanish on a single speaker. The line
-shows nothing while nothing plays, and it is only read.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 at its left end to +1 at its right, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound. Near 0 they have little in common, which is a wide sound. Below 0 the two sides are working against each other: the dot and the number turn red, and what you hear will thin out or vanish on a single speaker. The line shows nothing while nothing plays, and it is only read.
 
-The round button before the line opens the Stereo sheet. Its picture
-draws left against right, turned so that a sound in the middle stands
-upright and a sound on the sides alone lies flat. It is drawn to fill
-the square however quiet the sound is, so it shows a shape and not a
-level. It remembers the last second: what is playing now is bright,
-and behind it, fainter the older, is where the sound has just been.
-Beside it are **Alike**, the same number as on the glass, and
-the peak levels of the **Middle** and the **Sides**. **Mono** plays
-the middle alone, which is exactly what one speaker would play. It is
-the Mid button on the glass by another name, and like it is saved
-with the project.
+The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. It is drawn to fill the square however quiet the sound is, so it shows a shape and not a level. It remembers the last second: what is playing now is bright, and behind it, fainter the older, is where the sound has just been. Beside it are **Alike**, the same number as on the glass, and the peak levels of the **Middle** and the **Sides**. **Mono** plays the middle alone, which is exactly what one speaker would play. It is the Mid button on the glass by another name, and like it is saved with the project.
 
-The small button beside Done gives the sheet the whole window, and
-with the room it shows three more things. Under the picture, **Dots**
-and **Fan** choose how it is drawn: every sample a dot, which shows
-the shape of the sound, or a ray for each direction, as long as the
-sound reaches that way, which is quicker to read. **Alike, the last
-ten seconds** draws the number against time, newest at the right,
-and fills in red wherever it went under 0, so a moment out of phase
-is still there to see after it has passed. **On the sides, by pitch**
-shows how much of the sound is on the sides from 20 Hz to 20 kHz:
-nothing at the bottom, all of it at the top. The line on it is
-**Sides from**. Press or drag anywhere along the strip to put it
-there, under the bass you can see on the sides.
+The small button beside Done gives the sheet the whole window, and with the room it shows three more things. Under the picture, **Dots** and **Fan** choose how it is drawn: every sample a dot, which shows the shape of the sound, or a ray for each direction, as long as the sound reaches that way, which is quicker to read. **Alike, the last ten seconds** draws the number against time, newest at the right, and fills in red wherever it went under 0, so a moment out of phase is still there to see after it has passed. **On the sides, by pitch** shows how much of the sound is on the sides from 20 Hz to 20 kHz: nothing at the bottom, all of it at the top. The line on it is **Sides from**. Press or drag anywhere along the strip to put it there, under the bass you can see on the sides.
 
-**Sides from**, on the Output tab and in the Stereo sheet, keeps bass
-in the middle. Below the frequency you set,
-up to 300 Hz, the sides are taken away and the middle is left at its
-full level, so a low end that has wandered to one side comes back to
-the centre, where a club system or a cutting lathe needs it. At its
-lowest it reads Off and does nothing at all. It works on what comes
-out, after everything else. With it on, Mix at 0% no longer gives
-back the dry sound sample for sample: the middle is turned in phase
-to stay in step with the filtered sides, which is not heard on its
-own.
+**Sides from**, on the Output tab and in the Stereo sheet, keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level, so a low end that has wandered to one side comes back to the centre, where a club system or a cutting lathe needs it. At its lowest it reads Off and does nothing at all. It works on what comes out, after everything else. With it on, Mix at 0% no longer gives back the dry sound sample for sample: the middle is turned in phase to stay in step with the filtered sides, which is not heard on its own.
 
 ![The Output tab](images/output.png)
 
 ### Sidechain
 
-**Sidechain**, at the foot of the sheet, has the sound go round by
-another track's beats. Route that track to Roundabout's sidechain
-input in your host (the second input, named Sidechain), then switch it
-on. That track's beats, part by part, now move the same parts of this
-one, and this track's own beats move nothing: a steady organ can be
-turned by a detuned pad. The sidechain itself is never heard. With it
-on and nothing routed, nothing moves.
+**Sidechain**, at the foot of the sheet, has the sound go round by another track's beats. Route that track to Roundabout's sidechain input in your host (the second input, named Sidechain), then switch it on. That track's beats, part by part, now move the same parts of this one, and this track's own beats move nothing: a steady organ can be turned by a detuned pad. The sidechain itself is never heard. With it on and nothing routed, nothing moves.
+
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
 
 ![Going round by the sidechain's beats](images/sidechain.png)
 
 #### What it follows
 
-The round button set inside the Sidechain switch opens the Sidechain
-sheet, which narrows down what is listened to. The button is filled
-whenever something there has been changed, so that is seen with the
-sheet shut.
+The round button set inside the Sidechain switch opens the Sidechain sheet, which narrows down what is listened to. The button is filled whenever something there has been changed, so that is seen with the sheet shut.
 
-- **Follows** is the switch itself: Input or Sidechain.
-- **Of it** (a host lists it as **Part followed**) is which half of
-  that sound is listened to: its **Middle** or its **Sides**.
-- The strip runs from 20 Hz to 20 kHz, with how loud what is followed
-  is at each pitch drawn behind it. Drag in from either end to set
-  **Followed from** and **Followed to**: outside them less is heard
-  the further out, by 24 dB an octave. Narrowing it is a way to
-  listen to one part of a sound: a lead over a bass, say. Double-click
-  the strip to put both back.
-- **Hear it** (**Hear followed** in a host) plays what is listened to
-  in place of what Roundabout makes, for setting the rest by ear.
+- **Follows** chooses what is listened to: Input, Sidechain or Sent.
+- **Of it** (a host lists it as **Part followed**) is which half of that sound is listened to: its **Middle** or its **Sides**.
+- The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them less is heard the further out, by 24 dB an octave. Narrowing it is a way to listen to one part of a sound: a lead over a bass, say. Double-click the strip to put both back.
+- **Hear it** (**Hear followed** in a host) plays what is listened to in place of what Roundabout makes, for setting the rest by ear.
 
 None of this filters the sound that is moved.
 
@@ -266,83 +119,56 @@ None of this filters the sound that is moved.
 
 ### Mix by band
 
-Beside the word Mix is a small round button. It opens the Mix sheet,
-where the mix is set for each part of the spectrum instead of for the
-whole of it: all of the movement in the middle and upper range and
-less of it in the bass, say.
+Beside the word Mix is a small round button. It opens the Mix sheet, where the mix is set for each part of the spectrum instead of for the whole of it: all of the movement in the middle and upper range and less of it in the bass, say.
 
-The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it
-is one band, which is the plain Mix. Double-click the band to cut it
-in two where you clicked; do it again for more, up to six. Each band
-is as tall as its mix: drag a band up or down to set it. Drag the
-border between two bands left or right to move it, and double-click a
-border to take it away. With the keyboard, the arrow keys set a band
-or move a border, Enter cuts a band in two and Delete takes a border
-away. **One band** puts it back to the plain Mix.
+The sheet draws the spectrum from 20 Hz to 20 kHz. To begin with it is one band, which is the plain Mix. Double-click the band to cut it in two where you clicked; do it again for more, up to six. Each band is as tall as its mix: drag a band up or down to set it. Drag the border between two bands left or right to move it, and double-click a border to take it away. With the keyboard, the arrow keys set a band or move a border, Enter cuts a band in two and Delete takes a border away. **One band** puts it back to the plain Mix.
 
-The line across the bands is the mix as you will hear it. It does not
-step at a border, it crosses it.
+The line across the bands is the mix as you will hear it. It does not step at a border, it crosses it.
 
-Only what Roundabout added is divided into bands. The sound that came
-in is never filtered, so with every band at 0% you get it back exactly, and with
-every band at the same mix you get exactly the plain Mix.
+Only what Roundabout added is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
 
-**A mix by band adds latency** to the 45 ms there already is, and the
-sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn.
-Your host is told the new figure when you let go, and keeps the
-track in time; expect a short gap in the sound as it does. For no
-more than there is, keep to one band.
+**A mix by band adds latency** to the 45 ms there already is, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. For no more than there is, keep to one band.
 
-In a host's automation list these are **Bands**, the count of bands;
-**Border 1**, **Border 2**, **Border 3**, **Border 4** and
-**Border 5**, counted from the bottom; and **Band 1 mix**,
-**Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and
-**Band 6 mix**. Borders and mixes past the count of bands are kept
-but not heard.
+In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
 
 ![The Mix sheet with three bands](images/mix-bands.png)
 
 ### Output
 
-**Mix** blends what goes round with the sound that came in, from 0 to
-100%. With Swell at 0% the middle is the same in both, so it is a
-second way to set how far everything goes.
+**Mix** blends what goes round with the sound that came in, from 0 to 100%. With Swell at 0% the middle is the same in both, so it is a second way to set how far everything goes.
 
 **Output** sets the level after everything else, from -24 to +12 dB.
 
 **In** and **Out** on the glass show the peak level before and after.
 
-**Bypass** passes the sound through unchanged. It is the On button at
-the top right and your host's own bypass for the plugin.
+**Bypass** passes the sound through unchanged. It is the On button at the top right and your host's own bypass for the plugin.
 
-**Match** holds the level going out to the level coming in. Moving a
-sound adds a little to how loud it is (half a decibel on a pad at the
-defaults, three at the most), and Swell away from 0 can change it by
-more. Match works before
-Output, and moves over a few tenths of a second, so it never pumps.
+**Match** holds the level going out to the level coming in. Moving a sound adds a little to how loud it is (half a decibel on a pad at the defaults, three at the most), and Swell away from 0 can change it by more. Match works before Output, and moves over a few tenths of a second, so it never pumps.
 
 ## Troubleshooting
 
-**Nothing moves.** Look at the glass. Dots standing on the dashed line
-have no beat that counts: turn **Reach** down, then **Slowest** down or
-**Fastest** up. A single voice, or a synth with no detuning, has
-nothing to beat. With Sidechain on, check that a track is routed to
-it.
+**Nothing moves.** Look at the glass. Dots standing on the dashed line have no beat that counts: turn **Reach** down, then **Slowest** down or **Fastest** up. A single voice, or a synth with no detuning, has nothing to beat. With Sidechain on, check that a track is routed to it.
 
-**It only moves between my notes, or never gets going.** Each hit
-brings everything back to the middle, and a beat has to be heard
-before it can be followed. Turn **After a hit** down.
+**It only moves between my notes, or never gets going.** Each hit brings everything back to the middle, and a beat has to be heard before it can be followed. Turn **After a hit** down.
 
-**It is too busy.** Turn **Parts** down to 6, bring **Fastest** down
-to 3 or 4, or have it go **All one way**.
+**It is too busy.** Turn **Parts** down to 6, bring **Fastest** down to 3 or 4, or have it go **All one way**.
 
 **The bass wanders.** Turn **Moves from** up, or use **Sides from**.
 
-**Two low notes go round as one.** Under about 60 Hz apart they are
-too close for it to tell apart.
+**Two low notes go round as one.** Under about 60 Hz apart they are too close for it to tell apart.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Roundabout, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Roundabout from the list. Picking it there also works on its own: Roundabout is then switched on for you.
+
+What you hear from Roundabout is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Roundabout makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Roundabout". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Roundabout's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances,
-whichever plugins they are. Right-click a setting and choose **Link
-with other instances**, and tick the ones to link.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**, and tick the ones to link.

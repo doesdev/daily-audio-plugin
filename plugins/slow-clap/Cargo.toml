@@ -1,6 +1,6 @@
 [package]
 name = "slow-clap"
-version = "0.1.0"
+version = "0.2.0"
 description = "A crowd of echoes that starts out of step and falls into it"
 edition.workspace = true
 license.workspace = true

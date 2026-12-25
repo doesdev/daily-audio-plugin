@@ -58,6 +58,8 @@
     "coil": "An instrument with no equaliser in it; there is no band for a coil to make",
     "render": "Nothing in it is made cheaper while playing: its strings are worked the same in a render, and its sixteen voices are sixteen either way",
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
-    "played": "Makes nothing cheaper while playing, so there is no fuller path to play"
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "Its strings are rung by the sound itself, which is the effect: there is no sidechain to choose a part of"
   }
 }

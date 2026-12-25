@@ -1,51 +1,24 @@
 # Inrush
 
-An instrument whose every key switches a transformer on. Each key
-drives its own winding on its own iron core, and what is heard is
-the iron: a core stretches a little as it is magnetised, either way,
-which is why a transformer hums, and here the hum lands on the key
-you play. The cores are bolted to a stack of plates, which ring with
-the hum, and some are loose enough to rattle.
+An instrument whose every key switches a transformer on. Each key drives its own winding on its own iron core, and what is heard is the iron: a core stretches a little as it is magnetised, either way, which is why a transformer hums, and here the hum lands on the key you play. The cores are bolted to a stack of plates, which ring with the hum, and some are loose enough to rattle.
 
-What makes it an instrument is the moment each key is switched on. A
-winding switched on as its voltage crosses nought starts its swing
-from where the core was, not from the middle, so the flux runs a
-whole swing off centre and the core is driven past full. It takes a
-while to drift back. While it does, the note growls an octave under
-itself and buzzes where the core is full, and then it settles onto
-its hum. It is in VST3 and CLAP, for Windows.
+What makes it an instrument is the moment each key is switched on. A winding switched on as its voltage crosses nought starts its swing from where the core was, not from the middle, so the flux runs a whole swing off centre and the core is driven past full. It takes a while to drift back. While it does, the note growls an octave under itself and buzzes where the core is full, and then it settles onto its hum. It is in VST3 and CLAP, for Windows.
 
 ![The editor](images/editor.png)
 
 ## Getting started
 
-Play a low note and hold it: it starts with a growl under itself and
-settles. Play it again and again, short, and listen to each start
-come out a little different: a key's core keeps something of how its
-last note was cut off. Play harder and the hum fills out and buzzes.
+Play a low note and hold it: it starts with a growl under itself and settles. Play it again and again, short, and listen to each start come out a little different: a key's core keeps something of how its last note was cut off. Play harder and the hum fills out and buzzes.
 
-It plays the 88 keys of a piano, A0 to C8. Keys outside them make no
-sound. Eight notes sound at once; a ninth takes the oldest. The sound
-is the same on both sides.
+It plays the 88 keys of a piano, A0 to C8. Keys outside them make no sound. Eight notes sound at once; a ninth takes the oldest. The sound is the same on both sides.
 
-A held hum sits well under the growl it starts with, so the
-instrument is quiet at its defaults: turn **Output** up to taste.
+A held hum sits well under the growl it starts with, so the instrument is quiet at its defaults: turn **Output** up to taste.
 
 ### The picture
 
-Time runs across, the last few seconds, with now at the right. Up and
-down is each note's flux: the dashed line is the middle, and the two
-lines either side of it are where the core is full. Each note is a
-heavy line at the centre its flux swings about, with two thin lines
-for how far it swings either way. A note switched on at the worst
-moment starts with its centre high and its swing reaching up to full
-or past it; what reaches past full is drawn in columns, and that is
-what buzzes. As the note settles its centre drifts back to the
-middle. The notes sounding now are named at the right; names that
-would sit on each other share a line.
+Time runs across, the last few seconds, with now at the right. Up and down is each note's flux: the dashed line is the middle, and the two lines either side of it are where the core is full. Each note is a heavy line at the centre its flux swings about, with two thin lines for how far it swings either way. A note switched on at the worst moment starts with its centre high and its swing reaching up to full or past it; what reaches past full is drawn in columns, and that is what buzzes. As the note settles its centre drifts back to the middle. The notes sounding now are named at the right; names that would sit on each other share a line.
 
-Under them is the fullest core of any note, as one bar, and in words
-how far off centre the newest note started, in whole swings.
+Under them is the fullest core of any note, as one bar, and in words how far off centre the newest note started, in whole swings.
 
 ![Inrush and a long Settle](images/growl.png)
 
@@ -57,9 +30,7 @@ how far off centre the newest note started, in whole swings.
 
 ### Setting things
 
-Drag a number to change it, hold Shift for fine, double-click it to
-type one, or double-click its line for the default. The settings are
-on three tabs: the core, the keys, and the plates.
+Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default. The settings are on three tabs: the core, the keys, and the plates.
 
 ![The light theme](images/light.png)
 
@@ -69,29 +40,13 @@ on three tabs: the core, the keys, and the plates.
 
 ### The core
 
-**Fill** is how full a key's core runs once its note has settled,
-played hard. Below about 80% the settled hum is nearly pure; past it
-the hum itself buzzes, since the core is full at the top of every
-swing.
+**Fill** is how full a key's core runs once its note has settled, played hard. Below about 80% the settled hum is nearly pure; past it the hum itself buzzes, since the core is full at the top of every swing.
 
-**Inrush** is how near the worst moment each key is switched on. At
-100% it is switched on as its voltage crosses nought, and the flux
-starts a whole swing off centre; at nothing it is switched on at the
-voltage's peak, the flux starts in the middle, and a note is its hum
-from the first moment. The further off centre, the louder the growl
-an octave under the note, and the more of it reaches past full.
+**Inrush** is how near the worst moment each key is switched on. At 100% it is switched on as its voltage crosses nought, and the flux starts a whole swing off centre; at nothing it is switched on at the voltage's peak, the flux starts in the middle, and a note is its hum from the first moment. The further off centre, the louder the growl an octave under the note, and the more of it reaches past full.
 
-**Settle** is how long the flux takes to drift back to the middle,
-which is how long the growl lasts. While the core is driven past full
-it comes back far faster, as a real winding's current does, so a hard
-start loses its buzz quickly and its growl more slowly.
+**Settle** is how long the flux takes to drift back to the middle, which is how long the growl lasts. While the core is driven past full it comes back far faster, as a real winding's current does, so a hard start loses its buzz quickly and its growl more slowly.
 
-**Memory** is how much a key's core keeps of where its last note was
-cut off. A core let go at the top of a swing is left magnetised one
-way, at the foot the other, and the next note on that key starts from
-there: one way it adds to the inrush, the other it takes from it. So
-with Memory up, the same key played twice can start with a roar or
-with hardly any. At nothing every note on a key starts alike.
+**Memory** is how much a key's core keeps of where its last note was cut off. A core let go at the top of a swing is left magnetised one way, at the foot the other, and the next note on that key starts from there: one way it adds to the inrush, the other it takes from it. So with Memory up, the same key played twice can start with a roar or with hardly any. At nothing every note on a key starts alike.
 
 ![Inrush held](images/held.png)
 
@@ -103,62 +58,52 @@ with hardly any. At nothing every note on a key starts alike.
 
 ### The keys
 
-**Touch** is how much how hard a key is played changes how full its
-core runs. At nothing every note runs at Fill; at all of it a soft
-note runs a tenth as full, quiet and pure, and a hard one at Fill.
+**Touch** is how much how hard a key is played changes how full its core runs. At nothing every note runs at Fill; at all of it a soft note runs a tenth as full, quiet and pure, and a hard one at Fill.
 
-**Release** is how long a winding's voltage takes to fall away once
-its key is let go. The sustain pedal holds notes until it is lifted.
+**Release** is how long a winding's voltage takes to fall away once its key is let go. The sustain pedal holds notes until it is lifted.
 
 **Output** is the level of the whole instrument.
 
 ### The plates
 
-**Stack** is the pitch the stack of plates rings at: the harmonics of
-the hum nearest it ring out, and notes above it are a little duller.
+**Stack** is the pitch the stack of plates rings at: the harmonics of the hum nearest it ring out, and notes above it are a little duller.
 
 **Decay** is how long the plates ring on once moved, to fall 60 dB.
 
-**Loose** is how loose the plates are: the gap a loose plate crosses
-before it rattles on its neighbour. A little and they buzz softly on
-almost anything; more and only the hardest starts throw them, and
-they strike hard.
+**Loose** is how loose the plates are: the gap a loose plate crosses before it rattles on its neighbour. A little and they buzz softly on almost anything; more and only the hardest starts throw them, and they strike hard.
 
 ![The plates](images/plates.png)
 
 ### Quality
 
-**Oversampling** and **When rendering**, in Settings, set the rate the
-cores run at. The stretch is a curve squared, and at a higher rate
-what it adds does not fold back into hearing. Auto chooses the rate
-from the settings alone, as the hardest start on the highest key
-would need it, so a note that is sounding is never moved to another
-rate by what is played. A render at Best runs at the highest rate,
-and a render at As playing is what was heard.
+**Oversampling** and **When rendering**, in Settings, set the rate the cores run at. The stretch is a curve squared, and at a higher rate what it adds does not fold back into hearing. Auto chooses the rate from the settings alone, as the hardest start on the highest key would need it, so a note that is sounding is never moved to another rate by what is played. A render at Best runs at the highest rate, and a render at As playing is what was heard.
 
 **Bypass** is the power button.
 
 ## What it cannot do
 
-Both sides of the stereo field get the same sound. There is one stack
-of plates for every key, with no filter, envelope or effect past what
-the iron and the plates do, and nothing modulates a setting. The core
-is nickel, which holds straight and then turns; it has no hysteresis
-of its own, so what a key keeps is set by Memory and not by the
-iron's loop. A note's pitch is its key's exactly: the iron does not
-bend it.
+Both sides of the stereo field get the same sound. There is one stack of plates for every key, with no filter, envelope or effect past what the iron and the plates do, and nothing modulates a setting. The core is nickel, which holds straight and then turns; it has no hysteresis of its own, so what a key keeps is set by Memory and not by the iron's loop. A note's pitch is its key's exactly: the iron does not bend it.
 
 ## Troubleshooting
 
-**It is quiet.** Turn Output up. A settled hum is far under its
-start; that is the instrument.
+**It is quiet.** Turn Output up. A settled hum is far under its start; that is the instrument.
 
-**No growl.** Turn Inrush up, or Memory down: a key left magnetised
-the other way takes from the inrush.
+**No growl.** Turn Inrush up, or Memory down: a key left magnetised the other way takes from the inrush.
 
-**Every start sounds the same.** Turn Memory up, and play the same
-key again.
+**Every start sounds the same.** Turn Memory up, and play the same key again.
 
 **It buzzes all the time.** Turn Fill or Loose down.
 
 ![Plates, dark](images/plates-dark.png)
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Inrush, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Inrush from the list. Picking it there also works on its own: Inrush is then switched on for you.
+
+What you hear from Inrush is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% all that Inrush plays, and less of it as it comes down. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Inrush". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Inrush's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.

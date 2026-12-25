@@ -1,6 +1,6 @@
 [package]
 name = "tickler"
-version = "0.1.0"
+version = "0.2.0"
 description = "A valve that pulses sooner the more the track plays its note"
 edition.workspace = true
 license.workspace = true

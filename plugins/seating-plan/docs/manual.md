@@ -138,3 +138,15 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 **The bass wanders off centre.** Turn **Sides from** up to keep the low end in the middle, or choose **From the middle** so the lowest note sits there.
 
 **It moves too much when I play fast.** Lengthen **Glide**, so the notes walk rather than jump as the chords go by.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Seating Plan, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Seating Plan from the list. Picking it there also works on its own: Seating Plan is then switched on for you.
+
+What you hear from Seating Plan is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Seating Plan makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Seating Plan". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Seating Plan's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.

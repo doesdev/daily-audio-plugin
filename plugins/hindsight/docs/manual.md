@@ -7,7 +7,7 @@ Hindsight goes on the master, after whatever squeezes the mix, with buses sent t
 ## Getting started
 
 1. Put Hindsight last on the master, or after whatever of the master chain you want to see into.
-2. Send the drum bus to its first side input, **Sidechain**, and the bass bus to its second, **Sidechain 2**. Send each as it leaves its own channel, after its own processing: what Hindsight measures is what happens to it from there on. How a host sends to a side input differs: in Cubase, open the routing of Hindsight's side inputs from its insert slot and choose a send for each.
+2. Send the drum bus to its first side input, **Sidechain**, and the bass bus to its second, **Sidechain 2**. Send each as it leaves its own channel, after its own processing: what Hindsight measures is what happens to it from there on. How a host sends to a side input differs: in Cubase, open the routing of Hindsight's side inputs from its insert slot and choose a send for each. Or route nothing: put Kit Send last on each bus, or switch Send on in a DAP plugin already there, and pick it in the pill at the foot of that key's tab.
 3. Play. After a second or two each lane shows its bus as it was sent, dim, and as it goes out, solid, and says what the chain does to it.
 4. Turn **Back** up on the drums for their hits to come back toward how they were sent, or on the bass to fill in where it dips under the kick. Turn on **Match** at the top right to hear it at the same loudness.
 
@@ -67,6 +67,8 @@ What the chain takes is read from a bus that holds, which dips under whatever th
 **Key 1 Above** and **Key 2 Above**, from 1 to 8 kHz: the pitch Edge lifts the hits above.
 
 **Key 1 Level** and **Key 2 Level**, from -12 to +6 dB: the bus louder or quieter where it sits in the mix, after everything else. Nothing else in the mix moves with it.
+
+**Key 1 from** and **Key 2 from**, the pill in the foot while that bus's tab is open: where the bus comes from, the host's routing or the sound another DAP plugin sends, picked by name. In a host's list these are **Sidechain source** and **Sidechain 2 source**, each Routed or Sent. A bus sent this way has to arrive on time for its lane to be right, so send it from a plugin with one band in its Send mix.
 
 **Key 1 Hear** and **Key 2 Hear**, in the foot while that bus's tab is open:
 
@@ -128,6 +130,18 @@ Finding a bus in the mix takes a look 5 ms ahead, and reading what the chain is 
 **What is found takes a second or two.** Each bus is found over the first second or so it plays with the mix, and again whenever the host starts the plugin afresh. Until then the lanes say what they can.
 
 **It costs more than most.** Finding two buses in a mix is about 4% of a core at 48 kHz, and about 5% at 96 kHz and up, where while playing it works at half your session's rate: a bus turned down is turned down to within 0.02 dB all the way to 20 kHz, and what it leaves beside the mix is 40 dB under it, where at the full rate it is 60. At 88.2 kHz it works at the full rate, which is nearly twice the work of 48 kHz: there, halving the rate would leave the top of hearing a little too loud. A render to a file has no hurry, and works at the full rate at every rate, as playing does with When playing at As rendered. Edge on a bus costs about a sixth more: the bus's hits are then worked out as well as the bus.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Hindsight, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Hindsight from the list. Picking it there also works on its own: Hindsight is then switched on for you.
+
+What you hear from Hindsight is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Hindsight makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Hindsight". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Hindsight's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 

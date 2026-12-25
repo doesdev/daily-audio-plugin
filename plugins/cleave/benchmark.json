@@ -58,6 +58,8 @@
     "coil": "It has no band made by a coil: its two combs are the sound and itself half a period late, not coils and capacitors",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
+    "send": true,
+    "sent": true
   }
 }

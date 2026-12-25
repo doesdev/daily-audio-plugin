@@ -1,46 +1,28 @@
 # Small Hours
 
-A loudness contour that steps back by itself. Played quietly, the
-ear loses the bass and the top, so a contour lifts both. It should
-ease as the sound gets louder, and on a hi-fi that is a knob ganged
-to the volume. Here the two lifts are made by coils on one core, each
-taken off a second winding: the louder the sound, the fuller the
-core, and the less of each lift there is. Nothing measures the
-level, and there is no attack or release to set. It is in VST3 and
-CLAP, for Windows.
+A loudness contour that steps back by itself. Played quietly, the ear loses the bass and the top, so a contour lifts both. It should ease as the sound gets louder, and on a hi-fi that is a knob ganged to the volume. Here the two lifts are made by coils on one core, each taken off a second winding: the louder the sound, the fuller the core, and the less of each lift there is. Nothing measures the level, and there is no attack or release to set. It is in VST3 and CLAP, for Windows.
 
 ![The editor](images/editor.png)
 
 ## Getting started
 
-Put it on a mix or a track that has to carry at low level. Set
-**Bass** and **Top** for how it should sound in the quiet parts.
-Then play a loud part and set **Drive** so that the bar under the
-picture fills there and the solid line drops toward the faint one.
+Put it on a mix or a track that has to carry at low level. Set **Bass** and **Top** for how it should sound in the quiet parts. Then play a loud part and set **Drive** so that the bar under the picture fills there and the solid line drops toward the faint one.
 
 ![Played quietly](images/quiet.png)
 
 ### The picture
 
-Pitch runs along the bottom. The dotted line is the contour as it is
-set, which is how it is when played quietly. The solid line, with
-the room under it filled, is the contour as the core has it now. The
-faint line is the least it can be: what a full core still passes,
-about a sixth of what each lift adds.
+Pitch runs along the bottom. The dotted line is the contour as it is set, which is how it is when played quietly. The solid line, with the room under it filled, is the contour as the core has it now. The faint line is the least it can be: what a full core still passes, about a sixth of what each lift adds.
 
-Under them is the core, as one bar, with how full it is and what the
-bass lift has come to against what it was set to.
+Under them is the core, as one bar, with how full it is and what the bass lift has come to against what it was set to.
 
-The line is worked out from how full the core is, to show how much
-of the contour is left. It is not a measurement of the sound.
+The line is worked out from how full the core is, to show how much of the contour is left. It is not a measurement of the sound.
 
-Drag the picture across for the pitch the bass is lifted under and
-up for how far it is lifted; hold Shift for fine.
+Drag the picture across for the pitch the bass is lifted under and up for how far it is lifted; hold Shift for fine.
 
 ### Setting things
 
-Drag a number to change it, hold Shift for fine, double-click it to
-type one, or double-click its line for the default.
+Drag a number to change it, hold Shift for fine, double-click it to type one, or double-click its line for the default.
 
 ![The light theme](images/light.png)
 
@@ -48,94 +30,64 @@ type one, or double-click its line for the default.
 
 ## The settings
 
-**Bass** is how far the bass is lifted, played quietly, and
-**Under** the pitch it is lifted under.
+**Bass** is how far the bass is lifted, played quietly, and **Under** the pitch it is lifted under.
 
-**Top** is how far the top is lifted, played quietly, and **Over**
-the pitch it is lifted over.
+**Top** is how far the top is lifted, played quietly, and **Over** the pitch it is lifted over.
 
-**Drive** is how hard the sound is pushed into the core. The harder,
-the sooner the contour steps back as the sound gets louder. At
-nothing it never does, and this is two plain shelves.
+**Drive** is how hard the sound is pushed into the core. The harder, the sooner the contour steps back as the sound gets louder. At nothing it never does, and this is two plain shelves.
 
 ![Drive held](images/held.png)
 
-It is the bass that fills a core, far sooner than the top. So it is
-loud bass that takes the contour away, and it takes it off both
-lifts, since they are on one core. Loud treble with no bass under it
-keeps its lift.
+It is the bass that fills a core, far sooner than the top. So it is loud bass that takes the contour away, and it takes it off both lifts, since they are on one core. Loud treble with no bass under it keeps its lift.
 
 ### The coil's window
 
 ![The coil's window](images/coil.png)
 
-Coil, at the foot, opens the core: **Drive** again, with **Size**
-and **Iron**, and a character to choose.
+Coil, at the foot, opens the core: **Drive** again, with **Size** and **Iron**, and a character to choose.
 
-**Size** is the pitch at which a full level fills the core. Higher,
-and more of the sound fills it, so the contour goes sooner.
+**Size** is the pitch at which a full level fills the core. Higher, and more of the sound fills it, so the contour goes sooner.
 
-**Iron** is what the core is made of. Nickel holds the contour and
-then lets go of it at a level. Steel eases it early and gently.
+**Iron** is what the core is made of. Nickel holds the contour and then lets go of it at a level. Steel eases it early and gently.
 
-A character sets those three. At rest puts them back. The small
-picture there is the bass lift drawn as the kit's plain band, which
-moves as the core fills; in this plugin it gives way instead, as the
-main picture shows.
+A character sets those three. At rest puts them back. The small picture there is the bass lift drawn as the kit's plain band, which moves as the core fills; in this plugin it gives way instead, as the main picture shows.
 
 ### Levels, Mix and quality
 
-**Input** and **Output** are the knob of two rings beside the meters,
-and **Link levels** ties them so that pushing the input harder does
-not make it louder. Input is the other way to fill the core.
-**Mix** is how much of what comes out is the contour; the sound it
-is mixed with waits as long as it is late. **Match**, the two bars
-on the header, holds the level going out to the level coming in.
-**Bypass** is the power button.
+**Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. Input is the other way to fill the core. **Mix** is how much of what comes out is the contour; the sound it is mixed with waits as long as it is late. **Match**, the two bars on the header, holds the level going out to the level coming in. **Bypass** is the power button.
 
-**Oversampling** and **When rendering**, in Settings, set the rate
-the coils run at. A coil bends the sound, and at a higher rate what
-it adds does not fold back into hearing.
+**Oversampling** and **When rendering**, in Settings, set the rate the coils run at. A coil bends the sound, and at a higher rate what it adds does not fold back into hearing.
 
 The output never goes past 18 dB over full scale.
 
 ## What it cannot do
 
-It is not calibrated to hearing or to how loud your speakers are:
-the contour is two shelves you set, and how soon it goes is Drive.
-And the lift is taken away inside each turn of the wave, so a loud
-low note is not only lifted less but bent a little, which adds
-harmonics.
+It is not calibrated to hearing or to how loud your speakers are: the contour is two shelves you set, and how soon it goes is Drive. And the lift is taken away inside each turn of the wave, so a loud low note is not only lifted less but bent a little, which adds harmonics.
 
 ## Troubleshooting
 
-**The contour never eases.** Turn Drive up, or push the Input. Loud
-treble alone will not do it: it is bass that fills the core.
+**The contour never eases.** Turn Drive up, or push the Input. Loud treble alone will not do it: it is bass that fills the core.
 
-**It eases on everything.** Turn Drive down, or lower Size in the
-coil's window.
+**It eases on everything.** Turn Drive down, or lower Size in the coil's window.
 
-**Loud bass sounds rough.** That is the lift being bent as it is
-taken away. Less Drive, a smaller Bass, or some steel in Iron
-softens it.
+**Loud bass sounds rough.** That is the lift being bent as it is taken away. Less Drive, a smaller Bass, or some steel in Iron softens it.
 
-**The line on the picture is not what I hear exactly.** It is worked
-out from how full the core is, not measured.
+**The line on the picture is not what I hear exactly.** It is worked out from how full the core is, not measured.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Small Hours, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Small Hours from the list. Picking it there also works on its own: Small Hours is then switched on for you.
+
+What you hear from Small Hours is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Small Hours makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Small Hours". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Small Hours's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances,
-whichever plugins they are. Right-click a setting and choose **Link
-with other instances**: every DAP instance open is listed with a box.
-Tick the ones to link; one that has no such setting is dimmed.
-**All** ticks every one that can be, and **None** unlinks. From then
-on, moving the setting in any of them moves it in all, in its own
-units: 6 dB is 6 dB everywhere, and a value past another's range
-stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
 
-Right-click the power button to link Bypass, so several come on and
-off together. A linked setting has a small link mark by its name.
-Links are saved with your project. Each instance is listed by the
-track it is on and then its plugin, as in "Drum Bus, Undertow". Where
-a host does not tell a plugin its track, or two would read alike,
-they are numbered in the order they were added.
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

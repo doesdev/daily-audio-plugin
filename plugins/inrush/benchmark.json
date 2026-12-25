@@ -58,6 +58,8 @@
     "coil": "It has no band made by a coil and a capacitor: its windings are driven, not tuned",
     "render": true,
     "dither": "An instrument starts a chain and does not end one: dither is done once, last of all, by whatever writes the file",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes"
+    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
+    "send": true,
+    "sent": "What moves its notes is their own flux in their own cores, which is the instrument: there is no other sound for a sidechain to bring in"
   }
 }

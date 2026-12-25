@@ -1,6 +1,6 @@
 [package]
 name = "pecking-order"
-version = "0.1.0"
+version = "0.2.0"
 description = "An echo that plays your last few notes back in order, lowest to highest"
 edition.workspace = true
 license.workspace = true

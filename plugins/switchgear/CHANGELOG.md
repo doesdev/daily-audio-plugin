@@ -1,28 +1,16 @@
 # Switchgear: what changed
 
+## 0.2.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+- The Sidechain sheet has a third choice, Sent: listen to another DAP plugin, picked by name, with nothing routed. Projects saved before open as they were.
+
 ## 0.1.1 (2026-12-19)
 
-- Switchgear no longer limits the sound. 0.1.0 held its output at
-  full scale with a limiter nobody asked for: a track that ran over
-  full scale, as tracks inside a mix often do, came out clamped even
-  with the Mix at nothing. Now what goes in at no Mix is what comes
-  out, however loud, and Input and Output are plain levels.
-- It is a millisecond less late, which your host is told. A project
-  that had it on a track will line up as before once the host has
-  taken the new figure.
-- The picture's two lines are on one scale of time. The white line,
-  the lean the core really held, used to be the last few seconds
-  squeezed into a window marked in milliseconds; it is now the last
-  Settle, so the times along the bottom are true for both lines.
-  **Now** has moved to the top of the picture, off the line.
+- Switchgear no longer limits the sound. 0.1.0 held its output at full scale with a limiter nobody asked for: a track that ran over full scale, as tracks inside a mix often do, came out clamped even with the Mix at nothing. Now what goes in at no Mix is what comes out, however loud, and Input and Output are plain levels.
+- It is a millisecond less late, which your host is told. A project that had it on a track will line up as before once the host has taken the new figure.
+- The picture's two lines are on one scale of time. The white line, the lean the core really held, used to be the last few seconds squeezed into a window marked in milliseconds; it is now the last Settle, so the times along the bottom are true for both lines. **Now** has moved to the top of the picture, off the line.
 
 ## 0.1.0 (2026-12-16)
 
-- First release: every hit of the track's own switches a transformer
-  core on. Each strike is weighed against how loud the sound is as it
-  lands and leans the core by its strength, relaxing away over the
-  Settle you set; hits that come before the last has relaxed stack,
-  so a fill leans the core further than one hit, and while the core
-  leans the sound through it is bent round the lean, swelling after
-  each hit and settling away. The sidechain lets another track's hits
-  do the leaning.
+- First release: every hit of the track's own switches a transformer core on. Each strike is weighed against how loud the sound is as it lands and leans the core by its strength, relaxing away over the Settle you set; hits that come before the last has relaxed stack, so a fill leans the core further than one hit, and while the core leans the sound through it is bent round the lean, swelling after each hit and settling away. The sidechain lets another track's hits do the leaning.

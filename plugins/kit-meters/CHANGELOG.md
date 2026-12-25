@@ -1,13 +1,13 @@
 # Kit Meters: what changed
 
+## 0.2.0 (2026-12-25)
+
+- It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.
+
 ## 0.1.1 (2026-12-06)
 
-- The words at the foot of the sheet no longer show the top of a
-  third line under the second when a long one is drawn small, as it
-  is beside a busy row of buttons.
+- The words at the foot of the sheet no longer show the top of a third line under the second when a long one is drawn small, as it is beside a busy row of buttons.
 
 ## 0.1.0 (2026-12-04)
 
-- First release: a loudness meter, free. Momentary, short term and
-  integrated loudness in LUFS against a target you set, loudness
-  range and true peak. It changes nothing in the sound.
+- First release: a loudness meter, free. Momentary, short term and integrated loudness in LUFS against a target you set, loudness range and true peak. It changes nothing in the sound.
