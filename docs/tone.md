@@ -45,6 +45,13 @@ A curve that is not the same either way, or a sound that is not, comes off the p
 
 The third is what is built. What it leaves of the offset is 58 dB under the sound at worst in the six plugins (Shiver) and 75 to 140 under in the rest. It takes about a fifth of a second to settle, so for that long after a sudden change of level a little of the offset is there, as it is with a capacitor. What was standing in the sound already is not the valve's and comes through as any sound does.
 
+Two bends that are not the valve have it too, since 25 December 2026, and what each is compared with is most of the work:
+
+- **A coil's second winding** (`Inductor::tapped`). How much the core passes moves within each swing, so a lopsided note left an offset: 0.028 of full level from Small Hours as it opens, and 12 dB under the sound at worst. No winding passes a steady level. What is passed is compared with the lift before the winding, less what steel's losses left standing on it, which is known from the voltage that moves the flux. Now 68 dB under at worst.
+- **Ironside's choke**. A high-pass whose corner climbs on each swing of the bass no longer stops a steady level, and left 0.037 of full level on the sides, 7 dB under them. It is compared with the same choke with its corner where it has stood over the last half second. Now 55 dB under at worst, and with the corner still nothing is taken off at all. Keeping the flux in place of the current, which is what a real coil does and would leave no offset, was tried and changes the sides out of recognition: by more than their own level.
+
+Not yet: a steel low shelf that is not tapped leaves up to 0.03 of full level pushed as far as it goes (Yoke EQ, and the same coil is in Ballast and Bifilar), and a transformer with its Source and Grip all the way up 0.001.
+
 `Tube::plate` is the sample before the capacitor. `ValveLoop` takes that: its tank lets only the sound through already, and its notes are as they were.
 
 ### Characters

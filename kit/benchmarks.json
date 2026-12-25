@@ -1483,14 +1483,16 @@
           "source": "https://www.applied-acoustics.com/multiphonics-cv-3/manual/saturator"
         }
       ],
-      "ours": "kit_dsp::Coupling, after the kit's valve in every plugin that has one, with nothing to switch on. It takes off only what the bend put there: how much of the sound comes through is followed and left out, so a note at 20 Hz is not turned as a plain filter would turn it, and the half that was not bent still agrees with the one that was. An offset is gone in about a fifth of a second. Whether the leader's filter turns the low notes was not measured. Ironside and Small Hours leave an offset of their own by other means, and do not have this yet.",
+      "ours": "kit_dsp::Coupling, after the kit's valve in every plugin that has one, a coil taken off a second winding (Small Hours) and Ironside's choke, with nothing to switch on. It takes off only what the bend put there: how much of the sound comes through is followed and left out, so a note at 20 Hz is not turned as a plain filter would turn it, and the half that was not bent still agrees with the one that was. An offset is gone in about a fifth of a second. Whether the leader's filter turns the low notes was not measured. A steel low shelf that is not tapped and a transformer set as far as it goes leave a smaller one, and do not have this yet.",
       "verdict": "meets",
       "proof": [
         "a_sound_that_was_not_bent_is_left_as_it_was",
         "what_a_bend_leaves_standing_is_gone_and_what_came_standing_is_not",
         "after_a_loud_sound_it_comes_back_to_nought_and_stays",
         "what_comes_out_stands_on_nought_however_the_valve_is_set",
-        "taking_the_offset_off_leaves_the_low_notes_where_they_were"
+        "taking_the_offset_off_leaves_the_low_notes_where_they_were",
+        "a_second_winding_leaves_nothing_standing_however_full_the_core",
+        "a_second_winding_leaves_the_low_notes_where_they_were"
       ]
     },
     {

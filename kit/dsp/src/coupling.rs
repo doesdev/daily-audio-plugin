@@ -65,12 +65,18 @@ impl Coupling {
     #[inline]
     pub fn next(&mut self, came: f32, made: f32) -> f32 {
         let (x, y) = (came as f64, made as f64);
+        (y - self.standing(x, y)) as f32
+    }
+
+    /// The offset `next` takes off, for a bend worked in doubles.
+    #[inline]
+    pub fn standing(&mut self, x: f64, y: f64) -> f64 {
         self.came += (x + NEVER_SLOW - self.came) * self.follow;
         self.made += (y + NEVER_SLOW - self.made) * self.follow;
         self.both += (x * y + NEVER_SLOW - self.both) * self.follow;
         self.size += (x * x + NEVER_SLOW - self.size) * self.follow;
         let through = (self.both + WHOLE) / (self.size + WHOLE);
-        (y - (self.made - through * self.came)) as f32
+        self.made - through * self.came
     }
 }
 
