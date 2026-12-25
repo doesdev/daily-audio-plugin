@@ -149,13 +149,24 @@ impl Scope {
     /// `asks` puts them together.
     pub fn latency(&self, wanted: u32, settled: u64) {
         self.wanted.store(wanted, Ordering::Relaxed);
-        self.settled.store(settled, Ordering::Relaxed);
+        // Prepared again, whatever was asked for before is done with.
+        if self.settled.swap(settled, Ordering::Relaxed) != settled {
+            self.asked.store(settled, Ordering::Relaxed);
+        }
     }
 
     /// What makes one latency another: the key the settings give, and
     /// how late the plugin's side says it is.
     pub fn asks(key: u32, later: u32) -> u64 {
         u64::from(later) << 32 | u64::from(key)
+    }
+
+    /// Whether a plugin prepared for `settled` has to be prepared again
+    /// for `wanted`, both as `asks` has them. Not for a side that is
+    /// less late than it was: the plugin goes on waiting as long, and
+    /// nobody's song is stopped to save a few milliseconds.
+    pub fn is_due(wanted: u64, settled: u64) -> bool {
+        wanted as u32 != settled as u32 || wanted >> 32 > settled >> 32
     }
 
     /// From the plugin's side: how late it now is. Whoever can ask the
@@ -248,9 +259,10 @@ impl Scope {
     /// already. Asking is the caller's to do; this only says once.
     pub fn restart_due(&self) -> bool {
         let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), self.is_later());
-        if wanted == self.settled.load(Ordering::Relaxed) {
+        let settled = self.settled.load(Ordering::Relaxed);
+        if !Self::is_due(wanted, settled) {
             // Nothing to ask for, so the next change is asked afresh.
-            self.asked.store(wanted, Ordering::Relaxed);
+            self.asked.store(settled, Ordering::Relaxed);
             return false;
         }
         !self.is_held() && self.asked.swap(wanted, Ordering::Relaxed) != wanted
@@ -550,8 +562,19 @@ mod tests {
         // Thirty by the settings is not thirty by the side.
         scope.latency(30, Scope::asks(5, 30));
         assert!(scope.restart_due());
+        // Less late than it was is no matter to stop a song for.
+        scope.latency(5, Scope::asks(5, 30));
         scope.on_later(None);
-        scope.later(0);
+        scope.later(10);
+        assert!(!scope.restart_due());
+        scope.later(30);
+        assert!(!scope.restart_due(), "it is as late as that still");
+        // Taken up when the host next starts it. Later again before a
+        // block has gone by, it is asked for all the same.
+        scope.later(10);
+        scope.latency(5, Scope::asks(5, 10));
+        scope.later(30);
+        assert!(scope.restart_due());
         assert_eq!(told.load(Ordering::Relaxed), 1);
     }
 

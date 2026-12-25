@@ -361,11 +361,12 @@ impl Hand<'_> {
 
     /// Says how late what this side has made is, in samples, for a
     /// plugin that is as late as that and not only as its settings
-    /// say. Where it is another number than the plugin was prepared
-    /// with, the host is asked to start the plugin again, as it is for
-    /// a setting that changes it (`Plugin::latency_key`), and the
-    /// plugin is told on the way (`Plugin::later`). Until then it must
-    /// stay as late as it was.
+    /// say. Where it is later than the plugin was prepared with, the
+    /// host is asked to start the plugin again, as it is for a setting
+    /// that changes it (`Plugin::latency_key`), and the plugin is told
+    /// on the way (`Plugin::later`). Less late, it is only told when
+    /// the host next starts it. Until then it must stay as late as it
+    /// was.
     pub fn later(&self, frames: u32) {
         if let Some(shared) = self.0.shared.upgrade() {
             shared.scope().later(frames);

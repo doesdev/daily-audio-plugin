@@ -493,10 +493,11 @@ impl<P: Plugin> Runner<P> {
         }
     }
 
-    /// Whether the settings, or the plugin's side, now ask for another
-    /// latency than the plugin was last prepared with.
+    /// Whether the settings, or the plugin's side, now ask for a latency
+    /// the plugin has to be prepared again for (`Scope::is_due`).
     pub fn unsettled(&self) -> bool {
-        Scope::asks(P::latency_key(&self.params), self.is_later()) != self.settled
+        let wanted = Scope::asks(P::latency_key(&self.params), self.is_later());
+        Scope::is_due(wanted, self.settled)
     }
 
     /// Lets whoever watches know what latency the settings ask for

@@ -14,7 +14,7 @@ A plugin that holds others (`0019`) has to make them, start them, save them and 
 
 4. **What belongs to one thread is kept in a `Home`**, which any thread may hold and only its own gets into. Let go of on another thread it is left alive, for the reason a held plugin is.
 
-5. **A side says how late what it made is** (`Hand::later`), and that joins the key of the settings: a change in either has the host asked to start the plugin again, once. Whoever can ask is told at once, so it is asked with the editor shut and nothing playing, where a setting's change is found at the next block. The plugin has to stay as late as it was until it is started again.
+5. **A side says how late what it made is** (`Hand::later`), and that joins the key of the settings: a change in either has the host asked to start the plugin again, once. Whoever can ask is told at once, so it is asked with the editor shut and nothing playing, where a setting's change is found at the next block. The plugin has to stay as late as it was until it is started again. A side that is less late than it was has nobody asked: starting again is heard, and a few milliseconds of waiting are not. That is taken up when the host next starts the plugin.
 
 6. **A side may make the copies for a trial** (`Side::copier`). A copy is otherwise the plugin with no side, and one that holds others would be measured as if it held none.
 
