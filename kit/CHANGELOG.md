@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- A plugin's own side is always let go of on the host's own thread as the instance goes. If a thread of its own was waiting in `Main::fetch` just then, it was let go of on that one, and whatever can only be ended on the host's thread was left in memory.
 - The kit's valve no longer leaves an offset on the sound. It is taken off by `kit_dsp::Coupling`, which leaves the low notes where they were, where a plain high-pass would turn them. `Tube::plate` is the sample before it. The six plugins with the valve sound the same above 20 Hz to 52 dB or better in all but one of their demos; Quench, Kindling and Tickler, which run it in a loop, are untouched.
 - `kit_test::checks::the_bend_leaves_no_offset` holds a plugin that bends the sound to leaving it centred.
 - A control can work something that is no setting of the host's (`ownHandle`), and what is done with it, or with anything else of a page's own, is undone in turn with the settings and kept by A and B.
