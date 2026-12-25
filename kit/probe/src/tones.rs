@@ -16,6 +16,9 @@ const SIZE: usize = 8192;
 const SETTLES: f64 = 0.12;
 // How far up harmonics are looked for, folded or not.
 const HIGHEST: usize = 60;
+/// Above this nobody who buys a plugin hears a harmonic: what folds
+/// back no further than here does no harm.
+pub const HEARD_HZ: f64 = 18_000.0;
 
 /// Notes, to be put through something.
 pub struct Tones {
@@ -36,6 +39,9 @@ pub struct Tone {
     pub harmonics_db: f64,
     /// Those that folded back from above, in dB against it.
     pub folded_db: f64,
+    /// Those of them that landed where they are heard, under
+    /// `HEARD_HZ`.
+    pub folded_heard_db: f64,
     /// Everything that is not the note, in dB against it.
     pub rest_db: f64,
     /// What stands still under it, as a share of full scale.
@@ -114,7 +120,7 @@ impl Tones {
     fn one(&self, turns: usize, power: &[f64]) -> Tone {
         let first = power[turns].max(1e-20);
         let half = SIZE / 2;
-        let (mut harmonics, mut folded) = (0.0, 0.0);
+        let (mut harmonics, mut folded, mut heard) = (0.0, 0.0, 0.0);
         for n in 2..=HIGHEST {
             let at = n * turns;
             // Up to the highest pitch and back down, as often as it
@@ -126,7 +132,12 @@ impl Tones {
             }
             match at < half {
                 true => harmonics += power[bin],
-                false => folded += power[bin],
+                false => {
+                    folded += power[bin];
+                    if (bin as f64) * self.rate / (SIZE as f64) < HEARD_HZ {
+                        heard += power[bin];
+                    }
+                }
             }
         }
         let all: f64 = power[1..].iter().sum();
@@ -135,6 +146,7 @@ impl Tones {
             gain_db: power_db(first) - amp_db(self.amp),
             harmonics_db: power_db(harmonics / first),
             folded_db: power_db(folded / first),
+            folded_heard_db: power_db(heard / first),
             rest_db: power_db((all - first).max(0.0) / first),
             // Doubled with the rest, and there is only one of it.
             standing: power[0].sqrt() * 0.5,
@@ -241,6 +253,11 @@ mod tests {
             };
             assert!((is - want).abs() < 0.1, "{tone:?}");
             assert!(not < -100.0, "{tone:?}");
+            // Ten thousand's is at eighteen, twelve and a half's at ten
+            // and a half: only one of those is heard.
+            let lands = RATE - tone.hz * 3.0;
+            let heard = tone.hz * 3.0 > RATE / 2.0 && lands < HEARD_HZ;
+            assert_eq!(tone.folded_heard_db > -100.0, heard, "{tone:?}");
         }
     }
 

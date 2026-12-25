@@ -85,6 +85,7 @@ export const STEPS = [
   ['the page', node('kit/ui/test.js')],
   ['the rest of the page, on the gallery', node('kit/ui/gallery.test.js')],
   ['each plugin\'s own page', pages],
+  ['what may leave a capture', node('scripts/captures.test.js')],
   ['the benchmark rule', node('scripts/benchmarks.test.js')],
   ['held to the best of the field', node('scripts/benchmarks.js')],
   ['changelogs', node('scripts/changelog.test.js')],

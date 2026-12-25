@@ -10,7 +10,7 @@ A send (`0017`) is one sound: the part of a track that something else is to foll
 
 1. **A look is a road of its own, beside the send.** An instance that is looked at writes, to memory only it and those looking open, what came in and what went out, side by side in one ring; each setting and meter as it stands; each move of one, with the frame it was made at; how long each block took; and, off the audio thread, who it is, a table of its settings in words, and its saved state (`kit/core/src/look.rs`). The runner has all of it already, so every plugin can be looked at with nothing written in it, and the send stays as it shipped.
 
-2. **It costs nothing until someone looks.** The memory is one piece for each instance, named by its number, and is made when a look is asked for over the links. The one looking says it still is, twice a second, in that memory. Four seconds without that and the instance stops writing.
+2. **It costs next to nothing** (`docs/performance.md`, "Being looked at"). The memory is one piece for each instance, named by its number, and is made when a look is asked for over the links. The one looking says it still is, twice a second, in that memory. Four seconds without that and the instance stops writing.
 
 3. **Read off the audio thread.** The one looking reads at its leisure from a ring over a second long, so nothing has to be made up for in time and nothing is ever a block late: before and after are written together, and two instances of a chain are lined up by the song and then, to the sample, by the sound itself.
 

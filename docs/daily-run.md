@@ -12,6 +12,7 @@ A run cannot hear. The checks catch a plugin that is broken, slow or silent; the
 
 - `ideas/ledger.md`: every plugin made and every idea dropped, so nothing is made twice.
 - `ideas/backlog.md`: ideas waiting, what the listener reaches for, and notes on what kinds have gone well.
+- `ideas/captures/`, if it is there: what was captured of our own plugins at work and is waiting to be looked into (`docs/captures.md`). A finding marked wrong in one that has shipped is a repair, below.
 - `docs/kit.md`: how a plugin is written, and what the kit cannot do yet.
 - `docs/design.md`: how an editor looks, and what it avoids.
 
@@ -145,6 +146,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Rough Patch | yes | yes | no | yes | no | yes | yes | no | yes | no | no | yes | no | no | yes |
 | Seating Plan | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | no |
 | Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
 
 A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).
@@ -155,7 +157,7 @@ Each "no" has its reason in that plugin's `benchmark.json`.
 
 ## The kit's pieces, given away
 
-Seven plugins are not daily plugins and a run does not make more like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters, Kit Room, Kit EQ and Kit Send. Each is one piece of the kit with nothing before it and nothing after (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`, `kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`, and for Kit Send `kit::send`), and each is free and stays free: the owner's decision of 3 December 2026 is that the kit's pieces that make sense alone always are. They claim nothing new, and their `NOVELTY.md` says so in its first line. Their first test is that they are the kit's piece sample for sample, so a change to the kit's valve is a change to Kit Valve: it gets a version and a changelog line like any plugin the change reaches.
+Eight plugins are not daily plugins and a run does not make more like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters, Kit Room, Kit EQ, Kit Send and Kit Introspect. Each is one piece of the kit with nothing before it and nothing after (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`, `kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`, for Kit Send `kit::send`, and for Kit Introspect `kit::look` and `kit-probe`), and each is free and stays free: the owner's decision of 3 December 2026 is that the kit's pieces that make sense alone always are. They claim nothing new, and their `NOVELTY.md` says so in its first line. Their first test is that they are the kit's piece sample for sample, so a change to the kit's valve is a change to Kit Valve: it gets a version and a changelog line like any plugin the change reaches.
 
 Kit Meters is the fourth: `kit_dsp::Loudness` with a face. A meter worth giving away measures loudness and true peak, which the kit did not, so the loudness meter was built first, in the kit, to BS.1770 and against the EBU's test signals (`docs/kit.md`, "Loudness").
 
@@ -164,6 +166,8 @@ Kit Room is the fifth, asked for by the owner on 4 December 2026: `kit_dsp::Reve
 Kit EQ is the sixth, asked for by the owner on 4 December 2026: an equaliser built in the kit to stand beside the best (`docs/eq.md`) and given away, its editor agreed on the design canvas first (`design/canvas/eq`).
 
 Kit Send is the seventh, asked for by the owner on 25 December 2026: the sending every plugin has, on its own, for a track with none of the others on it. The track goes through to the bit.
+
+Kit Introspect is the eighth, asked for by the owner on 25 December 2026: what another plugin, or a chain that Kit Send names, does to the sound, read from the music and from tests, and put down as a capture that a run can act on (`docs/captures.md`). The track it is on goes through to the bit.
 
 ## The benchmark comes first
 

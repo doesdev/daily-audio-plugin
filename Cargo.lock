@@ -1282,7 +1282,9 @@ dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
+ "kit-probe",
  "kit-vst3",
+ "serde_json",
 ]
 
 [[package]]
