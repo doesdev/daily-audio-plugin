@@ -77,10 +77,20 @@ struct Slot {
     // How late what it sends is, by its own doing, in frames.
     late: AtomicU32,
     words: Words,
+    tape: Tape,
+}
+
+// How much has gone into a ring, and where in the song each stretch of
+// it stood.
+#[repr(C)]
+pub(crate) struct Tape {
     marks: [Mark; MARKS],
     marked: AtomicU64,
     head: AtomicU64,
 }
+
+// What has shipped is read by this shape.
+const _: () = assert!(size_of::<Slot>() == 48 + 296 + MARKS * 16 + 16);
 
 #[repr(C)]
 struct Taker {
@@ -188,6 +198,99 @@ fn read_words(from: &Words) -> Option<Named> {
         });
     }
     None
+}
+
+impl Tape {
+    /// As though nothing had been written.
+    pub(crate) fn begin(&self) {
+        self.head.store(0, Ordering::Relaxed);
+        self.marked.store(0, Ordering::Relaxed);
+    }
+
+    /// How much has been written.
+    pub(crate) fn head(&self) -> u64 {
+        self.head.load(Ordering::Acquire)
+    }
+
+    /// Says a stretch up to `head` is there to be read.
+    pub(crate) fn reaches(&self, head: u64) {
+        self.head.store(head, Ordering::Release);
+    }
+
+    /// From the writer, before a stretch that begins at `at` in the
+    /// song, if the song is playing: where in the ring it goes.
+    pub(crate) fn goes_on(&self, at: Option<i64>) -> u64 {
+        let head = self.head.load(Ordering::Relaxed);
+        let marked = self.marked.load(Ordering::Relaxed);
+        let at = at.unwrap_or(NOWHERE);
+        // Marked only where the song has not simply run on.
+        let runs_on = marked > 0 && {
+            let last = &self.marks[(marked - 1) as usize % MARKS];
+            let was = last.at.load(Ordering::Relaxed);
+            let gone = head.wrapping_sub(last.from.load(Ordering::Relaxed));
+            match (was, at) {
+                (NOWHERE, NOWHERE) => true,
+                (NOWHERE, _) | (_, NOWHERE) => false,
+                _ => was.wrapping_add_unsigned(gone) == at,
+            }
+        };
+        if !runs_on {
+            let mark = &self.marks[marked as usize % MARKS];
+            mark.from.store(head, Ordering::Relaxed);
+            mark.at.store(at, Ordering::Relaxed);
+            self.marked.store(marked + 1, Ordering::Release);
+        }
+        head
+    }
+
+    /// How much had been written when the song stood at `at`: see
+    /// `Board::when`.
+    pub(crate) fn when(&self, at: i64) -> Option<u64> {
+        let head = self.head();
+        let marked = self.marked.load(Ordering::Acquire);
+        let mut until = None;
+        let mut best: Option<u64> = None;
+        for k in (marked.saturating_sub(MARKS as u64)..marked).rev() {
+            let mark = &self.marks[k as usize % MARKS];
+            let (from, stood) = (
+                mark.from.load(Ordering::Relaxed),
+                mark.at.load(Ordering::Relaxed),
+            );
+            // How far this stretch goes: the newest goes on past what
+            // has been sent, and an older one to where the next began.
+            let long = match until {
+                None => head.saturating_sub(from) + RING as u64 / 2,
+                Some(next) => u64::saturating_sub(next, from),
+            };
+            until = Some(from);
+            if stood == NOWHERE || at < stood {
+                continue;
+            }
+            let on = at.abs_diff(stood);
+            // Round a loop the song stands at one place many times: the
+            // time nearest to what is being sent now is the one meant.
+            let count = from + on;
+            if on < long && best.is_none_or(|b| count.abs_diff(head) < b.abs_diff(head)) {
+                best = Some(count);
+            }
+        }
+        best.filter(|count| count + RING as u64 / 2 > head)
+    }
+
+    /// Where the song stood when `count` had been written, if it was
+    /// playing and that is still known.
+    pub(crate) fn stood(&self, count: u64) -> Option<i64> {
+        let marked = self.marked.load(Ordering::Acquire);
+        (marked.saturating_sub(MARKS as u64)..marked)
+            .rev()
+            .map(|k| &self.marks[k as usize % MARKS])
+            .find(|mark| mark.from.load(Ordering::Relaxed) <= count)
+            .and_then(|mark| {
+                let at = mark.at.load(Ordering::Relaxed);
+                let on = count - mark.from.load(Ordering::Relaxed).min(count);
+                (at != NOWHERE).then(|| at.wrapping_add_unsigned(on))
+            })
+    }
 }
 
 impl Board {
@@ -298,8 +401,7 @@ impl Board {
         slot.beat.store(now, Ordering::Relaxed);
         slot.since.store(now, Ordering::Relaxed);
         slot.asked.store(0, Ordering::Relaxed);
-        slot.head.store(0, Ordering::Relaxed);
-        slot.marked.store(0, Ordering::Relaxed);
+        slot.tape.begin();
         slot.process.store(std::process::id(), Ordering::Relaxed);
         if !self.back(self.ring_at(at), size_of::<Ring>()) {
             slot.owner.store(0, Ordering::Release);
@@ -460,33 +562,14 @@ impl Board {
         let ring = self.ring(slot);
         let slot = self.slot(slot);
         slot.rate.store(rate.to_bits(), Ordering::Relaxed);
-        let head = slot.head.load(Ordering::Relaxed);
-        let marked = slot.marked.load(Ordering::Relaxed);
-        let at = at.unwrap_or(NOWHERE);
-        // Marked only where the song has not simply run on.
-        let runs_on = marked > 0 && {
-            let last = &slot.marks[(marked - 1) as usize % MARKS];
-            let was = last.at.load(Ordering::Relaxed);
-            let gone = head.wrapping_sub(last.from.load(Ordering::Relaxed));
-            match (was, at) {
-                (NOWHERE, NOWHERE) => true,
-                (NOWHERE, _) | (_, NOWHERE) => false,
-                _ => was.wrapping_add_unsigned(gone) == at,
-            }
-        };
-        if !runs_on {
-            let mark = &slot.marks[marked as usize % MARKS];
-            mark.from.store(head, Ordering::Relaxed);
-            mark.at.store(at, Ordering::Relaxed);
-            slot.marked.store(marked + 1, Ordering::Release);
-        }
+        let head = slot.tape.goes_on(at);
         let frames = sound[0].len().min(sound[1].len());
         for (i, (l, r)) in sound[0].iter().zip(sound[1]).enumerate() {
             let frame = &ring[(head as usize).wrapping_add(i) % RING];
             frame[0].store(l.to_bits(), Ordering::Relaxed);
             frame[1].store(r.to_bits(), Ordering::Relaxed);
         }
-        slot.head.store(head + frames as u64, Ordering::Release);
+        slot.tape.reaches(head + frames as u64);
     }
 
     /// Whether `slot` answers to `id`.
@@ -499,7 +582,7 @@ impl Board {
     pub fn sent(&self, slot: usize) -> (u64, f32, u32) {
         let slot = self.slot(slot);
         (
-            slot.head.load(Ordering::Acquire),
+            slot.tape.head(),
             f32::from_bits(slot.rate.load(Ordering::Relaxed)),
             slot.late.load(Ordering::Relaxed),
         )
@@ -509,36 +592,7 @@ impl Board {
     /// nearest to now that it did, if it is in what is kept. It may be more than has
     /// been sent yet, by a sender that has not got there.
     pub fn when(&self, slot: usize, at: i64) -> Option<u64> {
-        let slot = self.slot(slot);
-        let head = slot.head.load(Ordering::Acquire);
-        let marked = slot.marked.load(Ordering::Acquire);
-        let mut until = None;
-        let mut best: Option<u64> = None;
-        for k in (marked.saturating_sub(MARKS as u64)..marked).rev() {
-            let mark = &slot.marks[k as usize % MARKS];
-            let (from, stood) = (
-                mark.from.load(Ordering::Relaxed),
-                mark.at.load(Ordering::Relaxed),
-            );
-            // How far this stretch goes: the newest goes on past what
-            // has been sent, and an older one to where the next began.
-            let long = match until {
-                None => head.saturating_sub(from) + RING as u64 / 2,
-                Some(next) => u64::saturating_sub(next, from),
-            };
-            until = Some(from);
-            if stood == NOWHERE || at < stood {
-                continue;
-            }
-            let on = at.abs_diff(stood);
-            // Round a loop the song stands at one place many times: the
-            // time nearest to what is being sent now is the one meant.
-            let count = from + on;
-            if on < long && best.is_none_or(|b| count.abs_diff(head) < b.abs_diff(head)) {
-                best = Some(count);
-            }
-        }
-        best.filter(|count| count + RING as u64 / 2 > head)
+        self.slot(slot).tape.when(at)
     }
 
     /// The frames of `slot` from `count` on, into `out`: each frame
@@ -565,7 +619,7 @@ impl Board {
 }
 
 #[cfg(windows)]
-mod machine {
+pub(crate) mod machine {
     use std::ffi::c_void;
 
     #[link(name = "kernel32")]
@@ -636,6 +690,9 @@ mod machine {
             let at = unsafe { self.base().add(from) }.cast();
             unsafe { !VirtualAlloc(at, long, MEM_COMMIT, PAGE_READWRITE).is_null() }
         }
+
+        /// Nothing to do here: the system forgets it by itself.
+        pub fn forget(_: &str) {}
     }
 
     impl Drop for Map {
@@ -649,7 +706,7 @@ mod machine {
 }
 
 #[cfg(unix)]
-mod machine {
+pub(crate) mod machine {
     use std::ffi::{c_int, c_long, c_void};
     use std::os::fd::AsRawFd;
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
@@ -721,6 +778,15 @@ mod machine {
 
         pub fn back(&self, _: usize, _: usize) -> bool {
             true
+        }
+
+        /// Takes the name away, so nothing is left behind once those
+        /// that have it open let go.
+        pub fn forget(name: &str) {
+            let me = unsafe { getuid() };
+            for dir in [Path::new("/dev/shm").to_path_buf(), std::env::temp_dir()] {
+                let _ = std::fs::remove_file(dir.join(format!("{name}-{me}")));
+            }
         }
     }
 

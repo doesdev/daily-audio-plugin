@@ -3,6 +3,7 @@
 
 use crate::Param;
 use crate::keep::{Built, Parts};
+use crate::look::TryOut;
 use crate::runner::Block;
 use crate::send;
 use crate::side::{Common, Side};
@@ -327,6 +328,8 @@ pub struct Spec {
     pub category: Category,
     /// Brings a project an earlier release saved up to this one.
     pub reopened: Reopened,
+    /// Puts a sound through a copy of it made for that (`look`).
+    pub try_out: TryOut,
 }
 
 // The most settings a plugin may have, the kit's with them.
@@ -394,6 +397,7 @@ impl Spec {
             keys: keys_of::<P>(),
             category: P::CATEGORY,
             reopened: P::reopened,
+            try_out: crate::look::try_out::<P>,
         }
     }
 

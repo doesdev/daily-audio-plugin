@@ -328,6 +328,7 @@ mod tests {
         keys: 0,
         category: kit::Category::Other,
         reopened: |_, _| {},
+        try_out: |_, _| None,
     };
 
     type Edits = Rc<RefCell<Vec<(char, u32, f64)>>>;

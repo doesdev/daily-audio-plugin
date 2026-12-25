@@ -424,6 +424,7 @@ mod tests {
             keys: 0,
             category: crate::Category::Other,
             reopened: |_, _| {},
+            try_out: |_, _| None,
         }
     }
 

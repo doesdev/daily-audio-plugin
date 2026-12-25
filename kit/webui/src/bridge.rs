@@ -421,6 +421,7 @@ mod tests {
         keys: 0,
         category: kit::Category::Other,
         reopened: |_, _| {},
+        try_out: |_, _| None,
     };
 
     #[test]

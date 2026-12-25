@@ -1,5 +1,5 @@
 [workspace]
-members = ["kit/core", "kit/dsp", "kit/webui", "kit/vst3", "kit/clap", "kit/test", "kit/store", "kit/store-client", "plugins/*", "setup"]
+members = ["kit/core", "kit/dsp", "kit/probe", "kit/webui", "kit/vst3", "kit/clap", "kit/test", "kit/store", "kit/store-client", "plugins/*", "setup"]
 exclude = ["kit/ui"]
 resolver = "3"
 
@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 kit = { path = "kit/core" }
 kit-dsp = { path = "kit/dsp" }
+kit-probe = { path = "kit/probe" }
 kit-vst3 = { path = "kit/vst3" }
 kit-clap = { path = "kit/clap" }
 kit-webui = { path = "kit/webui" }

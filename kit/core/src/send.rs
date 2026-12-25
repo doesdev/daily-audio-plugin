@@ -223,6 +223,11 @@ pub fn alone() {
     ALONE.get_or_init(|| Arc::new(Board::own(16)));
 }
 
+/// Whether this process has been told to keep to itself.
+pub(crate) fn is_alone() -> bool {
+    ALONE.get().is_some()
+}
+
 #[derive(Default)]
 struct Kept {
     // What it goes by, once it has been given one.
@@ -527,6 +532,25 @@ impl Sends {
     }
 
     // ---- what a page does and is told
+
+    /// The number it is known by from now on, given one now if it had
+    /// none, and what a person has called it. A project keeps both.
+    pub(crate) fn known(&self) -> (u64, String) {
+        let Ok(mut kept) = self.kept.lock() else {
+            return (0, String::new());
+        };
+        if kept.id == 0 {
+            kept.id = crate::link::fresh(self as *const Self as usize);
+        }
+        (kept.id, kept.name.clone())
+    }
+
+    /// The same, for one that may have no number yet.
+    pub(crate) fn called(&self) -> (u64, String) {
+        self.kept
+            .lock()
+            .map_or((0, String::new()), |kept| (kept.id, kept.name.clone()))
+    }
 
     /// Calls this instance `name` from now on, or with nothing what it
     /// is called anyway.

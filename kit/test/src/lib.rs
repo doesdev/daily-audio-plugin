@@ -158,6 +158,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn looked_at_it_is_what_it_was() {
+            $crate::checks::looked_at_it_is_what_it_was::<$plugin>();
+        }
+
+        #[test]
         fn a_sent_sidechain_works_it_as_a_routed_one() {
             $crate::checks::a_sent_sidechain_works_it_as_a_routed_one::<$plugin>();
         }

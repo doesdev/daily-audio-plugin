@@ -1178,6 +1178,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-introspect"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+]
+
+[[package]]
 name = "kit-iron"
 version = "0.2.0"
 dependencies = [
@@ -1199,6 +1211,14 @@ dependencies = [
  "kit-test",
  "kit-vst3",
  "kit-webui",
+]
+
+[[package]]
+name = "kit-probe"
+version = "0.1.0"
+dependencies = [
+ "kit-dsp",
+ "serde_json",
 ]
 
 [[package]]

@@ -9,6 +9,11 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - `Plugin::SENDER` is for a plugin that only sends. `sendParts` gives a page the pieces of the send to lay out itself, and `senderPick` the choice of a sender.
 - A header with too much in it closes its gaps before it puts any tool away, and the mark no longer gives up its room to the preset beside it.
 - A number too wide for its column is made to fit once the typeface has loaded, where it could be left cut off at the top with its unit under it.
+- Any plugin can be looked at by another (`kit::look`): what comes in beside what goes out, each setting's moves with the moment they were made, what it costs, its saved state, and a trial of any sound on a copy of it that nobody hears. A plugin has it with nothing written, it changes nothing that is heard, and it costs nothing until someone looks. A plugin's side finds the others with `Hand::others`.
+- `kit-probe` measures what something does to a sound: the gain, phase and lateness from whatever is playing, and from sounds of its own the harmonics, what folds back, the level out for the level in, how fast it gives and recovers, and what it says to silence. It is not for the audio thread.
+- `kit_dsp::Fft` can be used from outside the crate.
+- A linked instance tells the others what a person has called it.
+- The suite holds every plugin to being looked at: it is what it was, to the sample, with nothing allocated.
 - The suite holds every plugin to what it sends and what it takes: what is sent is what it makes, in time with it, and a sidechain that is sent works it as one that is routed does.
 
 ## 2026-12-24

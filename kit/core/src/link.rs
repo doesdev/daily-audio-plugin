@@ -62,6 +62,11 @@ pub struct Peer {
     /// The track it is on, as its host names it: empty if the host
     /// has not said.
     pub track: String,
+    /// What a person has called it, and the number a project knows it
+    /// by: nothing for one that has none, or is from before these
+    /// were told.
+    pub called: String,
+    pub id: u64,
     /// Each setting it has, by key, and the group that is in.
     pub keys: Vec<(String, u64)>,
 }
@@ -93,21 +98,25 @@ pub enum Said {
         key: String,
         plain: f64,
     },
+    /// Let yourself be looked at (`crate::look`).
+    Look,
 }
 
 pub fn encode(said: &Said) -> String {
     match said {
         Said::Here(peer) => {
             let keys: Vec<String> = peer.keys.iter().map(|(k, g)| format!("{k}={g}")).collect();
-            // The track comes last: an instance from before tracks
-            // were told reads the rest and stops.
+            // What was added since comes last: an instance from before
+            // it was told reads the rest and stops.
             format!(
-                "{MAGIC}\there\t{}\t{}\t{}\t{}\t{}",
+                "{MAGIC}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 peer.uid,
                 peer.port,
                 peer.name.replace(['\t', '\n'], " "),
                 keys.join(","),
-                peer.track.replace(['\t', '\n'], " ")
+                peer.track.replace(['\t', '\n'], " "),
+                peer.called.replace(['\t', '\n'], " "),
+                peer.id
             )
         }
         Said::Set { group, key, plain } => format!("{MAGIC}\tset\t{group}\t{key}\t{plain}"),
@@ -117,6 +126,7 @@ pub fn encode(said: &Said) -> String {
             let plugin = plugin.replace(['\t', '\n'], " ");
             format!("{MAGIC}\ttake\t{plugin}\t{key}\t{plain}")
         }
+        Said::Look => format!("{MAGIC}\tlook"),
     }
 }
 
@@ -142,6 +152,8 @@ pub fn decode(text: &str) -> Option<Said> {
                 .collect::<Option<_>>()?,
             // And one from before them says nothing of its track.
             track: parts.next().unwrap_or("").to_string(),
+            called: parts.next().unwrap_or("").to_string(),
+            id: parts.next().and_then(|id| id.parse().ok()).unwrap_or(0),
         }),
         "set" => Said::Set {
             group: parts.next()?.parse().ok()?,
@@ -160,6 +172,7 @@ pub fn decode(text: &str) -> Option<Said> {
             key: parts.next()?.to_string(),
             plain: parts.next()?.parse().ok()?,
         },
+        "look" => Said::Look,
         _ => return None,
     };
     Some(said)
@@ -243,6 +256,13 @@ impl Links {
                 plain: 1.0,
             },
         );
+    }
+
+    /// Asks the instance `peer` to let itself be looked at
+    /// (`crate::look`). One from before that was thought of does not
+    /// answer.
+    pub fn have_look(&self, peer: u64) {
+        self.ask(peer, Said::Look);
     }
 
     /// The group setting `index` is in: 0 for none.
@@ -380,7 +400,11 @@ impl Station {
     }
 
     fn here(&self, links: &Links) -> Said {
+        let known = self.shared.upgrade().map(|s| s.scope().sends.called());
+        let (id, called) = known.unwrap_or_default();
         Said::Here(Peer {
+            called,
+            id,
             uid: links.uid(),
             name: self.spec.info.name.to_string(),
             port: self.port,
@@ -466,6 +490,7 @@ impl Station {
                     self.announce(links);
                 }
             }
+            Said::Look => shared.scope().looks.wanted(),
             Said::Leave { key } => {
                 if let Some(index) = self.index_of(&key) {
                     links.set_group(index, 0);
@@ -733,6 +758,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
         // each linked.
         let mut buf = vec![0u8; 32_768];
         let mut first = true;
+        let mut trying = crate::look::Trying::default();
         let mut tended = Instant::now();
         loop {
             if stopped.load(Ordering::Acquire) {
@@ -789,6 +815,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
             station.tell(&shared, links);
             if tended.elapsed() >= TENDS || scope.sends.hurried() {
                 scope.sends.tend(&shared);
+                scope.looks.tend(&shared, &mut trying);
                 tended = Instant::now();
             }
         }
@@ -812,13 +839,35 @@ fn tending(shared: &Arc<Shared>) -> Option<Running> {
     let stop = Arc::new(AtomicBool::new(false));
     let (stopped, weak) = (stop.clone(), Arc::downgrade(shared));
     spawned(stop, move || {
+        let mut trying = crate::look::Trying::default();
         while !stopped.load(Ordering::Acquire) {
             let Some(shared) = weak.upgrade() else {
                 return;
             };
             shared.scope().sends.tend(&shared);
+            shared.scope().looks.tend(&shared, &mut trying);
             drop(shared);
             std::thread::sleep(TENDS);
+        }
+    })
+}
+
+/// Tends to one instance's being looked at and to nothing else, for a
+/// test: it is asked at once, by itself. Over when what is given back
+/// is dropped.
+pub fn tend_looks(shared: &Arc<Shared>) -> Option<Running> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let (stopped, weak) = (stop.clone(), Arc::downgrade(shared));
+    spawned(stop, move || {
+        let mut trying = crate::look::Trying::default();
+        while !stopped.load(Ordering::Acquire) {
+            let Some(shared) = weak.upgrade() else {
+                return;
+            };
+            shared.scope().looks.wanted();
+            shared.scope().looks.tend(&shared, &mut trying);
+            drop(shared);
+            std::thread::sleep(TICK);
         }
     })
 }
@@ -874,6 +923,7 @@ mod tests {
             keys: 0,
             category: crate::Category::Other,
             reopened: |_, _| {},
+            try_out: |_, _| None,
         }
     }
 
@@ -909,6 +959,36 @@ mod tests {
     }
 
     #[test]
+    fn one_asked_over_the_links_lets_itself_be_looked_at_and_says_its_number() {
+        let (asks, asked) = (instance(&WIDE), instance(&NARROW));
+        let keep = Arc::new(crate::Keep::new(|_| None));
+        let room = Arc::new(crate::look::Room::own());
+        asked.scope().looks.open(spec(&NARROW), &keep);
+        asked.scope().looks.open_in(room.clone());
+        asked.scope().sends.call("The kick");
+        let look = crate::look::Look::into(room);
+        let uid = asked.scope().links.uid();
+        let until = Instant::now() + Duration::from_secs(10);
+        while !look.here() {
+            assert!(Instant::now() < until, "it never answered");
+            asks.scope().links.have_look(uid);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let id = look.about().id;
+        assert_ne!(id, 0);
+        let known = || {
+            let peers = asks.scope().links.peers();
+            let peer = peers.into_iter().find(|p| p.uid == uid);
+            peer.is_some_and(|p| p.id == id && p.called == "The kick")
+        };
+        while !known() {
+            assert!(Instant::now() < until, "it never said its number");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!asks.scope().looks.on(), "nobody looks at the one asking");
+    }
+
+    #[test]
     fn what_is_said_survives_the_wire_and_what_is_not_ours_is_ignored() {
         let cases = [
             Said::Here(Peer {
@@ -916,6 +996,8 @@ mod tests {
                 name: "Under tow".into(),
                 port: 47_311,
                 track: "Drum Bus".into(),
+                called: String::new(),
+                id: 0,
                 keys: vec![("drive".into(), 0), ("bypass".into(), 901)],
             }),
             Said::Here(Peer {
@@ -923,6 +1005,8 @@ mod tests {
                 name: "Bare".into(),
                 port: 1,
                 track: String::new(),
+                called: String::new(),
+                id: 0,
                 keys: vec![],
             }),
             Said::Set {
@@ -959,6 +1043,8 @@ mod tests {
                 name: "Old".into(),
                 port: 6,
                 track: String::new(),
+                called: String::new(),
+                id: 0,
                 keys: vec![("mix".into(), 0)],
             })
         );

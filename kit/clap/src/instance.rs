@@ -148,6 +148,7 @@ pub fn create<P: Plugin>(
     shared.scope().links.keep_in(defaults);
     shared.scope().sends.open();
     let keep = Arc::new(Keep::of::<P>());
+    shared.scope().looks.open(spec, &keep);
     let desk = Desk::of::<P>(&shared, &keep);
     let instance = Box::new(Instance::<P> {
         core: Core {
