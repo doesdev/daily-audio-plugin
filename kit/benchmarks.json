@@ -84,8 +84,7 @@
       "what": "Recovering from a change, and hearing two versions",
       "covers": [
         "tools",
-        "header",
-        "ownHandle"
+        "header"
       ],
       "leaders": [
         {
@@ -2415,7 +2414,7 @@
       "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound.",
       "verdict": "under",
       "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. There is no way to listen to the difference alone. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at.",
-      "next": "Kit Chain, which holds the plugins itself and so can copy, time and save them.",
+      "next": "The steps of a Kit Chain that are not ours, which it holds and so could copy and time: each given a look of its own.",
       "proof": [
         "looked_at_it_is_what_it_was",
         "what_came_in_lies_beside_what_became_of_it",
@@ -2442,10 +2441,10 @@
           "source": "https://www.ddmf.eu/pdfmanuals/MetapluginManual.pdf"
         }
       ],
-      "ours": "A crate that opens an installed CLAP, ours or another maker's, and runs it in this process: its settings in its own words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file what it plays when run directly, to the last bit. What is installed is listed without opening any of it.",
+      "ours": "A crate that opens an installed CLAP, ours or another maker's, and runs it in this process: its settings in its own words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file what it plays when run directly, to the last bit. What is installed is listed without opening any of it. Kit Chain holds up to twelve, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own.",
       "verdict": "under",
-      "gap": "CLAP alone, where the leaders hold VST3s too. No editor is shown. One plugin at a time, with nothing yet to put them in a row, and no plugin of ours uses it. No other maker's plugin has been tried.",
-      "next": "Several in a row with their latency made up for, then their editors, in Kit Chain. VST3 after that.",
+      "gap": "CLAP alone, where the leaders hold VST3s too. No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. No other maker's plugin has been tried.",
+      "next": "VST3, then presets of a whole chain.",
       "proof": [
         "held_from_its_own_file_it_is_what_it_is_run_directly",
         "a_plugin_is_told_which_thread_it_is_on",
