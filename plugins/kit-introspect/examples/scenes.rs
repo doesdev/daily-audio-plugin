@@ -232,7 +232,14 @@ fn main() -> std::io::Result<()> {
     looker.tells(json!({ "do": "hold" }));
     looker.tells(json!({ "do": "fan", "row": TILT }));
     looker.seat.set(VIEW, 0.0);
-    rest(&mut looker, &mut at, &mut warm, 2.0);
+    // Until the last of the five is in, on a machine however slow.
+    let lines = |l: &Looker| {
+        let test = l.told("test");
+        test["fan"]["lines"].as_array().map_or(0, Vec::len)
+    };
+    while lines(&looker) < 5 || !looker.told("test")["now"].is_null() {
+        rest(&mut looker, &mut at, &mut warm, 0.5);
+    }
     scene(
         "fan",
         "dark",
