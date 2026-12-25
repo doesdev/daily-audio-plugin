@@ -1,0 +1,408 @@
+//! The chain off the audio thread: what a project keeps of it, and
+//! what the page can ask. Everything that touches a held plugin is
+//! done on the host's own thread, by way of `Hand::on_main`.
+
+use crate::crew::{Crew, Shop, Stands};
+use crate::layout::{Layout, Which};
+use crate::river::Eye;
+use crate::stage::{Post, Stage};
+use crate::tripwire::Tripwire;
+use kit::look::CHAIN;
+use kit::{Common, Hand, Home, Side};
+use kit_hold::{Library, What};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
+
+/// What a host knows it by. A chain does not hold a chain.
+pub const OWN_ID: &str = "dev.doesdev.kit-chain";
+// How long after the page was last heard from it is taken to be shut,
+// and how often the picture is drawn until then.
+const SHUT: Duration = Duration::from_secs(3);
+const DRAWS: Duration = Duration::from_millis(60);
+// A tail with no end, as a host is told of one.
+const ENDLESS: u32 = i32::MAX as u32;
+
+type Shops = Box<dyn Fn() -> Shop + Send + Sync>;
+
+/// Where a new chain finds plugins, for a test to say: nothing said,
+/// where this machine keeps them.
+pub static SHOP: OnceLock<Shops> = OnceLock::new();
+
+pub fn shop() -> Shop {
+    if let Some(other) = SHOP.get() {
+        return other();
+    }
+    let home = kit::defaults::home().map(|home| home.join("Kit Chain"));
+    Shop {
+        folders: kit_hold::folders(),
+        wire: home.map(Tripwire::new),
+    }
+}
+
+fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// What the two halves hold in common.
+pub struct Shared {
+    pub post: Arc<Post>,
+    crew: Home<Crew>,
+    // The stage while no plugin has it: a host lets go of one and makes
+    // another each time it starts.
+    parked: Mutex<Option<Stage>>,
+    pub closed: AtomicBool,
+}
+
+impl Shared {
+    fn new(shop: Shop) -> Self {
+        let post = Arc::new(Post::default());
+        Self {
+            crew: Home::new(Crew::new(shop, post.clone())),
+            post,
+            parked: Mutex::default(),
+            closed: AtomicBool::new(false),
+        }
+    }
+
+    pub fn park(&self, stage: Stage) {
+        *held(&self.parked) = Some(stage);
+    }
+
+    /// The stage for a host about to play, and how long what is on it
+    /// rings. One that asks from a thread that is not its own, or from
+    /// inside something a held plugin is doing, gets one with nobody on
+    /// it, and they come as soon as they can.
+    pub fn prepare(
+        &self,
+        was: Option<Stage>,
+        rate: f32,
+        block: usize,
+        told: usize,
+        rendering: bool,
+    ) -> (Stage, u32) {
+        let mut was = was.or_else(|| held(&self.parked).take());
+        let ready = self.crew.with(|crew| {
+            crew.rendering(rendering);
+            let stage = crew.prepare(was.take(), rate, block, told);
+            (stage, crew.tail().unwrap_or(ENDLESS))
+        });
+        ready.unwrap_or_else(|| {
+            let stage = Stage::empty(rate, block, told);
+            self.post.is_lost(&stage);
+            (stage, 0)
+        })
+    }
+}
+
+/// The side itself. The page says `{open: true}` when it opens and
+/// something at least each second. It says `{chain}`, the whole of it
+/// as it now is; `{pick}`, a file it would have a plugin from; `{list:
+/// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
+/// `{again}`, a step to be tried once more. It is told `chain`,
+/// `there`, `picked`, `settings`, `moved` and `river`.
+pub struct Keeper {
+    shared: Arc<Shared>,
+    // Whether the host's thread has been asked and has not been yet.
+    asked: Arc<AtomicBool>,
+    page: Option<Instant>,
+    drawn: Option<Instant>,
+    said: Arc<Mutex<Option<String>>>,
+    eye: Eye,
+}
+
+fn part(key: u32) -> String {
+    format!("step.{key}")
+}
+
+fn read(hand: &Hand) -> (Layout, Vec<(u32, Vec<u8>)>) {
+    let words = hand.keep().get(CHAIN).unwrap_or_default();
+    let layout = Layout::parse(&String::from_utf8_lossy(&words));
+    let state = |key: u32| Some((key, hand.keep().get(&part(key))?));
+    let states = layout.steps().filter_map(|step| state(step.key)).collect();
+    (layout, states)
+}
+
+fn put_layout(layout: &Layout, hand: &Hand) {
+    match layout.items.is_empty() {
+        true => hand.keep().remove(CHAIN),
+        false => {
+            let words = layout.write().to_string();
+            if hand.keep().get(CHAIN).as_deref() != Some(words.as_bytes()) {
+                hand.keep().put(CHAIN, words.as_bytes());
+            }
+        }
+    }
+}
+
+// What is in a file, for a person to pick from.
+fn inside(crew: &Crew, name: &str) -> Value {
+    let which = Which {
+        file: name.to_string(),
+        ..Which::default()
+    };
+    let Some(file) = crew.shop().find(&which) else {
+        return json!({ "trouble": "It is not on this computer" });
+    };
+    let opened = crew.shop().over(name, || Library::open(Path::new(&file)));
+    let library = match opened {
+        Ok(library) => library,
+        Err(why) => return json!({ "trouble": why.to_string() }),
+    };
+    let effects = library.plugins().iter().filter(|one| one.is_effect());
+    let all: Vec<Value> = effects
+        .filter(|one| one.id != OWN_ID)
+        .map(|one| {
+            let ours = one.maker == kit::VENDOR;
+            json!({
+                "kind": if ours { "ours" } else { "other" },
+                if ours { "plugin" } else { "name" }: one.name,
+                "file": name,
+                "clap": one.id,
+                "maker": one.maker,
+                "version": one.version,
+            })
+        })
+        .collect();
+    match all.is_empty() {
+        true => json!({ "trouble": "There is nothing in it that a chain can hold" }),
+        false => json!({ "all": all }),
+    }
+}
+
+fn settings(crew: &Crew, key: u32) -> Value {
+    let rows = crew.with(key, |held| {
+        let all = held.settings();
+        let shown = all.iter().filter(|s| !s.hidden && s.can_be_moved);
+        let row = |s: &kit_hold::Setting| {
+            let at = held.value(s.id).unwrap_or(s.default);
+            json!({
+                "id": s.id,
+                "title": s.title,
+                "group": s.group,
+                "lo": s.lo,
+                "hi": s.hi,
+                "default": s.default,
+                "stepped": s.stepped,
+                "at": at,
+                "words": held.words(s.id, at).unwrap_or_default(),
+            })
+        };
+        let rows: Vec<Value> = shown.take(700).map(row).collect();
+        json!({ "in_all": all.len(), "rows": rows })
+    });
+    let mut said = rows.unwrap_or(json!({ "in_all": 0, "rows": [] }));
+    said["kind"] = json!("settings");
+    said["step"] = json!(key);
+    said
+}
+
+// The chain as it is, and how each step stands.
+fn told(crew: &Crew) -> Value {
+    let stands = crew.layout().steps().filter_map(|step| {
+        let not = match crew.stands(step.key)? {
+            Stands::Plays => return None,
+            Stands::Not(why) => why,
+        };
+        Some((step.key.to_string(), json!(not)))
+    });
+    json!({
+        "kind": "chain",
+        "chain": crew.layout().write(),
+        "not": stands.collect::<serde_json::Map<_, _>>(),
+        "waits": crew.waits(),
+    })
+}
+
+impl Keeper {
+    pub fn new(shop: Shop) -> Self {
+        Self {
+            shared: Arc::new(Shared::new(shop)),
+            asked: Arc::default(),
+            page: None,
+            drawn: None,
+            said: Arc::default(),
+            eye: Eye::default(),
+        }
+    }
+
+    // Has `with` done to the crew on the host's thread.
+    fn with(&self, hand: &Hand, with: impl FnOnce(&mut Crew, &Hand) + Send + 'static) {
+        let shared = self.shared.clone();
+        hand.on_main(move |hand| {
+            shared.crew.with(|crew| with(crew, hand));
+        });
+    }
+
+    fn draw(&mut self, hand: &Hand) {
+        self.drawn = Some(Instant::now());
+        let river = held(&self.shared.post.river).clone();
+        let Some((rate, joints)) = river else {
+            return;
+        };
+        let at = self.shared.post.at();
+        let last = joints.iter().map(|joint| joint.late).max().unwrap_or(0);
+        let tenth = |x: f32| (x * 10.0).round() / 10.0;
+        let all: Vec<Value> = joints
+            .iter()
+            .map(|joint| {
+                let (db, rms) = self.eye.see(joint, at, last, rate);
+                let db: Vec<i32> = db.iter().map(|x| x.round() as i32).collect();
+                json!({ "after": joint.key, "db": db, "rms": tenth(rms) })
+            })
+            .collect();
+        hand.say(&json!({ "kind": "river", "joints": all }).to_string());
+    }
+}
+
+impl Side for Keeper {
+    fn common(&self) -> Option<Common> {
+        Some(self.shared.clone())
+    }
+
+    fn hear(&mut self, message: &str, hand: &Hand) {
+        let Ok(said) = serde_json::from_str::<Value>(message) else {
+            return;
+        };
+        self.page = Some(Instant::now());
+        if said["open"] == true {
+            *held(&self.said) = None;
+        }
+        if let Some(chain) = said.get("chain") {
+            let layout = Layout::read(chain);
+            self.with(hand, move |crew, hand| {
+                put_layout(&layout, hand);
+                crew.lay(layout);
+            });
+        }
+        if said["list"] == true {
+            self.with(hand, |crew, hand| {
+                let own = |one: &kit_hold::Installed| {
+                    one.name.eq_ignore_ascii_case("kit-chain")
+                        || one.name.eq_ignore_ascii_case("Kit Chain")
+                };
+                let all = kit_hold::installed(&crew.shop().folders);
+                let names: Vec<String> = all
+                    .into_iter()
+                    .filter(|one| !own(one))
+                    .map(|one| one.name)
+                    .collect();
+                hand.say(&json!({ "kind": "there", "all": names }).to_string());
+            });
+        }
+        if let Some(name) = said["pick"].as_str().map(str::to_string) {
+            let on = said["for"].clone();
+            self.with(hand, move |crew, hand| {
+                let mut found = inside(crew, &name);
+                (found["kind"], found["for"]) = (json!("picked"), on);
+                hand.say(&found.to_string());
+            });
+        }
+        let step = |value: &Value| value.as_u64().and_then(|n| u32::try_from(n).ok());
+        if let Some(key) = step(&said["settings"]) {
+            self.with(hand, move |crew, hand| {
+                hand.say(&settings(crew, key).to_string());
+            });
+        }
+        if let Some(key) = step(&said["again"]) {
+            self.with(hand, move |crew, _| crew.try_again(key));
+        }
+        let set = &said["set"];
+        if let (Some(key), Some(id), Some(to)) =
+            (step(&set["step"]), step(&set["id"]), set["to"].as_f64())
+        {
+            self.with(hand, move |crew, _| crew.set(key, id, to));
+        }
+    }
+
+    // On the host's own thread, before its call returns: the chain has
+    // to be there for the next block.
+    fn opened(&mut self, hand: &Hand) {
+        let (layout, states) = read(hand);
+        let shared = self.shared.clone();
+        let late = shared
+            .crew
+            .with(|crew| crew.open(layout.clone(), states.clone()));
+        match late {
+            Some(Some(late)) => hand.later(late as u32),
+            Some(None) => (),
+            // Asked from somewhere else: it is done where it can be.
+            None => self.with(hand, move |crew, hand| {
+                if let Some(late) = crew.open(layout, states) {
+                    hand.later(late as u32);
+                }
+            }),
+        }
+        *held(&self.said) = None;
+    }
+
+    fn saving(&mut self, hand: &Hand) {
+        let saved = self.shared.crew.with(|crew| {
+            put_layout(crew.layout(), hand);
+            crew.save()
+        });
+        let Some(saved) = saved else {
+            return;
+        };
+        let names: Vec<String> = saved.iter().map(|(key, _)| part(*key)).collect();
+        for (name, (_, state)) in names.iter().zip(&saved) {
+            if hand.keep().get(name).as_deref() != Some(&state[..]) {
+                hand.keep().put(name, state);
+            }
+        }
+        let parts = hand.keep().parts();
+        let old = parts.iter().map(|(name, _)| name);
+        old.filter(|name| name.starts_with("step.") && !names.iter().any(|n| n == name))
+            .for_each(|name| hand.keep().remove(name));
+    }
+
+    fn tick(&mut self, hand: &Hand) {
+        let there = self.page.is_some_and(|at| at.elapsed() < SHUT);
+        // Once at a time: a host whose thread is busy is not piled on.
+        if !self.asked.swap(true, Ordering::AcqRel) {
+            let (asked, last) = (self.asked.clone(), self.said.clone());
+            let track = hand.others().my_track();
+            self.with(hand, move |crew, hand| {
+                asked.store(false, Ordering::Release);
+                crew.on_track(&track);
+                if let Some(late) = crew.pump() {
+                    hand.later(late as u32);
+                }
+                if !there {
+                    return;
+                }
+                let said = told(crew).to_string();
+                let mut last = held(&last);
+                if last.as_ref() != Some(&said) {
+                    hand.say(&said);
+                    *last = Some(said);
+                }
+                let moved = crew.moved().into_iter().filter_map(|(key, one)| {
+                    let What::To(to) = one.what else {
+                        return None;
+                    };
+                    Some(json!({ "step": key, "id": one.id, "to": to }))
+                });
+                let moved: Vec<Value> = moved.collect();
+                if !moved.is_empty() {
+                    hand.say(&json!({ "kind": "moved", "all": moved }).to_string());
+                }
+            });
+        }
+        if there && self.drawn.is_none_or(|at| at.elapsed() >= DRAWS) {
+            self.draw(hand);
+        }
+    }
+}
+
+impl Drop for Keeper {
+    // On the host's own thread, as every held plugin has to be let go
+    // of there: first what plays, and then the rest.
+    fn drop(&mut self) {
+        self.shared.closed.store(true, Ordering::Release);
+        drop(held(&self.shared.parked).take());
+        self.shared.crew.with(Crew::clear);
+    }
+}

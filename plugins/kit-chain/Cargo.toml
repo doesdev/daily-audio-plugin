@@ -1,7 +1,7 @@
 [package]
 name = "kit-chain"
 version = "0.1.0"
-description = "Drive, tone and mix: the plugin every new one starts as"
+description = "Several plugins as one, in any order, changed as they play"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -37,4 +37,5 @@ kit-probe = { workspace = true }
 serde_json = "1"
 
 [dev-dependencies]
+libloading = "0.8"
 kit-test = { workspace = true }

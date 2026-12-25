@@ -28,6 +28,15 @@ pub struct Song {
     pub hands: [f32; HANDS],
 }
 
+// How much is kept of what goes by each joint: as much as whoever
+// comes in is to have heard, and what it takes them to hear it.
+const KEEPS_SECONDS: f32 = 2.6;
+
+/// The same in samples.
+pub fn back_for(rate: f32) -> usize {
+    (rate * KEEPS_SECONDS) as usize
+}
+
 /// A plugin as a stage runs it.
 pub trait Plays: Send {
     /// Puts `sound` through it, in place, with what its sidechain
@@ -255,6 +264,20 @@ pub struct Post {
     back: Mutex<Option<Box<Change>>>,
     at: AtomicUsize,
     hands: [AtomicU32; HANDS],
+    /// What there is to look at, and at which rate. Not the audio
+    /// thread's.
+    pub river: Mutex<Option<(f32, Vec<crate::river::Joint>)>>,
+    // A stage that was made with nobody on it, for want of anyone to
+    // ask.
+    lost: Mutex<Option<Lost>>,
+}
+
+/// What is known of a stage that somebody else made.
+pub struct Lost {
+    pub rate: f32,
+    pub block: usize,
+    pub late: usize,
+    pub rings: [Arc<Ring>; 2],
 }
 
 impl Post {
@@ -280,6 +303,20 @@ impl Post {
         self.at.load(Ordering::Acquire)
     }
 
+    /// Leaves word of `stage`, which has nobody on it.
+    pub fn is_lost(&self, stage: &Stage) {
+        *self.lost.lock().unwrap_or_else(|e| e.into_inner()) = Some(Lost {
+            rate: stage.rate,
+            block: stage.block,
+            late: stage.late(),
+            rings: [stage.input(), stage.key()],
+        });
+    }
+
+    pub fn found(&self) -> Option<Lost> {
+        self.lost.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
     /// Where the chain's own settings last were.
     pub fn hands(&self) -> [f32; HANDS] {
         std::array::from_fn(|k| f32::from_bits(self.hands[k].load(Ordering::Relaxed)))
@@ -287,6 +324,7 @@ impl Post {
 }
 
 pub struct Stage {
+    rate: f32,
     seats: [Option<Seat>; SEATS],
     input: Arc<Ring>,
     key: Arc<Ring>,
@@ -345,6 +383,7 @@ impl Stage {
     /// Room for blocks of `block`, read up to `back` samples ago.
     pub fn new(rate: f32, block: usize, back: usize) -> Self {
         Self {
+            rate,
             seats: std::array::from_fn(|_| None),
             input: Ring::new(back, block),
             key: Ring::new(back, block),
@@ -362,6 +401,13 @@ impl Stage {
             falls: [0.0; 2],
             fall: kit_dsp::pole(FALL_MS, rate),
         }
+    }
+
+    /// One with nobody on it, no less late than `told`.
+    pub fn empty(rate: f32, block: usize, told: usize) -> Self {
+        let mut stage = Self::new(rate, block, back_for(rate));
+        stage.plan = Plan::of(&[], &Default::default(), told);
+        stage
     }
 
     pub fn late(&self) -> usize {

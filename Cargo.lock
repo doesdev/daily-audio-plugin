@@ -1164,6 +1164,7 @@ dependencies = [
  "kit-test",
  "kit-vst3",
  "kit-webui",
+ "libloading",
  "serde_json",
 ]
 

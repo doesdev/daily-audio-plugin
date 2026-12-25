@@ -4,11 +4,21 @@
 
 use kit::{Block, Info, Param, Plugin, Role, range};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub const DRIVE: u32 = 10;
 pub const LATE: u32 = 11;
 pub const SLOW: u32 = 12;
 pub const KEYED: u32 = 13;
+
+static ALIVE: AtomicUsize = AtomicUsize::new(0);
+
+/// How many there are that play, or are ready to: for a test to see
+/// that none is left behind.
+#[unsafe(no_mangle)]
+pub extern "C" fn steps_alive() -> usize {
+    ALIVE.load(Ordering::SeqCst)
+}
 
 pub struct Step {
     low: [f32; 2],
@@ -43,6 +53,7 @@ impl Plugin for Step {
     const KEY_IN: u32 = 2;
 
     fn new() -> Self {
+        ALIVE.fetch_add(1, Ordering::SeqCst);
         Self {
             low: [0.0; 2],
             late: 0,
@@ -88,6 +99,12 @@ impl Plugin for Step {
                 block.output(ch)[i] = x;
             }
         }
+    }
+}
+
+impl Drop for Step {
+    fn drop(&mut self) {
+        ALIVE.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
