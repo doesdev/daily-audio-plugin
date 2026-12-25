@@ -1159,9 +1159,12 @@ dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
+ "kit-hold",
+ "kit-probe",
  "kit-test",
  "kit-vst3",
  "kit-webui",
+ "serde_json",
 ]
 
 [[package]]

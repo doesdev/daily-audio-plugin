@@ -2,16 +2,17 @@
 //! out, nothing jumps, and what is left is what a chain made that way
 //! from the start would play.
 
-use kit::Transport;
 use kit_chain::plan::Place::{Alike, Parted, Step};
 use kit_chain::plan::{Joint, Place, Plan, SEATS, Seated};
-use kit_chain::stage::{Change, Plays, Post, Ring, Seat, Stage, Who, warm};
+use kit_chain::stage::{Change, Ends, Plays, Post, Ring, Seat, Song, Stage, Who, warm};
 use kit_chain::turns::{Edit, Turn, Waits};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 64;
+const QUIET: [f32; BLOCK] = [0.0; BLOCK];
+const NO_KEYS: [Option<Joint>; SEATS] = [None; SEATS];
 const BACK: usize = 96_000;
 const WAITS: Waits = Waits {
     enter: 4800,
@@ -41,7 +42,7 @@ impl Player {
 }
 
 impl Plays for Player {
-    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: &Transport) {
+    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: [&[f32]; 2], _: &Song) {
         for (l, r) in l.iter_mut().zip(r) {
             for (x, low) in [&mut *l, &mut *r].into_iter().zip(&mut self.low) {
                 *low += (*x - *low) * self.go;
@@ -97,6 +98,7 @@ impl Set {
         let seated = std::array::from_fn(|seat| Seated {
             late: lates[seat],
             no_sooner: 0,
+            key: None,
         });
         let plan = Plan::of(places, &seated, told);
         let mut set = Self {
@@ -129,7 +131,7 @@ impl Set {
             let mut l: Vec<f32> = (0..BLOCK).map(|i| tone(at + i)).collect();
             let mut r = l.clone();
             self.stage
-                .play(&self.post, [&mut l, &mut r], &Transport::default());
+                .play(&self.post, [&mut l, &mut r], [&QUIET; 2], &Song::default());
             self.heard.extend(l);
         }
     }
@@ -154,6 +156,7 @@ impl Set {
         self.post.send(Box::new(Change {
             plan: turn.plan,
             seats: all,
+            at_once: false,
         }));
         let back = (0..200).find_map(|_| {
             self.play(BLOCK);
@@ -171,7 +174,7 @@ impl Set {
     fn edit(&mut self, places: &[Place], understudies: bool) -> (usize, Vec<usize>) {
         let now = self.plan.clone();
         let lates = lates(&[]);
-        let edit = Edit::of(&now, places, &lates);
+        let edit = Edit::of(&now, places, &lates, &NO_KEYS);
         let mut moved = edit.moved.clone();
         let stand_ins: Vec<(usize, usize)> = match understudies {
             true => moved.iter().map(|seat| (*seat, seat + 10)).collect(),
@@ -190,10 +193,18 @@ impl Set {
             let to = self.post.at();
             let ring = |joint: Joint| match joint {
                 Joint::In => Some(&*input),
+                Joint::Key => None,
                 Joint::After(seat) | Joint::Lane(seat, _) => self.rings[seat].as_deref(),
             };
             let from = to.saturating_sub(72_000);
-            warm(&turn.plan, &mut comes, ring, (from, to), BLOCK);
+            warm(
+                &turn.plan,
+                &mut comes,
+                ring,
+                (from, to),
+                BLOCK,
+                &Song::default(),
+            );
             self.turn(turn, comes);
         }
         moved.sort();
@@ -344,7 +355,7 @@ fn a_chain_held_later_than_it_need_be_makes_room_before_it_is_later() {
     // One there is no room for says so.
     let lates = lates(&[]);
     let places = [Step(1), Step(0), Step(2)];
-    assert_eq!(Edit::of(&set.plan, &places, &lates).late(), 264);
+    assert_eq!(Edit::of(&set.plan, &places, &lates, &NO_KEYS).late(), 264);
 }
 
 #[test]
@@ -357,9 +368,13 @@ fn what_parts_the_sound_comes_and_goes_as_a_step_does() {
     let before = set.steepest(12_000);
     let now = set.plan.clone();
     let places = [Step(0), Parted(20, vec![vec![1], vec![]])];
-    let edit = Edit::of(&now, &places, &lates);
+    let edit = Edit::of(&now, &places, &lates, &NO_KEYS);
     assert!(edit.moved.is_empty());
-    let parts = Seat::new(Who::Parts(Box::new(parter)), BACK, BLOCK);
+    let parts = Seat::new(
+        Who::Parts(Box::new(parter), Arc::new(Ends::new(Kind::MidSide))),
+        BACK,
+        BLOCK,
+    );
     let mut comes = vec![(20, parts)];
     for turn in edit.turns(&[], WAITS) {
         let seats = if turn.comes.is_empty() {

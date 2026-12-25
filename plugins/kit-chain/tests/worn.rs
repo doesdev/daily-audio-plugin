@@ -1,9 +1,8 @@
 //! What each step has of its own, whatever is in it: on or off, a Mix
 //! by band, its loudness matched, a trim, and to be heard alone.
 
-use kit::Transport;
 use kit_chain::plan::{Joint, Place, Plan, Seated};
-use kit_chain::stage::Plays;
+use kit_chain::stage::{Plays, Song};
 use kit_chain::worn::{Levers, Wear, Worn};
 use kit_dsp::BandMix;
 use std::collections::VecDeque;
@@ -11,6 +10,7 @@ use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 64;
+const QUIET: [f32; BLOCK] = [0.0; BLOCK];
 
 // So late, and then whatever it does.
 struct Does<F> {
@@ -19,7 +19,7 @@ struct Does<F> {
 }
 
 impl<F: FnMut(f32) -> f32 + Send> Plays for Does<F> {
-    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: &Transport) {
+    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: [&[f32]; 2], _: &Song) {
         for (l, r) in l.iter_mut().zip(r) {
             self.kept.push_back([*l, *r]);
             let [a, b] = self.kept.pop_front().unwrap_or_default();
@@ -60,7 +60,7 @@ fn play(step: &mut Worn, at: usize, n: usize) -> Vec<f32> {
     for from in (at..at + n).step_by(BLOCK) {
         let mut l: Vec<f32> = (from..from + BLOCK).map(tone).collect();
         let mut r: Vec<f32> = l.iter().map(|x| -x).collect();
-        step.play([&mut l, &mut r], &Transport::default());
+        step.play([&mut l, &mut r], [&QUIET; 2], &Song::default());
         out.extend(l);
     }
     out
@@ -242,6 +242,7 @@ fn a_step_heard_alone_is_as_late_as_the_whole() {
     let seated = std::array::from_fn(|seat| Seated {
         late: lates.get(seat).copied().flatten(),
         no_sooner: 0,
+        key: None,
     });
     let places = [Place::Step(0), Place::Alike(vec![vec![1], vec![2]])];
     let plan = Plan::of(&places, &seated, 60);

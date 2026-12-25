@@ -5,7 +5,8 @@
 //! a `Change` made elsewhere, is swapped for what was there, and goes
 //! back in the same box to be let go of off the audio thread.
 
-use crate::parts::Parter;
+use crate::layout::HANDS;
+use crate::parts::{Kind, Parter};
 use crate::plan::{Joint, LANES, Plan, SEATS, Tap};
 use kit::Transport;
 use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
@@ -13,11 +14,28 @@ use std::sync::{Arc, Mutex};
 
 // How long one plan is faded to another over.
 const FADE_SECONDS: f32 = 0.02;
+// How long the end of one chain falls away for under the start of the
+// next, where a project is opened as it plays.
+const FALL_MS: f32 = 2.0;
+// How much of what goes into a step is kept for a picture of it.
+const LOOKED_AT: usize = 16_384;
+
+/// Where the song is, and where the chain's own settings for a host
+/// to move are, each from nought to one.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Song {
+    pub at: Transport,
+    pub hands: [f32; HANDS],
+}
 
 /// A plugin as a stage runs it.
 pub trait Plays: Send {
-    /// Puts `sound` through it, in place.
-    fn play(&mut self, sound: [&mut [f32]; 2], song: &Transport);
+    /// Puts `sound` through it, in place, with what its sidechain
+    /// hears.
+    fn play(&mut self, sound: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song);
+
+    /// Has it forget what it has heard.
+    fn reset(&mut self) {}
 }
 
 /// What has lately gone by a joint, left and right. The audio thread
@@ -76,10 +94,40 @@ impl Ring {
     }
 }
 
+/// Where the borders of a split by pitch are, as they are moved.
+pub struct Ends([AtomicU32; LANES - 1]);
+
+impl Ends {
+    pub fn new(kind: Kind) -> Self {
+        let ends = Self(Default::default());
+        ends.set(kind);
+        ends
+    }
+
+    pub fn set(&self, kind: Kind) {
+        if let Kind::Pitch { ends, .. } = kind {
+            let all = self.0.iter().zip(ends);
+            all.for_each(|(slot, hz)| slot.store(hz.to_bits(), Ordering::Relaxed));
+        }
+    }
+
+    // `kind` with its borders where they now are.
+    fn turned(&self, kind: Kind) -> Kind {
+        let at = |k: usize| f32::from_bits(self.0[k].load(Ordering::Relaxed));
+        match kind {
+            Kind::Pitch { bands, .. } => Kind::Pitch {
+                bands,
+                ends: std::array::from_fn(at),
+            },
+            other => other,
+        }
+    }
+}
+
 /// Who is in a seat.
 pub enum Who {
     Plays(Box<dyn Plays>),
-    Parts(Box<Parter>),
+    Parts(Box<Parter>, Arc<Ends>),
 }
 
 /// Whoever is in it, and what lately went into them and came out: of a
@@ -96,11 +144,12 @@ impl Seat {
     pub fn new(who: Who, back: usize, block: usize) -> Self {
         let lanes = match &who {
             Who::Plays(_) => 1,
-            Who::Parts(parter) => parter.kind().lanes(),
+            Who::Parts(parter, _) => parter.kind().lanes(),
         };
         Self {
             who,
-            came: Ring::new(back, block),
+            // Only looked at, and never by the audio thread.
+            came: Ring::new(back.min(LOOKED_AT), block),
             went: (0..lanes).map(|_| Ring::new(back, block)).collect(),
         }
     }
@@ -120,17 +169,20 @@ impl Seat {
         &mut self,
         at: usize,
         [l, r]: &mut [Vec<f32>; 2],
+        key: &[Vec<f32>; 2],
         lanes: &mut Lanes,
         n: usize,
-        song: &Transport,
+        song: &Song,
     ) {
         self.came.write(at, [&l[..n], &r[..n]]);
         match &mut self.who {
             Who::Plays(plays) => {
-                plays.play([&mut l[..n], &mut r[..n]], song);
+                let key = [&key[0][..n], &key[1][..n]];
+                plays.play([&mut l[..n], &mut r[..n]], key, song);
                 self.went[0].write(at, [&l[..n], &r[..n]]);
             }
-            Who::Parts(parter) => {
+            Who::Parts(parter, ends) => {
+                parter.turn(ends.turned(parter.kind()));
                 parter.part([&l[..n], &r[..n]], lanes, n);
                 for (went, [l, r]) in self.went.iter().zip(lanes) {
                     went.write(at, [&l[..n], &r[..n]]);
@@ -152,8 +204,10 @@ pub fn warm<'a>(
     ring: impl Fn(Joint) -> Option<&'a Ring>,
     (from, to): (usize, usize),
     block: usize,
+    song: &Song,
 ) {
     let mut sound = room(block);
+    let mut key = room(block);
     let mut lanes: Lanes = std::array::from_fn(|_| room(block));
     for at in (from..to).step_by(block) {
         let n = block.min(to - at);
@@ -171,8 +225,9 @@ pub fn warm<'a>(
                 }
             };
             mix(theirs, &node.takes, at, &mut sound, n);
-            let song = Transport::default();
-            comes[which].1.run(at, &mut sound, &mut lanes, n, &song);
+            mix(theirs, &node.keys, at, &mut key, n);
+            let who = &mut comes[which].1;
+            who.run(at, &mut sound, &key, &mut lanes, n, song);
         }
     }
 }
@@ -187,6 +242,9 @@ fn room(block: usize) -> [Vec<f32>; 2] {
 pub struct Change {
     pub plan: Plan,
     pub seats: Vec<(usize, Option<Seat>)>,
+    /// Whether it is another chain altogether, which nothing is faded
+    /// to: a project has been opened.
+    pub at_once: bool,
 }
 
 /// Between the audio thread and whoever makes changes. Neither ever
@@ -196,6 +254,7 @@ pub struct Post {
     to: Mutex<Option<Box<Change>>>,
     back: Mutex<Option<Box<Change>>>,
     at: AtomicUsize,
+    hands: [AtomicU32; HANDS],
 }
 
 impl Post {
@@ -210,15 +269,27 @@ impl Post {
         self.back.lock().ok()?.take()
     }
 
+    /// Both of what is under way, where nothing plays any more.
+    pub fn clear(&self) -> [Option<Box<Change>>; 2] {
+        let to = self.to.lock().ok().and_then(|mut to| to.take());
+        [to, self.take()]
+    }
+
     /// How many samples have been played.
     pub fn at(&self) -> usize {
         self.at.load(Ordering::Acquire)
+    }
+
+    /// Where the chain's own settings last were.
+    pub fn hands(&self) -> [f32; HANDS] {
+        std::array::from_fn(|k| f32::from_bits(self.hands[k].load(Ordering::Relaxed)))
     }
 }
 
 pub struct Stage {
     seats: [Option<Seat>; SEATS],
     input: Arc<Ring>,
+    key: Arc<Ring>,
     plan: Plan,
     // The change being made, with the plan it is being faded from; and
     // how much of the fade is done.
@@ -228,9 +299,15 @@ pub struct Stage {
     // How many samples have ever gone by.
     at: usize,
     sound: [Vec<f32>; 2],
+    keyed: [Vec<f32>; 2],
     before: [Vec<f32>; 2],
     lanes: Lanes,
     block: usize,
+    // What last went out, and how much of it is still let fall away
+    // after a change that nothing was faded to.
+    last: [f32; 2],
+    falls: [f32; 2],
+    fall: f32,
 }
 
 // What `taps` take, from the samples that start at `at`.
@@ -254,11 +331,12 @@ fn mix<'a>(
 
 // Where the audio thread finds what went by a joint.
 fn found<'a>(
-    input: &'a Ring,
+    [input, key]: [&'a Ring; 2],
     seats: &'a [Option<Seat>; SEATS],
 ) -> impl Fn(Joint) -> Option<&'a Ring> {
     move |joint| match joint {
         Joint::In => Some(input),
+        Joint::Key => Some(key),
         Joint::After(seat) | Joint::Lane(seat, _) => seats[seat].as_ref()?.after(joint),
     }
 }
@@ -269,15 +347,20 @@ impl Stage {
         Self {
             seats: std::array::from_fn(|_| None),
             input: Ring::new(back, block),
+            key: Ring::new(back, block),
             plan: Plan::of(&[], &Default::default(), 0),
             changing: None,
             faded: 0,
             fade: ((FADE_SECONDS * rate) as usize).max(1),
             at: 0,
             sound: room(block),
+            keyed: room(block),
             before: room(block),
             lanes: std::array::from_fn(|_| room(block)),
             block,
+            last: [0.0; 2],
+            falls: [0.0; 2],
+            fall: kit_dsp::pole(FALL_MS, rate),
         }
     }
 
@@ -290,9 +373,51 @@ impl Stage {
         self.input.clone()
     }
 
+    /// And into its sidechain.
+    pub fn key(&self) -> Arc<Ring> {
+        self.key.clone()
+    }
+
+    /// Whether whoever gives `went` is in `seat`.
+    pub fn has(&self, seat: usize, went: Option<&Arc<Ring>>) -> bool {
+        let there = self.seats[seat]
+            .as_ref()
+            .and_then(|there| there.went.first());
+        there.zip(went).is_some_and(|(a, b)| Arc::ptr_eq(a, b))
+    }
+
+    /// Lets go of whoever is in a seat that `stays` says no to. Only
+    /// while nothing plays, as `put`.
+    pub fn keep(&mut self, stays: impl Fn(usize) -> bool) {
+        self.changing = None;
+        for (seat, who) in self.seats.iter_mut().enumerate() {
+            who.take_if(|_| !stays(seat));
+        }
+    }
+
+    /// Has `plan` be what is played next, with those who come for it.
+    pub fn put(&mut self, plan: Plan, comes: Vec<(usize, Seat)>) {
+        for (seat, who) in comes {
+            self.seats[seat] = Some(who);
+        }
+        (self.plan, self.changing, self.faded) = (plan, None, self.fade);
+    }
+
+    /// Has everyone forget what they have heard.
+    pub fn reset(&mut self) {
+        for who in self.seats.iter_mut().flatten() {
+            if let Who::Plays(plays) = &mut who.who {
+                plays.reset();
+            }
+        }
+        (self.last, self.falls) = ([0.0; 2], [0.0; 2]);
+    }
+
     // Takes a change that waits, once the last is made and given back.
     fn tend(&mut self, post: &Post) {
-        if self.faded >= self.fade
+        let waits = post.to.try_lock().ok();
+        let hurry = waits.is_some_and(|to| to.as_ref().is_some_and(|change| change.at_once));
+        if (self.faded >= self.fade || hurry)
             && self.changing.is_some()
             && let Ok(mut back) = post.back.try_lock()
             && back.is_none()
@@ -309,32 +434,47 @@ impl Stage {
             std::mem::swap(&mut self.seats[*seat], who);
         }
         std::mem::swap(&mut self.plan, &mut change.plan);
-        self.faded = 0;
+        self.faded = match change.at_once {
+            true => self.fade,
+            false => 0,
+        };
+        if change.at_once {
+            self.falls = self.last;
+        }
         self.changing = Some(change);
     }
 
     /// Plays `sound` through the chain, in place.
-    pub fn play(&mut self, post: &Post, sound: [&mut [f32]; 2], song: &Transport) {
+    pub fn play(&mut self, post: &Post, sound: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song) {
         self.tend(post);
         let n = sound[0].len().min(self.block);
         let [l, r] = sound;
         self.input.write(self.at, [&l[..n], &r[..n]]);
+        self.key.write(self.at, [&key[0][..n], &key[1][..n]]);
+        let hands = post.hands.iter().zip(song.hands);
+        hands.for_each(|(slot, at)| slot.store(at.to_bits(), Ordering::Relaxed));
         let was = self.changing.as_ref().map(|change| &change.plan);
         let was = was.filter(|_| self.faded < self.fade);
         for node in &self.plan.nodes {
-            let ring = found(&self.input, &self.seats);
+            let ring = found([&self.input, &self.key], &self.seats);
             mix(&ring, &node.takes, self.at, &mut self.sound, n);
+            mix(&ring, &node.keys, self.at, &mut self.keyed, n);
             let before = was.and_then(|was| was.nodes.iter().find(|w| w.seat == node.seat));
             if let Some(before) = before.filter(|before| before.takes != node.takes) {
                 mix(&ring, &before.takes, self.at, &mut self.before, n);
                 cross(&self.before, &mut self.sound, self.faded, self.fade, n);
             }
+            if let Some(before) = before.filter(|before| before.keys != node.keys) {
+                mix(&ring, &before.keys, self.at, &mut self.before, n);
+                cross(&self.before, &mut self.keyed, self.faded, self.fade, n);
+            }
             drop(ring);
             if let Some(seat) = &mut self.seats[node.seat] {
-                seat.run(self.at, &mut self.sound, &mut self.lanes, n, song);
+                let (sound, lanes) = (&mut self.sound, &mut self.lanes);
+                seat.run(self.at, sound, &self.keyed, lanes, n, song);
             }
         }
-        let ring = found(&self.input, &self.seats);
+        let ring = found([&self.input, &self.key], &self.seats);
         mix(&ring, &self.plan.gives, self.at, &mut self.sound, n);
         if let Some(was) = was.filter(|was| was.gives != self.plan.gives) {
             mix(&ring, &was.gives, self.at, &mut self.before, n);
@@ -342,6 +482,15 @@ impl Stage {
         }
         l[..n].copy_from_slice(&self.sound[0][..n]);
         r[..n].copy_from_slice(&self.sound[1][..n]);
+        for (ch, sound) in [&mut *l, &mut *r].into_iter().enumerate() {
+            if self.falls[ch].abs() > 1e-6 {
+                for x in &mut sound[..n] {
+                    self.falls[ch] *= self.fall;
+                    *x += self.falls[ch];
+                }
+            }
+            self.last[ch] = n.checked_sub(1).map_or(self.last[ch], |i| sound[i]);
+        }
         self.at = self.at.wrapping_add(n);
         self.faded = self.faded.saturating_add(n);
         post.at.store(self.at, Ordering::Release);

@@ -1,0 +1,983 @@
+//! The plugins of a chain, on the host's own thread: made and let go
+//! of, asked for what they save, and sent to the audio thread and
+//! back as the chain is changed.
+//!
+//! What a person wants is a `Layout`. `lay` says it and returns at
+//! once; `pump`, called now and then, brings what is played nearer to
+//! it, one turn at a time (`turns`). Whoever comes in has first heard
+//! the last two seconds of what they would have, on a thread of their
+//! own.
+
+use crate::layout::{Hears, Layout, Parted, Split, Step, Which};
+use crate::parts::{Kind, Parter};
+use crate::plan::{Joint, Place, Plan, SEATS, Seated};
+use crate::player::{Held as Grip, Moves, Player, Wide};
+use crate::stage::{Change, Ends, Post, Ring, Seat, Song, Stage, Who, warm};
+use crate::tripwire::Tripwire;
+use crate::turns::{Edit, Turn, Waits};
+use crate::worn::{Levers, Worn};
+use kit_hold::{Held, Library, Refused};
+use std::collections::{BTreeMap, VecDeque};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+
+// How much of the song a newcomer has heard before it is heard, and
+// how much more of it is kept for the time that takes.
+const HEARS_SECONDS: f32 = 2.0;
+const KEEPS_SECONDS: f32 = 2.6;
+// How long is left between turns: for a newcomer to run, and for the
+// real one to get used to its new place.
+const ENTER_SECONDS: f32 = 0.1;
+const SETTLE_SECONDS: f32 = 2.0;
+// How long a Mix by band is left alone before its step is made again
+// for the wait it now needs: a border is dragged through many.
+const STILL_SECONDS: f32 = 0.4;
+
+/// Where plugins are found.
+pub struct Shop {
+    pub folders: Vec<PathBuf>,
+    pub wire: Option<Tripwire>,
+}
+
+const STOPPED: &str = "This stopped the program last time";
+
+impl Shop {
+    /// The file `which` is in on this machine.
+    pub fn find(&self, which: &Which) -> Option<PathBuf> {
+        let all = kit_hold::installed(&self.folders);
+        let found = all.into_iter().find(|one| one.name == which.file);
+        found.map(|one| one.file)
+    }
+
+    fn over<R>(&self, name: &str, with: impl FnOnce() -> R) -> R {
+        match &self.wire {
+            Some(wire) => wire.over(name, with),
+            None => with(),
+        }
+    }
+
+    /// One of `which`, as it was when `state` was saved.
+    pub fn make(&self, which: &Which, state: Option<&[u8]>) -> Result<Held, String> {
+        let file = self.find(which).ok_or(Refused::Missing);
+        let file = file.map_err(|why| why.to_string())?;
+        if self.wire.as_ref().is_some_and(|w| w.stopped(&which.file)) {
+            return Err(STOPPED.into());
+        }
+        let made = self.over(&which.file, || {
+            let held = Library::open(&file)?.make(&which.id)?;
+            state.map_or(Ok(()), |state| held.open(state))?;
+            Ok(held)
+        });
+        made.map_err(|why: Refused| why.to_string())
+    }
+}
+
+// Who has a seat, and all that is known of them here.
+struct Taken {
+    key: u32,
+    // The seat of the one it stands in for.
+    stands_in: Option<usize>,
+    does: Does,
+    // Whether its other half is on the stage or on its way there.
+    plays: bool,
+    late: usize,
+    came: Option<Arc<Ring>>,
+    went: Vec<Arc<Ring>>,
+}
+
+enum Does {
+    Holds {
+        held: Held,
+        levers: Arc<Levers>,
+        moves: Arc<Moves>,
+        // The wait its Mix was made with, in ms, and since when it has
+        // needed another.
+        waits: u32,
+        since: Option<usize>,
+    },
+    Parts(Kind, Arc<Ends>),
+}
+
+// Those who are being got ready, and as far as they have heard.
+struct Warming {
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<Warm>>,
+}
+
+impl Drop for Warming {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Warm {
+    plan: Plan,
+    comes: Vec<(usize, Seat)>,
+    rings: Vec<(usize, Vec<Arc<Ring>>)>,
+    input: Arc<Ring>,
+    key: Arc<Ring>,
+    post: Arc<Post>,
+    block: usize,
+    keeps: usize,
+    heard: usize,
+}
+
+impl Warm {
+    // As far as the song has got, or until `stop`.
+    fn on(&mut self, stop: &AtomicBool) {
+        loop {
+            let to = self.post.at();
+            // What is no longer kept cannot be heard.
+            self.heard = self.heard.max(to.saturating_sub(self.keeps));
+            if to <= self.heard || stop.load(Ordering::Acquire) {
+                return;
+            }
+            let to = to.min(self.heard + 16 * self.block);
+            let (input, key, rings) = (&self.input, &self.key, &self.rings);
+            let ring = |joint: Joint| match joint {
+                Joint::In => Some(&**input),
+                Joint::Key => Some(&**key),
+                Joint::After(seat) | Joint::Lane(seat, _) => {
+                    let lane = match joint {
+                        Joint::Lane(_, lane) => lane,
+                        _ => 0,
+                    };
+                    let (_, theirs) = rings.iter().find(|(has, _)| *has == seat)?;
+                    theirs.get(lane).map(|ring| &**ring)
+                }
+            };
+            let song = Song {
+                hands: self.post.hands(),
+                ..Song::default()
+            };
+            let span = (self.heard, to);
+            warm(&self.plan, &mut self.comes, ring, span, self.block, &song);
+            self.heard = to;
+        }
+    }
+}
+
+/// How a step stands, for whoever looks.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Stands {
+    /// It is heard, or would be with the sound running.
+    Plays,
+    /// It is not here, or would not run, and why.
+    Not(String),
+}
+
+pub struct Crew {
+    shop: Shop,
+    post: Arc<Post>,
+    // The rate and the longest block it is ready for.
+    at: Option<(f32, usize)>,
+    // What goes into the chain and its sidechain.
+    rings: Option<[Arc<Ring>; 2]>,
+    layout: Layout,
+    // What each step saves, for those that are not here and for those
+    // that were taken out and may be put back.
+    kept: BTreeMap<u32, Vec<u8>>,
+    troubles: BTreeMap<u32, String>,
+    seats: [Option<Taken>; SEATS],
+    // What the audio thread was last given: with all of it to be
+    // heard, and as it was sent.
+    plan: Plan,
+    sent: Plan,
+    placed: (Vec<Place>, [Option<Joint>; SEATS]),
+    // How late the host has been told it is.
+    told: usize,
+    // Whether the host is to start it again before the next change.
+    waits: bool,
+    turns: VecDeque<Turn>,
+    coming: Vec<(usize, Seat)>,
+    warming: Option<Warming>,
+    // A change that is not back yet, and who leaves with it.
+    out: bool,
+    leaving: Vec<usize>,
+    gone: Vec<Taken>,
+    until: usize,
+    then: usize,
+}
+
+fn seconds(rate: f32, long: f32) -> usize {
+    (rate * long) as usize
+}
+
+impl Crew {
+    /// One with nothing in it. It belongs to the thread it is made on.
+    pub fn new(shop: Shop, post: Arc<Post>) -> Self {
+        Self {
+            shop,
+            post,
+            at: None,
+            rings: None,
+            layout: Layout::default(),
+            kept: BTreeMap::new(),
+            troubles: BTreeMap::new(),
+            seats: std::array::from_fn(|_| None),
+            plan: Plan::default(),
+            sent: Plan::default(),
+            placed: (Vec::new(), [None; SEATS]),
+            told: 0,
+            waits: false,
+            turns: VecDeque::new(),
+            coming: Vec::new(),
+            warming: None,
+            out: false,
+            leaving: Vec::new(),
+            gone: Vec::new(),
+            until: 0,
+            then: 0,
+        }
+    }
+
+    pub fn shop(&self) -> &Shop {
+        &self.shop
+    }
+
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+
+    /// Whether what is played is what is wanted.
+    pub fn is_done(&self) -> bool {
+        let still = self.turns.is_empty() && self.warming.is_none() && !self.out;
+        still && !self.waits && self.at.is_some() && self.placed == self.wanted()
+    }
+
+    /// How a step stands, or `None` where there is no such step.
+    pub fn stands(&self, key: u32) -> Option<Stands> {
+        self.layout.step(key)?;
+        let out = self.taken(key).is_some_and(|taken| match &taken.does {
+            Does::Holds { levers, .. } => levers.is_out(),
+            Does::Parts(..) => false,
+        });
+        Some(match self.troubles.get(&key) {
+            Some(why) => Stands::Not(why.clone()),
+            None if out => Stands::Not("What it gave was not sound, so it is left out".into()),
+            None => Stands::Plays,
+        })
+    }
+
+    /// Has a step that would not run tried once more.
+    pub fn try_again(&mut self, key: u32) {
+        self.troubles.remove(&key);
+        if let Some(step) = self.layout.step(key)
+            && let Some(wire) = &self.shop.wire
+        {
+            wire.forgive(&step.which.file);
+        }
+        if let Some(Does::Holds { levers, .. }) = self.taken(key).map(|t| &t.does) {
+            levers.try_again();
+        }
+    }
+
+    /// Does `with` to the plugin of a step.
+    pub fn with<R>(&self, key: u32, with: impl FnOnce(&Held) -> R) -> Option<R> {
+        match &self.taken(key)?.does {
+            Does::Holds { held, .. } => Some(with(held)),
+            Does::Parts(..) => None,
+        }
+    }
+
+    /// Moves a setting of a step, in its own units.
+    pub fn set(&self, key: u32, id: u32, value: f64) {
+        for taken in self.seats.iter().flatten().filter(|t| t.key == key) {
+            if let Does::Holds { moves, .. } = &taken.does {
+                moves.set(id, value);
+            }
+        }
+    }
+
+    /// The numbers and the settings that moved by themselves.
+    pub fn moved(&self) -> Vec<(u32, kit_hold::Moved)> {
+        let real = self
+            .seats
+            .iter()
+            .flatten()
+            .filter(|t| t.stands_in.is_none());
+        let moved = real.filter_map(|taken| match &taken.does {
+            Does::Holds { moves, .. } => Some((taken.key, moves.moved())),
+            Does::Parts(..) => None,
+        });
+        moved
+            .flat_map(|(key, all)| all.into_iter().map(move |one| (key, one)))
+            .collect()
+    }
+
+    /// What lately went into a step and came out of it.
+    pub fn joints(&self, key: u32) -> Option<(Arc<Ring>, Arc<Ring>)> {
+        let taken = self.taken(key)?;
+        Some((taken.came.clone()?, taken.went.first()?.clone()))
+    }
+
+    // ---- What is wanted
+
+    /// Has the chain be `layout`, as soon as it can be.
+    pub fn lay(&mut self, layout: Layout) {
+        self.layout = layout;
+        self.waits = false;
+        self.fit();
+    }
+
+    // Everything of the layout that takes no new plan.
+    fn fit(&mut self) {
+        for taken in self.seats.iter_mut().flatten() {
+            match &mut taken.does {
+                Does::Holds {
+                    held,
+                    levers,
+                    moves,
+                    ..
+                } => {
+                    let Some(step) = self.layout.step(taken.key) else {
+                        continue;
+                    };
+                    levers.set(step.wear);
+                    let grips = self.layout.grips.iter().filter(|g| g.step == step.key);
+                    let grips: Vec<_> = grips.collect();
+                    if grips.is_empty() {
+                        moves.hold(&[]);
+                        continue;
+                    }
+                    let settings = held.settings();
+                    let grip = |grip: &&crate::layout::Grip| {
+                        let setting = settings.iter().find(|s| s.id == grip.id)?;
+                        Some(Grip {
+                            hand: grip.hand,
+                            id: grip.id,
+                            from: grip.from.clamp(setting.lo, setting.hi),
+                            to: grip.to.clamp(setting.lo, setting.hi),
+                            stepped: setting.stepped,
+                        })
+                    };
+                    moves.hold(&grips.iter().filter_map(grip).collect::<Vec<_>>());
+                }
+                Does::Parts(kind, ends) => {
+                    let split = self.layout.splits().find(|s| s.key == taken.key);
+                    if let Some(Parted::By(new)) = split.map(|s| s.parted)
+                        && kind.turns_to(&new)
+                    {
+                        *kind = new;
+                        ends.set(new);
+                    }
+                }
+            }
+        }
+    }
+
+    fn position(&self, key: u32) -> Option<usize> {
+        let real = |taken: &Taken| taken.key == key && taken.stands_in.is_none();
+        self.seats
+            .iter()
+            .position(|seat| seat.as_ref().is_some_and(real))
+    }
+
+    fn taken(&self, key: u32) -> Option<&Taken> {
+        self.seats[self.position(key)?].as_ref()
+    }
+
+    // Where whoever has this number sits, if they can play.
+    fn seat(&self, key: u32) -> Option<usize> {
+        let seat = self.position(key)?;
+        let taken = self.seats[seat].as_ref()?;
+        let fits = match &taken.does {
+            Does::Holds { .. } => self.layout.step(key).is_some(),
+            Does::Parts(kind, _) => self.layout.splits().any(|split| {
+                split.key == key && matches!(split.parted, Parted::By(new) if kind.turns_to(&new))
+            }),
+        };
+        (fits && taken.plays).then_some(seat)
+    }
+
+    fn wanted(&self) -> (Vec<Place>, [Option<Joint>; SEATS]) {
+        let mut keys = [None; SEATS];
+        for step in self.layout.steps() {
+            let has_one = self.with(step.key, |held| !held.keys().is_empty());
+            if let Some(seat) = self.seat(step.key)
+                && has_one == Some(true)
+            {
+                keys[seat] = Some(match step.hears {
+                    Hears::Track => Joint::Key,
+                    Hears::In => Joint::In,
+                    Hears::After(key) => self.seat(key).map_or(Joint::In, Joint::After),
+                });
+            }
+        }
+        (self.layout.places(|key| self.seat(key)), keys)
+    }
+
+    fn lates(&self) -> [Option<usize>; SEATS] {
+        std::array::from_fn(|seat| Some(self.seats[seat].as_ref()?.late))
+    }
+
+    // `plan` with only the step a person would hear alone, if any.
+    fn heard(&self, plan: &Plan) -> Plan {
+        let alone = self.layout.solo.and_then(|key| self.seat(key));
+        match alone.and_then(|seat| Some((seat, self.seats[seat].as_ref()?.late))) {
+            Some((seat, late)) if !plan.gives.is_empty() => plan.alone(seat, late),
+            _ => plan.clone(),
+        }
+    }
+
+    // ---- Who plays
+
+    // The half of `seat`'s that plays, ready to go to the stage.
+    fn start(&mut self, seat: usize) -> Result<Seat, String> {
+        let (rate, block) = self.at.ok_or("Nothing is playing")?;
+        let back = seconds(rate, KEEPS_SECONDS);
+        let taken = self.seats[seat].as_mut().ok_or("Nobody is there")?;
+        let who = match &mut taken.does {
+            Does::Parts(kind, ends) => {
+                let parter = Parter::new(rate, *kind);
+                taken.late = parter.late();
+                Who::Parts(Box::new(parter), ends.clone())
+            }
+            Does::Holds {
+                held,
+                levers,
+                moves,
+                waits,
+                since,
+            } => {
+                let (ins, outs) = held.channels();
+                if ins == 0 || outs == 0 {
+                    return Err("It takes no sound in, or gives none".into());
+                }
+                let wide = Wide {
+                    ins,
+                    outs,
+                    key: held.keys().first().copied().unwrap_or(0),
+                };
+                let runs = held.start(rate as f64, block);
+                let runs = runs.map_err(|why| why.to_string())?;
+                let player = Box::new(Player::new(runs, wide, rate, moves.clone()));
+                (*waits, *since) = (levers.wear().mix.latency_ms(), None);
+                let late = held.latency() as usize;
+                let worn = Worn::new(rate, player, late, levers.clone(), block);
+                taken.late = worn.late();
+                Who::Plays(Box::new(worn))
+            }
+        };
+        let made = Seat::new(who, back, block);
+        taken.came = Some(made.came.clone());
+        taken.went = made.went.clone();
+        taken.plays = true;
+        Ok(made)
+    }
+
+    fn sit(&mut self, key: u32, stands_in: Option<usize>, does: Does) -> Option<usize> {
+        let seat = self.seats.iter().position(Option::is_none)?;
+        self.seats[seat] = Some(Taken {
+            key,
+            stands_in,
+            does,
+            plays: false,
+            late: 0,
+            came: None,
+            went: Vec::new(),
+        });
+        Some(seat)
+    }
+
+    // Makes whoever the layout has that nobody plays yet. A step that
+    // cannot be had is gone by, and says why.
+    fn hire(&mut self) -> Vec<(usize, Seat)> {
+        let steps: Vec<Step> = self.layout.steps().cloned().collect();
+        let splits: Vec<Split> = self.layout.splits().cloned().collect();
+        let mut comes = Vec::new();
+        for split in splits {
+            let Parted::By(kind) = split.parted else {
+                continue;
+            };
+            if self.seat(split.key).is_some() {
+                continue;
+            }
+            // One that parts it another way is another: the first goes
+            // under no number.
+            if let Some(old) = self.position(split.key)
+                && let Some(old) = self.seats[old].as_mut()
+            {
+                old.key = 0;
+            }
+            let does = Does::Parts(kind, Arc::new(Ends::new(kind)));
+            let seat = self.sit(split.key, None, does);
+            comes.extend(seat.and_then(|seat| Some((seat, self.start(seat).ok()?))));
+        }
+        for step in steps {
+            let known = self.position(step.key);
+            if self.seat(step.key).is_some() || self.troubles.contains_key(&step.key) {
+                continue;
+            }
+            let seat = match known {
+                Some(seat) => Ok(Some(seat)),
+                None => {
+                    let state = self.kept.get(&step.key).map(Vec::as_slice);
+                    self.shop.make(&step.which, state).map(|held| {
+                        let does = Does::Holds {
+                            held,
+                            levers: Arc::new(Levers::new(step.wear)),
+                            moves: Arc::default(),
+                            waits: 0,
+                            since: None,
+                        };
+                        self.sit(step.key, None, does)
+                    })
+                }
+            };
+            let went = seat.and_then(|seat| {
+                let seat = seat.ok_or("There is no room for it")?;
+                Ok((seat, self.start(seat)?))
+            });
+            match went {
+                Ok(come) => comes.push(come),
+                Err(why) => {
+                    self.troubles.insert(step.key, why);
+                }
+            }
+        }
+        self.fit();
+        comes
+    }
+
+    // A copy of whoever is in `seat`, to stand in for them.
+    fn copy(&mut self, seat: usize) -> Option<(usize, Seat)> {
+        let taken = self.seats[seat].as_ref()?;
+        let key = taken.key;
+        let does = match &taken.does {
+            Does::Parts(kind, ends) => Does::Parts(*kind, ends.clone()),
+            Does::Holds { held, levers, .. } => {
+                let step = self.layout.step(key).filter(|step| !step.alone)?;
+                let state = held.save().ok()?;
+                Does::Holds {
+                    held: self.shop.make(&step.which, Some(&state)).ok()?,
+                    levers: levers.clone(),
+                    moves: Arc::default(),
+                    waits: 0,
+                    since: None,
+                }
+            }
+        };
+        let other = self.sit(key, Some(seat), does)?;
+        let made = self.start(other).ok();
+        let alike = self.seats[other].as_ref()?.late == self.seats[seat].as_ref()?.late;
+        match made.filter(|_| alike) {
+            Some(made) => Some((other, made)),
+            None => {
+                self.seats[other] = None;
+                None
+            }
+        }
+    }
+
+    // Someone who is on no stage any more. What they save is kept, in
+    // case they are put back.
+    fn let_go(&mut self, seat: usize) {
+        let Some(taken) = self.seats[seat].as_mut() else {
+            return;
+        };
+        taken.plays = false;
+        if taken.stands_in.is_none() && self.layout.step(taken.key).is_some() {
+            return;
+        }
+        if let Does::Holds { held, .. } = &taken.does
+            && taken.stands_in.is_none()
+            && let Ok(state) = held.save()
+        {
+            self.kept.insert(taken.key, state);
+        }
+        self.seats[seat] = None;
+    }
+
+    // ---- Bringing it about
+
+    /// Brings what is played nearer to what is wanted. Gives how late
+    /// the chain would be where the host has to start it again first.
+    pub fn pump(&mut self) -> Option<usize> {
+        let (rate, block) = self.at?;
+        let again = self.tend(rate);
+        while let Some(back) = self.post.take() {
+            let whole = back.at_once;
+            drop(back);
+            if whole {
+                self.gone.clear();
+            }
+            // One from before a project was opened is nobody's now.
+            if self.gone.is_empty() {
+                self.came_back();
+            }
+        }
+        if self.out {
+            return None;
+        }
+        if let Some(mut warming) = self.warming.take() {
+            let thread = warming.thread.take_if(|thread| thread.is_finished());
+            let Some(thread) = thread else {
+                self.warming = Some(warming);
+                return None;
+            };
+            if let Ok(mut warm) = thread.join() {
+                warm.on(&AtomicBool::new(false));
+                self.coming = warm.comes;
+            }
+        }
+        if !self.turns.is_empty() {
+            if self.post.at() >= self.until {
+                self.turn();
+            }
+            return None;
+        }
+        if !again.is_empty() {
+            self.rest(again);
+            return None;
+        }
+        self.begin(rate, block)
+    }
+
+    // Lets each plugin do what it asked to have done here. Gives the
+    // seats of those who have to be started again.
+    fn tend(&mut self, rate: f32) -> Vec<usize> {
+        let at = self.post.at();
+        let still = seconds(rate, STILL_SECONDS);
+        let mut again = Vec::new();
+        for (seat, taken) in self.seats.iter_mut().enumerate() {
+            let Some(taken) = taken.as_mut() else {
+                continue;
+            };
+            let Does::Holds {
+                held,
+                levers,
+                waits,
+                since,
+                ..
+            } = &mut taken.does
+            else {
+                continue;
+            };
+            let asked = held.tend();
+            *since = match levers.wear().mix.latency_ms() == *waits {
+                true => None,
+                false => since.or(Some(at)),
+            };
+            let settled = since.is_some_and(|since| at >= since + still);
+            let real = taken.stands_in.is_none() && taken.plays;
+            if real && (asked.restart || asked.latency || settled) {
+                again.push(seat);
+            }
+        }
+        again
+    }
+
+    fn came_back(&mut self) {
+        self.out = false;
+        for seat in std::mem::take(&mut self.leaving) {
+            self.let_go(seat);
+        }
+        self.until = self.post.at() + self.then;
+    }
+
+    fn send(&mut self, change: Change, then: usize) {
+        self.sent = change.plan.clone();
+        drop(self.post.send(Box::new(change)));
+        (self.out, self.then) = (true, then);
+    }
+
+    fn turn(&mut self) {
+        let Some(turn) = self.turns.pop_front() else {
+            return;
+        };
+        let comes = |seat: &(usize, Seat)| turn.comes.contains(&seat.0);
+        let (now, later) = std::mem::take(&mut self.coming)
+            .into_iter()
+            .partition(comes);
+        let now: Vec<(usize, Seat)> = now;
+        self.coming = later;
+        let mut seats: Vec<_> = now
+            .into_iter()
+            .map(|(seat, who)| (seat, Some(who)))
+            .collect();
+        seats.extend(turn.goes.iter().map(|seat| (*seat, None)));
+        let change = Change {
+            plan: self.heard(&turn.plan),
+            seats,
+            at_once: false,
+        };
+        self.plan = turn.plan;
+        self.leaving = turn.goes;
+        self.send(change, turn.then);
+    }
+
+    // Takes those in `again` off the stage, in silence: they are
+    // started afresh and come back as anyone does who is new.
+    fn rest(&mut self, again: Vec<usize>) {
+        let silent = |plan: &Plan| Plan {
+            gives: Vec::new(),
+            ..plan.clone()
+        };
+        let turn = |plan: Plan, goes: Vec<usize>| Turn {
+            plan,
+            comes: Vec::new(),
+            goes,
+            then: 0,
+        };
+        self.turns.push_back(turn(silent(&self.plan), Vec::new()));
+        for seat in &again {
+            if let Some(taken) = self.seats[*seat].as_mut() {
+                taken.plays = false;
+            }
+        }
+        let (places, keys) = self.wanted();
+        let lates = self.lates();
+        let seated = std::array::from_fn(|seat| Seated {
+            late: lates[seat],
+            no_sooner: self.plan.arrives[seat],
+            key: keys[seat],
+        });
+        let left = Plan::of(&places, &seated, self.plan.late);
+        self.turns.push_back(turn(silent(&left), again));
+        self.placed = (places, keys);
+        self.turn();
+    }
+
+    fn begin(&mut self, rate: f32, block: usize) -> Option<usize> {
+        if self.waits {
+            return None;
+        }
+        let mut comes = self.hire();
+        let wanted = self.wanted();
+        if wanted == self.placed && comes.is_empty() {
+            let plan = self.heard(&self.plan);
+            if plan != self.sent {
+                let change = Change {
+                    plan,
+                    ..Change::default()
+                };
+                self.send(change, 0);
+            }
+            return None;
+        }
+        let (plan, lates) = (self.plan.clone(), self.lates());
+        let (places, keys) = &wanted;
+        let edit = Edit::of(&plan, places, &lates, keys);
+        if edit.late() > self.told {
+            for (seat, who) in comes {
+                drop(who);
+                if let Some(taken) = self.seats[seat].as_mut() {
+                    taken.plays = false;
+                }
+            }
+            let late = edit.late();
+            self.waits = true;
+            // Whoever is there goes on without them meanwhile.
+            if self.plan.gives.is_empty() {
+                self.go_on();
+            }
+            return Some(late);
+        }
+
+        let mut stand_ins = Vec::new();
+        if self.layout.solo.is_none() {
+            for seat in &edit.moved {
+                let Some((other, who)) = self.copy(*seat) else {
+                    break;
+                };
+                stand_ins.push((*seat, other));
+                comes.push((other, who));
+            }
+        }
+        if stand_ins.len() < edit.moved.len() {
+            // All of them or none.
+            let others: Vec<usize> = stand_ins.drain(..).map(|(_, other)| other).collect();
+            comes.retain(|(seat, _)| !others.contains(seat));
+            others.into_iter().for_each(|seat| self.seats[seat] = None);
+        }
+        let waits = Waits {
+            enter: seconds(rate, ENTER_SECONDS),
+            settle: seconds(rate, SETTLE_SECONDS),
+        };
+        self.turns = edit.turns(&stand_ins, waits).into();
+        self.placed = wanted;
+        self.until = 0;
+        match comes.is_empty() {
+            true => self.turn(),
+            false => self.warm(comes, rate, block),
+        }
+        None
+    }
+
+    // Has what is on the stage heard, after a silence.
+    fn go_on(&mut self) {
+        let lates = self.lates();
+        let seated = std::array::from_fn(|seat| Seated {
+            late: lates[seat].filter(|_| self.seats[seat].as_ref().is_some_and(|t| t.plays)),
+            no_sooner: self.plan.arrives[seat],
+            key: self.placed.1[seat],
+        });
+        self.plan = Plan::of(&self.placed.0, &seated, self.plan.late);
+        let change = Change {
+            plan: self.heard(&self.plan),
+            ..Change::default()
+        };
+        self.send(change, 0);
+    }
+
+    fn warm(&mut self, comes: Vec<(usize, Seat)>, rate: f32, block: usize) {
+        let first = self.turns.iter().find(|turn| !turn.comes.is_empty());
+        let (Some(turn), Some([input, key])) = (first, &self.rings) else {
+            self.coming = comes;
+            return;
+        };
+        let on_stage = self.seats.iter().enumerate();
+        let rings = on_stage.filter_map(|(seat, t)| Some((seat, t.as_ref()?.went.clone())));
+        let mut warm = Warm {
+            plan: turn.plan.clone(),
+            comes,
+            rings: rings.collect(),
+            input: input.clone(),
+            key: key.clone(),
+            post: self.post.clone(),
+            block,
+            keeps: seconds(rate, KEEPS_SECONDS) - block,
+            heard: self.post.at().saturating_sub(seconds(rate, HEARS_SECONDS)),
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let stops = stop.clone();
+        let thread = std::thread::spawn(move || {
+            warm.on(&stops);
+            warm
+        });
+        self.warming = Some(Warming {
+            stop,
+            thread: Some(thread),
+        });
+    }
+
+    // Everything under way is let be: whoever was on their way has not
+    // got there.
+    fn halt(&mut self) {
+        if let Some(mut warming) = self.warming.take() {
+            warming.stop.store(true, Ordering::Release);
+            if let Some(thread) = warming.thread.take() {
+                drop(thread.join());
+            }
+        }
+        self.turns.clear();
+        self.coming.clear();
+        self.leaving.clear();
+        (self.out, self.waits, self.until, self.then) = (false, false, 0, 0);
+    }
+
+    /// The stage for a host that is about to play at `rate` in blocks
+    /// of up to `block`, with everything wanted on it. `was` is the one
+    /// from before, which nothing plays now: where it is of the same
+    /// kind whoever stays plays on. It is no less late than `told`.
+    pub fn prepare(&mut self, was: Option<Stage>, rate: f32, block: usize, told: usize) -> Stage {
+        self.halt();
+        drop(self.post.clear());
+        let was = was.filter(|_| self.at == Some((rate, block)));
+        self.at = Some((rate, block));
+        for seat in 0..SEATS {
+            let Some(taken) = self.seats[seat].as_mut() else {
+                continue;
+            };
+            // Whoever is on it may be another who had the seat before.
+            let on = |stage: &Stage| stage.has(seat, taken.went.first());
+            let on = was.as_ref().is_some_and(on);
+            let fresh = match &taken.does {
+                Does::Holds { levers, waits, .. } => levers.wear().mix.latency_ms() != *waits,
+                Does::Parts(..) => false,
+            };
+            taken.plays &= on && !fresh;
+        }
+        let mut stage = was.unwrap_or_else(|| {
+            let back = seconds(rate, KEEPS_SECONDS);
+            Stage::new(rate, block, back)
+        });
+        stage.keep(|seat| self.seats[seat].as_ref().is_some_and(|t| t.plays));
+        self.gone.clear();
+        self.rings = Some([stage.input(), stage.key()]);
+
+        let mut comes = self.hire();
+        for seat in 0..SEATS {
+            let Some(taken) = &self.seats[seat] else {
+                continue;
+            };
+            let wanted = taken.stands_in.is_none() && self.seat(taken.key) == Some(seat);
+            if !wanted {
+                stage.keep(|other| other != seat);
+                comes.retain(|(other, _)| *other != seat);
+                self.let_go(seat);
+            }
+        }
+        self.placed = self.wanted();
+        let lates = self.lates();
+        let seated = std::array::from_fn(|seat| Seated {
+            late: lates[seat],
+            no_sooner: 0,
+            key: self.placed.1[seat],
+        });
+        self.plan = Plan::of(&self.placed.0, &seated, told);
+        self.told = self.plan.late;
+        self.sent = self.heard(&self.plan);
+        stage.put(self.sent.clone(), comes);
+        stage
+    }
+
+    // ---- What a project keeps
+
+    /// What each step would have a project keep. One that is not here
+    /// has what it was opened with.
+    pub fn save(&mut self) -> Vec<(u32, Vec<u8>)> {
+        let keys: Vec<u32> = self.layout.steps().map(|step| step.key).collect();
+        for key in &keys {
+            if let Some(Ok(state)) = self.with(*key, Held::save) {
+                self.kept.insert(*key, state);
+            }
+        }
+        let kept = |key: u32| Some((key, self.kept.get(&key)?.clone()));
+        keys.into_iter().filter_map(kept).collect()
+    }
+
+    /// Has the chain be what a project kept, at once. Gives how late it
+    /// is where that is more than the host was told.
+    pub fn open(&mut self, layout: Layout, states: Vec<(u32, Vec<u8>)>) -> Option<usize> {
+        self.halt();
+        self.layout = layout;
+        self.kept = states.into_iter().collect();
+        self.troubles.clear();
+        // Theirs may still be playing: they are let go of once what
+        // they play is back.
+        let old = self.seats.iter_mut().filter_map(Option::take);
+        self.gone.extend(old);
+        if self.at.is_none() {
+            self.gone.clear();
+            return None;
+        }
+        drop(self.post.take());
+        let comes = self.hire();
+        self.placed = self.wanted();
+        let lates = self.lates();
+        let seated = std::array::from_fn(|seat| Seated {
+            late: lates[seat],
+            no_sooner: 0,
+            key: self.placed.1[seat],
+        });
+        self.plan = Plan::of(&self.placed.0, &seated, self.told);
+        let mut seats: Vec<(usize, Option<Seat>)> = (0..SEATS).map(|seat| (seat, None)).collect();
+        for (seat, who) in comes {
+            seats[seat].1 = Some(who);
+        }
+        let change = Change {
+            plan: self.heard(&self.plan),
+            seats,
+            at_once: true,
+        };
+        self.send(change, 0);
+        (self.plan.late > self.told).then_some(self.plan.late)
+    }
+}

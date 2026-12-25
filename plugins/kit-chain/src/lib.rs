@@ -3,9 +3,13 @@
 //! `npm run new` copies, and the proof that the kit works end to end:
 //! spec, sound, editor, tests, screenshots and manual.
 
+pub mod crew;
+pub mod layout;
 pub mod parts;
 pub mod plan;
+pub mod player;
 pub mod stage;
+pub mod tripwire;
 pub mod turns;
 pub mod worn;
 

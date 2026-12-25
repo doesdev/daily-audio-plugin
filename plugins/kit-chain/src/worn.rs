@@ -7,8 +7,7 @@
 //! that is not a number, or is far too loud to be meant, is left out
 //! from that sample on, and says so.
 
-use crate::stage::Plays;
-use kit::Transport;
+use crate::stage::{Plays, Song};
 use kit::level::db_to_gain;
 use kit_dsp::{BandMix, Bands, Match, Smooth};
 use std::sync::Arc;
@@ -161,7 +160,7 @@ impl Worn {
 }
 
 impl Plays for Worn {
-    fn play(&mut self, [l, r]: [&mut [f32]; 2], song: &Transport) {
+    fn play(&mut self, [l, r]: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song) {
         let n = l.len();
         let wear = self.levers.wear();
         self.bands.tend(wear.mix);
@@ -170,7 +169,7 @@ impl Plays for Worn {
         self.came[0][..n].copy_from_slice(l);
         self.came[1][..n].copy_from_slice(r);
         let mut out = self.levers.is_out();
-        self.plays.play([&mut *l, &mut *r], song);
+        self.plays.play([&mut *l, &mut *r], key, song);
 
         for i in 0..n {
             let dry = self.waited([self.came[0][i], self.came[1][i]]);
@@ -193,5 +192,12 @@ impl Plays for Worn {
             };
             (l[i], r[i]) = (given(0), given(1));
         }
+    }
+
+    fn reset(&mut self) {
+        self.plays.reset();
+        self.dry.fill([0.0; 2]);
+        self.bands.reset();
+        self.matcher.reset();
     }
 }

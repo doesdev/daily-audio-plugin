@@ -35,6 +35,8 @@ pub enum Place {
 pub enum Joint {
     /// What comes into the chain.
     In,
+    /// What comes into its sidechain.
+    Key,
     /// What the plugin in this seat makes.
     After(usize),
     /// What whatever is in this seat gives for this lane.
@@ -54,6 +56,8 @@ pub struct Tap {
 pub struct Node {
     pub seat: usize,
     pub takes: Vec<Tap>,
+    /// What goes into its sidechain, at the same moment of the song.
+    pub keys: Vec<Tap>,
 }
 
 /// How whoever is in a seat stands, for a plan to be made round it.
@@ -66,6 +70,9 @@ pub struct Seated {
     /// A plugin that is playing is kept to what it had, or it would
     /// hear a stretch of the song twice, or not at all.
     pub no_sooner: usize,
+    /// What its sidechain hears, if it has one: what comes in, or what
+    /// comes after someone who runs before it.
+    pub key: Option<Joint>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -114,18 +121,14 @@ impl Plan {
                             gain: 1.0,
                         }]
                     });
-                    roads = plan.lanes(lanes, before.collect(), seated);
+                    roads = plan.lanes(lanes, before.collect(), 1.0, seated);
                 }
                 Place::Alike(lanes) => {
+                    // Each lane hears all of it, as loud as it is: what
+                    // is in them may well care.
                     let share = 1.0 / lanes.len() as f64;
-                    let before: Vec<Road> = roads
-                        .iter()
-                        .map(|road| Road {
-                            gain: road.gain * share,
-                            ..*road
-                        })
-                        .collect();
-                    roads = plan.lanes(lanes, vec![before; lanes.len()], seated);
+                    let before = vec![roads.clone(); lanes.len()];
+                    roads = plan.lanes(lanes, before, share, seated);
                 }
             }
         }
@@ -134,11 +137,13 @@ impl Plan {
         plan
     }
 
-    // Each lane from what comes into it, and all of them together.
+    // Each lane from what comes into it, and `share` of all of them
+    // together.
     fn lanes(
         &mut self,
         lanes: &[Vec<usize>],
         before: Vec<Vec<Road>>,
+        share: f64,
         seated: &[Seated; SEATS],
     ) -> Vec<Road> {
         let mut roads = Vec::new();
@@ -146,7 +151,10 @@ impl Plan {
             for seat in lane {
                 self.step(*seat, seated, &mut within);
             }
-            within.into_iter().for_each(|road| join(&mut roads, road));
+            for road in within {
+                let gain = road.gain * share;
+                join(&mut roads, Road { gain, ..road });
+            }
         }
         roads
     }
@@ -154,12 +162,29 @@ impl Plan {
     // Has whoever is in `seat` run on what comes by `roads`. How late
     // what it makes is, or `None` where nobody is there.
     fn run(&mut self, seat: usize, seated: &[Seated; SEATS], roads: &[Road]) -> Option<usize> {
-        let Seated { late, no_sooner } = *seated.get(seat)?;
+        let Seated {
+            late,
+            no_sooner,
+            key,
+        } = *seated.get(seat)?;
         let late = late?;
-        let at = latest(roads).max(no_sooner);
+        let key = key.and_then(|from| {
+            let late = match from {
+                Joint::In | Joint::Key => 0,
+                Joint::After(other) | Joint::Lane(other, _) => {
+                    self.nodes.iter().find(|node| node.seat == other)?;
+                    self.arrives[other] + seated[other].late?
+                }
+            };
+            let gain = 1.0;
+            Some(Road { from, late, gain })
+        });
+        let key = key.as_slice();
+        let at = latest(roads).max(latest(key)).max(no_sooner);
         self.nodes.push(Node {
             seat,
             takes: taps(roads, at),
+            keys: taps(key, at),
         });
         self.arrives[seat] = at;
         Some(at + late)
@@ -198,7 +223,8 @@ impl Plan {
 
     /// The furthest back it reads anywhere.
     pub fn reach(&self) -> usize {
-        let all = self.nodes.iter().flat_map(|node| &node.takes);
+        let all = self.nodes.iter();
+        let all = all.flat_map(|node| node.takes.iter().chain(&node.keys));
         all.chain(&self.gives).map(|t| t.back).max().unwrap_or(0)
     }
 }

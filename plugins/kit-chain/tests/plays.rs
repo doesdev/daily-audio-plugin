@@ -1,14 +1,15 @@
 //! Chains of plugins that only wait or turn the sound down, so that
 //! what a chain itself does to the sound is all there is to see.
 
-use kit::Transport;
 use kit_chain::parts::{Kind, Parter};
 use kit_chain::plan::{Joint, Place, Plan, SEATS, STEPS, Seated};
-use kit_chain::stage::{Change, Plays, Post, Seat, Stage, Who};
+use kit_chain::stage::{Change, Ends, Plays, Post, Seat, Song, Stage, Who};
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 64;
+const QUIET: [f32; BLOCK] = [0.0; BLOCK];
 const BACK: usize = 4096;
 
 struct Waits {
@@ -17,7 +18,7 @@ struct Waits {
 }
 
 impl Plays for Waits {
-    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: &Transport) {
+    fn play(&mut self, [l, r]: [&mut [f32]; 2], _: [&[f32]; 2], _: &Song) {
         for (l, r) in l.iter_mut().zip(r) {
             self.kept.push_back([*l, *r]);
             let [a, b] = self.kept.pop_front().unwrap_or_default();
@@ -37,6 +38,7 @@ fn seated(lates: &[usize]) -> [Seated; SEATS] {
     std::array::from_fn(|i| Seated {
         late: lates.get(i).copied(),
         no_sooner: 0,
+        key: None,
     })
 }
 
@@ -57,7 +59,15 @@ impl Set {
             post: Post::default(),
             at: 0,
         };
-        assert!(set.post.send(Box::new(Change { plan, seats })).is_none());
+        assert!(
+            set.post
+                .send(Box::new(Change {
+                    plan,
+                    seats,
+                    at_once: false,
+                }))
+                .is_none()
+        );
         // Past the fade in, with nothing to hear.
         set.play(4096, |_| 0.0);
         assert!(set.post.take().is_some());
@@ -78,7 +88,7 @@ impl Set {
             let mut l: Vec<f32> = (0..size).map(|i| sound(self.at + i)).collect();
             let mut r: Vec<f32> = l.iter().map(|x| -x).collect();
             self.stage
-                .play(&self.post, [&mut l, &mut r], &Transport::default());
+                .play(&self.post, [&mut l, &mut r], [&QUIET; 2], &Song::default());
             for (l, r) in l.iter().zip(&r) {
                 assert_eq!(*l, -r, "block {k}");
             }
@@ -172,7 +182,7 @@ fn what_a_plan_takes_is_never_after_it() {
         for node in &plan.nodes {
             for tap in &node.takes {
                 let there = match tap.from {
-                    Joint::In => true,
+                    Joint::In | Joint::Key => true,
                     Joint::After(seat) | Joint::Lane(seat, _) => run.contains(&seat),
                 };
                 assert!(there, "{what}: {node:?}");
@@ -201,6 +211,7 @@ fn one_plan_fades_to_another_with_no_jump_and_nothing_made_or_freed() {
     let change = Box::new(Change {
         plan,
         seats: Vec::new(),
+        at_once: false,
     });
     set.post.send(change);
     let mut out = vec![0.0f32; 4800];
@@ -211,7 +222,8 @@ fn one_plan_fades_to_another_with_no_jump_and_nothing_made_or_freed() {
                 *l = slow(3000 + at * 48 + i);
                 *r = -*l;
             }
-            set.stage.play(&set.post, [l, r], &Transport::default());
+            set.stage
+                .play(&set.post, [l, r], [&QUIET; 2], &Song::default());
         }
     });
     assert_eq!(made, 0);
@@ -232,7 +244,11 @@ fn one_plan_fades_to_another_with_no_jump_and_nothing_made_or_freed() {
     assert!(set.post.take().is_some());
     let plan = Plan::of(&[Step(1)], &held, late);
     let seats = vec![(0, None)];
-    set.post.send(Box::new(Change { plan, seats }));
+    set.post.send(Box::new(Change {
+        plan,
+        seats,
+        at_once: false,
+    }));
     set.at = 7800;
     let after = set.play(3000, slow);
     for (i, x) in after.iter().enumerate() {
@@ -268,17 +284,25 @@ fn split(kind: Kind, gains: &[f32], sound: &[[f32; 2]]) -> (Vec<[f32; 2]>, usize
     let plan = Plan::of(&[Parted(20, lanes.collect())], &lates, 0);
     let late = plan.late;
     let mut seats: Vec<_> = gains.iter().map(|g| seat(0, *g)).enumerate().collect();
-    let parts = Seat::new(Who::Parts(Box::new(parter)), BACK, BLOCK);
+    let parts = Seat::new(
+        Who::Parts(Box::new(parter), Arc::new(Ends::new(kind))),
+        BACK,
+        BLOCK,
+    );
     seats.push((20, Some(parts)));
     let (mut stage, post) = (Stage::new(RATE, BLOCK, BACK), Post::default());
-    post.send(Box::new(Change { plan, seats }));
+    post.send(Box::new(Change {
+        plan,
+        seats,
+        at_once: false,
+    }));
     let mut out = Vec::new();
     for sound in [&[[0.0; 2]; 4096][..], sound] {
         out.clear();
         for part in sound.chunks(BLOCK) {
             let mut l: Vec<f32> = part.iter().map(|x| x[0]).collect();
             let mut r: Vec<f32> = part.iter().map(|x| x[1]).collect();
-            stage.play(&post, [&mut l, &mut r], &Transport::default());
+            stage.play(&post, [&mut l, &mut r], [&QUIET; 2], &Song::default());
             out.extend(l.iter().zip(&r).map(|(l, r)| [*l, *r]));
         }
     }
@@ -412,4 +436,14 @@ fn the_borders_of_a_split_by_pitch_move_without_a_jump_and_without_being_later()
     assert!(after > before + 6.0, "{before} then {after} dB");
     let steepest = low[2000..].windows(2).map(|w| (w[1] - w[0]).abs());
     assert!(steepest.fold(0.0f32, f32::max) < 0.08);
+}
+
+#[test]
+fn a_lane_beside_others_hears_the_whole_sound() {
+    let places = [Place::Alike(vec![vec![0], vec![1], vec![]])];
+    let plan = Plan::of(&places, &seated(&[0, 0]), 0);
+    let hears = plan.nodes.iter().flat_map(|node| &node.takes);
+    assert!(hears.clone().count() == 2 && hears.clone().all(|tap| tap.gain == 1.0));
+    let gives: f32 = plan.gives.iter().map(|tap| tap.gain).sum();
+    assert!(plan.gives.len() == 3 && (gives - 1.0).abs() < 1e-6);
 }
