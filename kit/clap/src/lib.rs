@@ -7,11 +7,12 @@
 
 #[cfg(windows)]
 mod gui;
+pub mod held;
 mod instance;
 mod params;
 mod ports;
 pub mod testing;
-mod transport;
+pub mod transport;
 
 pub use clap_sys as sys;
 pub use instance::create;

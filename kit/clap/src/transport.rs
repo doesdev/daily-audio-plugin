@@ -36,9 +36,77 @@ pub fn read(t: Option<&clap_event_transport>, rate: f32) -> Transport {
     }
 }
 
+/// The same the other way about: what a plugin that holds another
+/// tells it of where the song is.
+pub fn write(at: &Transport, rate: f32) -> clap_event_transport {
+    let mut t: clap_event_transport = unsafe { std::mem::zeroed() };
+    t.header = clap_event_header {
+        size: size_of::<clap_event_transport>() as u32,
+        time: 0,
+        space_id: CLAP_CORE_EVENT_SPACE_ID,
+        type_: CLAP_EVENT_TRANSPORT,
+        flags: 0,
+    };
+    let beats = |x: f64| (x * CLAP_BEATTIME_FACTOR as f64).round() as i64;
+    let mut say = |has: bool, flag: u32| {
+        if has {
+            t.flags |= flag;
+        }
+    };
+    say(at.playing, CLAP_TRANSPORT_IS_PLAYING);
+    say(at.recording, CLAP_TRANSPORT_IS_RECORDING);
+    say(at.tempo.is_some(), CLAP_TRANSPORT_HAS_TEMPO);
+    say(at.beats.is_some(), CLAP_TRANSPORT_HAS_BEATS_TIMELINE);
+    say(at.sample.is_some(), CLAP_TRANSPORT_HAS_SECONDS_TIMELINE);
+    say(at.signature.is_some(), CLAP_TRANSPORT_HAS_TIME_SIGNATURE);
+    t.tempo = at.tempo.unwrap_or(0.0);
+    t.song_pos_beats = beats(at.beats.unwrap_or(0.0));
+    t.bar_start = beats(at.bar.unwrap_or(0.0));
+    let seconds = at.sample.unwrap_or(0) as f64 / rate as f64;
+    t.song_pos_seconds = (seconds * CLAP_SECTIME_FACTOR as f64).round() as i64;
+    (t.tsig_num, t.tsig_denom) = at.signature.unwrap_or((0, 0));
+    t
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_is_written_is_read_as_it_was() {
+        let rolling = Transport {
+            playing: true,
+            tempo: Some(127.3),
+            beats: Some(1234.5678),
+            sample: Some(7_654_321),
+            signature: Some((7, 8)),
+            bar: Some(1232.0),
+            recording: true,
+            scale: None,
+        };
+        let stopped = Transport {
+            playing: false,
+            sample: None,
+            recording: false,
+            ..rolling
+        };
+        for (what, at) in [
+            ("rolling", rolling),
+            ("stopped", stopped),
+            ("nothing", Transport::default()),
+        ] {
+            for rate in [44_100.0, 48_000.0, 192_000.0] {
+                let mut back = read(Some(&write(&at, rate)), rate);
+                let near = |a: Option<f64>, b: Option<f64>| match (a, b) {
+                    (Some(a), Some(b)) => (a - b).abs() < 1e-8,
+                    (a, b) => a == b,
+                };
+                assert!(near(back.beats, at.beats), "{what}");
+                back.beats = at.beats;
+                assert_eq!(back, at, "{what} at {rate}");
+            }
+        }
+    }
 
     fn transport(flags: u32) -> clap_event_transport {
         let mut t: clap_event_transport = unsafe { std::mem::zeroed() };

@@ -23,8 +23,8 @@ use clap_sys::process::{
 use kit::{BEGIN, Desk, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Spec};
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char, c_void};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 #[repr(C)]
 pub struct Core {
@@ -40,7 +40,7 @@ pub struct Core {
     /// How the plugin reads a state its older build wrote.
     pub adopt: kit::state::Adopt,
     // Stopped, and waited for, when the instance goes.
-    _linking: Option<kit::link::Running>,
+    linking: OnceLock<Option<kit::link::Running>>,
     // The latency activate last told the host of.
     latency: AtomicU32,
     // Whether the host last said it is rendering to a file.
@@ -168,7 +168,7 @@ pub fn create<P: Plugin>(
             },
             host,
             spec,
-            _linking: kit::link::start(&shared, spec),
+            linking: OnceLock::new(),
             shared,
             desk,
             keep,
@@ -221,6 +221,13 @@ unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
     let Some(core) = (unsafe { Core::from(plugin) }) else {
         return false;
     };
+    // Not before now: a copy says nothing to the others, and only here
+    // may the host be asked whether it is one.
+    if core.host_extension::<c_void>(crate::held::COPY).is_some() {
+        core.shared.scope().links.keep_quiet();
+    }
+    core.linking
+        .get_or_init(|| kit::link::start(&core.shared, core.spec));
     let Some(desk) = &core.desk else { return true };
     let host = Asked(core.host);
     core.shared
@@ -339,6 +346,9 @@ unsafe extern "C" fn get_extension(_: *const clap_plugin, id: *const c_char) -> 
         .or_else(|| {
             (id == CLAP_EXT_TRACK_INFO || id == CLAP_EXT_TRACK_INFO_COMPAT)
                 .then_some(&TRACK as *const _ as *const c_void)
+        })
+        .or_else(|| {
+            (id == crate::held::WHO).then_some(&crate::held::SAYS_WHO as *const _ as *const c_void)
         })
         .or_else(|| extension_gui(id))
         .unwrap_or(std::ptr::null())

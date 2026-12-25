@@ -1,0 +1,221 @@
+// A chain as the page holds it, in the form a project keeps it in, and
+// every way of changing it: each gives back a new one and leaves the
+// old as it was, so that undo is only a matter of keeping both. No
+// page in here.
+//
+// A place is where in the chain something goes: `{ at }` for the main
+// road, `{ split, lane, at }` for a lane of the split with that key.
+
+export const MOST = 12
+export const MOST_SPLITS = 4
+export const MOST_LANES = 4
+export const HANDS = 16
+
+export const EMPTY = { form: 1, steps: [], hands: [], solo: null, last: 0 }
+
+export const isSplit = (item) => item.kind === 'split'
+
+export const splitsOf = (chain) => chain.steps.filter(isSplit)
+
+// Every step, those of lanes one lane after another.
+export const stepsOf = (chain) => chain.steps.flatMap((item) => isSplit(item)
+  ? item.lanes.flatMap(({ steps }) => steps)
+  : [item])
+
+export const itemOf = (chain, key) =>
+  [...stepsOf(chain), ...splitsOf(chain)].find((item) => item.key === key)
+
+export const nameOf = (step) => step.plugin || step.name || step.file
+
+// The main road or a lane, by `split` and `lane` of a place.
+const roadOf = (chain, { split, lane }) => split
+  ? splitsOf(chain).find(({ key }) => key === split)?.lanes[lane]?.steps ?? []
+  : chain.steps
+
+const withRoad = (chain, { split, lane }, steps) => split
+  ? {
+      ...chain,
+      steps: chain.steps.map((item) => item.key === split
+        ? {
+            ...item,
+            lanes: item.lanes.map((one, i) => i === lane ? { steps } : one)
+          }
+        : item)
+    }
+  : { ...chain, steps }
+
+export const placeOf = (chain, key) => {
+  const on = (road, more) => {
+    const at = road.findIndex((item) => item.key === key)
+    return at < 0 ? [] : [{ ...more, at }]
+  }
+  return [
+    ...on(chain.steps, {}),
+    ...splitsOf(chain).flatMap((split) => split.lanes.flatMap((lane, i) =>
+      on(lane.steps, { split: split.key, lane: i })))
+  ][0] ?? null
+}
+
+// What stands for a step that has gone is let go with it.
+const tidy = (chain) => {
+  const keys = stepsOf(chain).map(({ key }) => key)
+  return {
+    ...chain,
+    solo: keys.includes(chain.solo) ? chain.solo : null,
+    hands: chain.hands.filter(({ step }) => keys.includes(step))
+  }
+}
+
+const without = (chain, key) => {
+  const place = placeOf(chain, key)
+  return place
+    ? withRoad(chain, place, roadOf(chain, place).filter((_, i) =>
+      i !== place.at))
+    : chain
+}
+
+export const taken = (chain, key) => tidy(without(chain, key))
+
+const put = (chain, place, item) => {
+  const road = roadOf(chain, place)
+  return withRoad(chain, place,
+    [...road.slice(0, place.at), item, ...road.slice(place.at)])
+}
+
+// `item` new to the chain at `place`, with the next number: a number is
+// for good, and one that has gone is never given again.
+export const added = (chain, place, item) => {
+  const key = chain.last + 1
+  return put({ ...chain, last: key }, place, { ...item, key })
+}
+
+// `key` moved to `place`, which is where it is in the chain as it now
+// stands. A split does not go into a lane.
+export const moved = (chain, key, place) => {
+  const from = placeOf(chain, key)
+  const item = itemOf(chain, key)
+  if (!from || (isSplit(item) && place.split)) return chain
+  const same = from.split === place.split && from.lane === place.lane
+  const at = same && place.at > from.at ? place.at - 1 : place.at
+  return same && at === from.at
+    ? chain
+    : put(without(chain, key), { ...place, at }, item)
+}
+
+// One further along the road or back, into and out of nothing.
+export const nudged = (chain, key, by) => {
+  const place = placeOf(chain, key)
+  if (!place) return chain
+  const to = place.at + by
+  return to < 0 || to >= roadOf(chain, place).length
+    ? chain
+    : moved(chain, key, { ...place, at: by > 0 ? to + 1 : to })
+}
+
+export const changed = (chain, key, to) => ({
+  ...chain,
+  steps: chain.steps.map((item) => item.key === key
+    ? { ...item, ...to }
+    : isSplit(item)
+      ? {
+          ...item,
+          lanes: item.lanes.map(({ steps }) => ({
+            steps: steps.map((step) => step.key === key
+              ? { ...step, ...to }
+              : step)
+          }))
+        }
+      : item)
+})
+
+// ---- splits
+
+export const PARTED = [
+  ['alike', 'Side by side', ['One', 'Two', 'Three', 'Four']],
+  ['pitch', 'By pitch', ['Lows', 'Low mids', 'High mids', 'Highs']],
+  ['sides', 'Middle and sides', ['Middle', 'Sides']],
+  ['hits', 'Hits and the rest', ['Hits', 'What follows']]
+]
+const kindOf = (how) => PARTED.find(([kind]) => kind === how) ?? PARTED[0]
+
+export const splitName = ({ split }) => kindOf(split)[1]
+
+export const laneName = ({ split, lanes }, lane) => {
+  const names = kindOf(split)[2]
+  if (split !== 'pitch') return names[lane]
+  return [['Lows', 'Highs'], ['Lows', 'Mids', 'Highs']][lanes.length - 2]
+    ?.[lane] ?? names[lane]
+}
+
+const BORDERS = [[1000], [250, 2500], [150, 800, 4000]]
+
+// `lanes` made `count` long: what was in those that go is put at the
+// end of the last that stays.
+const lanesOf = (lanes, count) => {
+  const over = lanes.slice(count).flatMap(({ steps }) => steps)
+  return Array.from({ length: count }, (_, i) => ({
+    steps: [...(lanes[i]?.steps ?? []), ...(i === count - 1 ? over : [])]
+  }))
+}
+
+// How a split parts the sound, and into how many.
+export const parted = (chain, key, how, count = 2) => {
+  const split = itemOf(chain, key)
+  const lanes = how === 'alike' || how === 'pitch'
+    ? Math.max(2, Math.min(MOST_LANES, count))
+    : 2
+  return changed(chain, key, {
+    split: how,
+    at: how === 'pitch' ? BORDERS[lanes - 2] : [],
+    lanes: lanesOf(split.lanes, lanes)
+  })
+}
+
+// `key` given a road of its own beside an empty one. Only what is on
+// the main road can be.
+export const besides = (chain, key, how = 'alike') => {
+  const place = placeOf(chain, key)
+  if (!place || place.split || splitsOf(chain).length >= MOST_SPLITS) {
+    return chain
+  }
+  const step = itemOf(chain, key)
+  return added(without(chain, key), place, {
+    kind: 'split', split: how, at: BORDERS[0], lanes: lanesOf([{ steps: [step] }], 2)
+  })
+}
+
+// The lanes of a split laid end to end where it was.
+export const joined = (chain, key) => ({
+  ...chain,
+  steps: chain.steps.flatMap((item) => item.key === key && isSplit(item)
+    ? item.lanes.flatMap(({ steps }) => steps)
+    : [item])
+})
+
+// ---- hands
+
+// What the settings page of a step calls a setting stays there: a grip
+// is only which, and from where to where.
+export const gripped = (chain, grip) => {
+  const same = (one) => one.hand === grip.hand && one.step === grip.step &&
+    one.id === grip.id
+  return chain.hands.some(same)
+    ? chain
+    : { ...chain, hands: [...chain.hands, grip] }
+}
+
+export const letGo = (chain, at) =>
+  ({ ...chain, hands: chain.hands.filter((_, i) => i !== at) })
+
+// Which steps come before `key`, for a sidechain to hear: those on the
+// same road, and on the main road before the split it is in.
+export const before = (chain, key) => {
+  const place = placeOf(chain, key)
+  if (!place) return []
+  const main = place.split
+    ? chain.steps.findIndex((item) => item.key === place.split)
+    : place.at
+  const upTo = chain.steps.slice(0, main)
+  const own = place.split ? roadOf(chain, place).slice(0, place.at) : []
+  return [...stepsOf({ steps: upTo }), ...own]
+}

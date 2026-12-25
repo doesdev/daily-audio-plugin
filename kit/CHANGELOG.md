@@ -4,6 +4,11 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- A control can work something that is no setting of the host's (`ownHandle`), and what is done with it, or with anything else of a page's own, is undone in turn with the settings and kept by A and B.
+- A copy of a plugin, made to stand in for it or to be tried on, says nothing to the other instances and sends them no sound, so it is never offered beside the one it copies. One held by another plugin says which instance it is (`kit_clap::held`, `Held::uid`), so it can be looked at where it sits.
+- A plugin that holds others can say what it is made of now (`Hand::made_of`), and make its own copy ready for a test (`kit::look::copy`, `run_through`).
+- A plugin that holds others can open the editor of one (`kit_hold::Editor`), in a window apart from the host's that stays over it and is shut with it (`kit_webui::apart`). It is sized as the editor asks, or by its edge where the editor lets it, and an editor goes with its plugin.
+- A plugin that holds others can tell them where the song is, as its own host tells it (`kit_clap::transport::write`).
 - Every plugin can send its sound to any other of ours, which takes it as its sidechain with nothing routed in the host. A plugin has it with nothing written: fifteen settings of the kit's go after its own (Send, a level, and a mix by band between what came in and what it made), with a tool for them in the header. A plugin with a sidechain has one more for each, and its Sidechain sheet offers Input, Sidechain and Sent, with a list of who there is to take from. `Block` counts as it did, and no id moved.
 - A sender goes by the name a person gives it, or else by its track and plugin as a linked instance does.
 - `Plugin::SENDER` is for a plugin that only sends. `sendParts` gives a page the pieces of the send to lay out itself, and `senderPick` the choice of a sender.
@@ -15,7 +20,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - A person can say what a chain of plugins is made of, ours and others', and give pictures of it (`kit_probe::chain`, `kit_probe::pictures`).
 - `kit_dsp::Fft` can be used from outside the crate.
 - A linked instance tells the others what a person has called it.
-- `kit-hold` holds plugins that are installed on this machine and runs them, ours and other makers' CLAPs alike: their settings in their own words, what they save, how late they are, and their sound a block at a time (`docs/decisions/0019`). It is what Kit Chain will stand on, and no plugin uses it yet.
+- `kit-hold` holds plugins that are installed on this machine and runs them, ours and other makers' CLAPs alike: their settings in their own words, what they save, how late they are, and their sound a block at a time (`docs/decisions/0019`). It is what Kit Chain stands on.
 - A plugin's own side can have work done on the host's own thread (`Hand::on_main`), and keep there what may only be touched there (`Home`).
 - A plugin's own side can say how late what it has made is (`Hand::later`), and the host is asked to start the plugin again when that is later than it was, with the editor open or shut (`docs/decisions/0020`).
 - A plugin that holds more than its settings and its parts can make the copy that a trial is run on (`Side::copier`).

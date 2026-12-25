@@ -11,6 +11,7 @@ use kit_hold::{Held, Library, Moved, Refused, Runs, What};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 use strict::Seen;
 
 #[global_allocator]
@@ -367,4 +368,114 @@ fn what_is_installed_is_listed_by_name_and_not_opened() {
     let names: Vec<&str> = found.iter().map(|one| one.name.as_str()).collect();
     assert_eq!(names, ["first", "Second"]);
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn an_editor_is_put_in_a_window_sized_and_goes_with_its_plugin() {
+    let seen = Arc::new(Seen::default());
+    let mut behind = std::ptr::null();
+    let mut held = Held::of(|host| {
+        behind = host;
+        strict::make(host, &seen)
+    })
+    .unwrap();
+    assert!(held.has_editor());
+
+    let editor = held.editor(1.5).unwrap();
+    assert_eq!(held.editor(1.0).err(), Some(Refused::Showing));
+    assert!(editor.put_in(0x1234 as _).is_ok());
+    assert_eq!(*seen.window.lock().unwrap(), (0x1234, 1.5));
+    assert_eq!(editor.size(), (600, 400));
+    // No smaller than it can be, whatever its window is.
+    assert_eq!(editor.resize((100, 700)), (300, 700));
+
+    assert_eq!(editor.wants(), None);
+    assert!(strict::asks_for_size(behind, 800, 500));
+    assert_eq!(editor.wants(), Some((800, 500)));
+    assert_eq!(editor.wants(), None);
+    strict::says_it_shut(behind);
+    assert!(editor.is_gone());
+
+    // It is made ready to play, and again, with its editor open.
+    drop(held.start(48_000.0, BLOCK).unwrap());
+    drop(held.start(96_000.0, BLOCK).unwrap());
+    seen.calls
+        .lock()
+        .unwrap()
+        .retain(|(name, _, _)| name.starts_with("gui"));
+
+    drop(held);
+    assert_eq!(seen.destroyed.load(Ordering::Relaxed), 1);
+    assert!(editor.is_gone());
+    assert_eq!(
+        editor.resize((500, 500)),
+        (640, 400),
+        "there is nothing to size"
+    );
+    drop(editor);
+    let calls = seen.calls.lock().unwrap().clone();
+    let names: Vec<_> = calls.iter().map(|(name, _, _)| *name).collect();
+    assert_eq!(
+        names[..],
+        [
+            "gui.create",
+            "gui.set_parent",
+            "gui.show",
+            "gui.hide",
+            "gui.destroy",
+            "deactivate",
+            "destroy"
+        ]
+    );
+    assert!(calls.iter().all(|(_, main, audio)| *main && !*audio));
+}
+
+#[test]
+fn an_editor_can_be_opened_again_and_starts_anew() {
+    let seen = Arc::new(Seen::default());
+    let mut behind = std::ptr::null();
+    let make = |host| {
+        behind = host;
+        strict::make(host, &seen)
+    };
+    let held = Held::of(make).unwrap();
+
+    let editor = held.editor(1.0).unwrap();
+    strict::asks_for_size(behind, 800, 500);
+    strict::says_it_shut(behind);
+    drop(editor);
+    let editor = held.editor(1.0).unwrap();
+    assert_eq!((editor.is_gone(), editor.wants()), (false, None));
+}
+
+// The others are asked over the links, which no process keeps to
+// itself: a plugin made for a test says it is here as any does.
+#[test]
+fn one_says_which_it_is_and_a_copy_of_it_says_nothing_to_the_others() {
+    let spec = kit::Spec::of::<Gain>();
+    let other = Arc::new(kit::Shared::new(&spec));
+    let _linking = kit::link::start(&other, spec);
+    let here = |uid| {
+        let peers = other.scope().links.peers();
+        peers.iter().any(|peer| peer.uid == uid)
+    };
+    let copy = library().copy(&library().plugins()[0].id).unwrap();
+    let real = gain();
+    let (real_uid, copy_uid) = (real.uid().unwrap(), copy.uid().unwrap());
+    assert_ne!(real_uid, copy_uid);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !here(real_uid) {
+        assert!(Instant::now() < until, "it never said it was here");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    // Made first, it would have been heard of first.
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!here(copy_uid));
+}
+
+#[test]
+fn another_makers_plugin_is_nobody_the_others_know() {
+    let seen = Arc::new(Seen::default());
+    let held = Held::of(|host| strict::make(host, &seen)).unwrap();
+    assert_eq!(held.uid(), None);
 }

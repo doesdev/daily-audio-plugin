@@ -1,0 +1,169 @@
+# Kit Chain
+
+Kit Chain holds other plugins, up to twelve of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP you have installed. It is free, and it stays free.
+
+![A chain of four plugins with a band playing through it](images/editor.png)
+
+## Getting started
+
+Put Kit Chain on a track as an insert. With nothing in it the sound goes through exactly as it came.
+
+![The editor before anything is in the chain](images/start.png)
+
+Press **Add a plugin** and pick one from the list. It goes at the end of the chain. To put one somewhere else, press the small plus in that gap.
+
+![What there is to put in](images/add.png)
+
+The list is of the CLAP plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. VST3 plugins cannot be held yet. Nor can instruments: notes are not passed on.
+
+## The river
+
+The picture is the sound going through the chain, from left to right, with the lows at the bottom and the highs at the top. Each band of it is one pitch. Bands grow wide where the sound is loud. Where a plugin makes a pitch louder its stretch is lit, and where it makes it quieter it goes dark, so you can see at a glance who does what, and follow a pitch through the whole chain.
+
+Under each stretch is the plugin's name and how much louder or quieter it makes the sound. That is before it is matched, so it is what the plugin itself does.
+
+The river is worked by hand:
+
+- **Press** a stretch to pick it. The sheet below is then about that plugin. Press it again to go back to the whole chain.
+- **Drag it along** to move it. A line shows the gap it will go in.
+- **Pull it down** and let go to rest it: the sound then goes by it. Do the same again to have it play.
+- **Double-click** it to open its own editor, or its settings where it has none.
+
+![Kit Room on its way to a new place](images/moving.png)
+
+With the keyboard, Tab goes from one to the next, the left and right arrows move it, down rests it, up has it play and Delete takes it out. All of it can be undone.
+
+### Changing it while it plays
+
+Nothing you do to the chain stops the music. A plugin that is moved is stood in for by a copy of itself that has already heard the last two seconds of what it will hear in its new place, so that a room comes in with the room already sounding and a compressor already holding. You hear a short fade from one to the other. Then the real one takes over from its copy, so what you see in its editor is what you hear.
+
+A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved.
+
+A plugin that needs time to look ahead makes the chain later. Your host is told, and keeps the track in time with the rest. Some hosts only take that in when they next start the plugin, and until then the foot of the glass says **It changes when the host next starts it**.
+
+## One plugin in the chain
+
+![Kit Valve picked](images/light.png)
+
+- **Plays**: off, it rests.
+- **Matched**: what comes out of it is brought to as loud as what went in, so you judge what it does and not that it is louder. It is on from the start. A plugin that is there to change the level, a gate or a fader, wants it off.
+- **Mix**: how much of the plugin you hear against what went into it. The button beside it sets that by pitch, as described under Mix by band.
+- **Trim**: turns what comes out of it up or down, after the matching, from -24 to +24 dB.
+- **What it does by pitch**: how much louder or quieter it makes each pitch now. The number at the top is the height of the picture.
+- **Its editor**: the plugin's own window, where it has one. It floats over your host's and closes with Kit Chain's.
+- **Its settings**: everything it can be set to, in its own words. Type in the field to find one.
+- **Solo**: hear the sound as it leaves this plugin, with nothing that comes after it.
+- **More**: part the sound here, never run a copy of it, or take it out.
+
+![The settings of a held plugin](images/settings.png)
+
+### What its sidechain hears
+
+A plugin with a sidechain has one more list in its foot. It can hear the track's sidechain, what comes into the chain, or what comes out of any plugin before it. A compressor late in the chain can be worked by the sound as it was at the start, say.
+
+Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**.
+
+## Parting the sound
+
+Pick a plugin, press **More**, and choose a way to part the sound there. The river parts, the plugin you picked is in the first lane, and each lane takes plugins of its own.
+
+![Parted by pitch, with one plugin for the highs and two for the lows](images/split.png)
+
+| | What each lane gets |
+|---|---|
+| Side by side | The whole sound, in each of two to four lanes, shared out so that lanes with nothing in them add up to what came in |
+| By pitch | Two to four parts of the spectrum. **Border** is where one ends and the next begins |
+| Middle and sides | What the two speakers share, and what they do not |
+| Hits and the rest | The start of every hit, and all that goes on after it |
+
+Lanes with nothing in them add back to the sound that came in, closer than anyone could hear. Parting by pitch makes the chain about 5 ms late with its border at 900 Hz, more with one lower down, and hits and the rest about 4 ms. The other two add nothing.
+
+Press the line over the lanes to change how the sound parts, how many lanes there are and where the borders are. **One road again** puts all its plugins in one row. There can be four of these in a chain, one after another and not one inside another.
+
+![The same in the light theme](images/split-light.png)
+
+## What would be missed
+
+With music playing, press **What would be missed**. The last two seconds are played again, unheard, through a copy of the chain: once whole, and once without each plugin in turn. Each then wears how far the sound is from the whole without it, once both are as loud. A big number is a plugin that is doing a lot. A small one is a plugin you could take out and hardly hear gone.
+
+![What each plugin is worth to this sound](images/missed.png)
+
+It is about those two seconds. A plugin that only works in the chorus is worth nothing in the verse, so ask where it matters. A sound with chance in it, such as a chorus that drifts, is a little different every time it is played, and a number under one decibel can be only that. It is a measure and not a judgement: a gentle plugin with a small number may be the one that makes the song.
+
+The numbers go when you change the chain, since they were about the one before. Press it again to put them away yourself.
+
+![The same in the light theme](images/missed-light.png)
+
+## Hands
+
+Your host cannot see inside the chain, so Kit Chain has sixteen Hands it can see. Each can move any settings of any plugins inside, and can be automated or put on a knob.
+
+![Hand 1, which moves the valve's Bias](images/hands.png)
+
+Press **Hands**, choose one, press **Learn**, then move a setting, in the plugin's own editor or in its settings here. It is now on that Hand. Do it again to add more: one Hand can move several, and all the Hands together can hold 32. For each you set where it is with the Hand at 0% and at 100%, and they may be either way round. **Let go** takes it off.
+
+The first two that hold something are on the sheet, by the name of what they move. In a host's list they are **Hand 1**, **Hand 2**, **Hand 3**, **Hand 4**, **Hand 5**, **Hand 6**, **Hand 7**, **Hand 8**, **Hand 9**, **Hand 10**, **Hand 11**, **Hand 12**, **Hand 13**, **Hand 14**, **Hand 15** and **Hand 16**.
+
+## The whole chain
+
+**Input** and **Output** are the two rings of the one knob, each from -24 to +24 dB. Input is how hard the chain is pushed. With **Link levels** on, the button in the middle of the knob, turning Input up turns Output down by as much. **In** and **Out** beside it are the peaks before and after.
+
+**Mix** blends the whole chain with the sound that came in, lined up however late the chain is. **Match** brings what comes out of the whole chain to as loud as what came in, before Output. **Bypass** is the button at the top right, and your host's own bypass.
+
+### Mix by band
+
+The small round button beside a Mix opens it by pitch: all of the effect in the low mids and none in the bass, say. It is there for the whole chain and for each plugin in it. Double-click the picture to cut it into bands, up to six, drag a band up or down to set it and a border to move it. More than one band makes the sound 5 to 40 ms later, which the sheet says.
+
+In a host's list the whole chain's are **Bands**, **Border 1**, **Border 2**, **Border 3**, **Border 4**, **Border 5**, and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**.
+
+## Projects, undo and presets
+
+Your project keeps the chain, everything round each plugin, and everything each plugin saves. If a plugin is not on the computer you open it on, its place is kept with all its settings, the sound goes by it, and it plays again once it is installed.
+
+![A plugin that is not here](images/missing.png)
+
+Undo, and **A B**, cover the chain and what is round each plugin. Undo covers a held plugin's settings when you move them in Kit Chain, but not what you turn in its own editor. A and B do not keep what is inside the plugins. There are no presets of a whole chain yet: save the track, or copy Kit Chain from one track to another.
+
+## Seen from outside
+
+Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere.
+
+## What to know
+
+**A plugin in the chain runs inside your host.** One that crashes takes the host with it, as it would on a track of its own. If that happens while Kit Chain is starting a plugin, it remembers which, and that one stays resting when you open the project again and says why. **Try it again** gives it another chance.
+
+**A plugin that goes wrong is left out.** If one gives out something that is not a sound, or something forty decibels over full scale, it is gone by from that moment and says so.
+
+**It costs next to nothing of its own**: about a seventh of a percent of one core, and as much again for each plugin on top of what that plugin itself costs. Parting the sound into hits and the rest costs about two percent.
+
+**What renders is what each plugin renders.** Every plugin inside is told when your host is rendering.
+
+**A file in use cannot be replaced.** While your host is open the files of the plugins it holds are in use, so close it before you update them.
+
+## Troubleshooting
+
+**A plugin I have is not in the list.** Only CLAPs are listed, from the two folders the format names and any in `CLAP_PATH`. Many makers put the CLAP beside the VST3 only if you ask their installer to.
+
+**A plugin seems to do nothing.** See whether it is resting, whether another is on Solo, and whether its Mix is up. If it is there to change the level, switch **Matched** off.
+
+**The river does not move.** Nothing is playing, or your host rests a silent track.
+
+**Its editor does not open.** The foot of the glass says why. Its settings are still there under **Its settings**.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Kit Chain, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Kit Chain from the list. Picking it there also works on its own: Kit Chain is then switched on for you.
+
+What you hear from Kit Chain is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what the chain makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Chain". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

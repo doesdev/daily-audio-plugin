@@ -1,0 +1,70 @@
+{
+  "plugin": "kit-chain",
+  "kind": "Plugin that holds a chain of others, free",
+  "leaders": [
+    {
+      "who": "Ravine DSP Inter::State",
+      "does": "Paid. Three racks of eight plugins, VST3 and AU, in series, side by side or by band; level matching of each that runs all the time by peak, RMS or LUFS; a scope and an analyser with a plugin's input laid over its output; eight scenes a plugin, morphed between; eight macros, modulators, presets of a slot, a rack or the whole; oversampling a slot",
+      "source": "https://www.ravinedsp.com/features"
+    },
+    {
+      "who": "Blue Cat's PatchWork",
+      "does": "Paid. Up to 64 plugins, VST, VST3 and AU, in series and in eight rows side by side, latency made up for, 40 mapped controls, presets of the whole, and an undo that can follow what is done inside a plugin",
+      "source": "https://www.bluecataudio.com/Doc/Product_PatchWork/"
+    },
+    {
+      "who": "dime, by time off audio",
+      "does": "Paid. Parts the sound into hits and what is held, with up to four plugins on each, a solo for each and a balance between them",
+      "source": "https://www.kvraudio.com/product/dime-tt-by-time-off-audio"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "meets",
+      "note": "The sound at every joint of the chain at once, by pitch, and worked by hand: the leaders draw one plugin, one rack or the whole. For one plugin alone Inter::State's scope and analyser are finer than the 32 bars here."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift, and so are those inside a held plugin."
+    },
+    "compare": {
+      "verdict": "under",
+      "note": "Undo and A and B keep the layout, what is on and each step's Mix and trim. What is turned in a held plugin's own editor is not in the undo, which PatchWork can do; A and B do not keep settings inside held plugins; and there are no scenes, which Inter::State has. Next: what a held plugin saves, kept by A and B."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every control says what it does, a step that is not playing says why, and a chain can be asked what each part of it is worth."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look, one tone, purple only for the step in hand."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "None of its own and none of a whole chain, which both leaders have. Next: a preset that carries the chain and what each plugin in it saves."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike; a step can be put on the middle or the sides alone by parting the sound there, and any step solos",
+    "tube": "It models no valve; Kit Valve can be put in it",
+    "transformer": "It models no transformer; Kit Iron can be put in it",
+    "quality": "It bends nothing itself, and each plugin in it has its own",
+    "levels": true,
+    "stereo": "It changes neither side itself; parting the sound into the middle and the sides leaves both as they came",
+    "bands": true,
+    "follow": "It follows nothing itself: its sidechain goes to the plugins in it, each of which says how it follows",
+    "eq": "It shapes no tone itself; Kit EQ can be put in it",
+    "coil": "It has no band made by a coil; the plugins that do can be put in it",
+    "render": "It makes nothing cheaper while playing, and tells every plugin in it when a render is on, so that each takes its own full path",
+    "dither": "Dither is done once, last of all: a plugin that ends a chain and has it, Brimful, can be put last in it",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play; each plugin in it has its own",
+    "send": true,
+    "sent": true
+  }
+}

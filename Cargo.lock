@@ -1153,6 +1153,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-chain"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-hold",
+ "kit-probe",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+ "libloading",
+ "serde_json",
+]
+
+[[package]]
 name = "kit-clap"
 version = "0.1.0"
 dependencies = [

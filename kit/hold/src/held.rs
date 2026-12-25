@@ -1,6 +1,7 @@
 //! One plugin, as the thread that made it has it.
 
-use crate::host::{self, Host};
+use crate::editor::Shown;
+use crate::host::{self, Host, WHO, Who};
 use crate::runs::{Events, Moved, Runs, Shape};
 use crate::{Refused, words};
 use clap_sys::ext::audio_ports::*;
@@ -14,8 +15,10 @@ use clap_sys::ext::track_info::*;
 use clap_sys::host::clap_host;
 use clap_sys::plugin::clap_plugin;
 use clap_sys::stream::{clap_istream, clap_ostream};
+use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::marker::PhantomData;
+use std::rc::Rc;
 use std::sync::Arc;
 
 // The plugin and its host, which both halves have.
@@ -33,7 +36,7 @@ impl Made {
         unsafe { &*self.plugin }
     }
 
-    fn extension<T>(&self, id: &CStr) -> Option<&T> {
+    pub fn extension<T>(&self, id: &CStr) -> Option<&T> {
         let get = self.raw().get_extension?;
         unsafe { (get(self.plugin, id.as_ptr()) as *const T).as_ref() }
     }
@@ -83,6 +86,8 @@ pub struct Held {
     shape: Shape,
     // Between being made ready to play and being let rest.
     ready: bool,
+    // Its editor, while that is open and after.
+    shown: RefCell<Option<Rc<Shown>>>,
     _here: PhantomData<*const ()>,
 }
 
@@ -90,7 +95,22 @@ impl Held {
     /// One made by `make`, which is given its host. For a plugin from
     /// a file, `Library::make`.
     pub fn of(make: impl FnOnce(*const clap_host) -> *const clap_plugin) -> Result<Self, Refused> {
-        let host = Host::new();
+        Self::with(Host::new(false), make)
+    }
+
+    /// The same as a copy of another, which it stands in for or is
+    /// tried in place of: one of ours then says nothing to the others
+    /// and sends them no sound. Another maker's knows no difference.
+    pub fn copy_of(
+        make: impl FnOnce(*const clap_host) -> *const clap_plugin,
+    ) -> Result<Self, Refused> {
+        Self::with(Host::new(true), make)
+    }
+
+    fn with(
+        host: Box<Host>,
+        make: impl FnOnce(*const clap_host) -> *const clap_plugin,
+    ) -> Result<Self, Refused> {
         let plugin = make(host.raw());
         if plugin.is_null() {
             return Err(Refused::WouldNotStart);
@@ -100,6 +120,7 @@ impl Held {
             made: Arc::new(made),
             shape: Shape::default(),
             ready: false,
+            shown: RefCell::default(),
             _here: PhantomData,
         };
         let init = held.raw().init.ok_or(Refused::WouldNotStart)?;
@@ -109,6 +130,18 @@ impl Held {
         }
         held.shape = held.asked_shape();
         Ok(held)
+    }
+
+    pub(crate) fn made(&self) -> &Arc<Made> {
+        &self.made
+    }
+
+    pub(crate) fn shown(&self) -> Option<Rc<Shown>> {
+        self.shown.borrow().clone()
+    }
+
+    pub(crate) fn shows(&self, shown: Rc<Shown>) {
+        *self.shown.borrow_mut() = Some(shown);
     }
 
     fn raw(&self) -> &clap_plugin {
@@ -156,6 +189,14 @@ impl Held {
         let has = unsafe { ext.count?(self.at(), true) } > 0
             && unsafe { ext.get?(self.at(), 0, true, &mut info) };
         Some(has && info.supported_dialects & CLAP_NOTE_DIALECT_MIDI != 0)
+    }
+
+    /// The number one of ours goes by among the others while it lives,
+    /// for whoever would look at it (`kit::look`). `None` for another
+    /// maker's, and for one of ours that was built before it could say.
+    pub fn uid(&self) -> Option<u64> {
+        let who = self.made.extension::<Who>(WHO)?;
+        Some(unsafe { who.uid?(self.at()) }).filter(|uid| *uid != 0)
     }
 
     /// How many channels its sound has, in and out.
@@ -361,6 +402,9 @@ impl Held {
 
 impl Drop for Held {
     fn drop(&mut self) {
+        if let Some(shown) = self.shown() {
+            shown.close();
+        }
         if !self.rest() {
             // Its other half is still in the audio thread's hands: it
             // is left alive for good, which costs what it holds. To

@@ -301,7 +301,7 @@ Every plugin can be looked at by another (`kit::look`, `docs/decisions/0018`), w
 
 ### Holding another plugin
 
-`kit-hold` runs plugins that are installed on the machine, ours and other makers', as a host does (`docs/decisions/0019`). It is what Kit Chain will stand on. `kit_hold::installed(&kit_hold::folders())` lists what there is by the names of the files and opens none of it. `Library::open(file)` opens one, or says why not in words a page can show, and `library.make(id)` gives a `Held`.
+`kit-hold` runs plugins that are installed on the machine, ours and other makers', as a host does (`docs/decisions/0019`). It is what Kit Chain stands on (`docs/decisions/0021`). `kit_hold::installed(&kit_hold::folders())` lists what there is by the names of the files and opens none of it. `Library::open(file)` opens one, or says why not in words a page can show, and `library.make(id)` gives a `Held`.
 
 A `Held` belongs to the thread that made it: `settings`, `value`, `words` and `read` in the plugin's own words, `save` and `open`, `latency`, `tail`, `rendering`, `on_track`, and `tend`, which has to be called now and then and says what the plugin has asked for. `held.start(rate, block)` gives a `Runs` for the audio thread: fill `input` and `key`, move settings with `set`, and `block` plays, with nothing allocated on this side. Let the `Runs` go, off the audio thread, to stop it.
 

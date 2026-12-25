@@ -373,6 +373,15 @@ impl Hand<'_> {
         }
     }
 
+    /// Says what this instance is made of to whoever looks at it, for
+    /// one that holds others: as `look::CHAIN` in a project has it,
+    /// with the number each goes by now.
+    pub fn made_of(&self, chain: &str) {
+        if let Some(shared) = self.0.shared.upgrade() {
+            shared.scope().looks.made_of(chain);
+        }
+    }
+
     /// The other instances of ours that are open, and the way to look
     /// at one: a side may give it to a thread of its own.
     pub fn others(&self) -> Others {

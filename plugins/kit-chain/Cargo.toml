@@ -1,0 +1,45 @@
+[package]
+name = "kit-chain"
+version = "0.1.0"
+description = "Several plugins as one, in any order, changed as they play"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Named after the plugin: cargo puts every package's examples in one
+# folder, so a second plugin's `spec` would overwrite this one's.
+[[example]]
+name = "kit-chain-spec"
+path = "examples/spec.rs"
+
+[[example]]
+name = "kit-chain-demo"
+path = "examples/demo.rs"
+
+[[example]]
+name = "kit-chain-scenes"
+path = "examples/scenes.rs"
+
+# A plugin in a file of its own, for the tests to put in a chain.
+[[example]]
+name = "kit-chain-held-step"
+path = "examples/held-step.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+kit = { workspace = true }
+kit-dsp = { workspace = true }
+kit-vst3 = { workspace = true }
+kit-clap = { workspace = true }
+kit-webui = { workspace = true }
+kit-hold = { workspace = true }
+kit-probe = { workspace = true }
+serde_json = "1"
+
+[dev-dependencies]
+libloading = "0.8"
+kit-test = { workspace = true }
