@@ -207,7 +207,7 @@ checksum = "a76abbdb2907f6fd97fb6bc0b7be96b77d328f2dd9669d1075cc03369ed22154"
 
 [[package]]
 name = "cleave"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1317,7 +1317,7 @@ dependencies = [
 
 [[package]]
 name = "kit-valve"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1893,7 +1893,7 @@ dependencies = [
 
 [[package]]
 name = "rough-patch"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2106,7 +2106,7 @@ dependencies = [
 
 [[package]]
 name = "shiver"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2208,7 +2208,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stillglow"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2547,7 +2547,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undertow"
-version = "0.11.0"
+version = "0.11.1"
 dependencies = [
  "kit",
  "kit-clap",
