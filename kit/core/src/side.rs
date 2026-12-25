@@ -27,7 +27,7 @@
 //! instance goes. A side's calls are made one at a time, and the page
 //! waits while one runs, so long work is the side's to do elsewhere.
 
-use crate::{Keep, Plugin, Shared};
+use crate::{Keep, Peer, Plugin, Shared};
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -307,10 +307,60 @@ impl Hand<'_> {
         asked.push_back((now, ask));
     }
 
+    /// The other instances of ours that are open, and the way to look
+    /// at one: a side may give it to a thread of its own.
+    pub fn others(&self) -> Others {
+        Others(self.0.shared.clone())
+    }
+
     /// How many messages `process` sent back that there was no room
     /// for, since the instance was made.
     pub fn dropped(&self) -> u64 {
         self.0.back.as_ref().map_or(0, |back| back.dropped())
+    }
+}
+
+/// The instances of ours that are open, from one of them.
+#[derive(Clone)]
+pub struct Others(Weak<Shared>);
+
+impl Others {
+    /// This instance as the others know it.
+    pub fn me(&self) -> u64 {
+        self.0.upgrade().map_or(0, |s| s.scope().links.own())
+    }
+
+    /// The number a project keeps for this instance.
+    pub fn my_id(&self) -> u64 {
+        self.0.upgrade().map_or(0, |s| s.scope().sends.known().0)
+    }
+
+    /// This instance's own track, as its host says.
+    pub fn my_track(&self) -> String {
+        self.0
+            .upgrade()
+            .map_or(String::new(), |s| s.scope().links.track())
+    }
+
+    /// Every other one heard from lately.
+    pub fn here(&self) -> Vec<Peer> {
+        self.0
+            .upgrade()
+            .map_or(Vec::new(), |s| s.scope().links.peers())
+    }
+
+    /// Asks the instance `uid`, which may be this one, to let itself
+    /// be looked at. Asked again now and then until `Look::here`: what
+    /// one says to another may be lost.
+    pub fn have_look(&self, uid: u64) {
+        let Some(shared) = self.0.upgrade() else {
+            return;
+        };
+        let scope = shared.scope();
+        match uid == scope.links.own() {
+            true => scope.looks.wanted(),
+            false => scope.links.have_look(uid),
+        }
     }
 }
 
@@ -599,6 +649,7 @@ mod tests {
             keys: 0,
             category: crate::Category::Other,
             reopened: |_, _| {},
+            try_out: |_, _| None,
         }
     }
 

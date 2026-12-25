@@ -9,7 +9,8 @@
     "bundle": "node scripts/bundle.js",
     "release": "node scripts/release.js",
     "setup": "node scripts/setup.js",
-    "gallery": "node scripts/gallery.js"
+    "gallery": "node scripts/gallery.js",
+    "captures": "node scripts/captures.js"
   },
   "devDependencies": {
     "mvt": "^5.0.0"

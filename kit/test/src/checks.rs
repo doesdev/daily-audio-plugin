@@ -3,7 +3,7 @@
 
 use crate::budget::{self, allocations, cost};
 use crate::signals;
-use kit::{Board, Event, Named, Plugin, Role, Runner, Shared, Spec, Transport};
+use kit::{Board, Event, Keep, Named, Plugin, Role, Runner, Shared, Spec, Transport};
 use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
@@ -1450,6 +1450,91 @@ pub fn what_it_sends_is_what_it_makes<P: Plugin>() {
         let off = worst(&sent[ch][from..], &out[of(ch)][from..]);
         assert!(off < 1e-6, "what is sent is {off} off what is made");
     }
+}
+
+/// Any plugin can be looked at by another (`kit::look`), and being
+/// looked at changes nothing that is heard and allocates nothing. What
+/// is seen is what came in, as late as the plugin is, beside what went
+/// out, and its settings; and a copy of it given the same sound does
+/// what it does.
+pub fn looked_at_it_is_what_it_was<P: Plugin>() {
+    const BLOCK: usize = 256;
+    if P::INFO.audio_out == 0 {
+        return;
+    }
+    let spec = Spec::of::<P>();
+    let input: Vec<Vec<f32>> = wide(RATE).into_iter().collect();
+    let n = input[0].len().min(kit::look::HELD) / BLOCK * BLOCK;
+    let notes = notes::<P>(RATE);
+    let board = Arc::new(Board::own(2));
+    let (_quiet, mut plain) = seated::<P>(&board, &[], BLOCK);
+    let (seen, mut runner) = seated::<P>(&board, &[], BLOCK);
+    let keep = Arc::new(Keep::of::<P>());
+    let room = Arc::new(kit::look::Room::own());
+    seen.scope().looks.open(spec, &keep);
+    seen.scope().looks.open_in(room.clone());
+    let look = kit::look::Look::into(room);
+    let tending = kit::link::tend_looks(&seen);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !look.here() {
+        assert!(std::time::Instant::now() < until, "it was never looked at");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    let mut heard = [vec![0.0; n], vec![0.0; n]];
+    let mut out = [vec![0.0; n], vec![0.0; n]];
+    let mut made = 0;
+    for start in (0..n).step_by(BLOCK) {
+        song(&mut plain, &input, start, BLOCK, &notes, &mut heard);
+        made += allocations(|| song(&mut runner, &input, start, BLOCK, &notes, &mut out));
+    }
+    assert_eq!(made, 0, "allocations or frees while it is looked at");
+    assert_eq!(heard, out, "being looked at is heard");
+
+    let of = |ch: usize| ch.min(P::INFO.audio_out as usize - 1);
+    let late = look.late() as usize;
+    let takes = P::INFO.audio_in as usize;
+    let there = look.read(0, n, |i, frame| {
+        for ch in 0..2 {
+            assert_eq!(frame[2 + ch], out[of(ch)][i], "what went out, frame {i}");
+            let came = match i.checked_sub(late) {
+                Some(at) if takes > 0 => input[ch.min(takes - 1)][at],
+                _ => 0.0,
+            };
+            assert_eq!(frame[ch], came, "what came in, frame {i}");
+        }
+    });
+    assert!(there, "all of it is there");
+    let about = look.about();
+    let values = look.values();
+    assert_eq!(
+        about.settings(),
+        spec.params.len(),
+        "every setting is told of"
+    );
+    assert_eq!(values.len(), about.rows.len(), "and each has a value");
+    for (row, (param, norm)) in about.rows.iter().zip(spec.params.iter().zip(&values)) {
+        assert_eq!(row.text(*norm), param.display(*norm), "{}", param.key);
+    }
+    drop(tending);
+    if takes == 0 {
+        return;
+    }
+    // A copy of it, made as often as it is asked for, is a plugin like
+    // any other: it makes numbers, and the same ones each time.
+    let trial = kit::look::Trial {
+        rate: RATE,
+        block: BLOCK,
+        rendering: false,
+        values,
+        parts: keep.parts(),
+        sound: std::array::from_fn(|ch| input[ch.min(input.len() - 1)][..n / 4].to_vec()),
+    };
+    let go_on = std::sync::atomic::AtomicBool::new(false);
+    let tried = || (spec.try_out)(&trial, &go_on).expect("nothing stopped it");
+    let (one, other) = (tried(), tried());
+    assert!(one.sound.iter().flatten().all(|x| x.is_finite()));
+    assert_eq!(one.sound, other.sound, "two copies differ");
+    assert_eq!(one.late, runner.latency());
 }
 
 /// A plugin with a sidechain is worked by one sent to it exactly as by

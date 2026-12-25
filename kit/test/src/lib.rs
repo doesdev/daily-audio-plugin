@@ -3,6 +3,7 @@
 //! test for each check in `checks`. Its own behaviour it tests itself,
 //! with the signals and the WAV writer here.
 
+pub mod again;
 pub mod budget;
 pub mod checks;
 pub mod heard;
@@ -158,6 +159,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn looked_at_it_is_what_it_was() {
+            $crate::checks::looked_at_it_is_what_it_was::<$plugin>();
+        }
+
+        #[test]
         fn a_sent_sidechain_works_it_as_a_routed_one() {
             $crate::checks::a_sent_sidechain_works_it_as_a_routed_one::<$plugin>();
         }
@@ -184,6 +190,14 @@ macro_rules! suite {
                     $crate::checks::hiss_under_a_low_note::<$plugin>(rate, rendering)
                 );
             }
+        }
+
+        // Not a check: runs a capture of Kit Introspect's through the
+        // plugin as it is now, for `npm run captures -- replay`.
+        #[test]
+        #[ignore]
+        fn a_capture_run_again() {
+            $crate::again::asked::<$plugin>();
         }
 
         #[test]

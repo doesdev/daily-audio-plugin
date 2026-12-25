@@ -1,6 +1,6 @@
 [package]
 name = "kit-send"
-version = "0.1.0"
+version = "0.2.0"
 description = "Sends a track to any Daily Audio Plugin as its sidechain"
 edition.workspace = true
 license.workspace = true
@@ -25,6 +25,8 @@ kit = { workspace = true }
 kit-vst3 = { workspace = true }
 kit-clap = { workspace = true }
 kit-webui = { workspace = true }
+kit-probe = { workspace = true }
+serde_json = "1"
 
 [dev-dependencies]
 kit-test = { workspace = true }

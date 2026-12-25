@@ -235,6 +235,7 @@ impl<P: Plugin> Processor<P> {
         shared.scope().links.keep_in(defaults);
         shared.scope().sends.open();
         let keep = Arc::new(Keep::of::<P>());
+        shared.scope().looks.open(spec, &keep);
         let desk = Desk::of::<P>(&shared, &keep);
         Self {
             spec,

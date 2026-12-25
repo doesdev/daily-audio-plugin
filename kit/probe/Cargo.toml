@@ -1,0 +1,12 @@
+[package]
+name = "kit-probe"
+version = "0.1.0"
+description = "What something does to a sound, measured from what went in and what came out"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+kit-dsp = { workspace = true }
+serde_json = "1"

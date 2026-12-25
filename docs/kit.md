@@ -290,6 +290,12 @@ A plugin takes it in three places. In `PARAMS`, the bands' settings: A plugin wi
 
 `kit_dsp::Frames::new(Frames::size_for(rate, ms))` and then `next(first, second, |spectra| ..)` a sample take two sounds apart and put them back together, `delay()` samples late: a frame and a sixteenth. The function is called once a frame, every `step()` samples, with the two spectra to change where they stand: bin `k` is at `k * rate / size()` Hz. The two share one transform, so an effect steered by a second sound has it nearly free, and one with no second sound gives nought. Left alone, both come back as they were. Measure in it and change in the same call, so the change lies over exactly what was measured. Keep a gain smooth from bin to bin: one that jumps smears in time. Roundabout is the first plugin on it (43 ms frames).
 
+### Being looked at, and looking
+
+Every plugin can be looked at by another (`kit::look`, `docs/decisions/0018`), with nothing written: what comes in beside what goes out, its settings and each move of one, what it costs, its saved state, and a trial of a sound on a copy of it that nobody hears. The suite's `looked_at_it_is_what_it_was` holds it to sounding the same meanwhile. The one looking is a plugin with a side: `hand.others().here()` says who is open and `hand.others().have_look(uid)` gives a `Look` at one. It keeps the look alive with `go_on()`, at least once in four seconds.
+
+`kit-probe` is what is made of it: `against` reads gain, phase and what was added from whatever is playing; `sweep`, `tones` and `levels` make test sounds and read what came back; `late` finds how late a sound is; `chain` and `pictures` are what a person says a chain is. None of it is for the audio thread. Kit Introspect is both of these with a face, and what it writes down is in `docs/captures.md`.
+
 ### The partials of a frame
 
 `kit_dsp::find_partials(sizes, peaks, into, hz, &PartialShape { .. })` takes the amplitudes of a frame's bins, `hz` apart, and puts the loudest partials in `into`, loudest first, as a pitch and an amplitude, and says how many. A partial is a peak whose top is found from the parabola through its three bins in dB; the shape says how far under the loudest and how quiet a peak may be and still count, the highest pitch looked for, and how close and how much louder a neighbour must be for a peak to be its window's skirt. `peaks` is room to work in, made with half the bins' capacity in `prepare`, so nothing is allocated. Rough Patch reads roughness from what it finds, and Seating Plan tells a chord's notes apart by it.

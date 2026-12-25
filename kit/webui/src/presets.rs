@@ -10,18 +10,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Where this plugin's presets are kept: under the roaming application
-/// data on Windows, the configuration folder elsewhere.
+/// Where this plugin's presets are kept.
 pub fn dir(spec: &Spec) -> Option<PathBuf> {
-    let home = || std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config"));
-    let base = std::env::var_os("APPDATA")
-        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .or_else(home)?;
-    Some(
-        // Not the vendor's name: see `kit::HOME`.
-        base.join(kit::HOME).join(spec.info.name).join("Presets"),
-    )
+    Some(kit::defaults::home()?.join(spec.info.name).join("Presets"))
 }
 
 /// The file a preset called `name` is kept in: the name with anything
@@ -150,6 +141,7 @@ mod tests {
             keys: 0,
             category: kit::Category::Other,
             reopened: |_, _| {},
+            try_out: |_, _| None,
         }
     }
 

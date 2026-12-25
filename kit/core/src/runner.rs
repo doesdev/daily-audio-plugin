@@ -755,6 +755,8 @@ impl<P: Plugin> Runner<P> {
             let width = Spec::of::<P>().key_in as usize;
             post.take(n, at, &self.params, &mut self.keys, width, &scope.sends);
         }
+        // Timed only while someone is looking.
+        let began = self.scope.as_ref().and_then(|s| s.looks.clock());
         self.plugin.process(&mut Block {
             frames: n,
             ins: &self.ins,
@@ -780,6 +782,7 @@ impl<P: Plugin> Runner<P> {
             rate: self.rate,
         });
         self.kept_is_new = false;
+        let took = began.map(|began| began.elapsed());
 
         self.hold_back(n, fine);
         self.fade_to_dry(n);
@@ -794,6 +797,20 @@ impl<P: Plugin> Runner<P> {
                 &self.outs,
                 late,
                 &scope.sends,
+            );
+            if P::SENDER {
+                let outs = &mut self.outs;
+                scope.looks.play(n, self.rate, self.rendering, outs);
+            }
+            scope.looks.write(
+                n,
+                self.rate,
+                at,
+                late,
+                self.rendering,
+                took,
+                [&self.ins, &self.outs],
+                [&self.params, &self.meters],
             );
         }
         for e in &self.sent {

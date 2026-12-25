@@ -10,6 +10,7 @@ import {
 import {
   STEPS, named, seats, sentDb, stepHz, stepsOf, tallOf
 } from './flow.js'
+import { chainTask } from './chain.js'
 
 // How much of the glass's width the sound by pitch has.
 const SOUND = 0.6
@@ -140,6 +141,6 @@ mount((ui) => {
           h('div.kit-send-head', {},
             h('span.kit-title', {}, 'Send mix'), parts.cost, parts.one),
           parts.strip)),
-      foot(ui, parts.on))
+      foot(ui, parts.on, chainTask()))
   ]
 }, { presets: PRESETS })

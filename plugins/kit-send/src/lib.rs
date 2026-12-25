@@ -5,8 +5,10 @@
 //! of the others on it can be sent too. The sending itself is the
 //! kit's, before and after `process`: here the sound only passes.
 
+pub mod chain;
+
 use kit::level::{peak, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Role, meter};
+use kit::{Asset, Block, Info, Param, Plugin, Role, Side, meter};
 
 // Index into PARAMS, for `Block`.
 pub const BYPASS: usize = 0;
@@ -55,11 +57,25 @@ impl Plugin for KitSend {
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/flow.js", "text/javascript", include_str!("../ui/flow.js")),
+        (
+            "/chain.js",
+            "text/javascript",
+            include_str!("../ui/chain.js"),
+        ),
+        (
+            "/steps.js",
+            "text/javascript",
+            include_str!("../ui/steps.js"),
+        ),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];
 
     fn new() -> Self {
         Self
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(chain::Head::new(kit::defaults::home())))
     }
 
     fn prepare(&mut self, _rate: f32, _max_block: usize) {}

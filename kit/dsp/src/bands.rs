@@ -203,10 +203,12 @@ enum Cross {
     Fade(f32),
 }
 
-// A transform of one size, its turns worked out once and laid out in
-// the order they are used, so each pass reads them side by side.
+/// A Fourier transform of one size, a power of two of at least four,
+/// its turns worked out once and laid out in the order they are used,
+/// so each pass reads them side by side. Neither way divides: there
+/// and back is `size` times what was given.
 #[derive(Clone)]
-pub(crate) struct Fft {
+pub struct Fft {
     size: usize,
     cos: Vec<Bin>,
     sin: Vec<Bin>,
@@ -214,7 +216,7 @@ pub(crate) struct Fft {
 }
 
 impl Fft {
-    pub(crate) fn new(size: usize) -> Self {
+    pub fn new(size: usize) -> Self {
         let (mut cos, mut sin) = (Vec::with_capacity(size), Vec::with_capacity(size));
         let mut half = 1;
         while half < size {
@@ -304,7 +306,7 @@ impl Fft {
     }
 
     // In place, unscaled; `back` is the way home.
-    pub(crate) fn run(&self, re: &mut [Bin], im: &mut [Bin], back: bool) {
+    pub fn run(&self, re: &mut [Bin], im: &mut [Bin], back: bool) {
         let (re, im) = (&mut re[..self.size], &mut im[..self.size]);
         for &(i, j) in &self.swaps {
             re.swap(i as usize, j as usize);

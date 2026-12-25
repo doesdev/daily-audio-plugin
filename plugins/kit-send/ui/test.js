@@ -5,6 +5,9 @@ import { spectrum } from '../../../kit/ui/kit.js'
 import {
   FLOOR_DB, STEPS, named, seats, sentDb, stepHz, stepsOf, tallOf
 } from './flow.js'
+import {
+  endSaid, isOpen, labelOf, moved, put, same, underOf, within, without
+} from './steps.js'
 
 const tone = (hz) => Array.from({ length: 2048 }, (_, i) =>
   0.5 * Math.sin(2 * Math.PI * hz * i / 48000))
@@ -37,4 +40,45 @@ test('the names sit about the middle, and too many are counted', (assert) => {
   })
   assert.deepEqual(named(['a', 'b'], 5), ['a', 'b'])
   assert.deepEqual(named(['a', 'b', 'c', 'd'], 3), ['a', 'b', 'and 2 more'])
+})
+
+const bass = {
+  kind: 'ours', id: '12', uid: '3', plugin: 'Undertow', track: 'Bass'
+}
+
+test('a chain is put in order, one step at a time', (assert) => {
+  const cases = [
+    [moved(['a', 'b', 'c'], 0, 1), ['b', 'a', 'c']],
+    [moved(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']],
+    [moved(['a', 'b'], 0, -1), ['a', 'b']],
+    [moved(['a', 'b'], 1, 2), ['a', 'b']],
+    [without(['a', 'b', 'c'], 1), ['a', 'c']],
+    [put(['a', 'b'], 1, 'z'), ['a', 'z']]
+  ]
+  cases.forEach(([is, want]) => assert.deepEqual(is, want))
+})
+
+test('one of ours is known by its number, now or in a project', (assert) => {
+  assert.true(same(bass, { id: '0', uid: '3' }))
+  assert.true(same(bass, { id: '12', uid: '99' }))
+  assert.false(same(bass, { id: '13', uid: '4' }))
+  assert.false(same({ id: '0', uid: '0' }, { id: '0', uid: '0' }))
+  assert.true(isOpen(bass, [{ id: '1', uid: '1' }, bass]))
+  assert.is(underOf(bass, []), 'Not open')
+  assert.is(underOf(bass, [bass]), 'Ours')
+})
+
+test('a step and an end are said by name', (assert) => {
+  assert.is(labelOf(bass), 'Undertow on Bass')
+  assert.is(labelOf({ ...bass, called: 'The low end' }), 'The low end')
+  assert.is(labelOf({ kind: 'other', name: '' }), 'Something else')
+  assert.is(labelOf({ kind: 'of another day', name: 'New' }), 'New')
+  assert.is(endSaid(null), 'Ends at Kit Introspect')
+  assert.is(endSaid(bass), 'Ends at Undertow on Bass')
+})
+
+test('a picture is made smaller and never larger', (assert) => {
+  assert.deepEqual(within(2800, 1400, 1400), [1400, 700])
+  assert.deepEqual(within(300, 200, 1400), [300, 200])
+  assert.deepEqual(within(9000, 1, 1400), [1400, 1])
 })

@@ -1178,6 +1178,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-introspect"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-probe",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+ "serde_json",
+]
+
+[[package]]
 name = "kit-iron"
 version = "0.2.0"
 dependencies = [
@@ -1202,6 +1216,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-probe"
+version = "0.1.0"
+dependencies = [
+ "kit-dsp",
+ "serde_json",
+]
+
+[[package]]
 name = "kit-room"
 version = "0.5.0"
 dependencies = [
@@ -1215,13 +1237,15 @@ dependencies = [
 
 [[package]]
 name = "kit-send"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
+ "kit-probe",
  "kit-test",
  "kit-vst3",
  "kit-webui",
+ "serde_json",
 ]
 
 [[package]]
@@ -1258,7 +1282,9 @@ dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
+ "kit-probe",
  "kit-vst3",
+ "serde_json",
 ]
 
 [[package]]

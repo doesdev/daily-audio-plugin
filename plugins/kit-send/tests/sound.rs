@@ -193,3 +193,113 @@ fn off_or_bypassed_it_sends_nothing() {
         assert_eq!(settled(&took), 0.0, "{settings:?}");
     }
 }
+
+// ---- the chain that starts here
+
+// Kit Send with its editor open, and what that was told last of each
+// kind.
+struct Edited {
+    shared: Arc<Shared>,
+    keep: Arc<kit::Keep>,
+    desk: kit::Desk,
+    said: std::collections::HashMap<String, serde_json::Value>,
+}
+
+impl Edited {
+    fn new(home: &std::path::Path) -> Self {
+        let spec = Spec::of::<KitSend>();
+        let shared = Arc::new(Shared::new(&spec));
+        let keep = Arc::new(kit::Keep::of::<KitSend>());
+        let head = kit_send::chain::Head::new(Some(home.to_path_buf()));
+        let desk = kit::Desk::start(Box::new(head), &shared, &keep, 0);
+        Self {
+            shared,
+            keep,
+            desk,
+            said: Default::default(),
+        }
+    }
+
+    fn tells(&self, message: serde_json::Value) {
+        self.desk.reach().hear(&message.to_string());
+    }
+
+    fn hears(&mut self, kind: &str) -> serde_json::Value {
+        let from = std::time::Instant::now();
+        while from.elapsed() < std::time::Duration::from_secs(5) {
+            for text in self.desk.reach().all_said() {
+                let value: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+                let kind = value["kind"].as_str().expect("a kind").to_string();
+                self.said.insert(kind, value);
+            }
+            if let Some(said) = self.said.remove(kind) {
+                return said;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        panic!("it never said {kind}");
+    }
+}
+
+fn own_folder(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("kit-send-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a folder");
+    dir
+}
+
+#[test]
+fn a_chain_said_here_is_kept_and_is_there_for_whoever_looks() {
+    let home = own_folder("chain");
+    let mut one = Edited::new(&home);
+    one.tells(serde_json::json!({ "open": true }));
+    assert_eq!(one.hears("chain")["chain"]["steps"], serde_json::json!([]));
+    assert!(one.hears("who")["all"].is_array());
+    let chain = serde_json::json!({
+        "steps": [
+            { "kind": "ours", "id": "12", "uid": "34", "plugin": "Undertow", "track": "Bass" },
+            { "kind": "other", "name": "An equaliser", "settings": "High shelf: 2 dB" },
+            { "kind": "of another day", "name": "Something new" },
+        ],
+        "end": { "kind": "here" },
+    });
+    one.tells(serde_json::json!({ "chain": chain }));
+    let kept = one.keep.get(kit::look::CHAIN).expect("it is kept");
+    let read = kit_probe::chain::Chain::parse(&String::from_utf8(kept).unwrap());
+    let labels: Vec<_> = read.steps.iter().map(|step| step.label()).collect();
+    assert_eq!(
+        labels,
+        ["Undertow on Bass", "An equaliser", "Something new"]
+    );
+    assert_eq!(read.end, Some(kit_probe::chain::End::Here));
+
+    // An editor opened again is told what the project holds.
+    one.tells(serde_json::json!({ "open": true }));
+    assert_eq!(one.hears("chain")["chain"], read.write());
+    // With nothing left of it the project holds nothing.
+    one.tells(serde_json::json!({ "chain": { "steps": [] } }));
+    assert_eq!(one.keep.get(kit::look::CHAIN), None);
+    drop(one.shared);
+    std::fs::remove_dir_all(home).ok();
+}
+
+#[test]
+fn a_picture_given_to_it_is_kept_and_shown_again() {
+    let home = own_folder("pictures");
+    let mut one = Edited::new(&home);
+    let png = [&[0x89, b'P', b'N', b'G'][..], &[7; 40]].concat();
+    let packed = kit_probe::pictures::packed(&png);
+    one.tells(serde_json::json!({ "picture": packed, "for": "a" }));
+    let kept = one.hears("kept");
+    assert_eq!(kept["for"], "a");
+    let name = kept["name"].as_str().expect("a name").to_string();
+    one.tells(serde_json::json!({ "want": name }));
+    let shown = one.hears("picture");
+    assert_eq!(shown["data"], format!("data:image/png;base64,{packed}"));
+
+    one.tells(serde_json::json!({ "picture": "bm90IGE=", "for": "b" }));
+    assert!(one.hears("kept")["trouble"].is_string());
+    // No name leads out of the folder they are kept in.
+    one.tells(serde_json::json!({ "want": "../../secret.png" }));
+    assert!(one.hears("picture")["data"].is_null());
+    std::fs::remove_dir_all(home).ok();
+}

@@ -54,7 +54,31 @@ One band adds no latency. More than one sends it 5, 10, 20 or 40 ms later, which
 
 **Send**, at the foot, is the switch.
 
+**Chain**, beside it, is for Kit Introspect and changes nothing here.
+
 In a host's list the bands are **Send bands**; **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, counted from the bottom; and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**.
+
+## The chain
+
+Kit Introspect shows what a plugin does to the sound. To have it show what several do together, put Kit Send ahead of the first of them, press **Chain**, and say what comes after it, in order.
+
+![A chain of three, one of them another maker's](images/chain.png)
+
+**Add ours** lists every other DAP plugin that is open. One of those says its own settings, so there is nothing to fill in.
+
+**Add another maker's** is for anything else. Give it a name, and as much as you want to of who made it, how it is set (a line to each setting, such as `Ratio: 4:1`) and how it looks: paste a picture of it, drop one in, or press to find one. Up to four pictures each. Press a picture to take it away. None of that changes what is measured. It is there to be read beside the readings, and goes into a capture with them.
+
+Press a step to pick it. **Earlier** and **Later** move it along, and **Take it out** removes it.
+
+![One of ours picked](images/chain-light.png)
+
+The last one says where the chain ends: at Kit Introspect, if you put that after the last plugin, or at what comes out of one of ours, and then Kit Introspect can be anywhere.
+
+![With nothing in it yet](images/chain-empty.png)
+
+The chain is saved with the project. The pictures are kept on this computer, under `%APPDATA%\doesdev\Pictures`, and the project only names them. The chain is not in the undo history.
+
+When a chain has another maker's plugin in it, Kit Introspect can ask this Kit Send to play its test sounds in place of the track. That only happens when you press Test out loud there, and never in a render.
 
 ## What to know
 

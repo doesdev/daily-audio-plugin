@@ -24,7 +24,7 @@ DAP: a new audio plugin every day, each doing something no plugin found does yet
 - `setup/` (`dap-setup`): one file that installs, updates and removes every plugin (`docs/setup.md`).
 - `scripts/`: making a plugin, its screenshots and manual, the check, bundling and releasing.
 - `ideas/`: what might be made, and a ledger of what was.
-- `docs/`: how a plugin is written (`kit.md`), how an editor looks (`design.md`), how the daily run goes (`daily-run.md`), and why things are the way they are (`decisions/`).
+- `docs/`: how a plugin is written (`kit.md`), what is done with what Kit Introspect captures (`captures.md`), how an editor looks (`design.md`), how the daily run goes (`daily-run.md`), and why things are the way they are (`decisions/`).
 
 ## A plugin
 
