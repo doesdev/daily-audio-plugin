@@ -36,9 +36,10 @@ const SETTLE_SECONDS: f32 = 2.0;
 const STILL_SECONDS: f32 = 0.4;
 
 /// Where plugins are found.
+#[derive(Clone)]
 pub struct Shop {
     pub folders: Vec<PathBuf>,
-    pub wire: Option<Tripwire>,
+    pub wire: Option<Arc<Tripwire>>,
 }
 
 const STOPPED: &str = "This stopped the program last time";
@@ -62,13 +63,27 @@ impl Shop {
 
     /// One of `which`, as it was when `state` was saved.
     pub fn make(&self, which: &Which, state: Option<&[u8]>) -> Result<Held, String> {
+        self.made(which, state, false)
+    }
+
+    /// The same as a copy of another, of which the others are told
+    /// nothing.
+    pub fn copy(&self, which: &Which, state: Option<&[u8]>) -> Result<Held, String> {
+        self.made(which, state, true)
+    }
+
+    fn made(&self, which: &Which, state: Option<&[u8]>, copy: bool) -> Result<Held, String> {
         let file = self.find(which).ok_or(Refused::Missing);
         let file = file.map_err(|why| why.to_string())?;
         if self.wire.as_ref().is_some_and(|w| w.stopped(&which.file)) {
             return Err(STOPPED.into());
         }
         let made = self.over(&which.file, || {
-            let held = Library::open(&file)?.make(&which.id)?;
+            let library = Library::open(&file)?;
+            let held = match copy {
+                true => library.copy(&which.id)?,
+                false => library.make(&which.id)?,
+            };
             state.map_or(Ok(()), |state| held.open(state))?;
             Ok(held)
         });
@@ -211,6 +226,10 @@ pub struct Crew {
     // and when the last was.
     touched: BTreeSet<u32>,
     touched_at: Option<Instant>,
+    // Whether everyone in it is a copy of another chain's.
+    copies: bool,
+    // What it was made of when that was last told.
+    made_of: Option<(Layout, Vec<Option<u64>>)>,
 }
 
 // How long nobody has moved a setting of a step for before a project
@@ -251,7 +270,40 @@ impl Crew {
             titles: BTreeMap::new(),
             touched: BTreeSet::new(),
             touched_at: None,
+            copies: false,
+            made_of: None,
         }
+    }
+
+    /// One that is itself a copy, of which nobody else is told.
+    pub fn of_copies(shop: Shop, post: Arc<Post>) -> Self {
+        Self {
+            copies: true,
+            ..Self::new(shop, post)
+        }
+    }
+
+    /// What has lately come into the chain and into its sidechain, and
+    /// at what rate. `None` before anything plays.
+    pub fn lately(&self) -> Option<(f32, [Arc<Ring>; 2])> {
+        Some((self.at?.0, self.rings.clone()?))
+    }
+
+    /// What the chain is made of, for whoever looks at it, where that
+    /// has changed since this was last asked: as a project has it, with
+    /// the number each step of ours goes by while it lives.
+    pub fn made_of(&mut self) -> Option<String> {
+        let keys = self.layout.steps().map(|step| step.key);
+        let uids: Vec<_> = keys
+            .map(|key| self.with(key, Held::uid).flatten())
+            .collect();
+        let told = (self.layout.clone(), uids);
+        if self.made_of.as_ref() == Some(&told) {
+            return None;
+        }
+        let words = told.0.write_with(|key| self.with(key, Held::uid).flatten());
+        self.made_of = Some(told);
+        Some(words.to_string())
     }
 
     pub fn shop(&self) -> &Shop {
@@ -636,7 +688,10 @@ impl Crew {
     }
 
     fn made(&self, which: &Which, state: Option<&[u8]>) -> Result<Held, String> {
-        let held = self.shop.make(which, state)?;
+        let held = match self.copies {
+            true => self.shop.copy(which, state)?,
+            false => self.shop.make(which, state)?,
+        };
         held.rendering(self.rendering);
         Ok(held)
     }
@@ -728,7 +783,7 @@ impl Crew {
                 let step = self.layout.step(key).filter(|step| !step.alone)?;
                 let state = held.save().ok()?;
                 Does::Holds {
-                    held: self.made(&step.which, Some(&state)).ok()?,
+                    held: self.shop.copy(&step.which, Some(&state)).ok()?,
                     levers: levers.clone(),
                     moves: Arc::default(),
                     waits: 0,
@@ -736,6 +791,9 @@ impl Crew {
                 }
             }
         };
+        if let Does::Holds { held, .. } = &does {
+            held.rendering(self.rendering);
+        }
         let other = self.sit(key, Some(seat), does)?;
         let made = self.start(other).ok();
         let alike = self.seats[other].as_ref()?.late == self.seats[seat].as_ref()?.late;

@@ -276,14 +276,78 @@ test('a Hand takes the next setting that is moved', async (assert) => {
     await does('click', { sel: '.kit-drawer [role=tab]', text: 'Hand 2' })
     await does('click', { sel: '.kit-drawer button', text: 'Learn' })
     // As it is when it is moved in the plugin's own window.
-    await says({ kind: 'settings', step: 2, in_all: 1, rows: [{
-      id: 9, title: 'Grid', group: '', lo: 0, hi: 10, at: 3, default: 5,
-      stepped: false, choices: null, words: '3'
-    }] })
+    await says({
+      kind: 'settings',
+      step: 2,
+      in_all: 1,
+      rows: [{
+        id: 9,
+        title: 'Grid',
+        group: '',
+        lo: 0,
+        hi: 10,
+        at: 3,
+        default: 5,
+        stepped: false,
+        choices: null,
+        words: '3'
+      }]
+    })
     await says({ kind: 'moved', all: [{ step: 2, id: 9, to: 4, words: '4' }] })
 
     assert.deepEqual((await told('chain')).hands.at(-1),
       { hand: 1, step: 2, id: 9, from: 0, to: 10 })
+  })
+})
+
+test('what each step is worth is asked for, and stands until a change', async (
+  assert
+) => {
+  await onPage(async ({ tab, told, does, says }) => {
+    const worth = () => tab.evaluate(`[...document
+      .querySelectorAll('.chain-stretch small')].map((el) => el.textContent)`)
+    const ask = () => does('click', {
+      sel: '.kit-starts', text: 'What would be missed'
+    })
+    const steps = [[1, 3.24], [2, 0], [3, 0.3], [4, 1]]
+      .map(([step, by]) => ({ step, by, up: 0 }))
+    const all = [
+      'Missed by 3.2 dB', 'Not missed', 'Hardly missed', 'Missed by 1.0 dB'
+    ]
+    await ask()
+    assert.is(await told('missed'), true)
+    await says({ kind: 'missed', steps, floor: 0 })
+    assert.deepEqual(await worth(), all)
+
+    // One at rest makes the others worth something else.
+    await does('drag', nameAt(2), -60)
+    assert.false((await worth()).some((said) => all.includes(said)))
+
+    // An answer to a chain that has changed since is no answer.
+    await ask()
+    await does('drag', nameAt(2), -60)
+    await says({ kind: 'missed', steps, floor: 0 })
+    assert.false((await worth()).some((said) => all.includes(said)))
+
+    // And where there is nothing to go by, it says so.
+    await ask()
+    await says({ kind: 'missed', steps: [], trouble: 'Play something first' })
+    assert.is(await tab.evaluate(
+      "document.querySelector('[role=status]').textContent"),
+    'Play something first')
+  })
+})
+
+test('a step opens its own editor, or its settings where it has none', async (
+  assert
+) => {
+  await onPage(async ({ tab, told, does }) => {
+    await does('click', nameAt(1))
+    await does('click', { sel: '.kit-starts', text: 'Its editor' })
+    assert.is(await told('edit'), 1)
+    await tab.evaluate(`document.querySelector("[data-step='3']")
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`)
+    assert.is(await told('edit'), 3)
   })
 })
 

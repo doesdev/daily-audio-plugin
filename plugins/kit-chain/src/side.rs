@@ -2,19 +2,22 @@
 //! what the page can ask. Everything that touches a held plugin is
 //! done on the host's own thread, by way of `Hand::on_main`.
 
+use crate::copies::{self, Kept};
 use crate::crew::{Crew, Shop, Stands};
 use crate::layout::{Layout, Which};
+use crate::missed;
 use crate::river::Eye;
 use crate::stage::{Post, Stage};
 use crate::tripwire::Tripwire;
 use crate::windows::Windows;
-use kit::look::CHAIN;
+use kit::look::{CHAIN, Copier};
 use kit::{Common, Hand, Home, Side};
 use kit_hold::{Held, Library, Refused, Setting, What};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 /// What a host knows it by. A chain does not hold a chain.
@@ -40,7 +43,7 @@ pub fn shop() -> Shop {
     let home = kit::defaults::home().map(|home| home.join("Kit Chain"));
     Shop {
         folders: kit_hold::folders(),
-        wire: home.map(Tripwire::new),
+        wire: home.map(|home| Arc::new(Tripwire::new(home))),
     }
 }
 
@@ -51,7 +54,7 @@ fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 /// What the two halves hold in common.
 pub struct Shared {
     pub post: Arc<Post>,
-    crew: Home<Crew>,
+    pub(crate) crew: Home<Crew>,
     windows: Home<Windows>,
     // What could not be done to the crew while a held plugin was busy.
     missed: Mutex<Vec<Errand>>,
@@ -59,19 +62,72 @@ pub struct Shared {
     // another each time it starts.
     parked: Mutex<Option<Stage>>,
     pub closed: AtomicBool,
+    // The copy that is kept for the next test.
+    pub(crate) kept: Home<Kept>,
+    // Copies someone is using, to be ended here once they are not; and
+    // whether anyone is, of one that is such a copy itself.
+    used: Mutex<Vec<Arc<Shared>>>,
+    pub(crate) over: AtomicBool,
 }
 
 impl Shared {
     fn new(shop: Shop) -> Self {
         let post = Arc::new(Post::default());
+        Self::of(Crew::new(shop, post.clone()), post)
+    }
+
+    /// The same for a chain of copies.
+    pub(crate) fn of_copies(shop: Shop) -> Self {
+        let post = Arc::new(Post::default());
+        Self::of(Crew::of_copies(shop, post.clone()), post)
+    }
+
+    fn of(crew: Crew, post: Arc<Post>) -> Self {
         Self {
-            crew: Home::new(Crew::new(shop, post.clone())),
+            crew: Home::new(crew),
             post,
             windows: Home::new(Windows::default()),
             missed: Mutex::default(),
             parked: Mutex::default(),
             closed: AtomicBool::new(false),
+            kept: Home::new(Kept::default()),
+            used: Mutex::default(),
+            over: AtomicBool::new(false),
         }
+    }
+
+    /// Lets go of every plugin it holds: first what plays, and then the
+    /// rest. On the host's own thread, with nothing playing.
+    pub(crate) fn end(&self) {
+        self.closed.store(true, Ordering::Release);
+        self.lets_go_of_stage();
+        self.windows.with(Windows::clear);
+        self.kept.with(Kept::end);
+        let used = std::mem::take(&mut *locked(&self.used));
+        used.iter().for_each(|copy| copy.end());
+        self.crew.with(Crew::clear);
+    }
+
+    pub(crate) fn lets_go_of_stage(&self) {
+        drop(locked(&self.parked).take());
+    }
+
+    /// Ends `copy` once whoever uses it is done with it.
+    pub(crate) fn sees_out(&self, copy: Arc<Shared>) {
+        locked(&self.used).push(copy);
+    }
+
+    fn tend_copies(&self) {
+        self.kept.with(Kept::tend);
+        let mut done = Vec::new();
+        locked(&self.used).retain(|copy| {
+            let over = copy.over.load(Ordering::Acquire);
+            if over {
+                done.push(copy.clone());
+            }
+            !over
+        });
+        done.iter().for_each(|copy| copy.end());
     }
 
     // What a page asks for while a held plugin has a box of its own up
@@ -150,8 +206,9 @@ impl Shared {
 /// as it now is; `{pick}`, a file it would have a plugin from; `{list:
 /// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
 /// `{again}`, a step to be tried once more; `{edit}`, one whose own
-/// editor is to be opened. It is told `chain`, `there`, `picked`,
-/// `settings`, `said`, `opened`, `moved` and `river`.
+/// editor is to be opened; and `{missed: true}`, to be told what each
+/// step is worth. It is told `chain`, `there`, `picked`, `settings`,
+/// `said`, `opened`, `moved`, `missed` and `river`.
 pub struct Keeper {
     shared: Arc<Shared>,
     // Whether the host's thread has been asked and has not been yet.
@@ -160,6 +217,8 @@ pub struct Keeper {
     drawn: Option<Instant>,
     said: Arc<Mutex<Option<String>>>,
     eye: Eye,
+    // What would be missed, being found.
+    finds: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
 fn part(key: u32) -> String {
@@ -299,7 +358,26 @@ impl Keeper {
             drawn: None,
             said: Arc::default(),
             eye: Eye::default(),
+            finds: None,
         }
+    }
+
+    fn find_missed(&mut self, hand: &Hand) {
+        if self.finds.as_ref().is_some_and(|(_, on)| !on.is_finished()) {
+            return;
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        let (stops, main) = (stop.clone(), hand.main());
+        let shared = Arc::downgrade(&self.shared);
+        let thread = std::thread::Builder::new().name("kit chain missed".into());
+        let thread = thread.spawn(move || {
+            let said = missed::told(&shared, &main, &stops);
+            let said = said.unwrap_or(json!({
+                "kind": "missed", "steps": [], "trouble": "It could not be found out",
+            }));
+            main.run(move |hand| hand.say(&said.to_string()));
+        });
+        self.finds = thread.ok().map(|thread| (stop, thread));
     }
 
     // Has `with` done to the crew on the host's thread.
@@ -340,6 +418,10 @@ impl Keeper {
 impl Side for Keeper {
     fn common(&self) -> Option<Common> {
         Some(self.shared.clone())
+    }
+
+    fn copier(&self, hand: &Hand) -> Option<Copier> {
+        Some(copies::copier(&self.shared, hand))
     }
 
     fn hear(&mut self, message: &str, hand: &Hand) {
@@ -389,6 +471,9 @@ impl Side for Keeper {
         if let Some(key) = step(&said["edit"]) {
             let shared = self.shared.clone();
             hand.on_main(move |hand| shared.show(hand, key));
+        }
+        if said["missed"] == true {
+            self.find_missed(hand);
         }
         if let Some(key) = step(&said["again"]) {
             self.with(hand, move |crew, _| crew.try_again(key));
@@ -457,6 +542,7 @@ impl Side for Keeper {
             let shared = self.shared.clone();
             hand.on_main(move |_| {
                 shared.windows.with(Windows::tend);
+                shared.tend_copies();
             });
             let track = hand.others().my_track();
             self.with(hand, move |crew, hand| {
@@ -464,6 +550,9 @@ impl Side for Keeper {
                 crew.on_track(&track);
                 if let Some(late) = crew.pump() {
                     hand.later(late as u32);
+                }
+                if let Some(words) = crew.made_of() {
+                    hand.made_of(&words);
                 }
                 let moved = crew.moved();
                 for key in crew.touched() {
@@ -503,11 +592,12 @@ impl Side for Keeper {
 
 impl Drop for Keeper {
     // On the host's own thread, as every held plugin has to be let go
-    // of there: first what plays, and then the rest.
+    // of there.
     fn drop(&mut self) {
-        self.shared.closed.store(true, Ordering::Release);
-        drop(locked(&self.shared.parked).take());
-        self.shared.windows.with(Windows::clear);
-        self.shared.crew.with(Crew::clear);
+        if let Some((stop, thread)) = self.finds.take() {
+            stop.store(true, Ordering::Release);
+            let _ = thread.join();
+        }
+        self.shared.end();
     }
 }

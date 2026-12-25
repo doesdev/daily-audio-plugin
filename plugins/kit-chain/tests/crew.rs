@@ -438,7 +438,7 @@ fn one_whose_name_the_tripwire_kept_opens_resting_until_tried_again() {
     let wires = folder.0.join("wires");
     let shop = || Shop {
         folders: vec![folder.0.clone()],
-        wire: Some(Tripwire::new(wires.clone())),
+        wire: Some(Arc::new(Tripwire::new(wires.clone()))),
     };
     let mut set = Set::new(shop());
     set.lay(row(&[1]));

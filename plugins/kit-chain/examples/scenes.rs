@@ -165,6 +165,18 @@ fn main() -> std::io::Result<()> {
     let held = vec![json!(["press", "[data-step='4'] .chain-name", -430])];
     scene("moving", "dark", steps.clone(), held);
 
+    // What each is worth to this sound.
+    open.say(json!({ "missed": true }));
+    let missed = open.until("missed", |_| true);
+    println!("{missed}");
+    let missed = vec![
+        json!(["click", { "sel": ".kit-starts", "text": "What would be missed" }]),
+        json!(["tell", { "type": "side", "data": missed }]),
+        away(),
+    ];
+    scene("missed", "dark", steps.clone(), missed.clone());
+    scene("missed-light", "light", steps.clone(), missed);
+
     // What there is to put in, and what the Hands hold.
     open.say(json!({ "list": true }));
     let there = open.until("there", |_| true);

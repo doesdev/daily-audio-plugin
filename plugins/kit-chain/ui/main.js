@@ -14,7 +14,8 @@ import {
   taken
 } from './chain.js'
 import {
-  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid, nearest
+  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid, missedSaid,
+  nearest
 } from './river.js'
 import { adder, inner } from './panels.js'
 
@@ -80,6 +81,11 @@ mount((ui) => {
     edited: [],
     // What went wrong with opening a step's own editor, if it did.
     shut: '',
+    // What each step is worth, once it has been asked for, of which
+    // chain, and whether it is being found.
+    missed: null,
+    of: '',
+    finds: false,
     waits: false,
     shown: {},
     // What is in hand: which, how far it has gone, and where it would
@@ -308,15 +314,30 @@ mount((ui) => {
     })
   }
 
+  // What each is worth is so of one chain, and of no other.
+  const stepsNow = () => JSON.stringify(chain.now().steps)
+  const findMissed = () => {
+    if (seen.finds) return
+    if (seen.missed) seen.missed = null
+    else {
+      Object.assign(seen, { finds: true, of: stepsNow() })
+      tellSide({ missed: true })
+    }
+    refresh()
+  }
+
   // How much louder each makes it, slowly enough to be read.
   let read = -Infinity
   const numbers = () => eachStep((step, from, to) => {
     const { by: said } = stretches.get(step.key) ?? {}
     const by = isOff(step.key) ? null : louder(step, from, to)
     if (said) {
+      const worth = seen.missed?.[step.key]
       said.textContent = seen.not[step.key]
         ? 'Not here'
-        : step.on === false ? 'Resting' : louderSaid(by)
+        : step.on === false
+          ? 'Resting'
+          : worth === undefined ? louderSaid(by) : missedSaid(worth)
     }
   })
 
@@ -426,10 +447,10 @@ mount((ui) => {
         ...(free
           ? PARTED.map(([how, name]) => [`Part the sound here: ${
               name.toLowerCase()}`, false, () => {
-              const next = besides(now, key, how)
-              chain.change(next)
-              if (next !== now) pick(next.last)
-            }])
+            const next = besides(now, key, how)
+            chain.change(next)
+            if (next !== now) pick(next.last)
+          }])
           : []),
         ['Never run a copy of it', step.alone === true, () =>
           chain.change(changed(now, key, { alone: !step.alone })),
@@ -547,6 +568,13 @@ mount((ui) => {
   const knob = levelled(ui, meter(ui.m.input), meter(ui.m.level))
   const mix = value(ui.p.mix, { ui })
   const match = flag(ui.p.match, { ui })
+  const worths = starts('What would be missed', findMissed)
+  const sayWorths = () => ui.hint('What would be missed',
+    'Plays the last two seconds again without each step in turn, and says ' +
+    'how far that is from the whole once both are as loud')
+  worths.addEventListener('pointerenter', sayWorths)
+  worths.addEventListener('focus', sayWorths)
+  worths.addEventListener('pointerleave', () => ui.hint())
   const HANDY = 2
   const chainSheet = () => {
     const { hands } = chain.now()
@@ -565,6 +593,7 @@ mount((ui) => {
           value(ui.p[`hand_${hand + 1}`], { ui, title: title(hand) }))),
       [
         starts('Add a plugin', () => addAt(null)),
+        chain.now().steps.length ? worths : null,
         match, starts('Hands', inside.hands)
       ]
     ]
@@ -582,7 +611,7 @@ mount((ui) => {
       ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
           now.solo, seen.keyed.includes(item.key),
           seen.edited.includes(item.key), placeOf(now, item.key)]
-      : ['chain', chain.titles(), hands.map(({ hand, step, id }) =>
+      : ['chain', Boolean(now.steps.length), chain.titles(), hands.map(({ hand, step, id }) =>
           [hand, step, id])])
     if (what === drawn) return
     drawn = what
@@ -594,6 +623,8 @@ mount((ui) => {
 
   const note = h('span', { role: 'status' })
   const refresh = () => {
+    if (seen.of !== stepsNow()) seen.missed = null
+    worths.setAttribute('aria-pressed', String(Boolean(seen.missed)))
     refreshSheet()
     refreshOver()
     river.refresh()
@@ -601,7 +632,7 @@ mount((ui) => {
     const waits = inside.waiting()
     note.textContent = waits !== null
       ? `Hand ${waits + 1} waits: move a setting of a step`
-      : seen.shut || (seen.waits ? 'It changes when the host next starts it' : '')
+      : seen.finds ? 'Playing it again without each' : seen.shut || (seen.waits ? 'It changes when the host next starts it' : '')
   }
   chain.on(refresh)
   inside.on(refresh)
@@ -622,6 +653,14 @@ mount((ui) => {
       seen.shut = trouble ?? ''
       refresh()
     },
+    missed: ({ steps, trouble }) => {
+      seen.finds = false
+      seen.shut = trouble ?? ''
+      seen.missed = trouble
+        ? null
+        : Object.fromEntries(steps.map(({ step, by }) => [step, by]))
+      refresh()
+    },
     river: ({ joints }) => {
       seen.shown = flowed(seen.shown, joints)
       river.refresh()
@@ -632,7 +671,15 @@ mount((ui) => {
       numbers()
     }
   }
-  onSide((said) => HEARD[said?.kind]?.(said))
+  // A setting moved inside a step makes it worth something else.
+  const MOVES = ['said', 'moved']
+  onSide((said) => {
+    if (seen.missed && MOVES.includes(said?.kind)) {
+      seen.missed = null
+      refresh()
+    }
+    HEARD[said?.kind]?.(said)
+  })
   tellSide({ open: true })
   window.setInterval(() => tellSide({}), 1000)
 

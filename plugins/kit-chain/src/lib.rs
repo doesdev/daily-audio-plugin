@@ -6,8 +6,10 @@
 //! arrangement becomes another, `crew` who is held and `side` what a
 //! project and the page can do with it all.
 
+pub mod copies;
 pub mod crew;
 pub mod layout;
+pub mod missed;
 pub mod parts;
 pub mod plan;
 pub mod player;

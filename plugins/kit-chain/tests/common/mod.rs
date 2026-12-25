@@ -3,6 +3,7 @@
 //! really made of a voice.
 #![allow(dead_code)]
 
+use kit::look::{Look, Room};
 use kit::{Desk, Keep, Reach, Runner, Shared, Spec};
 use kit_chain::KitChain;
 use kit_chain::crew::Shop;
@@ -21,6 +22,7 @@ pub struct Open {
     pub sound: Vec<Vec<f32>>,
     pub keep: Arc<Keep>,
     reach: Reach,
+    linking: Option<kit::link::Running>,
     shared: Arc<Shared>,
     // Let go of before the desk, as a host stops a plugin before it
     // lets it go.
@@ -51,12 +53,30 @@ impl Open {
             said: Vec::new(),
             sound: vec![left, right],
             keep,
+            linking: None,
             reach: desk.reach(),
             _desk: desk,
             shared,
             host,
             at: 0,
         }
+    }
+
+    /// Has it be looked at, as Kit Introspect does.
+    pub fn look(&mut self) -> Look {
+        let spec = Spec::of::<KitChain>();
+        let room = Arc::new(Room::own());
+        let looks = &self.shared.scope().looks;
+        looks.open(spec, &self.keep);
+        looks.open_in(room.clone());
+        looks.wanted();
+        self.linking = kit::link::start(&self.shared, spec);
+        Look::into(room)
+    }
+
+    /// Where every setting stands, as whoever looks at it is told.
+    pub fn values(&self) -> Vec<f64> {
+        self.shared.values()
     }
 
     /// A tenth of a second of the sound, and all the page is told.

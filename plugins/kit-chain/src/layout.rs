@@ -346,6 +346,24 @@ impl Layout {
         })
     }
 
+    /// The same with the number `uid` says each step goes by now.
+    pub fn write_with(&self, uid: impl Fn(u32) -> Option<u64>) -> Value {
+        fn give(steps: &mut Value, uid: &impl Fn(u32) -> Option<u64>) {
+            for step in steps.as_array_mut().into_iter().flatten() {
+                if let Some(uid) = uid(whole(&step["key"])) {
+                    step["uid"] = json!(uid.to_string());
+                }
+                let lanes = step.get_mut("lanes").and_then(Value::as_array_mut);
+                for lane in lanes.into_iter().flatten() {
+                    give(&mut lane["steps"], uid);
+                }
+            }
+        }
+        let mut words = self.write();
+        give(&mut words["steps"], &uid);
+        words
+    }
+
     /// Every step, those of lanes one lane after another.
     pub fn steps(&self) -> impl Iterator<Item = &Step> {
         self.items.iter().flat_map(Item::steps)
@@ -353,6 +371,20 @@ impl Layout {
 
     pub fn step(&self, key: u32) -> Option<&Step> {
         self.steps().find(|step| step.key == key)
+    }
+
+    /// The same with the step `key` at rest.
+    pub fn resting(&self, key: u32) -> Self {
+        let mut layout = self.clone();
+        for item in &mut layout.items {
+            let steps: Vec<&mut Step> = match item {
+                Item::Step(step) => vec![step],
+                Item::Split(split) => split.lanes.iter_mut().flatten().collect(),
+            };
+            let one = steps.into_iter().find(|step| step.key == key);
+            one.into_iter().for_each(|step| step.wear.on = false);
+        }
+        layout
     }
 
     pub fn splits(&self) -> impl Iterator<Item = &Split> {

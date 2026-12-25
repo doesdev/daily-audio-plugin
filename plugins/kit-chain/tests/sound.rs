@@ -6,8 +6,8 @@ mod held_step;
 
 use common::Open;
 
-use held_step::{DRIVE, LATE};
-use kit::look::CHAIN;
+use held_step::{DRIVE, LATE, SLOW};
+use kit::look::{Answer, CHAIN, Look, Tried};
 use kit::{Keep, Param, Plugin, Shared, Spec};
 use kit_chain::crew::Shop;
 use kit_chain::layout::{Item, Layout, Step, Which};
@@ -295,6 +295,119 @@ fn what_is_moved_inside_the_chain_is_the_projects_a_moment_after() {
         assert!(Instant::now() < until, "the project never had it");
         open.play();
     }
+}
+
+// What comes back from a trial of the chain with `values`.
+fn tried(open: &mut Open, look: &Look, values: &[f64], sound: &[Vec<f32>]) -> Tried {
+    let until = Instant::now() + Duration::from_secs(20);
+    let mut asked = None;
+    loop {
+        assert!(Instant::now() < until, "it was never tried");
+        open.play();
+        asked = asked.or_else(|| look.try_out(512, false, values, [&sound[0], &sound[1]]));
+        match asked.map(|asked| look.tried(asked)) {
+            Some(Answer::Yes(tried)) => return tried,
+            Some(Answer::No) => panic!("it would not be tried"),
+            _ => (),
+        }
+    }
+}
+
+#[test]
+fn a_test_is_put_through_a_copy_of_everything_in_the_chain() {
+    let _one = alone();
+    {
+        let mut open = Open::new(folder());
+        let look = open.look();
+        open.say(json!({ "open": true, "chain": chain(2).write() }));
+        open.until("chain", |said| said["chain"]["steps"][1]["key"] == 2);
+        open.say(json!({ "set": { "step": 1, "id": DRIVE, "to": 3.0 } }));
+        open.until("said", |_| true);
+        open.stay(0.3);
+        let playing = alive();
+
+        // As the chain is now, and not as a project last kept it.
+        let sound = sung();
+        let values = open.values();
+        let first = tried(&mut open, &look, &values, &sound);
+        let want = |ch: usize, i: usize| driven(sound[ch][i], 3.0);
+        let off = furthest(&first.sound, 0, want);
+        assert!(off < 1e-6, "{off}");
+        assert_eq!(alive(), playing + 2, "it is kept for the next");
+
+        // The next finds nothing of the last in it, and the chain as it
+        // has since become.
+        open.say(json!({ "set": { "step": 2, "id": LATE, "to": 300.0 } }));
+        open.until("said", |_| true);
+        open.stay(0.5);
+        let next = tried(&mut open, &look, &values, &sound);
+        assert_eq!(next.late, 300);
+        let off = furthest(&next.sound, 300, want);
+        assert!(off < 1e-6, "{off}");
+    }
+    assert_eq!(alive(), 0, "none is left behind");
+}
+
+#[test]
+fn whoever_looks_is_told_which_instance_each_step_is() {
+    let _one = alone();
+    let mut open = Open::new(folder());
+    let look = open.look();
+    let mut two = chain(2).write();
+    let second = two["steps"][1].take();
+    two["steps"] = json!([two["steps"][0], {
+        "kind": "split", "key": 3, "split": "alike", "at": [],
+        "lanes": [{ "steps": [second] }, { "steps": [] }],
+    }]);
+    open.say(json!({ "open": true, "chain": two }));
+    let uid = |step: &Value| step["uid"].as_str().map(str::to_string);
+    let until = Instant::now() + Duration::from_secs(10);
+    let (first, second) = loop {
+        assert!(Instant::now() < until, "nobody was told");
+        open.play();
+        let told = look.about().chain.clone().unwrap_or_default();
+        let told: Value = serde_json::from_str(&told).unwrap_or(Value::Null);
+        let lane = &told["steps"][1]["lanes"][0];
+        if let Some(both) = uid(&told["steps"][0]).zip(uid(&lane["steps"][0])) {
+            break both;
+        }
+    };
+    assert_ne!(first, second);
+    // A project is not changed by who they happen to be today.
+    let kept = String::from_utf8(open.keep.get(CHAIN).unwrap()).unwrap();
+    assert!(!kept.contains("uid"), "{kept}");
+}
+
+#[test]
+fn what_each_step_is_worth_is_how_far_the_sound_is_without_it() {
+    let _one = alone();
+    {
+        let mut open = Open::new(folder());
+        open.say(json!({ "open": true, "chain": chain(3).write() }));
+        open.until("chain", |said| said["chain"]["steps"][2]["key"] == 3);
+        open.say(json!({ "set": { "step": 1, "id": DRIVE, "to": 6.0 } }));
+        open.until("said", |_| true);
+        open.say(json!({ "set": { "step": 3, "id": SLOW, "to": 0.95 } }));
+        open.until("said", |_| true);
+        open.stay(3.0);
+        let playing = alive();
+        open.say(json!({ "missed": true }));
+        let missed = open.until("missed", |_| true);
+        assert_eq!(missed["trouble"], Value::Null);
+        let by = |k: usize| missed["steps"][k]["by"].as_f64().unwrap();
+        assert_eq!(by(1), 0.0, "the one that does nothing: {missed}");
+        assert!(by(0) > 0.5, "the one that bends it: {missed}");
+        assert!(by(2) > 0.5, "the one that dulls it: {missed}");
+        let until = Instant::now() + Duration::from_secs(5);
+        while alive() > playing {
+            assert!(Instant::now() < until, "the copies were kept");
+            open.play();
+        }
+        // Asked again and gone at once, it is not waited for.
+        open.say(json!({ "missed": true }));
+        open.play();
+    }
+    assert_eq!(alive(), 0, "none is left behind");
 }
 
 #[cfg(windows)]

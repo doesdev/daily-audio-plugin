@@ -156,6 +156,12 @@ export const louderSaid = (by) => by === null
   ? ''
   : `${by > 0 ? '+' : ''}${by.toFixed(1)} dB`
 
+// What a step is worth: how many dB the sound is out by without it, once
+// both are as loud. Under half of one is about what nobody hears.
+export const missedSaid = (by) => by < 0.05
+  ? 'Not missed'
+  : by < 0.5 ? 'Hardly missed' : `Missed by ${by.toFixed(1)} dB`
+
 // How wide each stream is, of the most it may be, given the loudest.
 export const wideOf = (db, top) => {
   const up = clamp((db - top + REACH_DB) / REACH_DB)
@@ -221,7 +227,7 @@ export const flow = (pen, lay, shown, { rests, held }) => {
     const turn = (a, b) => (t) => a + (b - a) * (run.ends ? smooth(t) : 0)
     ctx.fillStyle = run.key && run.key === held ? pen.accent : pen.ink
     const { fillStyle } = ctx
-    Array.from({ length: STREAMS }, (_, k) => {
+    Array.from({ length: STREAMS }).forEach((_, k) => {
       const was = wideOf(from.db[k], top)
       const is = still ? was : wideOf(to.db[k], top)
       if (Math.max(was, is) < 0.02) return
