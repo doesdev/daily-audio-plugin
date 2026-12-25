@@ -49,6 +49,8 @@ pub struct Levers {
     borders: [AtomicU32; BORDERS],
     mixes: [AtomicU32; kit_dsp::MOST_BANDS],
     out: AtomicBool,
+    // How much the matching last turned it up by.
+    gain: AtomicU32,
 }
 
 impl Levers {
@@ -61,6 +63,7 @@ impl Levers {
             borders: Default::default(),
             mixes: Default::default(),
             out: AtomicBool::new(false),
+            gain: AtomicU32::new(1f32.to_bits()),
         };
         levers.set(wear);
         levers
@@ -90,6 +93,11 @@ impl Levers {
                 mixes: std::array::from_fn(|k| get(&self.mixes[k])),
             },
         }
+    }
+
+    /// What the matching last did, as a gain.
+    pub fn gain(&self) -> f32 {
+        f32::from_bits(self.gain.load(Ordering::Relaxed))
     }
 
     /// Whether the plugin has been left out for what it gave.
@@ -171,6 +179,7 @@ impl Plays for Worn {
         let mut out = self.levers.is_out();
         self.plays.play([&mut *l, &mut *r], key, song);
 
+        let mut last = 1.0;
         for i in 0..n {
             let dry = self.waited([self.came[0][i], self.came[1][i]]);
             let made = [l[i], r[i]];
@@ -184,6 +193,7 @@ impl Plays for Worn {
             let dry = [0, 1].map(|ch| self.bands.wait(ch, dry[ch]));
             let power = |s: [f32; 2]| s[0] * s[0] + s[1] * s[1];
             let gain = self.matcher.next(power(dry), power(mixed), wear.matched);
+            last = gain;
             let gain = gain * self.trim.next(trim);
             let on = self.on.next(if out { 0.0 } else { on });
             let given = |ch: usize| match on == 1.0 {
@@ -192,6 +202,7 @@ impl Plays for Worn {
             };
             (l[i], r[i]) = (given(0), given(1));
         }
+        self.levers.gain.store(last.to_bits(), Ordering::Relaxed);
     }
 
     fn reset(&mut self) {

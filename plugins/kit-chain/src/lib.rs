@@ -91,7 +91,7 @@ impl Plugin for KitChain {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (1000, 640),
+        size: (1000, 680),
         min_size: (750, 480),
     };
 
@@ -141,6 +141,21 @@ impl Plugin for KitChain {
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
+        (
+            "/chain.js",
+            "text/javascript",
+            include_str!("../ui/chain.js"),
+        ),
+        (
+            "/river.js",
+            "text/javascript",
+            include_str!("../ui/river.js"),
+        ),
+        (
+            "/panels.js",
+            "text/javascript",
+            include_str!("../ui/panels.js"),
+        ),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];
 

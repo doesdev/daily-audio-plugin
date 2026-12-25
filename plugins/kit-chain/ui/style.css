@@ -1,3 +1,166 @@
-/* KitChain's own look, over the kit's. It adds nothing: the kit's
-   look is the house style, and a plugin changes it only where its own
-   subject asks for something the kit does not have. */
+/* Kit Chain's own look, over the kit's. On the glass, boxes over the
+   river: a stretch for each step with its name under it, and between
+   them where something may be put. */
+.chain-over { position: absolute; inset: 0; }
+
+.chain-stretch {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: var(--g-ink);
+  font: inherit;
+  cursor: grab;
+  touch-action: none;
+}
+.chain-stretch:hover { background: rgb(255 255 255 / 4%); }
+.chain-name {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: calc(100% - 26px);
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 14px;
+  line-height: 1.2;
+}
+.chain-name b, .chain-name small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-name b { font-size: 14px; font-weight: 500; }
+.chain-name small {
+  min-height: 15px;
+  font-size: 12px;
+  color: var(--g-soft);
+  font-variant-numeric: tabular-nums;
+}
+/* In a lane of many, its name and its number are on one line. */
+.chain-stretch[data-short] .chain-name {
+  flex-direction: row;
+  gap: 6px;
+  height: 22px;
+}
+.chain-stretch[data-rests] .chain-name { opacity: 0.55; }
+.chain-stretch[data-news] small { color: var(--alert); }
+.chain-stretch[aria-pressed='true'] .chain-name {
+  background: var(--g-chosen);
+  color: var(--on-g-chosen, var(--glass));
+  opacity: 1;
+}
+.chain-stretch[aria-pressed='true'] small { color: inherit; }
+.chain-stretch[data-held] { z-index: 2; cursor: grabbing; background: none; }
+.chain-stretch[data-held] .chain-name {
+  background: var(--g-touch);
+  color: var(--glass);
+}
+.chain-stretch[data-held] small { color: inherit; }
+
+.chain-gap {
+  position: absolute;
+  z-index: 1;
+  width: 24px;
+  height: 34px;
+  margin-left: -12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--g-soft);
+}
+.chain-gap i {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+.chain-gap i::before, .chain-gap i::after {
+  content: '';
+  position: absolute;
+  inset: 11.25px 7px;
+  height: 1.5px;
+  background: currentcolor;
+}
+.chain-gap i::after { rotate: 90deg; }
+.chain-gap:hover, .chain-gap:focus-visible { color: var(--g-ink); }
+.chain-gap:hover i { background: var(--g-hover); }
+
+.chain-split {
+  position: absolute;
+  top: 0;
+  height: 22px;
+  padding: 0 2px;
+  overflow: hidden;
+  border: 0;
+  border-bottom: 1px solid var(--g-line);
+  background: none;
+  color: var(--g-soft);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-split:hover, .chain-split[aria-pressed='true'] { color: var(--g-ink); }
+.chain-split[aria-pressed='true'] { border-color: var(--g-ink); }
+
+.chain-none {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+.chain-none b { font-size: 22px; font-weight: 500; letter-spacing: -0.02em; }
+.chain-none span { max-width: 460px; color: var(--g-soft); }
+.chain-none .kit-starts { margin-top: 8px; }
+
+/* The sheet is as tall whatever it is of. */
+.chain-sheet {
+  display: flex;
+  align-items: center;
+  gap: 30px;
+  height: 150px;
+}
+.chain-head {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 240px;
+}
+.chain-head > b {
+  overflow: hidden;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chain-head > span { font-size: 13px; color: var(--soft); }
+.chain-head > [data-news] { color: var(--alert); }
+.chain-wide { width: 560px; gap: 14px; }
+.chain-flags { display: flex; gap: 8px; margin-top: 12px; }
+.chain-numbers {
+  flex: 1 1 0;
+  grid-template-columns: repeat(var(--count, 2), minmax(0, 1fr));
+}
+.chain-curve {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 270px;
+  height: 100%;
+}
+.chain-does { flex: none; display: flex; align-items: center; gap: 8px; }

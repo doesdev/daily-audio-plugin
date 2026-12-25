@@ -1,0 +1,300 @@
+// What Kit Chain's page makes of a chain and of the sound at its
+// joints, and then the page itself, worked in a browser.
+
+import test from 'mvt'
+import { keptBrowser } from '../../../scripts/lib/browser.js'
+import {
+  STEPS, openScene, readScenes, withSite, writeScene
+} from '../../../scripts/shots.js'
+import {
+  EMPTY, added, before, besides, changed, gripped, itemOf, joined, letGo,
+  moved, nudged, parted, placeOf, stepsOf, taken
+} from './chain.js'
+import {
+  STREAMS, between, flowed, laid, louder, louderSaid, nearest, spanOf,
+  toneOf, topOf, wideOf
+} from './river.js'
+
+const step = (name) => ({
+  kind: 'ours', plugin: name, on: true, match: true, trim: 0
+})
+const chainOf = (...names) => names.reduce((chain, name, at) =>
+  added(chain, { at }, step(name)), EMPTY)
+// A chain in letters: lanes in brackets, one from the next by a bar.
+const said = (chain) => chain.steps.map((item) => item.kind === 'split'
+  ? `[${item.lanes.map(({ steps }) =>
+    steps.map(({ plugin }) => plugin).join('')).join('|')}]`
+  : item.plugin).join('')
+
+test('a step goes where it is put, along the road and into a lane', (assert) => {
+  const chain = chainOf('a', 'b', 'c')
+  const cases = [
+    [1, { at: 0 }, 'abc'], [1, { at: 1 }, 'abc'], [1, { at: 2 }, 'bac'],
+    [1, { at: 3 }, 'bca'], [3, { at: 0 }, 'cab'], [9, { at: 0 }, 'abc']
+  ]
+  cases.forEach(([key, place, want]) =>
+    assert.is(said(moved(chain, key, place)), want))
+  assert.is(said(nudged(chain, 2, 1)), 'acb')
+  assert.is(said(nudged(chain, 2, -1)), 'bac')
+  assert.is(said(nudged(chain, 3, 1)), 'abc')
+
+  const split = besides(chain, 2)
+  const { key } = split.steps[1]
+  assert.is(said(split), 'a[b|]c')
+  assert.is(said(moved(split, 1, { split: key, lane: 1, at: 0 })), '[b|a]c')
+  assert.is(said(moved(split, 2, { at: 3 })), 'a[|]cb')
+  assert.is(said(moved(split, key, { split: key, lane: 0, at: 0 })), 'a[b|]c')
+  assert.deepEqual(placeOf(split, 2), { split: key, lane: 0, at: 0 })
+  assert.is(said(joined(split, key)), 'abc')
+  // The one it was made from is as it was.
+  assert.is(said(chain), 'abc')
+})
+
+test('a number is never given twice', (assert) => {
+  const chain = taken(chainOf('a', 'b'), 2)
+  const next = added(chain, { at: 0 }, step('c'))
+  assert.deepEqual(stepsOf(next).map(({ key }) => key), [3, 1])
+})
+
+test('what held a step that has gone is let go', (assert) => {
+  const grip = { hand: 0, step: 2, id: 5, from: 0, to: 1 }
+  const chain = { ...gripped(chainOf('a', 'b'), grip), solo: 2 }
+  assert.is(gripped(chain, grip).hands.length, 1)
+  assert.deepEqual(letGo(chain, 0).hands, [])
+  const left = taken(chain, 2)
+  assert.deepEqual([left.solo, left.hands], [null, []])
+  assert.is(taken(chain, 1).solo, 2)
+})
+
+test('a split parts another way with everything still in it', (assert) => {
+  const split = besides(chainOf('a', 'b'), 1)
+  const { key } = split.steps[0]
+  const wide = parted(split, key, 'pitch', 4)
+  assert.is(said(wide), '[a|||]b')
+  assert.is(itemOf(wide, key).at.length, 3)
+  const full = moved(wide, 2, { split: key, lane: 3, at: 0 })
+  assert.is(said(full), '[a|||b]')
+  assert.is(said(parted(full, key, 'sides', 4)), '[a|b]')
+})
+
+test('a sidechain can hear only what is before it', (assert) => {
+  const split = besides(chainOf('a', 'b', 'c'), 2)
+  const { key } = split.steps[1]
+  const chain = added(split, { split: key, lane: 1, at: 0 }, step('d'))
+  const names = (of) => before(chain, of).map(({ plugin }) => plugin).join('')
+  assert.deepEqual([1, 2, 5, 3].map(names), ['', 'a', 'a', 'abd'])
+})
+
+test('a step is changed wherever it is', (assert) => {
+  const chain = besides(chainOf('a', 'b'), 1)
+  assert.is(itemOf(changed(chain, 1, { trim: 3 }), 1).trim, 3)
+  assert.is(itemOf(changed(chain, 2, { trim: 3 }), 1).trim, 0)
+})
+
+test('the river has every step between the joints either side of it', (
+  assert
+) => {
+  const plain = laid(chainOf('a', 'b'), 400, 300)
+  assert.deepEqual(plain.steps.map(({ x, w, key }) => [x, w, key]),
+    [[0, 200, 1], [200, 200, 2]])
+  assert.deepEqual(plain.runs.map(({ from, to }) => [from.after, to.after]),
+    [[0, 1], [1, 2]])
+  assert.deepEqual(plain.gaps.map(({ x }) => x), [0, 200, 400])
+  assert.is(laid(EMPTY, 400, 300).runs.length, 1)
+
+  const chain = besides(chainOf('a', 'b', 'c'), 2)
+  const { key } = chain.steps[1]
+  const lay = laid(chain, 700, 400)
+  // It ends where the glass does, and the lanes do not lie on each
+  // other.
+  const end = Math.max(...lay.runs.map(({ x, w }) => x + w))
+  assert.true(Math.abs(end - 700) < 1e-6)
+  const [one, two] = lay.splits[0].lanes
+  assert.true(one.y + one.h < two.y)
+  assert.is(lay.runs.at(-1).from.after, key)
+  assert.is(lay.gaps.length, 7)
+})
+
+test('what is let go of goes to the nearest gap of its own road', (assert) => {
+  const chain = besides(chainOf('a', 'b', 'c'), 2)
+  const { key } = chain.steps[1]
+  const lay = laid(chain, 700, 400)
+  const [, low] = lay.splits[0].lanes
+  assert.deepEqual(nearest(lay.gaps, 0, 100).place, { at: 0 })
+  assert.deepEqual(nearest(lay.gaps, 300, low.y + 5).place,
+    { split: key, lane: 1, at: 0 })
+  assert.deepEqual(nearest(lay.gaps, 690, 100).place, { at: 3 })
+})
+
+test('a stream is as wide as it is loud, and falls slower than it rises', (
+  assert
+) => {
+  assert.is(wideOf(-20, -20), 1)
+  assert.is(wideOf(-90, -20), 0)
+  assert.true(wideOf(-40, -20) > wideOf(-50, -20))
+  const joint = (db) => ({ after: 0, lane: null, db: Array(STREAMS).fill(db) })
+  const loud = flowed({}, [joint(-10)])
+  const less = flowed(loud, [joint(-30)])
+  assert.is(less['0:'].db[0], -16)
+  assert.is(flowed(less, [joint(-5)])['0:'].db[0], -5)
+  assert.is(topOf(less), -16)
+  assert.is(topOf({}), -48)
+})
+
+test('what a step does is told pitch by pitch, on the whole', (assert) => {
+  const joint = (after, db) => ({ after, lane: null, db })
+  const ends = (lows, highs) => Array.from({ length: STREAMS }, (_, k) =>
+    k < STREAMS / 2 ? lows : highs)
+  const shown = flowed({}, [joint(0, ends(-20, -90)), joint(1, ends(-26, -90))])
+  const by = between(shown['0:'], shown['1:'])
+  assert.true(Math.abs(by[0] + 6) < 0.1)
+  // Next to nothing before and after is nothing done.
+  assert.is(by.at(-1), 0)
+  assert.is(spanOf(by), 6)
+  assert.is(spanOf([0, -13]), 24)
+  assert.is(spanOf([200]), 48)
+  // One look is not the whole of it.
+  const next = flowed(shown, [joint(0, ends(-20, -90)), joint(1, ends(-20, -90))])
+  assert.true(between(next['0:'], next['1:'])[0] < -5)
+  assert.true(toneOf(6) > toneOf(0) && toneOf(0) > toneOf(-6))
+  assert.deepEqual([toneOf(40), toneOf(-40)].map((x) => x.toFixed(2)),
+    ['1.00', '0.10'])
+})
+
+test('how much louder a step makes it leaves its matching out', (assert) => {
+  const joint = (rms, up) => ({ rms, up })
+  const cases = [
+    [{ trim: 0, match: true }, joint(-20), joint(-20, -6), 6, '+6.0 dB'],
+    [{ trim: 3, match: false }, joint(-20), joint(-15, 0), 2, '+2.0 dB'],
+    [{ trim: 0, match: false }, joint(-20), joint(-23.5, 0), -3.5, '-3.5 dB'],
+    [{ trim: 0, match: false }, joint(-20), joint(-20.01, 0), 0, '0.0 dB'],
+    [{ trim: 0, match: true }, joint(-90), joint(-90, 4), null, '']
+  ]
+  cases.forEach(([one, from, to, want, words]) => {
+    assert.is(louder(one, from, to), want)
+    assert.is(louderSaid(want), words)
+  })
+})
+
+test('the highs of a sound parted by pitch are drawn over the lows', (assert) => {
+  const chain = {
+    ...EMPTY,
+    steps: [{
+      kind: 'split', key: 1, split: 'pitch', at: [1000], lanes: [{ steps: [] }, { steps: [] }]
+    }]
+  }
+  const [{ lanes }] = laid(chain, 900, 260).splits
+  assert.deepEqual(lanes.map(({ name }) => name), ['Lows', 'Highs'])
+  assert.true(lanes[1].y < lanes[0].y)
+  // Four lanes still have room to be seen in.
+  const four = { ...chain.steps[0], lanes: Array(4).fill({ steps: [] }) }
+  const { splits } = laid({ ...chain, steps: [four] }, 900, 260)
+  splits[0].lanes.forEach(({ h }) => assert.true(h > 12, `${h}`))
+})
+
+// ---- the page itself, worked by hand
+
+const { withBrowser, close } = keptBrowser()
+test.after(close)
+
+// The page on a chain of four: `fn` has the tab, `chain()` what the
+// side was last told of it, and `does(verb, ...args)` works it.
+const onPage = (fn) => {
+  const scene = readScenes('kit-chain').find(({ name }) => name === 'editor')
+  return withSite('kit-chain', [scene], ({ site, dumped }) =>
+    withBrowser(async (browser) => {
+      const url = writeScene(site, scene.name, dumped.scenes[scene.name])
+      const tab = await openScene(browser, url, scene, dumped.size)
+      const told = (what) => tab.evaluate(`window.posted
+        .filter(({ type, data }) => type === 'side' && data.${what})
+        .at(-1)?.data.${what} ?? null`)
+      const does = async (verb, ...args) => {
+        await STEPS[verb](tab, args)
+        await STEPS.wait(tab, [90])
+      }
+      const says = (data) => does('tell', { type: 'side', data })
+      await fn({ tab, told, does, says })
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+      await tab.close()
+    }))
+}
+
+const keysOf = ({ steps }) => steps.map(({ key }) => key)
+const nameAt = (key) => `[data-step='${key}'] .chain-name`
+
+test('a stretch is moved, rested and brought back by hand', async (assert) => {
+  await onPage(async ({ tab, told, does }) => {
+    const undo = () => does('key', 'z', { ctrl: true })
+
+    await does('slide', nameAt(4), -430)
+    assert.deepEqual(keysOf(await told('chain')), [1, 2, 4, 3])
+    await undo()
+    assert.deepEqual(keysOf(await told('chain')), [1, 2, 3, 4])
+
+    await does('drag', nameAt(2), -60)
+    assert.is((await told('chain')).steps[1].on, false)
+    await does('drag', nameAt(2), -60)
+    assert.is((await told('chain')).steps[1].on, true)
+
+    // By the keyboard as well, which stays on the step it moved.
+    await does('focus', "[data-step='1']")
+    await does('key', 'ArrowRight')
+    await does('key', 'ArrowRight')
+    assert.deepEqual(keysOf(await told('chain')), [2, 3, 1, 4])
+    await does('key', 'Delete')
+    assert.deepEqual(keysOf(await told('chain')), [2, 3, 4])
+    await undo()
+    assert.deepEqual(keysOf(await told('chain')), [2, 3, 1, 4])
+
+    // A press that goes nowhere only picks it.
+    await does('click', nameAt(3))
+    assert.is(await tab.evaluate(
+      "document.querySelector('.chain-head b').textContent"), 'Ballast')
+    assert.deepEqual(keysOf(await told('chain')), [2, 3, 1, 4])
+  })
+})
+
+test('a plugin is put in where it was asked for', async (assert) => {
+  await onPage(async ({ told, does, says }) => {
+    await does('click', '.chain-gap')
+    assert.is(await told('list'), true)
+    await says({ kind: 'there', all: ['Kit EQ', 'Shiver'] })
+    await does('click', { sel: '.kit-drawer button', text: 'Shiver' })
+    assert.is(await told('pick'), 'Shiver')
+    const one = { kind: 'ours', file: 'Shiver', clap: 'a.shiver', plugin: 'Shiver' }
+    await says({ kind: 'picked', for: 'Shiver', all: [one] })
+
+    const chain = await told('chain')
+    assert.deepEqual(keysOf(chain), [5, 1, 2, 3, 4])
+    assert.is(chain.steps[0].plugin, 'Shiver')
+  })
+})
+
+test('a Hand takes the next setting that is moved', async (assert) => {
+  await onPage(async ({ told, does, says }) => {
+    await does('click', { sel: '.kit-starts', text: 'Hands' })
+    await does('click', { sel: '.kit-drawer [role=tab]', text: 'Hand 2' })
+    await does('click', { sel: '.kit-drawer button', text: 'Learn' })
+    // As it is when it is moved in the plugin's own window.
+    await says({ kind: 'settings', step: 2, in_all: 1, rows: [{
+      id: 9, title: 'Grid', group: '', lo: 0, hi: 10, at: 3, default: 5,
+      stepped: false, choices: null, words: '3'
+    }] })
+    await says({ kind: 'moved', all: [{ step: 2, id: 9, to: 4, words: '4' }] })
+
+    assert.deepEqual((await told('chain')).hands.at(-1),
+      { hand: 1, step: 2, id: 9, from: 0, to: 10 })
+  })
+})
+
+test('a step\'s mix and trim are its own', async (assert) => {
+  await onPage(async ({ told, does }) => {
+    await does('click', nameAt(1))
+    await does('click', { sel: '.chain-flags button', text: 'Matched' })
+    assert.is((await told('chain')).steps[0].match, false)
+    await does('slide', '.chain-numbers .kit-scrub', -40)
+    const [{ mix }, other] = (await told('chain')).steps
+    assert.true(mix.much[0] < 1, `${mix.much}`)
+    assert.is(other.mix.much[0], 1)
+  })
+})

@@ -2,24 +2,36 @@
 //! pitch, all at the same moment of the song.
 
 use crate::stage::Ring;
+use crate::worn::Levers;
 use kit_dsp::Fft;
 use std::sync::Arc;
 
 /// How many steps of pitch there are, from `LOWEST` to `HIGHEST` Hz.
-pub const COLUMNS: usize = 48;
+pub const COLUMNS: usize = 32;
 const LOWEST: f32 = 25.0;
 const HIGHEST: f32 = 18_000.0;
 const LONG: usize = 4096;
 /// The quietest that is told of, in dB.
 pub const FLOOR: f32 = -90.0;
 
-/// A joint to be looked at: the step it follows, nought for what comes
-/// in, and how late the sound is there.
+/// Some of what goes by a joint: where it is kept, how late it is
+/// there and how much of it counts.
+#[derive(Clone)]
+pub struct Part {
+    pub ring: Arc<Ring>,
+    pub late: usize,
+    pub gain: f32,
+}
+
+/// A joint to be looked at: after the step or the split it is named
+/// for, nought for what comes in, or going into a lane of that split.
 #[derive(Clone)]
 pub struct Joint {
     pub key: u32,
-    pub ring: Arc<Ring>,
-    pub late: usize,
+    pub lane: Option<usize>,
+    pub parts: Vec<Part>,
+    /// For a step, what is round it.
+    pub levers: Option<Arc<Levers>>,
 }
 
 /// Reads joints. It allocates, and belongs to no audio thread.
@@ -27,6 +39,7 @@ pub struct Eye {
     fft: Fft,
     window: Vec<f64>,
     sound: [Vec<f32>; 2],
+    part: [Vec<f32>; 2],
 }
 
 impl Default for Eye {
@@ -38,6 +51,7 @@ impl Default for Eye {
                 .map(|i| 0.5 - 0.5 * (i as f64 * turn).cos())
                 .collect(),
             sound: std::array::from_fn(|_| vec![0.0; LONG]),
+            part: std::array::from_fn(|_| vec![0.0; LONG]),
         }
     }
 }
@@ -47,9 +61,18 @@ impl Eye {
     /// and the latest joint was `last` samples late: its loudness in
     /// each step of pitch in dB, and all of it, as RMS in dB.
     pub fn see(&mut self, joint: &Joint, at: usize, last: usize, rate: f32) -> (Vec<f32>, f32) {
-        let back = LONG + last.saturating_sub(joint.late);
-        let [l, r] = &mut self.sound;
-        joint.ring.read(at.wrapping_sub(back), [&mut *l, &mut *r]);
+        self.sound.iter_mut().for_each(|ch| ch.fill(0.0));
+        for part in &joint.parts {
+            let back = LONG + last.saturating_sub(part.late);
+            let [l, r] = &mut self.part;
+            part.ring.read(at.wrapping_sub(back), [&mut *l, &mut *r]);
+            for (sum, one) in self.sound.iter_mut().zip(&self.part) {
+                sum.iter_mut()
+                    .zip(one)
+                    .for_each(|(sum, x)| *sum += x * part.gain);
+            }
+        }
+        let [l, r] = &self.sound;
         // Left as one part of a pair and right as the other: the power
         // of both together is what is left of each bin and its mirror.
         let mut re: Vec<f64> = l

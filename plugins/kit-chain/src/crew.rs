@@ -8,11 +8,11 @@
 //! the last two seconds of what they would have, on a thread of their
 //! own.
 
-use crate::layout::{Hears, Layout, Parted, Split, Step, Which};
+use crate::layout::{Hears, Item, Layout, Parted, Split, Step, Which};
 use crate::parts::{Kind, Parter};
 use crate::plan::{Joint, Place, Plan, SEATS, Seated};
 use crate::player::{Held as Grip, Moves, Player, Wide};
-use crate::river;
+use crate::river::{self, Part};
 use crate::stage::{Change, Ends, Post, Ring, Seat, Song, Stage, Who, back_for, warm};
 use crate::tripwire::Tripwire;
 use crate::turns::{Edit, Turn, Waits};
@@ -205,6 +205,7 @@ pub struct Crew {
     then: usize,
     rendering: bool,
     track: String,
+    titles: BTreeMap<(u32, u32), String>,
 }
 
 fn seconds(rate: f32, long: f32) -> usize {
@@ -238,6 +239,7 @@ impl Crew {
             then: 0,
             rendering: false,
             track: String::new(),
+            titles: BTreeMap::new(),
         }
     }
 
@@ -373,23 +375,93 @@ impl Crew {
     fn show(&self) {
         let rings = self.at.zip(self.rings.as_ref());
         let river = rings.map(|((rate, _), [input, _])| {
-            let first = river::Joint {
-                key: 0,
+            let come = vec![Part {
                 ring: input.clone(),
                 late: 0,
-            };
-            let after = self.layout.steps().filter_map(|step| {
-                let seat = self.seat(step.key)?;
-                let taken = self.seats[seat].as_ref()?;
-                Some(river::Joint {
-                    key: step.key,
-                    ring: taken.went.first()?.clone(),
-                    late: self.plan.arrives[seat] + taken.late,
-                })
-            });
-            (rate, std::iter::once(first).chain(after).collect())
+                gain: 1.0,
+            }];
+            (rate, self.joints(come))
         });
         *self.post.river.lock().unwrap_or_else(|e| e.into_inner()) = river;
+    }
+
+    // Every joint there is to look at, `come` being what goes into the
+    // chain. What is not here is gone by and has none.
+    fn joints(&self, come: Vec<Part>) -> Vec<river::Joint> {
+        let joint = |key, lane, parts: &Vec<Part>| river::Joint {
+            key,
+            lane,
+            parts: parts.clone(),
+            levers: None,
+        };
+        let went = |key: u32, lane: usize| {
+            let seat = self.seat(key)?;
+            let taken = self.seats[seat].as_ref()?;
+            let part = Part {
+                ring: taken.went.get(lane)?.clone(),
+                late: self.plan.arrives[seat] + taken.late,
+                gain: 1.0,
+            };
+            Some((part, taken))
+        };
+        let step = |all: &mut Vec<river::Joint>, now: &mut Vec<Part>, key: u32| {
+            let Some((part, taken)) = went(key, 0) else {
+                return;
+            };
+            *now = vec![part];
+            let levers = match &taken.does {
+                Does::Holds { levers, .. } => Some(levers.clone()),
+                Does::Parts(..) => None,
+            };
+            all.push(river::Joint {
+                levers,
+                ..joint(key, None, now)
+            });
+        };
+        let mut all = vec![joint(0, None, &come)];
+        let mut now = come;
+        for item in &self.layout.items {
+            let split = match item {
+                Item::Step(one) => {
+                    step(&mut all, &mut now, one.key);
+                    continue;
+                }
+                Item::Split(split) => split,
+            };
+            let (before, mut out) = (now.clone(), Vec::new());
+            for (lane, steps) in split.lanes.iter().enumerate() {
+                let (mut goes, share) = match split.parted {
+                    Parted::Alike => (before.clone(), 1.0 / split.lanes.len() as f32),
+                    Parted::By(_) => match went(split.key, lane) {
+                        Some((part, _)) => (vec![part], 1.0),
+                        // Nothing parts it: all of it is in the first.
+                        None if lane == 0 => (before.clone(), 1.0),
+                        None => continue,
+                    },
+                };
+                all.push(joint(split.key, Some(lane), &goes));
+                for one in steps {
+                    step(&mut all, &mut goes, one.key);
+                }
+                out.extend(goes.into_iter().map(|part| Part {
+                    gain: part.gain * share,
+                    ..part
+                }));
+            }
+            now = out;
+            all.push(joint(split.key, None, &now));
+        }
+        all
+    }
+
+    /// Whether a step has a sidechain of its own to hear.
+    pub fn is_keyed(&self, key: u32) -> bool {
+        self.with(key, |held| !held.keys().is_empty()) == Some(true)
+    }
+
+    /// What a step calls one of its settings that a Hand has hold of.
+    pub fn title(&self, key: u32, id: u32) -> Option<&str> {
+        self.titles.get(&(key, id)).map(String::as_str)
     }
 
     // ---- What is wanted
@@ -422,8 +494,10 @@ impl Crew {
                         continue;
                     }
                     let settings = held.settings();
-                    let grip = |grip: &&crate::layout::Grip| {
+                    let mut grip = |grip: &&crate::layout::Grip| {
                         let setting = settings.iter().find(|s| s.id == grip.id)?;
+                        let title = setting.title.clone();
+                        self.titles.insert((step.key, grip.id), title);
                         Some(Grip {
                             hand: grip.hand,
                             id: grip.id,
@@ -432,7 +506,7 @@ impl Crew {
                             stepped: setting.stepped,
                         })
                     };
-                    moves.hold(&grips.iter().filter_map(grip).collect::<Vec<_>>());
+                    moves.hold(&grips.iter().filter_map(&mut grip).collect::<Vec<_>>());
                 }
                 Does::Parts(kind, ends) => {
                     let split = self.layout.splits().find(|s| s.key == taken.key);

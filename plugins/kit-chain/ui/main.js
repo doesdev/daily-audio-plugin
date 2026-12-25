@@ -1,126 +1,624 @@
-// KitChain's editor. The glass shows the one thing this plugin does:
-// what it does to a wave. Going in, dashed; coming out, solid. On the
-// sheet under it, the numbers that shape that, and the way out.
+// Kit Chain's editor. The glass is the sound on its way through every
+// plugin in the chain, drawn as a river by pitch, and it is worked
+// there: a stretch of it is a step, to be pressed, moved along, or
+// pulled down to rest. The sheet has the step that is picked, and the
+// whole chain where none is.
 
 import {
-  mount, glass, header, stage, readouts, meter, picture, sheet, values,
-  value, choice, foot, h, steady, TRAIL
+  mount, glass, header, stage, picture, sheet, value, flag, levelled, foot,
+  h, starts, picker, meter, ownHandle, plainOf, choice, tellSide, onSide
 } from './kit/kit.js'
+import {
+  EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, changed, isSplit,
+  itemOf, joined, moved, nameOf, nudged, parted, placeOf, splitName, stepsOf,
+  taken
+} from './chain.js'
+import {
+  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid, nearest
+} from './river.js'
+import { adder, inner } from './panels.js'
 
-// One sample through the shaper, as src/lib.rs has it.
-const shaped = (shape, x) => {
-  if (shape === 0) return Math.tanh(x)
-  if (shape === 1) return Math.max(-1, Math.min(1, x))
-  const t = (((x + 1) % 4) + 4) % 4
-  return t < 2 ? t - 1 : 3 - t
+// How long the page's own word on the chain stands before the side's.
+const MINE_MS = 700
+// How far a stretch is dragged before it moves, and pulled down before
+// it rests.
+const [ACROSS, DOWN] = [8, 46]
+const NUMBERS_MS = 250
+
+const fontOf = () => window.getComputedStyle(document.body).fontFamily
+
+// The chain as the page has it: told to the side as it changes, a few
+// times a second at most, and every change a step to undo.
+const chainOf = (session) => {
+  const listeners = new Set()
+  let chain = EMPTY
+  let titles = []
+  let said = -Infinity
+  let late = null
+  const send = () => {
+    late = null
+    said = window.performance.now()
+    tellSide({ chain })
+  }
+  const put = (to) => {
+    chain = to
+    said = window.performance.now()
+    late ??= window.setTimeout(send, 40)
+    listeners.forEach((fn) => fn())
+  }
+  const change = (to) => {
+    if (to === chain) return
+    const before = chain
+    put(to)
+    session.record({ before, after: to, put })
+  }
+  session.also({ now: () => chain, put })
+  return {
+    now: () => chain,
+    titles: () => titles,
+    put,
+    change,
+    on: (fn) => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+    hear: (told) => {
+      titles = told.titles
+      const mine = window.performance.now() - said < MINE_MS
+      if (!mine) chain = told.chain
+      listeners.forEach((fn) => fn())
+    }
+  }
 }
 
-const gain = (db) => Math.pow(10, db / 20)
-
-// A meter's fraction as the linear peak it stands for.
-const peakOf = (fraction) => (fraction <= 0 ? 0 : gain(fraction * 60 - 60))
-
-// The settings whose own shape is the one drawn: taking hold of one
-// turns the wave purple, since the wave is then what is being touched.
-const DRAWN = ['drive', 'mix']
-
-// How many samples of the sound are drawn across the glass.
-const SEEN = 480
-
-// One cycle of a wave as loud as the sound coming in, before and
-// after. With nothing coming in it is drawn at a level to show the
-// shape by.
-const wave = (ui) => (pen) => {
-  const { drive, shape, mix } = ui.p
-  const { ctx, width, height } = pen
-  const wet = mix.plain / 100
-  const out = (v) => v + (shaped(shape.plain, v * gain(drive.plain)) - v) * wet
-  const live = Math.min(1, peakOf(ui.m.input.value))
-  const reach = live > 0.001 ? live : 0.6
-  const mid = height / 2
-  const tall = height / 2 - 4
-  const steps = (n) => Array.from({ length: n + 1 }, (_, i) => i / n)
-  const path = (points) => {
-    ctx.beginPath()
-    points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
-    ctx.stroke()
+mount((ui) => {
+  const chain = chainOf(ui.session)
+  const seen = {
+    picked: null,
+    not: {},
+    keyed: [],
+    waits: false,
+    shown: {},
+    // What is in hand: which, how far it has gone, and where it would
+    // be put.
+    held: null,
+    to: null
   }
-  const sine = (t) => reach * Math.sin(t * Math.PI * 2)
-  // With audio running, the wave is the sound itself: what came in and
-  // what went out, held still on a rising crossing of the input.
-  const heard = pen.signal?.input.length >= SEEN * 2 ? pen.signal : null
-  const from = heard ? steady(heard.input, SEEN) : 0
-  const real = (samples) => Array.from({ length: SEEN }, (_, i) =>
-    [2 + i / (SEEN - 1) * (width - 4), mid - samples[from + i] * tall])
-  ctx.lineJoin = 'round'
-  ctx.lineCap = 'round'
+  const pickedItem = () => itemOf(chain.now(), seen.picked)
+  const isOff = (key) => itemOf(chain.now(), key)?.on === false ||
+    Boolean(seen.not[key])
 
-  // Behind the wave, the last few seconds of what went out: a column
-  // a reading, the newest at the right.
-  const past = pen.trail(ui.m.level)
-  const wide = width / TRAIL
-  ctx.fillStyle = pen.line
-  past.forEach((level, i) => {
-    const tall = level * height * 0.5
-    const left = width - (past.length - i) * wide
-    ctx.fillRect(left + 1, height - tall, Math.max(1, wide - 2), tall)
+  const add = adder(ui, (one) => {
+    const { last } = chain.now()
+    chain.change(added(chain.now(), room(), { ...one, on: true, match: true }))
+    pick(last + 1)
+  })
+  // Where the next one goes: the gap that was pressed, or the end.
+  let into = null
+  const room = () => into ?? { at: chain.now().steps.length }
+  const addAt = (place) => {
+    into = place
+    add.open()
+  }
+  const inside = inner(ui, chain)
+
+  // ---- the glass
+
+  const over = h('div.chain-over')
+  const box = () => [over.clientWidth, over.clientHeight]
+
+  const draw = (pen) => {
+    const lay = laid(chain.now(), pen.width, pen.height)
+    flow(pen, lay, seen.shown, { rests: isOff, held: seen.held?.key })
+    const { ctx } = pen
+    ctx.font = `12px ${fontOf()}`
+    ctx.fillStyle = pen.soft
+    lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, name }) =>
+      ctx.fillText(name, x + 2, y - 7))
+    if (!seen.to) return
+    ctx.fillStyle = pen.accent
+    ctx.fillRect(seen.to.x - 1.5, seen.to.y, 3, seen.to.h)
+  }
+  const river = picture(ui, draw, { label: 'The river' })
+  river.append(over)
+
+  const pick = (key) => {
+    seen.picked = key
+    refresh()
+  }
+
+  const holds = (el, key) => {
+    let from = null
+    el.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      from = { x: event.clientX, y: event.clientY }
+      el.setPointerCapture(event.pointerId)
+    })
+    el.addEventListener('pointermove', (event) => {
+      if (!from) return
+      const zoom = over.getBoundingClientRect().width / over.clientWidth || 1
+      const [dx, dy] = [event.clientX - from.x, event.clientY - from.y]
+        .map((by) => by / zoom)
+      if (!seen.held && Math.hypot(dx, dy) < ACROSS) return
+      const pulled = dy > DOWN && dy > Math.abs(dx) * 1.5
+      seen.held = { key, dx, dy, pulled }
+      const frame = over.getBoundingClientRect()
+      const lay = laid(chain.now(), ...box())
+      seen.to = pulled || Math.abs(dx) < Math.abs(dy) / 1.5
+        ? null
+        : nearest(lay.gaps, (event.clientX - frame.left) / zoom,
+          (event.clientY - frame.top) / zoom)
+      el.dataset.held = 'true'
+      el.style.translate = `${dx}px ${Math.max(0, dy)}px`
+      tellHint(pulled
+        ? isOff(key) ? 'Let go to have it play' : 'Let go to rest it'
+        : seen.to ? 'Let go to put it here' : 'Along to move it, down to rest it')
+      river.refresh()
+    })
+    const stop = (event) => {
+      if (!from) return
+      const { held, to } = seen
+      from = null
+      Object.assign(seen, { held: null, to: null })
+      delete el.dataset.held
+      el.style.translate = ''
+      tellHint()
+      river.refresh()
+      if (event.type === 'pointercancel') return
+      if (!held) return pick(seen.picked === key ? null : key)
+      if (held.pulled) {
+        const { on } = itemOf(chain.now(), key)
+        chain.change(changed(chain.now(), key, { on: !on }))
+      } else if (to) chain.change(moved(chain.now(), key, to.place))
+    }
+    el.addEventListener('pointerup', stop)
+    el.addEventListener('pointercancel', stop)
+  }
+  const tellHint = (words) => words
+    ? ui.hint(nameOf(itemOf(chain.now(), seen.held.key)), words)
+    : ui.hint()
+
+  // What each key does to the step that has the keyboard.
+  const KEYS = {
+    ArrowLeft: (key) => nudged(chain.now(), key, -1),
+    ArrowRight: (key) => nudged(chain.now(), key, 1),
+    Delete: (key) => taken(chain.now(), key),
+    Backspace: (key) => taken(chain.now(), key),
+    ArrowDown: (key) => changed(chain.now(), key, { on: false }),
+    ArrowUp: (key) => changed(chain.now(), key, { on: true })
+  }
+  const stretch = (key) => {
+    const [name, by] = [h('b'), h('small')]
+    const el = h('button.chain-stretch', {
+      type: 'button',
+      'data-step': key,
+      onclick: (event) => { if (!event.detail) pick(key) },
+      onkeydown: (event) => {
+        if (!KEYS[event.key]) return
+        event.preventDefault()
+        chain.change(KEYS[event.key](key))
+        over.querySelector(`[data-step="${key}"]`)?.focus()
+      },
+      ondblclick: () => {
+        seen.picked = key
+        refresh()
+        inside.settings(key)
+      }
+    }, h('span.chain-name', {}, name, by))
+    const say = () => ui.hint(name.textContent,
+      'Press to pick it, drag it along to move it, pull it down to rest it. ' +
+      'Double-click for its settings.')
+    el.addEventListener('pointerenter', say)
+    el.addEventListener('focus', say)
+    el.addEventListener('pointerleave', () => { if (!seen.held) ui.hint() })
+    holds(el, key)
+    return { el, name, by }
+  }
+
+  const stretches = new Map()
+  const lies = (el, { x, y, w, h }, more = 0) => Object.assign(el.style, {
+    left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h + more}px`
+  })
+  const none = h('div.chain-none', {},
+    h('b', {}, 'Nothing is in the chain yet'),
+    h('span', {}, 'Put in any plugin of ours, or any CLAP that is installed. ' +
+      'Each is matched to what goes into it, and can be moved, rested or ' +
+      'taken out as it plays.'),
+    starts('Add a plugin', () => addAt(null)))
+  // The boxes over the river are kept from one drawing to the next, so
+  // that one in hand stays in hand and the keyboard keeps its place.
+  const refreshOver = () => {
+    const [width, height] = box()
+    if (!width || !height) return
+    const now = chain.now()
+    const lay = laid(now, width, height)
+    const full = stepsOf(now).length >= MOST
+    const boxes = lay.steps.map((one) => {
+      const made = stretches.get(one.key) ?? stretch(one.key)
+      stretches.set(one.key, made)
+      const { el, name } = made
+      const step = itemOf(now, one.key)
+      lies(el, one, one.under)
+      el.toggleAttribute('data-short', one.under < NAMES)
+      name.textContent = nameOf(step)
+      el.setAttribute('aria-pressed', String(seen.picked === one.key))
+      const solo = now.solo !== null && now.solo !== one.key
+      el.toggleAttribute('data-rests', isOff(one.key) || solo)
+      el.toggleAttribute('data-news', Boolean(seen.not[one.key]))
+      return el
+    })
+    const gaps = full || !now.steps.length
+      ? []
+      : lay.gaps.map(({ x, y, h: tall, under, place }) => {
+        const el = h('button.chain-gap', {
+          type: 'button',
+          'aria-label': 'Put a plugin here',
+          onclick: () => addAt(place)
+        }, h('i'))
+        el.style.left = `${Math.min(width - 12, Math.max(12, x))}px`
+        el.style.top = `${y + tall + (under < NAMES ? 0 : 4)}px`
+        return el
+      })
+    const splits = lay.splits.map((one) => {
+      const el = h('button.chain-split', {
+        type: 'button',
+        'aria-pressed': String(seen.picked === one.key),
+        onclick: () => pick(seen.picked === one.key ? null : one.key)
+      }, one.name)
+      Object.assign(el.style, { left: `${one.x}px`, width: `${one.w}px` })
+      return el
+    })
+    const focused = document.activeElement
+    over.replaceChildren(...splits, ...boxes, ...gaps,
+      ...(now.steps.length ? [] : [none]))
+    if (stretches.get(Number(focused?.dataset?.step))?.el === focused) {
+      focused?.focus()
+    }
+    river.setAttribute('aria-label', inWords(now, nameOf))
+    numbers()
+  }
+  new window.ResizeObserver(() => refreshOver()).observe(over)
+
+  // What goes into each step and what comes out: a lane starts from
+  // what went into it, and a step nobody plays passes on what came.
+  const eachStep = (fn) => {
+    const now = chain.now()
+    const read = (after, lane, or) => at(seen.shown, { after, lane }, or)
+    let from = read(0, null, null)
+    let lane = null
+    stepsOf(now).forEach((step) => {
+      const place = placeOf(now, step.key)
+      const road = `${place.split}:${place.lane}`
+      if (place.split && road !== lane) from = read(place.split, place.lane, from)
+      if (!place.split && place.at) {
+        from = read(now.steps[place.at - 1].key, null, from)
+      }
+      lane = road
+      const to = read(step.key, null, null)
+      fn(step, from, to)
+      from = to ?? from
+    })
+  }
+
+  // How much louder each makes it, slowly enough to be read.
+  let read = -Infinity
+  const numbers = () => eachStep((step, from, to) => {
+    const { by: said } = stretches.get(step.key) ?? {}
+    const by = isOff(step.key) ? null : louder(step, from, to)
+    if (said) {
+      said.textContent = seen.not[step.key]
+        ? 'Not here'
+        : step.on === false ? 'Resting' : louderSaid(by)
+    }
   })
 
-  ctx.strokeStyle = pen.line
-  ctx.lineWidth = 1
-  path([[0, mid + 0.5], [width, mid + 0.5]])
+  // What the step that is picked does to each pitch, or the chain.
+  const doing = () => {
+    const now = chain.now()
+    const last = now.steps.at(-1)
+    const picked = pickedItem()
+    let [from, to] = [at(seen.shown, { after: 0, lane: null }, null), null]
+    if (!picked || isSplit(picked)) {
+      const upTo = picked ?? last
+      if (upTo) to = at(seen.shown, { after: upTo.key, lane: null }, null)
+    }
+    eachStep((step, came, went) => {
+      if (step.key === picked?.key) [from, to] = [came, went]
+      if (!picked && !isSplit(last)) to = went ?? came
+    })
+    return from && to ? between(from, to) : null
+  }
+  const curve = picture(ui, (pen) => {
+    const by = doing()
+    const style = window.getComputedStyle(document.documentElement)
+    const [ink, soft, line] = ['--ink', '--soft', '--track']
+      .map((name) => style.getPropertyValue(name).trim())
+    bars({ ...pen, ink, soft, line }, by ?? [0], fontOf())
+  }, { label: 'What it does to each pitch' })
 
-  ctx.strokeStyle = pen.soft
-  ctx.lineWidth = 1.5
-  ctx.setLineDash([2, 5])
-  path(heard
-    ? real(heard.input)
-    : steps(160).map((t) => [2 + t * (width - 4), mid - sine(t) * tall]))
+  // ---- the sheet
 
-  ctx.setLineDash([])
-  ctx.strokeStyle = DRAWN.includes(pen.touched) ? pen.accent : pen.ink
-  ctx.lineWidth = 2.5
-  path(heard
-    ? real(heard.output)
-    : steps(480).map((t) => [2 + t * (width - 4), mid - out(sine(t)) * tall]))
-}
+  const body = h('div.chain-sheet')
+  const chart = h('div.chain-curve', {},
+    h('span.kit-title', {}, 'What it does by pitch'), curve)
+  const does = h('div.chain-does')
 
-// What it ships with: enough to show what the three bends are for.
-const PRESETS = [
-  { name: 'Warm edge', values: { drive: 9, tone: 4500, mix: 100 } },
-  { name: 'Brick', values: { shape: 'Hard', drive: 24, tone: 9000 } },
-  { name: 'Broken radio', values: { shape: 'Fold', drive: 32, tone: 2400 } }
-]
+  // A handle on one thing a step has round it, as a row in plain words.
+  const on = (row, now, put) => ownHandle(ui.session, row, {
+    now, put, on: (fn) => chain.on(fn)
+  })
+  const own = (key, field, row, to = (x) => x, from = (x) => x) => on(row,
+    () => to(itemOf(chain.now(), key)?.[field] ?? 0),
+    (plain) => chain.put(changed(chain.now(), key, { [field]: from(plain) })))
+  const onOff = (key, field, title, about) => own(key, field, {
+    key: `step_${field}`, title, about, kind: 'list', choices: ['Off', 'On'], default: 1
+  }, Number, Boolean)
 
-const BENDS = ['Soft bend', 'Hard clip', 'Folded back']
+  // The kit's Mix by band, standing on a step's own mix.
+  const BORDERS = [1, 2, 3, 4, 5]
+  const MIXES = [1, 2, 3, 4, 5, 6]
+  const fresh = {
+    bands: 1, at: BORDERS.map(() => 1000), much: MIXES.map(() => 1)
+  }
+  const mixUi = (key) => {
+    const mixNow = () => ({ ...fresh, ...itemOf(chain.now(), key)?.mix })
+    const put = (to) => chain.put(changed(chain.now(), key, {
+      mix: { ...mixNow(), ...to }
+    }))
+    const of = (name, now, to) => {
+      const { row } = ui.p[name]
+      return [name, on({ ...row, default: plainOf(row, row.default) }, now,
+        (plain) => put(to(plain)))]
+    }
+    const one = (list, k, x) => list.map((was, i) => i === k ? x : was)
+    const much = (name, k) => of(name, () => mixNow().much[k] * 100,
+      (x) => ({ much: one(mixNow().much, k, x / 100) }))
+    // The kit counts bands from nought in a list and from one in a range.
+    const least = ui.p.bands.row.kind === 'list' ? 1 : 0
+    const p = Object.fromEntries([
+      of('bands', () => mixNow().bands - least, (x) => ({ bands: x + least })),
+      much('mix', 0),
+      ...BORDERS.map((n) => of(`border_${n}`, () => mixNow().at[n - 1],
+        (x) => ({ at: one(mixNow().at, n - 1, x) }))),
+      ...MIXES.map((n) => much(`mix_${n}`, n - 1))
+    ])
+    return Object.create(ui, { p: { value: { ...ui.p, ...p } } })
+  }
 
-// The note under the name says which bend is on.
-const bend = (ui) => {
-  const note = h('span')
-  const show = () => { note.textContent = BENDS[ui.p.shape.plain] }
-  ui.p.shape.on(show)
-  show()
-  return note
-}
+  const hearsPick = (key) => {
+    const step = () => itemOf(chain.now(), key)
+    const hear = (hears) => () =>
+      chain.change(changed(chain.now(), key, { hears }))
+    const said = () => {
+      const { hears } = step() ?? {}
+      if (hears === 'in') return 'Hears what comes in'
+      const other = hears && itemOf(chain.now(), hears)
+      return other ? `Hears ${nameOf(other)}` : 'Hears the track\'s sidechain'
+    }
+    return picker('What its sidechain hears', {
+      said,
+      items: () => [
+        ['The track\'s sidechain', !step().hears, hear(0)],
+        ['What comes into the chain', step().hears === 'in', hear('in')],
+        ...before(chain.now(), key).map((one) => [
+          `What comes out of ${nameOf(one)}`, step().hears === one.key,
+          hear(one.key)
+        ])
+      ]
+    })
+  }
 
-mount((ui) => [
-  glass(
-    header(ui, { note: bend(ui) }),
-    stage(
-      readouts(
-        meter(ui.m.input, { title: 'In' }),
-        meter(ui.m.level, { title: 'Out' })),
-      picture(ui, wave(ui), {
-        label: 'One cycle of a wave: going in dashed, coming out solid. ' +
-          'Drag up and down for Drive',
-        // The wave is the control: pull it up to drive it harder.
-        drag: { y: ui.p.drive }
-      }))),
-  sheet(
-    values(
-      value(ui.p.drive, { ui }),
-      value(ui.p.tone, { ui }),
-      value(ui.p.mix, { ui }),
-      value(ui.p.output, { ui, bipolar: true })),
-    foot(ui, choice(ui.p.shape, { ui })))
-], { presets: PRESETS })
+  const more = (key) => picker('What else can be done to it', {
+    said: () => 'More',
+    items: () => {
+      const now = chain.now()
+      const step = itemOf(now, key)
+      const free = !placeOf(now, key)?.split
+      return [
+        ...(free
+          ? PARTED.map(([how, name]) => [`Part the sound here: ${
+              name.toLowerCase()}`, false, () => {
+              const next = besides(now, key, how)
+              chain.change(next)
+              if (next !== now) pick(next.last)
+            }])
+          : []),
+        ['Never run a copy of it', step.alone === true, () =>
+          chain.change(changed(now, key, { alone: !step.alone })),
+        'It fades when it is moved'],
+        ['Take it out', false, () => {
+          chain.change(taken(now, key))
+          pick(null)
+        }]
+      ]
+    }
+  })
+
+  const stepSheet = (key) => {
+    const step = pickedItem()
+    const why = seen.not[key]
+    const under = [step.maker, step.version].filter(Boolean).join(', ')
+    const solo = starts('Solo', () => chain.change({
+      ...chain.now(), solo: chain.now().solo === key ? null : key
+    }))
+    solo.setAttribute('aria-pressed', String(chain.now().solo === key))
+    return [
+      h('div.chain-head', {},
+        h('b', {}, nameOf(step)),
+        h('span', { 'data-news': why ? 'true' : null }, why ?? under),
+        h('div.chain-flags', {},
+          why
+            ? starts('Try it again', () => tellSide({ again: key }))
+            : flag(onOff(key, 'on', 'Plays',
+              'Off, the sound goes by it as it came'), { ui }),
+          why
+            ? null
+            : flag(onOff(key, 'match', 'Matched',
+              'Brought to as loud as what went into it, so that it is judged ' +
+              'by what it does'), { ui }))),
+      h('div.kit-values.chain-numbers', {},
+        value(mixUi(key).p.mix, { ui: mixUi(key) }),
+        value(own(key, 'trim', {
+          key: 'step_trim',
+          title: 'Trim',
+          about: 'Turns what comes out of it up or down, after the matching',
+          lo: -24,
+          hi: 24,
+          unit: 'dB',
+          decimals: 1,
+          default: 0
+        }), { ui, bipolar: true })),
+      [
+        ...(why
+          ? []
+          : [starts('Its settings', () => inside.settings(key)), solo]),
+        seen.keyed.includes(key) ? hearsPick(key) : null,
+        more(key), starts('Whole chain', () => pick(null))
+      ]
+    ]
+  }
+
+  const splitSheet = (key) => {
+    const now = pickedItem()
+    const kinds = PARTED.map(([how]) => how)
+    const kind = on({
+      key: 'split_kind',
+      title: 'How it parts',
+      about: 'What each lane is given of the sound',
+      kind: 'list',
+      choices: PARTED.map(([, name]) => name)
+    }, () => kinds.indexOf(itemOf(chain.now(), key)?.split),
+    (k) => chain.put(parted(chain.now(), key, kinds[k],
+      itemOf(chain.now(), key).lanes.length)))
+    const wide = ['alike', 'pitch'].includes(now.split)
+    const count = on({
+      key: 'split_lanes',
+      title: 'Lanes',
+      about: 'How many ways it goes',
+      lo: 2,
+      hi: MOST_LANES,
+      step: 1,
+      default: 2
+    }, () => itemOf(chain.now(), key)?.lanes.length ?? 2,
+    (n) => chain.put(parted(chain.now(), key,
+      itemOf(chain.now(), key).split, n)))
+    const { row } = ui.p.border_1
+    const border = (_, k) => on({
+      ...row,
+      key: `split_at_${k + 1}`,
+      title: `Border ${k + 1}`,
+      short: `Border ${k + 1}`,
+      about: 'Where one lane ends and the next begins',
+      default: 1000
+    }, () => itemOf(chain.now(), key)?.at[k] ?? 1000,
+    (hz) => chain.put(changed(chain.now(), key, {
+      at: itemOf(chain.now(), key).at.map((was, i) => i === k ? hz : was)
+    })))
+    return [
+      h('div.chain-head.chain-wide', {},
+        h('b', {}, `The sound parts here: ${splitName(now).toLowerCase()}`),
+        choice(kind, { ui })),
+      h('div.kit-values.chain-numbers', {},
+        wide ? value(count, { ui }) : null,
+        ...now.at.map(border).map((one) => value(one, { ui }))),
+      [
+        starts('One road again', () => {
+          chain.change(joined(chain.now(), key))
+          pick(null)
+        }),
+        starts('Whole chain', () => pick(null))
+      ]
+    ]
+  }
+
+  const knob = levelled(ui, meter(ui.m.input), meter(ui.m.level))
+  const mix = value(ui.p.mix, { ui })
+  const match = flag(ui.p.match, { ui })
+  const HANDY = 2
+  const chainSheet = () => {
+    const { hands } = chain.now()
+    const used = [...new Set(hands.map(({ hand }) => hand))]
+      .sort((a, b) => a - b).slice(0, HANDY)
+    const title = (hand) => {
+      const mine = hands.map((one, i) => ({ ...one, i }))
+        .filter((one) => one.hand === hand)
+      const name = chain.titles()[mine[0].i] || `Hand ${hand + 1}`
+      return mine.length > 1 ? `${name} and ${mine.length - 1} more` : name
+    }
+    return [
+      knob,
+      h('div.kit-values.chain-numbers', { style: '--count: 3' }, mix,
+        ...used.map((hand) =>
+          value(ui.p[`hand_${hand + 1}`], { ui, title: title(hand) }))),
+      [
+        starts('Add a plugin', () => addAt(null)),
+        match, starts('Hands', inside.hands)
+      ]
+    ]
+  }
+
+  // The sheet is made again only when what it is of changes, so that a
+  // number in hand is not taken away from under it.
+  let drawn = ''
+  const refreshSheet = () => {
+    const now = chain.now()
+    const item = pickedItem()
+    if (!item) seen.picked = null
+    const { hands } = now
+    const what = JSON.stringify(item
+      ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
+          now.solo, seen.keyed.includes(item.key), placeOf(now, item.key)]
+      : ['chain', chain.titles(), hands.map(({ hand, step, id }) =>
+          [hand, step, id])])
+    if (what === drawn) return
+    drawn = what
+    const make = !item ? chainSheet : isSplit(item) ? splitSheet : stepSheet
+    const [head, numbers, foot] = make(seen.picked)
+    body.replaceChildren(head, numbers, ...(isSplit(item ?? {}) ? [] : [chart]))
+    does.replaceChildren(...foot.flat().filter(Boolean))
+  }
+
+  const note = h('span', { role: 'status' })
+  const refresh = () => {
+    refreshSheet()
+    refreshOver()
+    river.refresh()
+    curve.refresh()
+    const waits = inside.waiting()
+    note.textContent = waits !== null
+      ? `Hand ${waits + 1} waits: move a setting of a step`
+      : seen.waits ? 'It changes when the host next starts it' : ''
+  }
+  chain.on(refresh)
+  inside.on(refresh)
+
+  const HEARD = {
+    ...add.hear,
+    ...inside.hear,
+    chain: (told) => {
+      Object.assign(seen, {
+        not: told.not, keyed: told.keyed, waits: told.waits
+      })
+      chain.hear(told)
+    },
+    river: ({ joints }) => {
+      seen.shown = flowed(seen.shown, joints)
+      river.refresh()
+      curve.refresh()
+      const now = window.performance.now()
+      if (now - read < NUMBERS_MS) return
+      read = now
+      numbers()
+    }
+  }
+  onSide((said) => HEARD[said?.kind]?.(said))
+  tellSide({ open: true })
+  window.setInterval(() => tellSide({}), 1000)
+
+  const page = [
+    glass(header(ui, { note }), stage(river)),
+    sheet(body, foot(ui, does))
+  ]
+  refreshSheet()
+  return page
+})

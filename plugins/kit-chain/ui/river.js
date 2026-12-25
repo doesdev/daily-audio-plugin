@@ -1,0 +1,284 @@
+// The river: the sound through the whole chain at one moment, pitch by
+// pitch. Where everything lies is worked out here without a page, and
+// drawn with a pen.
+
+import { isSplit, laneName, splitName, stepsOf } from './chain.js'
+
+// How many streams there are, one for each step of pitch, as the side
+// reads them, and how far down a stream is drawn from the loudest.
+export const STREAMS = 32
+const REACH_DB = 50
+const QUIET_DB = -48
+// The room under a road for what its steps are called, and over it for
+// what a split is.
+export const NAMES = 42
+const OVER = 24
+// Over a lane is its own name, and where there are more than two what
+// is under it is on one line.
+const LANE_OVER = 20
+const SHORT = 24
+
+const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
+
+// ---- where everything lies
+
+// The roads of `chain` in a box `width` by `height`. `steps` are the
+// boxes of steps, `gaps` where something may be put, `splits` where
+// they part and what they are, and `runs` is the river itself: spans
+// from one joint to another, `key` the step that lies between them.
+// A joint is `{ after, lane }`.
+export const laid = (chain, width, height) => {
+  const long = (item) => isSplit(item)
+    ? 0.5 + Math.max(1, ...item.lanes.map(({ steps }) => steps.length))
+    : 1
+  const unit = width / Math.max(1, chain.steps.reduce((sum, item) =>
+    sum + long(item), 0))
+  const over = chain.steps.some(isSplit) ? OVER : 0
+  const main = { y: over, h: height - over - NAMES, under: NAMES }
+  const out = { steps: [], gaps: [], splits: [], runs: [] }
+
+  const step = (item, x, road, from, place) => {
+    const box = {
+      x, y: road.y, w: unit, h: road.h, under: road.under, key: item.key
+    }
+    const to = { after: item.key, lane: null }
+    out.steps.push({ ...box, place })
+    out.runs.push({ ...box, from, to })
+    return to
+  }
+  const gap = (x, road, place) =>
+    out.gaps.push({ x, y: road.y, h: road.h, under: road.under, place })
+
+  const last = chain.steps.reduce(({ x, from }, item, at) => {
+    gap(x, main, { at })
+    if (!isSplit(item)) {
+      return { x: x + unit, from: step(item, x, main, from, { at }) }
+    }
+    const wide = long(item) * unit
+    const bend = unit * 0.25
+    const many = item.lanes.length
+    const under = many > 2 ? SHORT : NAMES
+    const tall = (main.h + NAMES) / many
+    const ends = item.lanes.map(({ steps }, lane) => {
+      // The highs are drawn over the lows, as in the river itself.
+      const down = item.split === 'pitch' ? many - 1 - lane : lane
+      const road = {
+        y: main.y + down * tall + LANE_OVER, h: tall - LANE_OVER - under, under
+      }
+      const into = { after: item.key, lane }
+      const place = (at) => ({ split: item.key, lane, at })
+      out.runs.push({
+        x, w: bend, y: main.y, h: main.h, to: into, from: into, ends: road
+      })
+      const { x: end, from: went } = steps.reduce(({ x, from }, one, at) => {
+        gap(x, road, place(at))
+        return { x: x + unit, from: step(one, x, road, from, place(at)) }
+      }, { x: x + bend, from: into })
+      gap(end, road, place(steps.length))
+      const rest = x + wide - bend - end
+      if (rest > 0.5) {
+        out.runs.push({ x: end, w: rest, ...road, from: went, to: went })
+      }
+      out.runs.push({
+        x: x + wide - bend, w: bend, ...road, from: went, to: went, ends: main
+      })
+      return { lane, name: laneName(item, lane), ...road, x: x + bend }
+    })
+    out.splits.push({
+      key: item.key, x, w: wide, name: splitName(item), lanes: ends
+    })
+    return { x: x + wide, from: { after: item.key, lane: null } }
+  }, { x: 0, from: { after: 0, lane: null } })
+  gap(last.x, main, { at: chain.steps.length })
+  if (!chain.steps.length) {
+    out.runs.push({ x: 0, w: width, ...main, from: last.from, to: last.from })
+  }
+  return out
+}
+
+// Where something let go of at `x`, `y` goes: the nearest gap, across
+// first among those of the road it is over.
+export const nearest = (gaps, x, y) => gaps
+  .map((gap) => [
+    Math.max(0, gap.y - y, y - gap.y - gap.h - NAMES) * 4 + Math.abs(gap.x - x),
+    gap
+  ])
+  .reduce((best, one) => one[0] < best[0] ? one : best, [Infinity, null])[1]
+
+// ---- what goes by
+
+const nameOf = ({ after, lane }) => `${after}:${lane ?? ''}`
+
+// How much of each look goes into what a joint is on the whole, which
+// is what one is told from the next by: from moment to moment a room
+// or a delay is ahead of or behind what it was given.
+const ON_THE_WHOLE = 0.08
+const powerOf = (db) => Math.pow(10, db / 10)
+
+// The joints as they are shown: up at once, down over a few looks, and
+// beside that what each is on the whole.
+export const flowed = (shown, joints) => Object.fromEntries(
+  joints.map((joint) => {
+    const was = shown[nameOf(joint)]
+    const follow = (db, k) => db > (was?.db[k] ?? -Infinity)
+      ? db
+      : was.db[k] + (db - was.db[k]) * 0.3
+    const whole = joint.db.map((db, k) => {
+      const mean = was?.whole[k] ?? powerOf(db)
+      return mean + (powerOf(db) - mean) * ON_THE_WHOLE
+    })
+    return [nameOf(joint), { ...joint, db: joint.db.map(follow), whole }]
+  }))
+
+// What is at a joint, or `or` where nothing says.
+export const at = (shown, joint, or) => shown[nameOf(joint)] ?? or
+
+// How many dB louder `step` alone makes the sound, before it is
+// matched and trimmed.
+export const louder = (step, from, to) => {
+  if (!from || !to || Math.max(from.rms, to.rms) < -80) return null
+  const by = to.rms - from.rms - step.trim - (step.match ? to.up ?? 0 : 0)
+  return Math.abs(by) < 0.05 ? 0 : by
+}
+
+// How many dB more of each pitch there is at `to` than at `from`, on
+// the whole. Where there is next to nothing at either there is nothing
+// to say.
+export const between = (from, to) => {
+  const least = powerOf(-REACH_DB) *
+    Math.max(1e-9, ...from.whole, ...to.whole)
+  return from.whole.map((was, k) => Math.max(was, to.whole[k]) < least
+    ? 0
+    : 10 * Math.log10((to.whole[k] + least / 10) / (was + least / 10)))
+}
+
+export const louderSaid = (by) => by === null
+  ? ''
+  : `${by > 0 ? '+' : ''}${by.toFixed(1)} dB`
+
+// How wide each stream is, of the most it may be, given the loudest.
+export const wideOf = (db, top) => {
+  const up = clamp((db - top + REACH_DB) / REACH_DB)
+  return up * up * (3 - 2 * up)
+}
+
+export const topOf = (shown) => Math.max(QUIET_DB, ...Object.values(shown)
+  .flatMap(({ db }) => db))
+
+// ---- the drawing
+
+// How far a change has come on, across a span: most of it about the
+// middle, where the step is.
+const smooth = (t) => {
+  const on = clamp(t)
+  return on * on * (3 - 2 * on)
+}
+const eased = (t) => smooth((t - 0.25) / 0.4)
+const TURNS = 12
+
+// The tone of a stream that nothing is done to, and how many dB make
+// it as bright as it can be, or all but gone.
+const PLAIN = 0.4
+const MUCH_DB = 9
+export const toneOf = (by) => by >= 0
+  ? PLAIN + (1 - PLAIN) * clamp(by / MUCH_DB)
+  : PLAIN - (PLAIN - 0.1) * clamp(-by / MUCH_DB)
+
+// One stream across a span, its middle `mid(t)` and half its width
+// `wide(t)`.
+const ribbon = (ctx, { x, w }, mid, wide) => {
+  const at = (side) => Array.from({ length: TURNS + 1 }, (_, i) =>
+    [x + w * i / TURNS, mid(i / TURNS) + side * wide(i / TURNS)])
+  ctx.beginPath()
+  ;[...at(-1), ...at(1).reverse()].forEach(([px, py], i) =>
+    i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))
+  ctx.closePath()
+  ctx.fill()
+}
+
+// The river of `lay` as `shown` has the joints. `rests` says whether a
+// step is not heard, `held` which is in hand. A stream is as wide as it
+// is loud, and in the stretch of a step it is as bright as that step
+// has made more of it, or as dim as it has taken it away.
+export const flow = (pen, lay, shown, { rests, held }) => {
+  const { ctx } = pen
+  const top = topOf(shown)
+  const first = shown['0:']
+  if (!first) return
+  // A joint nobody speaks for is as what came to it.
+  const known = {}
+  const joint = (one, or) => {
+    const name = nameOf(one)
+    known[name] = at(shown, one, known[name] ?? or ?? first)
+    return known[name]
+  }
+  lay.runs.forEach((run) => {
+    const from = joint(run.from)
+    const to = joint(run.to, from)
+    const still = from === to || !run.key || rests(run.key)
+    const by = still ? null : between(from, to)
+    const ends = run.ends ?? run
+    const turn = (a, b) => (t) => a + (b - a) * (run.ends ? smooth(t) : 0)
+    ctx.fillStyle = run.key && run.key === held ? pen.accent : pen.ink
+    const { fillStyle } = ctx
+    Array.from({ length: STREAMS }, (_, k) => {
+      const was = wideOf(from.db[k], top)
+      const is = still ? was : wideOf(to.db[k], top)
+      if (Math.max(was, is) < 0.02) return
+      const up = 1 - (k + 0.5) / STREAMS
+      const mid = turn(run.y + up * run.h, ends.y + up * ends.h)
+      const room = turn(run.h / STREAMS * 0.44, ends.h / STREAMS * 0.44)
+      ctx.fillStyle = by
+        ? toned(ctx, run, fillStyle, toneOf(by[k]))
+        : `color-mix(in srgb, ${fillStyle} ${PLAIN * 100}%, transparent)`
+      ribbon(ctx, run, mid, (t) => (was + (is - was) * eased(t)) * room(t))
+    })
+  })
+}
+
+// The tone across a stretch: plain as it comes, what the step makes of
+// it from the middle on, and plain again for the next.
+const toned = (ctx, { x, w }, ink, tone) => {
+  const across = ctx.createLinearGradient(x, 0, x + w, 0)
+  const as = (much) =>
+    `color-mix(in srgb, ${ink} ${(much * 100).toFixed(1)}%, transparent)`
+  ;[[0, PLAIN], [0.25, PLAIN], [0.5, tone], [0.86, tone], [1, PLAIN]]
+    .forEach(([at, much]) => across.addColorStop(at, as(much)))
+  return across
+}
+
+// What is done to each pitch, as bars up and down from a line: `by` in
+// dB, on a scale that holds the furthest of them.
+export const SPANS = [6, 12, 24, 48]
+export const spanOf = (by) => {
+  const most = Math.max(...by.map(Math.abs))
+  return SPANS.find((span) => most <= span) ?? SPANS.at(-1)
+}
+export const bars = ({ ctx, width, height, ink, soft, line }, by, font) => {
+  const [mid, tall] = [height / 2 - 8, height / 2 - 12]
+  const wide = width / by.length
+  const span = spanOf(by)
+  ctx.fillStyle = line
+  ctx.fillRect(0, mid - 0.5, width, 1)
+  ctx.fillStyle = ink
+  by.forEach((db, k) => {
+    const up = clamp(db / span, -1, 1) * tall
+    if (Math.abs(up) >= 0.5) {
+      ctx.fillRect(k * wide + 1, Math.min(mid, mid - up), wide - 2, Math.abs(up))
+    }
+  })
+  ctx.fillStyle = soft
+  ctx.font = `12px ${font}`
+  ctx.fillText(`+${span} dB`, 0, 12)
+  ;[[100, '100 Hz'], [1000, '1 kHz'], [10000, '10 kHz']].forEach(([hz, text]) =>
+    ctx.fillText(text, Math.log(hz / 25) / Math.log(720) * width -
+      ctx.measureText(text).width / 2, height - 2))
+}
+
+// The names of every step in the order they are met, for a reader.
+export const inWords = (chain, nameOf) => {
+  const names = stepsOf(chain).map(nameOf)
+  return names.length
+    ? `The sound by pitch as it goes through ${names.join(', then ')}`
+    : 'The sound by pitch, with nothing in its way'
+}

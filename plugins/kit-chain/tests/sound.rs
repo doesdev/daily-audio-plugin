@@ -1,14 +1,17 @@
 //! What Kit Chain itself promises, as a host and its page have it.
 
+mod common;
 #[path = "../examples/held-step.rs"]
 mod held_step;
 
+use common::Open;
+
 use held_step::{DRIVE, LATE};
 use kit::look::CHAIN;
-use kit::{Desk, Keep, Param, Plugin, Reach, Shared, Spec};
+use kit::{Keep, Param, Plugin, Shared, Spec};
 use kit_chain::crew::Shop;
 use kit_chain::layout::{Item, Layout, Step, Which};
-use kit_chain::side::{Keeper, SHOP};
+use kit_chain::side::SHOP;
 use kit_chain::worn::Wear;
 use kit_chain::{GAIN_IN, KitChain, MATCH, MIX, OUTPUT};
 use kit_clap::testing::Host;
@@ -16,8 +19,7 @@ use kit_hold::{Library, file_of};
 use kit_test::signals;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 128;
@@ -218,72 +220,10 @@ fn its_levels_push_and_trim_and_it_is_matched_to_what_came_in() {
     assert!((play(&[(MATCH, 1.0), (OUTPUT, 3.0)]) - 3.0).abs() < 0.2);
 }
 
-// An instance with its page open, played as the page waits.
-struct Open {
-    _desk: Desk,
-    reach: Reach,
-    host: kit::Runner<KitChain>,
-    said: Vec<Value>,
-}
-
-impl Open {
-    fn new() -> Self {
-        let spec = Spec::of::<KitChain>();
-        let shared = Arc::new(Shared::new(&spec));
-        let keep = Arc::new(Keep::of::<KitChain>());
-        let shop = Shop {
-            folders: vec![folder().to_path_buf()],
-            wire: None,
-        };
-        let desk = Desk::start(Box::new(Keeper::new(shop)), &shared, &keep, 0);
-        let host = kit::Runner::joined(RATE, BLOCK, desk.common().as_ref());
-        // What it holds goes with it, and it is asked for only while it
-        // is here.
-        std::mem::forget((shared, keep));
-        Self {
-            reach: desk.reach(),
-            _desk: desk,
-            host,
-            said: Vec::new(),
-        }
-    }
-
-    // What the page is told of `kind` once `is` says so.
-    fn until(&mut self, kind: &str, is: impl Fn(&Value) -> bool) -> Value {
-        let until = Instant::now() + Duration::from_secs(20);
-        let sound = sung();
-        loop {
-            self.reach.errands();
-            self.host.render(&sound, 4800, BLOCK);
-            while let Some(said) = self.reach.said() {
-                self.said.push(serde_json::from_str(&said).unwrap());
-            }
-            let found = self
-                .said
-                .iter()
-                .rposition(|said| said["kind"] == kind && is(said));
-            if let Some(found) = found {
-                return self.said.remove(found);
-            }
-            assert!(
-                Instant::now() < until,
-                "never told of {kind}: {:?}",
-                self.said
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        }
-    }
-
-    fn say(&mut self, said: Value) {
-        self.said.clear();
-        self.reach.hear(&said.to_string());
-    }
-}
-
 #[test]
 fn the_page_finds_a_plugin_puts_it_in_and_moves_its_settings() {
     let _one = alone();
-    let mut open = Open::new();
+    let mut open = Open::new(folder());
     open.say(json!({ "open": true, "list": true }));
     let there = open.until("there", |_| true);
     assert_eq!(there["all"], json!(["Chain Step"]));
@@ -325,7 +265,7 @@ fn the_page_finds_a_plugin_puts_it_in_and_moves_its_settings() {
 #[test]
 fn a_plugin_that_is_not_there_is_named_and_says_why() {
     let _one = alone();
-    let mut open = Open::new();
+    let mut open = Open::new(folder());
     open.say(json!({ "open": true, "pick": "Gone", "for": 1 }));
     let picked = open.until("picked", |_| true);
     assert_eq!(picked["trouble"], "It is not on this computer");

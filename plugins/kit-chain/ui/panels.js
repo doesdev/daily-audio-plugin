@@ -1,0 +1,300 @@
+// What opens in a drawer beside the river: the plugins there are to
+// put in, the settings of a step in its own words, and the Hands.
+
+import {
+  drawer, ownFind, ownHandle, ownList, ownOptions, ownRow, tellSide
+} from './kit/kit.js'
+import { HANDS, gripped, itemOf, letGo, nameOf } from './chain.js'
+
+const has = (text, words) => words.toLowerCase().split(/\s+/)
+  .every((word) => text.toLowerCase().includes(word))
+
+const closeOn = (el) => el.closest('.kit-drawer')?.querySelector('.kit-done')
+  ?.click()
+
+// ---- the plugins there are
+
+// Opens the list of what is installed, and has `take(plugin)` called
+// with the one that is picked. A file may hold several, and what is in
+// it is not known until it has been asked.
+export const adder = (ui, take) => {
+  const seen = { all: null, find: '', asked: '', inside: null, trouble: '' }
+  let again = () => {}
+  const close = () => closeOn(document.querySelector('.kit-drawer .kit-done') ??
+    document.body)
+  const pick = (name) => {
+    Object.assign(seen, { asked: name, trouble: '' })
+    tellSide({ pick: name, for: name })
+    again()
+  }
+  const use = (one) => {
+    close()
+    take(one)
+  }
+  const inside = () => [
+    ownRow(seen.asked, 'There are several plugins in this file',
+      ...ownOptions([['Back', false, () => {
+        seen.inside = null
+        again()
+      }]])),
+    ownList(seen.inside.map((one) => [
+      nameOf(one), one.maker, false, () => use(one)
+    ]), { label: seen.asked })
+  ]
+  const all = () => {
+    const found = (seen.all ?? []).filter((name) => has(name, seen.find))
+    const none = !seen.all
+      ? 'Looking for what is installed'
+      : seen.all.length
+        ? `No plugin here goes by "${seen.find.trim()}"`
+        : 'No CLAP plugin is installed on this computer'
+    return [
+      ownFind('Find a plugin', {
+        said: () => seen.find,
+        heard: (words) => {
+          seen.find = words
+          again()
+        }
+      }),
+      ownList(found.map((name) => [
+        name, name === seen.asked && seen.trouble, false, () => pick(name)
+      ]), { label: 'Plugins', empty: none })
+    ]
+  }
+  const show = drawer(ui, 'Add a plugin', [{
+    name: 'Installed',
+    own: (redraw) => {
+      again = redraw
+      return seen.inside ? inside() : all()
+    }
+  }])
+  const here = () => document.querySelector(
+    '.kit-drawer[data-panel="add a plugin"]')
+  return {
+    open: () => {
+      Object.assign(seen, { find: '', asked: '', inside: null, trouble: '' })
+      if (!here()) tellSide({ list: true })
+      show()
+    },
+    hear: {
+      there: (said) => {
+        seen.all = said.all
+        if (here()) again()
+      },
+      picked: (said) => {
+        if (said.for !== seen.asked || !here()) return
+        if (said.trouble) seen.trouble = said.trouble
+        else if (said.all.length === 1) return use(said.all[0])
+        else seen.inside = said.all
+        again()
+      }
+    }
+  }
+}
+
+// ---- a step's settings, and the Hands
+
+// How many settings are laid out at once: a plugin may have thousands,
+// and the field finds the rest.
+const SHOWN = 80
+
+const rowOf = (one) => ({
+  key: `step_${one.id}`,
+  title: one.title,
+  about: one.group,
+  kind: one.choices ? 'list' : 'range',
+  choices: one.choices ?? undefined,
+  lo: one.lo,
+  hi: one.hi,
+  step: one.stepped ? 1 : 0,
+  decimals: one.stepped ? 0 : 2,
+  default: one.choices ? one.default - one.lo : one.default
+})
+
+// `chain` is the page's chain, `now()`, `change(to)` and `on(fn)`.
+export const inner = (ui, chain) => {
+  // Every step's settings as the side last said them, by its number.
+  const known = {}
+  const listeners = new Set()
+  const tell = () => listeners.forEach((fn) => fn())
+  // The Hand that waits for something to be moved, if one does.
+  let waits = null
+  let found = ''
+  let shown = null
+  let again = () => {}
+  const redraw = (panel) => {
+    if (document.querySelector(`.kit-drawer[data-panel="${panel}"]`)) again()
+  }
+
+  const settingOf = (step, id) => known[step]?.rows.find((one) => one.id === id)
+  const ask = (step) => tellSide({ settings: step })
+
+  const takes = (step, one) => {
+    if (waits === null) return
+    const grip = { hand: waits, step, id: one.id, from: one.lo, to: one.hi }
+    waits = null
+    chain.change(gripped(chain.now(), grip))
+    tell()
+  }
+
+  const put = (step, one) => (plain) => {
+    const at = one.choices ? one.lo + plain : plain
+    Object.assign(one, { at, words: one.choices?.[plain] ?? '' })
+    tellSide({ set: { step, id: one.id, to: at } })
+    takes(step, one)
+    tell()
+  }
+
+  const handleOf = (step, one) => ownHandle(ui.session, rowOf(one), {
+    now: () => one.choices ? one.at - one.lo : one.at,
+    put: put(step, one),
+    on: (fn) => listeners.add(fn),
+    said: () => one.words
+  })
+
+  const settings = (step) => {
+    const { name } = { name: nameOf(itemOf(chain.now(), step)) }
+    if (shown !== step) found = ''
+    shown = step
+    const wanted = () => (known[step]?.rows ?? []).filter(({ title, group }) =>
+      has(`${title} ${group}`, found))
+    ask(step)
+    return drawer(ui, name, [{
+      name: 'Its settings',
+      get handles () {
+        listeners.clear()
+        ;[...always].forEach((fn) => listeners.add(fn))
+        return wanted().slice(0, SHOWN).map((one) => handleOf(step, one))
+      },
+      own: (redraw) => {
+        again = redraw
+        const all = known[step]
+        const many = wanted().length
+        const said = !all
+          ? 'Asking it'
+          : many > SHOWN
+            ? `The first ${SHOWN} of ${many}. Type to find the others`
+            : all.in_all > all.rows.length
+              ? `${all.rows.length} of its ${all.in_all} can be moved here`
+              : null
+        return [
+          ownFind('Find a setting', {
+            said: () => found,
+            heard: (words) => {
+              found = words
+              again()
+            }
+          }),
+          waits !== null
+            ? ownRow(`Hand ${waits + 1} is waiting`, 'Move what it is to move',
+              ...ownOptions([['Stop', false, () => {
+                waits = null
+                tell()
+                again()
+              }]]))
+            : null,
+          said ? ownRow(said, null) : null
+        ].filter(Boolean)
+      }
+    }])
+  }
+
+  // One end of what a Hand moves a setting through.
+  const endOf = (at, end) => {
+    const grip = () => chain.now().hands[at]
+    const { step, id } = grip()
+    const one = settingOf(step, id) ?? { lo: 0, hi: 1, stepped: false }
+    const words = end === 'from' ? 'at 0 %' : 'at 100 %'
+    return ownHandle(ui.session, {
+      ...rowOf({ ...one, id, choices: null, default: end === 'from' ? one.lo : one.hi }),
+      key: `grip_${at}_${end}`,
+      title: `${one.title ?? 'It'} ${words}`,
+      about: ''
+    }, {
+      now: () => grip()?.[end] ?? 0,
+      put: (plain) => chain.put({
+        ...chain.now(),
+        hands: chain.now().hands.map((one, i) => i === at
+          ? { ...one, [end]: plain }
+          : one)
+      }),
+      on: (fn) => chain.on(fn)
+    })
+  }
+
+  const hands = () => {
+    new Set(chain.now().hands.map(({ step }) => step)).forEach(ask)
+    return drawer(ui, 'Hands', Array.from({ length: HANDS }, (_, hand) => {
+      const mine = () => chain.now().hands
+        .map((grip, at) => ({ grip, at }))
+        .filter(({ grip }) => grip.hand === hand)
+      return {
+        name: `Hand ${hand + 1}`,
+        get handles () {
+          return [ui.p[`hand_${hand + 1}`],
+            ...mine().flatMap(({ at }) => [endOf(at, 'from'), endOf(at, 'to')])]
+        },
+        own: (redraw) => {
+          again = redraw
+          const going = waits === hand
+          return [
+            ownRow('Give it something',
+              going
+                ? 'Now open a step\'s settings and move one'
+                : 'Press, then move any setting of a step',
+              ...ownOptions([[going ? 'Stop' : 'Learn', going, () => {
+                waits = going ? null : hand
+                tell()
+                again()
+              }]])),
+            ...mine().map(({ grip, at }) => {
+              const { now } = chain
+              const step = itemOf(now(), grip.step)
+              return ownRow(
+                settingOf(grip.step, grip.id)?.title || chain.titles()[at] ||
+                  'A setting', step ? nameOf(step) : null,
+                ...ownOptions([['Let go', false, () => {
+                  chain.change(letGo(now(), at))
+                  again()
+                }]]))
+            })
+          ]
+        }
+      }
+    }))
+  }
+
+  const always = new Set()
+  const moved = ({ step, id, to, words }, byItself) => {
+    const one = settingOf(step, id)
+    if (!one) return
+    Object.assign(one, { at: to, words: words ?? '' })
+    if (byItself) takes(step, one)
+  }
+  return {
+    settings: (step) => settings(step)(),
+    hands: () => hands()(),
+    waiting: () => waits,
+    // Has `fn` called when a Hand starts to wait or stops.
+    on: (fn) => {
+      always.add(fn)
+      listeners.add(fn)
+    },
+    hear: {
+      settings: (said) => {
+        known[said.step] = said
+        const name = itemOf(chain.now(), said.step)
+        if (name) redraw(nameOf(name).toLowerCase())
+        redraw('hands')
+      },
+      said: (said) => {
+        moved(said, false)
+        tell()
+      },
+      moved: ({ all }) => {
+        all.forEach((one) => moved(one, true))
+        tell()
+      }
+    }
+  }
+}

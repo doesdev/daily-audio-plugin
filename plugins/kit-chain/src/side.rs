@@ -9,7 +9,7 @@ use crate::stage::{Post, Stage};
 use crate::tripwire::Tripwire;
 use kit::look::CHAIN;
 use kit::{Common, Hand, Home, Side};
-use kit_hold::{Library, What};
+use kit_hold::{Held, Library, Setting, What};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -42,7 +42,7 @@ pub fn shop() -> Shop {
     }
 }
 
-fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
     lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
@@ -68,7 +68,7 @@ impl Shared {
     }
 
     pub fn park(&self, stage: Stage) {
-        *held(&self.parked) = Some(stage);
+        *locked(&self.parked) = Some(stage);
     }
 
     /// The stage for a host about to play, and how long what is on it
@@ -83,7 +83,7 @@ impl Shared {
         told: usize,
         rendering: bool,
     ) -> (Stage, u32) {
-        let mut was = was.or_else(|| held(&self.parked).take());
+        let mut was = was.or_else(|| locked(&self.parked).take());
         let ready = self.crew.with(|crew| {
             crew.rendering(rendering);
             let stage = crew.prepare(was.take(), rate, block, told);
@@ -102,7 +102,7 @@ impl Shared {
 /// as it now is; `{pick}`, a file it would have a plugin from; `{list:
 /// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
 /// `{again}`, a step to be tried once more. It is told `chain`,
-/// `there`, `picked`, `settings`, `moved` and `river`.
+/// `there`, `picked`, `settings`, `said`, `moved` and `river`.
 pub struct Keeper {
     shared: Arc<Shared>,
     // Whether the host's thread has been asked and has not been yet.
@@ -172,11 +172,24 @@ fn inside(crew: &Crew, name: &str) -> Value {
     }
 }
 
+// The most a setting has to choose from and be told as a list.
+const CHOICES: f64 = 40.0;
+
+// The words of each step of a setting that has few.
+fn choices(held: &Held, setting: &Setting) -> Option<Vec<String>> {
+    let many = setting.hi - setting.lo;
+    if !setting.stepped || !(1.0..CHOICES).contains(&many) {
+        return None;
+    }
+    let words = |k: usize| held.words(setting.id, setting.lo + k as f64);
+    (0..=many as usize).map(words).collect()
+}
+
 fn settings(crew: &Crew, key: u32) -> Value {
     let rows = crew.with(key, |held| {
         let all = held.settings();
         let shown = all.iter().filter(|s| !s.hidden && s.can_be_moved);
-        let row = |s: &kit_hold::Setting| {
+        let row = |s: &Setting| {
             let at = held.value(s.id).unwrap_or(s.default);
             json!({
                 "id": s.id,
@@ -188,6 +201,7 @@ fn settings(crew: &Crew, key: u32) -> Value {
                 "stepped": s.stepped,
                 "at": at,
                 "words": held.words(s.id, at).unwrap_or_default(),
+                "choices": choices(held, s),
             })
         };
         let rows: Vec<Value> = shown.take(700).map(row).collect();
@@ -208,8 +222,16 @@ fn told(crew: &Crew) -> Value {
         };
         Some((step.key.to_string(), json!(not)))
     });
+    let grips = crew.layout().grips.iter();
+    let titles: Vec<&str> = grips
+        .map(|grip| crew.title(grip.step, grip.id).unwrap_or(""))
+        .collect();
+    let keyed = crew.layout().steps().map(|step| step.key);
+    let keyed: Vec<u32> = keyed.filter(|key| crew.is_keyed(*key)).collect();
     json!({
         "kind": "chain",
+        "titles": titles,
+        "keyed": keyed,
         "chain": crew.layout().write(),
         "not": stands.collect::<serde_json::Map<_, _>>(),
         "waits": crew.waits(),
@@ -238,19 +260,27 @@ impl Keeper {
 
     fn draw(&mut self, hand: &Hand) {
         self.drawn = Some(Instant::now());
-        let river = held(&self.shared.post.river).clone();
+        let river = locked(&self.shared.post.river).clone();
         let Some((rate, joints)) = river else {
             return;
         };
         let at = self.shared.post.at();
-        let last = joints.iter().map(|joint| joint.late).max().unwrap_or(0);
+        let parts = joints.iter().flat_map(|joint| &joint.parts);
+        let last = parts.map(|part| part.late).max().unwrap_or(0);
         let tenth = |x: f32| (x * 10.0).round() / 10.0;
         let all: Vec<Value> = joints
             .iter()
             .map(|joint| {
                 let (db, rms) = self.eye.see(joint, at, last, rate);
                 let db: Vec<i32> = db.iter().map(|x| x.round() as i32).collect();
-                json!({ "after": joint.key, "db": db, "rms": tenth(rms) })
+                let gain = joint.levers.as_ref().map(|levers| levers.gain());
+                json!({
+                    "after": joint.key,
+                    "lane": joint.lane,
+                    "db": db,
+                    "rms": tenth(rms),
+                    "up": gain.map(|gain| tenth(20.0 * gain.max(1e-6).log10())),
+                })
             })
             .collect();
         hand.say(&json!({ "kind": "river", "joints": all }).to_string());
@@ -268,7 +298,7 @@ impl Side for Keeper {
         };
         self.page = Some(Instant::now());
         if said["open"] == true {
-            *held(&self.said) = None;
+            *locked(&self.said) = None;
         }
         if let Some(chain) = said.get("chain") {
             let layout = Layout::read(chain);
@@ -313,7 +343,14 @@ impl Side for Keeper {
         if let (Some(key), Some(id), Some(to)) =
             (step(&set["step"]), step(&set["id"]), set["to"].as_f64())
         {
-            self.with(hand, move |crew, _| crew.set(key, id, to));
+            self.with(hand, move |crew, hand| {
+                crew.set(key, id, to);
+                let words = crew.with(key, |held| held.words(id, to)).flatten();
+                let said = json!({
+                    "kind": "said", "step": key, "id": id, "to": to, "words": words,
+                });
+                hand.say(&said.to_string());
+            });
         }
     }
 
@@ -335,7 +372,7 @@ impl Side for Keeper {
                 }
             }),
         }
-        *held(&self.said) = None;
+        *locked(&self.said) = None;
     }
 
     fn saving(&mut self, hand: &Hand) {
@@ -374,7 +411,7 @@ impl Side for Keeper {
                     return;
                 }
                 let said = told(crew).to_string();
-                let mut last = held(&last);
+                let mut last = locked(&last);
                 if last.as_ref() != Some(&said) {
                     hand.say(&said);
                     *last = Some(said);
@@ -383,7 +420,8 @@ impl Side for Keeper {
                     let What::To(to) = one.what else {
                         return None;
                     };
-                    Some(json!({ "step": key, "id": one.id, "to": to }))
+                    let words = crew.with(key, |held| held.words(one.id, to)).flatten();
+                    Some(json!({ "step": key, "id": one.id, "to": to, "words": words }))
                 });
                 let moved: Vec<Value> = moved.collect();
                 if !moved.is_empty() {
@@ -402,7 +440,7 @@ impl Drop for Keeper {
     // of there: first what plays, and then the rest.
     fn drop(&mut self) {
         self.shared.closed.store(true, Ordering::Release);
-        drop(held(&self.shared.parked).take());
+        drop(locked(&self.shared.parked).take());
         self.shared.crew.with(Crew::clear);
     }
 }
