@@ -5,10 +5,12 @@
 //! To the page: `hello` (the spec and every value, once it is ready),
 //! `signal` (the sound itself, while audio runs), `presets` (the files),
 //! `learn` (which controller each setting has learned),
+//! `sends` (whose sound goes where),
 //! `state` (settings moved outside the page) and `meters`. From the
 //! page: `ready`, `blur`, and a gesture on a setting as `begin`, `set`
 //! and `end`.
 
+use kit::send::Stands;
 use kit::{Kind, Param, Spec};
 use serde_json::{Value, json};
 use std::borrow::Cow;
@@ -123,6 +125,8 @@ pub fn hello(spec: &Spec, values: &[f64]) -> String {
         "vendor": spec.info.vendor,
         "build": spec.info.version,
         "size": [spec.info.size.0, spec.info.size.1],
+        "own": spec.own,
+        "sender": spec.sender,
         "params": spec.params.iter().map(describe).collect::<Vec<_>>(),
         "meters": spec.meters.iter().map(describe).collect::<Vec<_>>(),
         "values": settings,
@@ -223,6 +227,57 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         "me": links.uid().to_string(),
         "groups": groups,
         "peers": peers,
+    })
+    .to_string()
+}
+
+fn named(of: &kit::Named) -> Value {
+    json!({ "called": of.name, "track": of.track, "name": of.plugin })
+}
+
+/// What this instance sends and takes as the page shows it: what it is
+/// called, who takes its sound, whose sound each of its sidechains
+/// takes and how that stands, how late it is in ms, and everyone it
+/// could take from. Numbers this large go as text, as in `links`.
+pub fn sends(told: &kit::send::Told, rate: f32) -> String {
+    let taken: Vec<Value> = told
+        .taken
+        .iter()
+        .map(|one| {
+            let ms = one.late as f64 * 1000.0 / f64::from(rate.max(1.0));
+            let mut row = named(&one.named);
+            row["uid"] = json!(one.owner.to_string());
+            row["id"] = json!(one.id.to_string());
+            row["stands"] = json!(match one.stands {
+                Stands::Unset => "unset",
+                Stands::Away => "away",
+                Stands::Quiet => "quiet",
+                Stands::Apart => "apart",
+                Stands::Taking => "taking",
+            });
+            row["late"] = json!((ms * 10.0).round() / 10.0);
+            row
+        })
+        .collect();
+    let offered: Vec<Value> = told
+        .offered
+        .iter()
+        .map(|one| {
+            let mut row = named(&one.named);
+            row["uid"] = json!(one.owner.to_string());
+            row["id"] = json!(one.id.to_string());
+            row
+        })
+        .collect();
+    json!({
+        "type": "sends",
+        "called": told.name,
+        "track": told.track,
+        "sending": told.sending,
+        "shut": told.shut,
+        "takers": told.taken_by.iter().map(named).collect::<Vec<_>>(),
+        "taken": taken,
+        "offered": offered,
     })
     .to_string()
 }
@@ -357,6 +412,8 @@ mod tests {
                 .about("How far behind the echo runs"),
             list(9, "mode", "Mode", "Delay", &["Tape", "Clean"], 0),
         ],
+        own: 2,
+        sender: false,
         meters: &[meter(2, "out", "Output")],
         assets: &[("/main.js", "text/javascript", "export default 1")],
         themes: &[],
@@ -477,5 +534,40 @@ mod tests {
             assert_eq!(asset(&SPEC, path).map(|a| a.0), want, "{path}");
         }
         assert_eq!(asset(&SPEC, "/main.js").unwrap().1, "export default 1");
+    }
+
+    #[test]
+    fn a_page_is_told_which_sender_a_sidechain_takes_and_how_late_it_is() {
+        use kit::send::{Named, Offered, Stands, Taken, Told};
+        let kick = Named {
+            name: "The kick".into(),
+            track: "Kick".into(),
+            plugin: "Kit Send".into(),
+        };
+        let told = Told {
+            track: "Bass".into(),
+            taken: vec![Taken {
+                owner: 11,
+                id: u64::MAX,
+                named: kick.clone(),
+                stands: Stands::Taking,
+                late: 64,
+            }],
+            offered: vec![Offered {
+                owner: 11,
+                id: u64::MAX,
+                named: kick,
+            }],
+            ..Told::default()
+        };
+        let said: Value = serde_json::from_str(&sends(&told, 48_000.0)).unwrap();
+        // The same instance in both, and numbers no page can round.
+        assert_eq!(said["taken"][0]["uid"], said["offered"][0]["uid"]);
+        assert_eq!(said["taken"][0]["id"], u64::MAX.to_string());
+        assert_eq!(said["taken"][0]["stands"], "taking");
+        assert_eq!(said["taken"][0]["late"], 1.3);
+        assert_eq!(said["offered"][0]["called"], "The kick");
+        assert_eq!(said["track"], "Bass");
+        assert_eq!(said["sending"], false);
     }
 }

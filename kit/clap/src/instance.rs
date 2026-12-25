@@ -146,6 +146,7 @@ pub fn create<P: Plugin>(
         kit::defaults::apply(dir, &shared, &spec);
     }
     shared.scope().links.keep_in(defaults);
+    shared.scope().sends.open();
     let keep = Arc::new(Keep::of::<P>());
     let desk = Desk::of::<P>(&shared, &keep);
     let instance = Box::new(Instance::<P> {
@@ -216,6 +217,7 @@ unsafe extern "C" fn activate<P: Plugin>(
     // have changed since the plugin was last running: it is prepared
     // for them, playing or rendering, and not for its defaults. A host
     // asked to start it again for a new latency does it here.
+    this.core.shared.scope().sends.tend(&this.core.shared);
     this.core.shared.snapshot(&mut runner.params);
     match this.core.rendering.load(Ordering::Acquire) {
         true => runner.set_rendering(true),

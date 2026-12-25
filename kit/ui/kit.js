@@ -319,6 +319,12 @@ export const fingerprint = (params, values) => params
   .slice(0, 4)
   .map(([, value]) => value)
 
+// Whether a setting is about where sound is sent and where it is
+// taken from (`kit::send`). That is how a plugin sits in a project
+// and no part of its sound, so no preset says it: only a plugin that
+// is a sender and nothing else has presets of it.
+export const aboutSending = (row) => /^(send(_|$)|key_sent)/.test(row.key)
+
 // The settings a preset would move from where they are now, leaving
 // the locked ones alone: [index, before, after].
 export const presetMoves = (now, to, locked = []) => to
@@ -471,9 +477,11 @@ export const fallFor = (choice) =>
 export const fallen = (shown, level, seconds, rate) =>
   Math.max(level, shown - rate * Math.max(0, seconds))
 
+const LEAST_FIT = 0.6
+
 // The size, as a share of its full size, at which text `wide` across
 // fits in `room`: never under `least`, where it is cut short instead.
-export const textFit = (wide, room, least = 0.6) =>
+export const textFit = (wide, room, least = LEAST_FIT) =>
   wide <= room || wide <= 0 ? 1 : Math.max(least, room / wide)
 
 // ---- the store: what the host last said, folded message by message
@@ -1128,7 +1136,13 @@ export const EMPTY = {
   // instance's number, the group of each linked setting by its id,
   // and every other instance as { uid, name, track, keys: { key:
   // group } }, its track being its host's name for where it sits.
-  links: null
+  links: null,
+  // Whose sound goes where, where the host side has it: what this
+  // instance is called and whether it is sending, `takers` that have
+  // its sound, `taken`, the sender of each of its sidechains and how
+  // that stands, and `offered`, every instance it could take from.
+  // Each is { called, track, name }, with more beside it.
+  sends: null
 }
 
 export const reduce = (state, msg) => {
@@ -1171,6 +1185,10 @@ export const reduce = (state, msg) => {
   if (msg.type === 'links') {
     const { me, groups = {}, peers = [] } = msg
     return { ...state, links: { me, groups, peers } }
+  }
+  if (msg.type === 'sends') {
+    const { type, ...sends } = msg
+    return { ...state, sends }
   }
   if (msg.type === 'presets') {
     return { ...state, files: msg.list, filesDir: msg.dir }
@@ -1880,6 +1898,9 @@ export const ICONS = {
   // A level that rises, holds and falls: what is listened to, between
   // two pitches.
   follow: 'M3.5 14.5h2.500l2.500-8h3l2.500 8h2.500',
+  // A dot with sound going out from it one way.
+  send: 'M4.96 10a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0M9.36 6.500a5 5 0 0 1 0 7' +
+    'M12.560 4a8.500 8.500 0 0 1 0 12',
   link: 'M8.5 11.5l3-3M9 6.5l1.2-1.2a3 3 0 0 1 4.3 4.3L13.3 11M11 ' +
     '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9'
 }
@@ -2006,7 +2027,14 @@ const valueText = (handle) => {
     // Only the number is scaled: its unit keeps its size and its room.
     const wide = (el) => el?.getBoundingClientRect().width ?? 0
     const room = wide(out) - wide(out.querySelector('.kit-unit')) - 1
-    out.style.setProperty('--fit', textFit(wide(number), room).toFixed(3))
+    let size = textFit(wide(number), room)
+    out.style.setProperty('--fit', size.toFixed(3))
+    // A typeface rounds its widths at each size, so what it comes to is
+    // read back and a little more taken off while it is still too wide.
+    while (size > LEAST_FIT && wide(number) > room) {
+      size = Math.max(LEAST_FIT, size - 0.01)
+      out.style.setProperty('--fit', size.toFixed(3))
+    }
   }
   const show = () => {
     if (out.dataset.editing) return
@@ -2020,6 +2048,9 @@ const valueText = (handle) => {
   ;['resize', 'kit-density', 'kit-panel'].forEach((name) =>
     window.addEventListener(name, () => requestAnimationFrame(fit)))
   requestAnimationFrame(fit)
+  // What stood in for the typeface until it came was another width.
+  document.fonts?.ready.then(fit)
+  document.fonts?.addEventListener?.('loadingdone', fit)
   const edit = (start) => {
     if (out.dataset.editing) return
     out.dataset.editing = 'true'
@@ -2624,6 +2655,7 @@ export const tools = (ui) => {
   return [
     capsule(undo, redo),
     capsule(compare),
+    sending(ui),
     capsule(densitySwitch(), themeSwitch(), settings, helpSwitch()),
     matcher(ui),
     power(ui)
@@ -2665,12 +2697,12 @@ export const header = (ui, opts = {}) => {
 
 // What a header with more than its window holds puts away, in order,
 // each staying away for every step after it (`kit.css` reads them
-// from `data-fold`). Only what has another home goes: density and the
-// theme are both in Settings, which stays. Then the gaps close up.
-// Last, undo and redo, which the keyboard still does. Nothing of the
-// plugin's own, and nothing that is the only way to something, is
-// ever folded.
-const FOLDS = ['density', 'theme', 'tight', 'undo']
+// from `data-fold`). First the gaps close up. Then only what has
+// another home goes: density and the theme are both in Settings,
+// which stays. Last, undo and redo, which the keyboard still does.
+// Nothing of the plugin's own, and nothing that is the only way to
+// something, is ever folded.
+const FOLDS = ['tight', 'density', 'theme', 'undo']
 
 const folding = (bar) => {
   let busy = false
@@ -2690,6 +2722,9 @@ const folding = (bar) => {
   const watch = new ResizeObserver(() => setTimeout(fit, 0))
   watch.observe(bar)
   ;[...bar.children].forEach((child) => watch.observe(child))
+  // At once, so that no tool is seen to move after the change it is
+  // part of.
+  window.addEventListener('kit-density', fit)
   return bar
 }
 
@@ -2770,7 +2805,7 @@ const round = (kind, label) => (opts = {}) => {
 // A pill for the header that says one of a product's own choices and
 // opens the list of them: where a row of pills would not fit.
 // `opts.said()` is the choice in words, `opts.items()` is [name, on,
-// run] for each, and `refresh()` reads `said()` again when the choice
+// run, note] for each, and `refresh()` reads `said()` again when the choice
 // changes by some other hand.
 export const picker = (label, opts) => {
   const said = h('span')
@@ -2781,8 +2816,8 @@ export const picker = (label, opts) => {
     onclick: () => {
       const box = button.getBoundingClientRect()
       const items = opts.items()
-      popup(items.map(([name, on, run]) => [
-        name, on ? 'chosen' : 'blank', '', () => {
+      popup(items.map(([name, on, run, note = '']) => [
+        name, on ? 'chosen' : 'blank', note, () => {
           run()
           button.refresh()
         }
@@ -2856,8 +2891,8 @@ export const auto = (ui) => {
   // The bypass and level matching have their place in the header,
   // and quality its place among the settings.
   const elsewhere = ['bypass', 'match', ...QUALITY]
-  const lists = handles.filter((handle) =>
-    handle.row.kind === 'list' && !elsewhere.includes(handle.row.key))
+  const lists = handles.filter((handle) => handle.row.kind === 'list' &&
+    !elsewhere.includes(handle.row.key) && !aboutSending(handle.row))
   // A valve's and a transformer's own settings live in their windows.
   const windowed = (handle) => Object.values(TONES)
     .some((tone) => handle.row.key.startsWith(tone.prefix))
@@ -2982,9 +3017,15 @@ const makePresets = (store, session, plugin, factory) => {
   }
   // Kept by key, so a preset outlives a setting added or moved.
   const byKey = (values) => Object.fromEntries(
-    params().map((row, i) => [row.key, values[i]]))
+    params().map((row, i) => [row, values[i]])
+      .filter(([row]) => !leaves(row))
+      .map(([row, value]) => [row.key, value]))
   const fromKeys = (saved) => params().map((row) =>
     saved[row.key] ?? row.default)
+  // A preset with what it does not say left where it is now.
+  const leaves = (row) => !store.get().sender && aboutSending(row)
+  const placed = (values) => params().map((row, i) =>
+    (leaves(row) ? store.get().values[i] : values[i]))
   // The settings a preset names that this version does not have.
   const unknown = (values) => Object.keys(values ?? {})
     .filter((name) => !params().some((row) => row.key === name))
@@ -3033,13 +3074,13 @@ const makePresets = (store, session, plugin, factory) => {
       if (before) return false
       const preset = list().find((p) => p.name === at)
       const now = store.get().values
-      return !preset || preset.values.some((v, i) =>
+      return !preset || placed(preset.values).some((v, i) =>
         Math.abs(v - now[i]) > 1e-9 && !session.isLocked(i))
     },
     // Hear a preset without keeping it; `endPreview` puts things back.
     preview: (preset) => {
       before = before ?? [...store.get().values]
-      go(preset.values)
+      go(placed(preset.values))
     },
     endPreview,
     // `fn(preset, go)` is asked before a preset with settings this
@@ -3048,7 +3089,7 @@ const makePresets = (store, session, plugin, factory) => {
     load: (preset) => {
       endPreview()
       const go = () => {
-        session.apply(preset.values)
+        session.apply(placed(preset.values))
         at = preset.name
         tell()
       }
@@ -3088,14 +3129,14 @@ const makePresets = (store, session, plugin, factory) => {
 
 // ---- linking: a setting that moves with the same one elsewhere
 
-// Other instances by the names a person tells them apart by: the
-// track each is on, where its host has said, and then the plugin.
+// Other instances by the names a person tells them apart by: what one
+// has been called, or failing that the track it is on, where its host
+// has said, and then the plugin.
 // Any that would still read alike are numbered in the order they were
 // made: two of one plugin on one track, or in a host that names none.
 export const linkNames = (peers) => {
-  const plain = (peer) => peer.track
-    ? `${peer.track}, ${peer.name}`
-    : peer.name
+  const plain = (peer) => peer.called ||
+    (peer.track ? `${peer.track}, ${peer.name}` : peer.name)
   const count = (name) => peers.filter((peer) => plain(peer) === name).length
   return peers.reduce(({ seen, named }, peer) => {
     const base = plain(peer)
@@ -4577,6 +4618,20 @@ const byBand = (ui, el) => {
 // on a border takes it away. The line across is the mix as the filter
 // makes it. What it costs in latency is said beside the name.
 const mixPanel = (ui) => () => {
+  const { cost, one, room } = mixStrip(ui)
+  return [
+    h('div.kit-panel-bar', {},
+      h('b.kit-panel-title', {}, 'Mix'),
+      cost,
+      one,
+      pill('Done', false, closePanel, '.kit-done')),
+    room
+  ]
+}
+
+// What the sheet is made of: the strip itself, what it costs, and the
+// pill that goes back to one band. The send has one of its own.
+const mixStrip = (ui) => {
   const strip = h('div.kit-bands')
   const curve = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   curve.setAttribute('viewBox', '0 0 1000 100')
@@ -4806,17 +4861,268 @@ const mixPanel = (ui) => () => {
   }
   onBands(ui, strip, draw)
   draw()
-  return [
-    h('div.kit-panel-bar', {},
-      h('b.kit-panel-title', {}, 'Mix'),
-      h('span.kit-bands-cost', { role: 'status' }, late, why),
-      one,
-      pill('Done', false, closePanel, '.kit-done')),
-    h('div.kit-bands-room', {},
+  return {
+    cost: h('span.kit-bands-cost', { role: 'status' }, late, why),
+    one,
+    room: h('div.kit-bands-room', {},
       strip,
       h('div.kit-bands-ends', { 'aria-hidden': 'true' },
         h('span', {}, '20 Hz'), h('span', {}, '20 kHz')))
+  }
+}
+
+// ---- sending: this plugin's sound for others to take, and theirs
+
+// The send's own Mix by band, read and moved by the same code as the
+// plugin's Mix: the page's `ui` with the send's settings standing
+// where the Mix's are.
+const sendMix = (ui) => {
+  const { p } = ui
+  const named = (key) => [key, p[`send_${key}`]]
+  return Object.create(ui, {
+    p: {
+      value: {
+        ...p,
+        ...Object.fromEntries(
+          ['bands', 'mix', ...BORDER_KEYS, ...BAND_KEYS].map(named))
+      }
+    }
+  })
+}
+
+// Tells the host the project has changed, by a setting put where it
+// is: what a sender is called and whose sound is taken are saved with
+// the project and are no setting a host can see.
+const changed = ({ row, value }) => {
+  post({ type: 'begin', id: row.id })
+  post({ type: 'set', id: row.id, value })
+  post({ type: 'end', id: row.id })
+}
+
+// Calls `fn` when what is known of sending changes, while `el` is on
+// the page, and now.
+const onSends = (ui, el, fn) => {
+  ui.store.on((state, prev) => {
+    if (state.sends !== prev.sends && el.isConnected) fn()
+  })
+  fn()
+}
+
+// What this instance is called when nobody has named it.
+const ownName = (ui) => linkNames([{
+  name: ui.name, track: ui.store.get().sends?.track
+}])[0].label
+
+// The field a sender is named in. Empty, it goes by its track and its
+// plugin, which is what the field says then.
+const sendName = (ui) => {
+  const field = h('input.kit-find.kit-send-name', {
+    type: 'text', 'aria-label': 'Name', maxlength: 60, spellcheck: 'false'
+  })
+  const show = () => {
+    field.placeholder = ownName(ui)
+    if (document.activeElement === field) return
+    field.value = ui.store.get().sends?.called ?? ''
+  }
+  const keep = () => {
+    const name = field.value.trim()
+    if (name === (ui.store.get().sends?.called ?? '')) return
+    ui.store.receive({
+      ...(ui.store.get().sends ?? {}), type: 'sends', called: name
+    })
+    post({ type: 'call', name })
+    changed(ui.p.send)
+  }
+  field.addEventListener('blur', keep)
+  field.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') field.value = ui.store.get().sends?.called ?? ''
+    if (event.key === 'Escape' || event.key === 'Enter') field.blur()
+    event.stopPropagation()
+  })
+  onSends(ui, field, show)
+  return h('label.kit-send-called', {},
+    h('span.kit-title', {}, 'Name'), field)
+}
+
+// Who has its sound, in a line.
+const sendSays = ({ sends, on, resting }) => {
+  if (!on) return 'Not sending'
+  if (sends?.shut) return 'No room to send: too many are sending already'
+  if (resting) return 'Bypassed, so nothing is sent'
+  const names = linkNames(sends?.takers ?? []).map(({ label }) => label)
+  if (!names.length) return 'Sending. No plugin takes it yet'
+  const more = names.length - 3
+  return `Taken by ${names.slice(0, 3).join('; ')}` +
+    (more > 0 ? ` and ${more} more` : '')
+}
+
+const sendSaid = (ui) => {
+  const said = h('span.kit-send-said', { role: 'status' })
+  const show = () => {
+    const { sends, sender } = ui.store.get()
+    said.textContent = sendSays({
+      sends, on: ui.p.send.value > 0.5, resting: sender && ui.p.bypass?.value > 0.5
+    })
+    said.title = said.textContent
+  }
+  ui.p.send.on(show)
+  ui.p.bypass?.on(show)
+  onSends(ui, said, show)
+  return said
+}
+
+// The parts of a send, for a plugin that is one (Kit Send) to lay out
+// in its own page: `on`, the switch; `said`, who takes it; `name`,
+// the field it is named in; and `strip`, how much of each band is
+// sent, with `cost` and `one` beside it. `share(hz)` is how much of
+// one pitch that is, from 0 to 1, for a picture.
+export const sendParts = (ui) => {
+  const { send } = ui.p
+  const mix = sendMix(ui)
+  const { cost, one, room } = mixStrip(mix)
+  const on = pill('Send', false, () => send.set(send.value > 0.5 ? 0 : 1),
+    '.kit-send-on')
+  const show = () => on.setAttribute('aria-pressed', String(send.value > 0.5))
+  send.on(show)
+  show()
+  return {
+    on,
+    said: sendSaid(ui),
+    name: sendName(ui),
+    strip: room,
+    cost,
+    one,
+    share: (hz) => {
+      const bands = bandsNow(mix)
+      return bandCurve(bands, hz, bandLatency(bands))
+    }
+  }
+}
+
+// The Send sheet: whether this plugin's sound can be taken by others,
+// what they know it by, how loud, and how much of each band is the
+// plugin's work and how much the sound it was given.
+const sendPanel = (ui) => () => {
+  const { on, said, name, strip, cost, one } = sendParts(ui)
+  return [
+    h('div.kit-panel-bar', {},
+      on,
+      said,
+      h('span.kit-space'),
+      pill('Done', false, closePanel, '.kit-done')),
+    h('div.kit-send-sheet', {},
+      h('div.kit-send-side', {},
+        name,
+        h('div.kit-values', { style: '--count: 1' },
+          value(ui.p.send_level, { ui }))),
+      h('div.kit-send-mix', {},
+        h('div.kit-send-head', {},
+          h('span.kit-title', {}, 'Send mix'), cost, one),
+        strip))
   ]
+}
+
+// The tool that opens it, lit while the plugin sends. A plugin that is
+// a sender and nothing else is all that already and has none.
+const sending = (ui) => {
+  const { send } = ui.p
+  if (!send || ui.store.get().sender) return null
+  const button = tool('send', 'send', 'Send', () =>
+    togglePanel('send', sendPanel(ui)),
+  'Lets another of our plugins take this one\'s sound as its sidechain.')
+  button.setAttribute('aria-haspopup', 'dialog')
+  const show = () => {
+    const on = send.value > 0.5
+    button.setAttribute('aria-pressed', String(on))
+    button.say(on ? 'Sending. Press for more' : 'Send')
+  }
+  send.on(show)
+  show()
+  return capsule(linkable(ui, button, 'Send', [send]))
+}
+
+// Every instance sidechain `k` could take from, by the names links
+// go by, and the one it does.
+const sendersOf = (ui, k) => {
+  const { offered = [], taken = [] } = ui.store.get().sends ?? {}
+  const all = linkNames(offered)
+  const from = taken[k] ?? { stands: 'unset' }
+  const at = all.find(({ uid }) => uid === from.uid) ??
+    all.find(({ id }) => id !== '0' && id === from.id)
+  const label = at?.label ??
+    (from.name ? linkNames([from])[0].label : '')
+  return { all, from, at, label }
+}
+
+// How the taking stands, in words, or nothing while all is well.
+const TAKEN = {
+  unset: () => 'Choose a plugin to take its sound',
+  away: (label) => (label
+    ? `${label} is not here, so it hears silence`
+    : 'Waiting for it to send'),
+  quiet: (label) => `Nothing is coming from ${label}`,
+  apart: (label) => `${label} is at another sample rate`,
+  taking: (_, late) => (late ? `${late} ms late` : 'On time')
+}
+export const takenSays = ({ stands, late }, label) =>
+  (TAKEN[stands] ?? TAKEN.unset)(label, late)
+
+const takeFrom = (ui, k, uid) => {
+  post({ type: 'takes', input: k, peer: uid })
+  changed(ui.p[SENT_KEYS[k]])
+}
+const SENT_KEYS = ['key_sent', 'key_sent_2', 'key_sent_3', 'key_sent_4']
+
+// The pill that says whose sound a sidechain takes and opens the list
+// of them. `opts.routed` puts the host's own routing at the head of
+// the list, for a page with no other way to choose between the two.
+export const senderPick = (ui, k = 0, opts = {}) => {
+  const sent = ui.p[SENT_KEYS[k]]
+  if (!sent) return null
+  const title = opts.title ?? 'Takes from'
+  const el = picker(title, {
+    said: () => {
+      if (opts.routed && sent.value <= 0.5) return 'Routed by the host'
+      return sendersOf(ui, k).label || 'Choose a plugin'
+    },
+    items: () => {
+      const { all, at } = sendersOf(ui, k)
+      const using = sent.value > 0.5
+      const rows = all.map((one) => [
+        one.label, one === at && (using || !opts.routed), () => {
+          takeFrom(ui, k, one.uid)
+          if (!using) sent.set(1)
+        }, one.id === '0' ? 'will send' : ''
+      ])
+      return [
+        ...(opts.routed
+          ? [['Routed by the host', !using, () => sent.set(0)]]
+          : []),
+        ...rows,
+        ...(rows.length
+          ? []
+          : [['No other DAP plugin is open', false, () => {}]])
+      ]
+    }
+  })
+  el.classList.add('kit-sender-pick')
+  const show = () => {
+    el.refresh()
+    const { from, label } = sendersOf(ui, k)
+    el.toggleAttribute('data-away', sent.value > 0.5 &&
+      ['away', 'apart'].includes(from.stands) && Boolean(label))
+  }
+  sent.on(show)
+  onSends(ui, el, show)
+  return tipped(el, () => {
+    const { from, label } = sendersOf(ui, k)
+    return {
+      title,
+      text: opts.routed && sent.value <= 0.5
+        ? 'The track the host routes here, or another of our plugins.'
+        : `${takenSays(from, label)}.`
+    }
+  })
 }
 
 // ---- stereo: how alike the two sides are, and the sheet behind it
@@ -5525,15 +5831,37 @@ const followStrip = (ui, from, to) => {
   return el
 }
 
-// The Sidechain sheet: whether the effect follows its own sound or
-// the track routed to the sidechain, which part of that, between
-// which pitches, and a way to hear it. `own` is for an effect whose
+// The Sidechain sheet: whether the effect follows its own sound, the
+// track the host routes to the sidechain or the sound another of our
+// plugins sends, which part of that, between which pitches, and a way
+// to hear it. `own` is for an effect whose
 // own sound is followed by a half its settings already name: what to
 // say in place of the parts while it follows its own.
+const SOURCES = [
+  ['Its own input', 'Worked by the sound it is put on.'],
+  ['The sidechain', 'Worked by the track the host routes to the ' +
+    'sidechain. With nothing routed there it hears silence.'],
+  ['Sent by a plugin', 'Worked by the sound another of our plugins ' +
+    'sends. Nothing is routed in the host.']
+]
 const followPanel = (ui, { own = '' } = {}) => () => {
-  const { key, key_of: part, key_from: from, key_to: to, key_hear: hear } = ui.p
-  const sources = ['Input', 'Sidechain'].map((name, i) =>
-    pill(name, false, () => key.set(i)))
+  const {
+    key, key_sent: sent, key_of: part, key_from: from, key_to: to,
+    key_hear: hear
+  } = ui.p
+  // The three are one choice to a person and two settings to a host:
+  // whether there is a sidechain, and where it comes from.
+  const now = () => (key.value <= 0.5 ? 0 : sent?.value > 0.5 ? 2 : 1)
+  const pick = (i) => {
+    if (sent && i) sent.set(i - 1)
+    key.set(i ? 1 : 0)
+  }
+  const sources = ['Input', 'Sidechain', ...(sent ? ['Sent'] : [])]
+    .map((name, i) => pill(name, false, () => {
+      pick(i)
+      if (i === 2 && sendersOf(ui, 0).from.stands === 'unset') sender.click()
+    }))
+  const sender = senderPick(ui)
   const said = h('span.kit-follow-said')
   const parts = choice(part, { ui })
   const ownNote = h('p.kit-follow-own', {}, own)
@@ -5542,28 +5870,28 @@ const followPanel = (ui, { own = '' } = {}) => () => {
   const show = () => {
     const keyed = key.value > 0.5
     sources.forEach((el, i) =>
-      el.setAttribute('aria-pressed', String((i === 1) === keyed)))
-    said.textContent = followSays(from.plain, to.plain)
+      el.setAttribute('aria-pressed', String(i === now())))
+    if (sender) sender.hidden = now() !== 2
+    const { from: taken, label } = sendersOf(ui, 0)
+    said.textContent = now() === 2
+      ? takenSays(taken, label)
+      : followSays(from.plain, to.plain)
+    said.title = said.textContent
     const named = Boolean(own) && !keyed
     parts.hidden = named
     ownNote.hidden = !named
   }
-  ;[key, from, to].forEach((handle) => handle.on(show))
-  show()
+  ;[key, sent, from, to].forEach((handle) => handle?.on(show))
+  onSends(ui, said, show)
   const body = h('div.kit-follow-sheet', {},
     h('div.kit-follow-row', {},
       h('div.kit-follow-of', {},
         h('span.kit-title', {}, 'Follows'),
         h('div.kit-options', { role: 'group', 'aria-label': 'Follows' },
           sources.map((el, i) => tipped(el, (help) => ({
-            title: i ? 'The sidechain' : 'Its own input',
-            text: !help
-              ? ''
-              : i
-                ? 'Worked by the track the host routes to the sidechain. ' +
-                  'With nothing routed there it hears silence.'
-                : 'Worked by the sound it is put on.'
-          }))))),
+            title: SOURCES[i][0], text: help ? SOURCES[i][1] : ''
+          }))),
+          sender)),
       of,
       h('div.kit-values.kit-follow-more', { style: '--count: 2' },
         value(from, { ui }), value(to, { ui }))),
@@ -6980,10 +7308,14 @@ export const equaliser = (ui, opts = {}) => {
     if (alone >= 0) hear(alone, true)
     else show()
   })
+  // Where the sidechain a band listens to comes from: one for them
+  // all, shown with a band that listens to it.
+  const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
   const footLevel = h('span.kit-eq-foot-level', {},
     flag(chosen('relative'), { ui, title: 'Whole sound' }),
     linearFlag,
-    opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null)
+    opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null,
+    keyFrom)
   const follow = flag(follows, { ui, title: 'Follows level' })
   const foot = h('span.kit-eq-foot', {}, ways, footLevel, follow)
 

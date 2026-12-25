@@ -1,8 +1,6 @@
 # Writing a plugin on the kit
 
-Start from `npm run new -- NAME "Display Name"` (add `--instrument`
-for one that is played). Then work in this order; each step has
-something that fails until it is done.
+Start from `npm run new -- NAME "Display Name"` (add `--instrument` for one that is played). Then work in this order; each step has something that fails until it is done.
 
 ## 1. The spec
 
@@ -41,18 +39,13 @@ const METERS: &'static [Param] = &[
 ];
 ```
 
-- The first number is the id a host knows the setting by. Once a
-  version has shipped it is never changed or reused: a new setting
-  takes the next unused id. Order in the list is free.
-- The key (`"time"`) is what the editor, the scenes and the docs call
-  it. The title is what a host and the manual call it.
-- Define `pub const TIME: usize = 0;` and so on for the indexes: that
-  is how `process` reads them.
+- The first number is the id a host knows the setting by. Once a version has shipped it is never changed or reused: a new setting takes the next unused id. Order in the list is free.
+- The key (`"time"`) is what the editor, the scenes and the docs call it. The title is what a host and the manual call it.
+- Define `pub const TIME: usize = 0;` and so on for the indexes: that is how `process` reads them.
 
 ## 2. What it promises, failing
 
-`tests/suite.rs` is already there and already holds the plugin to what
-every plugin is held to (`kit/test/src/checks.rs`):
+`tests/suite.rs` is already there and already holds the plugin to what every plugin is held to (`kit/test/src/checks.rs`):
 
 | Check | What fails it |
 |-------|---------------|
@@ -68,10 +61,7 @@ every plugin is held to (`kit/test/src/checks.rs`):
 | `is_within_budget` | Over 10% of a core on average (15% for Brimful, `docs/decisions/0013`), or a block over half its own length |
 | `loads_in_every_format` | The VST3 or the CLAP describing itself, saving state or sounding unlike the plugin itself |
 
-Write `tests/sound.rs` next: what this plugin does that no other does,
-as assertions on rendered audio, before the code that makes them pass.
-`kit_test::signals` has a voice, noise, a sine, an impulse and a played
-phrase; `Runner::render` runs audio through the plugin.
+Write `tests/sound.rs` next: what this plugin does that no other does, as assertions on rendered audio, before the code that makes them pass. `kit_test::signals` has a voice, noise, a sine, an impulse and a played phrase; `Runner::render` runs audio through the plugin.
 
 ## 3. The sound
 
@@ -97,30 +87,15 @@ fn process(&mut self, block: &mut Block) {
 ```
 
 - No allocation, lock or wait in `process`. The check counts.
-- Input and output never alias, and a mono input answers for both
-  channels: the kit owns the buffers.
-- A setting holds one value a block. Ease anything that scales the
-  signal (`kit_dsp::Smooth`), once a sample, or the block size will be
-  heard and the check will say so.
-- `block.transport` is where the host stood at the block's first
-  sample: whether it plays and records, the tempo, the place in
-  quarter notes and in samples, the time signature and where the bar
-  began. Each is there only if the host says it has it, so a plugin
-  that keeps time has to say what it does without. A plugin with MIDI
-  in is also told the scale the song is in (`block.transport.scale`),
-  where a VST3 host has sent one.
+- Input and output never alias, and a mono input answers for both channels: the kit owns the buffers.
+- A setting holds one value a block. Ease anything that scales the signal (`kit_dsp::Smooth`), once a sample, or the block size will be heard and the check will say so.
+- `block.transport` is where the host stood at the block's first sample: whether it plays and records, the tempo, the place in quarter notes and in samples, the time signature and where the bar began. Each is there only if the host says it has it, so a plugin that keeps time has to say what it does without. A plugin with MIDI in is also told the scale the song is in (`block.transport.scale`), where a VST3 host has sent one.
 - `latency()` and `tail()` say what `prepare` last set up.
-- A block worth reusing (a filter, a pitch shifter, a voice allocator)
-  goes in `kit/dsp` with its own tests, in its own commit, not in the
-  plugin.
+- A block worth reusing (a filter, a pitch shifter, a voice allocator) goes in `kit/dsp` with its own tests, in its own commit, not in the plugin.
 
 ### Keeping more than settings
 
-A plugin with something to save that is not a setting, a pattern or
-an edit or a plan it learned, keeps it as named parts of bytes
-(`docs/decisions/0012`). They are saved after the settings, in every
-format alike, and a project is read as far as it reads: a part cut
-short or spoiled is left out and the rest still loads.
+A plugin with something to save that is not a setting, a pattern or an edit or a plan it learned, keeps it as named parts of bytes (`docs/decisions/0012`). They are saved after the settings, in every format alike, and a project is read as far as it reads: a part cut short or spoiled is left out and the rest still loads.
 
 ```rust
 // Off the audio thread, whenever a project opens or a part is put:
@@ -136,24 +111,15 @@ fn process(&mut self, block: &mut Block) {
 }
 ```
 
-- The parts live in the instance's `Keep`, on the host's side. A
-  save reads only that and never waits for the audio thread.
-- `process` reads what `build` made and cannot change it. The swap
-  is one pointer; nothing is allocated or freed on the audio thread.
+- The parts live in the instance's `Keep`, on the host's side. A save reads only that and never waits for the audio thread.
+- `process` reads what `build` made and cannot change it. The swap is one pointer; nothing is allocated or freed on the audio thread.
 - A later release may move what a setting follows. `fn reopened(settings: &mut [f64], parts: &Parts)` is asked for every project saved on the kit, before anything reads it, and may put its settings where this release would have them. Change nothing in a project this release saved.
-- A plugin that was something else before it was built on the kit
-  says how to read what it saved then: `fn adopt(bytes) ->
-  Option<Adopted>`, settings by id and parts. The kit asks only when
-  the bytes are not a state of its own.
+- A plugin that was something else before it was built on the kit says how to read what it saved then: `fn adopt(bytes) -> Option<Adopted>`, settings by id and parts. The kit asks only when the bytes are not a state of its own.
 - A part's name is a short plain word (`a-z`, digits, `-`, `.`).
 
 ### A side of its own, off the audio thread
 
-A plugin with more to it than settings, a page and `process`, a
-session that learns something or a worker that plans from what the
-audio heard, has a side of its own (`docs/decisions/0014`): made
-once for an instance, alive whether or not an editor is open, never
-on the audio thread.
+A plugin with more to it than settings, a page and `process`, a session that learns something or a worker that plans from what the audio heard, has a side of its own (`docs/decisions/0014`): made once for an instance, alive whether or not an editor is open, never on the audio thread.
 
 ```rust
 const BACK: usize = 4096;                  // bytes that may wait
@@ -177,23 +143,17 @@ impl Side for Mine {
 }
 ```
 
-- `block.send_back` never waits and never allocates. With no room
-  left of `BACK` the message is not sent and is counted
-  (`hand.dropped()`).
-- A side's calls come one at a time, and `hear` on the host's own
-  thread: long work goes on a thread of the side's own.
+- `block.send_back` never waits and never allocates. With no room left of `BACK` the message is not sent and is counted (`hand.dropped()`).
+- A side's calls come one at a time, and `hear` on the host's own thread: long work goes on a thread of the side's own.
 - `opened` and `saving` are called before the host's own load or save returns. What a side makes of its parts for `process` belongs in `opened` and not in `tick`: a host may open a project and render it with no time between. `saving` is on the host's thread and some hosts save at every change, so put only what differs.
-- `hand.set(index, norm)` moves a setting as a hand would: the host
-  is told from the next block and can automate and undo it.
+- `hand.set(index, norm)` moves a setting as a hand would: the host is told from the next block and can automate and undo it.
 - `hand.ask(Ask::Drag(file))` has the editor's window drag a file out into the host, for a page that says its drag has begun with the button still down; `Ask::Show(file)` shows one in its folder and `Ask::Keyboard` gives the host its keys back. `fn answered(&mut self, ask, went, hand)` hears how it went, with words for a person when it did not. Name the file in the side: never take a path from the page.
-- `hand.name("note", "A3 +12c")` has the meter with that key say
-  words where it would say its number, until given others or `""`.
+- `hand.name("note", "A3 +12c")` has the meter with that key say words where it would say its number, until given others or `""`.
 - A side may hold one thing in common with the audio half, for what is too big or too often changed to send, as a recording is. The side gives it in `fn common(&self) -> Option<kit::Common>` (an `Arc` of whatever it is), and the plugin takes it in `fn join(&mut self, common: &kit::Common)` with `common.clone().downcast::<Mine>()`. `join` comes straight after `new`, every time the host makes the plugin again; the side is made once and outlives them. It does not come where a plugin runs with no side beside it, as in the kit's checks, so a plugin must play without it. Whatever `process` does with it, it never waits: an atomic, or a lock it only tries (`try_lock`), going on without what the lock guards in a block that does not get it.
 
 ## 4. The editor
 
-Read `docs/design.md` first: it is the bar an editor is held to, the
-look, and what to avoid. `ui/main.js` composes the page:
+Read `docs/design.md` first: it is the bar an editor is held to, the look, and what to avoid. `ui/main.js` composes the page:
 
 ```js
 import {
@@ -216,195 +176,40 @@ mount((ui) => [
 ])
 ```
 
-`ui.p` has a handle for each setting by key, `ui.m` for each meter.
-Pass `{ ui }` to a control so the foot of the sheet can describe it
-and the picture can tell when it is held.
+`ui.p` has a handle for each setting by key, `ui.m` for each meter. Pass `{ ui }` to a control so the foot of the sheet can describe it and the picture can tell when it is held.
 
-- `value` is the house control: the number is the control. `bipolar`
-  is for a setting that rests inside its range.
-- `choice` is pills for up to four choices, `menu` for more, `toggle`
-  for Off and On. `control(handle)` picks among them from the spec.
-- `meter` is a level: a number over six segments. `fader` is for a
-  level that is ridden; with `{ meter }` its line is that meter.
-- `groups(ui, [{ name, handles }])` puts many settings on tabs, each
-  tab a small chart of its values.
-- `linked`, `mirrored`, `opposed` and `span` are for two settings
-  that belong together, laid out with `pairs`. `pad(x, y)` moves two
-  with one point. `notice` says on the glass that something is wrong.
-- `mount(build, { presets })` gives the plugin its own presets:
-  `[{ name, values: { key: value in its own terms } }]`. The header
-  then has the preset browser; a person's own are kept by the page.
-- `kit::bypass(id)` in `PARAMS` is the plugin's own bypass: the host
-  is told it is the bypass, the runner fades to the sound coming in
-  and back, and the header gets an On button. The plugin writes
-  nothing for it.
-- `kit::mix(id)` is the one Mix, and `kit::level_match(id)` with
-  `kit_dsp::Match` holds the level going out to the level coming in:
-  feed it the squares of what came in and what would go out, a frame
-  at a time, and multiply by what it returns, before the output trim.
-  The header shows it beside the bypass. Every plugin ships both, or
-  says in its `benchmark.json` under `tools` why one makes no sense
-  for it (an instrument has nothing coming in to match or to mix
-  with). The template does both: copy how.
-- `kit::band_count(id)` and the eleven settings after it
-  (`band_border` 1 to 5, `band_mix` 1 to 6) with `kit_dsp::Bands` are
-  the Mix set by band (`docs/multiband.md`). The plugin keeps a
-  `Bands` in place of easing its Mix: `BandMix::read` in `settle`
-  gives what it starts with and in `latency_key` how late it must
-  be; `prepare` makes `Bands::new(rate, start.latency_ms())` and
-  starts it; `process` calls `tend` once a block and `next(lane, dry,
-  wet)` where it blended, and passes whatever else it has through
-  `wait` so it is as late. Its `latency` adds `bands.delay()`. The
-  page needs nothing: the button and the sheet come with
-  `value(ui.p.mix, { ui })`.
-- A plugin's latency may follow its settings, and only this way:
-  `latency_key` says when, `settle` is told the settings before
-  `prepare`, and `process` never changes how late it is. The host is
-  asked to start the plugin again when the key changes and nothing is
-  held (`docs/multiband.md`, "Latency that follows the bands").
-- `kit::listen(id)`, `kit::balance(id)` and `kit::sides_from(id)`
-  with `kit_dsp::MidSide` are how either half is heard alone, how the
-  two are weighed, and how bass is kept off the sides: call
-  `guard(hz)` once a block and pass mid and side through
-  `weigh(mid, side, balance, listen)` as the last thing. On the page,
-  `listen(ui.p.listen, { ui })` is the pills with the line that shows
-  how alike the two sides are and the button to the Stereo sheet
-  under them, and `column(...)` stacks them over the `readouts`. A
-  glass with the pills, the line and the knob of two rings needs a
-  window 536 tall at 820 wide; the scenes check says CROWDED where a
-  plugin has less.
-- `kit_dsp::Tube` is the one valve and `kit_dsp::Transformer` the
-  one transformer; `docs/tone.md` says what each lever stands for.
-  Either is run through `kit_dsp::Oversampled`, with the settings
-  `kit::oversampling` and `kit::render_quality` read by
-  `kit::quality`, as `docs/quality.md` sets out and Undertow shows.
-  Such a plugin also takes `kit::input_level` and `kit::level_link`
-  (and `kit::output_level`, unless it shipped an output of its own),
-  applies the two gains itself, and puts `levelled(ui, in, out)` in
-  its glass: the knob of two rings beside its two meters.
-- A plugin that works on the middle and the sides apart follows
-  `docs/mid-side.md`: the kit's `encode` and `decode`, both halves
-  as late as each other, and `SideCut` for any filter on one half.
-  Give the plugin `kit::tube_stage`, `tube_bias`, `tube_grid`,
-  `tube_bloom`, `tube_feedback`, `tube_sag` and `tube_glow` (or
-  `kit::iron_drive`, `iron_size`, `iron_material`, `iron_source`,
-  `iron_grip`, `iron_top` and `iron_ring`), set the shape from them
-  each block, and `foot` adds the button and the window, with its
-  characters; `auto()` keeps those settings off the sheet. A plugin
-  that moves the valve's resting point itself passes that to
-  `Tube::next` as `swing`: the window's Bias adds to it. `tubeCurve`
-  and `ironCurve` in `kit.js` are the same curves as `tube_curve` and
-  `iron_curve`, held together by a test on each side with the same
-  numbers: change one and change the other. `Transformer::opening`
-  reads the core from a second winding: how much a sound wound
-  beside the one that fills it gets through, which is how one sound
-  can close the core on another (Ironside), and
-  `Transformer::next_leaning` leans on it from outside, sample by
-  sample, either way: a magnetisation it holds that the sound did
-  not just put there, which is how one sound's hits can leave a
-  memory the next notes play through (Lodestone). A plugin that
-  has any of the three says so in `benchmark.json`, as with Mix.
-- `const CATEGORY: kit::Category` says what kind of thing the plugin
-  is, which is where a host files it: `Distortion`, `Dynamics`, `Eq`,
-  `Filter`, `Delay`, `Reverb`, `Modulation`, `Spatial`, `PitchShift`,
-  `Mastering`, `Restoration`, `Analyzer` or `Tools` for an effect;
-  `Synth`, `Sampler`, `Drum` or `Piano` for an instrument. It becomes
-  the VST3 subcategories Cubase sorts its menus by (`Fx|Distortion`,
-  `Instrument|Synth`) and a CLAP feature. Unsaid, a plugin lands
-  under "Other", so the suite fails one that does not say. Pick by
-  what a person would look under to find it, and `Tools` only when
-  nothing else is true.
-- Linking is the kit's and needs nothing from a plugin: every
-  setting of every DAP instance can be linked to the same setting, by
-  key, of any others (`kit/core/src/link.rs`). So a key means one
-  thing everywhere: use the kit's shared settings where there is one
-  (`bypass`, `mix`, `output`, `match`, the `tube_` and `iron_` ones),
-  and give a plugin's own setting a key another plugin would only
-  share if it meant the same. Instances find each other over UDP on
-  this machine alone, ports 47310 to 47373, so at most 64 at once.
-- A sidechain: `const KEY_IN: u32 = 2;` on the plugin gives it a
-  second input in both formats, which the host routes another track
-  to. `block.key(ch)` reads it (silence if nothing is routed; `None`
-  if the plugin has none) and `block.keyed_io(ch)` gives it beside
-  the input and output. `kit::key(id)` is the one Sidechain switch,
-  off by default, since a host hands over an unrouted sidechain as
-  silence. In a test, the channels past the plugin's own input are
-  its sidechain. A plugin that needs more than one says how many
-  with `const KEYS: u32 = 2;`: each is `KEY_IN` channels wide, a
-  bus of its own in both formats ("Sidechain", "Sidechain 2"), and
-  the second is read with `block.key_of(1, ch)` or
-  `block.keyed_io_of(1, ch)`. A host that knows of only one gives
-  the first and the rest are silent. Up to four.
-- What a sidechain plugin follows goes through `kit_dsp::Follow`,
-  and no plugin filters it itself. Four settings go with `kit::key`:
-  `kit::key_of` (Stereo, Middle or Sides, for an effect each side of
-  which follows its own) or `kit::key_half` (Middle or Sides, for
-  one that follows a single sound; add `OF_MIDDLE` to its choice),
-  `kit::key_from`, `kit::key_to` and `kit::key_hear`. Once a block,
-  `follow.set(part, from, to)`. Each sample, `follow.next(left,
-  right)` of the pair that is followed, the sidechain's with the
-  switch on and the plugin's own otherwise: `left` and `right` of
-  what comes back are what each side follows, `one` is for an effect
-  that follows one sound, and `raw` goes to `block.follow(i, raw)`
-  for the sheet's picture. With `key_hear` on the plugin puts `left`
-  and `right` out in place of what it made, with no gain of its own
-  on them. In the editor it is all one call in the foot,
-  `follows(ui)`: the Sidechain switch with the button for its sheet
-  set inside it. An effect whose own sound is followed by a half its
-  settings already name (Undertow's Steer) passes `{ own: '...' }`,
-  which the sheet says in place of the parts while Input is chosen.
-  The suite's `hearing_what_is_followed_plays_it` and
-  `only_what_it_is_set_to_follow_works_it` hold every plugin with
-  `kit::key` to this, and fail one that has the switch without the
-  rest. `flag(handle, { ui })` is still there for any other switch
-  that belongs among a foot's pills.
-- Every setting can learn a MIDI controller from its menu, and what it
-  learned is saved with the project. The plugin writes nothing for it.
-  Every plugin takes MIDI in for this; notes still reach only one
-  with `midi_in`. `docs/decisions/0008-reaching-across-vst3.md` says
-  how it gets there.
-- A person's own presets are files, one JSON file each, under
-  `%APPDATA%\VENDOR\NAME\Presets`. The plugin writes nothing for
-  that either.
+- `value` is the house control: the number is the control. `bipolar` is for a setting that rests inside its range.
+- `choice` is pills for up to four choices, `menu` for more, `toggle` for Off and On. `control(handle)` picks among them from the spec.
+- `meter` is a level: a number over six segments. `fader` is for a level that is ridden; with `{ meter }` its line is that meter.
+- `groups(ui, [{ name, handles }])` puts many settings on tabs, each tab a small chart of its values.
+- `linked`, `mirrored`, `opposed` and `span` are for two settings that belong together, laid out with `pairs`. `pad(x, y)` moves two with one point. `notice` says on the glass that something is wrong.
+- `mount(build, { presets })` gives the plugin its own presets: `[{ name, values: { key: value in its own terms } }]`. The header then has the preset browser; a person's own are kept by the page.
+- `kit::bypass(id)` in `PARAMS` is the plugin's own bypass: the host is told it is the bypass, the runner fades to the sound coming in and back, and the header gets an On button. The plugin writes nothing for it.
+- `kit::mix(id)` is the one Mix, and `kit::level_match(id)` with `kit_dsp::Match` holds the level going out to the level coming in: feed it the squares of what came in and what would go out, a frame at a time, and multiply by what it returns, before the output trim. The header shows it beside the bypass. Every plugin ships both, or says in its `benchmark.json` under `tools` why one makes no sense for it (an instrument has nothing coming in to match or to mix with). The template does both: copy how.
+- `kit::band_count(id)` and the eleven settings after it (`band_border` 1 to 5, `band_mix` 1 to 6) with `kit_dsp::Bands` are the Mix set by band (`docs/multiband.md`). The plugin keeps a `Bands` in place of easing its Mix: `BandMix::read` in `settle` gives what it starts with and in `latency_key` how late it must be; `prepare` makes `Bands::new(rate, start.latency_ms())` and starts it; `process` calls `tend` once a block and `next(lane, dry, wet)` where it blended, and passes whatever else it has through `wait` so it is as late. Its `latency` adds `bands.delay()`. The page needs nothing: the button and the sheet come with `value(ui.p.mix, { ui })`.
+- A plugin's latency may follow its settings, and only this way: `latency_key` says when, `settle` is told the settings before `prepare`, and `process` never changes how late it is. The host is asked to start the plugin again when the key changes and nothing is held (`docs/multiband.md`, "Latency that follows the bands").
+- `kit::listen(id)`, `kit::balance(id)` and `kit::sides_from(id)` with `kit_dsp::MidSide` are how either half is heard alone, how the two are weighed, and how bass is kept off the sides: call `guard(hz)` once a block and pass mid and side through `weigh(mid, side, balance, listen)` as the last thing. On the page, `listen(ui.p.listen, { ui })` is the pills with the line that shows how alike the two sides are and the button to the Stereo sheet under them, and `column(...)` stacks them over the `readouts`. A glass with the pills, the line and the knob of two rings needs a window 536 tall at 820 wide; the scenes check says CROWDED where a plugin has less.
+- `kit_dsp::Tube` is the one valve and `kit_dsp::Transformer` the one transformer; `docs/tone.md` says what each lever stands for. Either is run through `kit_dsp::Oversampled`, with the settings `kit::oversampling` and `kit::render_quality` read by `kit::quality`, as `docs/quality.md` sets out and Undertow shows. Such a plugin also takes `kit::input_level` and `kit::level_link` (and `kit::output_level`, unless it shipped an output of its own), applies the two gains itself, and puts `levelled(ui, in, out)` in its glass: the knob of two rings beside its two meters.
+- A plugin that works on the middle and the sides apart follows `docs/mid-side.md`: the kit's `encode` and `decode`, both halves as late as each other, and `SideCut` for any filter on one half. Give the plugin `kit::tube_stage`, `tube_bias`, `tube_grid`, `tube_bloom`, `tube_feedback`, `tube_sag` and `tube_glow` (or `kit::iron_drive`, `iron_size`, `iron_material`, `iron_source`, `iron_grip`, `iron_top` and `iron_ring`), set the shape from them each block, and `foot` adds the button and the window, with its characters; `auto()` keeps those settings off the sheet. A plugin that moves the valve's resting point itself passes that to `Tube::next` as `swing`: the window's Bias adds to it. `tubeCurve` and `ironCurve` in `kit.js` are the same curves as `tube_curve` and `iron_curve`, held together by a test on each side with the same numbers: change one and change the other. `Transformer::opening` reads the core from a second winding: how much a sound wound beside the one that fills it gets through, which is how one sound can close the core on another (Ironside), and `Transformer::next_leaning` leans on it from outside, sample by sample, either way: a magnetisation it holds that the sound did not just put there, which is how one sound's hits can leave a memory the next notes play through (Lodestone). A plugin that has any of the three says so in `benchmark.json`, as with Mix.
+- `const CATEGORY: kit::Category` says what kind of thing the plugin is, which is where a host files it: `Distortion`, `Dynamics`, `Eq`, `Filter`, `Delay`, `Reverb`, `Modulation`, `Spatial`, `PitchShift`, `Mastering`, `Restoration`, `Analyzer` or `Tools` for an effect; `Synth`, `Sampler`, `Drum` or `Piano` for an instrument. It becomes the VST3 subcategories Cubase sorts its menus by (`Fx|Distortion`, `Instrument|Synth`) and a CLAP feature. Unsaid, a plugin lands under "Other", so the suite fails one that does not say. Pick by what a person would look under to find it, and `Tools` only when nothing else is true.
+- Linking is the kit's and needs nothing from a plugin: every setting of every DAP instance can be linked to the same setting, by key, of any others (`kit/core/src/link.rs`). So a key means one thing everywhere: use the kit's shared settings where there is one (`bypass`, `mix`, `output`, `match`, the `tube_` and `iron_` ones), and give a plugin's own setting a key another plugin would only share if it meant the same. Instances find each other over UDP on this machine alone, ports 47310 to 47373, so at most 64 at once.
+- A sidechain: `const KEY_IN: u32 = 2;` on the plugin gives it a second input in both formats, which the host routes another track to. `block.key(ch)` reads it (silence if nothing is routed; `None` if the plugin has none) and `block.keyed_io(ch)` gives it beside the input and output. `kit::key(id)` is the one Sidechain switch, off by default, since a host hands over an unrouted sidechain as silence. In a test, the channels past the plugin's own input are its sidechain. A plugin that needs more than one says how many with `const KEYS: u32 = 2;`: each is `KEY_IN` channels wide, a bus of its own in both formats ("Sidechain", "Sidechain 2"), and the second is read with `block.key_of(1, ch)` or `block.keyed_io_of(1, ch)`. A host that knows of only one gives the first and the rest are silent. Up to four.
+- Sending, and taking what is sent: nothing to write. `Spec::of` puts the kit's own settings after the plugin's (ids from `SEND_IDS`, which no plugin may use, keys that start with `send` and `key_sent`), the runner sends what the plugin was given and what it made, mixed, and puts what another sent where the host's sidechain would be, so `block.key(ch)` reads either. The header has the Send tool, and `follows(ui)` has Sent beside Input and Sidechain. A page that lays out its own sidechain places `senderPick(ui, k, { routed: true })` for its sidechain `k`. A plugin's own `Block` indexes count only its own settings. `Plugin::SENDER` is for one that sends and does nothing else. A preset leaves all of it alone. Why it is as it is: `docs/decisions/0017-sound-sent-from-plugin-to-plugin.md`. A test that opens a plugin by its wrapper sends on a board of its own (`kit::send::alone`) and never on the machine's.
+- What a sidechain plugin follows goes through `kit_dsp::Follow`, and no plugin filters it itself. Four settings go with `kit::key`: `kit::key_of` (Stereo, Middle or Sides, for an effect each side of which follows its own) or `kit::key_half` (Middle or Sides, for one that follows a single sound; add `OF_MIDDLE` to its choice), `kit::key_from`, `kit::key_to` and `kit::key_hear`. Once a block, `follow.set(part, from, to)`. Each sample, `follow.next(left, right)` of the pair that is followed, the sidechain's with the switch on and the plugin's own otherwise: `left` and `right` of what comes back are what each side follows, `one` is for an effect that follows one sound, and `raw` goes to `block.follow(i, raw)` for the sheet's picture. With `key_hear` on the plugin puts `left` and `right` out in place of what it made, with no gain of its own on them. In the editor it is all one call in the foot, `follows(ui)`: the Sidechain switch with the button for its sheet set inside it. An effect whose own sound is followed by a half its settings already name (Undertow's Steer) passes `{ own: '...' }`, which the sheet says in place of the parts while Input is chosen. The suite's `hearing_what_is_followed_plays_it` and `only_what_it_is_set_to_follow_works_it` hold every plugin with `kit::key` to this, and fail one that has the switch without the rest. `flag(handle, { ui })` is still there for any other switch that belongs among a foot's pills.
+- Every setting can learn a MIDI controller from its menu, and what it learned is saved with the project. The plugin writes nothing for it. Every plugin takes MIDI in for this; notes still reach only one with `midi_in`. `docs/decisions/0008-reaching-across-vst3.md` says how it gets there.
+- A person's own presets are files, one JSON file each, under `%APPDATA%\VENDOR\NAME\Presets`. The plugin writes nothing for that either.
 - A product whose editor is its own kind of thing brings its own page: its files as `ASSETS` with its own `/index.html`, and `attach()` from `/kit/kit.js` in place of `mount`. `attach` says the page is ready, puts a person's theme and density on the root, and returns `tellSide` and `onSide` for talking with the plugin's side. `attach({ size: [720, 480] })` says what the page was laid out for, and the editor then zooms the whole view to fill the window, pointer and all. It also returns `look`, the theme as a choice (`options()`, `now()`, `pick(name)`, `on(fn)`), for a control of the page's own. `attach({ hear })` is also given what the kit says to its own page. Such a page links `/kit/fonts.css` and `/kit/look.css` to draw with the kit's type, colours and sizes by name, which a person's theme then sets. `docs/decisions/0016-a-page-a-product-brings.md` has the reasons and what such a page does not get yet.
 - `mount(auto)` lays out a whole page from the spec alone: a start, never the end. `mount(build, { density: 'regular' })` starts a page with many settings smaller. A page with too much on it for the roomier densities does not offer them: `mount(build, { densities: ['regular', 'dense'] })`, or `['dense']` alone, which takes the switch away. A person's choice for every editor is left as it was, and shown here as near as the plugin goes.
-- Anything the page works out for itself that must agree with the
-  sound (a curve drawn from the settings) is held to the plugin by a
-  test on each side with the same numbers: one in `tests/sound.rs`,
-  one in the plugin's own `ui/test.js` (mvt, importing the module
-  that does the working out). The check runs every `ui/test.js` it
-  finds.
-- A control the kit does not have is drawn on the design canvas first
-  if it is not there already, then built from the kit's tokens. One a
-  second plugin would want goes in `kit/ui/kit.js`, with a test in
-  `kit/ui/test.js`.
+- Anything the page works out for itself that must agree with the sound (a curve drawn from the settings) is held to the plugin by a test on each side with the same numbers: one in `tests/sound.rs`, one in the plugin's own `ui/test.js` (mvt, importing the module that does the working out). The check runs every `ui/test.js` it finds.
+- A control the kit does not have is drawn on the design canvas first if it is not there already, then built from the kit's tokens. One a second plugin would want goes in `kit/ui/kit.js`, with a test in `kit/ui/test.js`.
 
-**The picture is the main job.** `picture(ui, draw)` calls `draw(pen)`
-whenever a setting or a meter moves or a setting is taken hold of.
-`pen.ctx` is a canvas 2D context, `pen.width` and `pen.height` its
-size, `pen.ink`, `pen.soft`, `pen.line` and `pen.accent` the glass's
-colours, and `pen.touched` the key of the setting being dragged now,
-or null. Draw what only this plugin has, from `ui.p.x.plain` and
-`ui.m.y.value`, `pen.trail(ui.m.y)` (that meter's last four seconds)
-and `pen.signal`, the sound itself while audio runs: `{ rate, input,
-output }`, the last thousand samples each way, or null. `steady`
-finds where to start drawing a wave so it stands still, and
-`spectrum` turns samples into bands in dB. What goes in is dashed, what comes out in `pen.ink`, and
-in `pen.accent` only the part that `pen.touched` shapes. The template
-draws one cycle of a wave before and after its shaper, over the level
-that went out. `picture(ui, draw, { drag: { x, y } })` makes the
-picture the control: dragging across moves `x` and up moves `y`.
+**The picture is the main job.** `picture(ui, draw)` calls `draw(pen)` whenever a setting or a meter moves or a setting is taken hold of. `pen.ctx` is a canvas 2D context, `pen.width` and `pen.height` its size, `pen.ink`, `pen.soft`, `pen.line` and `pen.accent` the glass's colours, and `pen.touched` the key of the setting being dragged now, or null. Draw what only this plugin has, from `ui.p.x.plain` and `ui.m.y.value`, `pen.trail(ui.m.y)` (that meter's last four seconds) and `pen.signal`, the sound itself while audio runs: `{ rate, input, output }`, the last thousand samples each way, or null. `steady` finds where to start drawing a wave so it stands still, and `spectrum` turns samples into bands in dB. What goes in is dashed, what comes out in `pen.ink`, and in `pen.accent` only the part that `pen.touched` shapes. The template draws one cycle of a wave before and after its shaper, over the level that went out. `picture(ui, draw, { drag: { x, y } })` makes the picture the control: dragging across moves `x` and up moves `y`.
 
 `picture(ui, draw, { live: true, seconds: 4 })` is drawn every frame, for what moves whether or not anything is said. Its pen also has `now` (the clock, in seconds) and `heard(meter)` (that meter's readings over those seconds as `{ at, value }`), and `sweep(readings, { now, head, speed, y })` turns them into lines that run left at a steady speed with the newest at `head`.
 
-`ui/style.css` comes after the kit's and may set its tokens (`kit/ui/look.css`) or anything else. Every file the page needs
-is listed in `ASSETS` in `src/lib.rs`; the screenshots are taken from
-the page as the binary serves it, so a file left out shows up as a
-broken scene.
+`ui/style.css` comes after the kit's and may set its tokens (`kit/ui/look.css`) or anything else. Every file the page needs is listed in `ASSETS` in `src/lib.rs`; the screenshots are taken from the page as the binary serves it, so a file left out shows up as a broken scene.
 
-A page must fill a window of any shape: the kit scales it and then
-lays it out as wide and as tall as the window is. Build a picture to
-draw at whatever size its canvas is given, not at the design's.
+A page must fill a window of any shape: the kit scales it and then lays it out as wide and as tall as the window is. Build a picture to draw at whatever size its canvas is given, not at the design's.
 
 ## 5. Scenes, pictures and the manual
 
@@ -419,25 +224,13 @@ draw at whatever size its canvas is given, not at the design's.
 ]
 ```
 
-Values are by key, in the setting's own terms (a number, a choice's
-name, a meter's fraction). A scene is shot in the dark theme unless it
-says `"theme": "light"`; show the editor in both. `steps` can click, slide, press and hold, hover and type
-before the shot (`scripts/shots.js` lists them). `npm run shots --
-NAME` writes `docs/images/NAME.png` for each.
+Values are by key, in the setting's own terms (a number, a choice's name, a meter's fraction). A scene is shot in the dark theme unless it says `"theme": "light"`; show the editor in both. `steps` can click, slide, press and hold, hover and type before the shot (`scripts/shots.js` lists them). `npm run shots -- NAME` writes `docs/images/NAME.png` for each.
 
-`docs/manual.md` is the manual. `npm run docs -- NAME` fails unless it
-names every setting in bold by its title, shows every picture, and has
-no picture without a scene.
+`docs/manual.md` is the manual. `npm run docs -- NAME` fails unless it names every setting in bold by its title, shows every picture, and has no picture without a scene.
 
 ## 6. The demos
 
-`examples/demo.rs` renders a few WAVs worth hearing, dry then through
-the plugin. It runs as `cargo run -p NAME --example NAME-demo`: each
-plugin's Cargo.toml names its examples after the plugin, because cargo
-puts every package's examples in one folder and two called `demo`
-would overwrite each other. `npm run new` does the naming. They ship in the release zip. Nobody has listened to a
-plugin the daily run made until a person plays these, so pick the
-settings that show what is new about it.
+`examples/demo.rs` renders a few WAVs worth hearing, dry then through the plugin. It runs as `cargo run -p NAME --example NAME-demo`: each plugin's Cargo.toml names its examples after the plugin, because cargo puts every package's examples in one folder and two called `demo` would overwrite each other. `npm run new` does the naming. They ship in the release zip. Nobody has listened to a plugin the daily run made until a person plays these, so pick the settings that show what is new about it.
 
 ## More than one plugin in a library
 
@@ -446,235 +239,56 @@ settings that show what is new about it.
 ## What the kit does not do yet
 
 - Sample-accurate automation: a setting takes one value a block.
-- Polyphonic pressure and program changes into a VST3. Controllers,
-  a channel's pressure and pitch bend arrive, with their channel and
-  at their sample, as they always have in CLAP: VST3 hands them over
-  as changes to hidden parameters that stand in for them, 130 for
-  each channel, which a plugin that takes MIDI in now has
-  (`kit/vst3/src/controller.rs`).
+- Polyphonic pressure and program changes into a VST3. Controllers, a channel's pressure and pitch bend arrive, with their channel and at their sample, as they always have in CLAP: VST3 hands them over as changes to hidden parameters that stand in for them, 130 for each channel, which a plugin that takes MIDI in now has (`kit/vst3/src/controller.rs`).
 - What `kit/benchmarks.json` marks `under`: the check prints the list.
-- The parts of the design canvas that need a live signal or notes
-  from the page: `docs/design.md` lists them.
-- A/B and undo are forgotten when the editor closes. They can be
-  kept with the project now (below), and nothing does yet.
+- The parts of the design canvas that need a live signal or notes from the page: `docs/design.md` lists them.
+- A/B and undo are forgotten when the editor closes. They can be kept with the project now (below), and nothing does yet.
 - More than the one sidechain bus, mono-only or surround layouts.
-- macOS and Linux editors. The audio side builds and is tested on
-  Linux; the editor is Windows only. The owner's order, 9 December
-  2026, after the plugins were first shown in public (GroupDIY, where
-  formats were the first thing asked): CLAP, which has shipped from
-  the start, is now said on every release page. macOS waits until
-  someone offers to pay for Apple's Developer Program, which
-  notarizing needs, and to test on a Mac. Then VST3 and CLAP first
-  (the editor through `wry`'s WebKit view, the builds for both kinds
-  of Mac), and an Audio Unit of the kit's own, as its VST3 and CLAP
-  are, for Logic. AAX after that, on Windows first: it needs Avid's
-  approval and PACE's signing on an iLok, a thin layer in C++ over
-  Avid's SDK, which stays out of this repository, and Pro Tools gives
-  a plugin one mono key, so the plugins that take a stereo key would
-  hear it summed.
+- macOS and Linux editors. The audio side builds and is tested on Linux; the editor is Windows only. The owner's order, 9 December 2026, after the plugins were first shown in public (GroupDIY, where formats were the first thing asked): CLAP, which has shipped from the start, is now said on every release page. macOS waits until someone offers to pay for Apple's Developer Program, which notarizing needs, and to test on a Mac. Then VST3 and CLAP first (the editor through `wry`'s WebKit view, the builds for both kinds of Mac), and an Audio Unit of the kit's own, as its VST3 and CLAP are, for Logic. AAX after that, on Windows first: it needs Avid's approval and PACE's signing on an iLok, a thin layer in C++ over Avid's SDK, which stays out of this repository, and Pro Tools gives a plugin one mono key, so the plugins that take a stereo key would hear it summed.
 
 Each is a kit change with its own tests when a plugin first needs it.
 
 ### Following pitch
 
-`kit_dsp::Pitch::new(rate, lowest_hz, highest_hz)` and then
-`pitch.next(x)` each sample give the latest reading, `PitchRead { hz,
-sure }`, or `None` while there is no note. It is plain YIN on the
-sound brought down to about 24 kHz, read about every 5 ms, and it is
-a base on purpose: steady and honest, with no settings. `late()` is
-how much of a note must have sounded before it is read, two of the
-longest period, so ask for no lower a lowest note than the plugin
-needs.
+`kit_dsp::Pitch::new(rate, lowest_hz, highest_hz)` and then `pitch.next(x)` each sample give the latest reading, `PitchRead { hz, sure }`, or `None` while there is no note. It is plain YIN on the sound brought down to about 24 kHz, read about every 5 ms, and it is a base on purpose: steady and honest, with no settings. `late()` is how much of a note must have sounded before it is read, two of the longest period, so ask for no lower a lowest note than the plugin needs.
 
-What it leaves out is left for the plugin that needs it: hearing a
-note the instant it starts, telling a string's octave from its
-fundamental, finding hits, holding a note through a crack in the
-voice, and turning readings into notes in a scale. Wispidi, the
-line's voice to MIDI plugin, has each of these worked out and
-measured. Its code is closed and none of it goes in the kit; once the
-plugins live in their own private repo, a daily run may draw on it
-there for a plugin that calls for one of them.
+What it leaves out is left for the plugin that needs it: hearing a note the instant it starts, telling a string's octave from its fundamental, finding hits, holding a note through a crack in the voice, and turning readings into notes in a scale. Wispidi, the line's voice to MIDI plugin, has each of these worked out and measured. Its code is closed and none of it goes in the kit; once the plugins live in their own private repo, a daily run may draw on it there for a plugin that calls for one of them.
 
 ### How still the pitch is
 
-`kit_dsp::Stillness::new(rate)`, `set(settle_ms, let_go_ms,
-steady_cents, rests)` once a block, and `next(reading)` each sample
-with the latest of `Pitch` give how still the pitch is, from 0 (it
-has just moved) to 1 (one note has held for Settle). Vibrato and a
-slow drift inside Steady count as held; a new note falls toward 0
-over Let go, with no step. In rests is `REST_KEEP`, `REST_HELD` or
-`REST_MOVING`. A plugin that has it gives its settings the keys
-`settle`, `let_go`, `steady` and `rests`, so two linked plugins mean
-the same by them. It hears pitch alone: a note struck again on the
-same pitch counts as held.
+`kit_dsp::Stillness::new(rate)`, `set(settle_ms, let_go_ms, steady_cents, rests)` once a block, and `next(reading)` each sample with the latest of `Pitch` give how still the pitch is, from 0 (it has just moved) to 1 (one note has held for Settle). Vibrato and a slow drift inside Steady count as held; a new note falls toward 0 over Let go, with no step. In rests is `REST_KEEP`, `REST_HELD` or `REST_MOVING`. A plugin that has it gives its settings the keys `settle`, `let_go`, `steady` and `rests`, so two linked plugins mean the same by them. It hears pitch alone: a note struck again on the same pitch counts as held.
 
 ### Moving pitch
 
-`kit_dsp::Shift::new(rate, lowest_hz, highest_hz)` and then
-`shift.next(x, ratio)` each sample: the sound `late()` samples on,
-its pitch `ratio` times what it was, from an octave down (0.5) to an
-octave up (2). It follows the note itself, so it is for one voice or
-instrument at a time, and with no note, or a ratio of one, it is the
-sound again. Tell the host `late()` and hold back whatever it is
-mixed with by as much. It takes a ratio and nothing else: which note
-to pull to, how fast, and anything done to the voice's character are
-the plugin's, and Wispidi is where those are worked out (see
-"Following pitch").
+`kit_dsp::Shift::new(rate, lowest_hz, highest_hz)` and then `shift.next(x, ratio)` each sample: the sound `late()` samples on, its pitch `ratio` times what it was, from an octave down (0.5) to an octave up (2). It follows the note itself, so it is for one voice or instrument at a time, and with no note, or a ratio of one, it is the sound again. Tell the host `late()` and hold back whatever it is mixed with by as much. It takes a ratio and nothing else: which note to pull to, how fast, and anything done to the voice's character are the plugin's, and Wispidi is where those are worked out (see "Following pitch").
 
 ### Reverberation
 
-`kit_dsp::Reverb::new(rate)` (or `Reverb::whole(rate)` for a render,
-which never halves the rate), `reverb.set(&Room { size, decay,
-wander, frozen })` as often as once a block, and `reverb.next(left,
-right)` each sample, which gives the room alone: the plugin mixes it
-with the sound and adds any delay before it. `decay` is seconds to
-fall 60 dB by pitch, a `Decay`. Five times with `.into()` are the
-times at `DECAY_AT` (63, 250, 1,000, 4,000 and 16,000 Hz), which is
-all most rooms want. `Decay::at(&[(hz, secs), ..])` draws it at one
-to ten points of the plugin's own, anywhere from 20 Hz up and an
-half an octave or more apart, and `Decay::of(&[Point { hz, secs, wide }])`
-gives a point a width of its own in octaves, for a narrow dip or a
-broad one. Every point is met within a fiftieth; a point more than
-five costs about a tenth of a percent of a core each (ten: 1.35%
-against 0.9%), and setting ten takes about 0.1 ms against 0.02, so
-a plugin that moves ten every few milliseconds should count that. A
-change of size glides. Setting
-it costs 10 to 22 microseconds, so a plugin may move the decay with
-another sound every few milliseconds; set it only when it has moved,
-on a count of samples and not of blocks. Above 64 kHz the room runs
-at half the host's rate inside (`docs/reverb.md`), and a reset only
-marks it empty, so it fits a small buffer. `docs/reverb.md` says why it is built
-as it is, what it is measured by and where it is under the best.
+`kit_dsp::Reverb::new(rate)` (or `Reverb::whole(rate)` for a render, which never halves the rate), `reverb.set(&Room { size, decay, wander, frozen })` as often as once a block, and `reverb.next(left, right)` each sample, which gives the room alone: the plugin mixes it with the sound and adds any delay before it. `decay` is seconds to fall 60 dB by pitch, a `Decay`. Five times with `.into()` are the times at `DECAY_AT` (63, 250, 1,000, 4,000 and 16,000 Hz), which is all most rooms want. `Decay::at(&[(hz, secs), ..])` draws it at one to ten points of the plugin's own, anywhere from 20 Hz up and an half an octave or more apart, and `Decay::of(&[Point { hz, secs, wide }])` gives a point a width of its own in octaves, for a narrow dip or a broad one. Every point is met within a fiftieth; a point more than five costs about a tenth of a percent of a core each (ten: 1.35% against 0.9%), and setting ten takes about 0.1 ms against 0.02, so a plugin that moves ten every few milliseconds should count that. A change of size glides. Setting it costs 10 to 22 microseconds, so a plugin may move the decay with another sound every few milliseconds; set it only when it has moved, on a count of samples and not of blocks. Above 64 kHz the room runs at half the host's rate inside (`docs/reverb.md`), and a reset only marks it empty, so it fits a small buffer. `docs/reverb.md` says why it is built as it is, what it is measured by and where it is under the best.
 
 ### Loudness
 
-`kit_dsp::Loudness::new(rate)`, then `next(left, right)` a sample.
-`momentary()`, `short_term()` and `integrated()` are in LUFS
-(`kit_dsp::SILENT` for nothing), `range()` in loudness units and
-`true_peak()` in dB against full scale; `reset()` starts the
-integrated figure, the range and the true peak again. It is BS.1770
-with both gates, EBU Tech 3342's range, and a true peak found by
-filling the wave in four to one, and its tests are the EBU's own
-signals. It listens and changes nothing, so a plugin that meters with
-it adds no latency. Stereo only.
+`kit_dsp::Loudness::new(rate)`, then `next(left, right)` a sample. `momentary()`, `short_term()` and `integrated()` are in LUFS (`kit_dsp::SILENT` for nothing), `range()` in loudness units and `true_peak()` in dB against full scale; `reset()` starts the integrated figure, the range and the true peak again. It is BS.1770 with both gates, EBU Tech 3342's range, and a true peak found by filling the wave in four to one, and its tests are the EBU's own signals. It listens and changes nothing, so a plugin that meters with it adds no latency. Stereo only.
 
 ### Equalising
 
-`kit_dsp::Eq::new(rate)`, then `set(index, &EqBand { .. })` for any
-of up to 24 bands (`MOST_EQ_BANDS`) and `next(left, right)` a
-sample. A band has a shape (`EqShape`: bell, low and high shelf, low
-and high cut, notch, band pass, tilt, all pass), a pitch, a gain, a
-Q, a slope in dB an octave and a place (`EqPlace`: both sides, left,
-right, middle or sides). `set` can be called every sample or once a
-block: a move is eased, and a band asked for what it already is
-costs nothing. `settle()` ends every move at once, for before the
-sound starts. `response(hz, part)` is the curve, in dB and radians,
-and is the sound to a hundredth of a dB; `eq_band_db` is one band's.
-A bell, a shelf or a tilt with `dynamic: Some(EqDynamic { .. })`
-follows the level where it listens (threshold, range, reach, attack,
-release, below, relative, keyed, listen); `next_keyed` takes the key
-and `moved_db(index)` is how far a band's gain has moved, for a
-meter. It adds no latency. `Eq::linear(rate, ms)` is the same
-equaliser in linear phase, `latency()` samples late: set and run the
-same way, with bands on any mixture of parts at the one latency.
-`Eq::linear_dynamic(rate, ms, slots)` adds a long filter for each of
-`slots` bands that follow the level, which are then linear too and
-can hear the sound ahead (`EqDynamic::ahead_ms`). The curves are fitted to keep their analog
-shape to the top of hearing, and `docs/eq.md` has how near, why,
-what it costs and where it is under the best.
+`kit_dsp::Eq::new(rate)`, then `set(index, &EqBand { .. })` for any of up to 24 bands (`MOST_EQ_BANDS`) and `next(left, right)` a sample. A band has a shape (`EqShape`: bell, low and high shelf, low and high cut, notch, band pass, tilt, all pass), a pitch, a gain, a Q, a slope in dB an octave and a place (`EqPlace`: both sides, left, right, middle or sides). `set` can be called every sample or once a block: a move is eased, and a band asked for what it already is costs nothing. `settle()` ends every move at once, for before the sound starts. `response(hz, part)` is the curve, in dB and radians, and is the sound to a hundredth of a dB; `eq_band_db` is one band's. A bell, a shelf or a tilt with `dynamic: Some(EqDynamic { .. })` follows the level where it listens (threshold, range, reach, attack, release, below, relative, keyed, listen); `next_keyed` takes the key and `moved_db(index)` is how far a band's gain has moved, for a meter. It adds no latency. `Eq::linear(rate, ms)` is the same equaliser in linear phase, `latency()` samples late: set and run the same way, with bands on any mixture of parts at the one latency. `Eq::linear_dynamic(rate, ms, slots)` adds a long filter for each of `slots` bands that follow the level, which are then linear too and can hear the sound ahead (`EqDynamic::ahead_ms`). The curves are fitted to keep their analog shape to the top of hearing, and `docs/eq.md` has how near, why, what it costs and where it is under the best.
 
-A plugin takes it in three places. In `PARAMS`, the bands' settings:
-A plugin with a coil's settings (`kit::coil_drive` and the rest) has
-the coil's window on its foot with nothing more to do. To have the
-window draw the plugin's own band, the page sets `ui.coilBand` to a
-function giving `{ shape, hz, gain, q }` (the shapes are `COIL_BELL`,
-`COIL_LOW_SHELF` and `COIL_HIGH_SHELF`), and a meter with the key
-`core`, 0 to 1, is how full the window draws the core. `coilBandDb`
-and `coilHardAt` are the page's sums for such a band, for a
-plugin's own picture.
+A plugin takes it in three places. In `PARAMS`, the bands' settings: A plugin with a coil's settings (`kit::coil_drive` and the rest) has the coil's window on its foot with nothing more to do. To have the window draw the plugin's own band, the page sets `ui.coilBand` to a function giving `{ shape, hz, gain, q }` (the shapes are `COIL_BELL`, `COIL_LOW_SHELF` and `COIL_HIGH_SHELF`), and a meter with the key `core`, 0 to 1, is how full the window draws the core. `coilBandDb` and `coilHardAt` are the page's sums for such a band, for a plugin's own picture.
 
-`kit::eq_bands::<N>(EqSet::Main, first_id)` is seventeen settings
-for each of `N / 17` bands, each band keeping twenty ids, and
-`kit::joined` puts a plugin's own list and that one together;
-`kit::eq_moves` is a meter a band of how far it has moved, and
-`kit::eq_phase`, `eq_length`, `eq_ahead` and `eq_render` are the
-settings of linear phase, for a plugin that offers it, with
-`kit::eq_linears` a switch a band for whether it is linear as it
-follows the level. In
-`process`, once a block, `eq.set(n, &EqBand::read(at, first + n *
-EQ_BAND_SETTINGS, ahead_ms))` for each band: a band that has not
-moved costs a comparison. On the page, `equaliser(ui, { set })` gives
-back its parts: `picture` for the glass, `row`, `values` and `foot`
-for the sheet, and `phase`, the pill for `header`'s `extra`. A plugin
-with two (`EqSet::Before` and `After`, keys `pre` and `post`) calls
-`eitherSide(ui, { around: 'the room', own })` instead, which builds
-both, the row on the glass they open from and the button that puts
-one away, and hides the page's `own` parts while one is open.
+`kit::eq_bands::<N>(EqSet::Main, first_id)` is seventeen settings for each of `N / 17` bands, each band keeping twenty ids, and `kit::joined` puts a plugin's own list and that one together; `kit::eq_moves` is a meter a band of how far it has moved, and `kit::eq_phase`, `eq_length`, `eq_ahead` and `eq_render` are the settings of linear phase, for a plugin that offers it, with `kit::eq_linears` a switch a band for whether it is linear as it follows the level. In `process`, once a block, `eq.set(n, &EqBand::read(at, first + n * EQ_BAND_SETTINGS, ahead_ms))` for each band: a band that has not moved costs a comparison. On the page, `equaliser(ui, { set })` gives back its parts: `picture` for the glass, `row`, `values` and `foot` for the sheet, and `phase`, the pill for `header`'s `extra`. A plugin with two (`EqSet::Before` and `After`, keys `pre` and `post`) calls `eitherSide(ui, { around: 'the room', own })` instead, which builds both, the row on the glass they open from and the button that puts one away, and hides the page's `own` parts while one is open.
 
 ### Where the transients are, and the two parts
 
-`kit_dsp::Transients::new(rate)` reads, with `next(left, right)` at
-every sample and with no delay, how strongly the sound is striking:
-`share` is how much of its power is in bands that are, `most` is the
-most any band is, and `band(i)` is each of `TRANSIENT_BANDS` bands'
-own strength, centred on `centre(i)` hertz. `set(&TransientShape)`
-takes a sensitivity, how long a strike is taken to last at 1 kHz,
-and how much longer than that low down. It reads both sides as one,
-the same at any level and rate, and calls nothing a strike that is
-only a note going on, bending or wobbling.
+`kit_dsp::Transients::new(rate)` reads, with `next(left, right)` at every sample and with no delay, how strongly the sound is striking: `share` is how much of its power is in bands that are, `most` is the most any band is, and `band(i)` is each of `TRANSIENT_BANDS` bands' own strength, centred on `centre(i)` hertz. `set(&TransientShape)` takes a sensitivity, how long a strike is taken to last at 1 kHz, and how much longer than that low down. It reads both sides as one, the same at any level and rate, and calls nothing a strike that is only a note going on, bending or wobbling.
 
-`kit_dsp::TransientSplit::new(rate, within_ms)` gives the sound in
-two parts: `next(left, right)` returns `TransientParts { strikes,
-rest }`, both `latency()` samples late (no more than `within_ms`),
-which sum to the sound exactly. A plugin tells the host the latency
-and delays whatever it mixes the parts with as long. It takes the
-same `TransientShape`; `bands()` and `gain(i)` are what share of each
-band went to the strikes, for a picture; `reading()` is the reading
-it steers by, which is ahead of the parts by the latency. Neither part ever stands over the
-highest the sound itself reaches within the split's lateness either
-side, whatever was foretold. `next_keyed` takes a `TransientKey` as well: a sound from the
-plugin's side input that says where the strikes are, either as a
-hint or as a thing that is within the sound and whose own strikes
-are to be taken out (`docs/transients.md`, "A key"). Before it
-splits, it takes out of the sound the notes that were already
-sounding, by foretelling them from what they were, so a strike is
-parted from what is new and not from the whole; that costs no delay,
-and brings the split to 3% of a core.
+`kit_dsp::TransientSplit::new(rate, within_ms)` gives the sound in two parts: `next(left, right)` returns `TransientParts { strikes, rest }`, both `latency()` samples late (no more than `within_ms`), which sum to the sound exactly. A plugin tells the host the latency and delays whatever it mixes the parts with as long. It takes the same `TransientShape`; `bands()` and `gain(i)` are what share of each band went to the strikes, for a picture; `reading()` is the reading it steers by, which is ahead of the parts by the latency. Neither part ever stands over the highest the sound itself reaches within the split's lateness either side, whatever was foretold. `next_keyed` takes a `TransientKey` as well: a sound from the plugin's side input that says where the strikes are, either as a hint or as a thing that is within the sound and whose own strikes are to be taken out (`docs/transients.md`, "A key"). Before it splits, it takes out of the sound the notes that were already sounding, by foretelling them from what they were, so a strike is parted from what is new and not from the whole; that costs no delay, and brings the split to 3% of a core.
 
-`docs/transients.md` has what both were measured to do, where they
-are under the best and what comes next, and `docs/limiter.md` is
-what they are for. `next_fitted` takes up to two keys that are in
-the sound but changed on the way into it, a bus sent to a side input
-of a plugin on the master, and finds each as it sits there:
-`fitted(key)` is the key as found, `fitted_strikes(key)` its hits
-alone, `squeeze()` the one quick gain both carry, `squeeze_of(key)`
-each key's own, and `key_lag(key)` how far ahead of the sound the
-key arrives (Hindsight is the first plugin on these). A key whose
-strikes nothing uses has them turned off with `strikes_of(key,
-false)`, which saves a third of what it costs. The split with
-two keys is 4% of a core at 48 kHz and costs by the sample, so from
-96 kHz up Hindsight works at half the rate (whole at 88.2 kHz, where
-the round trip is 0.74 dB down at 20 kHz): `kit_dsp::Halved` brings
-one sound down (`down`, two samples in and one out) or back up
-(`up`), `delay()` samples late for the round trip, and the sound
-itself waits beside it and never goes through it. Second Wind is the first plugin on the split (its
-strikes kept and played again as the ring falls); it takes the
-sensitivity as a setting of its own and leaves the length and tilt
-at the kit's.
+`docs/transients.md` has what both were measured to do, where they are under the best and what comes next, and `docs/limiter.md` is what they are for. `next_fitted` takes up to two keys that are in the sound but changed on the way into it, a bus sent to a side input of a plugin on the master, and finds each as it sits there: `fitted(key)` is the key as found, `fitted_strikes(key)` its hits alone, `squeeze()` the one quick gain both carry, `squeeze_of(key)` each key's own, and `key_lag(key)` how far ahead of the sound the key arrives (Hindsight is the first plugin on these). A key whose strikes nothing uses has them turned off with `strikes_of(key, false)`, which saves a third of what it costs. The split with two keys is 4% of a core at 48 kHz and costs by the sample, so from 96 kHz up Hindsight works at half the rate (whole at 88.2 kHz, where the round trip is 0.74 dB down at 20 kHz): `kit_dsp::Halved` brings one sound down (`down`, two samples in and one out) or back up (`up`), `delay()` samples late for the round trip, and the sound itself waits beside it and never goes through it. Second Wind is the first plugin on the split (its strikes kept and played again as the ring falls); it takes the sensitivity as a setting of its own and leaves the length and tilt at the kit's.
 
 ### Working in the spectrum
 
-`kit_dsp::Frames::new(Frames::size_for(rate, ms))` and then
-`next(first, second, |spectra| ..)` a sample take two sounds apart
-and put them back together, `delay()` samples late: a frame and a
-sixteenth. The function is called once a frame, every `step()`
-samples, with the two spectra to change where they stand: bin `k` is
-at `k * rate / size()` Hz. The two share one transform, so an effect
-steered by a second sound has it nearly free, and one with no second
-sound gives nought. Left alone, both come back as they were. Measure
-in it and change in the same call, so the change lies over exactly
-what was measured. Keep a gain smooth from bin to bin: one that jumps
-smears in time. Roundabout is the first plugin on it (43 ms frames).
+`kit_dsp::Frames::new(Frames::size_for(rate, ms))` and then `next(first, second, |spectra| ..)` a sample take two sounds apart and put them back together, `delay()` samples late: a frame and a sixteenth. The function is called once a frame, every `step()` samples, with the two spectra to change where they stand: bin `k` is at `k * rate / size()` Hz. The two share one transform, so an effect steered by a second sound has it nearly free, and one with no second sound gives nought. Left alone, both come back as they were. Measure in it and change in the same call, so the change lies over exactly what was measured. Keep a gain smooth from bin to bin: one that jumps smears in time. Roundabout is the first plugin on it (43 ms frames).
 
 ### The partials of a frame
 
@@ -682,130 +296,25 @@ smears in time. Roundabout is the first plugin on it (43 ms frames).
 
 ### A ceiling, and bands ridden into it
 
-`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or
-`Ceiling::finest` for a render, with the plain rates' design at any
-rate) holds a ceiling
-(`set_ceiling`, a gain: 1 is full scale) that nothing passes:
-`next(left, right)` gives both sides back `delay()` samples late, the
-one gain on both, falling over the whole lookahead before a peak and
-rising as fast after it. By the sample, nothing over and the very
-samples back when nothing needs it; by true peak, nothing over on a
-meter far finer than the standard one nor on the standard one
-itself, with what lies above 92% of the way to the top of the rate
-(above 22 kHz at double rates and over) taken off first and the
-ceiling held 0.01 dB under what was set
-(`CEILING_MARGIN_DB`). `gain()` is the gain on what last came out and
-`clamped()` counts what a last clamp caught, which is nought or a
-fault. The delay is fixed when it is made: a plugin tells its host
-and makes what it mixes with wait as long.
+`kit_dsp::Ceiling::new(rate, look_ms, true_peak)` (or `Ceiling::finest` for a render, with the plain rates' design at any rate) holds a ceiling (`set_ceiling`, a gain: 1 is full scale) that nothing passes: `next(left, right)` gives both sides back `delay()` samples late, the one gain on both, falling over the whole lookahead before a peak and rising as fast after it. By the sample, nothing over and the very samples back when nothing needs it; by true peak, nothing over on a meter far finer than the standard one nor on the standard one itself, with what lies above 92% of the way to the top of the rate (above 22 kHz at double rates and over) taken off first and the ceiling held 0.01 dB under what was set (`CEILING_MARGIN_DB`). `gain()` is the gain on what last came out and `clamped()` counts what a last clamp caught, which is nought or a fault. The delay is fixed when it is made: a plugin tells its host and makes what it mixes with wait as long.
 
-`set_release(Some(Release { fast_ms, slow_ms, after_ms }))` gives the
-gain a release of its own, where without one it comes back as fast as
-it fell. There are two gains: a slow one that sinks towards what is
-wanted over `after_ms` and comes back over `slow_ms`, and the one
-used, which falls at once and comes back over `fast_ms` as far as the
-slow one stands. A strike hardly moves the slow gain and is let go at
-once; a loud stretch takes it down and is let go slowly. The same
-`fast_ms` and `slow_ms` is one speed. The gain with a release is at
-or under the gain without at every sample, so the ceiling holds the
-same, by the sample and by true peak, and the delay does not change.
-No plugin sets one yet: the times are not chosen
-(`docs/limiter.md`, "Release").
+`set_release(Some(Release { fast_ms, slow_ms, after_ms }))` gives the gain a release of its own, where without one it comes back as fast as it fell. There are two gains: a slow one that sinks towards what is wanted over `after_ms` and comes back over `slow_ms`, and the one used, which falls at once and comes back over `fast_ms` as far as the slow one stands. A strike hardly moves the slow gain and is let go at once; a loud stretch takes it down and is let go slowly. The same `fast_ms` and `slow_ms` is one speed. The gain with a release is at or under the gain without at every sample, so the ceiling holds the same, by the sample and by true peak, and the delay does not change. No plugin sets one yet: the times are not chosen (`docs/limiter.md`, "Release").
 
-`LeastChange::new(rate, between)` goes before a `Ceiling` in a
-render, and holds what is over by the least change that holds it:
-not a gain, which turns everything down for the sake of the highest
-sample, but the output nearest the input with nothing over, a frame
-of 21 ms at a time, the change weighed by one over how much of the
-sound is at each part of the spectrum, as middle and side. What
-rides on a drum is not turned down with it. With `between` it holds
-each frame at four times the rate as well, which leaves a tenth of a
-decibel for the ceiling after it, and the ceiling is what guarantees
-the hold. It is a frame late (`delay()`), and it is a render's work:
-a frame is solved all at once in some hundreds of transforms, on the
-sample that completes it, so a plugin makes one only where
-`kit::renders_best` says so (`docs/limiter.md`, "Stage 5").
-`LeastChange::spread` is the same for playing: each frame's work a
-few transforms a sample over the half frame that follows, half a
-frame later, the sound the same to the last bit. A plugin makes that
-one where `kit::play_best` is at As rendered
-(`docs/quality.md`, "Playing it"). `set_tone(kit_dsp::TONE)` tells
-it that a tone hides less than noise as loud, by 18 dB where a
-stretch of the spectrum is nothing but tone, so that less of the
-change goes under a voice; it starts at nought, which is by loudness
-alone, and no plugin sets it yet. `set_depth(kit_dsp::Depth)` is how
-much of its work a frame is given: `Pristine`, where it starts, is
-all hundred turns; `Fine` is thirty and `Fair` twelve, for a third
-and a tenth of the cost, and each stops shorter of the nearest thing
-and nearer a plain clip. All three hold the ceiling the same and are
-as late as each other, so a depth can be changed while it plays and
-is taken at the next frame.
+`LeastChange::new(rate, between)` goes before a `Ceiling` in a render, and holds what is over by the least change that holds it: not a gain, which turns everything down for the sake of the highest sample, but the output nearest the input with nothing over, a frame of 21 ms at a time, the change weighed by one over how much of the sound is at each part of the spectrum, as middle and side. What rides on a drum is not turned down with it. With `between` it holds each frame at four times the rate as well, which leaves a tenth of a decibel for the ceiling after it, and the ceiling is what guarantees the hold. It is a frame late (`delay()`), and it is a render's work: a frame is solved all at once in some hundreds of transforms, on the sample that completes it, so a plugin makes one only where `kit::renders_best` says so (`docs/limiter.md`, "Stage 5"). `LeastChange::spread` is the same for playing: each frame's work a few transforms a sample over the half frame that follows, half a frame later, the sound the same to the last bit. A plugin makes that one where `kit::play_best` is at As rendered (`docs/quality.md`, "Playing it"). `set_tone(kit_dsp::TONE)` tells it that a tone hides less than noise as loud, by 18 dB where a stretch of the spectrum is nothing but tone, so that less of the change goes under a voice; it starts at nought, which is by loudness alone, and no plugin sets it yet. `set_depth(kit_dsp::Depth)` is how much of its work a frame is given: `Pristine`, where it starts, is all hundred turns; `Fine` is thirty and `Fair` twelve, for a third and a tenth of the cost, and each stops shorter of the nearest thing and nearer a plain clip. All three hold the ceiling the same and are as late as each other, so a depth can be changed while it plays and is taken at the next frame.
 
-`kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three
-bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the
-second no lower than 1 kHz) that
-sum to it to the sample, and rides each down towards its mark
-(`marks`) by `how_far` of the way, following its level in
-`attack_ms` and `release_ms`; `dry` of the sound goes round. Both
-sides take each band's one gain. `next(left, right)` is 20 ms late
-(`delay()`); `gain(band)` is each band's gain for a picture; `set`
-takes a new shape, and a moved border is worked out a part at a time
-and crossed to over the next blocks while `tend()` is called once a
-block, so that no block pays for the whole of it. `hold` gives each band back
-its place in the balance over `HOLD_S` seconds; `lean(band)` is where
-it sits against the whole against where it came in, in dB;
-`band_peaks()` each band's highest coming in and going on since last
-asked, and `bands()` each band as it went on, to be heard alone. The
-two in a row,
-bands then ceiling, are the shape the owner heard
-(`docs/limiter.md`, "The owner's ear on a limiter").
+`kit_dsp::BandRide::new(rate, &RideShape)` cuts the sound into three bands at `borders` (250 Hz and 3.5 kHz by default, Kraftur's; the second no lower than 1 kHz) that sum to it to the sample, and rides each down towards its mark (`marks`) by `how_far` of the way, following its level in `attack_ms` and `release_ms`; `dry` of the sound goes round. Both sides take each band's one gain. `next(left, right)` is 20 ms late (`delay()`); `gain(band)` is each band's gain for a picture; `set` takes a new shape, and a moved border is worked out a part at a time and crossed to over the next blocks while `tend()` is called once a block, so that no block pays for the whole of it. `hold` gives each band back its place in the balance over `HOLD_S` seconds; `lean(band)` is where it sits against the whole against where it came in, in dB; `band_peaks()` each band's highest coming in and going on since last asked, and `bands()` each band as it went on, to be heard alone. The two in a row, bands then ceiling, are the shape the owner heard (`docs/limiter.md`, "The owner's ear on a limiter").
 
 ### Dither
 
-For a plugin that ends a chain, a limiter above all: `kit::dither(id)`
-(Off, or 24, 22, 20, 18 or 16 bits; `kit::dither_bits(choice)` turns
-its choice into a word length) and `kit::dither_shape(id)` (Flat,
-Gentle or Strong, Strong by default; `DitherShape::from_choice`).
-`kit_dsp::Dither::new(rate)` works the shapes out for the rate, then
-`set(bits, shape)` and `next(left, right)` a sample, last of all, after
-any gain or match. Each output lands on the word length with
-triangular noise of a step either way; shaped, each rounding's error
-is fed back through a filter of twelve taps made from the threshold of
-hearing at that rate. `headroom()` is how far an output can land from
-its input, full scale being one: a plugin with a ceiling sets it that
-much lower while dither is on, and the ceiling still holds with the
-dither in. It adds nothing to silence, from the start and after 64
-exact noughts on both sides, and
-`reset()` starts the noise where it began, so a render made twice is
-the same to the bit. No latency.
+For a plugin that ends a chain, a limiter above all: `kit::dither(id)` (Off, or 24, 22, 20, 18 or 16 bits; `kit::dither_bits(choice)` turns its choice into a word length) and `kit::dither_shape(id)` (Flat, Gentle or Strong, Strong by default; `DitherShape::from_choice`). `kit_dsp::Dither::new(rate)` works the shapes out for the rate, then `set(bits, shape)` and `next(left, right)` a sample, last of all, after any gain or match. Each output lands on the word length with triangular noise of a step either way; shaped, each rounding's error is fed back through a filter of twelve taps made from the threshold of hearing at that rate. `headroom()` is how far an output can land from its input, full scale being one: a plugin with a ceiling sets it that much lower while dither is on, and the ceiling still holds with the dither in. It adds nothing to silence, from the start and after 64 exact noughts on both sides, and `reset()` starts the noise where it began, so a render made twice is the same to the bit. No latency.
 
 ### A coil
 
-`kit_dsp::Inductor` is one band made by a coil and a capacitor whose
-core fills (`docs/tone.md`), and `kit_dsp::Coils` winds several on one
-core. `set(&CoilBand { .. }, &CoilShape { .. })` and `next(x)` a
-sample; `next_beside(x, beside)` with the `felt()` of other coils on
-the same core fills it from beside. A band can be as narrow as
-`MOST_Q`, 4,000: an equaliser's bands stop at 10, and a coil struck
-and left to ring as an instrument's are needs the rest to ring for
-seconds at a few kilohertz. `next_among(x, around)` fills the core around a coil by how much
-other coils have lately swung, eased, on the scale of `felt`: it moves
-the band up as their flux would and leans it neither way. Struck coils
-left to ring on one core take each other this way, since filled by
-each other's swing as it happens one pumps another as a swing pumped
-at twice its pitch grows. `coil_push(coil, hz)` is how hard a band at `hz` is pushed: a flux
-of one there stands where the core starts to give way, which is what
-an oversampling rate is chosen by before the sound comes. A bell rung with nothing through it gives
-its lift times the current in the coil, so what it adds over its
-lift is the current itself (Wound Bells).
+`kit_dsp::Inductor` is one band made by a coil and a capacitor whose core fills (`docs/tone.md`), and `kit_dsp::Coils` winds several on one core. `set(&CoilBand { .. }, &CoilShape { .. })` and `next(x)` a sample; `next_beside(x, beside)` with the `felt()` of other coils on the same core fills it from beside. A band can be as narrow as `MOST_Q`, 4,000: an equaliser's bands stop at 10, and a coil struck and left to ring as an instrument's are needs the rest to ring for seconds at a few kilohertz. `next_among(x, around)` fills the core around a coil by how much other coils have lately swung, eased, on the scale of `felt`: it moves the band up as their flux would and leans it neither way. Struck coils left to ring on one core take each other this way, since filled by each other's swing as it happens one pumps another as a swing pumped at twice its pitch grows. `coil_push(coil, hz)` is how hard a band at `hz` is pushed: a flux of one there stands where the core starts to give way, which is what an oversampling rate is chosen by before the sound comes. A bell rung with nothing through it gives its lift times the current in the coil, so what it adds over its lift is the current itself (Wound Bells).
 
 ### The store
 
-What plugins keep in common on a machine, between projects and
-between each other (`docs/decisions/0010`). Not built into a plugin:
-`kit-store` is a library of its own, `dap_store`, and a plugin loads
-it through `kit-store-client`, so that a process holds one copy of
-its engine however many plugins are open.
+What plugins keep in common on a machine, between projects and between each other (`docs/decisions/0010`). Not built into a plugin: `kit-store` is a library of its own, `dap_store`, and a plugin loads it through `kit-store-client`, so that a process holds one copy of its engine however many plugins are open.
 
 ```rust
 use kit_store_client::Client;
@@ -819,57 +328,26 @@ let names = store.keys("presets/brimful")?;   // in order
 let seen = store.changed()?;                  // moves when another writes
 ```
 
-A value is bytes under a scope and a key. A scope says whose it is
-and what kind; several values put together are all kept or none are.
-`changed()` is cheap enough to ask every tick of an editor, and moves
-only when some other opener has written.
+A value is bytes under a scope and a key. A scope says whose it is and what kind; several values put together are all kept or none are. `changed()` is cheap enough to ask every tick of an editor, and moves only when some other opener has written.
 
 The rules that come with it:
 
-- Never from `process`. Every call may wait on the disk or on another
-  opener.
-- A plugin must work with no store: `Client::installed()` fails on a
-  machine where the setup has not put the library, and that is an
-  ordinary day, not an error to show.
-- Nothing goes in that cannot be made again from a person's own files
-  or by looking again, until the store has earned more.
+- Never from `process`. Every call may wait on the disk or on another opener.
+- A plugin must work with no store: `Client::installed()` fails on a machine where the setup has not put the library, and that is an ordinary day, not an error to show.
+- Nothing goes in that cannot be made again from a person's own files or by looking again, until the store has earned more.
 - A project's own state does not go in it.
 
-The store is parked, and since `docs/decisions/0015` no release carries its library: `Client::installed()` fails on every machine until that changes. What a person chose for every editor is in a plain file instead (`kit_webui::choices`). A setup that is given the library puts it in place with the first plugin it
-installs and keeps it in step after (`docs/setup.md`): `home_in`
-gives the folder for a machine's own application data, and the setup
-is held to the same one. A test that needs the library as a plugin
-finds it asks `kit_store_client::testing::library()`, which has cargo
-build it once.
+The store is parked, and since `docs/decisions/0015` no release carries its library: `Client::installed()` fails on every machine until that changes. What a person chose for every editor is in a plain file instead (`kit_webui::choices`). A setup that is given the library puts it in place with the first plugin it installs and keeps it in step after (`docs/setup.md`): `home_in` gives the folder for a machine's own application data, and the setup is held to the same one. A test that needs the library as a plugin finds it asks `kit_store_client::testing::library()`, which has cargo build it once.
 
-The store is parked, by the owner's word on 19 December 2026, until
-something needs it badly enough to say what it should be: what is
-here stays and nothing more is built on it for now.
+The store is parked, by the owner's word on 19 December 2026, until something needs it badly enough to say what it should be: what is here stays and nothing more is built on it for now.
 
-Its first client is small on purpose (`docs/decisions/0011`): what a
-person chose for every editor. The theme, the density and the
-settings beside them are kept in the store's `editor` scope, each
-under its own name, so they hold in every host and an editor already
-open follows one changed beside it. A plugin does nothing to have
-this: the kit's page says `{ type: 'choice', key, value }` as each is
-chosen, `kit_webui::choices` keeps it on a thread of the editor's
-own, and the page is told `{ type: 'choices', values }` when it opens
-and when another editor changes one. A new choice for every editor
-goes in `CHOSEN` in `kit/ui/kit.js` with the values it may take.
+Its first client is small on purpose (`docs/decisions/0011`): what a person chose for every editor. The theme, the density and the settings beside them are kept in the store's `editor` scope, each under its own name, so they hold in every host and an editor already open follows one changed beside it. A plugin does nothing to have this: the kit's page says `{ type: 'choice', key, value }` as each is chosen, `kit_webui::choices` keeps it on a thread of the editor's own, and the page is told `{ type: 'choices', values }` when it opens and when another editor changes one. A new choice for every editor goes in `CHOSEN` in `kit/ui/kit.js` with the values it may take.
 
 ## Too large for a daily run
 
-These are built in a session with the owner, not by a daily run on
-its own (`docs/daily-run.md`, "When the day does not work out"). An
-idea that needs one waits for it.
+These are built in a session with the owner, not by a daily run on its own (`docs/daily-run.md`, "When the day does not work out"). An idea that needs one waits for it.
 
-- Reverberation, past the base the kit now has (`kit_dsp::Reverb`,
-  above).
-- Following pitch, past the base the kit now has (`kit_dsp::Pitch`,
-  above).
-- Moving pitch, past the base the kit now has (`kit_dsp::Shift`,
-  above).
-- Limiting, and the splitting of a sound into what strikes and what
-  sustains that it is built on (`docs/limiter.md`,
-  `docs/transients.md`): the reading and the split, the ceiling and
-  the ridden bands above are the first steps.
+- Reverberation, past the base the kit now has (`kit_dsp::Reverb`, above).
+- Following pitch, past the base the kit now has (`kit_dsp::Pitch`, above).
+- Moving pitch, past the base the kit now has (`kit_dsp::Shift`, above).
+- Limiting, and the splitting of a sound into what strikes and what sustains that it is built on (`docs/limiter.md`, `docs/transients.md`): the reading and the split, the ceiling and the ridden bands above are the first steps.

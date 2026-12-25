@@ -153,6 +153,16 @@ macro_rules! suite {
         }
 
         #[test]
+        fn what_it_sends_is_what_it_makes() {
+            $crate::checks::what_it_sends_is_what_it_makes::<$plugin>();
+        }
+
+        #[test]
+        fn a_sent_sidechain_works_it_as_a_routed_one() {
+            $crate::checks::a_sent_sidechain_works_it_as_a_routed_one::<$plugin>();
+        }
+
+        #[test]
         fn the_guard_keeps_the_bass_in_the_middle() {
             $crate::checks::the_guard_keeps_the_bass_in_the_middle::<$plugin>();
         }

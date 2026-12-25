@@ -4,6 +4,7 @@
 //! reads whenever it likes. A read may straddle a write by a sample or
 //! two, which a picture does not show.
 
+use crate::send::Sends;
 use crate::side::Reach;
 use crate::{Learn, Links};
 use std::sync::OnceLock;
@@ -36,6 +37,8 @@ pub struct Scope {
     pub learn: Learn,
     /// Which settings are linked to other instances' (`link`).
     pub links: Links,
+    /// What this instance sends to others and takes from them (`send`).
+    pub sends: Sends,
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
@@ -82,6 +85,7 @@ impl Default for Scope {
         Self {
             learn: Learn::default(),
             links: Links::default(),
+            sends: Sends::default(),
             side: OnceLock::new(),
             input: ring(),
             output: long(),

@@ -233,6 +233,7 @@ impl<P: Plugin> Processor<P> {
             kit::defaults::apply(dir, &shared, &spec);
         }
         shared.scope().links.keep_in(defaults);
+        shared.scope().sends.open();
         let keep = Arc::new(Keep::of::<P>());
         let desk = Desk::of::<P>(&shared, &keep);
         Self {
@@ -726,6 +727,7 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         // The settings a project was saved with may already be here:
         // the plugin is prepared for them, playing or rendering, and
         // not for its defaults.
+        self.shared.scope().sends.tend(&self.shared);
         self.shared.snapshot(&mut runner.params);
         match setup.processMode == ProcessModes_::kOffline as i32 {
             true => runner.set_rendering(true),

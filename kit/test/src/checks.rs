@@ -3,7 +3,8 @@
 
 use crate::budget::{self, allocations, cost};
 use crate::signals;
-use kit::{Event, Plugin, Role, Runner, Spec, Transport};
+use kit::{Board, Event, Named, Plugin, Role, Runner, Shared, Spec, Transport};
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 
@@ -53,7 +54,8 @@ fn play<P: Plugin>(
 
 // Every setting at `at` of its travel, snapped to a value it can hold.
 fn all_at<P: Plugin>(mut at: impl FnMut(usize) -> f64) -> Vec<f64> {
-    P::PARAMS
+    Spec::of::<P>()
+        .params
         .iter()
         .enumerate()
         .map(|(i, p)| p.normalized(p.plain(at(i))))
@@ -77,7 +79,7 @@ pub fn spec_is_sound<P: Plugin>() {
     );
     let problems = Spec::of::<P>().problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));
-    for p in P::PARAMS.iter().filter(|p| !p.read_only()) {
+    for p in Spec::of::<P>().params.iter().filter(|p| !p.read_only()) {
         for norm in [0.0, 0.25, 0.5, 1.0] {
             let text = p.display(norm);
             let back = p.parse(&text).map(|n| p.plain(n));
@@ -98,7 +100,8 @@ pub fn spec_is_sound<P: Plugin>() {
 /// setting counts, so a setting of a plugin's own that makes the
 /// sound louder is held to the bound as it stands.
 pub fn asked_gain<P: Plugin>(values: &[f64]) -> f32 {
-    P::PARAMS
+    Spec::of::<P>()
+        .params
         .iter()
         .zip(values)
         .filter(|(p, norm)| {
@@ -212,7 +215,8 @@ pub fn settings_at_their_ends_stay_finite<P: Plugin>() {
     for round in 0..12 {
         let mut runner = Runner::<P>::new(RATE, block);
         for turn in 0..40 {
-            let ends: Vec<f64> = P::PARAMS
+            let ends: Vec<f64> = Spec::of::<P>()
+                .params
                 .iter()
                 .map(|_| if coin() { 1.0 } else { 0.0 })
                 .collect();
@@ -222,7 +226,8 @@ pub fn settings_at_their_ends_stay_finite<P: Plugin>() {
                 .collect();
             let out = runner.render(&input, block, block);
             let bad = out.iter().flatten().find(|s| !s.is_finite());
-            let at: Vec<String> = P::PARAMS
+            let at: Vec<String> = Spec::of::<P>()
+                .params
                 .iter()
                 .zip(&ends)
                 .map(|(p, end)| format!("{} {}", p.key, if *end > 0.5 { "top" } else { "bottom" }))
@@ -313,7 +318,7 @@ fn started<P: Plugin>(
 ) -> Runner<P> {
     let mut runner = Runner::<P>::new(rate, block);
     for (index, value) in [played, render] {
-        runner.params[index] = P::PARAMS[index].normalized(value);
+        runner.params[index] = Spec::of::<P>().params[index].normalized(value);
     }
     runner.set_rendering(rendering);
     runner.settle();
@@ -331,11 +336,15 @@ pub fn played_as_rendered_is_what_a_render_gets<P: Plugin>() {
         return;
     };
     assert_eq!(
-        P::PARAMS[played].default_norm(),
+        Spec::of::<P>().params[played].default_norm(),
         0.0,
         "When playing does not start at Light"
     );
-    let mut settings: Vec<f64> = P::PARAMS.iter().map(|p| p.default_norm()).collect();
+    let mut settings: Vec<f64> = Spec::of::<P>()
+        .params
+        .iter()
+        .map(|p| p.default_norm())
+        .collect();
     let light = P::latency_key(&settings);
     settings[played] = 1.0;
     assert_ne!(
@@ -400,7 +409,7 @@ pub fn cost_of_playing_as_rendered<P: Plugin>(settings: &[(usize, f64)]) -> Vec<
                         let mut runner =
                             started::<P>(rate, block, false, ((played, as_played), (render, 0.0)));
                         for &(index, value) in settings {
-                            runner.params[index] = P::PARAMS[index].normalized(value);
+                            runner.params[index] = Spec::of::<P>().params[index].normalized(value);
                         }
                         runner.settle();
                         late = runner.latency();
@@ -686,7 +695,7 @@ fn wide(rate: f32) -> Vec<Vec<f32>> {
 
 // The setting called `key`, if the plugin has one.
 fn setting<P: Plugin>(key: &str) -> Option<usize> {
-    P::PARAMS.iter().position(|p| p.key == key)
+    Spec::of::<P>().params.iter().position(|p| p.key == key)
 }
 
 // `wide` through the plugin with `settings`, twice over: the first
@@ -697,7 +706,7 @@ fn setting<P: Plugin>(key: &str) -> Option<usize> {
 fn settled<P: Plugin>(settings: &[(usize, f64)]) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
     let mut runner = Runner::<P>::new(RATE, 256);
     for &(index, plain) in settings {
-        runner.params[index] = P::PARAMS[index].normalized(plain);
+        runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
     }
     // Started again for these settings, as a host would be asked to:
     // a plugin whose latency follows them is as late as they need.
@@ -758,7 +767,7 @@ fn halves<P: Plugin>(
 ) -> ((Vec<f32>, Vec<f32>), (Vec<f32>, Vec<f32>)) {
     let mut runner = Runner::<P>::new(RATE, 256);
     for &(index, plain) in settings {
-        runner.params[index] = P::PARAMS[index].normalized(plain);
+        runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
     }
     let n = input[0].len();
     let late = runner.latency() as usize;
@@ -875,9 +884,9 @@ pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
         let mut runner = Runner::<P>::new(RATE, 256);
         runner.set_rendering(true);
         for &index in &rest {
-            runner.params[index] = P::PARAMS[index].normalized(0.0);
+            runner.params[index] = Spec::of::<P>().params[index].normalized(0.0);
         }
-        runner.params[guard] = P::PARAMS[guard].normalized(hz);
+        runner.params[guard] = Spec::of::<P>().params[guard].normalized(hz);
         runner.settle();
         let input = wide(RATE);
         let n = input[0].len();
@@ -982,17 +991,17 @@ pub fn with_every_band_at_nought_it_gives_back_what_it_was_given<P: Plugin>() {
         let mut runner = Runner::<P>::new(RATE, 256);
         for &(index, value) in &settings {
             let value = if index == first { 1.0 } else { value };
-            one.params[index] = P::PARAMS[index].normalized(value);
+            one.params[index] = Spec::of::<P>().params[index].normalized(value);
         }
         for &(index, value) in &settings {
-            runner.params[index] = P::PARAMS[index].normalized(value);
+            runner.params[index] = Spec::of::<P>().params[index].normalized(value);
         }
         one.settle();
         runner.settle();
         let plain = one.latency();
         // What the bands need, worked out here from the settings, and
         // a key that tells the host it has changed.
-        let at = |i: usize| P::PARAMS[i].plain(runner.params[i]) as f32;
+        let at = |i: usize| Spec::of::<P>().params[i].plain(runner.params[i]) as f32;
         let mix = setting::<P>("mix").expect("a mix");
         let ms = kit_dsp::BandMix::read(at, mix, first).latency_ms();
         assert!(
@@ -1022,7 +1031,7 @@ pub fn every_band_alike_is_the_plain_mix<P: Plugin>() {
     let mix = setting::<P>("mix").expect("a mix");
     let plain: Vec<(usize, f64)> = by_band
         .iter()
-        .filter(|(i, _)| P::PARAMS[*i].key != kit::BANDS)
+        .filter(|(i, _)| Spec::of::<P>().params[*i].key != kit::BANDS)
         .copied()
         .chain(std::iter::once((mix, 40.0)))
         .collect();
@@ -1053,7 +1062,7 @@ pub fn each_band_has_the_mix_it_was_given<P: Plugin>() {
     };
     let whole: Vec<(usize, f64)> = low_wet
         .iter()
-        .filter(|(i, _)| P::PARAMS[*i].key != kit::BANDS)
+        .filter(|(i, _)| Spec::of::<P>().params[*i].key != kit::BANDS)
         .copied()
         .collect();
     let n = RATE as usize;
@@ -1064,7 +1073,7 @@ pub fn each_band_has_the_mix_it_was_given<P: Plugin>() {
     let much = |settings: &[(usize, f64)]| {
         let mut runner = Runner::<P>::new(RATE, 256);
         for &(index, value) in settings {
-            runner.params[index] = P::PARAMS[index].normalized(value);
+            runner.params[index] = Spec::of::<P>().params[index].normalized(value);
         }
         runner.settle();
         runner.render(&input, n, 256);
@@ -1102,7 +1111,7 @@ pub fn a_mix_by_band_never_allocates<P: Plugin>() {
     let mut runner = Runner::<P>::new(RATE, block);
     let set = |runner: &mut Runner<P>, settings: &[(usize, f64)]| {
         for &(index, value) in settings {
-            runner.params[index] = P::PARAMS[index].normalized(value);
+            runner.params[index] = Spec::of::<P>().params[index].normalized(value);
         }
     };
     set(&mut runner, &one);
@@ -1202,7 +1211,7 @@ fn bursts(rate: f32, n: usize, hz: f32) -> Vec<f32> {
 fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>> {
     let mut runner = Runner::<P>::new(RATE, 256);
     for &(index, plain) in settings {
-        runner.params[index] = P::PARAMS[index].normalized(plain);
+        runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
     }
     runner.settle();
     let mut input = wide(RATE);
@@ -1231,7 +1240,7 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
         signals::white(RATE, n as f32 / RATE),
         bursts(RATE, n, 100.0),
     ];
-    let kit::Kind::List(choices) = P::PARAMS[of].kind else {
+    let kit::Kind::List(choices) = Spec::of::<P>().params[of].kind else {
         panic!("`key_of` is a list");
     };
     for (choice, name) in choices.iter().enumerate() {
@@ -1250,7 +1259,7 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
         ];
         let out = keyed::<P>(&settings, [&routed[0], &routed[1]]);
         let edge = |index: usize, plain: f64| {
-            let p = &P::PARAMS[index];
+            let p = &Spec::of::<P>().params[index];
             p.plain(p.normalized(plain)) as f32
         };
         let mut follow = kit_dsp::Follow::new(RATE);
@@ -1291,7 +1300,7 @@ pub fn only_what_it_is_set_to_follow_works_it<P: Plugin>() {
     }
     let n = wide(RATE)[0].len();
     let nothing = vec![0.0f32; n];
-    let kit::Kind::List(choices) = P::PARAMS[of].kind else {
+    let kit::Kind::List(choices) = Spec::of::<P>().params[of].kind else {
         panic!("`key_of` is a list");
     };
     let part = |name: &str| {
@@ -1342,6 +1351,161 @@ pub fn only_what_it_is_set_to_follow_works_it<P: Plugin>() {
     );
 }
 
+// An instance as a host has one, on `board`, with `settings`.
+fn seated<P: Plugin>(
+    board: &Arc<Board>,
+    settings: &[(usize, f64)],
+    block: usize,
+) -> (Arc<Shared>, Runner<P>) {
+    let spec = Spec::of::<P>();
+    let shared = Arc::new(Shared::new(&spec));
+    shared.scope().sends.open_on(board.clone());
+    for &(index, plain) in settings {
+        shared.set(index, spec.params[index].normalized(plain));
+    }
+    let mut runner = Runner::<P>::new(RATE, block);
+    shared.snapshot(&mut runner.params);
+    runner.settle();
+    runner.watch(shared.scope());
+    shared.scope().sends.tend(&shared);
+    (shared, runner)
+}
+
+// One block of `input` from `start` on with the song playing there.
+// The first two channels out.
+fn song<P: Plugin>(
+    runner: &mut Runner<P>,
+    input: &[Vec<f32>],
+    start: usize,
+    block: usize,
+    notes: &[Event],
+    out: &mut [Vec<f32>; 2],
+) {
+    let here = start as u32..(start + block) as u32;
+    for e in notes.iter().filter(|e| here.contains(&e.offset)) {
+        runner.push(Event {
+            offset: e.offset - start as u32,
+            ..*e
+        });
+    }
+    let playing = Transport {
+        playing: true,
+        sample: Some(start as i64),
+        ..Transport::default()
+    };
+    runner.run(
+        block,
+        playing,
+        |ch, s, into| match input.get(ch) {
+            Some(from) => into.copy_from_slice(&from[start + s..start + s + into.len()]),
+            None => into.fill(0.0),
+        },
+        |ch, s, from| {
+            if let Some(out) = out.get_mut(ch) {
+                out[start + s..start + s + from.len()].copy_from_slice(from);
+            }
+        },
+        |_| {},
+    );
+}
+
+/// Any plugin sends its sound to another (`kit::send`), and doing so
+/// changes nothing that is heard, allocates nothing, and sends what is
+/// heard: the same samples, at the same moment of the song.
+pub fn what_it_sends_is_what_it_makes<P: Plugin>() {
+    if P::INFO.audio_out == 0 {
+        return;
+    }
+    const BLOCK: usize = 256;
+    let send = setting::<P>(kit::send::SEND_KEY).expect("every plugin can send");
+    let input: Vec<Vec<f32>> = wide(RATE).into_iter().collect();
+    let n = input[0].len() / BLOCK * BLOCK;
+    let notes = notes::<P>(RATE);
+    let board = Arc::new(Board::own(4));
+    let (_quiet, mut plain) = seated::<P>(&board, &[(send, 0.0)], BLOCK);
+    let (sending, mut runner) = seated::<P>(&board, &[(send, 1.0)], BLOCK);
+    let slot = board.senders().first().expect("it has room to send").slot;
+    let mut heard = [vec![0.0; n], vec![0.0; n]];
+    let mut out = [vec![0.0; n], vec![0.0; n]];
+    let mut sent = [vec![0.0; n], vec![0.0; n]];
+    let mut made = 0;
+    for start in (0..n).step_by(BLOCK) {
+        song(&mut plain, &input, start, BLOCK, &notes, &mut heard);
+        made += allocations(|| song(&mut runner, &input, start, BLOCK, &notes, &mut out));
+        let count = board.when(slot, start as i64).expect("the song is there");
+        board.read(slot, count, BLOCK, |i, frame| {
+            for (sent, x) in sent.iter_mut().zip(frame) {
+                sent[start + i] = x;
+            }
+        });
+        sending.scope().sends.tend(&sending);
+    }
+    assert_eq!(made, 0, "allocations or frees while it sends");
+    // One channel out is sent as both.
+    let of = |ch: usize| ch.min(P::INFO.audio_out as usize - 1);
+    // Past where the send has come in.
+    let from = RATE as usize / 50;
+    for ch in 0..2 {
+        assert_eq!(heard[of(ch)], out[of(ch)], "sending is heard");
+        let off = worst(&sent[ch][from..], &out[of(ch)][from..]);
+        assert!(off < 1e-6, "what is sent is {off} off what is made");
+    }
+}
+
+/// A plugin with a sidechain is worked by one sent to it exactly as by
+/// the same sound routed by the host: sample for sample.
+pub fn a_sent_sidechain_works_it_as_a_routed_one<P: Plugin>() {
+    const BLOCK: usize = 256;
+    let spec = Spec::of::<P>();
+    let Some(sent) = setting::<P>(kit::send::SENT_KEYS[0]) else {
+        assert_eq!(spec.keys, 0, "a sidechain that cannot be sent to");
+        return;
+    };
+    let on: Vec<(usize, f64)> = setting::<P>("key")
+        .map(|key| (key, 1.0))
+        .into_iter()
+        .collect();
+    let mut input: Vec<Vec<f32>> = wide(RATE).into_iter().collect();
+    input.truncate(P::INFO.audio_in as usize);
+    let n = input[0].len() / BLOCK * BLOCK;
+    let notes = notes::<P>(RATE);
+    let key = [bursts(RATE, n, 100.0), bursts(RATE, n, 3000.0)];
+    let mut routed = input.clone();
+    for _ in 0..spec.keys {
+        for ch in 0..spec.key_in as usize {
+            routed.push(match spec.key_in {
+                1 => key[0]
+                    .iter()
+                    .zip(&key[1])
+                    .map(|(l, r)| 0.5 * (l + r))
+                    .collect(),
+                _ => key[ch.min(1)].clone(),
+            });
+        }
+    }
+    let board = Arc::new(Board::own(4));
+    let sender = board.claim(1).expect("room");
+    board.answer_to(sender, 7, Some(&Named::default()), 0);
+    let (_a, mut by_host) = seated::<P>(&board, &on, BLOCK);
+    let sends = (0..spec.keys as usize).map(|k| (sent + k, 1.0));
+    let (taker, mut by_send) = seated::<P>(&board, &[on.clone(), sends.collect()].concat(), BLOCK);
+    for k in 0..spec.keys as usize {
+        taker.scope().sends.choose(k, 1, &taker.scope().links);
+    }
+    taker.scope().sends.tend(&taker);
+    let mut want = [vec![0.0; n], vec![0.0; n]];
+    let mut out = [vec![0.0; n], vec![0.0; n]];
+    let mut made = 0;
+    for start in (0..n).step_by(BLOCK) {
+        let now = key.each_ref().map(|ch| &ch[start..start + BLOCK]);
+        board.send(sender, RATE, Some(start as i64), now);
+        song(&mut by_host, &routed, start, BLOCK, &notes, &mut want);
+        made += allocations(|| song(&mut by_send, &input, start, BLOCK, &notes, &mut out));
+    }
+    assert_eq!(made, 0, "allocations or frees while it takes");
+    assert!(want == out, "a sent sidechain is not what a routed one is");
+}
+
 /// A plugin with the guard for bass on the sides (`kit::sides_from`)
 /// does what it says: with the guard at 200 Hz, a low tone on the left
 /// alone comes out of the sides 20 dB down or more and of the middle
@@ -1360,7 +1524,7 @@ pub fn the_guard_keeps_the_bass_in_the_middle<P: Plugin>() {
         .chain(levels.map(|i| (i, 0.0)))
         .chain(std::iter::once((guard, 200.0)))
     {
-        runner.params[index] = P::PARAMS[index].normalized(plain);
+        runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
     }
     let n = RATE as usize;
     let turn = |hz: f32, i: usize| std::f32::consts::TAU * hz * i as f32 / RATE;

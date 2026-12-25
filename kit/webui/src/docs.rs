@@ -128,6 +128,8 @@ mod tests {
             range(0, "time", "Time", "", (0.0, 500.0, 120.0), "ms").decimals(0),
             list(1, "mode", "Mode", "", &["Tape", "Clean"], 0),
         ],
+        own: 2,
+        sender: false,
         meters: &[meter(2, "out", "Output")],
         assets: &[],
         themes: &[],

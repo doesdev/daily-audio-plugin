@@ -315,6 +315,8 @@ mod tests {
     const SPEC: Spec = Spec {
         info: &INFO,
         params: &[range(GAIN, "gain", "Gain", "Level", (0.0, 2.0, 1.0), "")],
+        own: 0,
+        sender: false,
         meters: &[meter(LEVEL, "level", "Level")],
         assets: &[(
             "/main.js",

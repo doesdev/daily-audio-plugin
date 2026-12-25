@@ -23,7 +23,7 @@ import { ROOT, pluginDir, plugins } from './lib/plugins.js'
 export const OTHERS = [
   'FabFilter', 'Pro-L', 'Pro-Q', 'Pro-C', 'Pro-MB', 'Pro-R', 'Saturn 2',
   'iZotope', 'Ozone', 'Insight 2', 'Neutron', 'Soundtheory', 'Kraftur',
-  'Gullfoss', 'DMG', 'Limitless', 'oeksound', 'Soothe', 'soothe2',
+  'Gullfoss', 'DMG', 'DDMF', 'SendIt', 'Twisted Lemon', 'Sidekick', 'GrooveTransfer', 'Limitless', 'oeksound', 'Soothe', 'soothe2',
   'spiff', 'Brainworx', 'bx_', 'Voxengo', 'Goodhertz', 'Valhalla',
   'Soundtoys', 'Decapitator', 'Softube', 'Kilohearts', 'Eventide',
   'Physion', 'SplitEQ', 'Waves S1', 'Wavesfactory', 'SnareBuzz',

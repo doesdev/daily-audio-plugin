@@ -739,6 +739,8 @@ button { cursor: pointer; }
 /* The name and its note give way before the tools do: the note is cut
    short with an ellipsis, the tools are never pushed off the glass. */
 .kit-heading { flex: 0 1 auto; max-width: 240px; }
+/* The mark is as wide as it is: a header with too much in it folds. */
+.kit-heading.kit-brand { flex: none; }
 
 .kit-preset {
   flex: none;
@@ -2335,6 +2337,118 @@ button { cursor: pointer; }
 .kit-follow-strip .kit-strip-room { height: 44px; }
 .kit-sheet[data-wide] .kit-follow-strip .kit-strip-room { height: 150px; }
 
+/* Whose sound a sidechain takes: a choice on the sheet, so in the
+   sheet's ink and not the header's. */
+.kit-sender-pick {
+  height: calc(var(--target) - 8px);
+  max-width: 230px;
+  padding: 0 8px 0 14px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+}
+
+/* Beside the foot's own pills it is as tall as they are, and is the
+   one that gives way where there are too many: its name is cut short
+   and no pill leaves the sheet. */
+.kit-foot .kit-sender-pick {
+  flex: 0 1 auto;
+  min-width: 64px;
+  height: var(--target);
+}
+.kit-sender-pick[hidden] { display: none; }
+
+.kit-sender-pick span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kit-sender-pick:hover { border-color: currentColor; }
+
+/* One that is not here is still named, and is dim. */
+.kit-sender-pick[data-away] span { color: var(--soft); }
+
+/* ---- the Send sheet: what this plugin's sound goes out as */
+
+.kit-send-said {
+  min-width: 0;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--soft);
+}
+
+.kit-send-sheet {
+  flex: 1 1 0;
+  display: flex;
+  gap: 26px;
+  min-height: 0;
+}
+
+.kit-send-side {
+  flex: none;
+  width: 190px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+/* Both fit beside the strip with nothing in the sheet moved. */
+.kit-send-side .kit-values {
+  grid-template-columns: minmax(0, 1fr);
+  --num: 20px;
+  --gap: 5px;
+}
+
+.kit-send-side .kit-setting .kit-title { font-size: 12px; }
+
+.kit-send-called {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kit-send-called .kit-title { font-size: 12px; color: var(--soft); }
+.kit-send-name { width: 100%; height: calc(var(--target) - 10px); }
+
+.kit-send-mix {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kit-send-head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 24px;
+}
+
+.kit-send-head > .kit-title { flex: none; font-size: 12px; color: var(--soft); }
+
+.kit-send-head > .kit-bands-cost {
+  flex: 1 1 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kit-send-head > .kit-option {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.kit-send-mix .kit-bands-room { min-height: 96px; }
+.kit-send-mix .kit-bands { min-height: 74px; }
+
 /* The pill that plays what is followed: while it is on, what is
    heard is not the effect, which is news, and has a level's yellow. */
 .kit-hear[aria-pressed='true'] {
@@ -2778,7 +2892,8 @@ button { cursor: pointer; }
   color: var(--soft);
 }
 .kit-eq-foot, .kit-eq-foot-level {
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 14px;

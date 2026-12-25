@@ -12,6 +12,7 @@ pub const BRAND: &str = "DAP";
 /// renaming it would strand what people have already saved there.
 pub const HOME: &str = "doesdev";
 
+mod board;
 pub mod defaults;
 pub mod denormal;
 mod eq;
@@ -23,10 +24,12 @@ mod param;
 mod plugin;
 mod runner;
 mod scope;
+pub mod send;
 mod shared;
 mod side;
 pub mod state;
 
+pub use board::{Board, Named, SLOTS};
 pub use eq::{
     EQ_AHEAD, EQ_AHEAD_MS, EQ_ATTACK, EQ_BAND_IDS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_BELOW, EQ_BYPASS,
     EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_MOVED_DB, EQ_ON, EQ_PHASE,

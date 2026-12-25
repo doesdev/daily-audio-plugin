@@ -4,6 +4,7 @@
 use crate::Param;
 use crate::keep::{Built, Parts};
 use crate::runner::Block;
+use crate::send;
 use crate::side::{Common, Side};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +166,12 @@ pub trait Plugin: Send + 'static {
     /// read with `Block::key_of(1, ch)`. A host that knows only of
     /// one gives the first and leaves the rest silent.
     const KEYS: u32 = 1;
+    /// For a plugin that is a sender and nothing else (Kit Send): it
+    /// sends from the start, its mix is against silence and not
+    /// against the sound that came in, which is the same sound, and
+    /// bypassed it sends nothing. Every other plugin can send too,
+    /// with nothing said here.
+    const SENDER: bool = false;
     /// What kind of thing it is, for a host's menus. Every plugin in
     /// `plugins/` says: the suite fails one that leaves it at `Other`
     /// or names an instrument's kind for an effect.
@@ -301,7 +308,13 @@ pub struct Adopted {
 #[derive(Debug, Clone, Copy)]
 pub struct Spec {
     pub info: &'static Info,
+    /// The plugin's own settings, and after them the kit's: what it
+    /// sends, and where its sidechains come from (`send`).
     pub params: &'static [Param],
+    /// How many of them are the plugin's own.
+    pub own: usize,
+    /// Whether it is a sender and nothing else.
+    pub sender: bool,
     pub meters: &'static [Param],
     pub assets: &'static [Asset],
     /// The themes it ships as its own, the first the one it opens in.
@@ -316,11 +329,61 @@ pub struct Spec {
     pub reopened: Reopened,
 }
 
+// The most settings a plugin may have, the kit's with them.
+const MOST_ROWS: usize = 640;
+
+// How many sidechains: none for a plugin that takes no sound in.
+const fn keys_of<P: Plugin>() -> u32 {
+    match (P::INFO.audio_in, P::KEY_IN) {
+        (0, _) | (_, 0) => 0,
+        _ if P::KEYS > 1 => P::KEYS,
+        _ => 1,
+    }
+}
+
+// A plugin's settings with the kit's own after them. They are laid in
+// `LONG` rows, as a constant's length cannot be worked out from `P`.
+struct Rows<P, const LONG: usize>(std::marker::PhantomData<P>);
+
+impl<P: Plugin, const LONG: usize> Rows<P, LONG> {
+    const COUNT: usize = P::PARAMS.len() + send::SEND_ROWS + keys_of::<P>() as usize;
+    const ALL: [Param; LONG] = {
+        let mut all = [send::row(0, false); LONG];
+        let mut k = 0;
+        while k < Self::COUNT && k < LONG {
+            all[k] = match k < P::PARAMS.len() {
+                true => P::PARAMS[k],
+                false => send::row(k - P::PARAMS.len(), P::SENDER),
+            };
+            k += 1;
+        }
+        all
+    };
+    const SLICE: &'static [Param] = {
+        let all: &'static [Param; LONG] = &Self::ALL;
+        match Self::COUNT <= LONG {
+            true => all.split_at(Self::COUNT).0,
+            false => &[],
+        }
+    };
+}
+
+const fn rows<P: Plugin>() -> &'static [Param] {
+    match Rows::<P, 64>::COUNT {
+        0..=64 => Rows::<P, 64>::SLICE,
+        65..=128 => Rows::<P, 128>::SLICE,
+        129..=MOST_ROWS => Rows::<P, MOST_ROWS>::SLICE,
+        _ => panic!("more settings than there is room for"),
+    }
+}
+
 impl Spec {
     pub const fn of<P: Plugin>() -> Self {
         Self {
             info: P::INFO,
-            params: P::PARAMS,
+            params: rows::<P>(),
+            own: P::PARAMS.len(),
+            sender: P::SENDER,
             meters: P::METERS,
             assets: P::ASSETS,
             themes: P::THEMES,
@@ -328,16 +391,7 @@ impl Spec {
                 0 => 0,
                 _ => P::KEY_IN,
             },
-            keys: match (P::INFO.audio_in, P::KEY_IN) {
-                (0, _) | (_, 0) => 0,
-                _ => {
-                    if P::KEYS > 1 {
-                        P::KEYS
-                    } else {
-                        1
-                    }
-                }
-            },
+            keys: keys_of::<P>(),
             category: P::CATEGORY,
             reopened: P::reopened,
         }
@@ -404,6 +458,10 @@ impl Spec {
                     p.key, p.default
                 ));
             }
+        }
+        let own = self.params.iter().take(self.own).chain(self.meters);
+        for p in own.filter(|p| p.id & !0xff == send::SEND_IDS) {
+            out.push(format!("{}: id {} is one of the kit's", p.key, p.id));
         }
         for p in self.params.iter().filter(|p| p.read_only()) {
             out.push(format!("{}: a meter among the settings", p.key));

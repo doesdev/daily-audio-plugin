@@ -374,6 +374,7 @@ impl Host {
     /// Loads plugin `P` promised blocks of at most `promised`, with
     /// room to hand it up to `block` all the same, as some hosts do.
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
+        kit::send::alone();
         let spec = Spec::of::<P>();
         let factory = ComWrapper::new(Factory::of(vec![crate::listed::<P>()]))
             .to_com_ptr::<IPluginFactory>()

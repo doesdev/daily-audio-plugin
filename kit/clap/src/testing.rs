@@ -179,6 +179,7 @@ unsafe extern "C" fn read(stream: *const clap_istream, buffer: *mut c_void, size
 
 /// A host that offers nothing, for a plugin made outside `Host`.
 pub fn no_host() -> clap_host {
+    kit::send::alone();
     clap_host {
         clap_version: CLAP_VERSION,
         host_data: std::ptr::null_mut(),
@@ -233,6 +234,7 @@ impl Host {
     /// Makes plugin `P` promised blocks of at most `promised`, with
     /// room to hand it up to `block` all the same.
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
+        kit::send::alone();
         let spec = Spec::of::<P>();
         let desc = Box::new(Descriptor::of::<P>());
         let told = Box::new(Told::default());

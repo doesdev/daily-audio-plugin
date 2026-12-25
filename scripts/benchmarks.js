@@ -107,7 +107,13 @@ export const TOOLS = {
   // The other half of that rule: a full path that is not a rate can
   // be played too, light until asked, so what a render will be can
   // be heard before it is made (`docs/quality.md`, "Playing it").
-  played: 'kit::play_best('
+  played: 'kit::play_best(',
+  // The kit gives sending to every plugin it exports, with nothing
+  // written in the plugin (`docs/decisions/0017`), so what says a
+  // plugin has it is that it is the kit's to run. Taking what is sent
+  // comes with a sidechain in the same way.
+  send: 'kit_vst3::export!(',
+  sent: 'const KEY_IN: u32'
 }
 
 // A plugin says of each tool either `true`, and then its source has
@@ -164,6 +170,8 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 
 // The kit's Rust tests a benchmark may name as proof.
 const RUST = [
+  'kit/core/tests/sends.rs', 'kit/core/src/board.rs',
+  'kit/core/src/send.rs', 'kit/webui/src/bridge.rs',
   'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
   'setup/src/install.rs', 'kit/webui/src/choices.rs',
   'kit/webui/src/themes.rs',
