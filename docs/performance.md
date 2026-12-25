@@ -114,7 +114,7 @@ Built on 2026-11-28 (`docs/quality.md`). One valve, mono, at 48 kHz, as a share 
 
 The steeper filters for rendering cost within a tenth of these. The valve is three quarters of the cost at every rate: it is a `tanh` for every sample, and a faster stand-in for `tanh` is a trade of quality for speed that is not made here. Auto is what keeps the cost down: a bass, or anything gently driven, runs at the plain rate.
 
-Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16.
+Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16. The same for the other two that have it, on a 55 Hz note with noise in both channels: Ironside from 0.52% to 0.59% as it opens and 3.4% to 4.0% in a render at its best, and Small Hours from 1.0% to 1.2% and 15.5% to 18.2%.
 
 Two things were measured on the way:
 

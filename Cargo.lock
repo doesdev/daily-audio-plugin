@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "ironside"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2148,7 +2148,7 @@ dependencies = [
 
 [[package]]
 name = "small-hours"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
