@@ -175,6 +175,20 @@ impl Plan {
         }
     }
 
+    /// The same, but with what comes out of `seat` to be heard, and
+    /// nothing after it: whoever sits there is `late` samples late.
+    pub fn alone(&self, seat: usize, late: usize) -> Self {
+        let mut plan = self.clone();
+        if self.nodes.iter().any(|node| node.seat == seat) {
+            plan.gives = vec![Tap {
+                from: Joint::After(seat),
+                back: self.late - (self.arrives[seat] + late),
+                gain: 1.0,
+            }];
+        }
+        plan
+    }
+
     /// Whether the same plugins run in the same order in both: only
     /// then can one be faded to the other.
     pub fn runs_as(&self, other: &Self) -> bool {

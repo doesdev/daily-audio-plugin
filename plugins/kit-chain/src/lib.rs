@@ -7,6 +7,7 @@ pub mod parts;
 pub mod plan;
 pub mod stage;
 pub mod turns;
+pub mod worn;
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
