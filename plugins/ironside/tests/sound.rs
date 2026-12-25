@@ -2,8 +2,8 @@
 //! each promise.
 
 use ironside::{
-    CEILING, CORNER, FILL, FULL, IRON_DRIVE, IRON_MATERIAL, Ironside, KEY, LISTEN, MATCH, MIX,
-    OUTPUT, RECOVER, corner_of,
+    CEILING, CORNER, Choke, FILL, FULL, IRON_DRIVE, IRON_MATERIAL, Ironside, KEY, LISTEN, MATCH,
+    MIX, OUTPUT, RECOVER, corner_of,
 };
 use kit::{Param, Plugin, Runner};
 use kit_test::signals;
@@ -477,4 +477,29 @@ fn the_choke_keeps_what_it_has_let_through_finely_enough_for_a_low_corner() {
     }
     let db = 20.0 * (off / 0.8).max(1e-12).log10();
     assert!(db < -140.0, "off by {db:.0} dB");
+}
+
+#[test]
+fn what_the_moving_corner_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and as far and as fast as the corner can be moved.
+    the_bend_leaves_no_offset::<Ironside>(&[]);
+    the_bend_leaves_no_offset::<Ironside>(&[(FILL, 100.0), (RECOVER, 0.0), (CEILING, 5.0)]);
+}
+
+#[test]
+fn a_choke_whose_corner_stands_still_is_a_plain_high_pass_to_the_sample() {
+    // Nothing is taken off where nothing was put, so the low notes of
+    // the sides are turned by the choke and by nothing else.
+    let mut choke = Choke::new(RATE);
+    choke.set(30.0, 1200.0);
+    let g = (std::f64::consts::PI * 30.0 / RATE as f64).tan();
+    let mut low = 0.0f64;
+    for i in 0..SECOND {
+        let x = (0.5 * (std::f64::consts::TAU * 20.0 * i as f64 / RATE as f64).sin()) as f32;
+        let v = (x as f64 - low) * g / (1.0 + g);
+        let want = (x as f64 - (v + low)) as f32;
+        low += 2.0 * v;
+        assert_eq!(choke.next(x, 1.0), want, "sample {i}");
+    }
 }

@@ -218,3 +218,18 @@ fn lifts_pushed_past_all_sense_stop_at_a_ceiling() {
     let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak <= 8.0, "it peaks at {peak}");
 }
+
+#[test]
+fn what_the_second_winding_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and with both lifts and the core as far as they go.
+    the_bend_leaves_no_offset::<SmallHours>(&[]);
+    the_bend_leaves_no_offset::<SmallHours>(&[
+        (GAIN_IN, 12.0),
+        (BASS, 12.0),
+        (TOP, 12.0),
+        (DRIVE, 100.0),
+        (SIZE, 1000.0),
+        (IRON, 100.0),
+    ]);
+}

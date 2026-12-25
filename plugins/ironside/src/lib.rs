@@ -9,8 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Delay, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE, Oversampled,
-    Smooth, Transformer, pole,
+    BandMix, Bands, Bend, Coupling, Delay, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE,
+    Oversampled, Smooth, Transformer, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -79,16 +79,46 @@ pub struct Choke {
     // in a double: with a low corner at a high rate each sample adds
     // very little to it, and a single rounded that away.
     low: f64,
+    // A high-pass whose corner moves within each swing no longer
+    // stops a steady level: it leaves one, 7 dB under the sides at
+    // worst. So the same choke runs beside it with its corner where
+    // the moving one has stood of late, and what the moving one leaves
+    // standing beyond that is taken off. While the corner stands still
+    // the two are one choke and nothing is.
+    late: f64,
+    late_low: f64,
+    ease: f64,
+    coupling: Coupling,
+}
+
+// How long the corner is averaged over, in ms: longer than any swing
+// of the sound, so the choke beside leaves nothing standing itself.
+const OF_LATE_MS: f32 = 500.0;
+
+// One sample through a high-pass in its trapezoidal form, which stays
+// what it is however fast its corner is moved.
+#[inline]
+fn high_pass(x: f64, g: f64, low: &mut f64) -> f64 {
+    let v = (x - *low) * g / (1.0 + g);
+    let passed = v + *low;
+    *low = passed + v;
+    x - passed
 }
 
 impl Choke {
     pub fn new(rate: f32) -> Self {
-        Self {
+        let mut new = Self {
             rate,
             rest: 30.0,
             ceiling: 1200.0,
             low: 0.0,
-        }
+            late: 0.0,
+            late_low: 0.0,
+            ease: 0.0,
+            coupling: Coupling::new(rate),
+        };
+        new.retune(rate);
+        new
     }
 
     pub fn set(&mut self, rest: f32, ceiling: f32) {
@@ -96,28 +126,33 @@ impl Choke {
     }
 
     pub fn reset(&mut self) {
-        self.low = 0.0;
+        (self.low, self.late, self.late_low) = (0.0, 0.0, 0.0);
+        self.coupling.reset();
     }
 
     /// One sample of the sides with the core `open`.
     #[inline]
     pub fn next(&mut self, x: f32, open: f32) -> f32 {
-        let corner = corner_of(self.rest, self.ceiling, open);
-        // A one-pole high-pass in its trapezoidal form, which stays
-        // what it is however fast its corner is moved.
-        let g = (std::f64::consts::PI * corner as f64 / self.rate as f64)
+        let (x, corner) = (x as f64, corner_of(self.rest, self.ceiling, open) as f64);
+        let g = (std::f64::consts::PI * corner / self.rate as f64)
             .min(1.5)
             .tan();
-        let v = (x as f64 - self.low) * g / (1.0 + g);
-        let low = v + self.low;
-        self.low = low + v;
-        (x as f64 - low) as f32
+        self.late = match self.late > 0.0 {
+            true => self.late + (corner - self.late) * self.ease,
+            false => corner,
+        };
+        let made = high_pass(x, g, &mut self.low);
+        // One corner is as near the other in `g` as in hertz.
+        let beside = high_pass(x, g * (self.late / corner), &mut self.late_low);
+        (made - self.coupling.standing(beside, made)) as f32
     }
 }
 
 impl Bend for Choke {
     fn retune(&mut self, rate: f32) {
         self.rate = rate;
+        self.ease = 1.0 - (-1000.0 / (OF_LATE_MS as f64 * rate as f64)).exp();
+        self.coupling.retune(rate);
     }
 }
 
