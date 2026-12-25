@@ -135,6 +135,8 @@ hardest and the half it bends (`kit_test::checks`):
   half it bends, it puts nothing there: no hum from the bass that
   steers it and no steady offset from a valve off its rest.
 
+What a valve leaves standing on a half that has a sound on it is taken off by the valve itself, in a way that leaves the low notes of that half where they were, so the two halves still agree in the bass (`docs/tone.md`, "The offset").
+
 Undertow passes both leaning either way, and Ironside (with its
 window at rest) and Cone Rider pass both for the sides. Measured on
 2026-12-01; nothing had to be mended.

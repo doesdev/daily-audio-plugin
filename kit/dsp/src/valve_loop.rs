@@ -305,7 +305,7 @@ impl ValveLoop {
     #[inline]
     pub fn next(&mut self, into: f64, regen: f64) -> f64 {
         let grid = regen * self.v;
-        let plate = self.tube.next(grid as f32, self.charge as f32) as f64;
+        let plate = self.tube.plate(grid as f32, self.charge as f32) as f64;
         let plate = match self.emission.is_finite() {
             true => held_under(plate, self.emission),
             false => plate,

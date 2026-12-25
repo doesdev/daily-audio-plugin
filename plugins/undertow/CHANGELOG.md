@@ -1,5 +1,9 @@
 # Undertow: what changed
 
+## 0.11.1 (2026-12-25)
+
+- The valve no longer pushes the half it carries off centre. A loud passage left a steady offset on it, too low to hear, that took headroom and could click where a clip was cut. The bass on that half stays in step with the other.
+
 ## 0.11.0 (2026-12-25)
 
 - It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.

@@ -827,6 +827,47 @@ pub fn nothing_is_put_on_a_half_that_was_silent<P: Plugin>(settings: &[(usize, f
     );
 }
 
+/// A plugin set by `settings` to bend the sound leaves it standing on
+/// nought. A curve that is not the same either way, or a sound that
+/// is not, comes out of a bend with an offset that moves with how loud
+/// it is: headroom gone, and a click wherever it is cut. The sound
+/// here is lopsided and has no offset of its own, on both halves, at
+/// three levels, and what comes out may have one 50 dB under itself
+/// and no more (`docs/tone.md`, "The offset").
+pub fn the_bend_leaves_no_offset<P: Plugin>(settings: &[(usize, f64)]) {
+    let second = RATE as usize;
+    let note = |gain: f64, turn: f64| -> Vec<f32> {
+        (0..3 * second)
+            .map(|i| {
+                let w = std::f64::consts::TAU * 110.0 * i as f64 / RATE as f64;
+                (gain * (w.sin() + 0.5 * (2.0 * w + turn).sin())) as f32
+            })
+            .collect()
+    };
+    for level in [-40.0f64, -20.0, -6.0] {
+        let gain = 10f64.powf(level / 20.0);
+        let mut runner = Runner::<P>::new(RATE, 256);
+        for &(index, plain) in settings {
+            runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
+        }
+        let input = [note(gain, 0.9), note(gain * 0.7, 2.2)];
+        let out = runner.render(&input, 3 * second, 256);
+        for (side, x) in out.iter().enumerate().take(2) {
+            // The last second, which holds a whole number of the notes.
+            let late = &x[2 * second..];
+            let n = late.len() as f64;
+            let stands = late.iter().map(|v| *v as f64).sum::<f64>() / n;
+            let loud = (late.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / n).sqrt();
+            let under = 20.0 * (stands.abs() / loud.max(1e-9)).max(1e-9).log10();
+            assert!(
+                under < -50.0,
+                "{settings:?} at {level} dB, side {side}: it stands at {stands:.5}, \
+                 {under:.0} dB of the sound"
+            );
+        }
+    }
+}
+
 /// An effect with a Mix, at no mix, gives back what it was given, as
 /// late as it says and no later, on both sides. This is where a path
 /// that is a sample out, a filter left on one half, or a dry sound

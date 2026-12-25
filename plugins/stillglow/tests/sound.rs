@@ -286,7 +286,9 @@ fn a_held_note_turns_to_even_harmonics_and_a_run_is_left_as_it_was() {
         apart(&plain, &held, 2.0, 3.0),
         apart(&ran_plain, &ran, 1.0, 3.0),
     );
-    assert!(on_held > -12.0, "the held note changed by {on_held} dB");
+    // It was -9.6 while the valve left an offset on the held note, and
+    // that was counted: without it the same note had changed by -13.8.
+    assert!(on_held > -15.0, "the held note changed by {on_held} dB");
     assert!(
         on_held - on_run > 12.0,
         "held {on_held} dB, run {on_run} dB"
@@ -418,4 +420,18 @@ fn matched_it_goes_out_as_loud_as_it_came_in() {
         let went = last(&left(&mut with(&settings), &note));
         assert!((went / came - 1.0).abs() < 0.03, "Held {held}: {went}");
     }
+}
+
+#[test]
+fn what_the_valve_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and pushed into a valve set as lopsided as it goes.
+    the_bend_leaves_no_offset::<Stillglow>(&[]);
+    the_bend_leaves_no_offset::<Stillglow>(&[
+        (stillglow::GAIN_IN, 12.0),
+        (stillglow::TUBE_STAGE, 0.0),
+        (stillglow::TUBE_BIAS, 60.0),
+        (stillglow::TUBE_GRID, 60.0),
+        (stillglow::TUBE_BLOOM, 40.0),
+    ]);
 }
