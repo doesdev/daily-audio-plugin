@@ -304,3 +304,18 @@ fn a_coil_is_filled_by_sound_in_its_band_and_hardly_by_sound_far_under_it() {
     let lift = db(2.0 * s.hypot(c) / n as f64 / quiet);
     assert!((lift - 6.0).abs() < 0.1, "it lifts {lift}");
 }
+
+#[test]
+fn what_a_steel_shelf_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and with a low shelf on steel pushed as far as it goes.
+    the_bend_leaves_no_offset::<Bifilar>(&[]);
+    the_bend_leaves_no_offset::<Bifilar>(&[
+        (bifilar::BAND + bifilar::SHAPE, 1.0),
+        (bifilar::BAND + bifilar::HZ, 100.0),
+        (bifilar::BAND + bifilar::GAIN, 12.0),
+        (bifilar::DRIVE, 100.0),
+        (bifilar::SIZE, 500.0),
+        (bifilar::IRON, 100.0),
+    ]);
+}
