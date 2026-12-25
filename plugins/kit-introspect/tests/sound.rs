@@ -366,6 +366,15 @@ fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
         after[0][..frame],
         "it was quieter before that"
     );
+    // The kit's own way of doing that knows the move, and finds no
+    // difference at all.
+    let whole = kit_test::again::run::<Louder>(&dir).expect("it can be run again");
+    assert_eq!((whole.moved, whole.unplaced), (1, 0));
+    assert!(
+        whole.off_db.iter().all(Option::is_none),
+        "{:?}",
+        whole.off_db
+    );
     let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
     assert!(summary.contains("- Gain: 12.00 dB (`gain`)"), "{summary}");
     std::fs::remove_dir_all(home).unwrap();

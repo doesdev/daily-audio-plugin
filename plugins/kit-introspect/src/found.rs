@@ -158,15 +158,15 @@ pub fn found(test: &Readings, heard: Option<&Heard>) -> Vec<Found> {
     let folded = test
         .tones
         .iter()
-        .max_by(|a, b| a.folded_db.total_cmp(&b.folded_db));
-    if let Some(tone) = folded.filter(|tone| tone.folded_db > -70.0) {
+        .max_by(|a, b| a.folded_heard_db.total_cmp(&b.folded_heard_db));
+    if let Some(tone) = folded.filter(|tone| tone.folded_heard_db > -70.0) {
         say(
             "folds-back",
-            tone.folded_db > -50.0,
+            tone.folded_heard_db > -50.0,
             format!(
-                "Harmonics fold back below the note at {}, {:.0} dB under it",
+                "Harmonics of a note at {} fold back to where they are heard, {:.0} dB under it",
                 hz(tone.hz),
-                -tone.folded_db
+                -tone.folded_heard_db
             ),
         );
     }
@@ -259,6 +259,7 @@ mod tests {
             gain_db: 0.0,
             harmonics_db: -40.0,
             folded_db: -45.0,
+            folded_heard_db: -45.0,
             rest_db: -39.0,
             standing: 0.0,
         };

@@ -70,7 +70,7 @@ On the right is the gain. With The music on, it is the last six seconds. With Te
 
 ### Distortion
 
-A row for each harmonic from the 2nd to the 7th, drawn over the pitch that made it, with the worst of each at its right in dB under the note. The last row is what folded back: harmonics that ran past the top of what can be recorded and landed where they do not belong. It turns red when it is loud enough to matter.
+A row for each harmonic from the 2nd to the 7th, drawn over the pitch that made it, with the worst of each at its right in dB under the note. The last row is what folded back: harmonics that ran past the top of what can be recorded and landed where they do not belong. It turns red when it is loud enough to matter and lands where it is heard, under 18 kHz.
 
 ![Distortion](images/distortion.png)
 

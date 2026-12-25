@@ -1078,6 +1078,7 @@ impl Eye {
         let about = target.look.about();
         let mut what = said::about(&about, &target.look, &label);
         what["state"] = json!(files.get(&target.uid));
+        what["uid"] = json!(target.uid.to_string());
         let mut pictures = Vec::new();
         let chain = self.strip.as_ref().map(|strip| {
             let steps: Vec<Value> = strip
@@ -1096,6 +1097,7 @@ impl Eye {
                     };
                     let mut said = said::about(&link.look.about(), &link.look, &step.label());
                     said["kind"] = json!("ours");
+                    said["uid"] = json!(link.uid.to_string());
                     said["state"] = json!(files.get(&link.uid));
                     said["cost"] = json!([link.cost.mean, link.cost.worst]);
                     said["louder_db"] = json!(link.levels.map(|[i, o]| o - i));

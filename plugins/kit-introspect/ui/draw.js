@@ -351,7 +351,7 @@ export const dirt = (pen, { test, held, at }) => {
       tones.forEach((one) => {
         const x = box.left + acrossOf(one.hz) * (box.right - box.left)
         const high = up(one.folded_db)
-        pen.ctx.fillStyle = one.folded_db > -50 ? pen.hot : pen.ink
+        pen.ctx.fillStyle = one.folded_heard_db > -50 ? pen.hot : pen.ink
         pen.ctx.fillRect(x - 4, bottom - high, 8, high)
       })
       const most = Math.max(...tones.map((one) => one.folded_db))

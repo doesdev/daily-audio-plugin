@@ -63,6 +63,7 @@ pub fn readings(test: &Readings) -> Value {
             "gain_db": to(2, tone.gain_db),
             "harmonics_db": to(1, tone.harmonics_db),
             "folded_db": to(1, tone.folded_db),
+            "folded_heard_db": to(1, tone.folded_heard_db),
             "rest_db": to(1, tone.rest_db),
             "standing": tone.standing,
         })).collect::<Vec<_>>(),
