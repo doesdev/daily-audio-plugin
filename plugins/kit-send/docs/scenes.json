@@ -1,0 +1,369 @@
+[
+ {
+  "name": "editor",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "The kick",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [
+      {
+       "called": "",
+       "track": "Bass",
+       "name": "Undertow"
+      },
+      {
+       "called": "",
+       "track": "Pad",
+       "name": "Stillroom"
+      },
+      {
+       "called": "",
+       "track": "Room",
+       "name": "Kit EQ"
+      }
+     ],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "light",
+  "theme": "light",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "The kick",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [
+      {
+       "called": "",
+       "track": "Bass",
+       "name": "Undertow"
+      },
+      {
+       "called": "",
+       "track": "Pad",
+       "name": "Stillroom"
+      },
+      {
+       "called": "",
+       "track": "Room",
+       "name": "Kit EQ"
+      }
+     ],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "lows",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "The kick",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [
+      {
+       "called": "",
+       "track": "Bass",
+       "name": "Undertow"
+      },
+      {
+       "called": "",
+       "track": "Pad",
+       "name": "Stillroom"
+      },
+      {
+       "called": "",
+       "track": "Room",
+       "name": "Kit EQ"
+      }
+     ],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "set",
+    "send_bands",
+    2
+   ],
+   [
+    "set",
+    "send_border_1",
+    150
+   ],
+   [
+    "set",
+    "send_mix_1",
+    100
+   ],
+   [
+    "set",
+    "send_mix_2",
+    0
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "lows-light",
+  "theme": "light",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "The kick",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [
+      {
+       "called": "",
+       "track": "Bass",
+       "name": "Undertow"
+      },
+      {
+       "called": "",
+       "track": "Pad",
+       "name": "Stillroom"
+      },
+      {
+       "called": "",
+       "track": "Room",
+       "name": "Kit EQ"
+      }
+     ],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "set",
+    "send_bands",
+    2
+   ],
+   [
+    "set",
+    "send_border_1",
+    150
+   ],
+   [
+    "set",
+    "send_mix_1",
+    100
+   ],
+   [
+    "set",
+    "send_mix_2",
+    0
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "nobody",
+  "theme": "light",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "held",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "The kick",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [
+      {
+       "called": "",
+       "track": "Bass",
+       "name": "Undertow"
+      },
+      {
+       "called": "",
+       "track": "Pad",
+       "name": "Stillroom"
+      },
+      {
+       "called": "",
+       "track": "Room",
+       "name": "Kit EQ"
+      }
+     ],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "press",
+    "[data-key=\"send_level\"] .kit-scrub",
+    30
+   ]
+  ]
+ },
+ {
+  "name": "dense",
+  "theme": "light",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "sends",
+     "called": "The kick",
+     "track": "Kick",
+     "sending": true,
+     "shut": false,
+     "takers": [
+      {
+       "called": "",
+       "track": "Bass",
+       "name": "Undertow"
+      },
+      {
+       "called": "",
+       "track": "Pad",
+       "name": "Stillroom"
+      },
+      {
+       "called": "",
+       "track": "Room",
+       "name": "Kit EQ"
+      }
+     ],
+     "taken": [],
+     "offered": []
+    }
+   ],
+   [
+    "sound",
+    0.6,
+    0.1,
+    0.1
+   ],
+   [
+    "click",
+    ".kit-density"
+   ],
+   [
+    "click",
+    ".kit-density"
+   ],
+   [
+    "away"
+   ]
+  ]
+ }
+]

@@ -1,0 +1,81 @@
+# Kit Send
+
+Kit Send lets another DAP plugin listen to this track. Put it on a kick, and the plugin on the bass can be worked by that kick, with nothing routed in your host. The track itself goes on exactly as it came. It is free, and it stays free.
+
+Every DAP plugin can send its sound this way, so where one is on the track already you do not need this: press the button at its top with a dot and two waves. Kit Send is for a track with none of them on it.
+
+![The editor, with three plugins taking the kick](images/editor.png)
+
+## Getting started
+
+1. Put Kit Send on the track you want listened to. It is sending from then on.
+2. Open the plugin that is to listen, one with a Sidechain switch, and press the round button in that switch for its Sidechain sheet.
+3. Choose **Sent** there, and pick this one from the list.
+
+Its name then shows on Kit Send's glass, with a line to it.
+
+### The picture
+
+The bars are the track by pitch, from 20 Hz to 20 kHz. What is sent is solid and what is not is dim. On the right is each plugin that takes it, by its own track and name. The lines to them are bright while there is sound in them. With nobody taking it, the glass says so, and it says so too if it is off or bypassed.
+
+![Only the lows sent](images/lows.png)
+
+![The same in the light theme](images/lows-light.png)
+
+![With nobody taking it yet](images/nobody.png)
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it, left and right. Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+
+![Send level being dragged](images/held.png)
+
+Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it.
+
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Bypassed, it sends nothing. Beside the name is the preset that is loaded: press it to open the presets, and **Save as new** keeps your own. Kit Send comes with five: All of it, Only the lows, Without the lows, The middle, where a voice is, and Only the top.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
+
+![Dense: smaller numbers, more glass](images/dense.png)
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+
+## The settings
+
+**Name** is what the other plugins list it as. Left empty it goes by its track and its plugin, as in "Kick, Kit Send", and by a number where two would read alike. It is saved with the project.
+
+**Send level**, from -24 to +24 dB, is how loud it is sent. The track is not changed.
+
+**Send mix** is how much of the track is sent, from 0 to 100%. It can be set for each part of the spectrum: double-click the strip to cut it in two where you clicked, up to six bands, and drag each up or down. Drag a border to move it, and double-click it to take it away. **One band** puts it back to one. So the lows of a whole drum bus can be what a bass ducks under, without its cymbals.
+
+One band adds no latency. More than one sends it 5, 10, 20 or 40 ms later, which the sheet says: narrow bands low down need the most.
+
+**Send**, at the foot, is the switch.
+
+In a host's list the bands are **Send bands**; **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, counted from the bottom; and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**.
+
+## What to know
+
+**It lines up by the song.** The plugin that takes it is given the sound sent at the moment of the song it is itself playing. A host may run that plugin before this one, and then it hears it a block late; its Sidechain sheet says how late. If a plugin before Kit Send on the track is late by itself, so is what is sent: put Kit Send ahead of it.
+
+**Both have to be open and at the same sample rate.** They can be in different programs on one computer, but not one run as administrator and one not. Up to 128 can send at once.
+
+**The host does not know of it.** A host that rests a silent track sends nothing from it, which is right, and one that renders a single track alone renders it with nothing sent. To render a track that listens, render the project, or both together.
+
+## Troubleshooting
+
+**It is not in the other plugin's list.** The other plugin has to have a Sidechain switch. If this one was only just opened, give it a second.
+
+**The other plugin says it is not here.** Kit Send was taken off its track, or its track is switched off in the host. It is found again when it comes back.
+
+**The other plugin says nothing is coming.** Check that Send is on, that Kit Send is not bypassed, and that the band you want is up.
+
+**The wrong one of two is taken.** Duplicating a track duplicates its Kit Send, name and all. Pick the one you want again in the list and they are told apart from then on.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.
