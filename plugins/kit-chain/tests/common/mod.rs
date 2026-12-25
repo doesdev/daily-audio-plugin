@@ -19,10 +19,13 @@ const BLOCK: usize = 128;
 pub struct Open {
     pub said: Vec<Value>,
     pub sound: Vec<Vec<f32>>,
+    pub keep: Arc<Keep>,
     reach: Reach,
-    _desk: Desk,
     shared: Arc<Shared>,
+    // Let go of before the desk, as a host stops a plugin before it
+    // lets it go.
     host: Runner<KitChain>,
+    _desk: Desk,
     at: usize,
 }
 
@@ -41,14 +44,13 @@ impl Open {
         let mut host = Runner::joined(RATE, BLOCK, desk.common().as_ref());
         shared.snapshot(&mut host.params);
         host.watch(shared.scope());
-        // The desk asks for it only while it is there.
-        std::mem::forget(keep);
         let left = signals::sung(RATE);
         let mut right = left.clone();
         right.reverse();
         Self {
             said: Vec::new(),
             sound: vec![left, right],
+            keep,
             reach: desk.reach(),
             _desk: desk,
             shared,

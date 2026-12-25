@@ -7,9 +7,10 @@ use crate::layout::{Layout, Which};
 use crate::river::Eye;
 use crate::stage::{Post, Stage};
 use crate::tripwire::Tripwire;
+use crate::windows::Windows;
 use kit::look::CHAIN;
 use kit::{Common, Hand, Home, Side};
-use kit_hold::{Held, Library, Setting, What};
+use kit_hold::{Held, Library, Refused, Setting, What};
 use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -25,6 +26,7 @@ const DRAWS: Duration = Duration::from_millis(60);
 // A tail with no end, as a host is told of one.
 const ENDLESS: u32 = i32::MAX as u32;
 
+type Errand = Box<dyn FnOnce(&mut Crew, &Hand) + Send>;
 type Shops = Box<dyn Fn() -> Shop + Send + Sync>;
 
 /// Where a new chain finds plugins, for a test to say: nothing said,
@@ -50,6 +52,9 @@ fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct Shared {
     pub post: Arc<Post>,
     crew: Home<Crew>,
+    windows: Home<Windows>,
+    // What could not be done to the crew while a held plugin was busy.
+    missed: Mutex<Vec<Errand>>,
     // The stage while no plugin has it: a host lets go of one and makes
     // another each time it starts.
     parked: Mutex<Option<Stage>>,
@@ -62,9 +67,52 @@ impl Shared {
         Self {
             crew: Home::new(Crew::new(shop, post.clone())),
             post,
+            windows: Home::new(Windows::default()),
+            missed: Mutex::default(),
             parked: Mutex::default(),
             closed: AtomicBool::new(false),
         }
+    }
+
+    // What a page asks for while a held plugin has a box of its own up
+    // is done after, in the order it was asked.
+    fn does(&self, hand: &Hand, with: Errand) {
+        locked(&self.missed).push(with);
+        self.crew.with(|crew| {
+            loop {
+                let next = std::mem::take(&mut *locked(&self.missed));
+                if next.is_empty() {
+                    return;
+                }
+                next.into_iter().for_each(|with| with(crew, hand));
+            }
+        });
+    }
+
+    // In three goes, as putting an editor in its window can be long and
+    // run a message loop, and the crew is wanted under it.
+    fn show(&self, hand: &Hand, key: u32) {
+        let made = self.crew.with(|crew| {
+            let title = crew.layout().step(key).map(|step| step.which.name.clone());
+            let title = title.unwrap_or_default();
+            self.windows
+                .with(|windows| windows.make(crew, key, &title))
+                .unwrap_or(Err(Refused::WouldNotShow))
+        });
+        let done = match made {
+            None => Err(Refused::WouldNotShow),
+            Some(Err(why)) => Err(why),
+            Some(Ok(opening)) => opening.fill().map(|()| opening),
+        };
+        let trouble = match done {
+            Ok(opening) => {
+                self.windows.with(|windows| windows.put(opening));
+                None
+            }
+            Err(why) => Some(why.to_string()),
+        };
+        let said = json!({ "kind": "opened", "step": key, "trouble": trouble });
+        hand.say(&said.to_string());
     }
 
     pub fn park(&self, stage: Stage) {
@@ -101,8 +149,9 @@ impl Shared {
 /// something at least each second. It says `{chain}`, the whole of it
 /// as it now is; `{pick}`, a file it would have a plugin from; `{list:
 /// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
-/// `{again}`, a step to be tried once more. It is told `chain`,
-/// `there`, `picked`, `settings`, `said`, `moved` and `river`.
+/// `{again}`, a step to be tried once more; `{edit}`, one whose own
+/// editor is to be opened. It is told `chain`, `there`, `picked`,
+/// `settings`, `said`, `opened`, `moved` and `river`.
 pub struct Keeper {
     shared: Arc<Shared>,
     // Whether the host's thread has been asked and has not been yet.
@@ -228,10 +277,13 @@ fn told(crew: &Crew) -> Value {
         .collect();
     let keyed = crew.layout().steps().map(|step| step.key);
     let keyed: Vec<u32> = keyed.filter(|key| crew.is_keyed(*key)).collect();
+    let edited = crew.layout().steps().map(|step| step.key);
+    let edited: Vec<u32> = edited.filter(|key| Windows::can_open(crew, *key)).collect();
     json!({
         "kind": "chain",
         "titles": titles,
         "keyed": keyed,
+        "edited": edited,
         "chain": crew.layout().write(),
         "not": stands.collect::<serde_json::Map<_, _>>(),
         "waits": crew.waits(),
@@ -253,9 +305,7 @@ impl Keeper {
     // Has `with` done to the crew on the host's thread.
     fn with(&self, hand: &Hand, with: impl FnOnce(&mut Crew, &Hand) + Send + 'static) {
         let shared = self.shared.clone();
-        hand.on_main(move |hand| {
-            shared.crew.with(|crew| with(crew, hand));
-        });
+        hand.on_main(move |hand| shared.does(hand, Box::new(with)));
     }
 
     fn draw(&mut self, hand: &Hand) {
@@ -336,6 +386,10 @@ impl Side for Keeper {
                 hand.say(&settings(crew, key).to_string());
             });
         }
+        if let Some(key) = step(&said["edit"]) {
+            let shared = self.shared.clone();
+            hand.on_main(move |hand| shared.show(hand, key));
+        }
         if let Some(key) = step(&said["again"]) {
             self.with(hand, move |crew, _| crew.try_again(key));
         }
@@ -400,12 +454,24 @@ impl Side for Keeper {
         // Once at a time: a host whose thread is busy is not piled on.
         if !self.asked.swap(true, Ordering::AcqRel) {
             let (asked, last) = (self.asked.clone(), self.said.clone());
+            let shared = self.shared.clone();
+            hand.on_main(move |_| {
+                shared.windows.with(Windows::tend);
+            });
             let track = hand.others().my_track();
             self.with(hand, move |crew, hand| {
                 asked.store(false, Ordering::Release);
                 crew.on_track(&track);
                 if let Some(late) = crew.pump() {
                     hand.later(late as u32);
+                }
+                let moved = crew.moved();
+                for key in crew.touched() {
+                    if let Some(Ok(state)) = crew.with(key, Held::save)
+                        && hand.keep().get(&part(key)).as_deref() != Some(&state[..])
+                    {
+                        hand.keep().put(&part(key), &state);
+                    }
                 }
                 if !there {
                     return;
@@ -416,7 +482,7 @@ impl Side for Keeper {
                     hand.say(&said);
                     *last = Some(said);
                 }
-                let moved = crew.moved().into_iter().filter_map(|(key, one)| {
+                let moved = moved.into_iter().filter_map(|(key, one)| {
                     let What::To(to) = one.what else {
                         return None;
                     };
@@ -441,6 +507,7 @@ impl Drop for Keeper {
     fn drop(&mut self) {
         self.shared.closed.store(true, Ordering::Release);
         drop(locked(&self.shared.parked).take());
+        self.shared.windows.with(Windows::clear);
         self.shared.crew.with(Crew::clear);
     }
 }

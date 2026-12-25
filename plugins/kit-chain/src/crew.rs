@@ -18,11 +18,12 @@ use crate::tripwire::Tripwire;
 use crate::turns::{Edit, Turn, Waits};
 use crate::worn::{Levers, Worn};
 use kit_hold::{Held, Library, Refused};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 // How much of the song a newcomer has heard before it is heard.
 const HEARS_SECONDS: f32 = 2.0;
@@ -206,7 +207,15 @@ pub struct Crew {
     rendering: bool,
     track: String,
     titles: BTreeMap<(u32, u32), String>,
+    // Steps moved from inside the chain since a project last had them,
+    // and when the last was.
+    touched: BTreeSet<u32>,
+    touched_at: Option<Instant>,
 }
+
+// How long nobody has moved a setting of a step for before a project
+// is given it.
+const QUIET: Duration = Duration::from_millis(500);
 
 fn seconds(rate: f32, long: f32) -> usize {
     (rate * long) as usize
@@ -240,6 +249,8 @@ impl Crew {
             rendering: false,
             track: String::new(),
             titles: BTreeMap::new(),
+            touched: BTreeSet::new(),
+            touched_at: None,
         }
     }
 
@@ -347,7 +358,8 @@ impl Crew {
     }
 
     /// Moves a setting of a step, in its own units.
-    pub fn set(&self, key: u32, id: u32, value: f64) {
+    pub fn set(&mut self, key: u32, id: u32, value: f64) {
+        self.touch([key]);
         for taken in self.seats.iter().flatten().filter(|t| t.key == key) {
             if let Does::Holds { moves, .. } = &taken.does {
                 moves.set(id, value);
@@ -356,7 +368,7 @@ impl Crew {
     }
 
     /// The numbers and the settings that moved by themselves.
-    pub fn moved(&self) -> Vec<(u32, kit_hold::Moved)> {
+    pub fn moved(&mut self) -> Vec<(u32, kit_hold::Moved)> {
         let real = self
             .seats
             .iter()
@@ -366,9 +378,11 @@ impl Crew {
             Does::Holds { moves, .. } => Some((taken.key, moves.moved())),
             Does::Parts(..) => None,
         });
-        moved
+        let moved: Vec<_> = moved
             .flat_map(|(key, all)| all.into_iter().map(move |one| (key, one)))
-            .collect()
+            .collect();
+        self.touch(moved.iter().map(|(key, _)| *key));
+        moved
     }
 
     // Leaves what there is to look at where it can be found.
@@ -811,7 +825,7 @@ impl Crew {
     fn tend(&mut self, rate: f32) -> Vec<usize> {
         let at = self.post.at();
         let still = seconds(rate, STILL_SECONDS);
-        let mut again = Vec::new();
+        let (mut again, mut touched) = (Vec::new(), Vec::new());
         for (seat, taken) in self.seats.iter_mut().enumerate() {
             let Some(taken) = taken.as_mut() else {
                 continue;
@@ -827,6 +841,9 @@ impl Crew {
                 continue;
             };
             let asked = held.tend();
+            if taken.stands_in.is_none() && (asked.changed || !asked.moved.is_empty()) {
+                touched.push(taken.key);
+            }
             *since = match levers.wear().mix.latency_ms() == *waits {
                 true => None,
                 false => since.or(Some(at)),
@@ -837,7 +854,27 @@ impl Crew {
                 again.push(seat);
             }
         }
+        self.touch(touched);
         again
+    }
+
+    fn touch(&mut self, keys: impl IntoIterator<Item = u32>) {
+        for key in keys {
+            self.touched.insert(key);
+            self.touched_at = Some(Instant::now());
+        }
+    }
+
+    /// The steps whose settings were moved from inside the chain, once
+    /// nobody has moved one for a moment, for a project to have.
+    pub fn touched(&mut self) -> BTreeSet<u32> {
+        match self.touched_at {
+            Some(at) if at.elapsed() >= QUIET => {
+                self.touched_at = None;
+                std::mem::take(&mut self.touched)
+            }
+            _ => BTreeSet::new(),
+        }
     }
 
     fn came_back(&mut self) {

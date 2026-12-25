@@ -77,6 +77,9 @@ mount((ui) => {
     picked: null,
     not: {},
     keyed: [],
+    edited: [],
+    // What went wrong with opening a step's own editor, if it did.
+    shut: '',
     waits: false,
     shown: {},
     // What is in hand: which, how far it has gone, and where it would
@@ -122,6 +125,11 @@ mount((ui) => {
   const river = picture(ui, draw, { label: 'The river' })
   river.append(over)
 
+  // A step's own editor, in a window of its own, or its settings here
+  // where it has none.
+  const edit = (key) => seen.edited.includes(key)
+    ? tellSide({ edit: key })
+    : inside.settings(key)
   const pick = (key) => {
     seen.picked = key
     refresh()
@@ -202,12 +210,12 @@ mount((ui) => {
       ondblclick: () => {
         seen.picked = key
         refresh()
-        inside.settings(key)
+        edit(key)
       }
     }, h('span.chain-name', {}, name, by))
     const say = () => ui.hint(name.textContent,
       'Press to pick it, drag it along to move it, pull it down to rest it. ' +
-      'Double-click for its settings.')
+      'Double-click to open it.')
     el.addEventListener('pointerenter', say)
     el.addEventListener('focus', say)
     el.addEventListener('pointerleave', () => { if (!seen.held) ui.hint() })
@@ -471,7 +479,12 @@ mount((ui) => {
       [
         ...(why
           ? []
-          : [starts('Its settings', () => inside.settings(key)), solo]),
+          : [
+              seen.edited.includes(key)
+                ? starts('Its editor', () => edit(key))
+                : null,
+              starts('Its settings', () => inside.settings(key)), solo
+            ]),
         seen.keyed.includes(key) ? hearsPick(key) : null,
         more(key), starts('Whole chain', () => pick(null))
       ]
@@ -567,7 +580,8 @@ mount((ui) => {
     const { hands } = now
     const what = JSON.stringify(item
       ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
-          now.solo, seen.keyed.includes(item.key), placeOf(now, item.key)]
+          now.solo, seen.keyed.includes(item.key),
+          seen.edited.includes(item.key), placeOf(now, item.key)]
       : ['chain', chain.titles(), hands.map(({ hand, step, id }) =>
           [hand, step, id])])
     if (what === drawn) return
@@ -587,7 +601,7 @@ mount((ui) => {
     const waits = inside.waiting()
     note.textContent = waits !== null
       ? `Hand ${waits + 1} waits: move a setting of a step`
-      : seen.waits ? 'It changes when the host next starts it' : ''
+      : seen.shut || (seen.waits ? 'It changes when the host next starts it' : '')
   }
   chain.on(refresh)
   inside.on(refresh)
@@ -597,9 +611,16 @@ mount((ui) => {
     ...inside.hear,
     chain: (told) => {
       Object.assign(seen, {
-        not: told.not, keyed: told.keyed, waits: told.waits
+        not: told.not,
+        keyed: told.keyed,
+        edited: told.edited ?? [],
+        waits: told.waits
       })
       chain.hear(told)
+    },
+    opened: ({ trouble }) => {
+      seen.shut = trouble ?? ''
+      refresh()
     },
     river: ({ joints }) => {
       seen.shown = flowed(seen.shown, joints)

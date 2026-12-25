@@ -20,6 +20,7 @@ use kit_test::signals;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::time::{Duration, Instant};
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 128;
@@ -278,4 +279,105 @@ fn a_plugin_that_is_not_there_is_named_and_says_why() {
     open.say(json!({ "chain": layout.write() }));
     let told = open.until("chain", |said| said["not"]["1"].is_string());
     assert_eq!(told["not"]["1"], "It is not on this computer");
+}
+
+#[test]
+fn what_is_moved_inside_the_chain_is_the_projects_a_moment_after() {
+    let _one = alone();
+    let mut open = Open::new(folder());
+    open.say(json!({ "open": true, "chain": chain(1).write() }));
+    open.until("chain", |said| said["chain"]["steps"][0]["key"] == 1);
+    open.say(json!({ "set": { "step": 1, "id": DRIVE, "to": 7.0 } }));
+    open.until("said", |_| true);
+    assert_eq!(open.keep.get("step.1"), None, "not while it is moved");
+    let until = Instant::now() + Duration::from_secs(5);
+    while open.keep.get("step.1").is_none() {
+        assert!(Instant::now() < until, "the project never had it");
+        open.play();
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use super::*;
+    use kit_webui::testing::{HostWindow, pump};
+    use std::ffi::c_void;
+
+    type Hwnd = *mut c_void;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> Hwnd;
+        fn GetWindow(hwnd: Hwnd, which: u32) -> Hwnd;
+        fn SendMessageW(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> isize;
+    }
+    const CHILD: u32 = 5;
+    const WM_CLOSE: u32 = 0x0010;
+
+    fn window() -> Option<Hwnd> {
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (class, title) = (wide("kit-apart"), wide("Chain Step"));
+        let hwnd = unsafe { FindWindowW(class.as_ptr(), title.as_ptr()) };
+        (!hwnd.is_null()).then_some(hwnd)
+    }
+
+    fn until(open: &mut Open, what: &str, is: impl Fn() -> bool) {
+        let until = Instant::now() + Duration::from_secs(20);
+        while !is() {
+            assert!(Instant::now() < until, "{what}");
+            pump(10);
+            open.play();
+        }
+    }
+
+    // With a real webview in it, as ours have: run where there is one.
+    #[test]
+    #[ignore]
+    fn a_steps_own_editor_opens_in_a_window_and_goes_with_the_step() {
+        let _one = alone();
+        let _host = HostWindow::open();
+        let mut open = Open::new(folder());
+        let say = |open: &mut Open, said: Value| {
+            open.say(said);
+            open.play();
+        };
+        say(
+            &mut open,
+            json!({ "open": true, "chain": chain(2).write() }),
+        );
+        let told = open.until("chain", |said| said["edited"] == json!([1, 2]));
+        assert_eq!(told["not"], json!({}));
+
+        say(&mut open, json!({ "edit": 1 }));
+        assert_eq!(open.until("opened", |_| true)["trouble"], Value::Null);
+        let first = window().expect("a window");
+        assert!(!unsafe { GetWindow(first, CHILD) }.is_null(), "it is empty");
+
+        // Asked for again, it is the same one.
+        say(&mut open, json!({ "edit": 1 }));
+        open.until("opened", |_| true);
+        assert_eq!(window(), Some(first));
+
+        // Shut by a person, it opens again.
+        unsafe { SendMessageW(first, WM_CLOSE, 0, 0) };
+        until(&mut open, "it stayed when it was shut", || {
+            window().is_none()
+        });
+        say(&mut open, json!({ "edit": 1 }));
+        assert_eq!(open.until("opened", |_| true)["trouble"], Value::Null);
+        assert!(window().is_some());
+
+        // Taken out of the chain, a step takes its window with it.
+        let left = json!({ "last": 2, "steps": [chain(2).write()["steps"][1]] });
+        say(&mut open, json!({ "chain": left }));
+        until(&mut open, "it stayed without its step", || {
+            window().is_none()
+        });
+
+        // And one that is open is no trouble to a chain that is let go.
+        say(&mut open, json!({ "edit": 2 }));
+        open.until("opened", |_| true);
+        drop(open);
+        assert!(window().is_none());
+        assert_eq!(alive(), 0);
+    }
 }

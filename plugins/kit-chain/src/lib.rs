@@ -16,6 +16,7 @@ pub mod side;
 pub mod stage;
 pub mod tripwire;
 pub mod turns;
+pub mod windows;
 pub mod worn;
 
 use kit::level::{db_to_gain, peak, to_fraction};
