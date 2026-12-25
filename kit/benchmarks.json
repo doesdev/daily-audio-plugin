@@ -2413,7 +2413,16 @@
       "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound.",
       "verdict": "under",
       "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. There is no way to listen to the difference alone. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at.",
-      "next": "Kit Chain, which holds the plugins itself and so can copy, time and save them."
+      "next": "Kit Chain, which holds the plugins itself and so can copy, time and save them.",
+      "proof": [
+        "looked_at_it_is_what_it_was",
+        "what_came_in_lies_beside_what_became_of_it",
+        "a_trial_is_heard_by_a_copy_and_not_by_the_one_playing",
+        "a_filter_is_read_from_noise_as_it_is_on_paper",
+        "a_filter_reads_as_it_is_on_paper_and_a_wait_as_long_as_it_is",
+        "each_harmonic_is_as_strong_as_the_bend_makes_it",
+        "what_has_not_changed_since_comes_back_to_the_bit_moves_and_all"
+      ]
     }
   ]
 }
