@@ -226,7 +226,11 @@ fn a_copy_sends_nothing_and_takes_what_it_took() {
     let sends = &taker.shared.scope().sends;
     sends.choose(0, me, &taker.shared.scope().links);
     taker.tend();
-    assert_eq!(taker.told().offered.len(), 1, "only the one that is no copy");
+    assert_eq!(
+        taker.told().offered.len(),
+        1,
+        "only the one that is no copy"
+    );
     assert_eq!(taker.told().taken[0].owner, me);
 }
 
