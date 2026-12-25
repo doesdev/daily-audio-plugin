@@ -1,0 +1,65 @@
+{
+  "plugin": "template",
+  "kind": "Saturation and waveshaping",
+  "leaders": [
+    {
+      "who": "FabFilter Saturn 2",
+      "does": "Many distortion styles in bands, with a live display and modulation",
+      "source": null
+    },
+    {
+      "who": "Soundtoys Decapitator",
+      "does": "Five analog styles, one big Drive, a Punish switch, a mix and tone",
+      "source": null
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "meets",
+      "note": "The sound itself before and after, held still, over the level that went out, and dragged for Drive. One wave, where Saturn shows bands and a spectrum: right for one shaper."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about; help adds ranges."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; the wave turns purple with Drive and Mix."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Three of its own; a person's are files they can copy and share."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It treats left and right alike and never splits them into mid and side",
+    "tube": "Its shaper is a plain curve for showing how a plugin is written, not a model of a valve",
+    "transformer": "It models no transformer",
+    "quality": "Kept to the least a plugin needs, to show how one is written. A plugin made from it that bends the sound adds these, as docs/kit.md sets out",
+    "levels": "Kept to the least a plugin needs, to show how one is written. A plugin made from it that bends the sound adds these, as docs/kit.md sets out",
+    "stereo": "It treats left and right alike and never splits them into mid and side. A plugin made from it that does takes the listen pills, and the Stereo sheet comes with them",
+    "bands": true,
+    "follow": "It is worked by its settings alone: nothing in it follows a sound",
+    "eq": "It bends the sound and nothing more. A plugin made from it that shapes tone takes the kit's bands (`kit::eq_bands`) and the page's `equaliser`",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "The template makes nothing cheaper while playing; a plugin made from it that does ships the kit's When rendering setting (CLAUDE.md)",
+    "dither": "Dither is done once, last of all, by whatever writes the file; a plugin made from it that ends a chain, a limiter, ships the kit's Dither and Shape",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}
