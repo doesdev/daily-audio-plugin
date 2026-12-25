@@ -1,0 +1,178 @@
+/* Kit Introspect's own look, over the kit's: a chain across the top of
+   the glass, a column of what was found beside the picture, and a list
+   of what was moved. */
+
+.look-of { max-width: 260px; }
+
+.look-chain {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0 0 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  list-style: none;
+}
+.look-chain[hidden] { display: none; }
+.look-chain li { flex: none; display: flex; align-items: center; gap: 6px; }
+.look-chain li + li::before {
+  content: '';
+  width: 12px;
+  height: 1px;
+  background: var(--g-soft);
+}
+.look-step {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  height: var(--target);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.look-step small { font-size: 11px; color: var(--g-soft); }
+button.look-step:hover { background: var(--g-hover); }
+.look-step[aria-pressed='true'] {
+  background: var(--g-chosen);
+  color: var(--on-g-chosen, var(--glass));
+}
+.look-step[aria-pressed='true'] small { color: inherit; }
+div.look-step { background: none; box-shadow: inset 0 0 0 1px var(--g-line); }
+.look-step[data-away] { opacity: 0.5; }
+.look-end { font-size: 12px; color: var(--g-soft); }
+
+.look-over {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--target);
+}
+.look-caption {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--g-soft);
+}
+.look-over [hidden] { display: none; }
+
+.look-seen { flex: 1 1 0; min-width: 0; display: flex; position: relative; }
+.look-seen > [hidden] { display: none; }
+.look-none {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  color: var(--g-soft);
+}
+.look-none b { font-size: 20px; font-weight: 500; color: var(--g-ink); }
+.look-none span { max-width: 420px; }
+
+.look-side {
+  flex: none;
+  width: 212px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.look-facts {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 14px;
+  margin: 0;
+}
+.look-facts[hidden] { display: none; }
+.look-facts dt { font-size: 12px; color: var(--g-soft); }
+.look-facts dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.look-facts [data-wrong] { color: var(--z-orange); }
+.look-again {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--g-soft);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.look-again[hidden] { display: none; }
+.look-again:hover { color: var(--g-ink); }
+.look-found {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.look-found li { padding: 7px 0; border-top: 1px solid var(--g-line); }
+.look-found li[data-wrong]::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: var(--z-orange);
+}
+
+.look-moves {
+  flex: 1 1 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.look-moves li {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 64px;
+  gap: 14px;
+  align-items: baseline;
+  padding: 9px 0;
+  border-top: 1px solid var(--g-line);
+}
+.look-moves b { font-weight: 500; }
+.look-moves small { display: block; font-size: 12px; color: var(--g-soft); }
+.look-moves time { font-size: 12px; color: var(--g-soft); text-align: right; }
+
+.kit-sheet .kit-values { grid-template-columns: 1fr 1fr 1.25fr; }
+.look-choices { display: flex; justify-content: space-between; gap: 14px; }
+.look-note {
+  flex: 0 1 190px;
+  min-width: 90px;
+  height: var(--target);
+  padding: 0 16px;
+  border: 1px solid var(--edge);
+  border-radius: calc(var(--target) / 2);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+.look-note::placeholder { color: var(--soft); }

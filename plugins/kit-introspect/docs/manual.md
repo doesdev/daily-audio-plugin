@@ -1,0 +1,169 @@
+# Kit Introspect
+
+Kit Introspect shows what another DAP plugin, or a whole chain, is doing to the sound: which pitches it makes louder and softer, how it handles level, what it adds, how late it is and what it costs to run. It reads all of that while your music plays, and it can also measure with test sounds that nobody hears. It changes nothing in the sound it passes on. It is free, and it stays free.
+
+![A plugin looked at while a voice plays through it](images/editor.png)
+
+## Getting started
+
+1. Put Kit Introspect on any track. The master is a good place, since it is always there and always running.
+2. Press **Look at** at the top and pick a plugin. Every other DAP plugin that is open is in the list, by its name and its track. Nothing has to be put before it or after it.
+3. Press play.
+
+That is all. The glass shows what the plugin does, and beside it are the four figures and anything worth knowing.
+
+![Before anything is picked](images/start.png)
+
+Your choice is saved with the project, so it is looking at the same one when you open it again.
+
+### The music and the tests
+
+Everything on the glass comes from one of two places, and the line above the picture says which.
+
+**The music** is what is playing now. It is what the plugin really does to your sound, and it can only tell about the pitches and the levels your sound has in it. Where it cannot be sure it draws dots in place of a line, or nothing.
+
+**Tests** are sounds made to measure with: a glide through every pitch, steady notes, steps of level, a loud stretch between two quiet ones, and silence. A silent copy of the plugin, at the settings it has now, is given them. The music goes on as it was and nobody hears a thing. So the tests are there with nothing playing, and they reach every pitch and every level.
+
+### The four figures
+
+**Louder by** is how much louder the music comes out than it went in, in LU over the last three seconds. **Peak out** is the highest the wave has reached between samples as well as on them; it turns orange over full scale, and **Count the peak again** starts it over. **Late** is how late the sound comes out in all, which your host makes up for when the plugin has told it. **Costs** is how much of the time there is for a block of sound the plugin takes.
+
+Under them is what was found: a plugin that is later than it tells the host, harmonics that fold back below the note, a render that will differ from what you hear, left and right that are not treated alike, and so on. An orange dot is something wrong. No dot is something worth knowing.
+
+### Setting things
+
+The numbers are the controls. Drag a number, or the line under it, left and right. Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. The foot of the sheet says what the control under the pointer does.
+
+Point at the picture to read a value where the pointer is.
+
+Beside the name is the preset that is loaded: press it to open the presets, and **Save as new** keeps your own. Kit Introspect comes with four: What an equaliser does, What a compressor does, What a drive adds, and What I just changed.
+
+At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on. There is no On button, since there is nothing to switch off: the sound goes through to the bit.
+
+![The light theme](images/light.png)
+
+Drag the window's corner to make the whole editor bigger or smaller.
+
+## The pictures
+
+The six choices on the left of the sheet are six ways to look. In a host's list they are **Show**.
+
+### Tone
+
+How much louder each pitch comes out than it went in. The line is solid where it is sure of it. With left and right treated differently there are two lines, the second one dim.
+
+Under it is one of three things, chosen at the right above the picture: **What was added** is the sound that came out which nothing that went in accounts for, so harmonics, hiss and a tail; **Phase** is how far each pitch is turned; **Delay** is how late each pitch is, which only the tests read.
+
+![One setting tried five ways, from tests](images/fan.png)
+
+With Tests on, **One setting, five ways** takes any setting of the plugin and draws what it would do at its lowest, a quarter, half, three quarters and its highest, all at once. The plugin itself is not touched.
+
+### Level
+
+On the left, the level out for the level in. The dots are the music, the newest brightest. The line is from tests. On the straight line from corner to corner nothing is changed; above it is louder, and a line that bends over is a compressor.
+
+![Level, with a voice playing](images/level.png)
+
+On the right is the gain. With The music on, it is the last six seconds. With Tests on, it is the gain before, during and after a second of loud sound, with how far it moved, how fast it went and how fast it came back.
+
+![Level, from tests](images/level-tested.png)
+
+### Distortion
+
+A row for each harmonic from the 2nd to the 7th, drawn over the pitch that made it, with the worst of each at its right in dB under the note. The last row is what folded back: harmonics that ran past the top of what can be recorded and landed where they do not belong. It turns red when it is loud enough to matter.
+
+![Distortion](images/distortion.png)
+
+### Wave
+
+The wave as it went in, dashed, and as it came out, solid, lined up to the sample. Below it is the difference between the two. On the right the one is drawn against the other: a straight line is only louder or softer, a bent one is a drive, and one that opens into a loop is a filter.
+
+![Wave](images/wave.png)
+
+### Cost
+
+What the plugin takes now, the worst single block of late, and what the copy takes at each size of block a host might use.
+
+![Cost](images/cost.png)
+
+### Changes
+
+Each setting that was moved while you watched, from what to what, and what that did, by tests before and after. Moves made close together are told together. Leave **Test as it changes** on for this one.
+
+![Changes](images/changes.png)
+
+## Holding lines to compare
+
+**Hold these lines** keeps the lines as they are now, dashed, while everything else goes on. Change a setting, or look at another plugin altogether, and the two are on the glass together. **Let them go** takes them away. What is held is saved with the project.
+
+![What it did before, dashed, and what it does now](images/held.png)
+
+## Looking at a chain
+
+To look at several plugins as one, put Kit Send ahead of the first of them, open its Chain sheet and say what comes after it. Then pick that Kit Send in Kit Introspect.
+
+The chain is drawn across the top, in order, with how much each of ours changes the level and what it costs. **All of it** shows the chain from one end to the other. Press any one of ours to look at that one alone, and All of it to come back.
+
+![A chain with another maker's plugin in it](images/chain.png)
+
+![One plugin of that chain](images/step.png)
+
+If every plugin in the chain is ours, the tests are silent here too: copies of them are run one after another. If any is not, nobody but your host can run a copy of it, so the music is all there is until you press **Test out loud**. Kit Send then plays the tests in place of the track, for up to twenty seconds. **They can be heard, so turn your speakers down first.** They are never more than 8 dB over Test level or over full scale, and they never play in a render. The transport has to be running, or the host has to keep the track running without it.
+
+## Capturing
+
+**Capture** writes down everything there is to see at that moment, as a folder of plain files: all the readings and findings, the last ten seconds that went in and came out, what each DAP plugin would have saved with your project, and the pictures and settings you gave Kit Send for the ones that are not ours. Type a word on it first if there is something to say. **Show it** opens the folder, which is under `%APPDATA%\doesdev\Captures`.
+
+`summary.md` in it is for reading. `capture.json` is for a program. A capture stays on your computer: nothing is ever sent anywhere. It has your music in it, so mind who you give it to.
+
+## The settings
+
+**Show** is which of the six pictures is on the glass.
+
+**Read from** is The music or Tests. Distortion and Cost are always from tests, and Wave always from the music.
+
+**Two halves** is how the music is parted to be read: Left and right, or Middle and sides.
+
+**Look back**, from 0.3 to 20 s, is how much of the music is averaged. Longer is steadier, shorter follows sooner.
+
+**Test level**, from -60 to 0 dB, is how loud the tests are. A compressor or a drive does different things at different levels, so set it near the level of your sound.
+
+**Test as it changes** runs the tests again by itself when a setting of what is looked at has moved. With it off there is a **Test** button above the picture.
+
+## What to know
+
+**It costs what you look at nothing you would notice.** A plugin does nothing extra until it is looked at, and stops four seconds after the last one looking has gone. With this editor closed, nothing is read.
+
+**A copy starts from silence and has no sidechain.** A plugin that is worked by another track, or that learns from what it has heard, does not do that in a test. The music shows it as it is.
+
+**A plugin has to be new enough.** One from before 25 December 2026 is in the list but does not answer. Update it from its release page.
+
+**Both have to be open and at the same sample rate.** They can be in different programs on one computer, but not one run as administrator and one not.
+
+## Troubleshooting
+
+**The list is empty.** No other DAP plugin is open. If one was only just added, give it a second.
+
+**No sound is running through it.** Press play. Some hosts rest a track that has nothing on it.
+
+**The line is dots.** The music has too little at those pitches to be sure. Look back further, or turn Tests on.
+
+**The chain has no end.** The plugin Kit Send says the chain ends at is not open. Open Kit Send's Chain sheet and choose where it ends.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Kit Introspect, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Kit Introspect from the list. Picking it there also works on its own: Kit Introspect is then switched on for you.
+
+What you hear is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is how much of the sound is sent, from 0 to 100%. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Introspect". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.

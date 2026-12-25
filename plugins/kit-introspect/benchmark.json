@@ -1,0 +1,70 @@
+{
+  "plugin": "kit-introspect",
+  "kind": "Plugin and chain analyser, free",
+  "leaders": [
+    {
+      "who": "DDMF Plugindoctor 2.6",
+      "does": "Paid. Loads a plugin itself, stand-alone or inside a host, and puts impulses, noise, sweeps, stepped levels and bursts through it: magnitude, phase, harmonics, intermodulation, a two dimensional sweep, a waveshape, level curves, attack and release, a Hammerstein model to the seventh order, and time per callback. It measures the plugins it has loaded and not those already in the project, and its manual names a picture as what it saves",
+      "source": "https://www.ddmf.eu/pdfmanuals/PlugindoctorManual.pdf"
+    },
+    {
+      "who": "Basq Audio FxDiff 1.2",
+      "does": "Paid. Two instances round a plugin in the host: gain, phase, compression and distortion curves, a Hammerstein model, level matching and the difference to listen to, from its own signals or a file",
+      "source": "https://www.kvraudio.com/product/fxdiff-by-basq-audio/details"
+    },
+    {
+      "who": "Bertom EQ Curve Analyzer 2",
+      "does": "Free. Two instances round a plugin or a device, one playing a signal and one reading it: magnitude and phase, with the latency set by hand, and two analyses compared",
+      "source": "https://www.kvraudio.com/product/eq-curve-analyzer-by-bertom"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "under",
+      "note": "Tone, level, distortion, wave, cost and what each move did, from the music and from silent tests side by side, which the leaders do not have. But no two dimensional sweep, no Hammerstein model and no picture of intermodulation, which Plugindoctor has."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift. Pointing at the picture reads it there."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit."
+    },
+    "explains": {
+      "verdict": "exceeds",
+      "note": "Says in words what is wrong with what it looks at, what each moved setting did, and why there is nothing to see. The leaders leave the curves to be read."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; a meter wants no more."
+    },
+    "presets": {
+      "verdict": "meets",
+      "note": "Four, one for each thing it is likely to be opened for; a person's are files they can copy and share."
+    }
+  },
+  "tools": {
+    "mix": "It changes nothing in the sound, so there is nothing to blend",
+    "match": "It changes nothing in the sound, so there is no level to hold",
+    "mid_side": "It changes neither half; it reads the music as a left and a right or as a middle and sides, by its own Two halves",
+    "tube": "It models no valve; Kit Valve is the valve alone",
+    "transformer": "It models no transformer; Kit Iron is the transformer alone",
+    "quality": "It bends nothing, so there is nothing to oversample; its true peak fills the wave in itself",
+    "levels": "It changes nothing in the sound, so it has no level of its own to set",
+    "stereo": "It changes neither side; Two halves reads the middle and the sides of what it looks at",
+    "bands": "It has no Mix to set by band",
+    "follow": "It is worked by its settings alone: nothing in it follows a sound",
+    "eq": "It measures the sound and changes nothing",
+    "coil": "It measures the sound and changes nothing",
+    "render": "It changes no sound: it reads what passes, the same in a render",
+    "dither": "It measures and changes nothing: dither is done once, last of all, by the last thing that changes the sound",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": "It is worked by its settings alone: nothing in it follows a sound"
+  }
+}
