@@ -149,6 +149,9 @@ impl Side for Mine {
 - `hand.set(index, norm)` moves a setting as a hand would: the host is told from the next block and can automate and undo it.
 - `hand.ask(Ask::Drag(file))` has the editor's window drag a file out into the host, for a page that says its drag has begun with the button still down; `Ask::Show(file)` shows one in its folder and `Ask::Keyboard` gives the host its keys back. `fn answered(&mut self, ask, went, hand)` hears how it went, with words for a person when it did not. Name the file in the side: never take a path from the page.
 - `hand.name("note", "A3 +12c")` has the meter with that key say words where it would say its number, until given others or `""`.
+- `hand.on_main(|hand| ...)` has something done on the host's own thread, which is where a window or another maker's plugin has to be made and used (`docs/decisions/0020`). `hand.main()` is the same for a thread of the side's own, and `main.fetch(&stop, |hand| ...)` waits there for what it gives; never wait so inside one of the side's own calls. Keep what belongs to that thread in a `kit::Home`, which nobody else can get into.
+- `hand.later(frames)` says how late what the side has made is, where that is not a matter of settings. Where that is later than it was, the host is asked to start the plugin again; where it is less late, that waits until the host next does. The plugin is told in `fn later(&mut self, frames: u32)` before it is prepared, and until then stays as late as it was.
+- A side that holds more than the settings and the parts say gives `fn copier(&self, hand)`, which makes the copy a trial is run on. Without it the copy is the plugin with no side.
 - A side may hold one thing in common with the audio half, for what is too big or too often changed to send, as a recording is. The side gives it in `fn common(&self) -> Option<kit::Common>` (an `Arc` of whatever it is), and the plugin takes it in `fn join(&mut self, common: &kit::Common)` with `common.clone().downcast::<Mine>()`. `join` comes straight after `new`, every time the host makes the plugin again; the side is made once and outlives them. It does not come where a plugin runs with no side beside it, as in the kit's checks, so a plugin must play without it. Whatever `process` does with it, it never waits: an atomic, or a lock it only tries (`try_lock`), going on without what the lock guards in a block that does not get it.
 
 ## 4. The editor
@@ -295,6 +298,14 @@ A plugin takes it in three places. In `PARAMS`, the bands' settings: A plugin wi
 Every plugin can be looked at by another (`kit::look`, `docs/decisions/0018`), with nothing written: what comes in beside what goes out, its settings and each move of one, what it costs, its saved state, and a trial of a sound on a copy of it that nobody hears. The suite's `looked_at_it_is_what_it_was` holds it to sounding the same meanwhile. The one looking is a plugin with a side: `hand.others().here()` says who is open and `hand.others().have_look(uid)` gives a `Look` at one. It keeps the look alive with `go_on()`, at least once in four seconds.
 
 `kit-probe` is what is made of it: `against` reads gain, phase and what was added from whatever is playing; `sweep`, `tones` and `levels` make test sounds and read what came back; `late` finds how late a sound is; `chain` and `pictures` are what a person says a chain is. None of it is for the audio thread. Kit Introspect is both of these with a face, and what it writes down is in `docs/captures.md`.
+
+### Holding another plugin
+
+`kit-hold` runs plugins that are installed on the machine, ours and other makers', as a host does (`docs/decisions/0019`). It is what Kit Chain will stand on. `kit_hold::installed(&kit_hold::folders())` lists what there is by the names of the files and opens none of it. `Library::open(file)` opens one, or says why not in words a page can show, and `library.make(id)` gives a `Held`.
+
+A `Held` belongs to the thread that made it: `settings`, `value`, `words` and `read` in the plugin's own words, `save` and `open`, `latency`, `tail`, `rendering`, `on_track`, and `tend`, which has to be called now and then and says what the plugin has asked for. `held.start(rate, block)` gives a `Runs` for the audio thread: fill `input` and `key`, move settings with `set`, and `block` plays, with nothing allocated on this side. Let the `Runs` go, off the audio thread, to stop it.
+
+In a test, `library.alone()` first: a plugin that is loaded has a kit of its own, and would otherwise be heard by whatever is open in a host.
 
 ### The partials of a frame
 

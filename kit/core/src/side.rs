@@ -23,17 +23,24 @@
 //! have saved, and built for the audio thread), the settings as they
 //! stand, and something to say to the page.
 //!
+//! Some things may only be done on the host's own thread: holding
+//! another plugin is one. A side has work done there with
+//! `Hand::on_main`, and what belongs to that thread is kept in a
+//! `Home`.
+//!
 //! One thread serves an instance's side, and is waited for when the
 //! instance goes. A side's calls are made one at a time, and the page
 //! waits while one runs, so long work is the side's to do elsewhere.
 
+use crate::look::Copier;
 use crate::{Keep, Peer, Plugin, Shared};
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
-use std::thread::JoinHandle;
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 /// A plugin's own side. Every call is off the audio thread, and only
@@ -81,6 +88,17 @@ pub trait Side: Send + 'static {
     /// side reads. The audio thread's use of it is the plugin's to
     /// keep honest: `process` never waits on it.
     fn common(&self) -> Option<Common> {
+        None
+    }
+
+    /// How a copy of this instance is made for a trial
+    /// (`look::Trial`), for a side that holds more than the settings
+    /// and the parts say. Without one a copy is the plugin with no
+    /// side, which for one that holds other plugins is one that does
+    /// nothing. Asked for once, when the instance is made. What it
+    /// gives is called on a thread of its own, and what it needs of
+    /// the host's it gets by way of `hand.main()`.
+    fn copier(&self, _hand: &Hand) -> Option<Copier> {
         None
     }
 }
@@ -211,8 +229,28 @@ impl Back {
 // past this the oldest goes.
 const SAID: usize = 256;
 
+// Something to be done on the host's own thread.
+type Errand = Box<dyn FnOnce(&Hand) + Send>;
+type Knock = Box<dyn Fn() + Send + Sync>;
+
+#[derive(Default)]
+struct Errands {
+    waiting: VecDeque<Errand>,
+    // While one is being done. It may run the host's message loop,
+    // and so come back here from under itself.
+    busy: bool,
+}
+
 struct Inner {
+    me: Weak<Inner>,
     side: Mutex<Box<dyn Side>>,
+    // The thread the instance was made on, which is the host's own;
+    // what waits to be done there; and what wakes it, which each
+    // format has its own way to.
+    home: ThreadId,
+    errands: Mutex<Errands>,
+    knock: Mutex<Option<Knock>>,
+    ending: AtomicBool,
     said: Mutex<VecDeque<String>>,
     // What the side has a meter say in place of its number, by the
     // meter's key, and a count that moves whenever that changes.
@@ -307,6 +345,34 @@ impl Hand<'_> {
         asked.push_back((now, ask));
     }
 
+    /// Has `errand` done on the host's own thread, as soon as that is
+    /// free. Errands are done one at a time, in the order they were
+    /// given, with nothing held: the side can be called meanwhile, so
+    /// one may take as long as it must. Those that wait when the
+    /// instance goes are not done.
+    pub fn on_main(&self, errand: impl FnOnce(&Hand) + Send + 'static) {
+        self.0.send(Box::new(errand));
+    }
+
+    /// The way to the host's own thread, for a thread of the side's.
+    pub fn main(&self) -> Main {
+        Main(self.0.me.clone())
+    }
+
+    /// Says how late what this side has made is, in samples, for a
+    /// plugin that is as late as that and not only as its settings
+    /// say. Where it is later than the plugin was prepared with, the
+    /// host is asked to start the plugin again, as it is for a setting
+    /// that changes it (`Plugin::latency_key`), and the plugin is told
+    /// on the way (`Plugin::later`). Less late, it is only told when
+    /// the host next starts it. Until then it must stay as late as it
+    /// was.
+    pub fn later(&self, frames: u32) {
+        if let Some(shared) = self.0.shared.upgrade() {
+            shared.scope().later(frames);
+        }
+    }
+
     /// The other instances of ours that are open, and the way to look
     /// at one: a side may give it to a thread of its own.
     pub fn others(&self) -> Others {
@@ -317,6 +383,48 @@ impl Hand<'_> {
     /// for, since the instance was made.
     pub fn dropped(&self) -> u64 {
         self.0.back.as_ref().map_or(0, |back| back.dropped())
+    }
+}
+
+/// The way to the host's own thread, from any other.
+#[derive(Clone)]
+pub struct Main(Weak<Inner>);
+
+impl Main {
+    /// As `Hand::on_main`. `false` where the instance has gone.
+    pub fn run(&self, errand: impl FnOnce(&Hand) + Send + 'static) -> bool {
+        self.0
+            .upgrade()
+            .is_some_and(|inner| inner.send(Box::new(errand)))
+    }
+
+    /// Has `errand` done there, waits for it, and gives back what it
+    /// gave. `None` once `stop` is set, or the instance goes. Never
+    /// from one of the side's own calls: the host's thread may be
+    /// waiting for the side.
+    pub fn fetch<R: Send + 'static>(
+        &self,
+        stop: &AtomicBool,
+        errand: impl FnOnce(&Hand) -> R + Send + 'static,
+    ) -> Option<R> {
+        let inner = self.0.upgrade()?;
+        if std::thread::current().id() == inner.home {
+            return Some(errand(&Hand(&inner)));
+        }
+        let (give, get) = channel();
+        if !inner.send(Box::new(move |hand| drop(give.send(errand(hand))))) {
+            return None;
+        }
+        loop {
+            match get.recv_timeout(Duration::from_millis(2)) {
+                Ok(got) => return Some(got),
+                Err(RecvTimeoutError::Disconnected) => return None,
+                Err(RecvTimeoutError::Timeout) => (),
+            }
+            if stop.load(Ordering::Acquire) || inner.ending.load(Ordering::Acquire) {
+                return None;
+            }
+        }
     }
 }
 
@@ -365,6 +473,30 @@ impl Others {
 }
 
 impl Inner {
+    fn send(&self, errand: Errand) -> bool {
+        if self.ending.load(Ordering::Acquire) {
+            return false;
+        }
+        let busy = {
+            let mut errands = held(&self.errands);
+            errands.waiting.push_back(errand);
+            errands.busy
+        };
+        // One being done looks for more when it is.
+        if !busy {
+            self.wake();
+        }
+        true
+    }
+
+    // The knock is held while it is made, so that once it is taken
+    // away nobody is in the middle of one.
+    fn wake(&self) {
+        if let Some(knock) = &*held(&self.knock) {
+            knock();
+        }
+    }
+
     // Hands the side what `process` has sent back up to now, and no
     // more: an audio thread that sends as fast as this hears cannot
     // keep it here. The ring has one reader, which is whoever holds
@@ -385,6 +517,41 @@ impl Inner {
 pub struct Reach(Weak<Inner>);
 
 impl Reach {
+    /// Does what waits for the host's own thread. For the format's
+    /// wrapper, whenever it is called on that thread and nothing is
+    /// held: on any other this does nothing.
+    pub fn errands(&self) {
+        let Some(inner) = self.0.upgrade() else {
+            return;
+        };
+        if std::thread::current().id() != inner.home {
+            return;
+        }
+        let due = {
+            let mut errands = held(&inner.errands);
+            if errands.busy {
+                return;
+            }
+            errands.busy = true;
+            errands.waiting.len()
+        };
+        // As many as there were: one that gives another each time
+        // must not keep the host here.
+        for _ in 0..due {
+            let next = held(&inner.errands).waiting.pop_front();
+            let Some(errand) = next else { break };
+            errand(&Hand(&inner));
+        }
+        let more = {
+            let mut errands = held(&inner.errands);
+            errands.busy = false;
+            !errands.waiting.is_empty()
+        };
+        if more {
+            inner.wake();
+        }
+    }
+
     /// Offers the side a message of the plugin's own from its page.
     pub fn hear(&self, message: &str) {
         if let Some(inner) = self.0.upgrade() {
@@ -399,6 +566,7 @@ impl Reach {
         let Some(inner) = self.0.upgrade() else {
             return put();
         };
+        self.errands();
         let mut side = held(&inner.side);
         inner.listen(&mut **side, &mut Vec::new());
         put();
@@ -408,6 +576,7 @@ impl Reach {
     // Has the side put what it holds, for a save about to be written.
     pub(crate) fn save(&self) {
         if let Some(inner) = self.0.upgrade() {
+            self.errands();
             let mut side = held(&inner.side);
             inner.listen(&mut **side, &mut Vec::new());
             side.saving(&Hand(&inner));
@@ -490,8 +659,13 @@ impl Desk {
     /// sends nothing back.
     pub fn start(side: Box<dyn Side>, shared: &Arc<Shared>, keep: &Arc<Keep>, back: usize) -> Self {
         let common = side.common();
-        let inner = Arc::new(Inner {
+        let inner = Arc::new_cyclic(|me| Inner {
+            me: me.clone(),
             side: Mutex::new(side),
+            home: std::thread::current().id(),
+            errands: Mutex::default(),
+            knock: Mutex::default(),
+            ending: AtomicBool::new(false),
             said: Mutex::default(),
             words: Mutex::default(),
             worded: AtomicU64::new(0),
@@ -500,6 +674,10 @@ impl Desk {
             shared: Arc::downgrade(shared),
             back: (back > 0).then(|| Arc::new(Back::new(back))),
         });
+        let copier = held(&inner.side).copier(&Hand(&inner));
+        if let Some(copier) = copier {
+            shared.scope().looks.copy_by(copier);
+        }
         shared.scope().set_side(Reach(Arc::downgrade(&inner)));
         let stop = Arc::new(AtomicBool::new(false));
         let thread = {
@@ -521,6 +699,17 @@ impl Desk {
     /// runner to join each plugin it makes to.
     pub fn common(&self) -> Option<Common> {
         self.common.clone()
+    }
+
+    /// How the host's own thread is woken when there is something to
+    /// do on it: `knock` is called from any thread, and has
+    /// `Reach::errands` called on that one, soon. It is never called
+    /// once the desk has gone.
+    pub fn knock_with(&self, knock: impl Fn() + Send + Sync + 'static) {
+        *held(&self.inner.knock) = Some(Box::new(knock));
+        if !held(&self.inner.errands).waiting.is_empty() {
+            self.inner.wake();
+        }
     }
 
     /// Where `process` sends back to, for the runner.
@@ -551,10 +740,16 @@ fn serve(inner: &Inner, stop: &AtomicBool) {
 
 impl Drop for Desk {
     fn drop(&mut self) {
+        self.inner.ending.store(true, Ordering::Release);
+        drop(held(&self.inner.knock).take());
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
+        // What was not done is let go here, on the host's own thread,
+        // and with it whatever waits to hear of it.
+        let left = std::mem::take(&mut held(&self.inner.errands).waiting);
+        drop(left);
     }
 }
 
@@ -856,6 +1051,130 @@ mod tests {
             Ok(())
         });
         assert_eq!(asked, [Ask::Keyboard]);
+    }
+
+    #[test]
+    fn an_errand_is_done_on_the_thread_that_made_the_instance_and_nowhere_else() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::<Notes>::default(), &shared, &keep, 0);
+        let main = Hand(&desk.inner).main();
+        let reach = desk.reach();
+        let done = Arc::new(Mutex::new(Vec::new()));
+        let give = |what: u32| {
+            let (main, done) = (main.clone(), done.clone());
+            std::thread::spawn(move || {
+                main.run(move |_| {
+                    let here = std::thread::current().id();
+                    done.lock().unwrap().push((what, here));
+                })
+            })
+            .join()
+            .unwrap()
+        };
+        // Given before there is a way to wake the host's thread: it is
+        // woken as soon as there is.
+        assert!(give(1));
+        let knocks = Arc::new(AtomicUsize::new(0));
+        let count = knocks.clone();
+        desk.knock_with(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        assert_eq!(knocks.load(Ordering::Relaxed), 1);
+        assert!(give(2));
+        assert_eq!(knocks.load(Ordering::Relaxed), 2);
+
+        let elsewhere = reach.clone();
+        std::thread::spawn(move || elsewhere.errands())
+            .join()
+            .unwrap();
+        assert!(done.lock().unwrap().is_empty(), "that was another thread");
+        reach.errands();
+        let here = std::thread::current().id();
+        assert_eq!(*done.lock().unwrap(), [(1, here), (2, here)]);
+
+        // A save and an open are made there too, and what waits comes
+        // before either.
+        assert!(give(3));
+        reach.save();
+        assert!(give(4));
+        reach.open(|| assert_eq!(done.lock().unwrap().len(), 4));
+
+        // Gone, nothing is done and nobody is woken.
+        assert!(give(5));
+        let before = knocks.load(Ordering::Relaxed);
+        drop(desk);
+        assert!(!give(6));
+        reach.errands();
+        assert_eq!(done.lock().unwrap().len(), 4);
+        assert_eq!(knocks.load(Ordering::Relaxed), before);
+    }
+
+    #[test]
+    fn an_errand_may_run_the_hosts_loop_and_the_side_is_free_meanwhile() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::<Notes>::default(), &shared, &keep, 0);
+        let knocks = Arc::new(AtomicUsize::new(0));
+        let count = knocks.clone();
+        desk.knock_with(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+        });
+        let reach = desk.reach();
+        let hand = Hand(&desk.inner);
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let (inside, first, second) = (reach.clone(), order.clone(), order.clone());
+        hand.on_main(move |hand| {
+            let again = first.clone();
+            hand.on_main(move |_| again.lock().unwrap().push("third"));
+            // As a box a held plugin puts up would have it.
+            inside.errands();
+            inside.hear("{}");
+            first.lock().unwrap().push("first");
+        });
+        hand.on_main(move |_| second.lock().unwrap().push("second"));
+        assert_eq!(knocks.load(Ordering::Relaxed), 2);
+        reach.errands();
+        assert_eq!(*order.lock().unwrap(), ["first", "second"]);
+        assert_eq!(keep.get("said").as_deref(), Some(&b"{}"[..]));
+        // What was given meanwhile waits its turn, and says so once.
+        assert_eq!(knocks.load(Ordering::Relaxed), 3);
+        reach.errands();
+        assert_eq!(*order.lock().unwrap(), ["first", "second", "third"]);
+        assert_eq!(knocks.load(Ordering::Relaxed), 3);
+    }
+
+    #[test]
+    fn a_thread_waits_for_what_it_asked_of_the_hosts_and_no_longer_than_it_should() {
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let desk = Desk::start(Box::<Notes>::default(), &shared, &keep, 0);
+        let main = Hand(&desk.inner).main();
+        let never = AtomicBool::new(false);
+        // From the host's own thread it is done at once.
+        assert_eq!(main.fetch(&never, |_| 7), Some(7));
+
+        let reach = desk.reach();
+        let asks = |stop: &Arc<AtomicBool>| {
+            let (main, stop) = (main.clone(), stop.clone());
+            std::thread::spawn(move || main.fetch(&stop, |_| std::thread::current().id()))
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        let asked = asks(&stop);
+        within("the errand", || {
+            reach.errands();
+            asked.is_finished()
+        });
+        assert_eq!(asked.join().unwrap(), Some(std::thread::current().id()));
+
+        // Told to stop, or left behind by an instance that went.
+        let asked = asks(&stop);
+        stop.store(true, Ordering::Release);
+        assert_eq!(asked.join().unwrap(), None);
+        let asked = asks(&Arc::new(AtomicBool::new(false)));
+        std::thread::sleep(Duration::from_millis(10));
+        drop(desk);
+        assert_eq!(asked.join().unwrap(), None);
     }
 
     #[test]

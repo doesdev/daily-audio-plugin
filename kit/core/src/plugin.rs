@@ -225,6 +225,12 @@ pub trait Plugin: Send + 'static {
         0
     }
 
+    /// How late the plugin's side has said that what it made is, in
+    /// samples (`Hand::later`): told before each `settle`, nought
+    /// where it has said nothing. A plugin that is as late as that
+    /// keeps it for `prepare` and answers with it in `latency`.
+    fn later(&mut self, _frames: u32) {}
+
     /// Forget what has been heard: the transport jumped or stopped.
     fn reset(&mut self) {}
 

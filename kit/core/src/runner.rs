@@ -325,9 +325,9 @@ pub struct Runner<P: Plugin> {
     fine_lag: Vec<Vec<f64>>,
     fine_out: Vec<Vec<f64>>,
     rendering: bool,
-    /// The plugin's `latency_key` for the settings it was last
-    /// prepared with.
-    settled: u32,
+    /// What decided its latency when it was last prepared
+    /// (`Scope::asks`).
+    settled: u64,
     /// What sends its sound to others and takes theirs, once there is
     /// a `Scope` to say to whom.
     post: Option<Post>,
@@ -416,7 +416,7 @@ impl<P: Plugin> Runner<P> {
             ins: buffers_of(P::INFO.audio_in, max),
             keys: buffers_of(Spec::of::<P>().key_in * Spec::of::<P>().keys, max),
             outs: buffers_of(P::INFO.audio_out, max),
-            settled: P::latency_key(&params),
+            settled: Scope::asks(P::latency_key(&params), 0),
             params,
             pending: Vec::with_capacity(EVENTS),
             piece: Vec::with_capacity(EVENTS),
@@ -472,12 +472,19 @@ impl<P: Plugin> Runner<P> {
     /// never on the audio thread; a host does it between stopping the
     /// plugin and starting it again.
     pub fn settle(&mut self) {
+        let later = self.is_later();
+        self.plugin.later(later);
         self.plugin.settle(&self.params);
         self.plugin.prepare(self.rate, self.max);
-        self.settled = P::latency_key(&self.params);
+        self.settled = Scope::asks(P::latency_key(&self.params), later);
         self.keep_lag();
         self.tell_latency();
         self.settle_post();
+    }
+
+    // How late the plugin's side says it is.
+    fn is_later(&self) -> u32 {
+        self.scope.as_ref().map_or(0, |scope| scope.is_later())
     }
 
     fn settle_post(&mut self) {
@@ -486,10 +493,11 @@ impl<P: Plugin> Runner<P> {
         }
     }
 
-    /// Whether the settings now ask for another latency than the
-    /// plugin was last prepared with.
+    /// Whether the settings, or the plugin's side, now ask for a latency
+    /// the plugin has to be prepared again for (`Scope::is_due`).
     pub fn unsettled(&self) -> bool {
-        P::latency_key(&self.params) != self.settled
+        let wanted = Scope::asks(P::latency_key(&self.params), self.is_later());
+        Scope::is_due(wanted, self.settled)
     }
 
     /// Lets whoever watches know what latency the settings ask for

@@ -38,6 +38,10 @@ pub struct Processor<P: Plugin> {
     keep: Arc<Keep>,
     // The plugin's own side off the audio thread, if it has one.
     desk: Option<Desk>,
+    // How the desk reaches the host's own thread: VST3 has no way of
+    // its own. Elsewhere it is reached when the host next calls.
+    #[cfg(windows)]
+    _knock: Option<kit_webui::Knock>,
     // Speaker arrangements in force, input then output.
     arrangement: [AtomicU64; 2],
     // And the sidechain's, for a plugin that has one.
@@ -237,12 +241,22 @@ impl<P: Plugin> Processor<P> {
         let keep = Arc::new(Keep::of::<P>());
         shared.scope().looks.open(spec, &keep);
         let desk = Desk::of::<P>(&shared, &keep);
+        #[cfg(windows)]
+        let knock = desk.as_ref().and_then(|desk| {
+            let reach = desk.reach();
+            let knock = kit_webui::Knock::new(move || reach.errands())?;
+            let knocker = knock.knocker();
+            desk.knock_with(move || knocker.knock());
+            Some(knock)
+        });
         Self {
             spec,
             _linking: kit::link::start(&shared, spec),
             shared,
             runner: Mutex::new(None),
             desk,
+            #[cfg(windows)]
+            _knock: knock,
             keep,
             arrangement: [
                 AtomicU64::new(speakers(spec.info.audio_in)),
@@ -720,6 +734,9 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
             return kInvalidArgument;
         };
 
+        if let Some(desk) = &self.desk {
+            desk.reach().errands();
+        }
         let block = setup.maxSamplesPerBlock.max(1) as usize;
         let common = self.desk.as_ref().and_then(Desk::common);
         let mut runner = Runner::<P>::joined(setup.sampleRate as f32, block, common.as_ref());
@@ -730,11 +747,11 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         // not for its defaults.
         self.shared.scope().sends.tend(&self.shared);
         self.shared.snapshot(&mut runner.params);
+        runner.watch(self.shared.scope());
         match setup.processMode == ProcessModes_::kOffline as i32 {
             true => runner.set_rendering(true),
             false => runner.settle(),
         }
-        runner.watch(self.shared.scope());
         runner.keep(self.keep.clone());
         if let Some(back) = self.desk.as_ref().and_then(Desk::back) {
             runner.send_back_to(back);

@@ -1178,6 +1178,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-hold"
+version = "0.1.0"
+dependencies = [
+ "clap-sys",
+ "kit",
+ "kit-clap",
+ "kit-test",
+ "libloading",
+]
+
+[[package]]
 name = "kit-introspect"
 version = "0.1.0"
 dependencies = [
@@ -1282,6 +1293,7 @@ dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
+ "kit-hold",
  "kit-probe",
  "kit-vst3",
  "serde_json",

@@ -1,0 +1,302 @@
+//! A plugin made by hand that holds its host to the rules: it writes
+//! down the thread it was told it is on each time it is called, asks
+//! to be called back, and counts what is made of it. None of ours
+//! would notice a host that got these wrong.
+
+use clap_sys::audio_buffer::clap_audio_buffer;
+use clap_sys::events::*;
+use clap_sys::ext::audio_ports::*;
+use clap_sys::ext::params::{CLAP_EXT_PARAMS, clap_host_params, clap_plugin_params};
+use clap_sys::ext::tail::{CLAP_EXT_TAIL, clap_plugin_tail};
+use clap_sys::ext::thread_check::{CLAP_EXT_THREAD_CHECK, clap_host_thread_check};
+use clap_sys::ext::track_info::{
+    CLAP_EXT_TRACK_INFO, clap_host_track_info, clap_plugin_track_info, clap_track_info,
+};
+use clap_sys::host::clap_host;
+use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
+use clap_sys::process::{CLAP_PROCESS_CONTINUE, clap_process, clap_process_status};
+use clap_sys::version::CLAP_VERSION;
+use std::ffi::{CStr, c_char, c_void};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+
+/// What it was told, kept by the test as well as by the plugin.
+#[derive(Default)]
+pub struct Seen {
+    /// What was called, and whether that was said to be on the main
+    /// thread and on the audio thread.
+    pub calls: Mutex<Vec<(&'static str, bool, bool)>>,
+    pub blocks: AtomicU32,
+    pub blocks_told: AtomicU32,
+    pub called_back: AtomicU32,
+    pub destroyed: AtomicU32,
+    /// The offsets of the settings in the last block, in the order given.
+    pub offsets: Mutex<Vec<u32>>,
+    /// Whether it says no when it is made ready.
+    pub refuses: AtomicBool,
+    /// Whether a person is turning setting 7 in its editor.
+    pub turning: AtomicBool,
+    /// The track it was last told it is on.
+    pub track: Mutex<String>,
+    pub tail: AtomicU32,
+}
+
+struct Strict {
+    raw: clap_plugin,
+    host: *const clap_host,
+    seen: Arc<Seen>,
+}
+
+static WORDS: clap_plugin_descriptor = clap_plugin_descriptor {
+    clap_version: CLAP_VERSION,
+    id: c"test.strict".as_ptr(),
+    name: c"Strict".as_ptr(),
+    vendor: c"Nobody".as_ptr(),
+    url: c"".as_ptr(),
+    manual_url: c"".as_ptr(),
+    support_url: c"".as_ptr(),
+    version: c"1".as_ptr(),
+    description: c"".as_ptr(),
+    features: std::ptr::null(),
+};
+
+unsafe fn this<'a>(plugin: *const clap_plugin) -> &'a Strict {
+    unsafe { &*((*plugin).plugin_data as *const Strict) }
+}
+
+unsafe fn host_has<'a, T>(host: *const clap_host, id: &CStr) -> &'a T {
+    unsafe { &*((*host).get_extension.unwrap()(host, id.as_ptr()) as *const T) }
+}
+
+impl Strict {
+    // What its editor did since it was last asked: took hold of a
+    // setting, moved it and let go.
+    fn tell(&self, to: *const clap_output_events) {
+        if !self.seen.turning.swap(false, Ordering::Relaxed) {
+            return;
+        }
+        let header = |size: usize, type_: u16| clap_event_header {
+            size: size as u32,
+            time: 0,
+            space_id: CLAP_CORE_EVENT_SPACE_ID,
+            type_,
+            flags: 0,
+        };
+        let gesture = |kind| clap_event_param_gesture {
+            header: header(size_of::<clap_event_param_gesture>(), kind),
+            param_id: 7,
+        };
+        let value = clap_event_param_value {
+            header: header(size_of::<clap_event_param_value>(), CLAP_EVENT_PARAM_VALUE),
+            param_id: 7,
+            cookie: std::ptr::null_mut(),
+            note_id: -1,
+            port_index: -1,
+            channel: -1,
+            key: -1,
+            value: 0.75,
+        };
+        let push = unsafe { (*to).try_push.unwrap() };
+        let (begin, end) = (
+            gesture(CLAP_EVENT_PARAM_GESTURE_BEGIN),
+            gesture(CLAP_EVENT_PARAM_GESTURE_END),
+        );
+        for head in [&begin.header, &value.header, &end.header] {
+            assert!(unsafe { push(to, head) });
+        }
+    }
+
+    // Not for the audio thread's own calls: it takes a lock and grows.
+    fn note(&self, what: &'static str) {
+        let (main, audio) = self.told();
+        self.seen.calls.lock().unwrap().push((what, main, audio));
+    }
+
+    fn told(&self) -> (bool, bool) {
+        let host = unsafe { &*self.host };
+        let ext = unsafe {
+            host.get_extension.unwrap()(self.host, CLAP_EXT_THREAD_CHECK.as_ptr())
+                as *const clap_host_thread_check
+        };
+        let ext = unsafe { ext.as_ref() }.expect("a host that says which thread this is");
+        unsafe {
+            (
+                ext.is_main_thread.unwrap()(self.host),
+                ext.is_audio_thread.unwrap()(self.host),
+            )
+        }
+    }
+}
+
+unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
+    let this = unsafe { this(plugin) };
+    this.note("init");
+    unsafe { (*this.host).request_callback.unwrap()(this.host) };
+    !this.seen.refuses.load(Ordering::Relaxed)
+}
+
+unsafe extern "C" fn destroy(plugin: *const clap_plugin) {
+    let this = unsafe { Box::from_raw((*plugin).plugin_data as *mut Strict) };
+    this.note("destroy");
+    this.seen.destroyed.fetch_add(1, Ordering::Relaxed);
+}
+
+unsafe extern "C" fn activate(plugin: *const clap_plugin, _: f64, _: u32, _: u32) -> bool {
+    unsafe { this(plugin) }.note("activate");
+    true
+}
+
+unsafe extern "C" fn deactivate(plugin: *const clap_plugin) {
+    unsafe { this(plugin) }.note("deactivate");
+}
+
+unsafe extern "C" fn start(plugin: *const clap_plugin) -> bool {
+    unsafe { this(plugin) }.note("start");
+    true
+}
+
+unsafe extern "C" fn stop(plugin: *const clap_plugin) {
+    unsafe { this(plugin) }.note("stop");
+}
+
+unsafe extern "C" fn reset(plugin: *const clap_plugin) {
+    unsafe { this(plugin) }.note("reset");
+}
+
+// Says nothing of its output, which the host must then have cleared.
+unsafe extern "C" fn process(
+    plugin: *const clap_plugin,
+    process: *const clap_process,
+) -> clap_process_status {
+    let this = unsafe { this(plugin) };
+    this.seen.blocks.fetch_add(1, Ordering::Relaxed);
+    if this.told() == (false, true) {
+        this.seen.blocks_told.fetch_add(1, Ordering::Relaxed);
+    }
+    let process = unsafe { &*process };
+    let events = unsafe { &*process.in_events };
+    let mut offsets = this.seen.offsets.lock().unwrap();
+    offsets.clear();
+    for i in 0..unsafe { events.size.unwrap()(events) } {
+        let head: &clap_event_header = unsafe { &*events.get.unwrap()(events, i) };
+        if head.space_id == CLAP_CORE_EVENT_SPACE_ID && head.type_ == CLAP_EVENT_PARAM_VALUE {
+            offsets.push(head.time);
+        }
+    }
+    let ins: &[clap_audio_buffer] = unsafe {
+        std::slice::from_raw_parts(process.audio_inputs, process.audio_inputs_count as usize)
+    };
+    assert_eq!(ins.len(), 1, "as many as it said it has");
+    this.tell(process.out_events);
+    CLAP_PROCESS_CONTINUE
+}
+
+unsafe extern "C" fn on_main_thread(plugin: *const clap_plugin) {
+    let this = unsafe { this(plugin) };
+    this.note("on_main_thread");
+    this.seen.called_back.fetch_add(1, Ordering::Relaxed);
+}
+
+static PORTS: clap_plugin_audio_ports = clap_plugin_audio_ports {
+    count: Some(port_count),
+    get: Some(port_get),
+};
+
+unsafe extern "C" fn port_count(_: *const clap_plugin, _: bool) -> u32 {
+    1
+}
+
+unsafe extern "C" fn port_get(
+    _: *const clap_plugin,
+    index: u32,
+    _: bool,
+    info: *mut clap_audio_port_info,
+) -> bool {
+    let info = unsafe { &mut *info };
+    info.id = 0;
+    info.flags = CLAP_AUDIO_PORT_IS_MAIN;
+    info.channel_count = 2;
+    info.port_type = CLAP_PORT_STEREO.as_ptr();
+    index == 0
+}
+
+static PARAMS: clap_plugin_params = clap_plugin_params {
+    count: None,
+    get_info: None,
+    get_value: None,
+    value_to_text: None,
+    text_to_value: None,
+    flush: Some(flush),
+};
+
+unsafe extern "C" fn flush(
+    plugin: *const clap_plugin,
+    _: *const clap_input_events,
+    to: *const clap_output_events,
+) {
+    unsafe { this(plugin) }.tell(to);
+}
+
+static TRACK: clap_plugin_track_info = clap_plugin_track_info {
+    changed: Some(track_changed),
+};
+
+unsafe extern "C" fn track_changed(plugin: *const clap_plugin) {
+    let this = unsafe { this(plugin) };
+    let ext: &clap_host_track_info = unsafe { host_has(this.host, CLAP_EXT_TRACK_INFO) };
+    let mut info: clap_track_info = unsafe { std::mem::zeroed() };
+    if unsafe { ext.get.unwrap()(this.host, &mut info) } {
+        let name = unsafe { CStr::from_ptr(info.name.as_ptr()) };
+        *this.seen.track.lock().unwrap() = name.to_str().unwrap().to_string();
+    }
+}
+
+static TAIL: clap_plugin_tail = clap_plugin_tail { get: Some(tail) };
+
+unsafe extern "C" fn tail(plugin: *const clap_plugin) -> u32 {
+    unsafe { this(plugin) }.seen.tail.load(Ordering::Relaxed)
+}
+
+unsafe extern "C" fn extension(_: *const clap_plugin, id: *const c_char) -> *const c_void {
+    let id = unsafe { CStr::from_ptr(id) };
+    let all: [(&CStr, *const c_void); 4] = [
+        (CLAP_EXT_AUDIO_PORTS, &PORTS as *const _ as _),
+        (CLAP_EXT_PARAMS, &PARAMS as *const _ as _),
+        (CLAP_EXT_TRACK_INFO, &TRACK as *const _ as _),
+        (CLAP_EXT_TAIL, &TAIL as *const _ as _),
+    ];
+    let found = all.iter().find(|(name, _)| *name == id);
+    found.map_or(std::ptr::null(), |(_, what)| *what)
+}
+
+/// Has the plugin behind `host` ask for its editor's moves to be heard.
+pub fn asks_to_be_heard(host: *const clap_host) {
+    let ext: &clap_host_params = unsafe { host_has(host, CLAP_EXT_PARAMS) };
+    unsafe { ext.request_flush.unwrap()(host) };
+}
+
+/// One of these for `host`, telling `seen`.
+pub fn make(host: *const clap_host, seen: &Arc<Seen>) -> *const clap_plugin {
+    let strict = Box::into_raw(Box::new(Strict {
+        raw: clap_plugin {
+            desc: &WORDS,
+            plugin_data: std::ptr::null_mut(),
+            init: Some(init),
+            destroy: Some(destroy),
+            activate: Some(activate),
+            deactivate: Some(deactivate),
+            start_processing: Some(start),
+            stop_processing: Some(stop),
+            reset: Some(reset),
+            process: Some(process),
+            get_extension: Some(extension),
+            on_main_thread: Some(on_main_thread),
+        },
+        host,
+        seen: seen.clone(),
+    }));
+    unsafe {
+        (*strict).raw.plugin_data = strict as *mut c_void;
+        &(*strict).raw
+    }
+}

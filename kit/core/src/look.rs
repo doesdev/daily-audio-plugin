@@ -290,6 +290,11 @@ pub struct Tried {
 /// `None`.
 pub type TryOut = fn(&Trial, &AtomicBool) -> Option<Tried>;
 
+/// `TryOut` for one instance and not for a kind of plugin: what a side
+/// gives where a copy takes more than the settings and the parts
+/// (`Side::copier`).
+pub type Copier = Arc<dyn Fn(&Trial, &AtomicBool) -> Option<Tried> + Send + Sync>;
+
 /// Puts `trial` through a plugin of its own, made for it and let go
 /// after. Never on the audio thread.
 pub fn try_out<P: Plugin>(trial: &Trial, stop: &AtomicBool) -> Option<Tried> {
@@ -359,6 +364,7 @@ pub fn try_out<P: Plugin>(trial: &Trial, stop: &AtomicBool) -> Option<Tried> {
 pub struct Looks {
     spec: OnceLock<Spec>,
     keep: OnceLock<Weak<Keep>>,
+    copier: OnceLock<Copier>,
     room: OnceLock<Arc<Room>>,
     uid: AtomicU64,
     // When it was last asked for over the links, or by itself.
@@ -396,6 +402,12 @@ impl Looks {
     pub fn open(&self, spec: Spec, keep: &Arc<Keep>) {
         let _ = self.spec.set(spec);
         let _ = self.keep.set(Arc::downgrade(keep));
+    }
+
+    /// Has its copies made by `copier`, and not from its settings and
+    /// parts alone.
+    pub(crate) fn copy_by(&self, copier: Copier) {
+        let _ = self.copier.set(copier);
     }
 
     /// Has it use `room` and no other.
@@ -529,12 +541,17 @@ impl Looks {
             }),
         };
         trying.stop = Arc::new(AtomicBool::new(false));
-        let (room, stop, run) = (room.clone(), trying.stop.clone(), spec.try_out);
+        let (room, stop) = (room.clone(), trying.stop.clone());
+        let (copier, plain) = (self.copier.get().cloned(), spec.try_out);
         let thread = std::thread::Builder::new()
             .name("dap-trial".into())
             .spawn(move || {
                 let head = room.head();
-                let Some(tried) = run(&trial, &stop) else {
+                let tried = match copier {
+                    Some(copier) => copier(&trial, &stop),
+                    None => plain(&trial, &stop),
+                };
+                let Some(tried) = tried else {
                     finish(head, asked, false);
                     return;
                 };
@@ -1558,6 +1575,49 @@ mod tests {
         }
         // The one playing is where it was.
         assert_eq!(set.block()[LATE + 1], ramp(N + 1) * 0.5);
+    }
+
+    #[test]
+    fn a_side_that_makes_its_own_copies_is_asked_for_them() {
+        struct Holds;
+        impl crate::Side for Holds {
+            fn copier(&self, hand: &crate::Hand) -> Option<Copier> {
+                let main = hand.main();
+                Some(Arc::new(move |trial, stop| {
+                    // What it takes from the host's own thread.
+                    let gain = main.fetch(stop, |_| 3.0f32)?;
+                    Some(Tried {
+                        sound: trial.sound.clone().map(|ch| {
+                            let louder = |x: f32| x * gain * trial.values[0] as f32;
+                            ch.into_iter().map(louder).collect()
+                        }),
+                        late: 7,
+                        took: Duration::from_micros(1),
+                    })
+                }))
+            }
+        }
+        let mut set = Set::<false>::new();
+        let desk = crate::Desk::start(Box::new(Holds), &set.shared, &set._keep, 0);
+        set.shared.scope().looks.wanted();
+        set.tend();
+        set.block();
+        let mut values = set.look.values();
+        values[0] = 0.5;
+        let asked = set.look.try_out(64, false, &values, [&[0.5], &[0.25]]);
+        let (asked, until) = (asked.unwrap(), Instant::now() + Duration::from_secs(10));
+        let tried = loop {
+            set.tend();
+            desk.reach().errands();
+            match set.look.tried(asked) {
+                Answer::Yes(tried) => break tried,
+                Answer::No => panic!("it can be done"),
+                Answer::Waiting => assert!(Instant::now() < until, "no answer"),
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(tried.sound, [vec![0.75], vec![0.375]]);
+        assert_eq!(tried.late, 7);
     }
 
     #[test]

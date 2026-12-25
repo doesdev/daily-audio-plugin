@@ -12,5 +12,6 @@ kit = { workspace = true }
 kit-dsp = { workspace = true }
 kit-vst3 = { workspace = true }
 kit-clap = { workspace = true }
+kit-hold = { workspace = true }
 kit-probe = { workspace = true }
 serde_json = "1"
