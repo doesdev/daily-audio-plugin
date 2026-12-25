@@ -164,3 +164,25 @@
   height: 100%;
 }
 .chain-does { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* A pill that opens a list is outlined as the others in the foot are,
+   and gives way before they do. */
+.chain-does .kit-picker {
+  flex: 0 1 auto;
+  min-width: 64px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+}
+
+.chain-does .kit-picker:hover { border-color: currentColor; }
+
+.chain-does .kit-picker span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* With a sidechain's two pills in the foot there is no room left to
+   say anything beside them, and half a word is worse than none. */
+.kit-foot:has(.chain-does .kit-sender-pick) > .kit-hint { display: none; }

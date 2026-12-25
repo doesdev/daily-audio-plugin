@@ -147,6 +147,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Seating Plan | yes | yes | yes | no | no | no | no | yes | yes | no | no | no | no | no | no |
 | Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
+| Kit Chain | yes | yes | no | no | no | no | yes | no | yes | no | no | no | no | no | yes |
 | Template | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | no |
 
 A plugin that makes something cheaper while playing that is not a rate ships the kit's When playing setting with it, and its manual says how much more the full path costs played and how late it is, measured (`DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`).
@@ -157,7 +158,7 @@ Each "no" has its reason in that plugin's `benchmark.json`.
 
 ## The kit's pieces, given away
 
-Eight plugins are not daily plugins and a run does not make more like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters, Kit Room, Kit EQ, Kit Send and Kit Introspect. Each is one piece of the kit with nothing before it and nothing after (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`, `kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`, for Kit Send `kit::send`, and for Kit Introspect `kit::look` and `kit-probe`), and each is free and stays free: the owner's decision of 3 December 2026 is that the kit's pieces that make sense alone always are. They claim nothing new, and their `NOVELTY.md` says so in its first line. Their first test is that they are the kit's piece sample for sample, so a change to the kit's valve is a change to Kit Valve: it gets a version and a changelog line like any plugin the change reaches.
+Nine plugins are not daily plugins and a run does not make more like them unasked: Kit Valve, Kit Iron, Kit Sides, Kit Meters, Kit Room, Kit EQ, Kit Send, Kit Introspect and Kit Chain. Each is one piece of the kit with nothing before it and nothing after (`kit_dsp::Tube`, `kit_dsp::Transformer`, `kit_dsp::MidSide`, `kit_dsp::Loudness`, `kit_dsp::Reverb`, `kit_dsp::Eq`, for Kit Send `kit::send`, for Kit Introspect `kit::look` and `kit-probe`, and for Kit Chain `kit-hold`), and each is free and stays free: the owner's decision of 3 December 2026 is that the kit's pieces that make sense alone always are. They claim nothing new, and their `NOVELTY.md` says so in its first line. Their first test is that they are the kit's piece sample for sample, so a change to the kit's valve is a change to Kit Valve: it gets a version and a changelog line like any plugin the change reaches.
 
 Kit Meters is the fourth: `kit_dsp::Loudness` with a face. A meter worth giving away measures loudness and true peak, which the kit did not, so the loudness meter was built first, in the kit, to BS.1770 and against the EBU's test signals (`docs/kit.md`, "Loudness").
 
@@ -168,6 +169,8 @@ Kit EQ is the sixth, asked for by the owner on 4 December 2026: an equaliser bui
 Kit Send is the seventh, asked for by the owner on 25 December 2026: the sending every plugin has, on its own, for a track with none of the others on it. The track goes through to the bit.
 
 Kit Introspect is the eighth, asked for by the owner on 25 December 2026: what another plugin, or a chain that Kit Send names, does to the sound, read from the music and from tests, and put down as a capture that a run can act on (`docs/captures.md`). The track it is on goes through to the bit.
+
+Kit Chain is the ninth, asked for by the owner on 25 December 2026: several plugins held as one and changed as they play (`docs/decisions/0021`). A plugin a run makes should sit well in it with nothing written for that: the suite holds every one of ours to playing from its own file what it plays when run directly. One that keeps something it does not save loses it when it is moved in a chain.
 
 ## The benchmark comes first
 

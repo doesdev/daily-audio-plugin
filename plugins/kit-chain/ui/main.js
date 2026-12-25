@@ -6,7 +6,8 @@
 
 import {
   mount, glass, header, stage, picture, sheet, value, flag, levelled, foot,
-  h, starts, picker, meter, ownHandle, plainOf, choice, tellSide, onSide
+  h, starts, picker, meter, ownHandle, plainOf, choice, senderPick, tellSide,
+  onSide
 } from './kit/kit.js'
 import {
   EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, changed, isSplit,
@@ -14,8 +15,8 @@ import {
   taken
 } from './chain.js'
 import {
-  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid, missedSaid,
-  nearest
+  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid,
+  missedSaid, nearest
 } from './river.js'
 import { adder, inner } from './panels.js'
 
@@ -420,9 +421,9 @@ mount((ui) => {
       chain.change(changed(chain.now(), key, { hears }))
     const said = () => {
       const { hears } = step() ?? {}
-      if (hears === 'in') return 'Hears what comes in'
+      if (hears === 'in') return 'Hears the input'
       const other = hears && itemOf(chain.now(), hears)
-      return other ? `Hears ${nameOf(other)}` : 'Hears the track\'s sidechain'
+      return other ? `Hears ${nameOf(other)}` : 'Hears the track'
     }
     return picker('What its sidechain hears', {
       said,
@@ -507,6 +508,10 @@ mount((ui) => {
               starts('Its settings', () => inside.settings(key)), solo
             ]),
         seen.keyed.includes(key) ? hearsPick(key) : null,
+        // The chain has one sidechain, for every step that hears it.
+        seen.keyed.includes(key) && !step.hears
+          ? senderPick(ui, 0, { routed: true, title: 'The track\'s sidechain' })
+          : null,
         more(key), starts('Whole chain', () => pick(null))
       ]
     ]
@@ -609,10 +614,10 @@ mount((ui) => {
     const { hands } = now
     const what = JSON.stringify(item
       ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
-          now.solo, seen.keyed.includes(item.key),
+          now.solo, seen.keyed.includes(item.key), item.hears,
           seen.edited.includes(item.key), placeOf(now, item.key)]
-      : ['chain', Boolean(now.steps.length), chain.titles(), hands.map(({ hand, step, id }) =>
-          [hand, step, id])])
+      : ['chain', Boolean(now.steps.length), chain.titles(),
+          hands.map(({ hand, step, id }) => [hand, step, id])])
     if (what === drawn) return
     drawn = what
     const make = !item ? chainSheet : isSplit(item) ? splitSheet : stepSheet
@@ -632,7 +637,10 @@ mount((ui) => {
     const waits = inside.waiting()
     note.textContent = waits !== null
       ? `Hand ${waits + 1} waits: move a setting of a step`
-      : seen.finds ? 'Playing it again without each' : seen.shut || (seen.waits ? 'It changes when the host next starts it' : '')
+      : seen.finds
+        ? 'Playing it again without each'
+        : seen.shut ||
+          (seen.waits ? 'It changes when the host next starts it' : '')
   }
   chain.on(refresh)
   inside.on(refresh)

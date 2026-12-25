@@ -351,6 +351,34 @@ test('a step opens its own editor, or its settings where it has none', async (
   })
 })
 
+test('a step that hears the track\'s sidechain can take a sent one', async (
+  assert
+) => {
+  await onPage(async ({ tab, does, says }) => {
+    const { data } = readScenes('kit-chain')
+      .find(({ name }) => name === 'editor').steps
+      .filter(([verb]) => verb === 'tell')
+      .map(([, told]) => told).find(({ data }) => data.kind === 'chain')
+    const pills = () => tab.evaluate(
+      "[...document.querySelectorAll('.kit-foot .kit-sender-pick')]" +
+      '.map((el) => el.textContent)')
+    const hearing = (hears) => {
+      const steps = data.chain.steps.map((step) =>
+        step.key === 3 ? { ...step, hears } : step)
+      return says({ ...data, keyed: [3], chain: { ...data.chain, steps } })
+    }
+    await hearing(0)
+    await does('click', nameAt(3))
+    assert.deepEqual(await pills(), ['Routed by the host'])
+    // One that hears something of the chain's own takes from nobody.
+    await does('wait', 800)
+    await hearing('in')
+    assert.deepEqual(await pills(), [])
+    await does('click', nameAt(2))
+    assert.deepEqual(await pills(), [])
+  })
+})
+
 test('a step\'s mix and trim are its own', async (assert) => {
   await onPage(async ({ told, does }) => {
     await does('click', nameAt(1))

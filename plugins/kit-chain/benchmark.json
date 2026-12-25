@@ -1,34 +1,39 @@
 {
-  "plugin": "template",
-  "kind": "Saturation and waveshaping",
+  "plugin": "kit-chain",
+  "kind": "Plugin that holds a chain of others, free",
   "leaders": [
     {
-      "who": "FabFilter Saturn 2",
-      "does": "Many distortion styles in bands, with a live display and modulation",
-      "source": null
+      "who": "Ravine DSP Inter::State",
+      "does": "Paid. Three racks of eight plugins, VST3 and AU, in series, side by side or by band; level matching of each that runs all the time by peak, RMS or LUFS; a scope and an analyser with a plugin's input laid over its output; eight scenes a plugin, morphed between; eight macros, modulators, presets of a slot, a rack or the whole; oversampling a slot",
+      "source": "https://www.ravinedsp.com/features"
     },
     {
-      "who": "Soundtoys Decapitator",
-      "does": "Five analog styles, one big Drive, a Punish switch, a mix and tone",
-      "source": null
+      "who": "Blue Cat's PatchWork",
+      "does": "Paid. Up to 64 plugins, VST, VST3 and AU, in series and in eight rows side by side, latency made up for, 40 mapped controls, presets of the whole, and an undo that can follow what is done inside a plugin",
+      "source": "https://www.bluecataudio.com/Doc/Product_PatchWork/"
+    },
+    {
+      "who": "dime, by time off audio",
+      "does": "Paid. Parts the sound into hits and what is held, with up to four plugins on each, a solo for each and a balance between them",
+      "source": "https://www.kvraudio.com/product/dime-tt-by-time-off-audio"
     }
   ],
   "points": {
     "picture": {
       "verdict": "meets",
-      "note": "The sound itself before and after, held still, over the level that went out, and dragged for Drive. One wave, where Saturn shows bands and a spectrum: right for one shaper."
+      "note": "The sound at every joint of the chain at once, by pitch, and worked by hand: the leaders draw one plugin, one rack or the whole. For one plugin alone Inter::State's scope and analyser are finer than the 32 bars here."
     },
     "precision": {
       "verdict": "meets",
-      "note": "Every setting is a kit value."
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift, and so are those inside a held plugin."
     },
     "compare": {
-      "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit."
+      "verdict": "under",
+      "note": "Undo and A and B keep the layout, what is on and each step's Mix and trim. What is turned in a held plugin's own editor is not in the undo, which PatchWork can do; A and B do not keep settings inside held plugins; and there are no scenes, which Inter::State has. Next: what a held plugin saves, kept by A and B."
     },
     "explains": {
       "verdict": "meets",
-      "note": "Every setting has an about; help adds ranges."
+      "note": "Every control says what it does, a step that is not playing says why, and a chain can be asked what each part of it is worth."
     },
     "fits": {
       "verdict": "meets",
@@ -36,30 +41,30 @@
     },
     "character": {
       "verdict": "meets",
-      "note": "The house look; the wave turns purple with Drive and Mix."
+      "note": "The house look, one tone, purple only for the step in hand."
     },
     "presets": {
-      "verdict": "meets",
-      "note": "Three of its own; a person's are files they can copy and share."
+      "verdict": "under",
+      "note": "None of its own and none of a whole chain, which both leaders have. Next: a preset that carries the chain and what each plugin in it saves."
     }
   },
   "tools": {
     "mix": true,
     "match": true,
-    "mid_side": "It treats left and right alike and never splits them into mid and side",
-    "tube": "Its shaper is a plain curve for showing how a plugin is written, not a model of a valve",
-    "transformer": "It models no transformer",
-    "quality": "Kept to the least a plugin needs, to show how one is written. A plugin made from it that bends the sound adds these, as docs/kit.md sets out",
-    "levels": "Kept to the least a plugin needs, to show how one is written. A plugin made from it that bends the sound adds these, as docs/kit.md sets out",
-    "stereo": "It treats left and right alike and never splits them into mid and side. A plugin made from it that does takes the listen pills, and the Stereo sheet comes with them",
+    "mid_side": "It treats left and right alike; a step can be put on the middle or the sides alone by parting the sound there, and any step solos",
+    "tube": "It models no valve; Kit Valve can be put in it",
+    "transformer": "It models no transformer; Kit Iron can be put in it",
+    "quality": "It bends nothing itself, and each plugin in it has its own",
+    "levels": true,
+    "stereo": "It changes neither side itself; parting the sound into the middle and the sides leaves both as they came",
     "bands": true,
-    "follow": "It is worked by its settings alone: nothing in it follows a sound",
-    "eq": "It bends the sound and nothing more. A plugin made from it that shapes tone takes the kit's bands (`kit::eq_bands`) and the page's `equaliser`",
-    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
-    "render": "The template makes nothing cheaper while playing; a plugin made from it that does ships the kit's When rendering setting (CLAUDE.md)",
-    "dither": "Dither is done once, last of all, by whatever writes the file; a plugin made from it that ends a chain, a limiter, ships the kit's Dither and Shape",
-    "played": "Makes nothing cheaper while playing, so there is no fuller path to play",
+    "follow": "It follows nothing itself: its sidechain goes to the plugins in it, each of which says how it follows",
+    "eq": "It shapes no tone itself; Kit EQ can be put in it",
+    "coil": "It has no band made by a coil; the plugins that do can be put in it",
+    "render": "It makes nothing cheaper while playing, and tells every plugin in it when a render is on, so that each takes its own full path",
+    "dither": "Dither is done once, last of all: a plugin that ends a chain and has it, Brimful, can be put last in it",
+    "played": "Makes nothing cheaper while playing, so there is no fuller path to play; each plugin in it has its own",
     "send": true,
-    "sent": "It is worked by its settings alone: nothing in it follows a sound"
+    "sent": true
   }
 }

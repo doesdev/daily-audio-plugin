@@ -261,6 +261,22 @@ What it costs a plugin that another may look at it (`docs/decisions/0018-looking
 
 So it is about a hundredth of a percent for every instance, all the time, and what being looked at adds to that is too little to time this way. A test on a copy is work of its own, on a thread of its own, and is not in these figures; nor is Kit Introspect itself.
 
+## A chain of plugins
+
+What Kit Chain costs beside the plugins in it (`docs/decisions/0021-changing-a-chain-as-it-plays.md`), timed with steps that do next to nothing, each from a file of its own: the best of nine passes over ten seconds at 48 kHz in blocks of 128, release build, on the owner's Windows machine, 25 December 2026, as a share of one core. Matching each step or not, and having the editor's picture drawn or not, made no difference that could be told from the noise.
+
+| | |
+| --- | --- |
+| Nothing in it | 0.15% |
+| One step | 0.30% |
+| Four | 0.74% |
+| Twelve | 1.97% |
+| Parted by pitch in two, both lanes empty | 0.41% |
+| Parted into the middle and the sides | 0.17% |
+| Parted into hits and the rest | 2.33% |
+
+So a step is about 0.15% whatever is in it, and all but a little of that is the plugin's own runner, which it pays on a track too. A step that is moved runs twice for about four seconds, and what would be missed runs the whole chain through a few seconds of sound once for each step and twice more, on a thread of its own.
+
 ## Open
 
 - Hindsight on the budget's line on CI's Windows machine (10 December 2026): three pull requests that did not touch it failed on its budget at 44.1 kHz, one block size of the four reading 10.05% to 11.5% of a core while the others read 6% to 7.5%. Timing noise on a plugin too near the line, so the plugin was made lighter and no check was touched. Counted under callgrind over the check's own pass (the sung sound on every input, from a cold start, in the check's build), a sample cost 16,330 instructions at 44.1 kHz and now costs 13,090; 17,920 and 14,250 at 48 kHz; 10,620 and 8,770 at 96 kHz, where it works at half the rate. A fifth less, and on the daily machine 3.75% of a core became 3.1%. All of it is in the fit of keys to a mix (`kit_dsp` `transient_fit`), and all of it gives the same sound to the last bit, each change held to the code as first written by a test: a band's taps read from one ring holding every key's two sides at each place; the sums added a row at a time, both sides in one visit; what is due counted, where it was divided for at every sample; and a lag's look searching for the runner-up only when the strongest lag stands out. Tried and not kept: reading each lag as it is added to, which cost more than the look it saved. What is left is spread evenly: ten bands' fits (29%), the six ladders (12%), the two lags (12%, and an eighth of that once four seconds have gone by, which the check never reaches), the sums a band keeps for the squeeze, and Hindsight's own. If CI's noise reaches past this, the next lever is not free: the lag finder's first four seconds at full pace, which is how soon a key that arrives early is found.

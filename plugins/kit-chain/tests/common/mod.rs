@@ -100,6 +100,11 @@ impl Open {
         std::thread::sleep(Duration::from_millis(5));
     }
 
+    /// The whole sound through it as it stands, from the start.
+    pub fn all(&mut self) -> Vec<Vec<f32>> {
+        self.host.render(&self.sound, self.sound[0].len(), BLOCK)
+    }
+
     /// The last the page is told of `kind` once `is` says so.
     pub fn until(&mut self, kind: &str, is: impl Fn(&Value) -> bool) -> Value {
         let until = Instant::now() + Duration::from_secs(20);
