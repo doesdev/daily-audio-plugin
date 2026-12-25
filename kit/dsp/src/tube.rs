@@ -25,8 +25,12 @@
 //! - **Sag**: the supply drooping under a sustained load.
 //! - **Glow**: more of the top end goes into the curve and the same
 //!   comes off after it, so the harmonics it adds sit high: the sheen.
+//!
+//! What comes off the plate of a lopsided stage stands off nought by an
+//! amount that moves with the sound. The capacitor between a stage and
+//! the next takes that off, and here `Coupling` does.
 
-use crate::pole;
+use crate::{Coupling, pole};
 
 /// How the valve is wired, as `TubeShape::stage` and the Stage setting
 /// count them.
@@ -141,6 +145,8 @@ pub struct Tube {
     // The Miller effect's one pole, if this stage has one.
     top: f32,
     top_pole: Option<f32>,
+    // What takes off the offset the curve leaves.
+    coupling: Coupling,
     // How many times the feedback's answer is looked for again.
     turns: u8,
 }
@@ -175,6 +181,7 @@ impl Tube {
             last: 0.0,
             top: 0.0,
             top_pole: None,
+            coupling: Coupling::new(rate),
             turns: PLAYING_TURNS,
         };
         made.set(TubeShape::default());
@@ -220,6 +227,7 @@ impl Tube {
     pub fn reset(&mut self) {
         (self.load, self.low_in, self.low_out) = (0.0, 0.0, 0.0);
         (self.shift, self.last, self.top) = (0.0, 0.0, 0.0);
+        self.coupling.reset();
     }
 
     pub fn set(&mut self, shape: TubeShape) {
@@ -277,8 +285,20 @@ impl Tube {
     /// Undertow does with one half's bass, passes that here, and the
     /// Bias setting only ever adds to it. What the resting point alone
     /// would give is taken off, so silence in is silence out.
+    /// And what the curve leaves standing is taken off too, so a sound
+    /// comes out centred where it went in.
     #[inline]
     pub fn next(&mut self, x: f32, swing: f32) -> f32 {
+        let plate = self.plate(x, swing);
+        self.coupling.next(x, plate)
+    }
+
+    /// The same sample as it is at the plate, before the capacitor,
+    /// with whatever offset the curve has left on it: for something
+    /// that closes a loop round the valve and has its own way of
+    /// letting only the sound through (`ValveLoop`'s tank).
+    #[inline]
+    pub fn plate(&mut self, x: f32, swing: f32) -> f32 {
         let TubeShape {
             bias,
             bloom,
@@ -330,6 +350,7 @@ impl crate::Bend for Tube {
         self.load_pole = pole(120.0, rate);
         self.glow_pole = (-std::f32::consts::TAU * 2000.0 / rate).exp();
         self.charge = 1.0 - pole(2.0, rate);
+        self.coupling.retune(rate);
         self.set(self.shape);
     }
 }
@@ -362,11 +383,100 @@ mod tests {
         (re * re + im * im).sqrt() * 2.0 / x.len() as f32
     }
 
+    // A sound lopsided and centred on nought, as a voice or a brass
+    // note is: a note and its second harmonic.
+    fn lopsided(hz: f32, level: f32, n: usize) -> Vec<f32> {
+        let turn = std::f32::consts::TAU * hz / RATE;
+        (0..n)
+            .map(|i| {
+                let w = turn * i as f32;
+                level * (w.sin() + 0.5 * (2.0 * w + 0.9).sin())
+            })
+            .collect()
+    }
+
+    const PUSHED: TubeShape = TubeShape {
+        stage: TRIODE,
+        bias: 0.6,
+        grid: 0.6,
+        bloom: 0.4,
+        feedback: 0.0,
+        sag: 0.0,
+        glow: 0.0,
+    };
+
+    #[test]
+    fn what_comes_out_stands_on_nought_however_the_valve_is_set() {
+        let mean = |x: &[f32]| x.iter().map(|v| *v as f64).sum::<f64>() / x.len() as f64;
+        let rms = |x: &[f32]| {
+            (x.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / x.len() as f64).sqrt()
+        };
+        let fed = TubeShape {
+            feedback: 0.7,
+            sag: 0.5,
+            glow: 0.5,
+            ..PUSHED
+        };
+        for (name, shape) in [
+            ("at rest", TubeShape::default()),
+            ("pushed", PUSHED),
+            ("fed back", fed),
+        ] {
+            for level in [0.03, 0.5, 4.0] {
+                let mut tube = Tube::new(RATE);
+                tube.set(shape);
+                let out: Vec<f32> = lopsided(100.0, level, 96_000)
+                    .iter()
+                    .map(|x| tube.next(*x, 0.0))
+                    .collect();
+                let late = &out[48_000..];
+                let off = 20.0 * (mean(late).abs() / rms(late)).log10();
+                assert!(off < -50.0, "{name} at {level}: {off:.0} dB of the sound");
+            }
+        }
+    }
+
+    #[test]
+    fn taking_the_offset_off_leaves_the_low_notes_where_they_were() {
+        // Against the plate, which has the offset: the same note, as
+        // loud and in the same place. A plain high-pass at 2 Hz would
+        // turn 20 Hz by six degrees.
+        let part = |x: &[f32], hz: f32| {
+            let (mut re, mut im) = (0.0f64, 0.0f64);
+            for (i, v) in x.iter().enumerate() {
+                let phase = std::f64::consts::TAU * hz as f64 * i as f64 / RATE as f64;
+                re += *v as f64 * phase.cos();
+                im += *v as f64 * phase.sin();
+            }
+            ((re * re + im * im).sqrt(), im.atan2(re).to_degrees())
+        };
+        for shape in [TubeShape::default(), PUSHED] {
+            for level in [0.03, 0.5, 4.0] {
+                for hz in [20.0, 40.0, 80.0] {
+                    let input = lopsided(hz, level, 96_000);
+                    let (mut a, mut b) = (Tube::new(RATE), Tube::new(RATE));
+                    a.set(shape);
+                    b.set(shape);
+                    let out: Vec<f32> = input.iter().map(|x| a.next(*x, 0.0)).collect();
+                    let plate: Vec<f32> = input.iter().map(|x| b.plate(*x, 0.0)).collect();
+                    let (loud, turned) = part(&out[48_000..], hz);
+                    let (was, stood) = part(&plate[48_000..], hz);
+                    let db = 20.0 * (loud / was).log10();
+                    let turn = (turned - stood + 540.0).rem_euclid(360.0) - 180.0;
+                    assert!(
+                        db.abs() < 0.1 && turn.abs() < 1.5,
+                        "{hz} Hz at {level}: {db:.3} dB, {turn:.2} degrees"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn at_rest_it_is_tanh_and_nothing_else() {
         let mut tube = Tube::new(RATE);
         for x in [-3.0, -0.4, 0.0, 0.2, 1.5] {
-            assert_eq!(tube.next(x, 0.0), x.tanh(), "{x}");
+            assert_eq!(tube.plate(x, 0.0), x.tanh(), "{x}");
             assert_eq!(tube_curve(x, 0.0, PENTODE), x.tanh());
         }
     }

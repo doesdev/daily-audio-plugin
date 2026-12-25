@@ -68,6 +68,23 @@ lever of this window. Whether a quiet, fixed version of it belongs
 here, as part of what tells one maker's valve from another's, is
 still open.
 
+### The offset
+
+A curve that is not the same either way, or a sound that is not, comes off the plate standing away from nought, by an amount that moves with how loud it is. A real stage has a capacitor between it and the next that lets only the sound through. Until 25 December 2026 the model had none, and the offset went out with the sound: on a lopsided note at -6 dB, 0.011 of full level from Kit Valve as it opens and 0.055 from Stillglow, and 0.33 at worst, pushed 12 dB into a triode biased 60%, which is half the level of the note itself. It took headroom, it counted as loudness where a level is matched, and it clicked wherever the sound was cut.
+
+`kit_dsp::Coupling` is that capacitor, and does one thing a real one cannot. A plain high-pass at 2 Hz turns 20 Hz by six degrees, which beside a dry sound, or a half that is not bent, is a difference that has nothing to do with the valve. So how much of the sound comes through the bend is followed, and that much of it is left out of what is taken off: only what the bend itself put there goes. Three ways were measured on the valve's output, as what each changes beyond the offset, in dB under the sound:
+
+| Sound | Plain, 2 Hz | Less the sound as it came | Less as much of it as comes through |
+| --- | --- | --- | --- |
+| 20 Hz, quiet, at rest | -20 | -93 | -112 |
+| 40 Hz, half level, a triode biased 60% | -26 | -40 | -52 |
+| 40 Hz, pushed 12 dB past full, the same triode | -26 | -18 | -44 |
+| 41 and 55 Hz together, pushed 12 dB past full, the same triode | -25 | -20 | -28 |
+
+The third is what is built. What it leaves of the offset is 58 dB under the sound at worst in the six plugins (Shiver) and 75 to 140 under in the rest. It takes about a fifth of a second to settle, so for that long after a sudden change of level a little of the offset is there, as it is with a capacitor. What was standing in the sound already is not the valve's and comes through as any sound does.
+
+`Tube::plate` is the sample before the capacitor. `ValveLoop` takes that: its tank lets only the sound through already, and its notes are as they were.
+
 ### Characters
 
 | Character | After | How well founded |
@@ -271,6 +288,7 @@ coil and were chosen by ear by nobody.
 - A square wave through Top with Ring up and down.
 - A loud burst and then a quiet tone through Bloom: the quiet tone's
   second harmonic should fade over the release.
+- A lopsided note through anything that bends: `kit_test::checks::the_bend_leaves_no_offset`.
 - Nothing here has been compared with the hardware by ear or by
   measurement. Whoever owns a T14/1, an O-12 and an LO1166 is the
   test.

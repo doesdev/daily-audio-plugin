@@ -1036,7 +1036,10 @@ mod tests {
         let mut over = Oversampled::new(RATE, true, tube);
         let mut need = Need::new(RATE);
         let mut top = 0;
-        let out = sine(hz, 24_000)
+        // A whole second, so that the offset a biased valve starts with
+        // has gone: while it is still going it is no harmonic of the
+        // note, and would be taken for something folded.
+        let out = sine(hz, 48_000)
             .iter()
             .map(|x| {
                 let x = x * drive;

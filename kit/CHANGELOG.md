@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- The kit's valve no longer leaves an offset on the sound. It is taken off by `kit_dsp::Coupling`, which leaves the low notes where they were, where a plain high-pass would turn them. `Tube::plate` is the sample before it. The six plugins with the valve sound the same above 20 Hz to 52 dB or better in all but one of their demos; Quench, Kindling and Tickler, which run it in a loop, are untouched.
+- `kit_test::checks::the_bend_leaves_no_offset` holds a plugin that bends the sound to leaving it centred.
 - A control can work something that is no setting of the host's (`ownHandle`), and what is done with it, or with anything else of a page's own, is undone in turn with the settings and kept by A and B.
 - A copy of a plugin, made to stand in for it or to be tried on, says nothing to the other instances and sends them no sound, so it is never offered beside the one it copies. One held by another plugin says which instance it is (`kit_clap::held`, `Held::uid`), so it can be looked at where it sits.
 - A plugin that holds others can say what it is made of now (`Hand::made_of`), and make its own copy ready for a test (`kit::look::copy`, `run_through`).

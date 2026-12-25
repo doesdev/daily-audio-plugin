@@ -20,6 +20,7 @@ mod band_ride;
 mod bands;
 mod ceiling;
 mod correlation;
+mod coupling;
 mod delay;
 mod dither;
 mod eq;
@@ -55,6 +56,7 @@ pub use bands::{
 };
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
 pub use correlation::Correlation;
+pub use coupling::Coupling;
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use eq::{

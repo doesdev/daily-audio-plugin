@@ -114,6 +114,8 @@ Built on 2026-11-28 (`docs/quality.md`). One valve, mono, at 48 kHz, as a share 
 
 The steeper filters for rendering cost within a tenth of these. The valve is three quarters of the cost at every rate: it is a `tanh` for every sample, and a faster stand-in for `tanh` is a trade of quality for speed that is not made here. Auto is what keeps the cost down: a bass, or anything gently driven, runs at the plain rate.
 
+Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16.
+
 Two things were measured on the way:
 
 - **A second build for AVX2 was no faster.** The filter sums were laid out eight abreast, compiled once for any x86-64 and once for AVX2, and chosen by asking the processor. A sum of 56 took 8.6 ns the plain way and 9.2 ns the wide way, and the filters as a whole were the same to within the noise. The plain build already does them four at a time, and at these lengths the adding up at the end is what takes the time. The second build was taken out.
