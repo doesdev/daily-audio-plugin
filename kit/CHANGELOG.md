@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- A control can work something that is no setting of the host's (`ownHandle`), and what is done with it, or with anything else of a page's own, is undone in turn with the settings and kept by A and B.
 - A plugin that holds others can tell them where the song is, as its own host tells it (`kit_clap::transport::write`).
 - Every plugin can send its sound to any other of ours, which takes it as its sidechain with nothing routed in the host. A plugin has it with nothing written: fifteen settings of the kit's go after its own (Send, a level, and a mix by band between what came in and what it made), with a tool for them in the header. A plugin with a sidechain has one more for each, and its Sidechain sheet offers Input, Sidechain and Sent, with a list of who there is to take from. `Block` counts as it did, and no id moved.
 - A sender goes by the name a person gives it, or else by its track and plugin as a linked instance does.

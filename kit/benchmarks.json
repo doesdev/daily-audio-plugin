@@ -84,7 +84,8 @@
       "what": "Recovering from a change, and hearing two versions",
       "covers": [
         "tools",
-        "header"
+        "header",
+        "ownHandle"
       ],
       "leaders": [
         {
@@ -93,13 +94,14 @@
           "source": "https://www.fabfilter.com/help/pro-q"
         }
       ],
-      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step; A and B, where B starts as a copy of A. Both are forgotten when the editor closes.",
+      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step; A and B, where B starts as a copy of A. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). Both are forgotten when the editor closes.",
       "verdict": "meets",
       "proof": [
         "undo and redo step through the page's own changes",
         "compare flips between two sets of settings",
         "a preset loaded is one step to undo",
-        "a preset loads as one step, names itself, and undoes as one"
+        "a preset loads as one step, names itself, and undoes as one",
+        "what is no setting of the host's is worked and undone as one is"
       ]
     },
     {

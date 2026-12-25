@@ -1254,13 +1254,22 @@ const makeSession = (store) => {
     const [next, change] = result
     history = next
     const moves = change.batch ?? [change]
-    moves.forEach((move) => put(move.index, pick(move)))
+    moves.forEach((move) => (move.put
+      ? move.put(pick(move))
+      : put(move.index, pick(move))))
     tell()
   }
+  // What the page has beside the settings, for A and B to keep too.
+  const others = new Set()
   const locked = new Set()
   return {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
+    // `change` is a setting's, or { before, after, put } for what is no
+    // setting: `put` is given one of the two to go back to.
     record: (change) => { history = recorded(history, change); tell() },
+    // Has A and B keep something more: `now()` says what it is and
+    // `put` brings it back.
+    also: (one) => { others.add(one); return () => others.delete(one) },
     undo: () => step(undone(history), (change) => change.before),
     redo: () => step(redone(history), (change) => change.after),
     get canUndo () { return history.past.length > 0 },
@@ -1288,9 +1297,14 @@ const makeSession = (store) => {
     // which starts as a copy: the first flip changes nothing.
     flip: () => {
       const now = [...store.get().values]
-      kept[slot] = now
+      const more = new Map([...others].map((one) => [one, one.now()]))
+      kept[slot] = { values: now, more }
       slot = slot === 'A' ? 'B' : 'A'
-      differences(now, kept[slot] ?? now).forEach(([i, v]) => put(i, v))
+      const to = kept[slot] ?? kept[slot === 'A' ? 'B' : 'A']
+      differences(now, to.values).forEach(([i, v]) => put(i, v))
+      to.more.forEach((was, one) => {
+        if (was !== more.get(one)) one.put(was)
+      })
       tell()
     }
   }
@@ -1330,6 +1344,53 @@ const settingHandle = (store, session, index) => {
       const moved = s.values[index] !== prev.values[index]
       if (moved || s.texts[index] !== prev.texts[index]) fn()
     })
+  }
+}
+
+// A handle on something that is no setting of the host's (a step of a
+// chain, one note of many), for any control to work as it works a
+// setting: `row` says what it is, in its own terms, `now()` where it
+// is, `put(plain)` moves it, and `on(fn)` has `fn` called when it has
+// moved. `said()`, if given, is its words, or nothing for the page to
+// find some. A finished gesture is a step in the same history as the
+// settings', and the host is told nothing.
+export const ownHandle = (session, row, { now, put, on, said }) => {
+  const whole = {
+    kind: 'range',
+    lo: 0,
+    hi: 1,
+    skew: 1,
+    unit: '',
+    decimals: 0,
+    step: 0,
+    about: '',
+    short: row.title,
+    ...row
+  }
+  whole.steps = whole.kind === 'list'
+    ? whole.choices.length - 1
+    : whole.step > 0 ? Math.round((whole.hi - whole.lo) / whole.step) : 0
+  whole.default = normOf(whole, row.default ?? 0)
+  let before = null
+  const begin = () => { before = now() }
+  const move = (norm) => {
+    const plain = plainOf(whole, snap(whole, norm))
+    if (plain !== now()) put(plain)
+  }
+  const end = () => session.record({ before, after: now(), put })
+  return {
+    own: true,
+    row: whole,
+    get value () { return normOf(whole, now()) },
+    get plain () { return now() },
+    get text () {
+      return said?.() || describe(whole, normOf(whole, now()))
+    },
+    begin,
+    move,
+    end,
+    set: (norm) => { begin(); move(norm); end() },
+    on
   }
 }
 
@@ -2094,7 +2155,7 @@ const shell = (handle, kind, opts, ...children) => {
   // Among values a control may take the room of more than one.
   if (opts.span) el.style.gridColumn = `span ${opts.span}`
   const { ui } = opts
-  if (ui) {
+  if (ui && !handle.own) {
     // A control that has no menu of its own still has this one.
     // A value opens its own, fuller one, and marks the event: this
     // waits a moment to see, since either may hear the click first.
@@ -2214,7 +2275,7 @@ export const value = (handle, opts = {}) => {
     event.kitMenu = true
     valueMenu(el, handle, out, opts.ui, [event.clientX, event.clientY])
   })
-  if (opts.ui) {
+  if (opts.ui && !handle.own) {
     const { session, store } = opts.ui
     const mark = () => {
       const locked = session.isLocked(handle.index)
@@ -2970,8 +3031,10 @@ const popup = (items, [x, y], first = 0) => {
 // What a right-click on a value offers.
 const valueMenu = (el, handle, out, ui, at) => {
   const { row } = handle
-  const locked = ui?.session.isLocked(handle.index)
-  const learn = ui?.store.get().learn
+  // Presets, controllers and links are for the host's settings.
+  const hosts = handle.own ? null : ui
+  const locked = hosts?.session.isLocked(handle.index)
+  const learn = hosts?.store.get().learn
   const cc = learn?.map[row.id]
   const waiting = learn?.waiting === row.id
   return popup([
@@ -2980,14 +3043,14 @@ const valueMenu = (el, handle, out, ui, at) => {
       () => handle.set(row.default)],
     ['Copy', 'copy', 'Ctrl C', () => copyValue(handle)],
     ['Paste', 'paste', 'Ctrl V', () => pasteValue(handle)],
-    ui && [locked ? 'Unlock' : 'Lock against presets', 'lock', '',
+    hosts && [locked ? 'Unlock' : 'Lock against presets', 'lock', '',
       () => ui.session.lock(handle.index, !locked)],
     // Only where the host side can hear a controller.
     learn && [waiting ? 'Stop waiting for a controller' : 'Learn a controller',
       'learn', '', () => post({ type: 'learn', id: waiting ? null : row.id })],
     learn && cc != null && [`Forget controller ${cc}`, 'close', '',
       () => post({ type: 'forget', id: row.id })],
-    ui && linkItem(ui, row.title, [handle])
+    hosts && linkItem(ui, row.title, [handle])
   ], at)
 }
 

@@ -3091,6 +3091,82 @@ test('rows of a product look the same in a task as in a drawer', async (
   }))
 })
 
+test('what is no setting of the host\'s is worked and undone as one is', async (
+  assert
+) => {
+  await onGallery('main', [], async (tab) => {
+    const state = () => tab.evaluate('({ ...window.own })')
+    await tab.evaluate(`import('./kit/kit.js').then(({ ownHandle, value }) => {
+      const own = window.own = { trim: 0, order: 'ab', heard: 0 }
+      const { session } = window.kit
+      const listeners = new Set()
+      const put = (key) => (to) => {
+        own[key] = to
+        listeners.forEach((fn) => fn())
+      }
+      const trim = ownHandle(session, {
+        key: 'own_trim', title: 'Step trim', lo: -24, hi: 24, unit: 'dB',
+        decimals: 1
+      }, {
+        now: () => own.trim,
+        put: put('trim'),
+        on: (fn) => listeners.add(fn),
+        said: () => own.trim === 3 && 'A third'
+      })
+      trim.on(() => { own.heard++ })
+      session.also({
+        now: () => own.order, put: put('order')
+      })
+      window.reorder = (to) => {
+        const before = own.order
+        put('order')(to)
+        session.record({ before, after: to, put: put('order') })
+      }
+      document.querySelector('.kit-values').append(value(trim))
+      return true
+    })`)
+    const [TRIM, SAID] = ['.kit-scrub', '.kit-value']
+      .map((sel) => `[data-key="own_trim"] ${sel}`)
+    const said = () => tab.evaluate(
+      `document.querySelector('${SAID}').textContent`)
+    const before = await tab.evaluate('window.posted.length')
+    assert.is(await said(), '0.0 dB')
+    await STEPS.dblclick(tab, [SAID])
+    await STEPS.type(tab, ['-6', 'Enter'])
+    assert.is((await state()).trim, -6)
+    assert.is(await said(), '-6.0 dB')
+    assert.true((await state()).heard > 0)
+    await STEPS.focus(tab, [TRIM])
+    await STEPS.key(tab, ['Delete'])
+    assert.is((await state()).trim, 0)
+    await tab.evaluate('window.reorder("ba") ?? true')
+
+    // Back through all three, and forward again.
+    await click(tab, '.kit-undo')
+    assert.is((await state()).order, 'ab')
+    await click(tab, '.kit-undo')
+    assert.is((await state()).trim, -6)
+    await click(tab, '.kit-undo')
+    assert.is((await state()).trim, 0)
+    await click(tab, '.kit-redo')
+    assert.is(await said(), '-6.0 dB')
+    await STEPS.dblclick(tab, [SAID])
+    await STEPS.type(tab, ['3', 'Enter'])
+    assert.is(await said(), 'A third')
+    await click(tab, '.kit-undo')
+
+    // A and B each keep it too.
+    await tab.evaluate('window.kit.session.flip() ?? true')
+    await tab.evaluate('window.reorder("b") ?? true')
+    await tab.evaluate('window.kit.session.flip() ?? true')
+    assert.is((await state()).order, 'ab')
+    await tab.evaluate('window.kit.session.flip() ?? true')
+    assert.is((await state()).order, 'b')
+    // None of it is the host's.
+    assert.is(await tab.evaluate('window.posted.length'), before)
+  })
+})
+
 test('a list of a product with nothing in it says so', async (assert) => {
   await onGallery('product', [], async (tab) => {
     const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {
