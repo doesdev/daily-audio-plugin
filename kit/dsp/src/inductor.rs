@@ -152,9 +152,10 @@ pub struct Inductor {
     // The coil: how hard it is pushed, what it is wound on.
     push: f64,
     iron: f32,
-    // Whether what the band adds is taken off a second winding, and
-    // what keeps that winding from passing a steady level.
+    // Whether what the band adds is taken off a second winding.
     tapped: bool,
+    // What keeps a shelf, and that winding, from leaving the sound
+    // standing off nought.
     coupling: Coupling,
     // What the circuit remembers: the flux in the coil and the
     // charge on the capacitor, each as the filter's sum.
@@ -250,6 +251,10 @@ impl Inductor {
                 (g * amp.sqrt(), k, amp * amp, lift, 1.0 - amp * amp)
             }
         };
+        if !self.tapped && self.low == 0.0 {
+            // Not run on a bell: a shelf made of one starts afresh.
+            self.coupling.reset();
+        }
         self.push = coil_push(coil, hz);
         self.iron = coil.iron.clamp(0.0, 1.0);
     }
@@ -344,13 +349,19 @@ impl Inductor {
         self.at = flux;
         self.reach = (flux * self.push + beside).hypot(around);
         let plain = self.through * x + self.lift * current + self.low * across;
-        let out = match self.tapped {
-            // Through a second winding: what the band adds comes by
-            // way of the core, which passes less of it the fuller it
-            // is, down to what a winding in air would get.
+        // A bell is never taken off the capacitor, and stands on nought
+        // by itself. What a shelf leaves standing is taken off, and so
+        // is what a second winding does.
+        let out = match self.tapped || self.low != 0.0 {
             true => {
                 let lift = plain - x;
-                let passed = lift / (1.0 + (1.0 / floor - 1.0) * full);
+                // Through a second winding what the band adds comes by
+                // way of the core, which passes less of it the fuller
+                // it is, down to what a winding in air would get.
+                let passed = match self.tapped {
+                    true => lift / (1.0 + (1.0 / floor - 1.0) * full),
+                    false => lift,
+                };
                 // Steel's losses move with the swing too, and leave an
                 // offset on the capacitor. What the lift would be with
                 // none is what the sound itself put there.
@@ -1264,6 +1275,41 @@ mod tests {
             }
             let under = 20.0 * (sum.abs() / n as f64 / (power / n as f64).sqrt()).log10();
             assert!(under < -60.0, "{level} on {iron}: {under:.0} dB");
+        }
+    }
+
+    #[test]
+    fn a_steel_shelf_leaves_nothing_standing_and_nor_does_any_other_band() {
+        // Steel's losses move with the swing, and on a lopsided note
+        // that leaves the capacitor standing off nought. A shelf is
+        // taken off the capacitor; a bell never is.
+        for kind in [CoilKind::LowShelf, CoilKind::HighShelf, CoilKind::Bell] {
+            for (gain_db, iron) in [(12.0, 1.0), (-12.0, 1.0), (12.0, 0.3), (12.0, 0.0)] {
+                for hz in [100.0, 1000.0] {
+                    let mut made = Inductor::new(RATE);
+                    let band = CoilBand {
+                        kind,
+                        hz,
+                        gain_db,
+                        q: 0.7,
+                    };
+                    made.set(&band, &coil(1.0, 500.0, iron));
+                    let n = RATE as usize;
+                    let (mut sum, mut power) = (0.0f64, 0.0f64);
+                    for i in 0..3 * n {
+                        let w = 2.0 * PI * 110.0 * i as f64 / RATE as f64;
+                        let x = 0.5 * (w.sin() + 0.5 * (2.0 * w + 0.9).sin());
+                        let y = made.next(x as f32) as f64;
+                        if i >= 2 * n {
+                            sum += y;
+                            power += y * y;
+                        }
+                    }
+                    let loud = (power / n as f64).sqrt();
+                    let under = 20.0 * (sum.abs() / n as f64 / loud).max(1e-12).log10();
+                    assert!(under < -60.0, "{band:?} on {iron}: {under:.0} dB");
+                }
+            }
         }
     }
 
