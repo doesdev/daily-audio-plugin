@@ -26,6 +26,7 @@ mod eq;
 mod follow;
 mod follower;
 mod frames;
+mod habit;
 mod inductor;
 mod least;
 mod level_match;
@@ -64,6 +65,7 @@ pub use eq::{
 pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, OF_STEREO};
 pub use follower::Follower;
 pub use frames::{Frames, Spectra};
+pub use habit::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
 pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,

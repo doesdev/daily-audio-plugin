@@ -1,5 +1,6 @@
 //! What is usual at each place in the bar, and the gain that follows
-//! from what is not.
+//! from what is not. Force of Habit was the first on it; `kit::round`
+//! says where in the round a block stands.
 //!
 //! A round (a beat, a bar, a few bars) is cut into cells, and each
 //! keeps the level usually heard there, in dB. The level now is read
@@ -109,7 +110,7 @@ fn smoothstep((from, to): (f32, f32), x: f32) -> f32 {
 
 /// The gain for a moment `off` dB from usual, where the furthest from
 /// usual this hit has been is `furthest`. The page works it out too
-/// (`ui/round.js`).
+/// (its `ui/round.js`).
 pub fn gain_db(off: f32, furthest: f32, asked: &Asked) -> f32 {
     let same = 1.0 - smoothstep(STRANGE, furthest.abs().max(off.abs()));
     let gain = match off > 0.0 {
@@ -403,5 +404,149 @@ impl Habit {
 impl Default for Habit {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A round of two seconds, a tick a millisecond.
+    const TICKS: usize = 2_000;
+
+    fn asked() -> Asked {
+        Asked {
+            tame: 1.0,
+            lift: 1.0,
+            range: 60.0,
+            new_hits: 0.0,
+            memory: 4,
+            slack: 8,
+            kept: false,
+        }
+    }
+
+    // A hit at each tick in `hits`, at its level in dB, falling 0.2 dB
+    // a tick from there.
+    fn level(tick: usize, hits: &[(usize, f32)]) -> f32 {
+        hits.iter()
+            .filter(|(at, _)| tick >= *at)
+            .map(|(at, db)| db - 0.2 * (tick - at) as f32)
+            .fold(FLOOR_DB, f32::max)
+    }
+
+    // Plays `rounds` rounds of `hits` and then one of `last`, and gives
+    // the gains of that one.
+    fn play(
+        habit: &mut Habit,
+        rounds: usize,
+        hits: &[(usize, f32)],
+        last: &[(usize, f32)],
+        asked: &Asked,
+    ) -> Vec<f32> {
+        for _ in 0..rounds {
+            for tick in 0..TICKS {
+                habit.next(
+                    level(tick, hits),
+                    Some(tick as f64 / TICKS as f64),
+                    4.0,
+                    TICKS as f64,
+                    asked,
+                );
+            }
+        }
+        (0..TICKS)
+            .map(|tick| {
+                habit.next(
+                    level(tick, last),
+                    Some(tick as f64 / TICKS as f64),
+                    4.0,
+                    TICKS as f64,
+                    asked,
+                )
+            })
+            .collect()
+    }
+
+    const BEAT: [(usize, f32); 4] = [(0, -6.0), (500, -12.0), (1_000, -6.0), (1_500, -12.0)];
+
+    fn most(gains: &[f32]) -> f32 {
+        gains
+            .iter()
+            .copied()
+            .fold(0.0, |a, b| if b.abs() > a.abs() { b } else { a })
+    }
+
+    #[test]
+    fn a_place_heard_for_the_first_time_is_not_moved() {
+        let gains = play(&mut Habit::new(), 0, &BEAT, &BEAT, &asked());
+        assert_eq!(most(&gains), 0.0);
+    }
+
+    #[test]
+    fn a_part_played_as_it_always_is_is_left_alone() {
+        let gains = play(&mut Habit::new(), 4, &BEAT, &BEAT, &asked());
+        assert!(most(&gains).abs() < 0.5, "moved by {}", most(&gains));
+    }
+
+    #[test]
+    fn a_hit_louder_than_its_place_usually_is_is_told_how_far() {
+        let mut louder = BEAT;
+        louder[1].1 = -6.0;
+        let gains = play(&mut Habit::new(), 4, &BEAT, &louder, &asked());
+        let moved = most(&gains);
+        assert!((moved + 6.0).abs() < 1.0, "moved by {moved}");
+    }
+
+    #[test]
+    fn a_quiet_beat_is_held_to_its_own_place_and_not_to_the_loud_one() {
+        // The second beat is always 6 dB under the first: as played,
+        // neither is moved, though one is far softer.
+        let gains = play(&mut Habit::new(), 4, &BEAT, &BEAT, &asked());
+        let second = &gains[400..900];
+        assert!(most(second).abs() < 0.5, "moved by {}", most(second));
+    }
+
+    #[test]
+    fn a_hit_where_there_usually_is_none_gets_only_its_share() {
+        let mut fill = BEAT.to_vec();
+        fill.push((1_250, -6.0));
+        for (share, want) in [(0.0, 0.0), (1.0, -1.0)] {
+            let asked = Asked {
+                new_hits: share,
+                ..asked()
+            };
+            let gains = play(&mut Habit::new(), 4, &BEAT, &fill, &asked);
+            let moved = most(&gains[1_150..1_450]);
+            match want < 0.0 {
+                true => assert!(moved < -20.0, "at {share}: moved by {moved}"),
+                false => assert!(moved.abs() < 0.5, "at {share}: moved by {moved}"),
+            }
+        }
+    }
+
+    #[test]
+    fn what_is_learned_is_written_and_read_back_to_half_a_decibel() {
+        let mut habit = Habit::new();
+        play(&mut habit, 3, &BEAT, &BEAT, &asked());
+        let mut bytes = vec![0u8; CELLS];
+        habit.write(&mut bytes);
+        let mut again = Habit::new();
+        again.read(4.0, &bytes);
+        assert!(again.any() && !again.is_of_another(4.0));
+        let mut back = vec![0u8; CELLS];
+        again.write(&mut back);
+        assert_eq!(bytes, back);
+        assert!(bytes.iter().any(|b| *b > 0));
+    }
+
+    #[test]
+    fn a_round_of_another_length_starts_again() {
+        let mut habit = Habit::new();
+        play(&mut habit, 3, &BEAT, &BEAT, &asked());
+        assert!(habit.is_of_another(8.0));
+        let gain = habit.next(-6.0, Some(0.1), 8.0, TICKS as f64, &asked());
+        assert_eq!(gain, 0.0);
+        assert_eq!(habit.beats(), 8.0);
     }
 }

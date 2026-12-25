@@ -204,6 +204,7 @@ const RUST = [
   'kit/dsp/src/transient_fit.rs', 'kit/dsp/src/ceiling.rs',
   'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs',
   'kit/dsp/src/dither.rs', 'kit/dsp/src/frames.rs', 'kit/dsp/src/partials.rs',
+  'kit/dsp/src/habit.rs', 'kit/core/src/round.rs',
   'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs'
 ]
 

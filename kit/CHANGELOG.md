@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- What is usual at each place in the bar is the kit's: `kit_dsp::Habit` learns it and says how far each moment strays from its own place, and `kit::round` says where in a beat, a bar or a few bars a block stands. Force of Habit was built on them and sounds as it did, to the sample.
 - A control can work something that is no setting of the host's (`ownHandle`), and what is done with it, or with anything else of a page's own, is undone in turn with the settings and kept by A and B.
 - A copy of a plugin, made to stand in for it or to be tried on, says nothing to the other instances and sends them no sound, so it is never offered beside the one it copies. One held by another plugin says which instance it is (`kit_clap::held`, `Held::uid`), so it can be looked at where it sits.
 - A plugin that holds others can say what it is made of now (`Hand::made_of`), and make its own copy ready for a test (`kit::look::copy`, `run_through`).

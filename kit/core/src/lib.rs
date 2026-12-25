@@ -24,6 +24,7 @@ pub mod link;
 pub mod look;
 mod param;
 mod plugin;
+pub mod round;
 mod runner;
 mod scope;
 pub mod send;
