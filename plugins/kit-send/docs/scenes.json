@@ -365,5 +365,312 @@
     "away"
    ]
   ]
+ },
+ {
+  "name": "chain",
+  "theme": "dark",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "side",
+     "data": {
+      "kind": "who",
+      "all": [
+       {
+        "kind": "ours",
+        "id": "101",
+        "uid": "1",
+        "plugin": "Undertow",
+        "track": "Bass",
+        "called": "",
+        "label": "Undertow on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "102",
+        "uid": "2",
+        "plugin": "Kit EQ",
+        "track": "Bass",
+        "called": "",
+        "label": "Kit EQ on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "103",
+        "uid": "3",
+        "plugin": "Kit Valve",
+        "track": "Bass",
+        "called": "",
+        "label": "Kit Valve on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "104",
+        "uid": "4",
+        "plugin": "Kit Introspect",
+        "track": "Master",
+        "called": "",
+        "label": "Kit Introspect on Master"
+       }
+      ]
+     }
+    }
+   ],
+   [
+    "tell",
+    {
+     "type": "side",
+     "data": {
+      "kind": "chain",
+      "chain": {
+       "steps": [
+        {
+         "kind": "ours",
+         "id": "101",
+         "uid": "1",
+         "plugin": "Undertow",
+         "track": "Bass",
+         "called": "",
+         "label": "Undertow on Bass"
+        },
+        {
+         "kind": "other",
+         "name": "The desk's equaliser",
+         "maker": "Somebody else",
+         "version": "",
+         "settings": "High shelf: 2 dB at 8 kHz\nLow cut: 40 Hz",
+         "notes": "Its output is at 0",
+         "pictures": []
+        },
+        {
+         "kind": "ours",
+         "id": "103",
+         "uid": "3",
+         "plugin": "Kit Valve",
+         "track": "Bass",
+         "called": "",
+         "label": "Kit Valve on Bass"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   [
+    "click",
+    ".kit-starts"
+   ],
+   [
+    "click",
+    {
+     "sel": ".chain-card",
+     "text": "The desk"
+    }
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "chain-light",
+  "theme": "light",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "side",
+     "data": {
+      "kind": "who",
+      "all": [
+       {
+        "kind": "ours",
+        "id": "101",
+        "uid": "1",
+        "plugin": "Undertow",
+        "track": "Bass",
+        "called": "",
+        "label": "Undertow on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "102",
+        "uid": "2",
+        "plugin": "Kit EQ",
+        "track": "Bass",
+        "called": "",
+        "label": "Kit EQ on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "103",
+        "uid": "3",
+        "plugin": "Kit Valve",
+        "track": "Bass",
+        "called": "",
+        "label": "Kit Valve on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "104",
+        "uid": "4",
+        "plugin": "Kit Introspect",
+        "track": "Master",
+        "called": "",
+        "label": "Kit Introspect on Master"
+       }
+      ]
+     }
+    }
+   ],
+   [
+    "tell",
+    {
+     "type": "side",
+     "data": {
+      "kind": "chain",
+      "chain": {
+       "steps": [
+        {
+         "kind": "ours",
+         "id": "101",
+         "uid": "1",
+         "plugin": "Undertow",
+         "track": "Bass",
+         "called": "",
+         "label": "Undertow on Bass"
+        },
+        {
+         "kind": "other",
+         "name": "The desk's equaliser",
+         "maker": "Somebody else",
+         "version": "",
+         "settings": "High shelf: 2 dB at 8 kHz\nLow cut: 40 Hz",
+         "notes": "Its output is at 0",
+         "pictures": []
+        },
+        {
+         "kind": "ours",
+         "id": "103",
+         "uid": "3",
+         "plugin": "Kit Valve",
+         "track": "Bass",
+         "called": "",
+         "label": "Kit Valve on Bass"
+        }
+       ],
+       "end": {
+        "kind": "ours",
+        "id": "104",
+        "uid": "4",
+        "plugin": "Kit Introspect",
+        "track": "Master",
+        "called": "",
+        "label": "Kit Introspect on Master"
+       }
+      }
+     }
+    }
+   ],
+   [
+    "click",
+    ".kit-starts"
+   ],
+   [
+    "click",
+    {
+     "sel": ".chain-card",
+     "text": "Kit Valve"
+    }
+   ],
+   [
+    "away"
+   ]
+  ]
+ },
+ {
+  "name": "chain-empty",
+  "theme": "dark",
+  "values": {
+   "input": 0.82,
+   "level": 0.82
+  },
+  "steps": [
+   [
+    "tell",
+    {
+     "type": "side",
+     "data": {
+      "kind": "who",
+      "all": [
+       {
+        "kind": "ours",
+        "id": "101",
+        "uid": "1",
+        "plugin": "Undertow",
+        "track": "Bass",
+        "called": "",
+        "label": "Undertow on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "102",
+        "uid": "2",
+        "plugin": "Kit EQ",
+        "track": "Bass",
+        "called": "",
+        "label": "Kit EQ on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "103",
+        "uid": "3",
+        "plugin": "Kit Valve",
+        "track": "Bass",
+        "called": "",
+        "label": "Kit Valve on Bass"
+       },
+       {
+        "kind": "ours",
+        "id": "104",
+        "uid": "4",
+        "plugin": "Kit Introspect",
+        "track": "Master",
+        "called": "",
+        "label": "Kit Introspect on Master"
+       }
+      ]
+     }
+    }
+   ],
+   [
+    "tell",
+    {
+     "type": "side",
+     "data": {
+      "kind": "chain",
+      "chain": {
+       "steps": []
+      }
+     }
+    }
+   ],
+   [
+    "click",
+    ".kit-starts"
+   ],
+   [
+    "away"
+   ]
+  ]
  }
 ]

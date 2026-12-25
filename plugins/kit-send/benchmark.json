@@ -24,7 +24,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit. The name, and whose sound is taken, are saved with the project but are not in the undo history."
+      "note": "Undo, redo and A/B from the kit. The name, whose sound is taken and the chain are saved with the project but are not in the undo history."
     },
     "explains": {
       "verdict": "meets",

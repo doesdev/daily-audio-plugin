@@ -100,7 +100,7 @@ Each setting that was moved while you watched, from what to what, and what that 
 
 ## Looking at a chain
 
-To look at several plugins as one, put Kit Send ahead of the first of them, open its Chain sheet and say what comes after it. Then pick that Kit Send in Kit Introspect.
+To look at several plugins as one, put Kit Send ahead of the first of them, press **Chain** and say what comes after it, in order. Then pick that Kit Send in Kit Introspect.
 
 The chain is drawn across the top, in order, with how much each of ours changes the level and what it costs. **All of it** shows the chain from one end to the other. Press any one of ours to look at that one alone, and All of it to come back.
 
@@ -148,7 +148,7 @@ If every plugin in the chain is ours, the tests are silent here too: copies of t
 
 **The line is dots.** The music has too little at those pitches to be sure. Look back further, or turn Tests on.
 
-**The chain has no end.** The plugin Kit Send says the chain ends at is not open. Open Kit Send's Chain sheet and choose where it ends.
+**The chain has no end.** The plugin Kit Send says the chain ends at is not open. Press **Chain** in Kit Send and choose where it ends.
 
 ## Sending
 
