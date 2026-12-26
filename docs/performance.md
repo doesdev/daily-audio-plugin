@@ -146,7 +146,7 @@ Measured on 3 December 2026, when Stillroom put the kit's room in a plugin for t
 | A reset, as built | | 0.26 to 0.30 ms |
 | A reset, marking the lines empty | microseconds | microseconds |
 
-At 96 kHz the room alone took a tenth of a core, the whole of the suite's budget, so above 64 kHz it now runs at half the host's rate between the oversampler's half-band filters (`docs/reverb.md` has what that does and does not change). Of its cost at 48 kHz then, the lines' loss filters (64 second order filters in doubles a sample) are about a third, the four wandering lines a fifth, and the diffuser and the loop's own reading and mixing the rest.
+At 96 kHz the room alone took a tenth of a core, the whole of the suite's budget, so above 64 kHz it now runs at half the host's rate between the oversampler's half-band filters (`docs/reverb.md` has what that does and does not change). Of its cost at 48 kHz then, the lines' loss filters (64 second order filters in doubles a sample) are about a third, the wandering lines a fifth, and the diffuser and the loop's own reading and mixing the rest.
 
 That last share was the one to go after. Each of the eighty delay lines (sixteen in each of four diffuser steps, sixteen in the loop) had memory of its own and was read between two samples along a curve whether or not its length was a whole number, which it nearly always is. Kept as one block of memory a step, a sample of each line side by side, and read whole where whole, the same room in a release build went from 4.0% to 1.4% at 48 kHz (best of seven runs of four seconds, taken twice, old and new by turns). No measure of the sound moved, and the wandering lines, read through an allpass now, hold their top better than before (`docs/reverb.md`).
 

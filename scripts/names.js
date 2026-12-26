@@ -48,7 +48,8 @@ export const OTHERS = [
   'Teletronix', 'LA-2A', '1176', 'Urei', 'Studer', 'Ampex', 'Lexicon',
   'EMT', 'Marshall', 'Fender', 'Vox', 'Moog', 'Leslie', 'Hammond',
   'Sonnox', 'Weiss', 'Plugin Alliance', 'Native Instruments', 'JUCE',
-  'Vital Audio', 'Toontrack', 'Ravine DSP', 'Inter::State', 'PatchWork',
+  'Vital Audio', 'Surge XT', 'OD Examer', 'Kushview', 'Toontrack',
+  'Ravine DSP', 'Inter::State', 'PatchWork',
   'Applied Acoustics', 'Multiphonics',
   'Metaplugin', 'StudioRack', 'Chainix', 'Remi Blaze', 'dime',
   'time off audio',
@@ -89,6 +90,7 @@ export const OTHERS = [
 export const NOT_PRODUCTS = [
   /^ITU-R/, /DAFx/, /JAES/, /published/, /feedback delay network/,
   /^Rnonlin/, /^JUCE$/, /Cubase/, /^Ableton Live$/, /^Logic Pro/,
+  /^Pro Tools$/, /^HAAQI$/,
   /^dime\[mb\]$/,
   // The authors of a paper are not a product.
   /^Defraene, /,

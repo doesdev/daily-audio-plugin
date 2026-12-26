@@ -5,18 +5,18 @@
     {
       "who": "Blue Cat's Connector",
       "does": "Paid. Audio and MIDI streamed between its own instances, in one program, several, or over a network, with resampling and drift made up for, latency made up for and told to the host, no delay within one program where the order allows, and since version 1.5 a render that waits for the other end. A sender and a receiver are each an instance of it",
-      "source": "https://www.bluecataudio.com/Products/Product_Connector/"
+      "source": "https://www.bluecataudio.com/Doc/Product_Connector/"
     },
     {
       "who": "DDMF SendIt",
       "does": "Comes with Metaplugin, paid. A sender on one track and a receiver on another, joined by a channel number, so a kick can reach a compressor's sidechain with nothing routed in the host",
-      "source": "https://www.soundonsound.com/reviews/ddmf-metaplugin-3"
+      "source": "https://www.ddmf.eu/pdfmanuals/MetapluginManual.pdf"
     }
   ],
   "points": {
     "picture": {
       "verdict": "exceeds",
-      "note": "The track by pitch with what of it is sent drawn solid, and a line to each plugin that takes it, by name. The leaders show a list and a level."
+      "note": "The track by pitch with what of it is sent drawn solid, and a line to each plugin that takes it, by name. The leaders show a channel or a port and a level, and no list of what is joined."
     },
     "precision": {
       "verdict": "meets",

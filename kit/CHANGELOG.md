@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-26
 
+- Every benchmark was looked at again: what is said of each leader, whether the tests named prove what is claimed, and the verdict. Of 83, 30 meet the leaders and 53 are under, where 46 and 37 had been written and one was said to be past them. What is worth closing first is in `docs/gaps.md`, and it opens with faults: changing the oversampling rate under a core with a memory is heard in the low end, and level matching turns down what rings on.
+- Each of the kit's benchmarks says when its leaders were last looked up (`looked`), the check lists any older than half a year, and no two entries may have the same name.
 - A preset can carry more than settings (`Plugin::CARRIES`, `Side::given`, `ui.presets.carries` and `given`; `docs/decisions/0023`): a plugin says which of its parts are the sound's, and they are saved in a person's presets, come back from what a song used and from a copy in the host's own list, and load with the settings as one step to undo. Kit Chain is the first to have it.
 - Tidy knows what a plugin keeps beside its settings: one that has something is never "as it starts, with nothing moved", and two that differ only in that are not the same. A preset of your own that was tidied away comes back from its own file, with everything that was in it.
 - `npm run format` formats every crate a few at a time, and the check looks at them so. `cargo fmt --all` names every file in one command, and with this many plugins that is more than Windows takes when the repository is in a folder with a long path.

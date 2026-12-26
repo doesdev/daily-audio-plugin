@@ -31,4 +31,4 @@ Against Plugindoctor, by `docs/design.md`'s seven:
 - Character: the house look; a meter wants no more.
 - Presets: four, one for each thing it is likely to be opened for.
 
-Where it is under: another maker's plugin can only be tested out loud, where Plugindoctor loads it and measures it in silence; what such a plugin costs cannot be seen; there is no listening to the difference alone; and no hardware loop.
+Where it is under: another maker's plugin can only be tested out loud, where Plugindoctor loads it and measures it in silence; what such a plugin costs cannot be seen; there is no listening to the difference alone; no picture that can be zoomed; and no hardware loop.

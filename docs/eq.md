@@ -1,111 +1,40 @@
 # The equaliser
 
-`kit_dsp::Eq` is the kit's equaliser: up to twenty-four bands, each
-a bell, a low or high shelf, a low or high cut, a notch, a band pass,
-a tilt or an all pass, on both sides of the sound or on the left,
-the right, the middle or the sides alone. This is why it is built as
-it is, what it was measured to do, and where it is under the best.
+`kit_dsp::Eq` is the kit's equaliser: up to twenty-four bands, each a bell, a low or high shelf, a low or high cut, a notch, a band pass, a tilt or an all pass, on both sides of the sound or on the left, the right, the middle or the sides alone. This is why it is built as it is, what it was measured to do, and where it is under the best.
 
-The owner asked for it on 4 December 2026: the kit used filters
-everywhere and had no equaliser, and what goes before and after the
-kit's reverb wants one. The research that set its scope compared
-FabFilter Pro-Q 4, Kirchhoff-EQ, ZL Equalizer 2, TDR Nova and a
-dozen more, and the papers they are built on.
+The owner asked for it on 4 December 2026: the kit used filters everywhere and had no equaliser, and what goes before and after the kit's reverb wants one. The research that set its scope compared FabFilter Pro-Q 4, Kirchhoff-EQ, ZL Equalizer 2, TDR Nova and a dozen more, and the papers they are built on.
 
 ## What is in it now, and what is not
 
-This is the sound: the bands, their fitting, their easing, and the
-curve. It has no face yet and no plugin uses it. The owner's order
-of 4 December is to drive the kit's equaliser through its stages
-before any plugin takes it: first the top put right (done, below),
-then bands that follow the sound's level (done, below), then
-linear phase (done, below). After those come the editor's sheet for it (drawn on
-the design canvas first), the cuts and the full equaliser before and
-after the room in Kit Room, and Kit EQ, the equaliser alone and
-free.
+This is the sound: the bands, their fitting, their easing, and the curve. It has no face yet and no plugin uses it. The owner's order of 4 December is to drive the kit's equaliser through its stages before any plugin takes it: first the top put right (done, below), then bands that follow the sound's level (done, below), then linear phase (done, below). After those come the editor's sheet for it (drawn on the design canvas first), the cuts and the full equaliser before and after the room in Kit Room, and Kit EQ, the equaliser alone and free.
 
-It becomes a tool in `scripts/benchmarks.js`'s `TOOLS` when it has
-settings a plugin can take and a sheet on the page; then the whole
-line-up is looked at again, as `docs/daily-run.md` says.
+It becomes a tool in `scripts/benchmarks.js`'s `TOOLS` when it has settings a plugin can take and a sheet on the page; then the whole line-up is looked at again, as `docs/daily-run.md` says.
 
 ## Curves that keep their shape
 
-A filter is usually made by the bilinear transform, which folds the
-whole of pitch, up to no limit, into what a sample rate can hold.
-The fold is gentle low down and severe near half the rate. A bell
-at 10 kHz at 44.1 kHz comes out narrower than asked on its upper
-side and as much as 3.8 dB off the curve an analog circuit would
-give (12 dB up, Q 1); a high shelf falls short; a high cut falls
-too fast. Every serious equaliser now fixes this, and says so.
+A filter is usually made by the bilinear transform, which folds the whole of pitch, up to no limit, into what a sample rate can hold. The fold is gentle low down and severe near half the rate. A bell at 10 kHz at 44.1 kHz comes out narrower than asked on its upper side and as much as 3.8 dB off the curve an analog circuit would give (12 dB up, Q 1); a high shelf falls short; a high cut falls too fast. Every serious equaliser now fixes this, and says so.
 
-Here each section is fitted to the analog curve, after Martin
-Vicanek ("Matched Second Order Digital Filters", 2016, and "Matched
-Two-Pole Digital Shelving Filters"). The poles go where the analog
-circuit's ringing would put them once sampled. The numerator is
-then solved, in closed form, so that the curve is right at chosen
-points: for a bell, at the bottom, at its peak, and level at its
-peak; for a cut, at the bottom or the top and at its corner; for a
-shelf, at the bottom, the top and two pitches between. First order
-sections (6 dB an octave) have pole and zero both solved, to be
-right at the bottom, the corner and the top.
+Here each section is fitted to the analog curve, after Martin Vicanek ("Matched Second Order Digital Filters", 2016, and "Matched Two-Pole Digital Shelving Filters"). The poles go where the analog circuit's ringing would put them once sampled. The numerator is then solved, in closed form, so that the curve is right at chosen points: for a bell, at the bottom, at its peak, and level at its peak; for a cut, at the bottom or the top and at its corner; for a shelf, at the bottom, the top and two pitches between. First order sections (6 dB an octave) have pole and zero both solved, to be right at the bottom, the corner and the top.
 
-A cut is made as the lift of the same size turned over, so a cut
-undoes a lift exactly: 9 dB up and 9 dB down at the same place is
-nothing, to a ten thousandth of a dB.
+A cut is made as the lift of the same size turned over, so a cut undoes a lift exactly: 9 dB up and 9 dB down at the same place is nothing, to a ten thousandth of a dB.
 
-Under 0.003 radians a sample (23 Hz at 48 kHz, 92 Hz at 192 kHz)
-the usual way is already exact to the sixth place and the fitted
-way is taking small differences of large numbers, so the lowest
-sections are made the usual way.
+Under 0.003 radians a sample (23 Hz at 48 kHz, 92 Hz at 192 kHz) the usual way is already exact to the sixth place and the fitted way is taking small differences of large numbers, so the lowest sections are made the usual way.
 
 ### Putting the top right
 
-A fitted section is right at the bottom, at its own pitch and nearly
-everywhere, and a little out toward half the rate: no second order
-section can follow an analog curve all the way there, and the best
-any one can do on the widest, tallest bell is about 0.3 dB. The
-first version of this stopped there, 1.2 dB out at worst.
+A fitted section is right at the bottom, at its own pitch and nearly everywhere, and a little out toward half the rate: no second order section can follow an analog curve all the way there, and the best any one can do on the widest, tallest bell is about 0.3 dB. The first version of this stopped there, 1.2 dB out at worst.
 
-What a band is out by is smooth, and much the same shape for every
-band: a lean at the very top. So what all the bands on one part of
-the sound are out by together is put right by one more second order
-section after them. It is found by least squares at twelve pitches
-up to 20 kHz, level at the bottom, done a few times over with each
-pass weighing by the last (Sanathanan and Koerner's way), with a
-small pull toward doing nothing that is made stronger only if the
-lightest gives no usable section. It costs one section however many
-bands there are, is eased like any band, and is worked out again at
-most every 64 samples while bands are moving.
+What a band is out by is smooth, and much the same shape for every band: a lean at the very top. So what all the bands on one part of the sound are out by together is put right by one more second order section after them. It is found by least squares at twelve pitches up to 20 kHz, level at the bottom, done a few times over with each pass weighing by the last (Sanathanan and Koerner's way), with a small pull toward doing nothing that is made stronger only if the lightest gives no usable section. It costs one section however many bands there are, is eased like any band, and is worked out again at most every 64 samples while bands are moving.
 
-Two fits were changed so that what is left is that one smooth lean
-and nothing else. A bell above 350 Hz is fitted at the bottom, at
-its peak and an octave under its peak, where Vicanek's is fitted at
-its peak alone and leaves a bell near the top out on its lower side
-too. A high cut section is fitted at the bottom, at its corner and
-half as high again, on its slope, and a 6 dB low cut to how it rises
-from the bottom and at its corner.
+Two fits were changed so that what is left is that one smooth lean and nothing else. A bell above 350 Hz is fitted at the bottom, at its peak and an octave under its peak, where Vicanek's is fitted at its peak alone and leaves a bell near the top out on its lower side too. A high cut section is fitted at the bottom, at its corner and half as high again, on its slope, and a 6 dB low cut to how it rises from the bottom and at its corner.
 
-A high cut put high has a section more of its own. Its sharpest
-sections ring at the corner, and near half the rate their fits are
-out there in a way that is nothing like a lean: at 96 dB an octave
-and 14 kHz, 1.45 dB in the first 20 dB of the cut. So what all its
-sections together are out by round the corner is fitted, by the same
-least squares, with one more section, which is kept only if it
-brings the cut nearer at twice as many pitches as it was fitted at.
-That is 0.34 dB at 14 kHz, and half a dB at worst from 8 to 18 kHz.
-Making such a cut takes 6 microseconds where a cut lower down takes
-half of one.
+A high cut put high has a section more of its own. Its sharpest sections ring at the corner, and near half the rate their fits are out there in a way that is nothing like a lean: at 96 dB an octave and 14 kHz, 1.45 dB in the first 20 dB of the cut. So what all its sections together are out by round the corner is fitted, by the same least squares, with one more section, which is kept only if it brings the cut nearer at twice as many pitches as it was fitted at. That is 0.34 dB at 14 kHz, and half a dB at worst from 8 to 18 kHz. Making such a cut takes 6 microseconds where a cut lower down takes half of one.
 
-Putting the top right for the whole equaliser at once, with one
-section, is the kit's own way; nothing published was found that
-does it.
+Putting the top right for the whole equaliser at once, with one section, is the kit's own way; nothing published was found that does it.
 
 ### How near
 
-The furthest a band strays from its analog self, in dB, at any
-pitch up to 20 kHz where the analog curve is above 40 dB down. Each
-figure is the worst over 18 dB of gain either way, widths from
-Q 0.3 to 10, and every slope, by where the band is put.
+The furthest a band strays from its analog self, in dB, at any pitch up to 20 kHz where the analog curve is above 40 dB down. Each figure is the worst over 18 dB of gain either way, widths from Q 0.3 to 10, and every slope, by where the band is put.
 
 At 44.1 kHz:
 
@@ -119,23 +48,15 @@ At 44.1 kHz:
 | Band pass | 1.15 | 1.42 | 0.62 | 0.97 |
 | Notch | 0.00 | 0.03 | 0.25 | 0.95 |
 
-Before the top was put right the same table read 1.19 for a bell,
-0.50 for a shelf, 5.74 for a high cut, 2.51 for a low cut and 5.90
-for a notch.
+Before the top was put right the same table read 1.19 for a bell, 0.50 for a shelf, 5.74 for a high cut, 2.51 for a low cut and 5.90 for a notch.
 
-At 48 kHz a bell is within 0.10 dB wherever it is put. At 96 kHz a
-bell is within 0.01, and nothing strays more than 0.35 (the high
-cut); at 192 kHz everything is within 0.09.
+At 48 kHz a bell is within 0.10 dB wherever it is put. At 96 kHz a bell is within 0.01, and nothing strays more than 0.35 (the high cut); at 192 kHz everything is within 0.09.
 
-Eight bells, shelves and tilts thrown anywhere at 44.1 kHz, forty
-times over, are together within 0.10 dB of their analog selves added
-up, at every pitch to 20 kHz.
+Eight bells, shelves and tilts thrown anywhere at 44.1 kHz, forty times over, are together within 0.10 dB of their analog selves added up, at every pitch to 20 kHz.
 
 ### What twice the rate would buy
 
-Measured on 5 December, for a render setting that was asked about
-and not built. The same table with the bands run at 88.2 kHz, which
-is a 44.1 kHz session at twice its rate:
+Measured on 5 December, for a render setting that was asked about. It has been built since: Kit EQ runs its bands so in a render. The same table with the bands run at 88.2 kHz, which is a 44.1 kHz session at twice its rate:
 
 | | to 1 kHz | to 5 kHz | to 10 kHz | to 16 kHz |
 |---|---|---|---|---|
@@ -149,17 +70,9 @@ is a 44.1 kHz session at twice its rate:
 
 So the bands themselves would be three to ten times nearer.
 
-What it takes to get there was measured on 7 December, with the
-bands at twice the rate inside the kit's `Twice`
-(`cargo run --release -p kit-dsp --example eq_twice`). An earlier
-note here said an equaliser would lose its top through the
-oversampler's filters. That was wrong: only what the bands change
-goes through the filters, and the sound itself goes round them,
-late and whole. So what is lost above the filters' edge is the
-bands' doing, not the sound.
+What it takes to get there was measured on 7 December, with the bands at twice the rate inside the kit's `Twice` (`cargo run --release -p kit-dsp --example eq_twice`). An earlier note here said an equaliser would lose its top through the oversampler's filters. That was wrong: only what the bands change goes through the filters, and the sound itself goes round them, late and whole. So what is lost above the filters' edge is the bands' doing, not the sound.
 
-How far from the true curve a band near the top is, in dB, as it is
-and at twice the rate with a render's filter, in a 44.1 kHz session:
+How far from the true curve a band near the top is, in dB, as it is and at twice the rate with a render's filter, in a 44.1 kHz session:
 
 | | 10 kHz | 16 kHz | 18 kHz | 19 kHz | 20 kHz |
 |---|---|---|---|---|---|
@@ -172,184 +85,61 @@ and at twice the rate with a render's filter, in a 44.1 kHz session:
 | High cut at 12 kHz, as it is | 0.07 | 0.06 | 0.09 | 0.04 | 0.11 |
 | at twice | 0.00 | 0.00 | 0.00 | 0.00 | 0.03 |
 
-At twice the rate the curve is the true one to 19 kHz, and at 20 kHz
-it is out by up to 0.13 dB, where the filter ends. In a 48 kHz
-session it is the true one all the way to 20 kHz, within 0.01 dB. It
-is late by 53 samples, 1.2 ms, which a host is told. And it costs,
-both sides, 0.35% of a core for one band where it was 0.08%, and
-0.9% for eight where it was 0.34%: most of it the way up and back,
-which is paid once however many bands there are.
+At twice the rate the curve is the true one to 19 kHz, and at 20 kHz it is out by up to 0.13 dB, where the filter ends. In a 48 kHz session it is the true one all the way to 20 kHz, within 0.01 dB. It is late by 53 samples, 1.2 ms, which a host is told. And it costs, both sides, 0.35% of a core for one band where it was 0.08%, and 0.9% for eight where it was 0.34%: most of it the way up and back, which is paid once however many bands there are.
 
-Kit EQ does this in a render set to Best, with the phase as filters,
-at 44.1 and 48 kHz: there the cost does not matter. In linear phase
-the curve is already as drawn to the top, and at 88.2 kHz and over
-it is near enough as it is. A band that listens to the sidechain
-hears each sample of it twice, which is not the sidechain taken to
-twice the rate; its level is read the same.
+Kit EQ does this in a render set to Best, with the phase as filters, at 44.1 and 48 kHz: there the cost does not matter. In linear phase the curve is already as drawn to the top, and at 88.2 kHz and over it is near enough as it is. A band that listens to the sidechain hears each sample of it twice, which is not the sidechain taken to twice the rate; its level is read the same.
 
 What the figures left over a quarter of a dB are:
 
-- The high cut's and the band pass's are far down their slopes. A
-  cut of 96 dB an octave falls 1 dB in a hundredth of an octave, so
-  a curve a hair to one side reads as dB. Counted only where the
-  analog cut is above 20 dB down, a high cut put anywhere from 8 to
-  18 kHz is within 0.20 dB at 24 dB an octave, 0.28 at 48 and 0.50
-  at 96; a band pass within 0.10 to 10 kHz.
+- The high cut's and the band pass's are far down their slopes. A cut of 96 dB an octave falls 1 dB in a hundredth of an octave, so a curve a hair to one side reads as dB. Counted only where the analog cut is above 20 dB down, a high cut put anywhere from 8 to 18 kHz is within 0.20 dB at 24 dB an octave, 0.28 at 48 and 0.50 at 96; a band pass within 0.10 to 10 kHz.
 - The notch's is a wide notch (Q 0.3) put above 10 kHz.
 
-FabFilter says its zero latency mode is "nearly perfect, except for
-a small deviation above 18 kHz" for a 15 kHz bell; neither it nor
-Kirchhoff-EQ publishes a figure. A 15 kHz bell here, 12 dB up at
-Q 1, is within a tenth of a dB all the way to 20 kHz at 44.1 kHz,
-with no latency and while it can be moved every sample; ZL Equalizer 2's matched structures come with a warning not
-to automate them. So on bells, shelves and the low cut this is at
-least level with what the leaders say of themselves, and it is the
-only one of them that says how near in numbers.
+FabFilter says its zero latency mode is "nearly perfect, except for a small deviation above 18 kHz" for a 15 kHz bell; neither it nor Kirchhoff-EQ publishes a figure. A 15 kHz bell here, 12 dB up at Q 1, is within a tenth of a dB all the way to 20 kHz at 44.1 kHz, with no latency and while it can be moved every sample; ZL Equalizer 2's matched structures come with a warning not to automate them. So on bells, shelves and the low cut this is at least level with what the leaders say of themselves, and it is the only one of them that says how near in numbers.
 
 ## A band can be moved every sample
 
-The five numbers a fitted section is usually written as cannot be
-moved while sound goes through: the filter they make clicks, and
-can blow up. Here every fitted section is turned into the state
-variable filter the kit already has (`Svf`, the trapezoidal form
-after Zavalishin and Simper), which has been shown to stay a filter
-however it is moved (Wishnick, "Time-Varying Filters for Musical
-Applications", 2014). Any pair of poles inside the circle is some
-speed and damping of that filter, and its three outputs span every
-numerator, so nothing is lost in the turning. That turning is the
-kit's own sum, not a published one, and the tests under are what
-hold it up.
+The five numbers a fitted section is usually written as cannot be moved while sound goes through: the filter they make clicks, and can blow up. Here every fitted section is turned into the state variable filter the kit already has (`Svf`, the trapezoidal form after Zavalishin and Simper), which has been shown to stay a filter however it is moved (Wishnick, "Time-Varying Filters for Musical Applications", 2014). Any pair of poles inside the circle is some speed and damping of that filter, and its three outputs span every numerator, so nothing is lost in the turning. That turning is the kit's own sum, not a published one, and the tests under are what hold it up.
 
-A move is eased: each number of each section goes through two
-smoothers of 3 ms, one after the other, so a move starts gently and
-ends gently and is nearly all there in 20 ms. Asked for something
-new on the way, it simply follows.
+A move is eased: each number of each section goes through two smoothers of 3 ms, one after the other, so a move starts gently and ends gently and is nearly all there in 20 ms. Asked for something new on the way, it simply follows.
 
-A filter that rings, swept a long way at once, carries its ringing
-with it and is heard as a chirp, and one kind of filter has no half
-way to another. So a band thrown more than an octave in one go, or
-changed in kind, slope or side, is eased out to nothing where it
-stands and eased in where it is going, about 35 ms each. A band
-dragged or automated moves a little at a time and glides. A section
-that comes in while sound is going starts as if that sound had
-always been there, or it would ring at its own pitch as it came in.
+A filter that rings, swept a long way at once, carries its ringing with it and is heard as a chirp, and one kind of filter has no half way to another. So a band thrown more than an octave in one go, or changed in kind, slope or side, is eased out to nothing where it stands and eased in where it is going, about 35 ms each. A band dragged or automated moves a little at a time and glides. A section that comes in while sound is going starts as if that sound had always been there, or it would ring at its own pitch as it came in.
 
 What was measured:
 
-- Four bands, every setting of each thrown somewhere else every
-  50 ms under a 60 Hz note: what reaches the top of the spectrum is
-  about 60 dB under full scale, and is the note itself changing level by
-  tens of dB in milliseconds. With nothing eased the same throws
-  put the top at full scale.
-- A bell of Q 20 swept from 20 Hz to 20 kHz and back twenty times a
-  second, set anew every sample, with its gain swinging 24 dB
-  either way: bounded, at 44.1 and 96 kHz.
-- Every corner of every setting at rates from 1 kHz to 768 kHz is a
-  filter.
+- Four bands, every setting of each thrown somewhere else every 50 ms under a 60 Hz note: what reaches the top of the spectrum is about 60 dB under full scale, and is the note itself changing level by tens of dB in milliseconds. With nothing eased the same throws put the top at full scale.
+- A bell of Q 20 swept from 20 Hz to 20 kHz and back twenty times a second, set anew every sample, with its gain swinging 24 dB either way: bounded, at 44.1 and 96 kHz.
+- Every corner of every setting at rates from 1 kHz to 768 kHz is a filter.
 
 ## Bands that follow the level
 
-A bell, a shelf or a tilt can be dynamic (`EqBand::dynamic`, an
-`EqDynamic`): its gain moves away from where it was set as the
-sound gets loud where the band is listening, and comes back.
+A bell, a shelf or a tilt can be dynamic (`EqBand::dynamic`, an `EqDynamic`): its gain moves away from where it was set as the sound gets loud where the band is listening, and comes back.
 
-- **Threshold** is the level where it starts to move, in dB against
-  full scale, a steady tone reading its peak. **Range** is how far
-  the gain moves at most and which way: down turns the band down as
-  the sound gets louder, up turns it up. **Reach** is how many dB
-  past the threshold the level is when all of the range has been
-  moved, and the gain is eased into and out of that stretch, so
-  there is no corner at either end. There is no ratio to work out:
-  the three numbers are what happens.
-- **Attack** and **release** are how fast it moves away and comes
-  back, in ms.
-- **Below** turns it round: the gain moves as the level falls under
-  the threshold. That is bringing up what is quiet, or closing down
-  what has died away.
-- **Relative** takes the level against the whole sound's (over
-  50 ms), so 0 dB is a band as loud as everything together. The
-  band then does the same to a loud take and a quiet one, and to
-  the chorus and the verse, which a fixed threshold never does.
-- **Keyed** listens to a second sound given to `next_keyed`: the
-  kick ducking the bass's bottom, and nothing else of it.
-- It listens to its own part of the spectrum: a bell round its
-  pitch, as wide as itself, through two filters in a row so that a
-  loud sound far from the band is 12 dB an octave down and not 6; a
-  low shelf to what is under its pitch and a high shelf to what is
-  over. **Listen** points it at another pitch instead.
+- **Threshold** is the level where it starts to move, in dB against full scale, a steady tone reading its peak. **Range** is how far the gain moves at most and which way: down turns the band down as the sound gets louder, up turns it up. **Reach** is how many dB past the threshold the level is when all of the range has been moved, and the gain is eased into and out of that stretch, so there is no corner at either end. There is no ratio to work out: the three numbers are what happens.
+- **Attack** and **release** are how fast it moves away and comes back, in ms.
+- **Below** turns it round: the gain moves as the level falls under the threshold. That is bringing up what is quiet, or closing down what has died away.
+- **Relative** takes the level against the whole sound's (over 50 ms), so 0 dB is a band as loud as everything together. The band then does the same to a loud take and a quiet one, and to the chorus and the verse, which a fixed threshold never does.
+- **Keyed** listens to a second sound given to `next_keyed`: the kick ducking the bass's bottom, and nothing else of it.
+- It listens to its own part of the spectrum: a bell round its pitch, as wide as itself, through two filters in a row so that a loud sound far from the band is 12 dB an octave down and not 6; a low shelf to what is under its pitch and a high shelf to what is over. **Listen** points it at another pitch instead.
 
-A dynamic band is not made anew every sample, which costs half a
-percent of a core a band, and it is not the cheap form either (the
-sound plus some of a band pass of it), whose curve is a different
-shape from the band that was set and lopsided between lift and
-cut. It is made at seventeen gains across its range, with the same
-fitting as any band, and run as whichever two it is between, mixed.
-Held anywhere in its range it is within 0.06 dB of the same band
-set to that gain outright, at every pitch, and nearer for a
-narrower range. So what is drawn at the gain it has moved to
-(`Eq::moved_db` says how far) is what is heard, and it adds no
-latency.
+A dynamic band is not made anew every sample, which costs half a percent of a core a band, and it is not the cheap form either (the sound plus some of a band pass of it), whose curve is a different shape from the band that was set and lopsided between lift and cut. It is made at seventeen gains across its range, with the same fitting as any band, and run as whichever two it is between, mixed. Held anywhere in its range it is within 0.06 dB of the same band set to that gain outright, at every pitch, and nearer for a narrower range. So what is drawn at the gain it has moved to (`Eq::moved_db` says how far) is what is heard, and it adds no latency.
 
-What was measured: a tone 20 dB under the threshold is left alone,
-one half way up the reach is turned down half the range and one
-well over all of it, each within 0.3 dB. A bell at 3 kHz is not
-moved by a tone at 100 Hz 3 dB under full scale. The gain is 63% of
-the way in the attack time and back in the release time, each
-within a half and twice, from 2 ms to 800. A relative band moves
-the same, within 0.2 dB, for a take turned down 30 dB. A band
-working 12 dB with a 1 ms attack on a 100 Hz note that swells four
-times a second leaves the top of the spectrum 88 dB down.
+What was measured: a tone 20 dB under the threshold is left alone, one half way up the reach is turned down half the range and one well over all of it, each within 0.3 dB. A bell at 3 kHz is not moved by a tone at 100 Hz 3 dB under full scale. The gain is 63% of the way in the attack time and back in the release time, each within a half and twice, from 2 ms to 800. A relative band moves the same, within 0.2 dB, for a take turned down 30 dB. A band working 12 dB with a 1 ms attack on a 100 Hz note that swells four times a second leaves the top of the spectrum 88 dB down.
 
-One dynamic bell costs 0.36% of a core at 48 kHz, against 0.10% for
-one that stays put: the listening, a logarithm a sample, and the
-mixing.
+One dynamic bell costs 0.36% of a core at 48 kHz, against 0.10% for one that stays put: the listening, a logarithm a sample, and the mixing.
 
 ## Linear phase
 
-`Eq::linear(rate, ms)` is the equaliser with every pitch equally
-late: `ms` thousandths of a second, which `latency()` gives in
-samples for the host. Nothing is smeared in time, a little of every
-sound arrives before it, and it is not better than the ordinary
-way, only different: for mastering, and for anything laid in
-parallel with itself.
+`Eq::linear(rate, ms)` is the equaliser with every pitch equally late: `ms` thousandths of a second, which `latency()` gives in samples for the host. Nothing is smeared in time, a little of every sound arrives before it, and it is not better than the ordinary way, only different: for mastering, and for anything laid in parallel with itself.
 
-The bands are not run as filters there. What they come to at every
-pitch is worked out as a level, from their analog curves, and
-turned into one long filter that is the same forwards and
-backwards, which the kit's long-filter engine (`Bands`, the one the
-Mix by band uses) sums in pieces. Three things come of that.
+The bands are not run as filters there. What they come to at every pitch is worked out as a level, from their analog curves, and turned into one long filter that is the same forwards and backwards, which the kit's long-filter engine (`Bands`, the one the Mix by band uses) sums in pieces. Three things come of that.
 
-**The curve is the analog one.** Nothing is squeezed toward the top
-and there is nothing to put right. At 44.1 kHz, five bands put up to
-16 kHz are within 0.001 dB of their analog selves at every pitch
-from 150 Hz to 20 kHz with 85 ms, and tones come out as loud as
-`response` says to a hundredth of a dB.
+**The curve is the analog one.** Nothing is squeezed toward the top and there is nothing to put right. At 44.1 kHz, five bands put up to 16 kHz are within 0.001 dB of their analog selves at every pitch from 150 Hz to 20 kHz with 85 ms, and tones come out as loud as `response` says to a hundredth of a dB.
 
-**Bands on every part share one latency.** What any bands do to a
-left and a right is, at each pitch, four numbers: how much of the
-left comes out on the left, of the right on the left, of the left on
-the right and of the right on the right. Each band changes those
-four in its turn, whichever part it is on, so four long filters hold
-all the bands there are in any mixture. The usual way is a pass for
-left and right and another for middle and sides, and FabFilter's
-manual says that using both doubles the latency. Here it does not.
-Most of the time the two sides are alike and nothing crosses, so
-the four are kept as what both sides have of themselves, what each
-has of the other, and what the right has over the left of each:
-then one long filter runs for both sides, a second only while a
-band is on the middle or sides, and the last two only while one is
-on the left or right alone.
+**Bands on every part share one latency.** What any bands do to a left and a right is, at each pitch, four numbers: how much of the left comes out on the left, of the right on the left, of the left on the right and of the right on the right. Each band changes those four in its turn, whichever part it is on, so four long filters hold all the bands there are in any mixture. The usual way is a pass for left and right and another for middle and sides, and FabFilter's manual says that using both doubles the latency. Here it does not. Most of the time the two sides are alike and nothing crosses, so the four are kept as what both sides have of themselves, what each has of the other, and what the right has over the left of each: then one long filter runs for both sides, a second only while a band is on the middle or sides, and the last two only while one is on the left or right alone.
 
-**A change never steps.** Working the filters out takes far longer
-than a sample has, so it is done a little a sample: the levels a few
-pitches at a time, the transform a few steps at a time, then the
-engine is handed the filter and crosses to it over 20 ms. The sound
-follows a change by 40 to 200 ms more than its latency, by length.
+**A change never steps.** Working the filters out takes far longer than a sample has, so it is done a little a sample: the levels a few pitches at a time, the transform a few steps at a time, then the engine is handed the filter and crosses to it over 20 ms. The sound follows a change by 40 to 200 ms more than its latency, by length.
 
-A filter that is the same both ways cannot tell pitches apart that
-are closer than it is long, so the length is a choice between
-latency and how low a narrow band is right. A bell 12 dB up at Q 4,
-by how far it strays from analog at its worst pitch, in dB:
+A filter that is the same both ways cannot tell pitches apart that are closer than it is long, so the length is a choice between latency and how low a narrow band is right. A bell 12 dB up at Q 4, by how far it strays from analog at its worst pitch, in dB:
 
 | Length | 60 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz |
 |---|---|---|---|---|---|
@@ -360,133 +150,43 @@ by how far it strays from analog at its worst pitch, in dB:
 | 340 ms | 0.39 | 0.10 | 0.03 | 0.01 | 0.00 |
 | 680 ms | 0.11 | 0.03 | 0.01 | 0.00 | 0.00 |
 
-Wider bands are right far lower: at 680 ms that bell is within
-0.39 dB put at 30 Hz. Pro-Q 4's lengths run from 70 ms to 1.5 s at
-44.1 kHz; any length can be asked for here, and 1.5 s works and is
-right lower still, but is over the small-buffer ceiling.
+Wider bands are right far lower: at 680 ms that bell is within 0.39 dB put at 30 Hz. Pro-Q 4's lengths run from 70 ms to 1.5 s at 44.1 kHz; any length can be asked for here, and 1.5 s works and is right lower still, but is over the small-buffer ceiling.
 
-A band that only turns phase has no level to give, and runs as a
-filter after the long ones.
+A band that only turns phase has no level to give, and runs as a filter after the long ones.
 
-**Bands that follow the level can be linear too.** Such a band's
-level moves, so it cannot be part of the one long filter. But what
-it adds as it moves can be: everything with the band at the end of
-its range, less everything with it as set, is one more long filter,
-and the sound through that, turned up and down as the band's gain
-moves, is the band moving, in linear phase and no later than the
-rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such
-filters. A band on both sides can have one if no band is on a part
-alone (what it adds is then one filter for both sides), and a band
-on the middle or the sides if none is on the left or right alone;
-the lowest bands get them and the rest run as filters after, as do
-all of them with no slots.
+**Bands that follow the level can be linear too.** Such a band's level moves, so it cannot be part of the one long filter. But what it adds as it moves can be: everything with the band at the end of its range, less everything with it as set, is one more long filter, and the sound through that, turned up and down as the band's gain moves, is the band moving, in linear phase and no later than the rest. `Eq::linear_dynamic(rate, ms, slots)` keeps `slots` such filters. A band on both sides can have one if no band is on a part alone (what it adds is then one filter for both sides), and a band on the middle or the sides if none is on the left or right alone; the lowest bands get them and the rest run as filters after, as do all of them with no slots.
 
-A band can be told it may not have one (`EqDynamic::linear`), and
-then runs as a filter and leaves the long filter for a band that
-may: Kit EQ gives each band that switch, makes as many long filters
-as are switched on, and at a render set to Best makes one for every
-band that follows the level. A render has the time, and it is no
-later. What it is not is quite what was heard, by the figures
-below.
+A band can be told it may not have one (`EqDynamic::linear`), and then runs as a filter and leaves the long filter for a band that may: Kit EQ gives each band that switch, makes as many long filters as are switched on, and at a render set to Best makes one for every band that follows the level. A render has the time, and it is no later. What it is not is quite what was heard, by the figures below.
 
-Since the sound is late already, such a band can hear it early:
-**ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A
-band told to hear 20 ms ahead with a 5 ms attack has turned down 10
-of its 12 dB as a tone's first sample comes out, where one hearing
-nothing ahead has not begun. That costs no latency that was not
-there, which no equaliser that is not late can say.
+Since the sound is late already, such a band can hear it early: **ahead** (`EqDynamic::ahead_ms`) is how far, up to the latency. A band told to hear 20 ms ahead with a 5 ms attack has turned down 10 of its 12 dB as a tone's first sample comes out, where one hearing nothing ahead has not begun. That costs no latency that was not there, which no equaliser that is not late can say.
 
-One filter turned up and down is not exactly the band made at each
-gain: it is right at the band's own pitch and at both ends of its
-range, and a little out on its sides between. Against the band set
-outright at the gain it has moved to: 0.14 dB for a range of 6 dB,
-0.59 for 12 and 2.2 for 24. Two bands moving at once where they
-overlap are out by a little more, since each is worked out as if the
-other stood still. A second filter half way along the range would
-quarter those, for another slot's cost.
+One filter turned up and down is not exactly the band made at each gain: it is right at the band's own pitch and at both ends of its range, and a little out on its sides between. Against the band set outright at the gain it has moved to: 0.14 dB for a range of 6 dB, 0.59 for 12 and 2.2 for 24. Two bands moving at once where they overlap are out by a little more, since each is worked out as if the other stood still. A second filter half way along the range would quarter those, for another slot's cost.
 
-Each such band costs about what the whole of the rest does: at
-48 kHz 1.0% of a core at 85 ms and 1.5% at 340 ms.
+Each such band costs about what the whole of the rest does: at 48 kHz 1.0% of a core at 85 ms and 1.5% at 340 ms.
 
-What it costs at 48 kHz with bands on both sides: 0.71% of a core at
-40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680,
-however many bands; about twice that while a band is on the middle or sides, or
-on the left or right alone, and three times with both. While a
-change is being worked out it is about 3% more.
+What it costs at 48 kHz with bands on both sides: 0.71% of a core at 40 ms, 0.75% at 85, 1.07% at 170, 1.12% at 340 and 1.29% at 680, however many bands; about twice that while a band is on the middle or sides, or on the left or right alone, and three times with both. While a change is being worked out it is about 3% more.
 
-It fits the smallest buffers. The slowest 16 samples take 8% of
-their own time at 40 ms, 12% at 170 ms, 14% at 340 ms and 19% at
-680 ms at 48 kHz (a few more with a change being worked out), and at
-96 kHz 22% at 40 ms and 36% at 340 ms, against the kit's ceiling of
-a half. Before the long-filter engine's largest pieces were summed
-a little every block (below) those were 33% at 170 ms at 48 kHz and
-78% and over from 85 ms at 96 kHz. Past that it is over: 45% at
-1.5 s at 48 kHz, and 70% and more from 680 ms at 96 kHz.
+It fits the smallest buffers. The slowest 16 samples take 8% of their own time at 40 ms, 12% at 170 ms, 14% at 340 ms and 19% at 680 ms at 48 kHz (a few more with a change being worked out), and at 96 kHz 22% at 40 ms and 36% at 340 ms, against the kit's ceiling of a half. Before the long-filter engine's largest pieces were summed a little every block (below) those were 33% at 170 ms at 48 kHz and 78% and over from 85 ms at 96 kHz. Past that it is over: 45% at 1.5 s at 48 kHz, and 70% and more from 680 ms at 96 kHz.
 
-The long-filter engine sums a filter in pieces of several sizes, and
-did each large piece's sum in three goes: its transform, the
-weighing, and the way home. A transform of a 4096 sample piece in
-one go is a tenth of a millisecond, most of a small buffer. Pieces
-over 1024 are now summed a few thousand steps every 64 samples, by a
-transform that can be stopped and picked up anywhere and is the same
-transform to the last bit; each of the two signals does its share at
-its own moment in a block, away from where the small pieces do
-theirs; and a new filter is handed over and cut up a part at a time
-as well. No latency the Mix by band offers has a piece so large, so
-nothing that shipped is summed any differently.
+The long-filter engine sums a filter in pieces of several sizes, and did each large piece's sum in three goes: its transform, the weighing, and the way home. A transform of a 4096 sample piece in one go is a tenth of a millisecond, most of a small buffer. Pieces over 1024 are now summed a few thousand steps every 64 samples, by a transform that can be stopped and picked up anywhere and is the same transform to the last bit; each of the two signals does its share at its own moment in a block, away from where the small pieces do theirs; and a new filter is handed over and cut up a part at a time as well. No latency the Mix by band offers has a piece so large, so nothing that shipped is summed any differently.
 
 ## Switching a band off, and listening to one
 
-A band has two things beside being there or not. Bypassed, it keeps
-its place and every number and is out of the sound: to the filters it
-is a band that is off, eased out and back like any other change, and
-on the page it is a ring where its dot was. It is a setting, the
-band's seventeenth, so a host can automate it and a project keeps it.
+A band has two things beside being there or not. Bypassed, it keeps its place and every number and is out of the sound: to the filters it is a band that is off, eased out and back like any other change, and on the page it is a ring where its dot was. It is a setting, the band's seventeenth, so a host can automate it and a project keeps it.
 
-Listening to a band alone is not a setting, on purpose. The editor
-asks for it (`Scope::hear`), a plugin reads it each block
-(`Block::hearing`) and hands it to `Eq::hear`. Nothing saved, no
-preset and no undo holds it; it stops three seconds after the editor
-last said it, so an editor shut while listening leaves nothing
-behind; and a render to a file never has it.
+Listening to a band alone is not a setting, on purpose. The editor asks for it (`Scope::hear`), a plugin reads it each block (`Block::hearing`) and hands it to `Eq::hear`. Nothing saved, no preset and no undo holds it; it stops three seconds after the editor last said it, so an editor shut while listening leaves nothing behind; and a render to a file never has it.
 
-What is heard was the owner's choice on 5 December: the sound after
-every band has changed it, through a window at the band's pitch and
-as wide as the band (a Q from 0.4 to 12), so what the other bands do
-round there is heard with it. Pro-Q 4 plays the sound before its
-bands. A shelf or a cut is heard on the side of its pitch it works
-on; a band on the left, the right, the middle or the sides plays
-that part alone. A band that is bypassed can still be listened to,
-which is how a place for it is found.
+What is heard was the owner's choice on 5 December: the sound after every band has changed it, through a window at the band's pitch and as wide as the band (a Q from 0.4 to 12), so what the other bands do round there is heard with it. Pro-Q 4 plays the sound before its bands. A shelf or a cut is heard on the side of its pitch it works on; a band on the left, the right, the middle or the sides plays that part alone. A band that is bypassed can still be listened to, which is how a place for it is found.
 
-The other thing to hear is only what a band adds or takes away
-(`Eq::hear_how`). Filters in a row can be taken in any order, so at
-the band listened to the sound gives way to what the band did to it,
-and every band after works on that: the whole sound less the sound
-without the band, at the cost of nothing. Two things follow. A band
-after it that follows the level hears that and not the whole sound,
-so it moves differently while this lasts. And in linear phase the
-bands that stay as set are one long filter with no band apart, so
-there it is the sound round the band that is heard.
+The other thing to hear is only what a band adds or takes away (`Eq::hear_how`). Filters in a row can be taken in any order, so at the band listened to the sound gives way to what the band did to it, and every band after works on that: the whole sound less the sound without the band, at the cost of nothing. Two things follow. A band after it that follows the level hears that and not the whole sound, so it moves differently while this lasts. And in linear phase the bands that stay as set are one long filter with no band apart, so there it is the sound round the band that is heard.
 
 ## Doubles
 
-Everything a band keeps and every number it is made of is a double.
-A 20 Hz bell, 12 dB up at Q 4, at 192 kHz, is where filters kept in
-single numbers go wrong: the part of the numbers that says "20 Hz"
-is a millionth of the whole. Three tones through that bell come out
-within 140 dB of what the curve says they should, which is under
-anything a sample going out can hold. Kirchhoff-EQ offers 117 bit
-numbers on top of this; nothing measured here suggests they would
-be heard.
+Everything a band keeps and every number it is made of is a double. A 20 Hz bell, 12 dB up at Q 4, at 192 kHz, is where filters kept in single numbers go wrong: the part of the numbers that says "20 Hz" is a millionth of the whole. Three tones through that bell come out within 140 dB of what the curve says they should, which is under anything a sample going out can hold. Kirchhoff-EQ offers 117 bit numbers on top of this; nothing measured here suggests they would be heard.
 
 ## The curve drawn is the sound
 
-`Eq::response(hz, part)` is what the equaliser does at a pitch to
-the left, the right, the middle or the sides, in dB and in radians,
-worked out from the very sections that run. Tones through seven
-bands of every kind come out as loud as it says to a hundredth of a
-dB. `eq_band_db` is one band's own curve.
+`Eq::response(hz, part)` is what the equaliser does at a pitch to the left, the right, the middle or the sides, in dB and in radians, worked out from the very sections that run. Tones through seven bands of every kind come out as loud as it says to a hundredth of a dB. `eq_band_db` is one band's own curve.
 
 ## What it costs
 
@@ -500,81 +200,33 @@ On the daily run's machine, at 48 kHz, both sides:
 | Two 24 dB cuts, two shelves, two bells | 0.31% |
 | One bell set anew every sample | 1.09% |
 
-About 0.05% of that is there whenever any band is on: the section
-that puts the top right, and looking at whether it is wanted.
+About 0.05% of that is there whenever any band is on: the section that puts the top right, and looking at whether it is wanted.
 
-Making a bell's sections takes about 110 ns, and a 96 dB cut's
-about 400 ns, so a band set once a block costs nothing that can be
-seen. A band set every sample costs twenty times a band at rest,
-nearly all of it the making; a plugin that wants that for many
-bands should ease its own settings and set less often.
+Making a bell's sections takes about 110 ns, and a 96 dB cut's about 400 ns, so a band set once a block costs nothing that can be seen. A band set every sample costs twenty times a band at rest, nearly all of it the making; a plugin that wants that for many bands should ease its own settings and set less often.
 
 ## Where it is under
 
 Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
-- **The steepest cut at the very top**: a 96 dB an octave high cut
-  is within half a dB in its first 20 dB put up to 18 kHz at
-  44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer
-  under on this count.
-- **Phase**: linear phase fits the smallest buffers to 680 ms at
-  48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands
-  that follow the level are linear in it only with a long filter
-  each, only where the parts allow, and half a dB out on their
-  sides at a range of 12. And no phase that matches an
-  analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog),
-  and none mixed between the two.
-- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead
-  only in linear phase, where it is free. One threshold a band, moving either over it or under it,
-  where Kirchhoff-EQ has both at once. No learning a threshold from
-  the sound. The section that puts the top right is worked out for
-  the band as set, not as moved, so a band moved far near the top
-  is out there by what that section would have changed, a few
-  tenths of a dB at most. And nothing like Pro-Q 4's bands that
-  work on single pitches inside a band.
-- **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6
-  or 12, with no width of their own. The leaders have any slope,
-  to a brick wall, on every shape.
-- **Shapes**: no level tilt across the whole spectrum, no flat
-  topped bell, no bell whose width follows its gain, no models of
-  old equalisers.
+- **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
+- **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no phase that matches an analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog), and none mixed between the two.
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. No learning a threshold from the sound. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. And nothing like Pro-Q 4's bands that work on single pitches inside a band.
+- **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6 or 12, with no width of their own. The leaders have any slope, to a brick wall, on every shape.
+- **Shapes**: no level tilt across the whole spectrum, no flat topped bell, no bell whose width follows its gain, no models of old equalisers.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **No analyser, no gain matching, no matching to another sound**:
-  those come with its face.
+- **No matching to another sound.** The picture of the sound and the matching of level came with its face.
 - **Stereo only**: no surround.
 
 ## The inductor
 
-The owner raised an equaliser built on an inductor that can be
-leaned on as the kit's transformer can. It is not in this: the
-leaders keep their clean equaliser free of anything that bends
-(Kirchhoff-EQ's models of old units are, in its own words, their
-linear parts only), and a band that bends cannot promise that the
-curve drawn is the sound. It is a good piece for the kit on its
-own and for daily plugins: a resonant band whose inductance falls
-as the flux in its core rises (Moro and
-McPherson, "Approximating Non-Linear Inductors Using Time-Variant
-Linear Filters", 2015), so that pushed hard at the bottom it shifts
-up, widens and adds harmonics. What that would not give is the way
-the bands of a passive equaliser lean on one another, which is the
-circuit and not the inductor, and needs the whole circuit modelled.
-It is built next to the transformer, not inside the equaliser:
-`kit_dsp::Inductor`, with the transformer's levers (`docs/tone.md`,
-"Inductor").
+The owner raised an equaliser built on an inductor that can be leaned on as the kit's transformer can. It is not in this: the leaders keep their clean equaliser free of anything that bends (Kirchhoff-EQ's models of old units are, in its own words, their linear parts only), and a band that bends cannot promise that the curve drawn is the sound. It is a good piece for the kit on its own and for daily plugins: a resonant band whose inductance falls as the flux in its core rises (Moro and McPherson, "Approximating Non-Linear Inductors Using Time-Variant Linear Filters", 2015), so that pushed hard at the bottom it shifts up, widens and adds harmonics. What that would not give is the way the bands of a passive equaliser lean on one another, which is the circuit and not the inductor, and needs the whole circuit modelled. It is built next to the transformer, not inside the equaliser: `kit_dsp::Inductor`, with the transformer's levers (`docs/tone.md`, "Inductor").
 
 ## Sources
 
-- Martin Vicanek, "Matched Second Order Digital Filters", 2016:
-  https://vicanek.de/articles/BiquadFits.pdf
-- Martin Vicanek, "Matched Two-Pole Digital Shelving Filters":
-  https://vicanek.de/articles/2poleShelvingFits.pdf
-- Aaron Wishnick, "Time-Varying Filters for Musical Applications",
-  DAFx-14.
-- Andrew Simper, "Solving the Continuous SVF Equations Using
-  Trapezoidal Integration and Equivalent Currents", 2013.
-- FabFilter Pro-Q 4, processing modes:
-  https://www.fabfilter.com/help/pro-q/using/processingmode
-- Three-Body Technology Kirchhoff-EQ:
-  https://www.threebodytech.com/en/products/kirchhoffeq
-- ZL Equalizer 2 manual:
-  https://zl-audio.github.io/plugins/zlequalizer2/manual/
+- Martin Vicanek, "Matched Second Order Digital Filters", 2016: https://vicanek.de/articles/BiquadFits.pdf
+- Martin Vicanek, "Matched Two-Pole Digital Shelving Filters": https://vicanek.de/articles/2poleShelvingFits.pdf
+- Aaron Wishnick, "Time-Varying Filters for Musical Applications", DAFx-14.
+- Andrew Simper, "Solving the Continuous SVF Equations Using Trapezoidal Integration and Equivalent Currents", 2013.
+- FabFilter Pro-Q 4, processing modes: https://www.fabfilter.com/help/pro-q/using/processingmode
+- Three-Body Technology Kirchhoff-EQ: https://www.threebodytech.com/en/products/kirchhoffeq
+- ZL Equalizer 2 manual: https://zl-audio.github.io/plugins/zlequalizer2/manual/

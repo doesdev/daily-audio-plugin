@@ -2,13 +2,14 @@
 
 import test from 'mvt'
 import {
-  POINTS, TOOLS, builders, pluginProblems, registerProblems, rustTestNames,
-  testNames
+  POINTS, TOOLS, builders, longSince, pluginProblems, registerProblems,
+  rustTestNames, testNames
 } from './benchmarks.js'
 
 const leader = { who: 'The best one', does: 'It well', source: null }
 const good = {
   id: 'a',
+  looked: '2026-12-26',
   what: 'A thing',
   covers: ['value'],
   leaders: [leader],
@@ -32,6 +33,8 @@ test('each way a register falls short is said', (assert) => {
     [{ ...good, verdict: 'fine' }, 'verdict is not one of'],
     [{ ...good, verdict: 'under', proof: [] }, 'must say the gap'],
     [{ ...good, ours: '' }, 'what ours does'],
+    [{ ...good, looked: undefined }, 'when its leaders were last looked up'],
+    [{ ...good, looked: 'in May' }, 'when its leaders were last looked up'],
     [{ ...good, covers: [] }, 'value is built but no benchmark covers it'],
     [{ ...good, covers: ['value', 'dial'] }, 'covers dial, which is not built']
   ]
@@ -39,6 +42,24 @@ test('each way a register falls short is said', (assert) => {
   cases.forEach(([entry, want]) => assert.true(
     problems(entry).some((said) => said.includes(want)), want
   ))
+})
+
+test('one thing has one entry', (assert) => {
+  const twice = { entries: [good, { ...good, covers: [] }] }
+
+  assert.deepEqual(registerProblems(twice, ['value'], ['it works']),
+    ['kit: a: has more than one entry'])
+})
+
+test('entries whose leaders have not been looked up for long are told', (assert) => {
+  const at = (id, looked) => ({ ...good, id, looked })
+  const entries = [
+    at('new', '2026-12-20'), at('old', '2026-06-01'), at('older', '2026-01-05')
+  ]
+
+  assert.deepEqual(longSince(entries, '2026-12-26').map(({ id }) => id),
+    ['older', 'old'])
+  assert.deepEqual(longSince(entries, '2026-07-01').map(({ id }) => id), [])
 })
 
 test('under the bar is allowed when it says the gap and what is next', (assert) => {

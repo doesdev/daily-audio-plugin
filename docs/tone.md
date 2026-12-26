@@ -90,7 +90,7 @@ Everything follows from one fact: a core saturates on flux, and flux is voltage 
 
 **Top and Ring**: in hardware this resonance, from leakage inductance and winding capacitance, sits from about 30 to over 100 kHz, and the load decides whether it peaks or rolls. Top brings it down as far as 8 kHz, which is further than any real part: it is a lever for the effect, not a measurement.
 
-Not built: oversampling. The bend acts mostly on the lows, so what it folds back is small, but it has not been measured here.
+Every plugin that bends through a window runs the bend through the kit's oversampler (`docs/quality.md`).
 
 ### Characters
 

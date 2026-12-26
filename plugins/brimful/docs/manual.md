@@ -76,7 +76,7 @@ In a host's automation list the Mix by band is **Bands**, the count of bands; **
 
 **Ahead** is how far the ceiling looks ahead, from 0.5 to 10 ms: 3 ms by default. Shorter is more open and moves faster; longer is gentler on the bass. Changing it changes Brimful's latency, so your host may restart the plugin to take it.
 
-**True peak** holds the ceiling between the samples as well as at them, as a meter 32 times finer than the standard one reads them, and as the standard meter reads them too. To do that it first takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. At 88.2 kHz and over, at Light, it takes off what lies above 22 kHz, which saves the processor; past Light it takes off only what lies above 92% of the way to the top there too, as at 48 kHz. Off, the ceiling holds at the samples, and under the ceiling the sound comes through to the sample. It is on by default.
+**True peak** holds the ceiling between the samples as well as at them. It reads eight points between each two samples, where the standard asks for four. To do that it first takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. At 88.2 kHz and over, at Light, it takes off what lies above 22 kHz, which saves the processor; past Light it takes off only what lies above 92% of the way to the top there too, as at 48 kHz. Off, the ceiling holds at the samples, and under the ceiling the sound comes through to the sample. It is on by default.
 
 ![The Ceiling tab, Ceiling held: the marks and the ceiling are purple](images/ceiling.png)
 
@@ -136,7 +136,7 @@ The bands take 20 ms, and the ceiling its lookahead, and with true peak on a fur
 
 **The bass sounds as if it is moving.** **Fall** is short for a held bass note: lengthen it. Or lower **Low** so the low band is ridden less, and leave more to the ceiling.
 
-**A meter shows the output over the ceiling.** Brimful holds the ceiling with true peak on to within what a meter 32 times finer than the standard one reads. A meter whose filters are shorter can read a little high for sound near the top of the band; Brimful reads as the standard meter does as well, and holds to that. If your meter still reads over, it reads more than the sound has; check with Hear on Out and nothing after Brimful.
+**A meter shows the output over the ceiling.** With true peak on, a meter that reads 32 points between samples finds nothing over. A meter whose filters are short can read a little high: one built on the figures printed in the standard read up to 0.3 dB over in our tests, on bare tones and on noise driven hard, and 0.04 dB over on a mix made for testing. If a delivery is judged by such a meter, set the ceiling 0.3 dB lower. If your meter still reads over, it reads more than the sound has; check with Hear on Out and nothing after Brimful.
 
 **It costs more than most.** About 5% of a core at 48 kHz and at 96 kHz: the three bands, and the true peak reading. With true peak off the ceiling itself costs next to nothing. The loudness reading and dither add about a twentieth to that.
 

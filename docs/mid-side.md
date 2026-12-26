@@ -1,21 +1,10 @@
 # The middle and the sides
 
-Several plugins here take a stereo sound apart into its middle and
-its sides, do something to one that the other steers, and put them
-back. That is where their character comes from. It is also a
-technique that punishes carelessness: anything that treats the two
-halves differently when it was not meant to shows up as sound leaking
-between left and right. This is what the kit does about it, what a
-plugin must do, and what is held to by tests. The research behind it
-was done for the owner on 2026-11-30.
+Several plugins here take a stereo sound apart into its middle and its sides, do something to one that the other steers, and put them back. That is where their character comes from. It is also a technique that punishes carelessness: anything that treats the two halves differently when it was not meant to shows up as sound leaking between left and right. This is what the kit does about it, what a plugin must do, and what is held to by tests. The research behind it was done for the owner on 2026-11-30.
 
 ## What goes wrong, in one formula
 
-Say the middle comes through a plugin as `Hm` and the sides as `Hs`.
-Put back together, a sound that was on the left alone is on the left
-as `(Hm + Hs) / 2` and has leaked to the right as `(Hm - Hs) / 2`. So
-the leak is the difference between the two halves over their sum, and
-nothing else. `kit_dsp::leak_db` works it out:
+Say the middle comes through a plugin as `Hm` and the sides as `Hs`. Put back together, a sound that was on the left alone is on the left as `(Hm + Hs) / 2` and has leaked to the right as `(Hm - Hs) / 2`. So the leak is the difference between the two halves over their sum, and nothing else. `kit_dsp::leak_db` works it out:
 
 | The sides against the middle | Leak |
 | --- | --- |
@@ -27,81 +16,35 @@ nothing else. `kit_dsp::leak_db` works it out:
 | 90 degrees | 0 dB: the sound is everywhere |
 | one sample late, at 12 kHz | 0 dB |
 
-The level figures are Michael Gerzon's (Studio Sound, July 1986). Two
-things follow from the algebra that are worth knowing by heart:
+The level figures are Michael Gerzon's (Studio Sound, July 1986). Two things follow from the algebra that are worth knowing by heart:
 
-- **What is heard in mono is the middle alone.** Left plus right is
-  twice the middle, whatever was done to the sides. A process on the
-  sides is never heard in mono, and what it adds, harmonics and
-  folded tones alike, comes out opposite on the two sides.
-- **What is done to the middle is on both sides alike.** Bend the
-  middle and a sound that was on the left alone has harmonics on the
-  right.
+- **What is heard in mono is the middle alone.** Left plus right is twice the middle, whatever was done to the sides. A process on the sides is never heard in mono, and what it adds, harmonics and folded tones alike, comes out opposite on the two sides.
+- **What is done to the middle is on both sides alike.** Bend the middle and a sound that was on the left alone has harmonics on the right.
 
 ## What the kit does
 
-**Halves, and nothing cleverer.** `kit_dsp::encode` is half the sum
-and half the difference, and `decode` the sum and the difference. A
-half is exact in a float. Neither half is ever louder than the louder
-side, and a sound in the middle drives a valve exactly as hard as it
-would drive one side. Rotating the axes to follow the sound, or
-taking the centre out by its spectrum, were looked at: each moves the
-picture or adds delay, and neither is cleaner at rest.
+**Halves, and nothing cleverer.** `kit_dsp::encode` is half the sum and half the difference, and `decode` the sum and the difference. A half is exact in a float. Neither half is ever louder than the louder side, and a sound in the middle drives a valve exactly as hard as it would drive one side. Rotating the axes to follow the sound, or taking the centre out by its spectrum, were looked at: each moves the picture or adds delay, and neither is cleaner at rest.
 
-**Only the change meets a filter.** `kit_dsp::Oversampled` works out
-what a bend adds, its output less its input, at the high rate, brings
-that back down, and adds it to the sound itself made late by a whole
-number of samples. So the half that is bent and the half that is not
-are late by the same count and have the same level to the top of the
-band, and a bend that does nothing gives back the very samples. Had
-the bent half gone through the filters whole, their droop near the
-top would have been a mismatch between the halves: half a dB of it is
--30 dB of leak up there.
+**Only the change meets a filter.** `kit_dsp::Oversampled` works out what a bend adds, its output less its input, at the high rate, brings that back down, and adds it to the sound itself made late by a whole number of samples. So the half that is bent and the half that is not are late by the same count and have the same level to the top of the band, and a bend that does nothing gives back the very samples. Had the bent half gone through the filters whole, their droop near the top would have been a mismatch between the halves: half a dB of it is -30 dB of leak up there.
 
-**A setting arrives.** `kit_dsp::Smooth` eases a gain to where it was
-put and then is exactly there. Before, a float's last step left a
-gain put back to one a hair under it for good, which between two
-halves is a leak of about -100 dB with every setting at rest.
+**A setting arrives.** `kit_dsp::Smooth` eases a gain to where it was put and then is exactly there. Before, a float's last step left a gain put back to one a hair under it for good, which between two halves is a leak of about -100 dB with every setting at rest.
 
-**A filter on one half is matched on the other.**
-`kit_dsp::SideCut` takes the low end off the sides and gives the
-middle the same turn of phase with all of its level, so the two
-differ in level alone. It is for a corner that is set and left. No
-plugin uses it yet; it is there so the next one that needs to filter
-a half does not do it bare.
+**A filter on one half is matched on the other.** `kit_dsp::SideCut` takes the low end off the sides and gives the middle the same turn of phase with all of its level, so the two differ in level alone. It is for a corner that is set and left. Every plugin with Sides from uses it.
 
-**Hearing and weighing.** `kit_dsp::MidSide` is the one solo and the
-one balance. The balance only ever turns a half down, so it is a
-width control and not a level one, and at its middle both gains are
-exactly one.
+**Hearing and weighing.** `kit_dsp::MidSide` is the one solo and the one balance. The balance only ever turns a half down, so it is a width control and not a level one, and at its middle both gains are exactly one.
 
 ## What a plugin must do
 
-1. Take the sound apart and put it back with the kit's `encode` and
-   `decode`, or the same sums written out. No other weights.
-2. Run anything that bends through `Oversampled`, and make the other
-   half, and whatever the bent half is mixed with, wait `delay()`
-   samples: a whole number, the same for both.
-3. Leave no filter, gain or delay on one half that is not on the
-   other, unless it is the effect itself. Where it is the effect,
-   say so in the plugin's `NOVELTY.md`, with its leak from the table.
-4. Scale both halves by the same level matching and the same output.
-   A gain worked out for one half alone changes the width.
-5. Mix against the sound made as late as the wet sound, and turned
-   as the wet sound is turned if it is turned at all.
+1. Take the sound apart and put it back with the kit's `encode` and `decode`, or the same sums written out. No other weights.
+2. Run anything that bends through `Oversampled`, and make the other half, and whatever the bent half is mixed with, wait `delay()` samples: a whole number, the same for both.
+3. Leave no filter, gain or delay on one half that is not on the other, unless it is the effect itself. Where it is the effect, say so in the plugin's `NOVELTY.md`, with its leak from the table.
+4. Scale both halves by the same level matching and the same output. A gain worked out for one half alone changes the width.
+5. Mix against the sound made as late as the wet sound, and turned as the wet sound is turned if it is turned at all.
 
 ## What the suite holds every plugin to
 
-- `at_no_mix_it_gives_back_what_it_was_given`: with Mix at nought and
-  its own levels at nought, what comes out is what went in, as late
-  as the plugin says, on both sides, to 120 dB. A path a sample out,
-  a filter left on a half, or a dry sound not made to wait fails it.
-  A plugin with a stage of its own after the Mix, a limiter's ceiling,
-  names in `Plugin::PAST_THE_MIX` the settings that put that stage at
-  rest, and the check is made with them so; the plugin's own tests
-  then say what the stage does at no mix (Brimful's do).
-- `a_half_heard_alone_is_that_half_alone`: the middle alone is the
-  same on both sides and the sides alone opposite, to 100 dB.
+- `at_no_mix_it_gives_back_what_it_was_given`: with Mix at nought and its own levels at nought, what comes out is what went in, as late as the plugin says, on both sides, to 120 dB. A path a sample out, a filter left on a half, or a dry sound not made to wait fails it. A plugin with a stage of its own after the Mix, a limiter's ceiling, names in `Plugin::PAST_THE_MIX` the settings that put that stage at rest, and the check is made with them so; the plugin's own tests then say what the stage does at no mix (Brimful's do).
+- `a_half_heard_alone_is_that_half_alone`: the middle alone is the same on both sides and the sides alone opposite, to 100 dB.
 - `block_size_is_not_heard`, which was already there.
 
 Each has a plugin in `kit/test/tests/teeth.rs` built to fail it.
@@ -125,114 +68,40 @@ All five effects pass both checks.
 
 ## Where what is added lands
 
-Two more checks, which a plugin calls with the settings that drive it
-hardest and the half it bends (`kit_test::checks`):
+Two more checks, which a plugin calls with the settings that drive it hardest and the half it bends (`kit_test::checks`):
 
-- `the_half_not_bent_is_left_as_it_was`: the other half comes out the
-  very sound that went in, to 100 dB. For a plugin that bends the
-  sides this is the proof that nothing it does is heard in mono.
-- `nothing_is_put_on_a_half_that_was_silent`: with nothing on the
-  half it bends, it puts nothing there: no hum from the bass that
-  steers it and no steady offset from a valve off its rest.
+- `the_half_not_bent_is_left_as_it_was`: the other half comes out the very sound that went in, to 100 dB. For a plugin that bends the sides this is the proof that nothing it does is heard in mono.
+- `nothing_is_put_on_a_half_that_was_silent`: with nothing on the half it bends, it puts nothing there: no hum from the bass that steers it and no steady offset from a valve off its rest.
 
 What a valve leaves standing on a half that has a sound on it is taken off by the valve itself, in a way that leaves the low notes of that half where they were, so the two halves still agree in the bass (`docs/tone.md`, "The offset").
 
-Undertow passes both leaning either way, and Ironside (with its
-window at rest) and Cone Rider pass both for the sides. Measured on
-2026-12-01; nothing had to be mended.
+Undertow passes both leaning either way, and Ironside (with its window at rest) and Cone Rider pass both for the sides. Measured on 2026-12-01; nothing had to be mended.
 
 ## Seeing it, and keeping bass in the middle
 
-Every plugin with the listen pills has, under them, a line that shows
-how alike the left and the right are, from minus one to one, and a
-button that opens the Stereo sheet: left against right as a picture,
-the peaks of the middle and the sides, and Mono, which is the pills'
-Mid by another name, since the middle alone is exactly what one
-speaker plays.
+Every plugin with the listen pills has, under them, a line that shows how alike the left and the right are, from minus one to one, and a button that opens the Stereo sheet: left against right as a picture, the peaks of the middle and the sides, and Mono, which is the pills' Mid by another name, since the middle alone is exactly what one speaker plays.
 
-The number is measured in the plugin, from every sample that goes
-out, over the last third of a second (`Scope::compare`, the same sum
-and the same window as `kit_dsp::Correlation`), and sent to the page
-with the sound. So it is a measurement and can be quoted as one. It
-is only measured while an editor is open. A page sent no number, as
-by a host of an older build, works one out from the last 43 ms it was
-sent, which is a guide for the eye and no more. A plugin that needs
-to act on the number uses `Correlation` itself.
+The number is measured in the plugin, from every sample that goes out, over the last third of a second (`Scope::compare`, the same sum and the same window as `kit_dsp::Correlation`), and sent to the page with the sound. So it is a measurement and can be quoted as one. It is only measured while an editor is open. A page sent no number, as by a host of an older build, works one out from the last 43 ms it was sent, which is a guide for the eye and no more. A plugin that needs to act on the number uses `Correlation` itself.
 
-The picture remembers a second of sound. What is playing now is
-drawn as it always was, and what came before it is a haze behind,
-fainter the older it is and gone after a second, so a sound that
-swings wide for a moment is seen to have. The second is counted in
-sound and not by the clock: the host says how many samples have gone
-by with each lot it sends, the page keeps only the ones that are
-new, and a host that stops sending leaves the picture as it stood.
+The picture remembers a second of sound. What is playing now is drawn as it always was, and what came before it is a haze behind, fainter the older it is and gone after a second, so a sound that swings wide for a moment is seen to have. The second is counted in sound and not by the clock: the host says how many samples have gone by with each lot it sends, the page keeps only the ones that are new, and a host that stops sending leaves the picture as it stood.
 
-As it sits, the sheet is that picture and its figures. Given the
-whole window, by the button beside Done, it has room for three more
-things (`stereo-wide` and `stereo-fan` in the gallery):
+As it sits, the sheet is that picture and its figures. Given the whole window, by the button beside Done, it has room for three more things (`stereo-wide` and `stereo-fan` in the gallery):
 
-- **Dots or Fan**, two pills under the picture. Dots is every sample
-  a dot: the shape of the sound. Fan is how far the sound reaches in
-  each of sixty-one directions, a ray for each, with the furthest
-  each reached in the second gone fainter behind it (`fanOf`). It is
-  read at a glance and it loses the shape, which is why it is the
-  second and not the first. The choice is kept while the editor is
-  open.
-- **Alike, the last ten seconds**: the number drawn against time,
-  newest at the right, and filled in red wherever it was under
-  nought. The number on the glass only says where it is; a moment
-  out of phase that has passed is still here to be seen. It is
-  gathered whether the sheet is open or not (`alikeTrace`).
-- **On the sides, by pitch**: from 20 Hz to 20 kHz, how much of the
-  sound at each pitch is on the sides, nothing at the bottom and all
-  of it at the top. A sound in the middle is nought, one side alone
-  is a half. Where the plugin has **Sides from**, its corner is a
-  line on this strip, and pressing or dragging anywhere along it
-  puts the guard there: bass on the sides is seen where it is and
-  the guard is put under it. The figure beside it is the same
-  setting, for the keyboard.
+- **Dots or Fan**, two pills under the picture. Dots is every sample a dot: the shape of the sound. Fan is how far the sound reaches in each of sixty-one directions, a ray for each, with the furthest each reached in the second gone fainter behind it (`fanOf`). It is read at a glance and it loses the shape, which is why it is the second and not the first. The choice is kept while the editor is open.
+- **Alike, the last ten seconds**: the number drawn against time, newest at the right, and filled in red wherever it was under nought. The number on the glass only says where it is; a moment out of phase that has passed is still here to be seen. It is gathered whether the sheet is open or not (`alikeTrace`).
+- **On the sides, by pitch**: from 20 Hz to 20 kHz, how much of the sound at each pitch is on the sides, nothing at the bottom and all of it at the top. A sound in the middle is nought, one side alone is a half. Where the plugin has **Sides from**, its corner is a line on this strip, and pressing or dragging anywhere along it puts the guard there: bass on the sides is seen where it is and the guard is put under it. The figure beside it is the same setting, for the keyboard.
 
-The pitches are worked out off the audio thread
-(`kit_webui::spread`), some ten times a second, from the last third
-of a second the scope keeps of what went out (`kit::LONG`, 16,384
-samples), in forty-eight steps of a fifth of an octave. A third of
-a second is what tells 40 Hz from 50; at 192 kHz the same samples
-are 85 ms and the lowest steps share what they are given. It is of
-what goes out, so under the guard it shows what is left on the
-sides, which is next to nothing, and not what the guard took.
+The pitches are worked out off the audio thread (`kit_webui::spread`), some ten times a second, from the last third of a second the scope keeps of what went out (`kit::LONG`, 16,384 samples), in forty-eight steps of a fifth of an octave. A third of a second is what tells 40 Hz from 50; at 192 kHz the same samples are 85 ms and the lowest steps share what they are given. It is of what goes out, so under the guard it shows what is left on the sides, which is next to nothing, and not what the guard took.
 
-**Sides from** (`kit::sides_from`) is the guard for bass on the
-sides, and `MidSide::weigh` does it with `SideCut`, last of all,
-before the balance and the solo. Off, the very samples pass, so the
-null at no mix holds. On, the middle is turned in phase with the
-sides, so the null at no mix does not hold and is not claimed: the
-suite checks instead that the bass has left the sides and that the
-middle and the top are as loud as they went in
-(`the_guard_keeps_the_bass_in_the_middle`).
+**Sides from** (`kit::sides_from`) is the guard for bass on the sides, and `MidSide::weigh` does it with `SideCut`, last of all, before the balance and the solo. Off, the very samples pass, so the null at no mix holds. On, the middle is turned in phase with the sides, so the null at no mix does not hold and is not claimed: the suite checks instead that the bass has left the sides and that the middle and the top are as loud as they went in (`the_guard_keeps_the_bass_in_the_middle`).
 
 ## The guard in a render at its best
 
-Playing, the guard gives the middle the sides' turn of phase so the
-two stay in step. That turn is all it costs, and a render at its best
-(`docs/quality.md`) does not pay it: there the guard is a filter with
-no turn of phase at all (`MidSide::straighten`). The sides lose
-exactly what `SideCut` takes from them, the same gain at every
-frequency, and the middle is not touched: it waits, and that is all.
+Playing, the guard gives the middle the sides' turn of phase so the two stay in step. That turn is all it costs, and a render at its best (`docs/quality.md`) does not pay it: there the guard is a filter with no turn of phase at all (`MidSide::straighten`). The sides lose exactly what `SideCut` takes from them, the same gain at every frequency, and the middle is not touched: it waits, and that is all.
 
-It costs latency, 5 to 40 ms by how low the corner is, which the
-plugin tells the host for the render. So it is decided when the
-render starts, from the settings as they stand: a guard that is on
-then is straight for the whole render, and follows its corner if that
-is moved. A guard that is off when the render starts and automated on
-part way through is done the playing way, since by then the host has
-been told a latency. Three plugins have it, the three with a render
-at its best: Undertow, Ironside and Cone Rider. The suite holds them
-to it (`rendering_at_its_best_the_guard_turns_no_phase`).
+It costs latency, 5 to 40 ms by how low the corner is, which the plugin tells the host for the render. So it is decided when the render starts, from the settings as they stand: a guard that is on then is straight for the whole render, and follows its corner if that is moved. A guard that is off when the render starts and automated on part way through is done the playing way, since by then the host has been told a latency. Five plugins have it: Undertow, Ironside, Cone Rider, Cleave and Bifilar. The suite holds them to it (`rendering_at_its_best_the_guard_turns_no_phase`).
 
 ## What is not done yet
 
-- Clipped samples marked in the picture, and a third way to draw it
-  (`kit/benchmarks.json`, `stereo-meter`, which says where this is
-  under the leaders).
-- The sides by pitch before the guard as well as after, so what the
-  guard takes is seen and not only what it leaves.
+- Clipped samples marked in the picture, and a third way to draw it (`kit/benchmarks.json`, `stereo-meter`, which says where this is under the leaders).
+- The sides by pitch before the guard as well as after, so what the guard takes is seen and not only what it leaves.
