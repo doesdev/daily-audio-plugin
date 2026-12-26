@@ -1,6 +1,6 @@
 [package]
 name = "fall-in"
-version = "0.2.0"
+version = "0.3.0"
 description = "An instrument whose struck notes tune themselves as they ring"
 edition.workspace = true
 license.workspace = true

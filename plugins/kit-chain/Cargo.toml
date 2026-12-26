@@ -1,6 +1,6 @@
 [package]
 name = "kit-chain"
-version = "0.1.1"
+version = "0.2.0"
 description = "Several plugins as one, in any order, changed as they play"
 edition.workspace = true
 license.workspace = true

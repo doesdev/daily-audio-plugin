@@ -1,5 +1,11 @@
 # Kit Chain: what changed
 
+## 0.2.0 (2026-12-26)
+
+- It is kept with each song. Whenever you save a project, how Kit Chain stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Kit Chain or for every plugin.
+- Tidy, among the songs, lists what could go and why, takes it out in a press and puts it back in another.
+- Your presets, and what songs used, can also be in a VST3 host's own preset list: In the host, in Settings under Songs. Off until you ask. What you save with the host's own button is now among Kit Chain's presets.
+
 ## 0.1.1 (2026-12-25)
 
 - Closed while it was still finding what would be missed, it could leave the plugins it held in memory until the host was shut. They always go with it now.

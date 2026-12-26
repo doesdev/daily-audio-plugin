@@ -1,6 +1,6 @@
 [package]
 name = "seating-plan"
-version = "0.2.1"
+version = "0.3.0"
 description = "Every note of a chord given a seat of its own across the stereo field"
 edition.workspace = true
 license.workspace = true
