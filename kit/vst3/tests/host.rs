@@ -668,6 +668,16 @@ struct Grown {
     at: usize,
 }
 
+// The threads of the hosts whose plugin may begin: a busy machine can
+// be so long loading one that it would be done before it was set up,
+// and then there is nothing left to ask the host for.
+static GROWING: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
+
+fn grow() {
+    let me = std::thread::current().id();
+    GROWING.lock().unwrap().push(me);
+}
+
 struct Grows {
     host: std::thread::ThreadId,
     given: bool,
@@ -675,11 +685,11 @@ struct Grows {
 
 impl kit::Side for Grows {
     fn tick(&mut self, hand: &kit::Hand) {
-        if self.given {
+        let host = self.host;
+        if self.given || !GROWING.lock().unwrap().contains(&host) {
             return;
         }
         self.given = true;
-        let host = self.host;
         hand.on_main(move |hand| {
             assert_eq!(std::thread::current().id(), host);
             hand.later(30);
@@ -746,9 +756,16 @@ impl Plugin for Grown {
 fn what_a_side_makes_on_the_hosts_thread_can_make_the_plugin_later() {
     let ramp = vec![(1..=256).map(|i| i as f32).collect::<Vec<f32>>()];
     let mut host = Host::load::<Grown>(48_000.0, 64);
+    grow();
     std::thread::sleep(std::time::Duration::from_millis(100));
     assert_eq!(host.restarts_asked(), 0, "the host is not yet free");
-    kit_webui::testing::pump(50);
+    // As long as a busy machine takes to come to it.
+    for _ in 0..40 {
+        kit_webui::testing::pump(50);
+        if host.restarts_asked() > 0 {
+            break;
+        }
+    }
     // With nothing playing the host is asked all the same, once.
     assert_eq!(host.restarts_asked(), 1);
     assert_eq!(host.render(&ramp, 256, 64)[0], ramp[0]);
@@ -760,9 +777,22 @@ fn what_a_side_makes_on_the_hosts_thread_can_make_the_plugin_later() {
     assert_eq!(host.restarts_asked(), 1, "it has what it asked for");
 }
 
+// Setting up comes to what waits first.
+#[test]
+fn one_already_later_when_it_is_set_up_is_as_late_from_the_start() {
+    let mut host = Host::load::<Grown>(48_000.0, 64);
+    assert_eq!(host.latency(), 0);
+    grow();
+    std::thread::sleep(std::time::Duration::from_millis(100));
+    host.set_up_again();
+    assert_eq!(host.restarts_asked(), 0);
+    assert_eq!(host.latency(), 30);
+}
+
 #[test]
 fn what_waits_for_the_hosts_thread_is_done_when_the_host_saves() {
     let mut host = Host::load::<Grown>(48_000.0, 64);
+    grow();
     std::thread::sleep(std::time::Duration::from_millis(100));
     host.save();
     assert_eq!(host.restart(), 30);

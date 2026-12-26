@@ -10,10 +10,10 @@ All of these were mended the same day: a core thrown off by a change of rate, le
 
 ## A day or less, and met every day
 
-Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, and only what a plugin changes played, from its own Mix or from Kit Introspect. Left:
+Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, and a preset of one's own to open with. Left:
 
 1. The predelay Stillroom has of its own clicks when it is moved and is a sample short. The kit's now does neither, and taking it would alter Stillroom's sound a little.
-2. A preset of one's own to open with, then tags (`presets`).
+2. Tags on presets (`presets`).
 
 ## Days
 

@@ -1259,6 +1259,8 @@ export const EMPTY = {
   files: null,
   // The names of those starred, the plugin's own among them.
   starred: [],
+  // The preset a new instance opens with, where one was chosen.
+  opens: null,
   // The sound itself, while audio runs: { rate, input, output }, the
   // latest samples each way, oldest first. Null until the host sends.
   signal: null,
@@ -1329,7 +1331,8 @@ export const reduce = (state, msg) => {
       ...state,
       files: msg.list,
       filesDir: msg.dir,
-      starred: msg.starred ?? state.starred
+      starred: msg.starred ?? state.starred,
+      opens: msg.opens === undefined ? state.opens : msg.opens
     }
   }
   if (msg.type === 'host-presets') return { ...state, hostFiles: msg.list }
@@ -2164,6 +2167,7 @@ export const ICONS = {
     'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
   star: 'M10 4.1l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6Z',
+  home: 'M4.8 9 10 4.5l5.2 4.5v6.5H4.8z',
   prev: 'M12.5 5 7.5 10l5 5',
   next: 'M7.5 5l5 5-5 5',
   plus: 'M10 4.5v11M4.5 10h11',
@@ -3351,6 +3355,8 @@ const makePresets = (store, session, plugin, factory) => {
     type: 'presets', list, dir: store.get().filesDir
   })
   let at = 'Init'
+  // Whether the host has said which it opened with.
+  let named = false
   // What was loaded, for one that is on no list: one a song used.
   let loaded = null
   // For a plugin whose presets carry more than its settings (`holds`,
@@ -3402,6 +3408,8 @@ const makePresets = (store, session, plugin, factory) => {
       ...holding(preset, { host: preset.id })
     }))
   ]
+  const differs = (preset) => placed(preset.values).some((v, i) =>
+    Math.abs(v - store.get().values[i]) > 1e-9 && !session.isLocked(i))
   let ask = null
   const go = (to) => presetMoves(store.get().values, to, session.locked)
     .forEach(([index, , after]) => session.put(index, after))
@@ -3419,6 +3427,12 @@ const makePresets = (store, session, plugin, factory) => {
     tell()
   }
   store.on((state, prev) => {
+    // An instance that is as the preset it was to open with has it.
+    if (state.opens && !named && at === 'Init') {
+      const preset = list().find(({ name }) => name === state.opens)
+      if (preset && !differs(preset)) at = preset.name
+    }
+    named = named || state.files != null
     // One whose file has gone since, or no longer has it: its settings.
     if (state.refused !== prev.refused && waiting.length) {
       settle(waiting.shift())
@@ -3446,7 +3460,7 @@ const makePresets = (store, session, plugin, factory) => {
       saving = null
     }
     if (state.values !== prev.values || state.files !== prev.files ||
-      state.starred !== prev.starred) tell()
+      state.starred !== prev.starred || state.opens !== prev.opens) tell()
   })
   // A person's own put to `now`, with what the host is asked to do.
   const have = (now, asks) => {
@@ -3477,9 +3491,7 @@ const makePresets = (store, session, plugin, factory) => {
       if (before) return false
       if (mark !== null && mark !== carried()) return true
       const preset = loaded ?? list().find((p) => p.name === at)
-      const now = store.get().values
-      return !preset || placed(preset.values).some((v, i) =>
-        Math.abs(v - now[i]) > 1e-9 && !session.isLocked(i))
+      return !preset || differs(preset)
     },
     // The plugin's page says what its presets carry stands at now, in
     // words that are the same whenever it is, and says so again by
@@ -3542,6 +3554,25 @@ const makePresets = (store, session, plugin, factory) => {
         keep(starsKey, now)
         tell()
       }
+    },
+    // Which a new instance opens with, where the host keeps files.
+    // `Init` is how it is made, and chosen to have none.
+    get opens () { return hosted() ? store.get().opens ?? 'Init' : null },
+    open: (preset) => {
+      const name = preset.name === 'Init' ? null : preset.name
+      post({
+        type: 'preset-opens',
+        name,
+        ...(name && preset.by !== 'Mine'
+          ? { values: byKey(preset.values) }
+          : {})
+      })
+      store.receive({
+        type: 'presets',
+        list: mine(),
+        dir: store.get().filesDir,
+        opens: name
+      })
     },
     // The last deleted or saved over, in words, and back as it was.
     get lost () { return backs.at(-1)?.said ?? null },
@@ -3879,6 +3910,16 @@ const presetBrowser = (ui) => () => {
   h('span.kit-preset-name', {}, preset.name,
     preset.holds ? h('small', {}, preset.holds) : null),
   h('span.kit-preset-by', {}, preset.by)),
+  // One that holds more than settings is loaded by hand alone.
+  presets.opens === null || preset.by === 'Host' || preset.holds
+    ? null
+    : h('button.kit-preset-star.kit-preset-opens', {
+      type: 'button',
+      'aria-pressed': String(preset.name === presets.opens),
+      'aria-label': `Open new ones with ${preset.name}`,
+      title: 'What a new one opens with',
+      onclick: () => presets.open(preset)
+    }, icon('home')),
   h('button.kit-preset-star', {
     type: 'button',
     'aria-pressed': String(presets.isStarred(preset.name)),
@@ -4091,7 +4132,7 @@ const presetBrowser = (ui) => () => {
   })
   // Redrawn when the list or the one chosen changes, not as values move.
   const listed = () => JSON.stringify([
-    presets.name, presets.lost, presets.unsaved,
+    presets.name, presets.lost, presets.unsaved, presets.opens,
     presets.list().map(({ name, holds }) =>
       [name, holds, presets.isStarred(name)])])
   const stopSongs = ui.store.on((state, prev) => {

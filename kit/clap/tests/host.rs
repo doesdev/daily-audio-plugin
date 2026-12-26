@@ -438,6 +438,11 @@ struct Grown {
     at: usize,
 }
 
+// The threads of the hosts whose plugin may begin: a busy machine can
+// be so long loading one that it would be done before it was set up,
+// and then there is nothing left to ask the host for.
+static GROWING: std::sync::Mutex<Vec<std::thread::ThreadId>> = std::sync::Mutex::new(Vec::new());
+
 struct Grows {
     host: std::thread::ThreadId,
     given: bool,
@@ -445,11 +450,11 @@ struct Grows {
 
 impl kit::Side for Grows {
     fn tick(&mut self, hand: &kit::Hand) {
-        if self.given {
+        let host = self.host;
+        if self.given || !GROWING.lock().unwrap().contains(&host) {
             return;
         }
         self.given = true;
-        let host = self.host;
         hand.on_main(move |hand| {
             assert_eq!(std::thread::current().id(), host);
             hand.later(30);
@@ -513,6 +518,8 @@ impl Plugin for Grown {
 fn what_a_side_makes_on_the_hosts_thread_can_make_the_plugin_later() {
     let ramp = vec![(1..=256).map(|i| i as f32).collect::<Vec<f32>>()];
     let mut host = Host::load::<Grown>(48_000.0, 64);
+    let me = std::thread::current().id();
+    GROWING.lock().unwrap().push(me);
     let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
     // It asks to be called back, and until it is nothing is changed.
     let mut before = host.restarts_asked();

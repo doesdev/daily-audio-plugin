@@ -759,11 +759,16 @@ impl Host {
             }
             start += n;
         }
+        self.set_up_again();
+        out
+    }
+
+    /// As a host does when a person changes the size of its blocks.
+    pub fn set_up_again(&mut self) {
         self.set_up(
             ProcessModes_::kRealtime as i32,
             SymbolicSampleSizes_::kSample32 as i32,
         );
-        out
     }
 
     // Stops, says how it will be run, and starts again.

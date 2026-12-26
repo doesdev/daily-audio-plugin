@@ -9,7 +9,7 @@
 //! are written here and never pass through the page.
 
 use crate::sixty_four;
-use kit::{Parts, Spec};
+use kit::{Parts, Shared, Spec};
 use serde_json::{Map, Value, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -161,12 +161,82 @@ pub fn star(dir: &Path, name: &str, on: bool) -> io::Result<()> {
     fs::write(dir.join(STARRED), all.join("\n") + "\n")
 }
 
+// Which preset a new instance opens with, kept beside the folder of
+// them. One of a person's own is named and read where it is, so that
+// saving over it changes what opens; one of the plugin's own is known
+// only to the page, and is kept here with its settings.
+const OPENS: &str = "Opens with.json";
+
+fn opens_file(dir: &Path) -> PathBuf {
+    dir.with_file_name(OPENS)
+}
+
+// Its name and settings. Nothing of one deleted, which opens again if
+// it is put back, or of one that carries more than settings: a plugin
+// that holds others would make them before its project was read, and
+// one that held itself would never be done.
+fn opens(dir: &Path) -> Option<(String, Map<String, Value>)> {
+    let read = |path: PathBuf| -> Option<Value> {
+        serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
+    };
+    let kept = read(opens_file(dir))?;
+    let name = kept.get("name")?.as_str()?;
+    let values = match kept.get("values") {
+        Some(values) => settings(values),
+        None => {
+            let preset = read(dir.join(file_name(name)?))?;
+            if preset.get("parts").is_some() {
+                return None;
+            }
+            settings(preset.get("values")?)
+        }
+    };
+    Some((name.into(), values))
+}
+
+/// Has every new instance open with the preset called `name`: with
+/// `values` for one of the plugin's own, or as the file of that name
+/// is for one of a person's. `None` has it open as it was made.
+pub fn open_with(dir: &Path, name: Option<&str>, values: Option<&Value>) -> io::Result<()> {
+    let path = opens_file(dir);
+    let Some(name) = name else {
+        return match fs::remove_file(path) {
+            Err(ex) if ex.kind() != io::ErrorKind::NotFound => Err(ex),
+            _ => Ok(()),
+        };
+    };
+    let mut kept = json!({ "name": name });
+    if let Some(values) = values {
+        kept["values"] = settings(values).into();
+    }
+    fs::create_dir_all(dir)?;
+    fs::write(
+        path,
+        serde_json::to_string_pretty(&kept).unwrap_or_default(),
+    )
+}
+
+/// Starts a new instance's settings from the preset it is to open
+/// with, if there is one. A project's own come after and win.
+pub fn start(spec: &Spec, dir: &Path, shared: &Shared) {
+    let Some((_, values)) = opens(dir) else {
+        return;
+    };
+    for (index, param) in spec.params.iter().enumerate() {
+        let norm = values.get(param.key).and_then(Value::as_f64);
+        if let Some(norm) = norm.filter(|_| !param.is_bypass() && !param.read_only()) {
+            shared.set(index, norm);
+        }
+    }
+}
+
 /// The presets in `dir`, as the page is told of them.
 pub fn message(spec: &Spec, dir: &Path) -> String {
     json!({
         "type": "presets",
         "list": list(spec, dir),
         "starred": starred(dir),
+        "opens": opens(dir).map(|(name, _)| name),
         "dir": dir.to_string_lossy(),
     })
     .to_string()
@@ -235,6 +305,9 @@ pub fn handle(
         "preset-star" => {
             let on = msg.get("on") == Some(&json!(true));
             let _ = star(dir, name()?, on);
+        }
+        "preset-opens" => {
+            let _ = open_with(dir, name(), msg.get("values"));
         }
         _ => return None,
     }
@@ -398,6 +471,80 @@ mod tests {
         assert_eq!(tell(back(true))[0]["values"]["gain"], 0.1);
         assert_eq!(tell(back(true))[0]["values"]["gain"], 0.1, "no more");
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_new_instance_opens_with_the_preset_that_was_chosen() {
+        const PARAMS: [kit::Param; 3] = [
+            kit::bypass(0),
+            kit::range(1, "drive", "Drive", "", (0.0, 10.0, 0.0), "dB"),
+            kit::range(2, "tone", "Tone", "", (0.0, 1.0, 0.5), ""),
+        ];
+        let spec = Spec {
+            params: &PARAMS,
+            ..spec()
+        };
+        let top = scratch("opens");
+        let (dir, deleted) = (top.join("Presets"), Deleted::default());
+        let tell = |said: Value| told(&spec, &dir, &deleted, &said.to_string())["opens"].clone();
+        let starts = || {
+            let shared = Shared::new(&spec);
+            start(&spec, &dir, &shared);
+            [0, 1, 2].map(|index| shared.value(index).unwrap())
+        };
+        let made = [0.0, 0.0, 0.5];
+        assert_eq!(starts(), made);
+
+        // One of the plugin's own, whose settings only the page has. It
+        // never opens bypassed, and a setting it does not name is as made.
+        let values = json!({ "drive": 0.4, "bypass": 1.0, "gone": 0.3 });
+        let said = json!({ "type": "preset-opens", "name": "Warm", "values": values });
+        assert_eq!(tell(said), "Warm");
+        assert_eq!(starts(), [0.0, 0.4, 0.5]);
+
+        // One of a person's is as it was last saved, and while it is
+        // deleted is not there.
+        let save = |drive: f64| {
+            save(
+                &spec,
+                &dir,
+                "Mine",
+                &json!({ "drive": drive, "tone": 1.0 }),
+                None,
+            )
+            .unwrap();
+        };
+        save(0.7);
+        assert_eq!(
+            tell(json!({ "type": "preset-opens", "name": "Mine" })),
+            "Mine"
+        );
+        assert_eq!(starts(), [0.0, 0.7, 1.0]);
+        save(0.2);
+        assert_eq!(starts(), [0.0, 0.2, 1.0]);
+        let gone = json!({ "type": "preset-delete", "name": "Mine" });
+        assert_eq!(tell(gone), Value::Null);
+        assert_eq!(starts(), made);
+        assert_eq!(
+            tell(json!({ "type": "preset-back", "name": "Mine" })),
+            "Mine"
+        );
+        assert_eq!(starts(), [0.0, 0.2, 1.0]);
+
+        // One that holds more than settings is not made by itself.
+        let mut parts = Parts::new();
+        parts.put("pattern", b"1");
+        super::save(&spec, &dir, "Mine", &json!({ "drive": 0.9 }), Some(&parts)).unwrap();
+        assert_eq!(starts(), made);
+
+        // It is no preset itself, and it can be put away.
+        assert_eq!(list(&spec, &dir).len(), 1);
+        assert_eq!(
+            tell(json!({ "type": "preset-opens", "name": null })),
+            Value::Null
+        );
+        assert_eq!(starts(), made);
+        let _ = fs::remove_dir_all(&top);
     }
 
     #[test]

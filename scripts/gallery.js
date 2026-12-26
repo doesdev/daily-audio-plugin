@@ -552,7 +552,8 @@ export const SCENES = [
         ...FILES,
         list: ['Night drive', 'Old one'].map((name, at) =>
           ({ name, values: { drive: 0.3 + 0.4 * at, tone: 0.6 } })),
-        starred: ['Warm tape', 'Night drive']
+        starred: ['Warm tape', 'Night drive'],
+        opens: 'Broken radio'
       }],
       ['click', '.kit-preset'],
       ['click', '.kit-preset-drop[aria-label*="Old one"]'],

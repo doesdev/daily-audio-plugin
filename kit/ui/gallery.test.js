@@ -1238,6 +1238,54 @@ test('the arrows beside the preset load the one before and the next', async (ass
   })
 })
 
+test('any preset can be the one a new instance opens with', async (assert) => {
+  const opens = (name) =>
+    `[aria-label="Open new ones with ${name}"]`
+  const lit = `[...document.querySelectorAll('.kit-preset-opens')]
+    .filter((el) => el.ariaPressed === 'true').map((el) => el.ariaLabel)`
+  const mine = { ...FILES, list: [{ name: 'Mine', values: { drive: 1 } }] }
+
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    // With nowhere to keep it, it is not offered.
+    assert.false(await has(tab, '.kit-preset-opens'))
+    await STEPS.tell(tab, [mine])
+    assert.deepEqual(await tab.evaluate(lit), ['Open new ones with Init'])
+
+    // One of a person's is named, for its file to be read; one of the
+    // plugin's own goes with its settings, which only the page has.
+    await click(tab, opens('Mine'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-opens', name: 'Mine' })
+    assert.deepEqual(await tab.evaluate(lit), ['Open new ones with Mine'])
+    await click(tab, opens('Warm tape'))
+    const sent = (await posted(tab)).at(-1)
+    assert.is(sent.name, 'Warm tape')
+    assert.true(Object.keys(sent.values).includes('drive'))
+    await click(tab, opens('Init'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-opens', name: null })
+    assert.deepEqual(await tab.evaluate(lit), ['Open new ones with Init'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+
+  // An instance that opened with one says its name, and one that was
+  // since changed, or is another project's, does not.
+  const values = `Object.fromEntries(window.kit.store.get().params
+    .map((row, i) => [row.key, window.kit.store.get().values[i]]))`
+  await onGallery('main', [], async (tab) => {
+    const now = await tab.evaluate(values)
+    const other = { name: 'Other', values: { ...now, drive: 0.123 } }
+    const list = [{ name: 'As it is', values: now }, other]
+    await STEPS.tell(tab, [{ ...FILES, list, opens: 'Other' }])
+    assert.is(await text(tab, '.kit-preset-at'), 'Init')
+  })
+  await onGallery('main', [], async (tab) => {
+    const list = [{ name: 'As it is', values: await tab.evaluate(values) }]
+    await STEPS.tell(tab, [{ ...FILES, list, opens: 'As it is' }])
+    assert.is(await text(tab, '.kit-preset-at'), 'As it is')
+  })
+})
+
 test('starred presets are a view of their own, which the arrows keep to', async (assert) => {
   const told = { ...FILES, starred: ['Warm tape'] }
   await onGallery('main', [['tell', told], ['click', '.kit-preset']], async (tab) => {
