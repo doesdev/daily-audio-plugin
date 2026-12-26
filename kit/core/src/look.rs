@@ -44,6 +44,8 @@ const HERE_MS: u64 = 3_000;
 // Changes whenever the shape of `Head` does.
 const CALLED: &str = "dap-look-1";
 // How long going into and out of a trial played out loud takes.
+// How long the wish to hear only what it changes is believed.
+const DIFFERS_MS: u64 = 1_500;
 const FADE_SECONDS: f32 = 0.005;
 
 // What an asker wants done with a trial.
@@ -107,6 +109,10 @@ struct Head {
     trial_values: [AtomicU64; ROWS],
     about: Page<ABOUT>,
     state: Page<STATE>,
+    // When it was last asked to play only what it changes, in
+    // milliseconds, and nought for no longer. Last, in room that was
+    // there and not used, so one built before it still fits.
+    differs: AtomicU64,
 }
 
 type Heard = [[AtomicU32; 4]; HELD];
@@ -117,6 +123,7 @@ const fn whole(size: usize) -> usize {
 }
 
 const HEARD_AT: usize = whole(size_of::<Head>());
+const _: () = assert!(HEARD_AT == 37 << 16, "another layout needs another name");
 const TRIAL_AT: usize = HEARD_AT + whole(size_of::<Heard>());
 const SIZE: usize = TRIAL_AT + whole(size_of::<Sound>());
 
@@ -606,6 +613,14 @@ impl Looks {
     /// When what the plugin is about to do is to be timed.
     pub(crate) fn clock(&self) -> Option<Instant> {
         self.on().then(Instant::now)
+    }
+
+    /// Whether someone who looks wants to hear only what it changes.
+    pub(crate) fn differs(&self) -> bool {
+        self.room().is_some_and(|room| {
+            let since = room.head().differs.load(Ordering::Relaxed);
+            since != 0 && now_ms().saturating_sub(since) <= DIFFERS_MS
+        })
     }
 
     /// Plays a trial that was asked for out loud, over what goes out:
@@ -1229,6 +1244,14 @@ impl Look {
     /// Asks a sender to play `sound` out loud in place of its track.
     pub fn play_out(&self, sound: [&[f32]; 2]) -> Option<u64> {
         self.ask(ALOUD, 0, &[], sound)
+    }
+
+    /// Has it play only what it changes, what goes out less what came
+    /// in, in place of its sound, or stop. Said again at least once a
+    /// second for as long as it is wanted.
+    pub fn hear_change(&self, on: bool) {
+        let since = if on { now_ms() } else { 0 };
+        self.head().differs.store(since, Ordering::Relaxed);
     }
 
     /// How much of what is being played out loud has been, in frames.

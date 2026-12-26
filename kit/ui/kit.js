@@ -5319,11 +5319,12 @@ const byBand = (ui, el) => {
 // on a border takes it away. The line across is the mix as the filter
 // makes it. What it costs in latency is said beside the name.
 const mixPanel = (ui) => () => {
-  const { cost, one, room } = mixStrip(ui, true)
+  const { cost, only, one, room } = mixStrip(ui, true)
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Mix'),
       cost,
+      only,
       one,
       pill('Done', false, closePanel, '.kit-done')),
     room
@@ -5340,29 +5341,42 @@ const mixStrip = (ui, hears = false) => {
   // The band being listened to alone, or -1, as an equaliser has it:
   // never a setting. It ends with the sheet.
   let alone = -1
+  // Whether only what the plugin changes is heard: of that band, or of
+  // the whole sound with none.
+  let change = false
   let saying = null
-  const hear = (n) => {
-    if (n === alone) return
+  const listening = () => alone >= 0 || change
+  const say = () => post({
+    type: 'hear',
+    set: 'mix',
+    band: alone < 0 ? null : alone + 1,
+    ...(listening() ? { how: change ? 'change' : 'round' } : {})
+  })
+  const heard = (n, only) => {
+    if (n === alone && only === change) return
     alone = n
+    change = only
     clearInterval(saying)
-    hearBand('mix', n)
-    if (n >= 0) {
+    say()
+    if (listening()) {
       window.dispatchEvent(new CustomEvent('kit-hear', { detail: 'mix' }))
-      saying = setInterval(() => hearBand('mix', alone), 1000)
+      saying = setInterval(say, 1000)
     }
     if (strip.isConnected) draw()
   }
+  const hear = (n) => heard(n, change)
   // Another listening stops this one, without a word: the last asked
   // for is what is heard.
   const hushed = (event) => {
-    if (event.detail === 'mix' || alone < 0) return
+    if (event.detail === 'mix' || !listening()) return
     alone = -1
+    change = false
     clearInterval(saying)
     draw()
   }
   const shut = () => {
     if (strip.isConnected) return
-    hear(-1)
+    heard(-1, false)
     window.removeEventListener('kit-hear', hushed)
     window.removeEventListener('kit-panel', shut)
   }
@@ -5382,16 +5396,19 @@ const mixStrip = (ui, hears = false) => {
     const bands = bandsNow(ui)
     bandsSet(ui, { count: 1, borders: [], mixes: [bands.mixes[0]] })
   }, '.kit-one-band')
+  const only = h('button.kit-option.kit-hear-change', { type: 'button' },
+    icon('ears'), 'Changes')
+  clickOrHold(only, () => change, (on) => heard(alone, on))
   let was = null
   let news = 0
   let held = null
 
-  const say = (title, text) => ui.hint(title, text)
+  const hint = (title, text) => ui.hint(title, text)
   const tell = (el, title, text) => {
-    el.addEventListener('pointerenter', () => say(title(), text))
-    el.addEventListener('focus', () => say(title(), text))
-    el.addEventListener('pointerleave', () => say())
-    el.addEventListener('blur', () => say())
+    el.addEventListener('pointerenter', () => hint(title(), text))
+    el.addEventListener('focus', () => hint(title(), text))
+    el.addEventListener('pointerleave', () => hint())
+    el.addEventListener('blur', () => hint())
   }
   // A drag on `el`: `start` gives what it began from, `move` is told
   // how far it has gone in the strip's own widths and heights.
@@ -5438,7 +5455,7 @@ const mixStrip = (ui, hears = false) => {
   const splitAt = (hz) => {
     const next = bandSplit(bandsNow(ui), hz)
     if (next) bandsSet(ui, next)
-    else say('Mix by band', 'No room for another band there.')
+    else hint('Mix by band', 'No room for another band there.')
   }
 
   const band = (bands, k, edges) => {
@@ -5589,6 +5606,7 @@ const mixStrip = (ui, hears = false) => {
     // Bands cut or taken away: which was heard is no longer so.
     if (alone >= bands.count || bands.count < 2) hear(-1)
     strip.toggleAttribute('data-hearing', alone >= 0)
+    only.setAttribute('aria-pressed', String(change))
     const wide = strip.clientWidth || 1
     strip.querySelectorAll('.kit-band-hear').forEach((el, k) => {
       el.style.left = `${(edges[k] + edges[k + 1]) * 50}%`
@@ -5608,20 +5626,23 @@ const mixStrip = (ui, hears = false) => {
     if (was !== null && was !== ms && ms && was) {
       news = Date.now() + 6000
       why.textContent = ms > was
-        ? `Bands this narrow or low need ${ms} ms. It was ${was}.`
-        : `Bands this wide need only ${ms} ms. It was ${was}.`
+        ? `It was ${was}, for wider bands`
+        : `It was ${was}, for narrower ones`
       setTimeout(() => { if (strip.isConnected) draw() }, 6100)
     } else if (Date.now() >= news) {
       why.textContent = ms
-        ? 'Bands add latency. For none, keep to one.'
-        : 'One band is the plain Mix. Double-click to cut it in two.'
+        ? 'None with one band'
+        : 'Double-click to cut it in two'
     }
     why.title = why.textContent
     was = ms
   }
+  tell(only, () => 'Hear only what it changes',
+    'What goes out less what came in, level and all. ' + HEAR_HELP)
   onBands(ui, strip, draw)
   draw()
   return {
+    only,
     cost: h('span.kit-bands-cost', { role: 'status' }, late, why),
     one,
     room: h('div.kit-bands-room', {},

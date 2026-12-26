@@ -89,6 +89,9 @@ struct Wishes {
     // The page knows others by the numbers they have now.
     pick: Option<(u64, u64)>,
     due: Vec<Do>,
+    /// Only what it changes is to be heard of what is looked at. The
+    /// page says so for as long as it is wanted.
+    differs: bool,
 }
 
 #[derive(Default)]
@@ -167,6 +170,14 @@ impl Side for Watch {
             let mut wishes = held(&self.common.wishes);
             wishes.page = Some(Instant::now());
             wishes.fresh |= said["open"] == true;
+            // Only what a message says of it, and never from an editor
+            // that was open before.
+            if let Some(on) = said["differs"]
+                .as_bool()
+                .or(said["open"].as_bool().map(|_| false))
+            {
+                wishes.differs = on;
+            }
             if let Some(it) = said.get("look") {
                 wishes.pick = Some((uid(it).unwrap_or(0), uid(&said["of"]).unwrap_or(0)));
             }
@@ -259,6 +270,8 @@ struct Target {
     moves: Moves,
     // How late it was heard to be the time before.
     was_late: Option<f64>,
+    // Whether it was last asked to play only what it changes.
+    differs: bool,
 }
 
 impl Target {
@@ -281,6 +294,7 @@ impl Target {
             moved: None,
             moves: Moves::default(),
             was_late: None,
+            differs: false,
         })
     }
 }
@@ -355,11 +369,12 @@ impl Eye {
 
     /// One turn. Gives back how long to rest before the next.
     fn turn(&mut self) -> Duration {
-        let (settings, pick, due) = {
+        let (settings, pick, due, differs) = {
             let mut wishes = held(&self.common.wishes);
             let open = wishes.page.is_some_and(|at| at.elapsed() < SHUT);
             if !open {
                 drop(wishes);
+                self.hear_change(false);
                 self.target = None;
                 self.strip = None;
                 self.told.clear();
@@ -381,6 +396,7 @@ impl Eye {
                 settings,
                 wishes.pick.take(),
                 std::mem::take(&mut wishes.due),
+                wishes.differs,
             )
         };
         let here: Vec<Ours> = self.others.here().iter().map(ours).collect();
@@ -392,6 +408,7 @@ impl Eye {
             .as_ref()
             .and_then(|picked| found_here(&picked.it, &here));
         self.keep_target(it.as_ref());
+        self.hear_change(differs);
         let of = self
             .picked
             .as_ref()
@@ -413,6 +430,17 @@ impl Eye {
             self.tell_live(set(VIEW) as usize);
         }
         TURN
+    }
+
+    // Of all of a chain there is no one place to do it.
+    fn hear_change(&mut self, on: bool) {
+        let on = on && !self.whole();
+        if let Some(target) = &mut self.target
+            && (on || target.differs)
+        {
+            target.look.hear_change(on);
+            target.differs = on;
+        }
     }
 
     fn pick(&mut self, (it, of): (u64, u64), here: &[Ours]) {
@@ -439,6 +467,7 @@ impl Eye {
     fn keep_target(&mut self, it: Option<&Ours>) {
         let uid = it.map_or(0, |it| it.uid);
         if self.target.as_ref().map_or(0, |target| target.uid) != uid {
+            self.hear_change(false);
             if let Some(target) = &mut self.target {
                 target.trials.stop();
             }

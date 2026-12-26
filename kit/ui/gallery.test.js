@@ -14,7 +14,7 @@ import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
   FILES, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
 } from '../../scripts/gallery.js'
-import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
+import { STEPS, crowded, sound } from '../../scripts/shots.js'
 
 // One browser for the whole file, a fresh context in it for each test.
 const { withBrowser, close } = keptBrowser()
@@ -414,6 +414,17 @@ test('a band of the Mix is heard alone by a click or a hold, until the sheet shu
       .dispatchEvent(new PointerEvent('pointerup', { bubbles: true })) ?? true`)
     assert.is(await heard(tab), '')
 
+    // Only what is changed, of the whole and then of a band.
+    await click(tab, '.kit-hear-change')
+    assert.deepEqual(await last(tab),
+      { type: 'hear', set: 'mix', band: null, how: 'change' })
+    await click(tab, '[data-hear="1"]')
+    assert.deepEqual(await last(tab), { ...on(2), how: 'change' })
+    await click(tab, '.kit-hear-change')
+    assert.deepEqual(await last(tab), on(2))
+    await click(tab, '[data-hear="1"]')
+    assert.deepEqual(await last(tab), off)
+
     // It is no setting, and it ends with the sheet.
     assert.is(await tab.evaluate('window.kit.store.get().values.join()'), settings)
     await tab.evaluate(`document.querySelector('[data-hear="3"]').click() ?? true`)
@@ -502,7 +513,7 @@ test('the Mix can be set band by band from the button beside it', async (assert)
     const low = await at('border_1')(tab)
     assert.true(low < 100 && low >= 25, `${low}`)
     assert.is(await late(tab), low * 2 >= 100 ? '20 ms latency' : '40 ms latency')
-    assert.true((await text(tab, '.kit-bands-why')).includes('It was 5.'))
+    assert.is(await text(tab, '.kit-bands-why'), 'It was 5, for wider bands')
 
     // With the keyboard: a band is cut with Enter, a border moved a
     // semitone a press and taken away with Delete.

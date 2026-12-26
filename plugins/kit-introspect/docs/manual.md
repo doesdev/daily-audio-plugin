@@ -92,6 +92,10 @@ Each setting that was moved while you watched, from what to what, and what that 
 
 ![Changes](images/changes.png)
 
+## Hearing what it changes
+
+**Hear what it changes** plays only what the plugin does, where it stands in your track: what goes out less what came in, level and all. A plugin that turns the sound up by 6 dB plays the sound itself; one that takes out a hum plays the hum. Press it again for the whole sound. It is also whole again when you look at another plugin or close this window, and a render never has it. All of a chain cannot be heard this way, only one plugin of it.
+
 ## Holding lines to compare
 
 **Hold these lines** keeps the lines as they are now, dashed, while everything else goes on. Change a setting, or look at another plugin altogether, and the two are on the glass together. **Let them go** takes them away. What is held is saved with the project.

@@ -179,7 +179,7 @@ impl Block<'_> {
     /// that band but only what the band adds or takes away, for
     /// `kit_dsp::Eq::hear_how`.
     pub fn hearing_change(&self) -> bool {
-        self.hearing & 0x1_0000 != 0
+        self.hearing & HEARS_CHANGE != 0
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it
@@ -338,11 +338,17 @@ pub struct Runner<P: Plugin> {
     /// them, and what one of them heard alone is made with.
     bands: Option<usize>,
     alone: Alone,
+    /// How much of the sound that came in is taken from what goes out,
+    /// for only what the plugin changes to be heard.
+    less: f32,
 }
 
 /// What stands for the bands of the Mix in what an editor asks to hear
 /// alone (`Scope::hear`), after the three equalisers.
 pub const HEARS_MIX: u32 = 4;
+/// Put with it, only what is changed is wanted: of the band, or of the
+/// whole sound where no band is asked for.
+pub const HEARS_CHANGE: u32 = 0x1_0000;
 
 /// What a host's sound comes in: singles or doubles. A format's
 /// wrapper is written once for both and this picks the runner's way.
@@ -451,6 +457,7 @@ impl<P: Plugin> Runner<P> {
             post: None,
             bands: P::PARAMS.iter().position(|p| p.key == BANDS),
             alone: Alone::new(rate, P::INFO.audio_out as usize),
+            less: 0.0,
         }
         .lagged()
     }
@@ -843,6 +850,7 @@ impl<P: Plugin> Runner<P> {
             );
         }
         // Last, so that who takes its sound or looks at it has the whole.
+        self.leave_the_change(n);
         let part = self.hears_part();
         self.alone.process(part, &mut self.outs, n);
         for e in &self.sent {
@@ -851,6 +859,41 @@ impl<P: Plugin> Runner<P> {
                 ..*e
             });
         }
+    }
+
+    /// Takes the sound that came in away from what goes out while only
+    /// what the plugin changes is wanted, by its editor or by one that
+    /// looks at it. What came in is as late as what goes out by now. An
+    /// instrument is all change.
+    fn leave_the_change(&mut self, n: usize) {
+        let wanted = self.scope.as_ref().is_some_and(|scope| {
+            let hearing = scope.hearing();
+            let own = hearing >> 8 & 0xff == HEARS_MIX && hearing & HEARS_CHANGE != 0;
+            own || scope.looks.differs()
+        });
+        if self.rendering {
+            self.less = 0.0;
+            return;
+        }
+        if !wanted && self.less == 0.0 {
+            return;
+        }
+        let (from, fade) = (self.less, self.fade);
+        let step = |less: f32| match wanted {
+            true => (less + fade).min(1.0),
+            false => (less - fade).max(0.0),
+        };
+        for (ch, out) in self.outs.iter_mut().enumerate() {
+            let Some(input) = self.ins.get(ch).or(self.ins.last()) else {
+                return;
+            };
+            let mut less = from;
+            for (sample, came) in out[..n].iter_mut().zip(input) {
+                less = step(less);
+                *sample -= came * less;
+            }
+        }
+        self.less = (0..n).fold(from, |less, _| step(less));
     }
 
     /// The band of the Mix the editor wants heard alone, by its edges:
@@ -1537,7 +1580,7 @@ mod tests {
             }
         }
 
-        scope.hear(HEARS_MIX << 8 | 1);
+        scope.hear(HEARS_CHANGE | HEARS_MIX << 8 | 1);
         runner.set_rendering(true);
         let given = [tone(10_000.0), tone(10_000.0)];
         assert_eq!(runner.render(&given, 9600, 64)[0], given[0]);
@@ -1546,6 +1589,34 @@ mod tests {
         set(&mut runner, "bands", 1.0);
         scope.hear(HEARS_MIX << 8 | 1);
         assert_eq!(runner.render(&given, 9600, 64)[0], given[0]);
+    }
+
+    #[test]
+    fn only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render() {
+        let given = [vec![0.25f32; 4800], vec![-0.5f32; 4800]];
+        let fine = given
+            .clone()
+            .map(|ch| ch.iter().map(|s| *s as f64).collect());
+        let end = |out: &[Vec<f32>]| [out[0][4799], out[1][4799]];
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Double>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
+
+        scope.hear(HEARS_CHANGE | HEARS_MIX << 8);
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.25, -0.5]);
+        let out = runner.render_fine(&fine, 4800, 64);
+        assert_eq!([out[0][4799], out[1][4799]], [0.25, -0.5]);
+        // Drawn, it is still the whole sound.
+        let mut drawn = Vec::new();
+        scope.latest(1, &mut Vec::new(), &mut drawn);
+        assert_eq!(drawn, [-0.25]);
+
+        runner.set_rendering(true);
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
+        runner.set_rendering(false);
+        scope.hear(0);
+        assert_eq!(end(&runner.render(&given, 4800, 64)), [0.5, -1.0]);
     }
 
     #[test]

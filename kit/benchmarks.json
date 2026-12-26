@@ -1229,7 +1229,7 @@
           "source": "https://www.fabfilter.com/help/saturn/using/bandcontrols"
         }
       ],
-      "ours": "A button beside Mix opens a sheet where up to six bands are drawn across the spectrum, each as tall as its mix. Only what the plugin changed is divided: the dry sound is never filtered, so every band at nought gives it back to the sample and every band alike is exactly the plain Mix, which no split of the whole sound can say. No turn of phase. The latency follows the bands, 5 to 40 ms, is shown in the sheet, and is none with one band. Any band can be heard alone, by a click that stays or for as long as the press is held: what goes out, cut to the band at 24 dB an octave, fading in and out. It is never in a render, never a setting, ends with the sheet, and what is sent to others or drawn stays whole.",
+      "ours": "A button beside Mix opens a sheet where up to six bands are drawn across the spectrum, each as tall as its mix. Only what the plugin changed is divided: the dry sound is never filtered, so every band at nought gives it back to the sample and every band alike is exactly the plain Mix, which no split of the whole sound can say. No turn of phase. The latency follows the bands, 5 to 40 ms, is shown in the sheet, and is none with one band. Any band can be heard alone, by a click that stays or for as long as the press is held: what goes out, cut to the band at 24 dB an octave, fading in and out. It is never in a render, never a setting, ends with the sheet, and what is sent to others or drawn stays whole. Only what the plugin changes can be heard too, of the whole or of a band.",
       "verdict": "under",
       "gap": "No band can be muted, though its mix at nought is the dry sound there. There is no way with no latency, where the leaders have one (ours was built twice and both ways left the dry sound in or notched it; docs/multiband.md). The borders are one steepness, set by the latency. Leaving the dry sound untouched is past all of them.",
       "next": "Nothing planned: that a mix by band costs latency is the owner's decision of 2026-12-01 (docs/multiband.md).",
@@ -1248,7 +1248,8 @@
         "a_part_heard_alone_is_its_own_and_not_its_neighbours",
         "going_from_one_part_to_another_is_no_click",
         "a_band_of_the_mix_is_heard_alone_and_never_in_a_render_or_a_picture",
-        "a band of the Mix is heard alone by a click or a hold, until the sheet shuts"
+        "a band of the Mix is heard alone by a click or a hold, until the sheet shuts",
+        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render"
       ]
     },
     {
@@ -2797,9 +2798,9 @@
           "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
         }
       ],
-      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect.",
+      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. Only what a plugin changes can be heard where it stands: what goes out less what came in, lined up, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
       "verdict": "under",
-      "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. There is no way to listen to the difference alone. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at. Its pictures cannot be zoomed.",
+      "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. The difference can be heard of one of ours and not of a whole chain, and is not matched in level first. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at. Its pictures cannot be zoomed.",
       "next": "The steps of a Kit Chain that are not ours, which it holds and so could copy and time: each given a look of its own.",
       "looked": "2026-12-26",
       "proof": [
@@ -2808,7 +2809,8 @@
         "a_trial_is_heard_by_a_copy_and_not_by_the_one_playing",
         "a_filter_is_read_from_noise_as_it_is_on_paper",
         "a_filter_reads_as_it_is_on_paper_and_a_wait_as_long_as_it_is",
-        "each_harmonic_is_as_strong_as_the_bend_makes_it"
+        "each_harmonic_is_as_strong_as_the_bend_makes_it",
+        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render"
       ]
     },
     {

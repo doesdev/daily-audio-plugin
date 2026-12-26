@@ -193,8 +193,10 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 // `how` of "change" is only what the band adds or
                 // takes away, not the sound round it.
                 let change = msg.get("how").and_then(|h| h.as_str()) == Some("change");
-                let how = if change { 0x1_0000 } else { 0 };
-                scope.hear(if fits {
+                let how = if change { kit::HEARS_CHANGE } else { 0 };
+                // Of the whole sound, only what is changed.
+                let all = change && set == kit::HEARS_MIX && band == 0;
+                scope.hear(if fits || all {
                     how | set << 8 | band as u32
                 } else {
                     0
@@ -543,6 +545,10 @@ mod tests {
         assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
         assert!(hear(r#"{"type":"hear","set":"mix","band":6}"#));
         assert_eq!(scope.hearing(), kit::HEARS_MIX << 8 | 6);
+        assert!(hear(
+            r#"{"type":"hear","set":"mix","band":null,"how":"change"}"#
+        ));
+        assert_eq!(scope.hearing(), kit::HEARS_CHANGE | kit::HEARS_MIX << 8);
         assert!(hear(r#"{"type":"hear","set":"eq","band":null}"#));
         assert_eq!(scope.hearing(), 0);
         // A band no equaliser has, or an equaliser there is not, is
@@ -550,7 +556,8 @@ mod tests {
         for odd in [
             r#"{"type":"hear","set":"eq","band":25}"#,
             r#"{"type":"hear","set":"eq","band":0}"#,
-            r#"{"type":"hear","set":"mix","band":7}"#,
+            r#"{"type":"hear","set":"mix","band":7,"how":"change"}"#,
+            r#"{"type":"hear","set":"mix","band":null}"#,
             r#"{"type":"hear","set":"side","band":2}"#,
         ] {
             assert!(hear(r#"{"type":"hear","set":"pre","band":2}"#));

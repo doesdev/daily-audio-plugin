@@ -44,6 +44,7 @@ pub use eq::{
 };
 pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
+pub use kit_dsp::MOST_BANDS;
 pub use learn::{LEARNABLE, Learn};
 pub use link::{Links, Peer};
 pub use param::{
@@ -59,8 +60,9 @@ pub use param::{
     tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
-pub use kit_dsp::MOST_BANDS;
-pub use runner::{Block, EVENTS, Event, HEARS_MIX, Runner, Sample, Scale, Transport, source};
+pub use runner::{
+    Block, EVENTS, Event, HEARS_CHANGE, HEARS_MIX, Runner, Sample, Scale, Transport, source,
+};
 pub use scope::{LONG, Levels, OnLater, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};
 pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

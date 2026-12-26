@@ -2135,6 +2135,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-band[data-low] .kit-band-said { bottom: calc(var(--mix) * 100% + 6px); }
 .kit-bands:has(.kit-band-hear) .kit-band[data-low] .kit-band-said { bottom: max(28px, calc(var(--mix) * 100% + 6px)); }
 
+.kit-hear-change { display: flex; align-items: center; gap: 7px; }
+.kit-hear-change[aria-pressed='true'] {
+  border-color: var(--touch);
+  background: var(--touch);
+  color: var(--sheet);
+}
+
 .kit-band-hear {
   position: absolute;
   bottom: 4px;

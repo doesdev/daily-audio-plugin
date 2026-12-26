@@ -167,6 +167,41 @@ fn what_it_says_of_another_is_what_that_one_does() {
     let x = 0.01 * 10f32.powf(0.3);
     assert!((sound[0][BLOCK - 1] - (x - x * x * x)).abs() < 1e-6);
 
+    // Asked for, it plays only what it changes, and then all of it
+    // again: here 6 dB of gain with no bend, so as loud as it came.
+    other.set(BEND, 0.0);
+    let steady = |other: &mut Seat<Louder>, at: usize| {
+        let mut sound = [vec![0.01; BLOCK], vec![0.01; BLOCK]];
+        other.run(at, &mut sound);
+        sound[1][BLOCK - 1]
+    };
+    let whole = 0.01 * 10f32.powf(0.3);
+    looker.tells(json!({ "differs": true }));
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| other.run(at, sound),
+        |_| true,
+    );
+    let mut heard = 0.0;
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        heard = steady(&mut other, at);
+        if (heard - (whole - 0.01)).abs() < 1e-6 {
+            break;
+        }
+    }
+    assert!((heard - (whole - 0.01)).abs() < 1e-6, "{heard}");
+    looker.tells(json!({ "differs": false }));
+    for _ in 0..100 {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        heard = steady(&mut other, at);
+        if (heard - whole).abs() < 1e-6 {
+            break;
+        }
+    }
+    assert!((heard - whole).abs() < 1e-6, "{heard}");
+
     // One setting, five ways.
     looker.tells(json!({ "do": "fan", "row": 0 }));
     plays(
