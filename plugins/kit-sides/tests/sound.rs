@@ -1,14 +1,15 @@
 //! What Kit Sides promises: that it is the kit's middle and sides and
 //! nothing else. Written before the code that keeps each promise.
 
+use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Param, Plugin, Runner};
-use kit_sides::{BALANCE, GUARD, KitSides, LISTEN, OUTPUT};
+use kit_sides::{BALANCE, BYPASS, GUARD, KitSides, LISTEN, MID, MID_OUT, OUTPUT, SIDE, SIDE_OUT};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
 
 fn with(settings: &[(usize, f64)]) -> Runner<KitSides> {
-    let mut runner = Runner::<KitSides>::new(RATE, 256);
+    let mut runner = Runner::<KitSides>::new(RATE, 1200);
     for &(index, plain) in settings {
         let p: &Param = &KitSides::PARAMS[index];
         runner.params[index] = p.normalized(plain);
@@ -18,9 +19,19 @@ fn with(settings: &[(usize, f64)]) -> Runner<KitSides> {
 
 // Both channels out for a left and a right in, once settled.
 fn settled(runner: &mut Runner<KitSides>, left: &[f32], right: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    settled_by(runner, left, right, 256)
+}
+
+// The same, in blocks of `block`.
+fn settled_by(
+    runner: &mut Runner<KitSides>,
+    left: &[f32],
+    right: &[f32],
+    block: usize,
+) -> (Vec<f32>, Vec<f32>) {
     let lead = vec![vec![0.0; RATE as usize / 2]; 2];
-    runner.render(&lead, lead[0].len(), 256);
-    let mut out = runner.render(&[left.to_vec(), right.to_vec()], left.len(), 256);
+    runner.render(&lead, lead[0].len(), block);
+    let mut out = runner.render(&[left.to_vec(), right.to_vec()], left.len(), block);
     let right = out.remove(1);
     (out.remove(0), right)
 }
@@ -152,4 +163,82 @@ fn the_output_is_the_level_after_everything() {
 #[test]
 fn it_adds_no_latency() {
     assert_eq!(with(&[(GUARD, 300.0)]).latency(), 0);
+}
+
+// The picture's solid bars are read off the sound that left, whatever
+// was set: each is the peak of its half over the last block.
+#[test]
+fn what_is_shown_going_out_is_what_goes_out() {
+    let (left, right) = two();
+    let cases: [&[(usize, f64)]; 8] = [
+        &[],
+        &[(BALANCE, -50.0)],
+        &[(BALANCE, 50.0)],
+        &[(LISTEN, 1.0)],
+        &[(LISTEN, 2.0)],
+        &[(GUARD, 300.0)],
+        &[(OUTPUT, 6.0)],
+        &[(OUTPUT, -12.0), (GUARD, 200.0), (BALANCE, -30.0)],
+    ];
+    // Whole blocks, so the last one is as long as was read.
+    let n = left.len() / 256 * 256;
+    for settings in cases {
+        let mut runner = with(settings);
+        let (l, r) = settled(&mut runner, &left[..n], &right[..n]);
+        let last = n - 256..n;
+        let half = |sign: f32| {
+            let of: Vec<f32> = last.clone().map(|i| (l[i] + sign * r[i]) * 0.5).collect();
+            to_fraction(peak(&of))
+        };
+        for (name, meter, want) in [
+            ("middle", MID_OUT, half(1.0)),
+            ("sides", SIDE_OUT, half(-1.0)),
+        ] {
+            let got = runner.meters()[meter];
+            assert!(
+                (got - want).abs() < 1e-3,
+                "{settings:?}: the {name} went out at {want} and were shown at {got}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_bass_on_the_sides_is_shown_as_it_came_in_and_as_gone() {
+    // 40 Hz, opposite on the two sides: all of it is on the sides.
+    let left = signals::sine(RATE, 1.0, 40.0, 0.5);
+    let right: Vec<f32> = left.iter().map(|v| -v).collect();
+    // A block a whole turn long holds the tone's own peak.
+    let read = |from: f64, output: f64| {
+        let mut runner = with(&[(GUARD, from), (OUTPUT, output)]);
+        settled_by(&mut runner, &left, &right, 1200);
+        let meters = runner.meters();
+        assert!(meters[MID] == 0.0 && meters[MID_OUT] == 0.0);
+        (meters[SIDE], meters[SIDE_OUT])
+    };
+    let came_in = to_fraction(0.5);
+    let near = |a: f64, b: f64| (a - b).abs() < 2e-3;
+    let (side, out) = read(0.0, 0.0);
+    assert!(near(side, came_in) && near(out, came_in), "{side} {out}");
+    // Sides from at 300 Hz takes 35 dB off it, and what came in is
+    // still said.
+    let (side, out) = read(300.0, 0.0);
+    assert!(near(side, came_in), "it came in at {side}");
+    let want = to_fraction(0.5 * 1600.0 / 91_600.0);
+    assert!((out - want).abs() < 0.01, "shown going out at {out}");
+    // And Output moves it.
+    let (side, out) = read(0.0, 6.0);
+    assert!(near(side, came_in), "it came in at {side}");
+    assert!(near(out, to_fraction(0.5 * db_to_gain(6.0))), "{out}");
+}
+
+#[test]
+fn bypassed_each_half_is_shown_going_out_as_it_came_in() {
+    let (left, right) = two();
+    let mut runner = with(&[(BALANCE, -100.0), (OUTPUT, -12.0), (BYPASS, 1.0)]);
+    settled(&mut runner, &left, &right);
+    let meters = runner.meters();
+    assert!(meters[SIDE] > 0.0);
+    assert_eq!(meters[MID_OUT], meters[MID]);
+    assert_eq!(meters[SIDE_OUT], meters[SIDE]);
 }

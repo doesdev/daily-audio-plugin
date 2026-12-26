@@ -16,17 +16,17 @@ Then use **Balance** to make the sound narrower (toward the middle) or wider (to
 
 The dark glass shows what the sound is made of.
 
-At the top are two bars, **Middle** and **Sides**, each with how loud that half is. A bar is soft as far as that half came in and solid as far as it is going out. At rest the two are the same, so the bars are solid. Turn Balance toward the middle and the sides' bar goes soft past where it now stops, with how many dB it has been turned down written beside it. Listen to one half and the other says **not heard**.
+At the top are two bars, **Middle** and **Sides**, each with how loud that half is. A bar is soft as far as that half came in and solid as far as it is going out, after Listen, Balance, Sides from and Output. At rest the two are the same, so the bars are solid. Turn Balance toward the middle and the sides' bar goes soft past where it now stops, with how loud the sides now go out written at its right. Raise Sides from and a bass on the sides goes the same way, until it is gone. Output moves both solid bars. Turned up, a solid bar runs past where its half came in, and a notch in it marks that place. A half you are not listening to, or one with nothing left of it, says **not heard**.
 
 ![Listening to the middle alone](images/mid.png)
 
-Under the bars are the last four seconds, up to now at the right: the middle in columns going up, the sides in columns going down. A sound that is all in the middle has nothing below the line. A wide one has as much below as above.
+Under the bars are the last four seconds, up to now at the right: the middle in columns going up, the sides in columns going down, soft and solid as the bars are. A sound that is all in the middle has nothing below the line. A wide one has as much below as above.
 
 Drag the picture across for Balance.
 
 ### Setting things
 
-The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it.
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it: both bars for Balance and Output, the sides' alone for Sides from.
 
 ![Balance being dragged toward the middle: the sides' bar goes soft](images/held.png)
 
@@ -62,7 +62,7 @@ Under the pills is a line, **Alike**, that shows how alike the left and the righ
 
 It is done so that the picture does not turn: taking the bass off the sides with an ordinary filter would shift them against the middle and blur where things sit. Here the middle is shifted to match, and loses none of its level.
 
-![Sides from being dragged up](images/wide.png)
+![Sides from being dragged up: the bass on the sides came in and does not go out](images/wide.png)
 
 ### The Stereo sheet
 
