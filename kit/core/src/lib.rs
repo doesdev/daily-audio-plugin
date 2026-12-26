@@ -61,6 +61,6 @@ pub use param::{
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use kit_dsp::MOST_BANDS;
 pub use runner::{Block, EVENTS, Event, HEARS_MIX, Runner, Sample, Scale, Transport, source};
-pub use scope::{LONG, OnLater, SCOPE, Scope};
+pub use scope::{LONG, Levels, OnLater, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};
 pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

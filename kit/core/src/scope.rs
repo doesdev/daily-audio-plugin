@@ -7,7 +7,8 @@
 use crate::look::Looks;
 use crate::send::Sends;
 use crate::side::Reach;
-use crate::{Learn, Links};
+use crate::{Learn, Links, Param, Spec};
+use std::cell::Cell;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -49,6 +50,9 @@ pub struct Scope {
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
+    // The loudest each level has been since an editor last read it, as
+    // bits, and nought for none: see `level`.
+    levels: OnceLock<Box<[AtomicU64]>>,
     input: Box<[AtomicU32]>,
     output: Box<[AtomicU32]>,
     /// Half the left going out less half the right: with `output`,
@@ -89,6 +93,66 @@ pub struct Scope {
     compared: AtomicU32,
 }
 
+/// What an editor shows of each setting and meter: as the host has it,
+/// but for a level, which is the loudest it has been since the editor
+/// last looked (`Scope::loudest`).
+pub struct Levels {
+    first: usize,
+    // For each meter that is a level, how it last was.
+    last: Box<[Option<Cell<Last>>]>,
+    new: Cell<bool>,
+}
+
+#[derive(Clone, Copy)]
+struct Last {
+    told: f64,
+    shown: f64,
+}
+
+impl Levels {
+    pub fn new(spec: &Spec) -> Self {
+        let level = |row: &Param| {
+            row.is_level().then(|| {
+                Cell::new(Last {
+                    told: f64::NAN,
+                    shown: 0.0,
+                })
+            })
+        };
+        Self {
+            first: spec.params.len(),
+            last: spec.meters.iter().map(level).collect(),
+            new: Cell::new(true),
+        }
+    }
+
+    /// What to show at `index`, settings first and then meters, where
+    /// the host has `told`.
+    pub fn read(&self, index: usize, told: f64, scope: Option<&Scope>) -> f64 {
+        // What was before the editor opened is not news.
+        if self.new.take()
+            && let Some(scope) = scope
+        {
+            for k in 0..self.last.len() {
+                let _ = scope.loudest(k);
+            }
+        }
+        let level = index.checked_sub(self.first);
+        let Some((k, last)) = level.and_then(|k| Some((k, self.last.get(k)?.as_ref()?))) else {
+            return told;
+        };
+        let was = last.get();
+        // With no block since, it stands, unless the host has news.
+        let now = match scope.and_then(|scope| scope.loudest(k)) {
+            Some(loudest) => loudest,
+            None if told != was.told => told,
+            None => was.shown,
+        };
+        last.set(Last { told, shown: now });
+        now
+    }
+}
+
 impl Default for Scope {
     fn default() -> Self {
         let ring = || (0..SCOPE).map(|_| AtomicU32::new(0)).collect();
@@ -99,6 +163,7 @@ impl Default for Scope {
             sends: Sends::default(),
             looks: Looks::default(),
             side: OnceLock::new(),
+            levels: OnceLock::new(),
             input: ring(),
             output: long(),
             apart: long(),
@@ -124,6 +189,34 @@ impl Default for Scope {
 }
 
 impl Scope {
+    /// From the instance, once, before any sound: what it has.
+    pub(crate) fn know(&self, spec: &Spec) {
+        let none = spec.meters.iter().map(|_| AtomicU64::new(0)).collect();
+        let _ = self.levels.set(none);
+        self.sends.know(spec);
+    }
+
+    /// From the audio thread, once a block: what the level at `index`
+    /// is, past 1 for one over full scale. The loudest since it was
+    /// last read is what is kept, so a clip a block long is not gone
+    /// before an editor has looked.
+    pub fn level(&self, index: usize, told: f64) {
+        if let Some(slot) = self.levels.get().and_then(|all| all.get(index)) {
+            // Larger as bits is larger as a level, and never nought,
+            // which is for nothing told since.
+            slot.fetch_max(told.max(0.0).to_bits() | 1, Ordering::Relaxed);
+        }
+    }
+
+    /// From an editor: the loudest the level at `index` has been since
+    /// it was last asked, or `None` if no block has gone by. An editor
+    /// that opens asks once first, for what was before it is not news.
+    pub fn loudest(&self, index: usize) -> Option<f64> {
+        let slot = self.levels.get()?.get(index)?;
+        let bits = slot.swap(0, Ordering::Relaxed);
+        (bits != 0).then(|| f64::from_bits(bits))
+    }
+
     /// From the instance, once, when its side is started.
     pub(crate) fn set_side(&self, reach: Reach) {
         let _ = self.side.set(reach);
@@ -576,6 +669,66 @@ mod tests {
         scope.later(30);
         assert!(scope.restart_due());
         assert_eq!(told.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn a_level_is_shown_as_loud_as_it_has_been_since_the_last_look() {
+        const INFO: crate::Info = crate::Info {
+            name: "Linked",
+            vendor: "",
+            url: "",
+            description: "",
+            version: "",
+            clap_id: "",
+            vst3_processor: [0; 4],
+            vst3_controller: [0; 4],
+            role: crate::Role::Effect,
+            audio_in: 2,
+            audio_out: 2,
+            midi_in: false,
+            midi_out: false,
+            size: (1, 1),
+            min_size: (1, 1),
+        };
+        const METERS: &[Param] = &[
+            crate::meter(5, "level", "Level"),
+            crate::meter(6, "less", "Less").fraction(),
+        ];
+        let spec = Spec {
+            info: &INFO,
+            params: &[],
+            own: 0,
+            sender: false,
+            meters: METERS,
+            assets: &[],
+            themes: &[],
+            key_in: 0,
+            keys: 0,
+            category: crate::Category::Other,
+            reopened: |_, _| {},
+            try_out: |_, _| None,
+            carries: None,
+        };
+        let scope = Scope::default();
+        scope.know(&spec);
+        scope.level(0, 1.2);
+        let levels = Levels::new(&spec);
+        let first = spec.params.len();
+        let look = |told: f64| levels.read(first, told, Some(&scope));
+
+        assert_eq!(look(0.5), 0.5, "what was before it opened is not news");
+        for told in [0.4, 1.05, 0.3] {
+            scope.level(0, told);
+        }
+        assert!((look(0.3) - 1.05).abs() < 1e-9);
+        scope.level(0, 0.3);
+        assert!((look(0.3) - 0.3).abs() < 1e-9);
+        // With no block since, it stands where it was.
+        assert!((look(0.3) - 0.3).abs() < 1e-9);
+        // What is no level, and a setting, are as the host has them.
+        assert_eq!(levels.read(first + 1, 0.7, Some(&scope)), 0.7);
+        // With no way to the processor, the host's word is all there is.
+        assert_eq!(levels.read(first, 0.6, None), 0.6);
     }
 
     #[test]

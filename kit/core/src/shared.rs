@@ -21,7 +21,7 @@ pub struct Shared {
 impl Shared {
     pub fn new(spec: &Spec) -> Self {
         let scope = Arc::<Scope>::default();
-        scope.sends.know(spec);
+        scope.know(spec);
         Self {
             values: spec
                 .defaults()

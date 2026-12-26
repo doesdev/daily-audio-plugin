@@ -1911,6 +1911,72 @@ test('a meter holds its number and lets its bar fall at a pace', async (assert) 
   })
 })
 
+test('a peak over full scale says how far over, with the bar as full as at it', async (
+  assert
+) => {
+  const reading = (level, said) => [{
+    type: 'meters', levels: [level, 0.5], levelTexts: [said, '-30 dB']
+  }]
+  const fills = `[...document.querySelectorAll(
+    '[data-key="level"] .kit-segment')].map((el) =>
+    Number(getComputedStyle(el).getPropertyValue('--fill')))`
+  const number = '[data-key="level"] .kit-value'
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+  await onGallery('main', [], async (tab) => {
+    await STEPS.tell(tab, reading(1.5, '+30.0 dB'))
+    assert.is(await text(tab, number), '+30.0 dB')
+    assert.deepEqual(await tab.evaluate(fills), [1, 1, 1, 1, 1, 1])
+    // A lesser peak while the first is held is not the one to turn
+    // down by, though both fill the bar.
+    await STEPS.tell(tab, reading(1.01, '+0.6 dB'))
+    assert.is(await text(tab, number), '+30.0 dB')
+
+    // The bar falls from full, not from where the peak was: 20 dB a
+    // second from 30 over would leave the red full for a second more.
+    await STEPS.tell(tab, reading(0.3, '-42 dB'))
+    await wait(700)
+    const [, , , , red, lamp] = await tab.evaluate(fills)
+    assert.deepEqual([red, lamp], [0, 0])
+    assert.is(await text(tab, number), '+30.0 dB')
+  })
+})
+
+test('the clip lamp is put out by a key, and says by name whether it clipped', async (
+  assert
+) => {
+  const reading = (level, said) => [{
+    type: 'meters', levels: [level, 0.5], levelTexts: [said, '-30 dB']
+  }]
+  const el = '[data-key="level"]'
+  const lamp = `document.querySelector('${el} .kit-zone-lamp')`
+  const clipped = `document.querySelector('${el}').dataset.clipped ?? null`
+  await onGallery('main', [], async (tab) => {
+    const named = () => tab.evaluate(`${lamp}.getAttribute('aria-label')`)
+    assert.is(await named(), 'Level has not clipped')
+    assert.is(await tab.evaluate(`${lamp}.tabIndex`), 0)
+    // A meter's own parts are not read out, so the lamp is not one.
+    assert.is(await tab.evaluate(`${lamp}.closest('[role="meter"]')`), null)
+    assert.is(await tab.evaluate(`document.querySelector(
+      '${el} [role="meter"]').getAttribute('aria-label')`), 'Level')
+
+    for (const key of ['Enter', ' ']) {
+      await STEPS.tell(tab, reading(1.1, '+6.0 dB'))
+      await STEPS.tell(tab, reading(0.5, '-30 dB'))
+      assert.is(await tab.evaluate(clipped), 'true')
+      assert.is(await named(), 'Level clipped. Put the lamp out')
+      assert.is(await tab.evaluate(`document.querySelector(
+        '${el} [role="meter"]').getAttribute('aria-valuetext')`), '+6.0 dB')
+
+      await tab.evaluate(`${lamp}.focus() ?? true`)
+      await STEPS.key(tab, [key])
+      assert.is(await tab.evaluate(clipped), null, key)
+      assert.is(await text(tab, `${el} .kit-value`), '-30 dB')
+      assert.is(await named(), 'Level has not clipped')
+      assert.true(await tab.evaluate(`document.activeElement === ${lamp}`))
+    }
+  })
+})
+
 test('a number too wide for its column is drawn smaller, not over its neighbour, and its line stays level with theirs', async (assert) => {
   const texts = PARAMS.map((row, i) => (i === 1 ? '16000.0 Hz' : 'x'))
   const state = { type: 'state', values: PARAMS.map((r) => r.default), texts }
@@ -4099,6 +4165,12 @@ test('a live picture has each reading with the time it was heard', async (
     assert.true(Math.abs(next.at - first.at - 0.25) < 0.08,
       `${next.at - first.at}`)
     assert.true(await tab.evaluate('window.now') > next.at)
+
+    // One over full scale is drawn as full.
+    await tab.evaluate(say(1.2))
+    await tab.evaluate(wait(100))
+    const last = (await tab.evaluate('window.heard')).at(-1)
+    assert.is(last.value, 1)
   })
 })
 

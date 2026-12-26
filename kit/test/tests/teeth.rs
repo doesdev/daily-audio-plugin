@@ -2,7 +2,7 @@
 //! nothing: a deliberately bad plugin for each, and a good one that
 //! passes them all.
 
-use kit::{Block, Info, Param, Plugin, Role, range};
+use kit::{Block, Info, Param, Plugin, Role, meter, range};
 use kit_test::checks;
 
 #[global_allocator]
@@ -873,6 +873,7 @@ impl<const OVER: bool> Plugin for Levelled<OVER> {
     const CATEGORY: kit::Category = kit::Category::Tools;
     const INFO: &'static Info = &info("dev.kit.levelled", 300 + OVER as u32);
     const PARAMS: &'static [Param] = &[kit::input_level(0), kit::output_level(1)];
+    const METERS: &'static [Param] = &[meter(2, "level", "Out")];
 
     fn new() -> Self {
         Self
@@ -883,13 +884,29 @@ impl<const OVER: bool> Plugin for Levelled<OVER> {
     fn process(&mut self, block: &mut Block) {
         let asked = kit::level::db_to_gain(block.value(0) + block.value(1));
         let gain = asked * if OVER { 40.0 } else { 1.0 };
+        let mut loudest = 0.0f32;
         for ch in 0..block.outputs() {
             let (input, output) = block.io(ch);
             output
                 .iter_mut()
                 .zip(input)
                 .for_each(|(o, i)| *o = i * gain);
+            loudest = loudest.max(kit::level::peak(output));
         }
+        block.meter(0, kit::level::to_fraction(loudest));
+    }
+}
+
+#[test]
+fn a_picture_of_a_sound_over_full_scale_says_how_far_over_as_the_editor_does() {
+    // Full scale, turned up by nothing, by 6 dB and down by 6.
+    for (output, said) in [(0.0, "\"0\""), (6.0, "\"+6.0\""), (-6.0, "\"-6\"")] {
+        let told =
+            kit_test::scenes::tells::<Levelled<false>>(48_000.0, &[1.0; 48_000], &[(1, output)]);
+        assert!(
+            told.ends_with(&format!("[{said}]}}]")),
+            "{output} dB: {told}"
+        );
     }
 }
 

@@ -508,6 +508,14 @@ mod tests {
     }
 
     #[test]
+    fn a_level_over_full_scale_reaches_the_page_as_it_is() {
+        let over: Value = serde_json::from_str(&meters(&SPEC, &[1.2])).expect("json");
+
+        assert_eq!(over["levels"], json!([1.2]));
+        assert_eq!(over["levelTexts"], json!(["+12.0 dB"]));
+    }
+
+    #[test]
     fn a_page_may_ask_its_view_to_be_zoomed_and_only_within_reason() {
         let cases = [
             (r#"{"type":"zoom","value":1.25}"#, Some(1.25)),

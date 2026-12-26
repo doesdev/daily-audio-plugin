@@ -3,7 +3,7 @@
 //! draws the meters' last four seconds, so a scene that shows sound is
 //! told them a block of a thirtieth of a second at a time.
 
-use kit::level::fraction_to_db;
+use kit::level;
 use kit::{Plugin, Runner};
 
 // The page keeps a meter reading for each thirtieth of a second, and a
@@ -34,7 +34,7 @@ pub fn tells<P: Plugin>(rate: f32, sound: &[f32], settings: &[(usize, f64)]) -> 
             .iter()
             .zip(told)
             .map(|(meter, v)| match meter.key {
-                "input" | "level" => format!("\"{:.0}\"", fraction_to_db(*v)),
+                "input" | "level" => format!("\"{}\"", level::says(*v)),
                 _ => "\"\"".into(),
             })
             .collect();

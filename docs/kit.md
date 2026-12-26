@@ -34,7 +34,7 @@ const PARAMS: &'static [Param] = &[
 ];
 
 const METERS: &'static [Param] = &[
-    meter(4, "out", "Output"),             // a level, shown in dB
+    meter(4, "out", "Output"),             // a level, shown in dB, past 0 too
     meter(5, "depth", "Depth").fraction(), // anything else, 0 to 1
 ];
 ```
@@ -183,7 +183,7 @@ mount((ui) => [
 
 - `value` is the house control: the number is the control. `bipolar` is for a setting that rests inside its range.
 - `choice` is pills for up to four choices, `menu` for more, `toggle` for Off and On. `control(handle)` picks among them from the spec.
-- `meter` is a level: a number over six segments. `fader` is for a level that is ridden; with `{ meter }` its line is that meter.
+- `meter` is a level: a number over six segments. Over full scale the number says how far over and the bar is full: `ui.m.out.value` stops at 1 for whatever is drawn from it, and `ui.m.out.peak` goes on past it. `fader` is for a level that is ridden; with `{ meter }` its line is that meter.
 - `groups(ui, [{ name, handles }])` puts many settings on tabs, each tab a small chart of its values.
 - `linked`, `mirrored`, `opposed` and `span` are for two settings that belong together, laid out with `pairs`. `pad(x, y)` moves two with one point. `notice` says on the glass that something is wrong.
 - `mount(build, { presets })` gives the plugin its own presets: `[{ name, values: { key: value in its own terms } }]`. The header then has the preset browser; a person's own are kept by the page.

@@ -276,7 +276,9 @@ export const nextDensity = (density, offered = DENSITIES) =>
 // ---- meters: six segments, and a peak that holds for a moment
 
 // A level is a fraction of the 60 dB under full scale. Each zone ends
-// at `to` dB; the last is the clip lamp, lit at full scale alone.
+// at `to` dB; the last is the clip lamp, lit at full scale alone. One
+// over full scale comes as more than 1 (`kit::level`), which only a
+// number is made of: to whatever draws a level it is full.
 export const ZONES = [
   { name: 'ink', to: -24 },
   { name: 'green', to: -12 },
@@ -301,6 +303,10 @@ export const zoneOf = (level) => {
   const db = clamp(level) * 60 - 60
   return ZONES.find(({ to }) => db < to)?.name ?? 'red'
 }
+
+// Levels as they came, and as they are drawn.
+const levelsOf = (peaks = []) =>
+  ({ peaks, levels: peaks.map((peak) => clamp(peak)) })
 
 export const HOLD_MS = 2000
 
@@ -1242,6 +1248,8 @@ export const EMPTY = {
   values: [],
   texts: [],
   levels: [],
+  // The levels with how far over full scale they are still in them.
+  peaks: [],
   levelTexts: [],
   // What the plugin's own side has a meter say in place of its
   // number, by the meter's key.
@@ -1274,7 +1282,7 @@ export const EMPTY = {
 export const reduce = (state, msg) => {
   if (msg.type === 'hello') {
     const { type, version, ...rest } = msg
-    return { ...EMPTY, ...rest, ready: true }
+    return { ...EMPTY, ...rest, ...levelsOf(rest.levels), ready: true }
   }
   if (msg.type === 'state') {
     return { ...state, values: msg.values, texts: msg.texts }
@@ -1336,7 +1344,7 @@ export const reduce = (state, msg) => {
     return { ...state, says: msg.texts ?? {} }
   }
   if (msg.type === 'meters') {
-    return { ...state, levels: msg.levels, levelTexts: msg.levelTexts }
+    return { ...state, ...levelsOf(msg.levels), levelTexts: msg.levelTexts }
   }
   // The page's own move, shown at once in the page's own words; the
   // host's text follows within a tick.
@@ -1575,6 +1583,8 @@ const meterHandle = (store, index) => ({
   index,
   get row () { return store.get().meters[index] },
   get value () { return store.get().levels[index] ?? 0 },
+  // The same, and past 1 for a level over full scale.
+  get peak () { return store.get().peaks[index] ?? 0 },
   // Words the plugin's own side has it say, a note's name for one,
   // where it would say its number; null when it has none.
   get named () {
@@ -1585,7 +1595,7 @@ const meterHandle = (store, index) => ({
   on: (fn) => store.on((s, prev) => {
     const key = s.meters[index]?.key
     const renamed = s.says[key] !== prev.says[key]
-    if (s.levels[index] !== prev.levels[index] || renamed) fn()
+    if (s.peaks[index] !== prev.peaks[index] || renamed) fn()
   })
 })
 
@@ -2630,12 +2640,26 @@ export const toggle = (handle, opts = {}) => {
 // A level: the number is the meter, and under it six segments with
 // space between, breaking at -24, -12, -6, -3 and 0 dB. Ink, green,
 // yellow, orange, red, and a last one that is the clip lamp: it stays
-// lit until clicked. The number takes its segment's colour from yellow
-// up, and keeps it for as long as a peak is held.
+// lit until clicked, or put out by a key. The number takes its
+// segment's colour from yellow up, and keeps it for as long as a peak
+// is held; over full scale it says how far over.
 export const meter = (handle, opts = {}) => {
-  const out = h('output.kit-value')
-  const segments = ZONES.map(({ name }) =>
-    h(`i.kit-segment.kit-zone-${name}`))
+  const title = handle.row.title
+  // The number is the meter to a screen reader. The lamp is a button,
+  // which could not be reached inside one.
+  const out = h('output.kit-value', {
+    role: 'meter', 'aria-label': title, 'aria-valuemin': 0, 'aria-valuemax': 1
+  })
+  const segments = ZONES.map(({ name }) => (name === 'lamp'
+    ? h('button.kit-segment.kit-zone-lamp', { type: 'button' })
+    : h(`i.kit-segment.kit-zone-${name}`)))
+  const lamp = segments.at(-1)
+  lamp.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) lamp.click()
+  })
   const el = h('div.kit-control.kit-meter', {
     'data-key': handle.row.key,
     'data-meter': handle.row.meter,
@@ -2647,8 +2671,7 @@ export const meter = (handle, opts = {}) => {
   },
   h('span.kit-title', {}, opts.title ?? handle.row.short),
   out,
-  h('div.kit-segments', { role: 'meter', 'aria-label': handle.row.title },
-    segments))
+  h('div.kit-segments', {}, segments))
   let hold = { level: 0, at: 0 }
   let said = handle.text
   let named = handle.named !== null
@@ -2673,7 +2696,7 @@ export const meter = (handle, opts = {}) => {
   const show = (wait = true) => {
     const ms = holdFor(prefs.hold)
     const before = hold
-    hold = held(hold, handle.value, performance.now(), ms)
+    hold = held(hold, handle.peak, performance.now(), ms)
     // The number is the peak that is held, in the host's own words
     // for it, not whatever the last reading happened to be.
     // Words the plugin has it say are said as they are, at once.
@@ -2691,6 +2714,11 @@ export const meter = (handle, opts = {}) => {
     )
     el.dataset.zone = zoneOf(hold.level)
     if (handle.value >= 0.999) el.dataset.clipped = 'true'
+    out.setAttribute('aria-valuenow', clamp(hold.level))
+    out.setAttribute('aria-valuetext', said)
+    lamp.setAttribute('aria-label', el.dataset.clipped
+      ? `${title} clipped. Put the lamp out`
+      : `${title} has not clipped`)
     clearTimeout(release)
     // Let go of the held peak even if no new reading comes.
     if (wait && ms && ms < Infinity) {

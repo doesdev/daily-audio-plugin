@@ -365,6 +365,64 @@ fn meters_are_told_to_the_host_at_an_editors_pace_whatever_the_buffer() {
 }
 
 #[test]
+fn a_host_is_told_a_level_from_0_to_1_and_the_editor_how_far_over_it_was() {
+    let mut host = Host::load::<Gain>(48_000.0, 1600);
+    let scope = host.scope();
+    let mut play = |db: f32| {
+        (0..2).for_each(|ch| host.input(ch).fill(level::db_to_gain(db)));
+        host.block(1600);
+        (host.reported(), scope.loudest(0).expect("a block"))
+    };
+
+    assert_eq!(play(3.2).0, [(12, 1.0)], "full, and no more");
+    let over = play(3.2).1;
+    assert!((level::fraction_to_db(over) - 3.2).abs() < 0.001, "{over}");
+    // Further over is as full to the host, which hears nothing new.
+    let (said, over) = play(12.0);
+    assert_eq!(said, []);
+    assert!((level::fraction_to_db(over) - 12.0).abs() < 0.001, "{over}");
+    // Under full scale again, and both say so.
+    let (said, over) = play(-30.0);
+    assert!((said[0].1 - 0.5).abs() < 1e-6, "{said:?}");
+    assert!((level::fraction_to_db(over) + 30.0).abs() < 0.001, "{over}");
+    // A hair under full scale and then just over it is too small a move
+    // to be told of for itself, but the host must hear that it is full.
+    assert!(play(-0.01).0[0].1 < 1.0);
+    assert_eq!(play(0.01).0, [(12, 1.0)]);
+}
+
+#[test]
+fn a_clip_a_block_long_is_told_to_the_host_and_the_editor_whatever_the_buffer() {
+    for block in [16, 64, 256, 1024] {
+        let mut host = Host::load::<Gain>(48_000.0, block);
+        let scope = host.scope();
+        // A level that keeps moving, with one block over full scale
+        // twenty times, each at another place in the telling.
+        let every = 4800 / block + 1;
+        let (mut told, mut seen, mut last) = (0, 0, 0.0);
+        for i in 0..20 * every {
+            let over = i % every == 7 % every;
+            let level = if over {
+                1.4
+            } else {
+                0.1 + 0.001 * (i % 97) as f32
+            };
+            (0..2).for_each(|ch| host.input(ch).fill(level));
+            host.block(block);
+            for (_, value) in host.reported() {
+                told += usize::from(value >= 1.0 && last < 1.0);
+                last = value;
+            }
+            // An editor that looks thirty times a second.
+            if i % (1600 / block).max(1) == 0 {
+                seen += usize::from(scope.loudest(0).is_some_and(|most| most > 1.0));
+            }
+        }
+        assert_eq!((told, seen), (20, 20), "at a buffer of {block}");
+    }
+}
+
+#[test]
 fn a_host_about_to_render_is_told_how_late_the_plugin_is_then() {
     let mut host = Host::load::<Gain>(48_000.0, 64);
     assert_eq!(host.latency(), 0);

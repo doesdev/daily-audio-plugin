@@ -219,12 +219,15 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
         .into();
     let shown = values.clone();
     let shared = core.shared.clone();
+    let levels = kit::Levels::new(&core.spec);
     let pull = Box::new(move || {
+        let scope = shared.scope();
         for (i, cell) in shown.iter().enumerate() {
-            cell.set(match i < count {
+            let now = match i < count {
                 true => shared.value(i).unwrap_or(0.0),
                 false => shared.meter(i - count),
-            });
+            };
+            cell.set(levels.read(i, now, Some(&scope)));
         }
     });
     gui.size.shown();
