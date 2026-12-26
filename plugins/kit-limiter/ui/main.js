@@ -1,0 +1,145 @@
+// Kit Limiter's editor. The glass shows what the three bands do: each
+// as it came in, dim, and as it went on, solid, over the last four
+// seconds, with the mark its gain rides it towards dashed across it,
+// and in words where it now sits in the balance against where it came
+// in. Under them, what the catch took after the bands; or with Catch
+// off, how far over the ceiling the sound goes on, in yellow, since
+// something else has to hold it.
+
+import {
+  mount, glass, header, stage, levelled, meter, picture, sheet, groups,
+  choice, control, menu, foot, TRAIL
+} from './kit/kit.js'
+import {
+  RIDDEN, dbOf, footWords, rideLane, takenHang, wordsAt
+} from './kit/limit.js'
+
+// The most over the ceiling that is told, in dB (`OVER_DB`).
+const OVER_DB = 24
+// The strip shows this much over the ceiling at its top.
+const SHOWN_DB = 6
+// News on the glass, which is dark in both themes.
+const NEWS = '#F2C94B'
+const HOW = ['nothing catches it here', 'caught by the sample',
+  'caught by true peak']
+
+// What goes on over the ceiling, standing on its line.
+const overStand = (pen, box, over) => {
+  const { ctx } = pen
+  const step = (box.right - box.left) / TRAIL
+  const wide = Math.max(1.5, step * 0.66)
+  ctx.strokeStyle = pen.soft
+  ctx.lineWidth = 1
+  ctx.setLineDash([3, 3])
+  ctx.beginPath()
+  ctx.moveTo(box.left, Math.round(box.bottom) + 0.5)
+  ctx.lineTo(box.right, Math.round(box.bottom) + 0.5)
+  ctx.stroke()
+  ctx.setLineDash([])
+  ctx.fillStyle = NEWS
+  over.forEach((share, i) => {
+    const db = share * OVER_DB
+    if (!(db > 0.05)) return
+    const tall = Math.min(1, db / SHOWN_DB) * (box.bottom - box.top)
+    ctx.fillRect(box.right - (over.length - i) * step, box.bottom - tall,
+      wide, tall)
+  })
+}
+
+const strip = (ui, pen, box, playing) => {
+  const held = pen.touched === 'output'
+  const how = Math.round(ui.p.catch.plain)
+  const ceiling = `${ui.p.output.plain.toFixed(1)} dB, ${HOW[how]}`
+  const name = wordsAt(pen, 'Ceiling', box.left, box.top + 12,
+    { weight: 500, color: pen.ink })
+  const words = (said, color) => wordsAt(pen, said, box.right, box.top + 12,
+    { right: true, color: held ? pen.accent : color })
+  const inside = { ...box, top: box.top + 18 }
+  if (how === 0) {
+    const over = playing ? pen.trail(ui.m.over) : []
+    const most = Math.max(0, ...over) * OVER_DB
+    words(ceiling, pen.soft)
+    if (most > 0.05) {
+      wordsAt(pen, `${most.toFixed(1)} dB over it at the highest`,
+        box.left + name + 8, box.top + 12, { color: NEWS })
+    }
+    overStand(pen, inside, over)
+    return
+  }
+  const trail = playing ? pen.trail(ui.m.taken) : []
+  const now = trail.length ? -dbOf(trail[trail.length - 1]) : 0
+  words(now > 0.05 ? `${now.toFixed(1)} dB off now; ${ceiling}` : ceiling,
+    pen.soft)
+  takenHang(pen, inside, trail, { held })
+}
+
+const draw = (ui) => (pen) => {
+  const { width, height } = pen
+  const playing = pen.trail(ui.m.input).some((f) => f > 0)
+  const [below, stripTall, gap] = [16, 42, 8]
+  const tall = (height - below - stripTall - 4 * gap) / 3
+  RIDDEN.forEach((_, band) => {
+    const top = band * (tall + gap)
+    rideLane(ui, pen, band, { left: 0, right: width, top, bottom: top + tall },
+      playing)
+  })
+  const top = 3 * (tall + gap)
+  strip(ui, pen, { left: 0, right: width, top, bottom: top + stripTall },
+    playing)
+  footWords(pen, playing
+    ? (pen.touched === 'ride'
+        ? 'Purple: what Ride takes off each band.'
+        : 'Dim: each band as it comes in. Solid: as it goes on. ' +
+          'Dashed: its mark.')
+    : 'Play something: each band and what is caught are drawn here.')
+}
+
+// A loud mix: the low end pushed most, as most of its peaks are there,
+// and the ceiling a decibel down.
+const LOUD = { push_low: 4.1, push_middle: -0.5, push_top: 2.2, output: -1 }
+
+const PRESETS = [
+  { name: 'A loud mix, ridden', values: { ...LOUD } },
+  { name: 'Ridden gently', values: { ...LOUD, rise: 1 } },
+  { name: 'Ridden hard, nothing round', values: { ...LOUD, ride: 90, round: 0 } },
+  { name: 'The balance held', values: { ...LOUD, hold: 100 } },
+  { name: 'The low end kept down', values: { ...LOUD, push_low: 6, fall: 200 } },
+  { name: 'A drum bus held in', values: { ride: 60, rise: 3, fall: 80 } },
+  {
+    name: 'Before another ceiling',
+    values: { ...LOUD, catch: 'Off' }
+  }
+]
+
+mount((ui) => {
+  const p = ui.p
+  const [tabs, body] = groups(ui, [
+    { name: 'Ride', handles: [p.ride, p.round, p.rise, p.fall, p.catch, p.mix] },
+    {
+      name: 'Bands',
+      handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,
+        p.hold]
+    }
+  ], {
+    render: (handle) => handle === p.catch
+      ? menu(handle, { ui })
+      : control(handle, { ui })
+  })
+  return [
+    glass(
+      header(ui, { note: 'The kit\'s three ridden bands, alone' }),
+      stage(
+        levelled(ui,
+          meter(ui.m.input, { title: 'In' }),
+          meter(ui.m.level, { title: 'Out' })),
+        picture(ui, draw(ui), {
+          label: 'The sound in three bands over the last four seconds: ' +
+            'each as it came in, dim, and as it went on, solid, with the ' +
+            'mark its gain rides it towards, dashed, and where it now ' +
+            'sits in the balance; under them what the ceiling took, or ' +
+            'how far over it the sound goes on. Drag up or down for Ride',
+          drag: { y: p.ride }
+        }))),
+    sheet(tabs, body, foot(ui, choice(p.hear, { ui })))
+  ]
+}, { presets: PRESETS })

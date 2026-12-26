@@ -1,5 +1,9 @@
 # Brimful: what changed
 
+## 0.2.1 (2026-12-25)
+
+- What Brimful is made of can now be had on its own, free: Kit Limiter is its three ridden bands, Kit Ceiling its ceiling, and Kit Dither its dither. Brimful is built from the same parts as they are, and sounds exactly as it did.
+
 ## 0.2.0 (2026-12-25)
 
 - It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.

@@ -503,6 +503,163 @@ pub const fn dither_bits(choice: usize) -> Option<u32> {
     }
 }
 
+/// The four ways a ceiling is held (`kit_dsp::Held`). Light is a gain
+/// that looks ahead. The other three are the least change that holds
+/// it, at a tenth, a third and all of its work.
+pub const HELD_WAYS: [&str; 4] = ["Light", "Fair", "Fine", "Pristine"];
+pub const HELD_LIGHT: usize = 0;
+pub const HELD_PRISTINE: usize = 3;
+
+/// Which of `HELD_WAYS` holds the ceiling: what is played, and in a
+/// render the file's own where it does not follow.
+pub const fn held_way(rendering: bool, playing: usize, follows: bool, file: usize) -> usize {
+    if rendering && !follows { file } else { playing }
+}
+
+/// For a plugin that holds a ceiling: where it is. The key is the
+/// output's, so it is the outer ring of the level knob.
+pub const fn ceiling(id: u32) -> Param {
+    range(id, "output", "Ceiling", "Ceiling", (-24.0, 0.0, 0.0), "dB")
+        .step(0.1)
+        .decimals(1)
+        .about("Nothing goes past it, between the samples either with true peak on")
+}
+
+pub const fn ceiling_ahead(id: u32) -> Param {
+    range(id, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 3.0), "ms")
+        .skew(2.0)
+        .step(0.1)
+        .decimals(1)
+        .about("How far the ceiling looks ahead: its gain falls over this long before a peak and rises as fast after")
+}
+
+pub const fn ceiling_between(id: u32) -> Param {
+    toggle(id, "true_peak", "True peak", "Ceiling", true)
+        .about("Hold the ceiling between the samples too, as a meter 32 times finer reads them; the top 4% of the band is taken off first")
+}
+
+/// The four settings of how a ceiling is held, on a plugin's face and
+/// not in its Settings, as the owner chose for a limiter
+/// (`docs/limiter.md`, "On the face"): the way while playing, whether a
+/// file is made the same way, the file's own way where it is not, and
+/// how far a tone is spared past Light.
+pub const fn held_playing(id: u32) -> Param {
+    list(id, "playing", "Playing", "Ceiling", &HELD_WAYS, HELD_LIGHT)
+        .about("How the ceiling is held while playing. Light is a gain that looks ahead, and costs little. Fair, Fine and Pristine hold it by the least change that holds it, at a tenth, a third and all of its work: 35 ms late, and heavier at each step")
+}
+
+pub const fn held_follow(id: u32) -> Param {
+    toggle(id, "follow", "File as heard", "Ceiling", true)
+        .about("On, a file is made as the sound is played, to the last bit. Off, a file is made as Rendering says, whatever is played")
+}
+
+pub const fn held_file(id: u32) -> Param {
+    list(
+        id,
+        "file",
+        "Rendering",
+        "Ceiling",
+        &HELD_WAYS,
+        HELD_PRISTINE,
+    )
+    .about("How the ceiling is held in a file, where the file is not made as heard")
+}
+
+pub const fn held_tones(id: u32) -> Param {
+    range(id, "tones", "Spare tones", "Ceiling", (0.0, 18.0, 18.0), "dB")
+        .step(1.0)
+        .decimals(0)
+        .about("Past Light, how much less of the change is put under a voice or a held note than under noise as loud. At 0 loudness alone says where the change goes")
+}
+
+/// For a plugin that rides three bands (`kit_dsp::BandRide`): how far,
+/// how much goes round them, and how soon their gains move.
+pub const fn ride(id: u32) -> Param {
+    range(id, "ride", "Ride", "Ride", (0.0, 100.0, 75.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How far a band over its mark is brought back towards it: at 75%, a band 12 dB over comes out 3 dB over, for the ceiling")
+}
+
+pub const fn ride_round(id: u32) -> Param {
+    range(id, "round", "Round", "Ride", (0.0, 100.0, 15.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How much of the sound goes round the bands untouched, into the ceiling")
+}
+
+pub const fn ride_rise(id: u32) -> Param {
+    range(id, "rise", "Rise", "Ride", (0.05, 10.0, 0.3), "ms")
+        .skew(3.0)
+        .step(0.01)
+        .decimals(2)
+        .about("How soon a band's gain follows it down")
+}
+
+pub const fn ride_fall(id: u32) -> Param {
+    range(id, "fall", "Fall", "Ride", (10.0, 1000.0, 120.0), "ms")
+        .skew(3.0)
+        .step(1.0)
+        .decimals(0)
+        .about("How soon a band's gain comes back up once it is under its mark")
+}
+
+/// How much harder band `band` of the three is pushed into its ride,
+/// 0 for the low one.
+pub const fn ride_push(id: u32, band: usize) -> Param {
+    let (key, title, about) = match band {
+        0 => (
+            "push_low",
+            "Low",
+            "How much harder the low band is pushed into its ride: its mark is this far under the ceiling",
+        ),
+        1 => (
+            "push_middle",
+            "Middle",
+            "How much harder the middle band is pushed into its ride: its mark is this far under the ceiling",
+        ),
+        _ => (
+            "push_top",
+            "Top",
+            "How much harder the top band is pushed into its ride: its mark is this far under the ceiling",
+        ),
+    };
+    range(id, key, title, "Bands", (-5.0, 10.0, 0.0), "dB")
+        .step(0.1)
+        .decimals(1)
+        .about(about)
+}
+
+pub const fn ride_low_to(id: u32) -> Param {
+    range(id, "low_to", "Low to", "Bands", (60.0, 1000.0, 250.0), "Hz")
+        .skew(3.0)
+        .step(1.0)
+        .decimals(0)
+        .about("Where the low band meets the middle")
+}
+
+pub const fn ride_middle_to(id: u32) -> Param {
+    range(
+        id,
+        "middle_to",
+        "Middle to",
+        "Bands",
+        (1000.0, 12_000.0, 3500.0),
+        "Hz",
+    )
+    .skew(3.0)
+    .step(1.0)
+    .decimals(0)
+    .about("Where the middle band meets the top")
+}
+
+pub const fn ride_hold(id: u32) -> Param {
+    range(id, "hold", "Hold", "Bands", (0.0, 100.0, 0.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How much of its place in the balance each band is given back. At 0 the band ridden hardest sits lower; at 100 each sits where it came in")
+}
+
 /// The rate a bend should run at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rate {
@@ -723,6 +880,14 @@ impl Param {
 
     pub const fn about(mut self, about: &'static str) -> Self {
         self.about = about;
+        self
+    }
+
+    /// One of the kit's own settings started somewhere else, in the
+    /// setting's own terms: a plugin whose whole job is one of them
+    /// may not open with it off.
+    pub const fn starts_at(mut self, default: f64) -> Self {
+        self.default = default;
         self
     }
 
@@ -1076,6 +1241,33 @@ mod tests {
         assert_eq!((shape.key, shape.group), ("dither_shape", "Dither"));
         assert!(matches!(shape.kind, Kind::List(names) if names == ["Flat", "Gentle", "Strong"]));
         assert_eq!(shape.default, 2.0);
+    }
+
+    // Each row: whether it renders, what is played, whether the file
+    // follows, the file's own way, and the way it is held.
+    #[test]
+    fn a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own() {
+        for (rendering, playing, follows, file, held) in [
+            (false, 1, true, 3, 1),
+            (false, 1, false, 3, 1),
+            (true, 1, true, 3, 1),
+            (true, 1, false, 3, 3),
+            (true, 3, false, 0, 0),
+        ] {
+            assert_eq!(held_way(rendering, playing, follows, file), held);
+        }
+        let start = |p: Param| p.default as usize;
+        assert_eq!(start(held_playing(1)), HELD_LIGHT);
+        assert_eq!(start(held_file(1)), HELD_PRISTINE);
+        assert_eq!(held_follow(1).default, 1.0);
+    }
+
+    #[test]
+    fn a_setting_of_the_kits_can_start_somewhere_else() {
+        let started = dither(1).starts_at(1.0);
+        assert_eq!(started.default, 1.0);
+        assert_eq!((started.key, started.kind), (dither(1).key, dither(1).kind));
+        assert_eq!(started.display(started.default_norm()), "24 bits");
     }
 
     #[test]

@@ -1,0 +1,23 @@
+/* Kit Limiter's own look, over the kit's: six settings in one row,
+   where the kit has four, so the picture keeps its height. */
+.kit-values:has(> :nth-child(6)) {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  column-gap: 14px;
+}
+
+/* Catch is words among numbers: smaller, and its line level with
+   theirs, which have a row for their ends under it. */
+.kit-values .kit-setting:has(.kit-chooser) {
+  display: flex;
+  flex-direction: column;
+}
+
+.kit-values .kit-chooser {
+  flex: 1;
+  margin-bottom: 18px;
+  align-items: flex-end;
+  font-size: 20px;
+}
+
+.kit-values .kit-chooser .kit-icon { align-self: flex-end; }
+:root[data-density='dense'] .kit-values .kit-chooser { margin-bottom: 0; }

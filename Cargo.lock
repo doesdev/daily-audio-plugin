@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "brimful"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1153,6 +1153,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "kit-ceiling"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+]
+
+[[package]]
 name = "kit-chain"
 version = "0.1.1"
 dependencies = [
@@ -1174,6 +1186,18 @@ version = "0.1.0"
 dependencies = [
  "clap-sys",
  "kit",
+ "kit-webui",
+]
+
+[[package]]
+name = "kit-dither"
+version = "0.1.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
  "kit-webui",
 ]
 
@@ -1221,6 +1245,18 @@ dependencies = [
 [[package]]
 name = "kit-iron"
 version = "0.2.0"
+dependencies = [
+ "kit",
+ "kit-clap",
+ "kit-dsp",
+ "kit-test",
+ "kit-vst3",
+ "kit-webui",
+]
+
+[[package]]
+name = "kit-limiter"
+version = "0.1.0"
 dependencies = [
  "kit",
  "kit-clap",
