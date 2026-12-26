@@ -332,6 +332,94 @@ export const presetMoves = (now, to, locked = []) => to
   .filter(([index, before, after]) =>
     before !== after && !locked.includes(index))
 
+// ---- what each song used (docs/decisions/0022)
+
+const DAY = 24 * 60 * 60
+
+// How long ago `at` was, in seconds both, as a person would say it.
+export const ago = (at, now) => {
+  const days = Math.floor(Math.max(0, now - at) / DAY)
+  if (days < 1) return 'today'
+  if (days < 2) return 'yesterday'
+  const [n, unit] = days < 14
+    ? [days, 'day']
+    : days < 60
+      ? [Math.floor(days / 7), 'week']
+      : days < 365
+        ? [Math.floor(days / 30), 'month']
+        : [Math.floor(days / 365), 'year']
+  return `${n} ${unit}${n === 1 ? '' : 's'} ago`
+}
+
+// Those kept, by song and then by channel, the song saved last first.
+// `typed` is looked for in every word there is about one, so "bass
+// water" finds the bass in Slow Water; with `every` the other plugins
+// on those channels are there too.
+export const songsBy = (list, plugin, { typed = '', every = false } = {}) => {
+  const words = typed.toLowerCase().split(/\s+/).filter(Boolean)
+  const shown = list
+    .filter((one) => every || one.plugin === plugin)
+    .filter((one) => {
+      const said = [one.song, one.channel, one.name, one.plugin, one.moved]
+        .join(' ').toLowerCase()
+      return words.every((word) => said.includes(word))
+    })
+  const songs = [...new Set(shown.map((one) => one.song))].map((song) => {
+    const items = shown.filter((one) => one.song === song)
+    const channels = [...new Set(items.map((one) => one.channel))]
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+      .map((channel) => ({
+        channel, items: items.filter((one) => one.channel === channel)
+      }))
+    return { song, at: Math.max(...items.map((one) => one.at)), channels }
+  })
+  return songs.sort((a, b) => b.at - a.at)
+}
+
+// What could go, each with why and which, the surest first. One that
+// fits two reasons is under the first alone, so that the counts add up
+// and nothing is asked about twice.
+const LATE = 10 * 60
+const YEAR = 365 * DAY
+export const tidyOf = (list, now) => {
+  const last = {}
+  list.forEach((one) => {
+    last[one.song] = Math.max(last[one.song] ?? 0, one.at)
+  })
+  const same = new Set()
+  const twice = new Set([...list].sort((a, b) => b.at - a.at)
+    .filter((one) => {
+      const said = JSON.stringify([one.plugin, one.moved, one.values])
+      if (same.has(said)) return true
+      same.add(said)
+      return false
+    }).map((one) => one.id))
+  const why = [
+    ['As it starts, with nothing moved', (one) => !one.moved],
+    ['The same as a newer one', (one) => twice.has(one.id)],
+    ['Not in its song\'s last save', (one) => last[one.song] - one.at > LATE],
+    ['Not saved for a year', (one) => now - one.at > YEAR]
+  ]
+  const gone = new Set()
+  return why.map(([what, fits]) => {
+    const ids = list.filter((one) => !gone.has(one.id) && fits(one))
+      .map((one) => one.id)
+    ids.forEach((id) => gone.add(id))
+    return { what, ids }
+  }).filter(({ ids }) => ids.length)
+}
+
+// A person's own presets that say what another of them says already:
+// all but the first by name.
+export const twiceOf = (presets) => {
+  const said = new Set()
+  return presets.filter(({ values }) => {
+    const rows = Object.entries(values).sort(([a], [b]) => a < b ? -1 : 1)
+    const one = JSON.stringify(rows)
+    return said.has(one) || !said.add(one)
+  }).map(({ name }) => name)
+}
+
 // ---- what the person has chosen for every editor of ours
 
 export const PREFS = {
@@ -1191,7 +1279,16 @@ export const reduce = (state, msg) => {
     return { ...state, sends }
   }
   if (msg.type === 'presets') {
-    return { ...state, files: msg.list, filesDir: msg.dir }
+    return {
+      ...state,
+      files: msg.list,
+      filesDir: msg.dir
+    }
+  }
+  if (msg.type === 'host-presets') return { ...state, hostFiles: msg.list }
+  if (msg.type === 'songs') {
+    const { type, ...songs } = msg
+    return { ...state, songs }
   }
   if (msg.type === 'says') {
     return { ...state, says: msg.texts ?? {} }
@@ -1501,6 +1598,46 @@ const setPref = (key, choice) => {
   say(key, prefs[key])
 }
 
+// What is kept of songs, and what a host's own list shows: chosen for
+// every plugin, or for one by its name. The host side reads these
+// itself, so the page only says them and shows what was said.
+const SONGS_KEY = 'songs'
+const LISTED_KEY = 'host-presets'
+let songChoices = {}
+const songKey = (plugin) =>
+  `${SONGS_KEY}.${plugin.toLowerCase().replace(/[^a-z0-9]/g, '-')}`
+const chooseSongs = (key, value) => {
+  songChoices = { ...songChoices, [key]: value }
+  say(key, value)
+}
+const hearSongChoices = (told) => {
+  const next = Object.fromEntries(Object.entries(told).filter(([key]) =>
+    key === LISTED_KEY || key.split('.')[0] === SONGS_KEY))
+  if (JSON.stringify(next) === JSON.stringify(songChoices)) return
+  songChoices = next
+  window.dispatchEvent(new Event('kit-choices'))
+}
+const songRows = (ui) => {
+  const own = songKey(ui.name)
+  const word = { on: 'On', off: 'Off' }
+  const LISTED = { off: 'Off', mine: 'Mine', songs: 'Mine and songs' }
+  return [
+    ['Keep what songs use',
+      'Every plugin as it is, each time its project is saved',
+      ['Off', 'On'], word[songChoices[SONGS_KEY]] ?? 'On',
+      (pick) => chooseSongs(SONGS_KEY, pick.toLowerCase())],
+    [`Keep ${ui.name}`, 'This plugin alone',
+      ['As above', 'Off', 'On'], word[songChoices[own]] ?? 'As above',
+      (pick) => chooseSongs(own, pick === 'As above'
+        ? 'all'
+        : pick.toLowerCase())],
+    ['In the host', 'Your presets in its VST3 list too',
+      Object.values(LISTED), LISTED[songChoices[LISTED_KEY]] ?? 'Off',
+      (pick) => chooseSongs(LISTED_KEY, Object.keys(LISTED)
+        .find((key) => LISTED[key] === pick))]
+  ]
+}
+
 // Back to whatever the system is set to, forgetting the choice.
 const forgetTheme = () => {
   try { window.localStorage.removeItem(THEME_KEY) } catch {}
@@ -1598,6 +1735,7 @@ const myChoices = () => {
 // editor changes one: taken without being said back, and the page's
 // own sent where the store has none.
 const hearChoices = (told) => {
+  hearSongChoices(told)
   const { take, send } = choicesFor(told, myChoices())
   const { theme, density, ...settings } = take
   if (theme === 'system') forgetTheme()
@@ -3074,6 +3212,8 @@ const makePresets = (store, session, plugin, factory) => {
     type: 'presets', list, dir: store.get().filesDir
   })
   let at = 'Init'
+  // What was loaded, for one that is on no list: one a song used.
+  let loaded = null
   let before = null
   const keep = () => {
     try { window.localStorage.setItem(key, JSON.stringify(own)) } catch {}
@@ -3103,6 +3243,12 @@ const makePresets = (store, session, plugin, factory) => {
     ...mine().map((preset) => ({
       name: preset.name,
       by: 'Mine',
+      values: fromKeys(preset.values),
+      unknown: unknown(preset.values)
+    })),
+    ...(store.get().hostFiles ?? []).map((preset) => ({
+      name: preset.name,
+      by: 'Host',
       values: fromKeys(preset.values),
       unknown: unknown(preset.values)
     }))
@@ -3135,7 +3281,7 @@ const makePresets = (store, session, plugin, factory) => {
     // The settings are no longer what the named preset holds.
     get changed () {
       if (before) return false
-      const preset = list().find((p) => p.name === at)
+      const preset = loaded ?? list().find((p) => p.name === at)
       const now = store.get().values
       return !preset || placed(preset.values).some((v, i) =>
         Math.abs(v - now[i]) > 1e-9 && !session.isLocked(i))
@@ -3154,6 +3300,7 @@ const makePresets = (store, session, plugin, factory) => {
       const go = () => {
         session.apply(placed(preset.values))
         at = preset.name
+        loaded = preset.by === 'Songs' ? preset : null
         tell()
       }
       if (preset.unknown?.length && ask) ask(preset, go)
@@ -3173,8 +3320,47 @@ const makePresets = (store, session, plugin, factory) => {
         keep()
       }
       at = called
+      loaded = null
       tell()
       return called
+    },
+    // One a song used, as a preset is loaded: named by where it was.
+    used: (one) => ({
+      name: `${one.channel}, ${one.song}`,
+      by: 'Songs',
+      values: fromKeys(one.values ?? {}),
+      unknown: unknown(one.values)
+    }),
+    // Kept among a person's own, just as the song has it.
+    adopt: (one) => {
+      const { name, values } = {
+        name: `${one.channel}, ${one.song}`, values: one.values
+      }
+      const rest = mine().filter((p) => p.name !== name)
+      post({ type: 'preset-save', name, values })
+      filed([...rest, { name, values }])
+      return name
+    },
+    // A person's own that say what another says already.
+    get twice () { return twiceOf(mine()) },
+    // Takes several of a person's own out, and gives back a way to
+    // have them again.
+    removeAll: (names) => {
+      const out = mine().filter((p) => names.includes(p.name))
+      const left = mine().filter((p) => !names.includes(p.name))
+      const have = (now, type, each) => {
+        if (hosted()) {
+          each.forEach((preset) => post({ type, ...preset }))
+          filed(now)
+        } else {
+          own = now
+          keep()
+        }
+        tell()
+      }
+      have(left, 'preset-delete', out.map(({ name }) => ({ name })))
+      if (names.includes(at)) at = 'Init'
+      return () => have([...mine(), ...out], 'preset-save', out)
     },
     remove: (name) => {
       if (hosted()) {
@@ -3438,6 +3624,11 @@ const presetBrowser = (ui) => () => {
   let filter = 'All'
   let naming = false
   let trying = null
+  // In the songs: whether every plugin's are shown, and whether what
+  // could go is.
+  let every = false
+  let tidying = false
+  let putBack = null
   const find = h('input.kit-find', {
     type: 'text', placeholder: 'Find a preset', 'aria-label': 'Find a preset'
   })
@@ -3486,21 +3677,150 @@ const presetBrowser = (ui) => () => {
     })
     return name
   }
+  // The way to more room is put in the bar once it is made, and must
+  // outlive the bar being drawn again.
+  const widening = () => [...bar.querySelectorAll('.kit-widen')]
+  const showing = (name) => pill(name, filter === name, () => {
+    filter = name
+    tidying = false
+    presets.endPreview()
+    if (name === 'Songs') post({ type: 'songs' })
+    draw()
+  })
+  const now = () => Date.now() / 1000
+  const songs = () => ui.store.get().songs
+  const takeOut = (ids) => {
+    putBack = null
+    post({ type: 'songs-remove', ids })
+  }
+  const pointed = (key, preset) => (event) => {
+    if (!event.movementX && !event.movementY) return
+    if (trying === key) return
+    trying = key
+    presets.preview(preset)
+  }
+  // One kept. This plugin's can be tried and loaded as a preset is;
+  // another's says in words what it was doing there.
+  const usedRow = (one) => {
+    const mine = one.plugin === ui.name && one.values
+    const preset = mine && presets.used(one)
+    const called = one.name === one.plugin ? one.plugin
+      : `${one.name}${one.name.startsWith(one.plugin) ? '' : `, ${one.plugin}`}`
+    const said = [
+      h('span.kit-song-name', {}, called),
+      h('span.kit-song-moved', {}, one.moved || 'As it starts')
+    ]
+    const drop = h('button.kit-preset-drop', {
+      type: 'button',
+      'aria-label': `Take out ${called} on ${one.channel}, ${one.song}`,
+      onclick: () => takeOut([one.id])
+    }, icon('close'))
+    return h('div.kit-song-row', {
+      'data-on': String(Boolean(mine) && preset.name === presets.name)
+    }, ...(mine
+      ? [h('button.kit-preset-pick.kit-song-pick', {
+          type: 'button',
+          onclick: () => presets.load(preset),
+          onpointermove: pointed(one.id, preset)
+        },
+        h('span.kit-bars', { 'aria-hidden': 'true' },
+          fingerprint(params, preset.values).map((value) =>
+            h('i', { style: `--at: ${value}` }))), ...said),
+        pill('Keep', false, () => {
+          presets.adopt(one)
+          filter = 'Mine'
+          draw()
+        }, '.kit-song-keep')]
+      : [h('div.kit-song-pick', {}, ...said)]), drop)
+  }
+  const songList = (typed) => {
+    const found = songs()
+      ? songsBy(songs().list, ui.name, { typed, every })
+      : []
+    if (!found.length) {
+      return [h('p.kit-song-none', {}, !songs()
+        ? 'Looking'
+        : typed
+          ? 'Nothing any song used is called that'
+          : 'Nothing yet. Each time a project is saved, what is in it is ' +
+            'kept here, by song and channel')]
+    }
+    return found.flatMap(({ song, at, channels }) => [
+      h('div.kit-song-head', {},
+        h('b', {}, song),
+        h('span', {}, `Saved ${ago(at, now())}`),
+        h('button.kit-preset-drop', {
+          type: 'button',
+          'aria-label': `Take out all shown of ${song}`,
+          onclick: () => takeOut(channels.flatMap(({ items }) =>
+            items.map((one) => one.id)))
+        }, icon('close'))),
+      ...channels.map(({ channel, items }) => h('div.kit-song-channel', {},
+        h('span.kit-song-on', {}, channel),
+        h('div', {}, items.map(usedRow))))
+    ])
+  }
+  // What could go, a line each: why, how many, and one press.
+  const tidyList = () => {
+    const line = (what, count, whose, go) => h('div.kit-song-head', {},
+      h('b', {}, what), h('span', {}, `${count} ${whose}`),
+      pill('Take out', false, go, '.kit-song-out'))
+    const twice = presets.twice
+    const lines = [
+      ...tidyOf(songs()?.list ?? [], now()).map(({ what, ids }) =>
+        line(what, ids.length, 'from songs, of every plugin',
+          () => takeOut(ids))),
+      ...(twice.length
+        ? [line('The same as another', twice.length, 'of your presets',
+            () => {
+              const back = presets.removeAll(twice)
+              putBack = () => { back(); putBack = null; draw() }
+              draw()
+            })]
+        : [])
+    ]
+    return lines.length
+      ? lines
+      : [h('p.kit-song-none', {}, 'Nothing to tidy')]
+  }
   const draw = () => {
+    const inSongs = filter === 'Songs'
+    const hosted = ui.store.get().files != null
     const typed = find.value.trim().toLowerCase()
+    find.placeholder = inSongs ? 'Find in songs' : 'Find a preset'
+    rows.dataset.view = inSongs ? 'songs' : 'presets'
+    const back = putBack ??
+      (songs()?.back ? () => post({ type: 'songs-restore' }) : null)
+    const top = rows.scrollTop
+    if (inSongs) {
+      bar.replaceChildren(
+        find,
+        ...['All', 'Mine', 'Songs'].map(showing),
+        h('span.kit-space'),
+        ...(tidying && back ? [pill('Put back', false, back, '.kit-put-back')] : []),
+        ...(tidying
+          ? []
+          : [pill('Every plugin', every, () => { every = !every; draw() },
+              '.kit-every')]),
+        pill('Tidy', tidying, () => { tidying = !tidying; draw() },
+          '.kit-tidy'),
+        ...widening(),
+        pill('Done', false, closePanel, '.kit-done'))
+      rows.replaceChildren(...(tidying ? tidyList() : songList(typed)))
+      rows.scrollTop = top
+      return
+    }
     const shown = presets.list()
       .filter((p) => filter === 'All' || p.by === 'Mine')
       .filter((p) => p.name.toLowerCase().includes(typed))
     const entry = naming ? save() : null
     bar.replaceChildren(
       find,
-      ...['All', 'Mine'].map((name) => pill(name, filter === name, () => {
-        filter = name
-        draw()
-      })),
+      ...(hosted ? ['All', 'Mine', 'Songs'] : ['All', 'Mine']).map(showing),
       h('span.kit-space'),
       entry ?? pill('Save as new', false, () => { naming = true; draw() },
         '.kit-save'),
+      ...widening(),
       pill('Done', false, closePanel, '.kit-done'))
     entry?.focus()
     rows.replaceChildren(...shown.map(row))
@@ -3515,6 +3835,9 @@ const presetBrowser = (ui) => () => {
   })
   // Redrawn when the list or the one chosen changes, not as values move.
   const listed = () => `${presets.name}|${presets.list().map((p) => p.name)}`
+  const stopSongs = ui.store.on((state, prev) => {
+    if (state.songs !== prev.songs && filter === 'Songs') draw()
+  })
   let last = listed()
   const stop = presets.on(() => {
     if (!rows.isConnected) return stop()
@@ -3526,6 +3849,7 @@ const presetBrowser = (ui) => () => {
   const gone = () => {
     if (rows.isConnected) return
     presets.endPreview()
+    stopSongs()
     window.removeEventListener('kit-panel', gone)
   }
   window.addEventListener('kit-panel', gone)
@@ -3628,6 +3952,8 @@ const settingsPanel = (ui) => () => {
       ['Fine drag', 'Hold Shift, or always', PREFS.fine, prefs.fine,
         (pick) => setPref('fine', pick)]
     ]],
+    // Only where there is somewhere to keep them.
+    ['Songs', ui.store.get().files ? songRows(ui) : []],
     [ui.name, qualityRows(ui, kept)]
   ].filter(([, rows]) => rows.length)
   // Theme files that were left out, each with why, and where they go.

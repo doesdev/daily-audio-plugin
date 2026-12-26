@@ -241,7 +241,8 @@ impl Links {
         self.quiet.store(true, Ordering::Release);
     }
 
-    pub(crate) fn is_quiet(&self) -> bool {
+    /// Whether it was told to.
+    pub fn is_quiet(&self) -> bool {
         self.quiet.load(Ordering::Acquire)
     }
 

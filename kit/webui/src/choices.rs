@@ -40,7 +40,8 @@ const THEMES_EVERY: u32 = 8;
 // grow without end, and a file that is not ours to read is not read.
 const LONGEST_KEY: usize = 32;
 const LONGEST_VALUE: usize = 64;
-const MOST: usize = 64;
+// Room for a choice of its own for every plugin there is.
+const MOST: usize = 256;
 const LARGEST: u64 = 64 * 1024;
 
 /// The file under this machine's own application data at `local`:
@@ -104,7 +105,7 @@ pub fn message(kept: &[(String, String)]) -> String {
 // Every choice the file holds, by key. A file that is missing, too
 // large or not what this writes holds nothing; an entry that is not
 // text, or not a thing this would have kept, is left out.
-fn kept(file: &Path) -> Vec<(String, String)> {
+pub(crate) fn kept(file: &Path) -> Vec<(String, String)> {
     let small = std::fs::metadata(file).is_ok_and(|m| m.len() <= LARGEST);
     let text = small.then(|| std::fs::read_to_string(file).ok()).flatten();
     let Some(Ok(Value::Object(all))) = text.map(|t| serde_json::from_str(&t)) else {

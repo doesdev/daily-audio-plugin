@@ -14,14 +14,18 @@ mod drag;
 pub mod feed;
 #[cfg(windows)]
 mod knock;
+pub mod listed;
 #[cfg(windows)]
 mod panel;
 pub mod presets;
+pub mod song;
+pub mod songs;
 pub mod spread;
 #[cfg(windows)]
 #[doc(hidden)]
 pub mod testing;
 pub mod themes;
+pub mod vstpreset;
 #[cfg(windows)]
 mod window;
 

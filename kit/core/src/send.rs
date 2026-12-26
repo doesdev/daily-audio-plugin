@@ -546,7 +546,7 @@ impl Sends {
     }
 
     /// The same, for one that may have no number yet.
-    pub(crate) fn called(&self) -> (u64, String) {
+    pub fn called(&self) -> (u64, String) {
         self.kept
             .lock()
             .map_or((0, String::new()), |kept| (kept.id, kept.name.clone()))

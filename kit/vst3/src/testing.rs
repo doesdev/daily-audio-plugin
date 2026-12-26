@@ -182,6 +182,44 @@ impl Stream {
     }
 }
 
+// The same from a host that says what the stream is for.
+struct Said {
+    stream: Stream,
+    list: ComPtr<IAttributeList>,
+}
+
+impl Class for Said {
+    type Interfaces = (IBStream, IStreamAttributes);
+}
+
+impl IBStreamTrait for Said {
+    unsafe fn read(&self, buffer: *mut c_void, n: i32, read: *mut i32) -> tresult {
+        unsafe { self.stream.read(buffer, n, read) }
+    }
+
+    unsafe fn write(&self, buffer: *mut c_void, n: i32, written: *mut i32) -> tresult {
+        unsafe { self.stream.write(buffer, n, written) }
+    }
+
+    unsafe fn seek(&self, pos: int64, mode: i32, result: *mut int64) -> tresult {
+        unsafe { self.stream.seek(pos, mode, result) }
+    }
+
+    unsafe fn tell(&self, pos: *mut int64) -> tresult {
+        unsafe { self.stream.tell(pos) }
+    }
+}
+
+impl IStreamAttributesTrait for Said {
+    unsafe fn getFileName(&self, _name: *mut String128) -> tresult {
+        kResultFalse
+    }
+
+    unsafe fn getAttributes(&self) -> *mut IAttributeList {
+        self.list.as_ptr()
+    }
+}
+
 impl Class for Stream {
     type Interfaces = (IBStream,);
 }
@@ -288,7 +326,11 @@ fn create<I: Interface>(factory: &ComPtr<IPluginFactory>, class: [u32; 4]) -> Co
 
 // A channel's attributes as a host hands them over: its name, and
 // nothing else asked for.
-struct Channel(Vec<TChar>);
+struct Channel(Vec<(IAttributeList_::AttrID, Vec<TChar>)>);
+
+fn words(text: &str) -> Vec<TChar> {
+    text.encode_utf16().collect()
+}
 
 impl Class for Channel {
     type Interfaces = (IAttributeList,);
@@ -322,14 +364,15 @@ impl IAttributeListTrait for Channel {
         size: uint32,
     ) -> tresult {
         let asked = unsafe { std::ffi::CStr::from_ptr(id) };
-        let name = unsafe { std::ffi::CStr::from_ptr(ChannelContext::kChannelNameKey) };
+        let named = |id: IAttributeList_::AttrID| unsafe { std::ffi::CStr::from_ptr(id) };
         let room = size as usize / size_of::<TChar>();
-        if asked != name || string.is_null() || room == 0 {
+        let found = self.0.iter().find(|(id, _)| named(*id) == asked);
+        let Some((_, text)) = found.filter(|_| !string.is_null() && room > 0) else {
             return kResultFalse;
-        }
-        let take = self.0.len().min(room - 1);
+        };
+        let take = text.len().min(room - 1);
         unsafe {
-            std::ptr::copy_nonoverlapping(self.0.as_ptr(), string, take);
+            std::ptr::copy_nonoverlapping(text.as_ptr(), string, take);
             *string.add(take) = 0;
         }
         kResultOk
@@ -361,7 +404,10 @@ impl Host {
         let Some(listener) = self.controller.cast::<ChannelContext::IInfoListener>() else {
             return false;
         };
-        let channel = ComWrapper::new(Channel(name.encode_utf16().collect()));
+        let channel = ComWrapper::new(Channel(vec![(
+            ChannelContext::kChannelNameKey,
+            words(name),
+        )]));
         let list = channel.to_com_ptr::<IAttributeList>().expect("a list");
         unsafe { listener.setChannelContextInfos(list.as_ptr()) == kResultOk }
     }
@@ -739,6 +785,21 @@ impl Host {
         let ptr = stream.to_com_ptr::<IBStream>().expect("stream");
         assert_eq!(unsafe { self.component.getState(ptr.as_ptr()) }, kResultOk);
         stream.0.borrow().0.clone()
+    }
+
+    /// What a host that says what it saves would be given: what kind
+    /// of thing it is ("Project", "Default") and the file it is for.
+    pub fn save_said(&self, kind: Option<&str>, path: &str) -> Vec<u8> {
+        let mut said = vec![(PresetAttributes::kFilePathStringType, words(path))];
+        said.extend(kind.map(|kind| (PresetAttributes::kStateType, words(kind))));
+        let list = ComWrapper::new(Channel(said));
+        let stream = ComWrapper::new(Said {
+            stream: Stream::of(&[], Manner::PLAIN),
+            list: list.to_com_ptr::<IAttributeList>().expect("a list"),
+        });
+        let ptr = stream.to_com_ptr::<IBStream>().expect("stream");
+        assert_eq!(unsafe { self.component.getState(ptr.as_ptr()) }, kResultOk);
+        stream.stream.0.borrow().0.clone()
     }
 
     /// Loads saved state into both sides, as a host does.

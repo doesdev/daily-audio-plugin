@@ -322,6 +322,42 @@ const text = (row, norm) => row.kind === 'list'
 const EQ_MOVED = Array.from({ length: 8 }, (_, n) =>
   [`eq${n + 1}_moved`, n === 3 ? 0.5 - 5.2 / 60 : 0.5])
 
+// What songs used, as `songs::list` tells it: this plugin's own with
+// their settings, another's in words.
+const NOW = Date.now() / 1000
+const HOUR = 60 * 60
+const used = (song, channel, name, hours, moved, values, plugin = 'Gallery') => ({
+  id: `${song}/${channel}/${name}.vstpreset`,
+  song,
+  channel,
+  name,
+  plugin,
+  moved,
+  at: NOW - hours * HOUR,
+  values: values || null
+})
+export const SONGS = {
+  type: 'songs',
+  dir: 'C:/Songs',
+  back: false,
+  list: [
+    used('Slow Water', 'Bass', 'Gallery', 3, 'Drive 27 dB, Tone 40%',
+      { drive: 0.75, tone: 0.4 }),
+    used('Slow Water', 'Bass', 'Kit EQ', 3, 'Low cut 40 Hz, Bell 2.1 dB', null,
+      'Kit EQ'),
+    used('Slow Water', 'Drums', 'Gallery', 3, 'Mix 35%', { mix: 0.35 }),
+    used('Slow Water', 'Drums', 'Gallery 2', 3, '', {}),
+    used('Slow Water', 'Old Pad', 'Gallery', 90, 'Drive 9 dB', { drive: 0.25 }),
+    used('Glass Hour', 'Master', 'Gallery', 24 * 40, 'Drive 3 dB, Output 1 dB',
+      { drive: 0.08, output: 0.54 }),
+    used('Glass Hour', 'Master', 'Kit Limiter', 24 * 40,
+      'Gain 4.5 dB, Ceiling -1 dB', null, 'Kit Limiter')
+  ]
+}
+// Where a person's own presets are files, which is where songs are
+// kept too.
+export const FILES = { type: 'presets', list: [], dir: 'C:/Presets' }
+
 export const hello = (levels = [0.8, 0.6]) => ({
   type: 'hello',
   version: 1,
@@ -466,6 +502,48 @@ export const SCENES = [
     steps: [['click', '.kit-eq-phase'], ['away']]
   },
   { name: 'presets', steps: [['click', '.kit-preset'], ['away']] },
+  {
+    name: 'presets-songs',
+    steps: [
+      ['tell', FILES],
+      ['click', '.kit-preset'],
+      ['click', { sel: '.kit-option', text: 'Songs' }],
+      ['tell', SONGS],
+      ['away']
+    ]
+  },
+  {
+    name: 'presets-songs-every',
+    steps: [
+      ['tell', FILES],
+      ['click', '.kit-preset'],
+      ['click', { sel: '.kit-option', text: 'Songs' }],
+      ['tell', SONGS],
+      ['click', '.kit-every'],
+      ['away']
+    ]
+  },
+  {
+    name: 'settings-songs',
+    steps: [
+      ['tell', FILES],
+      ['click', '.kit-settings'],
+      ['click', { sel: '.kit-drawer-tab', text: 'Songs' }],
+      ['away'],
+      ['wait', 200]
+    ]
+  },
+  {
+    name: 'presets-tidy',
+    steps: [
+      ['tell', FILES],
+      ['click', '.kit-preset'],
+      ['click', { sel: '.kit-option', text: 'Songs' }],
+      ['tell', { ...SONGS, back: true }],
+      ['click', '.kit-tidy'],
+      ['away']
+    ]
+  },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
   {
     name: 'presets-wide',

@@ -5,6 +5,10 @@ use crate::instance::{Core, exchange};
 use clap_sys::events::{clap_input_events, clap_output_events};
 use clap_sys::ext::params::*;
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
+use clap_sys::ext::state_context::{
+    CLAP_EXT_STATE_CONTEXT, CLAP_STATE_CONTEXT_FOR_PROJECT, clap_plugin_state_context,
+    clap_plugin_state_context_type,
+};
 use clap_sys::id::clap_id;
 use clap_sys::plugin::clap_plugin;
 use clap_sys::stream::{clap_istream, clap_ostream};
@@ -151,6 +155,15 @@ static PARAMS_EXT: clap_plugin_params = clap_plugin_params {
 };
 
 unsafe extern "C" fn save(plugin: *const clap_plugin, stream: *const clap_ostream) -> bool {
+    // A host that does not say what for is taken to save the project.
+    unsafe { save_for(plugin, stream, CLAP_STATE_CONTEXT_FOR_PROJECT) }
+}
+
+unsafe extern "C" fn save_for(
+    plugin: *const clap_plugin,
+    stream: *const clap_ostream,
+    what_for: clap_plugin_state_context_type,
+) -> bool {
     let (Some(core), Some(stream)) = (unsafe { Core::from(plugin) }, unsafe { stream.as_ref() })
     else {
         return false;
@@ -169,7 +182,19 @@ unsafe extern "C" fn save(plugin: *const clap_plugin, stream: *const clap_ostrea
         }
         at += n as usize;
     }
+    if what_for == CLAP_STATE_CONTEXT_FOR_PROJECT {
+        core.songs.saved(&core.shared, core.songs.song(), &bytes);
+    }
     true
+}
+
+// What a state is loaded for makes no difference to how it is read.
+unsafe extern "C" fn load_for(
+    plugin: *const clap_plugin,
+    stream: *const clap_istream,
+    _: clap_plugin_state_context_type,
+) -> bool {
+    unsafe { load(plugin, stream) }
 }
 
 unsafe extern "C" fn load(plugin: *const clap_plugin, stream: *const clap_istream) -> bool {
@@ -208,7 +233,15 @@ static STATE_EXT: clap_plugin_state = clap_plugin_state {
     load: Some(load),
 };
 
+static CONTEXT_EXT: clap_plugin_state_context = clap_plugin_state_context {
+    save: Some(save_for),
+    load: Some(load_for),
+};
+
 pub fn extension(id: &CStr) -> Option<*const c_void> {
+    if id == CLAP_EXT_STATE_CONTEXT {
+        return Some(&CONTEXT_EXT as *const _ as *const c_void);
+    }
     if id == CLAP_EXT_PARAMS {
         return Some(&PARAMS_EXT as *const _ as *const c_void);
     }

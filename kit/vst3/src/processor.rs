@@ -2,10 +2,12 @@
 //! built off the audio thread that `process` only ever try-locks, so it
 //! never waits. Meters go back to the host as read-only parameters.
 
+use crate::context::{self, Saved};
 use crate::events::{from_event, scale_of, to_event};
 use crate::strings::copy_wstring;
 use crate::{class_id, transport};
 use kit::{Desk, Keep, Plugin, Role, Runner, Sample, Scale, Shared, Spec, state};
+use kit_webui::songs::Keeper;
 use std::slice;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -36,6 +38,8 @@ pub struct Processor<P: Plugin> {
     runner: Mutex<Option<Runner<P>>>,
     // What the plugin keeps with a project beyond its settings.
     keep: Arc<Keep>,
+    // Has it kept with what each song used, as its project is saved.
+    songs: Keeper,
     // The plugin's own side off the audio thread, if it has one.
     desk: Option<Desk>,
     // How the desk reaches the host's own thread: VST3 has no way of
@@ -254,6 +258,7 @@ impl<P: Plugin> Processor<P> {
             _linking: kit::link::start(&shared, spec),
             shared,
             runner: Mutex::new(None),
+            songs: Keeper::new(spec, P::adopt),
             desk,
             #[cfg(windows)]
             _knock: knock,
@@ -562,6 +567,9 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
             return kResultFalse;
         };
         state::take(&self.shared, &self.keep, loaded);
+        if let Saved::Project(Some(song)) = context::of(&stream) {
+            self.songs.told(song);
+        }
         // A state may ask for another latency than the plugin is
         // running with: whoever watches is told at once, not at the
         // next block, so the controller can ask the host to start it
@@ -581,7 +589,13 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         };
 
         let mut bytes = state::save(&self.spec, &self.shared, &self.keep);
-        unsafe { write_all(&stream, &mut bytes) }
+        let rc = unsafe { write_all(&stream, &mut bytes) };
+        if rc == kResultOk
+            && let Saved::Project(song) = context::of(&stream)
+        {
+            self.songs.saved(&self.shared, song, &bytes);
+        }
+        rc
     }
 }
 

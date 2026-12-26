@@ -7,6 +7,7 @@ use crate::choices::Choices;
 use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, said};
 use crate::presets;
+use crate::songs::Shelf;
 use crate::window::{self, Hwnd};
 use kit::{Ask, Spec};
 use std::borrow::Cow;
@@ -59,6 +60,8 @@ struct Link {
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
+    // What each song used, and the host's own list of presets.
+    shelf: Shelf,
 }
 
 impl Link {
@@ -119,6 +122,12 @@ impl Link {
         // After the hello, so the page is there to hear it.
         for kept in self.choices.tell(hello) {
             self.send(&kept);
+        }
+        if hello {
+            self.shelf.opened();
+        }
+        for told in self.shelf.tell() {
+            self.send(&told);
         }
         // The side's own words, all there are by now, in one go: a
         // script for each would be a crossing into the page for each.
@@ -205,6 +214,7 @@ pub struct Panel {
 impl Panel {
     pub fn open(
         spec: Spec,
+        adopt: kit::state::Adopt,
         parent: Hwnd,
         size: (i32, i32),
         values: Values,
@@ -225,6 +235,7 @@ impl Panel {
             side: RefCell::new(None),
             hear: RefCell::new(None),
             choices: Choices::installed(spec.themes),
+            shelf: Shelf::installed(spec, adopt),
         });
 
         // Each tick holds its own count on the link: a host closing the
@@ -253,6 +264,7 @@ impl Panel {
                     .borrow()
                     .as_ref()
                     .is_some_and(|hear| hear(req.body()));
+                let heard = heard || link.shelf.hear(req.body());
                 if heard || link.choices.hear(req.body()) {
                     return;
                 }
@@ -267,6 +279,7 @@ impl Panel {
                     .and_then(|dir| presets::handle(&link.spec, &dir, req.body()));
                 if let Some(now) = kept {
                     link.send(&now);
+                    link.shelf.changed();
                 } else if let Some(action) = bridge::parse(&link.spec, req.body()) {
                     link.act(action);
                 }

@@ -3,6 +3,7 @@
 //! `block` itself never allocates and an allocation counted across it
 //! is the plugin's.
 
+use crate::place::{PLACE, Placed, Step};
 use crate::{Descriptor, create};
 use clap_sys::audio_buffer::clap_audio_buffer;
 use clap_sys::events::*;
@@ -10,6 +11,7 @@ use clap_sys::ext::audio_ports::*;
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_plugin_latency};
 use clap_sys::ext::params::{CLAP_EXT_PARAMS, clap_param_info, clap_plugin_params};
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
+use clap_sys::ext::state_context::{CLAP_EXT_STATE_CONTEXT, clap_plugin_state_context};
 use clap_sys::ext::track_info::*;
 use clap_sys::host::clap_host;
 use clap_sys::plugin::clap_plugin;
@@ -566,6 +568,37 @@ impl Host {
         };
         assert!(unsafe { state.save.expect("save")(self.plugin, &stream) });
         held.0
+    }
+
+    /// The same from a host that says what for, as the format counts
+    /// them: 1 a preset, 2 a copy, 3 the project.
+    pub fn save_for(&self, what_for: u32) -> Vec<u8> {
+        let state = self.extension::<clap_plugin_state_context>(CLAP_EXT_STATE_CONTEXT);
+        let mut held: Held = (Vec::new(), 0, Manner::PLAIN);
+        let stream = clap_ostream {
+            ctx: &mut held as *mut Held as *mut c_void,
+            write: Some(write),
+        };
+        assert!(unsafe { state.save.expect("save")(self.plugin, &stream, what_for) });
+        held.0
+    }
+
+    /// As a host does that says which project the plugin is in.
+    pub fn place(&self, project: &str) {
+        let mut step = Step {
+            flags: 0,
+            kind: 1,
+            track_kind: 0,
+            index: 0,
+            id: [0; 1024],
+            name: [0; 256],
+            color: [0; 4],
+        };
+        for (to, from) in step.name.iter_mut().zip(project.bytes()) {
+            *to = from as c_char;
+        }
+        let placed = self.extension::<Placed>(PLACE);
+        unsafe { placed.set.expect("set")(self.plugin, &step, 1) };
     }
 
     pub fn restore(&self, bytes: &[u8]) -> bool {

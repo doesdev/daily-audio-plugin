@@ -8,6 +8,7 @@
 #![allow(clippy::unnecessary_cast)]
 
 mod connect;
+mod context;
 mod controller;
 #[cfg(windows)]
 mod editor;

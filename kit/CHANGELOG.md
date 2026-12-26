@@ -2,6 +2,14 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-26
+
+- What each song used is kept by itself (`kit_webui::songs`, `docs/decisions/0022`): as a host saves its project, every plugin writes how it stands to one shared folder, by song, channel and plugin. The presets have a Songs view to find one by any word of it, hear it by pointing, load it, keep it, or read what the other plugins on that channel were set to. A plugin has it with nothing written. It is on until switched off, for all or for one, under Songs in Settings.
+- Presets can be tidied: Tidy says what could go, why and how many, takes it out in a press and puts it back in another. What songs used waits thirty days before it is gone.
+- A person's presets, and what songs used, can be in a VST3 host's own preset list (`kit_webui::listed`), off until asked for. What was saved with the host's own button is listed among ours.
+- `Panel::open` is given the plugin's `adopt`, and a choice for every editor may be one of 256, for a choice of its own for every plugin.
+- The search field over the presets narrows before anything beside it goes to a second line.
+
 ## 2026-12-25
 
 - What a limiter is made of is the kit's: `kit_dsp::Held` is a ceiling held any of the four ways, `kit_dsp::Wait` holds a sound back to be in time with one that is late, and the settings that go with a ceiling and with ridden bands are `kit::ceiling`, `kit::held_playing` and the rest, and `kit::ride` and the rest. They were Brimful's own, and Brimful sounds the same to the last bit on them.
