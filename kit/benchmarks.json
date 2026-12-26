@@ -67,13 +67,15 @@
           "source": "https://xferrecords.com/web-manual/serum-2/using-knobs-and-sliders"
         }
       ],
-      "ours": "Type a value, return to the default (named), copy, paste, lock against presets, learn a controller and forget it, link with other instances.",
-      "verdict": "under",
-      "gap": "Only a number and the level knob have the menu. A mode, a list, a switch, a fader, a span and a row of a drawer offer the link and nothing else, so none of them can be locked, put back or learned by a right-click. The host's own commands for a setting (its automation, its mapping) are not in it, though VST3 has a way for a plugin to show them.",
-      "next": "The same menu on every control, less what does not fit it. Then the host's own items.",
+      "ours": "On whatever shows a setting, a number, a mode, a list, a switch, a fader, a span, a row of a drawer, the bypass and the level match in the header alike: type a value where it shows one, return to the default (named), copy, paste, lock against presets, learn a controller and forget it, link with other instances.",
+      "verdict": "meets",
+      "gap": "The host's own commands for a setting (its automation, its mapping) are not in it, though VST3 and CLAP both have a way for a plugin to show them. The rows of a plugin's quality in Settings have none.",
+      "next": "The host's own items.",
       "looked": "2026-12-26",
       "proof": [
-        "a value's menu resets, copies, pastes and locks"
+        "a value's menu resets, copies, pastes and locks",
+        "whatever shows a setting, a right-click opens the one menu",
+        "a row of a drawer and a fader are typed as a value is"
       ]
     },
     {
@@ -87,10 +89,10 @@
           "source": "https://www.fabfilter.com/help/pro-q/using/midilearn"
         }
       ],
-      "ours": "\"Learn a controller\" in a setting's menu: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host.",
+      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. Settings lists what is bound, each with the way to let it go. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host.",
       "verdict": "under",
-      "gap": "A setting is learned from the menu of a number, and only numbers have that menu: a button on a controller cannot be bound to bypass, level matching, a mode or any switch, where the leader binds any parameter. There is no list of what is bound. Not tried with hardware in a real host.",
-      "next": "Learn on every control, bypass first, once every control has the menu; then a list of what is bound, in Settings.",
+      "gap": "A button that sends its number only while it is held turns a switch on only while it is held. Not tried with hardware in a real host.",
+      "next": "Tried with hardware in a real host, then a choice of how a button works a switch.",
       "looked": "2026-12-26",
       "proof": [
         "a setting learns a controller from its menu, and says so",
@@ -102,7 +104,8 @@
         "a_learned_controller_moves_its_setting_and_the_host_is_told",
         "a_learned_controller_moves_its_setting",
         "the_page_asks_a_setting_to_learn_by_its_id_and_to_forget",
-        "what_is_learned_is_told_when_it_changes_and_again_now_and_then"
+        "what_is_learned_is_told_when_it_changes_and_again_now_and_then",
+        "a switch learns a controller, and Settings lists what is bound"
       ]
     },
     {
@@ -254,10 +257,10 @@
           "source": "https://xferrecords.com/web-manual/serum-2/resizing-the-ui"
         }
       ],
-      "ours": "The page is scaled by as much as the tighter direction of the window allows, then laid out as wide and as tall as the window is, so a window of another shape is filled: the glass and its picture take the room, and no empty band is left. Three densities trade the size of the numbers for room on the glass, and a plugin with more on its page than a roomier one holds offers only the closer ones: a choice it cannot show is shown as the nearest it can and kept as it was for every other editor. No full screen.",
+      "ours": "The page is scaled by as much as the tighter direction of the window allows, then laid out as wide and as tall as the window is, so a window of another shape is filled: the glass and its picture take the room, and no empty band is left. Three densities trade the size of the numbers for room on the glass, and a plugin with more on its page than a roomier one holds offers only the closer ones: a choice it cannot show is shown as the nearest it can and kept as it was for every other editor. The size a person leaves a window at is kept by plugin with the other choices for every editor, as it reads on a screen at 100%, and the next one opens at it in any host, held to the screen it opens on. A host that keeps a size of its own has the last word. No full screen.",
       "verdict": "under",
-      "gap": "The size a person gives a window is not kept: unless the host keeps it, every opening of every instance starts at the size the plugin was laid out for. No full screen.",
-      "next": "The last size kept by plugin with the other choices for every editor, held to the screen it opens on.",
+      "gap": "No full screen.",
+      "next": "Full screen, where a host can give it.",
       "looked": "2026-12-26",
       "proof": [
         "the page scales whole to its window, in proportion",
@@ -269,7 +272,11 @@
         "a plugin with one density has no switch for it and no row in Settings",
         "nothing on the page runs past its edge",
         "a window of another shape is filled, not left with an empty band",
-        "in a tall or a wide window the glass takes the room and nothing is cut"
+        "in a tall or a wide window the glass takes the room and nothing is cut",
+        "a_window_opens_at_the_size_its_plugin_was_last_left_at",
+        "a_kept_size_is_held_to_the_screen_it_opens_on",
+        "what_a_person_makes_a_window_is_kept_as_it_reads_at_100_percent",
+        "a_window_opens_as_large_as_the_last_one_was_left"
       ]
     },
     {
@@ -2364,14 +2371,15 @@
           "source": "https://goodhertz.com/vulf-comp/manual/?v=3.10"
         }
       ],
-      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title. With more tabs than fit, the strip slides and fades on the side where there are more, the chosen tab is always brought into view, and the arrows, Home and End move along it.",
+      "ours": "drawer(ui, title, tabs) opens a drawer beside Settings, with the same tabs and the same Done and Escape, and rows(ui, handles) lays settings out one to a row: its name, a line on what it does where it has one, and the setting. A row has the menu every setting has, and its value is typed over by a double click, Enter or the first digit. A range is a line with a thumb and its value in words, dragged as one gesture and moved by the wheel, the keys and a double click; a choice of up to three is pills; a longer one opens a list, which lies over the drawer. A control among values can take the room of more than one (span), and a choice can carry a title. With more tabs than fit, the strip slides and fades on the side where there are more, the chosen tab is always brought into view, and the arrows, Home and End move along it.",
       "verdict": "under",
-      "gap": "A row has none of the menu a value has: it cannot be typed, locked, linked, learned or copied there. A double click puts one back to where it rests, and nothing marks a row a person has changed from what a preset or a feel set, and there is no way back to what the preset set for one row or for all, which a product with a hundred rows wants. No search across tabs.",
-      "next": "The menu a value has, and typing, on every row; then what was changed by hand marked, with a way back",
+      "gap": "A double click puts one back to where it rests, and nothing marks a row a person has changed from what a preset or a feel set, and there is no way back to what the preset set for one row or for all, which a product with a hundred rows wants. No search across tabs.",
+      "next": "What was changed by hand marked, with a way back.",
       "looked": "2026-12-26",
       "proof": [
         "a product has a drawer of its own, its settings one to a row",
-        "a drawer with more tabs than fit shows there are more and reaches each"
+        "a drawer with more tabs than fit shows there are more and reaches each",
+        "a row of a drawer and a fader are typed as a value is"
       ]
     },
     {

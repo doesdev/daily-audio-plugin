@@ -38,7 +38,7 @@ const THEMES_EVERY: u32 = 8;
 // A page of ours says a handful of choices, each a word or two. What
 // is kept is held to that, so nothing a page sends can make the file
 // grow without end, and a file that is not ours to read is not read.
-const LONGEST_KEY: usize = 32;
+pub(crate) const LONGEST_KEY: usize = 32;
 const LONGEST_VALUE: usize = 64;
 // Room for a choice of its own for every plugin there is.
 const MOST: usize = 256;
@@ -68,7 +68,7 @@ pub struct Choice {
     pub value: String,
 }
 
-fn plain(key: &str) -> bool {
+pub(crate) fn plain(key: &str) -> bool {
     let small = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '.';
     (1..=LONGEST_KEY).contains(&key.len())
         && key.starts_with(|c: char| c.is_ascii_lowercase())
@@ -286,6 +286,14 @@ impl Choices {
             thread,
         }
     }
+
+    /// Keeps `choice`, one made here and not by the page.
+    pub fn choose(&self, choice: Choice) {
+        if let Some(say) = &self.say {
+            let _ = say.send(choice);
+        }
+    }
+
     /// Hears a message from the page: whether it was a choice, and so
     /// dealt with. One that is not a thing to keep is dropped here.
     pub fn hear(&self, text: &str) -> bool {

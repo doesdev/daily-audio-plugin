@@ -20,6 +20,7 @@ pub mod listed;
 mod panel;
 pub mod presets;
 mod sixty_four;
+pub mod sizes;
 pub mod song;
 pub mod songs;
 pub mod spread;

@@ -1480,6 +1480,119 @@ test('a setting learns a controller from its menu, and says so', async (assert) 
   })
 })
 
+test('whatever shows a setting, a right-click opens the one menu', async (assert) => {
+  const items = `[...document.querySelectorAll('.kit-pop')].map((el) =>
+    [...el.querySelectorAll('button span')].map((one) => one.textContent))`
+  const pages = [
+    ['main', []], ['pairs', []], ['tone', []],
+    ['product', [['click', { sel: '.kit-starts', text: 'More' }]]]
+  ]
+  await Promise.all(pages.map(([page, steps]) =>
+    onGallery(page, steps, async (tab) => {
+      await STEPS.tell(tab, [{ type: 'learn', waiting: null, map: {} }])
+      const shown = await tab.evaluate(`[
+        ...[...document.querySelectorAll(
+          '.kit-control[data-key]:not(.kit-meter)')]
+          .filter((el) => el.getClientRects().length)
+          .map((el) => '.kit-control[data-key="' + el.dataset.key + '"]'),
+        ...['.kit-power', '.kit-match']
+          .filter((name) => document.querySelector(name))
+      ]`)
+      assert.true(shown.length > 2, page)
+      for (const sel of shown) {
+        await tab.evaluate(`(() => {
+          const el = document.querySelector('${sel}')
+          const at = el.getBoundingClientRect()
+          const [clientX, clientY] =
+            [at.left + at.width / 2, at.top + at.height / 2]
+          const hit = document.elementFromPoint(clientX, clientY)
+          ;(el.contains(hit) ? hit : el).dispatchEvent(
+            new MouseEvent('contextmenu', {
+              bubbles: true, cancelable: true, clientX, clientY
+            }))
+          return true
+        })()`)
+        const menus = await tab.evaluate(items)
+        if (menus.length !== 1) {
+          throw new Error(`${page} ${sel}: ${menus.length} menus`)
+        }
+        if (!menus[0].includes('Learn a controller')) {
+          throw new Error(`${page} ${sel}: ${menus[0].join(', ')}`)
+        }
+        const [first, ...rest] = menus[0]
+          .filter((name) => name !== 'Type a value')
+        assert.is(first.slice(0, 10), 'Return to ')
+        assert.deepEqual(rest.slice(0, 4), ['Copy', 'Paste',
+          'Lock against presets', 'Learn a controller'])
+        await STEPS.key(tab, ['Escape'])
+      }
+    })))
+})
+
+test('a switch learns a controller, and Settings lists what is bound', async (assert) => {
+  const told = (waiting, map) => [{ type: 'learn', waiting, map }]
+  await onGallery('main', [], async (tab) => {
+    const [bypass, match] = await tab.evaluate(`['bypass', 'match'].map((key) =>
+      window.kit.store.get().params.find((row) => row.key === key).id)`)
+    await STEPS.tell(tab, told(null, {}))
+    await STEPS.menu(tab, ['.kit-power'])
+    await click(tab, { sel: '.kit-pop button', text: 'Learn a controller' })
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'learn', id: bypass })
+    await STEPS.tell(tab, told(bypass, {}))
+    assert.true(await has(tab, '.kit-power[data-learning]'))
+
+    await STEPS.tell(tab, told(null, { [bypass]: 20, [match]: 21 }))
+    assert.false(await has(tab, '.kit-power[data-learning]'))
+    assert.is(await tab.evaluate(`document.querySelector('.kit-power')
+      .getAttribute('aria-description')`), '(CC 20)')
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-drawer-tab', text: 'Controllers' })
+    const rows = `[...document.querySelectorAll('.kit-prefs .kit-prefs-name')]
+      .map((el) => el.innerText.replace(/\\s+/g, ' '))`
+    assert.deepEqual(await tab.evaluate(rows), [
+      'Bypass Follows controller 20',
+      'Match Follows controller 21'
+    ])
+    await click(tab, { sel: '.kit-prefs button', text: 'Forget' })
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'forget', id: bypass })
+    // The list follows the host as it answers.
+    await STEPS.tell(tab, told(null, {}))
+    assert.is(await text(tab, '.kit-prefs-name small'),
+      'Right-click any setting and choose Learn a controller')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a row of a drawer and a fader are typed as a value is', async (assert) => {
+  const at = (id) => `(() => {
+    const { params, texts } = window.kit.store.get()
+    return texts[params.findIndex((row) => row.id === ${id})]
+  })()`
+  const pages = [
+    ['product', [['click', { sel: '.kit-starts', text: 'More' }]],
+      '.kit-rows', '[role="slider"]'],
+    ['pairs', [], '#app', '.kit-fader-track']
+  ]
+  for (const [page, steps, within, line] of pages) {
+    await onGallery(page, steps, async (tab) => {
+      const id = await tab.evaluate(`Number(document.querySelector(
+        '${within} ${line}').closest('[data-id]').dataset.id)`)
+      const on = `${within} [data-id="${id}"] ${line}`
+      const before = await tab.evaluate(at(id))
+      await STEPS.focus(tab, [on])
+      await STEPS.key(tab, ['Enter'])
+      await STEPS.type(tab, ['0', 'Enter'])
+      const typed = await tab.evaluate(at(id))
+      assert.not(typed, before)
+      assert.is(parseFloat(typed), 0)
+      assert.false(await has(tab, '.kit-entry'))
+      // What was typed in it moved nothing by itself.
+      const sent = await posted(tab)
+      assert.is(types(sent), 'begin set end', page)
+    })
+  }
+})
+
 test('level matching is one press in the header, and says which way it is', async (assert) => {
   const label = 'document.querySelector(".kit-match").ariaLabel'
   await onGallery('main', [], async (tab) => {
@@ -2348,13 +2461,13 @@ test('bypass and a whole window link as one, and the window says who with', asyn
       { type: 'tie', id: 5, peer: '3' })
     await click(tab, '.kit-done')
 
-    // A choice has no menu but this one, and one right-click is
-    // one menu.
+    // A choice has the menu every setting has, less typing, and one
+    // right-click is one menu.
     await STEPS.menu(tab, [`${key('listen')} .kit-option`])
-    await tab.evaluate('new Promise((r) => setTimeout(() => r(true), 30))')
     assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll(
       '.kit-pop button span')].map((el) => el.textContent)`),
-    ['Link Listen with other instances'])
+    ['Return to Both', 'Copy', 'Paste', 'Lock against presets',
+      'Link Listen with other instances'])
     await STEPS.key(tab, ['Escape'])
 
     // The Tube button links every setting of the window the other

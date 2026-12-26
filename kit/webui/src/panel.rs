@@ -4,7 +4,7 @@
 
 use crate::bridge::{self, Action};
 use crate::carried::{self, Shelves};
-use crate::choices::Choices;
+use crate::choices::{Choice, Choices};
 use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, said};
 use crate::presets::{self, Deleted};
@@ -38,6 +38,9 @@ pub type Pull = Box<dyn Fn()>;
 const SCHEME: &str = "kit";
 const START: &str = "kit://localhost/index.html";
 const TICK_MS: u32 = 33;
+// A window being dragged by its corner has many sizes: the one kept is
+// the one it has had for this many ticks.
+const SETTLED: u32 = 15;
 
 // What the IPC handler and the tick share.
 struct Link {
@@ -62,6 +65,8 @@ struct Link {
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
+    // A size to keep once the window has stood at it.
+    sized: RefCell<Option<(Choice, u32)>>,
     // What each song used, and the host's own list of presets.
     shelf: Shelf,
     // Where what a preset carries beside its settings is found, and
@@ -130,8 +135,25 @@ impl Link {
         });
     }
 
+    // Keeps the size the window was given, once it has stood at it, or
+    // at once as it shuts.
+    fn keep_size(&self, at_once: bool) {
+        let mut sized = self.sized.borrow_mut();
+        if let Some((_, left)) = sized.as_mut()
+            && *left > 0
+            && !at_once
+        {
+            *left -= 1;
+            return;
+        }
+        if let Some((choice, _)) = sized.take() {
+            self.choices.choose(choice);
+        }
+    }
+
     fn tick(&self) {
         self.answer();
+        self.keep_size(false);
         (self.pull)();
         let now: Vec<f64> = self.values.iter().map(Cell::get).collect();
         let count = self.spec.params.len().min(now.len());
@@ -269,6 +291,7 @@ impl Panel {
             side: RefCell::new(None),
             hear: RefCell::new(None),
             choices: Choices::installed(spec.themes),
+            sized: RefCell::new(None),
             shelf: Shelf::installed(spec, adopt),
             shelves: Shelves::installed(spec, adopt),
             deleted: Deleted::default(),
@@ -352,7 +375,13 @@ impl Panel {
         *self.link.hear.borrow_mut() = Some(hear);
     }
 
-    pub fn resize(&self, size: (i32, i32)) {
+    /// Makes the page `size` large, and keeps `keep` (`Size::resized`)
+    /// once the window has stood at it a moment or is shut.
+    pub fn resize(&self, size: (u32, u32), keep: Option<Choice>) {
+        let size = (size.0 as i32, size.1 as i32);
+        if let Some(choice) = keep {
+            *self.link.sized.borrow_mut() = Some((choice, SETTLED));
+        }
         window::resize(self.hwnd, size.0, size.1);
         if let Some(view) = self.link.view.borrow().as_ref() {
             let _ = view.set_bounds(bounds(size));
@@ -373,6 +402,7 @@ impl Panel {
 impl Drop for Panel {
     // The webview goes first, then its window; the context after both.
     fn drop(&mut self) {
+        self.link.keep_size(true);
         self.link.view.borrow_mut().take();
         window::destroy(self.hwnd);
     }

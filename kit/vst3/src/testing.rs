@@ -498,6 +498,27 @@ impl Host {
         }
     }
 
+    /// Opens the editor in a hidden window, drags it to `drag` and
+    /// shuts it: the size it asked to be opened at.
+    #[cfg(windows)]
+    pub fn open_window(&self, drag: Option<(u32, u32)>) -> (u32, u32) {
+        let window = kit_webui::testing::HostWindow::open();
+        let mut asked: ViewRect = unsafe { std::mem::zeroed() };
+        unsafe {
+            let view = self.controller.createView(c"editor".as_ptr());
+            let view = ComPtr::from_raw(view).expect("an editor");
+            assert_eq!(view.getSize(&mut asked), kResultOk);
+            assert_eq!(view.attached(window.hwnd(), c"HWND".as_ptr()), kResultOk);
+            if let Some((w, h)) = drag {
+                let mut to = asked;
+                (to.right, to.bottom) = (w as i32, h as i32);
+                assert_eq!(view.onSize(&mut to), kResultOk);
+            }
+            assert_eq!(view.removed(), kResultOk);
+        }
+        (asked.right as u32, asked.bottom as u32)
+    }
+
     /// Input channel `ch` for the next block.
     pub fn input(&mut self, ch: usize) -> &mut [f32] {
         &mut self.input[ch]

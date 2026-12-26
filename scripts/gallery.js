@@ -560,6 +560,30 @@ export const SCENES = [
     ]
   },
   { name: 'menu', steps: [['menu', `${DRIVE} .kit-scrub`]] },
+  // What a setting says of itself: a list bound to a controller, a
+  // number waiting for one, and the header's own two.
+  {
+    name: 'bound',
+    steps: [['tell', {
+      type: 'learn', waiting: 0, map: { 4: 21, 5: 20, 17: 22 }
+    }]]
+  },
+  {
+    name: 'bound-levels',
+    page: 'levels',
+    steps: [['tell', {
+      type: 'learn', waiting: null, map: { 4: 21, 19: 2, 42: 3, 43: 9, 3: 8 }
+    }]]
+  },
+  {
+    name: 'controllers',
+    steps: [
+      ['tell', { type: 'learn', waiting: null, map: { 4: 21, 5: 20 } }],
+      ['click', '.kit-settings'],
+      ['click', { sel: '.kit-drawer-tab', text: 'Controllers' }],
+      ['away']
+    ]
+  },
   {
     name: 'help',
     steps: [['click', '.kit-help'], ['hover', `${DRIVE} .kit-scrub`]]

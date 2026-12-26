@@ -2278,10 +2278,38 @@ const fitText = (el, most = 13, least = 10.5) => {
   }
 }
 
+// Types over the value `out` shows. Enter keeps what was typed if the
+// setting can hold it; Escape, or anything it cannot hold, leaves it as
+// it was. `show` puts the value back in words.
+const typeOver = (out, handle, show) => (start) => {
+  if (out.dataset.editing) return
+  out.dataset.editing = 'true'
+  const input = h('input.kit-entry', {
+    type: 'text', value: start ?? handle.text, 'aria-label': handle.row.title
+  })
+  const done = (keep) => {
+    if (!out.dataset.editing) return
+    delete out.dataset.editing
+    const norm = keep ? parseValue(handle.row, input.value) : null
+    if (norm !== null) handle.set(norm)
+    show()
+  }
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') done(true)
+    if (event.key === 'Escape') done(false)
+    event.stopPropagation()
+  })
+  input.addEventListener('pointerdown', (event) => event.stopPropagation())
+  input.addEventListener('blur', () => done(true))
+  out.replaceChildren(input)
+  if (start == null) return input.select()
+  // What was typed stays, and what is typed next goes after it.
+  input.focus()
+  input.setSelectionRange(start.length, start.length)
+}
+
 // A value as its number drawn large and its unit small, which can be
-// typed over: double-click it, or press Enter on its control. Enter
-// keeps what was typed if the setting can hold it; Escape, or anything
-// it cannot hold, leaves it as it was.
+// typed over: double-click it, or press Enter on its control.
 const valueText = (handle) => {
   const out = h('output.kit-value')
   // A number too wide for its column is drawn smaller, not let run
@@ -2317,32 +2345,7 @@ const valueText = (handle) => {
   // What stood in for the typeface until it came was another width.
   document.fonts?.ready.then(fit)
   document.fonts?.addEventListener?.('loadingdone', fit)
-  const edit = (start) => {
-    if (out.dataset.editing) return
-    out.dataset.editing = 'true'
-    const input = h('input.kit-entry', {
-      type: 'text', value: start ?? handle.text, 'aria-label': handle.row.title
-    })
-    const done = (keep) => {
-      if (!out.dataset.editing) return
-      delete out.dataset.editing
-      const norm = keep ? parseValue(handle.row, input.value) : null
-      if (norm !== null) handle.set(norm)
-      show()
-    }
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') done(true)
-      if (event.key === 'Escape') done(false)
-      event.stopPropagation()
-    })
-    input.addEventListener('pointerdown', (event) => event.stopPropagation())
-    input.addEventListener('blur', () => done(true))
-    out.replaceChildren(input)
-    if (start == null) return input.select()
-    // What was typed stays, and what is typed next goes after it.
-    input.focus()
-    input.setSelectionRange(start.length, start.length)
-  }
+  const edit = typeOver(out, handle, show)
   out.addEventListener('dblclick', (event) => {
     event.stopPropagation()
     edit()
@@ -2350,6 +2353,57 @@ const valueText = (handle) => {
   handle.on(show)
   show()
   return Object.assign(out, { edit })
+}
+
+// Has `el` say of itself what is done to its setting from elsewhere:
+// linked, locked, bound to a controller or waiting for one.
+const marked = (el, handle, ui, tag) => {
+  const { session, store } = ui
+  const show = () => {
+    const { learn, links } = store.get()
+    const locked = session.isLocked(handle.index)
+    const said = tagFor(handle.row.id, learn, locked)
+    el.toggleAttribute('data-linked',
+      linkedTo(links, [handle.row]).length > 0)
+    const flag = (name, on) => {
+      if (on) el.dataset[name] = 'true'
+      else delete el.dataset[name]
+    }
+    flag('locked', locked)
+    flag('learning', learn?.waiting === handle.row.id)
+    if (tag) tag.textContent = said
+    else if (said) el.setAttribute('aria-description', said.trim())
+    else el.removeAttribute('aria-description')
+  }
+  session.on(show)
+  store.on((state, prev) => {
+    if (state.learn !== prev.learn || state.links !== prev.links) show()
+  })
+  // A handle can go over to another setting, as an equaliser's does
+  // when another band is chosen.
+  let id = handle.row.id
+  handle.on(() => {
+    if (handle.row.id === id) return
+    id = handle.row.id
+    show()
+  })
+  show()
+}
+
+// The menu every setting has, whatever shows it, and its marks beside
+// its name. `type` types a value where the control shows one, and
+// `which` says whose menu a press opens where a control holds two.
+const settled = (el, handle, ui, { type, which = () => handle } = {}) => {
+  el.addEventListener('contextmenu', (event) => {
+    // One inside another has opened its own.
+    if (event.defaultPrevented) return
+    event.preventDefault()
+    settingMenu(which(event), type, ui, [event.clientX, event.clientY])
+  })
+  if (!ui || handle.own) return
+  const tag = h('span.kit-tag')
+  ;(el.querySelector('.kit-title, .kit-row-name') ?? el).append(tag)
+  marked(el, handle, ui, tag)
 }
 
 // A control's shell: its key, for the page and its tests to find it by.
@@ -2360,32 +2414,14 @@ const shell = (handle, kind, opts, ...children) => {
   // Among values a control may take the room of more than one.
   if (opts.span) el.style.gridColumn = `span ${opts.span}`
   const { ui } = opts
-  if (ui && !handle.own) {
-    // A control that has no menu of its own still has this one.
-    // A value opens its own, fuller one, and marks the event: this
-    // waits a moment to see, since either may hear the click first.
-    el.addEventListener('contextmenu', (event) => {
-      event.preventDefault()
-      setTimeout(() => {
-        const item = !event.kitMenu && linkItem(ui, handle.row.title, [handle])
-        if (item) popup([item], [event.clientX, event.clientY])
-      }, 0)
-    })
-    // And says so while it is linked to another instance.
-    const show = () => {
-      const linked = linkedTo(ui.store.get().links, [handle.row]).length > 0
-      el.toggleAttribute('data-linked', linked)
-    }
-    ui.store.on((state, prev) => { if (state.links !== prev.links) show() })
-    show()
-  }
+  settled(el, handle, ui, opts)
   return hinted(el, ui, handle)
 }
 
 // Dragging along it, the wheel, the arrow keys and double-click for
 // the default, on the element that stands for a setting's value.
 // `mark` is the control that wears the purple while it is held.
-const adjustable = (el, handle, mark, ui, upright = false) => {
+const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
   const along = (event) => (upright ? -event.clientY : event.clientX)
   let from = null
   const hold = (on) => {
@@ -2422,6 +2458,18 @@ const adjustable = (el, handle, mark, ui, upright = false) => {
     handle.set(nudged(handle.row, handle.value, by, event.shiftKey))
   }, { passive: false })
   el.addEventListener('keydown', (event) => {
+    // What is typed over it is its own business.
+    if (event.target !== el) return
+    const mod = event.ctrlKey || event.metaKey
+    const key = event.key.toLowerCase()
+    if (mod && key === 'c') copyValue(handle)
+    if (mod && key === 'v') pasteValue(handle)
+    if (type && event.key === 'Enter') type()
+    // A digit, a sign or a point starts a value, with no click first.
+    if (type && !mod && /^[\d.+-]$/.test(event.key)) {
+      event.preventDefault()
+      type(event.key)
+    }
     // Delete is the default, as it is in the hosts people know.
     if (event.key === 'Delete' || event.key === 'Backspace') {
       handle.set(handle.row.default)
@@ -2455,50 +2503,17 @@ export const value = (handle, opts = {}) => {
     h('span', {}, describe(handle.row, 0)),
     h('span', {}, describe(handle.row, 1)))
   const kind = opts.bipolar ? 'setting.kit-bipolar' : 'setting'
-  const tag = h('span.kit-tag')
-  const el = shell(handle, kind, opts,
-    h('span.kit-title', {}, opts.title ?? handle.row.short, tag), scrub, range)
+  const el = shell(handle, kind, { ...opts, type: out.edit },
+    h('span.kit-title', {}, opts.title ?? handle.row.short), scrub, range)
   const show = () => {
     line.style.setProperty('--from', Math.min(rest, handle.value))
     line.style.setProperty('--to', Math.max(rest, handle.value))
     line.style.setProperty('--at', handle.value)
     scrub.setAttribute('aria-valuetext', handle.text)
   }
-  scrub.addEventListener('keydown', (event) => {
-    const mod = event.ctrlKey || event.metaKey
-    if (event.key === 'Enter') out.edit()
-    // A digit, a sign or a point starts a value, with no click first.
-    else if (!mod && /^[\d.+-]$/.test(event.key)) {
-      event.preventDefault()
-      out.edit(event.key)
-    } else if (mod && event.key.toLowerCase() === 'c') copyValue(handle)
-    else if (mod && event.key.toLowerCase() === 'v') pasteValue(handle)
-  })
-  el.addEventListener('contextmenu', (event) => {
-    event.preventDefault()
-    event.kitMenu = true
-    valueMenu(el, handle, out, opts.ui, [event.clientX, event.clientY])
-  })
-  if (opts.ui && !handle.own) {
-    const { session, store } = opts.ui
-    const mark = () => {
-      const locked = session.isLocked(handle.index)
-      const { learn } = store.get()
-      const flag = (name, on) => {
-        if (on) el.dataset[name] = 'true'
-        else delete el.dataset[name]
-      }
-      flag('locked', locked)
-      flag('learning', learn?.waiting === handle.row.id)
-      tag.textContent = tagFor(handle.row.id, learn, locked)
-    }
-    session.on(mark)
-    store.on((state, prev) => { if (state.learn !== prev.learn) mark() })
-    mark()
-  }
   handle.on(show)
   show()
-  adjustable(scrub, handle, el, opts.ui)
+  adjustable(scrub, handle, el, opts.ui, { type: out.edit })
   // The Mix of a plugin that can set it by band has the way in.
   if (handle.row.key === 'mix' && hasBands(opts.ui)) byBand(opts.ui, el)
   return el
@@ -3234,8 +3249,8 @@ const popup = (items, [x, y], first = 0) => {
   return menu
 }
 
-// What a right-click on a value offers.
-const valueMenu = (el, handle, out, ui, at) => {
+// What a right-click on a setting offers.
+const settingMenu = (handle, type, ui, at) => {
   const { row } = handle
   // Presets, controllers and links are for the host's settings.
   const hosts = handle.own ? null : ui
@@ -3244,7 +3259,7 @@ const valueMenu = (el, handle, out, ui, at) => {
   const cc = learn?.map[row.id]
   const waiting = learn?.waiting === row.id
   return popup([
-    ['Type a value', 'type', 'Enter', () => out.edit()],
+    type && ['Type a value', 'type', 'Enter', () => type()],
     [`Return to ${describe(row, row.default)}`, 'reset', 'Del',
       () => handle.set(row.default)],
     ['Copy', 'copy', 'Ctrl C', () => copyValue(handle)],
@@ -4029,6 +4044,20 @@ const qualityRows = (ui, kept) => {
   ]
 }
 
+// The controllers this instance follows, where it can hear any, each
+// with the way to let it go.
+const boundRows = (ui) => {
+  const { learn, params } = ui.store.get()
+  if (!learn) return []
+  const bound = params.filter((row) => learn.map[row.id] != null)
+  return bound.length
+    ? bound.map((row) => [row.title,
+        `Follows controller ${learn.map[row.id]}`, ['Forget'], null,
+        () => post({ type: 'forget', id: row.id })])
+    : [['None yet', 'Right-click any setting and choose Learn a controller',
+        [], null]]
+}
+
 // Settings: kept for every plugin of ours, not saved with a song,
 // but for a plugin's quality, which is the plugin's own.
 const settingsPanel = (ui) => () => {
@@ -4062,6 +4091,7 @@ const settingsPanel = (ui) => () => {
     ]],
     // Only where there is somewhere to keep them.
     ['Songs', ui.store.get().files ? songRows(ui) : []],
+    ['Controllers', boundRows(ui)],
     [ui.name, qualityRows(ui, kept)]
   ].filter(([, rows]) => rows.length)
   // Theme files that were left out, each with why, and where they go.
@@ -4106,6 +4136,12 @@ const settingsPanel = (ui) => () => {
     ? draw()
     : window.removeEventListener('kit-choices', follow))
   window.addEventListener('kit-choices', follow)
+  // So does a controller learned or let go.
+  const off = ui.store.on((state, prev) => {
+    if (state.learn === prev.learn) return
+    if (body.isConnected) draw()
+    else off?.()
+  })
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Settings'),
@@ -4136,9 +4172,20 @@ const power = (ui) => {
   return linkable(ui, button, 'Bypass', [handle])
 }
 
-// A tool or a button that stands for settings: a right-click links
-// them, and it says so while any of them is linked.
+// A tool or a button that stands for settings. One has the menu any
+// setting has; for several, a right-click links them. It says so while
+// any of them is linked.
 const linkable = (ui, button, title, handles) => {
+  const [one] = handles
+  if (handles.length === 1) {
+    button.addEventListener('contextmenu', (event) => {
+      if (event.defaultPrevented) return
+      event.preventDefault()
+      settingMenu(one, null, ui, [event.clientX, event.clientY])
+    })
+    marked(button, one, ui)
+    return button
+  }
   button.addEventListener('contextmenu', (event) => {
     event.preventDefault()
     const item = linkItem(ui, title, handles)
@@ -4169,7 +4216,7 @@ const matcher = (ui) => {
   }
   handle.on(show)
   show()
-  return hinted(button, ui, handle, false)
+  return hinted(linkable(ui, button, 'Match', [handle]), ui, handle, false)
 }
 
 // Help: while it is on, names are underlined and the foot of the
@@ -4245,11 +4292,12 @@ export const fader = (handle, opts = {}) => {
     'aria-orientation': 'vertical',
     'aria-label': handle.row.title
   }, h('div.kit-fader-line', {}, lit), cap)
-  const el = shell(handle, 'fader', opts, track,
+  const type = typeOver(cap, handle, () => show())
+  const el = shell(handle, 'fader', { ...opts, type }, track,
     h('span.kit-title', {}, opts.title ?? handle.row.short))
   const show = () => {
     track.style.setProperty('--at', handle.value)
-    cap.textContent = parts(handle.text)[0]
+    if (!cap.dataset.editing) cap.textContent = parts(handle.text)[0]
     track.setAttribute('aria-valuetext', handle.text)
   }
   handle.on(show)
@@ -4260,7 +4308,7 @@ export const fader = (handle, opts = {}) => {
     opts.meter.on(level)
     level()
   }
-  adjustable(track, handle, el, opts.ui, true)
+  adjustable(track, handle, el, opts.ui, { upright: true, type })
   return el
 }
 
@@ -4274,7 +4322,7 @@ export const fader = (handle, opts = {}) => {
 // The line and its thumb alone. `mark()` is the control that wears
 // the purple while it is moved, asked for when it is: it is made
 // after its track.
-const sliderTrack = (handle, mark, ui) => {
+const sliderTrack = (handle, mark, ui, type) => {
   const track = h('div.kit-slider-track', {
     tabindex: 0,
     role: 'slider',
@@ -4288,7 +4336,8 @@ const sliderTrack = (handle, mark, ui) => {
   }
   handle.on(show)
   show()
-  adjustable(track, handle, { get dataset () { return mark().dataset } }, ui)
+  adjustable(track, handle, { get dataset () { return mark().dataset } }, ui,
+    { type })
   return track
 }
 
@@ -4308,14 +4357,17 @@ export const slider = (handle, opts = {}) => {
 // value in words beside it; a choice of two or three is pills; a
 // longer one opens a list. For a drawer, where there are more settings
 // than a sheet of large numbers could hold.
-const rowControl = (handle, ui, el) => {
+const rowControl = (handle, ui, el, said) => {
   const { row } = handle
   if (row.kind !== 'list') {
-    const said = h('output.kit-row-value')
-    const show = () => { said.textContent = handle.text }
+    const show = () => {
+      if (!said.dataset.editing) said.textContent = handle.text
+    }
+    const type = typeOver(said, handle, show)
+    said.addEventListener('dblclick', () => type())
     handle.on(show)
     show()
-    return [sliderTrack(handle, el, ui), said]
+    return [sliderTrack(handle, el, ui, type), said]
   }
   const last = row.choices.length - 1
   const at = () => Math.round(handle.value * last)
@@ -4348,11 +4400,16 @@ const rowControl = (handle, ui, el) => {
 
 export const rows = (ui, handles) => h('div.kit-prefs.kit-rows', {},
   handles.map((handle) => {
+    const said = h('output.kit-row-value')
     const el = h('div.kit-prefs-row.kit-control', {
       'data-key': handle.row.key, 'data-id': handle.row.id
-    }, h('span.kit-prefs-name', {}, handle.row.title,
+    }, h('span.kit-prefs-name', {}, h('span.kit-row-name', {}, handle.row.title),
       handle.row.about ? h('small', {}, handle.row.about) : null),
-    ...rowControl(handle, ui, () => el))
+    ...rowControl(handle, ui, () => el, said))
+    const type = handle.row.kind === 'list'
+      ? undefined
+      : typeOver(said, handle, () => { said.textContent = handle.text })
+    settled(el, handle, ui, { type })
     return hinted(el, ui, handle)
   }))
 
@@ -4671,7 +4728,13 @@ export const span = (lo, hi, opts = {}) => {
   const bar = h('div.kit-span', {
     role: 'group', 'aria-label': `${lo.row.title} to ${hi.row.title}`
   }, h('i.kit-span-fill'), h('i.kit-span-lo'), h('i.kit-span-hi'))
-  const el = shell(lo, 'spanned', opts,
+  // Each end has a menu of its own: the nearer one's opens.
+  const which = (event) => {
+    const box = bar.getBoundingClientRect()
+    const at = (event.clientX - box.left) / box.width
+    return at < (lo.value + hi.value) / 2 ? lo : hi
+  }
+  const el = shell(lo, 'spanned', { ...opts, which },
     h('div.kit-sides', {},
       readout(lo, opts.from ?? 'From'), readout(hi, opts.to ?? 'To')), bar)
   const show = () => {
@@ -4964,11 +5027,11 @@ export const levels = (ui, opts = {}) => {
   // and linking it to other instances.
   rings.addEventListener('contextmenu', (event) => {
     event.preventDefault()
-    event.kitMenu = true
     const name = under(event)
     shown = name
     show()
-    valueMenu(el, sides[name], texts[name], ui, [event.clientX, event.clientY])
+    settingMenu(sides[name], texts[name].edit, ui,
+      [event.clientX, event.clientY])
   })
   ;[input, output, link].forEach((handle) => handle.on(show))
   show()
@@ -6444,7 +6507,7 @@ export const follows = (ui, opts = {}) => {
     const now = document.querySelector('.kit-sheet')?.dataset.panel
     open.setAttribute('aria-pressed', String(now === 'follow'))
   })
-  return shell(key, 'flag', opts, el)
+  return shell(key, 'flag', { ...opts, ui }, el)
 }
 
 // ---- the tube and the transformer: a window each, the same in every
