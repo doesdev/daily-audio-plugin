@@ -159,18 +159,19 @@ impl Seats {
     pub fn new(rate: f32) -> Self {
         let frames = Frames::new(Frames::size_for(rate, FRAME_MS));
         let bins = frames.size() / 2 + 1;
+        let (read, moved) = bins_of(rate as f64 / frames.size() as f64, bins);
         Self {
             rate: rate as f64,
             frames,
-            sizes: vec![0.0; bins],
-            peaks: Vec::with_capacity(bins / 2 + 1),
+            sizes: vec![0.0; read],
+            peaks: Vec::with_capacity(read / 2 + 1),
             partials: [(0.0, 0.0); MOST_PARTIALS],
             owners: [None; MOST_PARTIALS],
             found: [Found::default(); MOST_NOTES],
             kept: [Kept::default(); MOST_NOTES],
-            placed: vec![0.0; bins],
-            weight: vec![0.0; bins],
-            near: vec![0.0; bins],
+            placed: vec![0.0; moved],
+            weight: vec![0.0; moved],
+            near: vec![0.0; moved],
             shown: [None; MOST_SEATS],
         }
     }
@@ -260,7 +261,10 @@ impl Seats {
                 }
                 // What is to be added to the left and taken from the
                 // right: a seat on the left (-1) puts all of it there.
-                for k in 0..re.len() {
+                // Nothing above the highest partial's reach is moved.
+                re[weight.len()..].fill(0.0);
+                im[weight.len()..].fill(0.0);
+                for k in 0..weight.len() {
                     let gain = match weight[k] > 0.0 {
                         true => -asked.spread * near[k] * placed[k] / weight[k],
                         false => 0.0,
@@ -273,6 +277,15 @@ impl Seats {
     }
 }
 
+// Of a frame's `bins`, `hz` apart, how many partials are looked for in
+// and how many one can reach. Notes stop at `PARTIAL.highest_hz`, so at
+// a high rate most of a frame is above them, and going over all of it
+// was most of what the frame cost.
+fn bins_of(hz: f64, bins: usize) -> (usize, usize) {
+    let read = (PARTIAL.highest_hz / hz) as usize + 2;
+    (read.min(bins), (read + REACH.ceil() as usize).min(bins))
+}
+
 // Gathers `partials`, in order of pitch, into notes from the lowest
 // up, and says which note owns each; how many notes there are.
 fn gather(
@@ -283,6 +296,9 @@ fn gather(
 ) -> usize {
     owners.fill(None);
     let loudest = partials.iter().fold(0.0f64, |m, p| m.max(p.1));
+    // Fit as a ratio, a hair wide: what is outside it is passed over
+    // before its distance in cents is worked out, which costs far more.
+    let widest = (fit / 1200.0).exp2() * (1.0 + 1e-9);
     let mut count = 0;
     for i in 0..partials.len() {
         let (root, tall) = partials[i];
@@ -305,6 +321,9 @@ fn gather(
             let ratio = partials[j].0 / root;
             let k = ratio.round();
             if !(2.0..=MOST_OVERTONE).contains(&k) || owners[j].is_some() {
+                continue;
+            }
+            if ratio > k * widest || ratio * widest < k {
                 continue;
             }
             let off = (1200.0 * (ratio / k).log2()).abs();

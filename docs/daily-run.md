@@ -222,6 +222,16 @@ The ledger is the count of what is owed: a day with no line and no plugin is a d
 
 A run that cannot get a plugin through the check does not ship one. Push the branch, open the pull request as a draft without the `daily` label, and write the ledger line with what went wrong and what would fix it. A day with an honest "not today" is worth more than a plugin that should not have shipped.
 
+### When only the timing fails
+
+`is_within_budget`, `a_tail_costs_no_more_than_the_sound` and `a_reset_fits_in_a_small_buffer` measure the machine as well as the plugin, and the run's machine is slower than CI's. Off Script was finished on 25 December and sat a day as a draft because of it, with CI green. So when those are all that fails, run each one again alone, with nothing beside it (`cargo test -p NAME is_within_budget`), and then:
+
+- It passes alone: the machine was busy. Go on.
+- It fails alone in a plugin this branch changes, or that is built on kit code this branch changes: the failure is real. Make it cheaper, and do not hand it over until it passes.
+- It fails alone in a plugin this branch has nothing to do with, and fails the same way on main: it is not the day's. Run every step of the check after `tests` by hand, open the pull request ready and with the `daily` label as on any day, and say in its body which check failed, on which plugin, and by how much. CI runs the same check whole and merges nothing that fails it. Name the plugin in the ledger line; making it cheaper is the next run's first repair.
+
+This is for timing and nothing else. Any other failure is a failure, wherever it is.
+
 If the same thing in the kit got in the way twice, the next run fixes it first, with tests and in its own commit, and then makes the plugin it was in the way of.
 
 An idea is not put off because the kit lacks a tool it needs. The run builds the tool, in its own commit with its register entry and its tests, looks the line-up over ("When the kit grows"), and then builds the plugin on it. The exception is a tool too large to do well in a day beside a plugin: `docs/kit.md` lists those under what the kit cannot do yet, and they are built in a session with the owner, not by a daily run on its own. An idea that needs one waits for it.
