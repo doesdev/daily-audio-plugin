@@ -545,8 +545,7 @@ The shape of the smoothing, how far the fast stage should be linked as it comes,
 - ITU-R BS.1387, the PEAQ standard: https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1387-2-202305-I!!MSW-E.docx (contents only read)
 - Defraene and others, on clipping and PEAQ against listeners, 2016: https://lirias.kuleuven.be/retrieve/397176 (summary only read)
 - Rnonlin on loudspeakers: https://core.ac.uk/download/43257859.pdf (abstract only read)
-- Soundtheory Kraftur 1.2 Operation Manual (revision 1.1, 31 July
-  2025) and the Kraftur changelog to 1.2.6, given by the owner.
+- Soundtheory Kraftur 1.2 Operation Manual (revision 1.1, 31 July 2025) and the Kraftur changelog to 1.2.6, given by the owner.
 - TDR Limiter 6 GE manual, Tokyo Dawn's knowledge base, as printed by the owner: https://docs.tokyodawn.net/limiter-6-ge-manual/ Read by character recognition from the print, so a word here or there may have been misread.
 - Both plugins' settings on the owner's mix, from his screenshot.
 - FabFilter Pro-L 2 manual: https://www.fabfilter.com/downloads/pdf/help/ffprol2-manual.pdf
@@ -568,6 +567,6 @@ The shape of the smoothing, how far the fast stage should be linked as it comes,
 - Holters on what the method costs in delay and top, DAFx-19: https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2020/10/DAFx2019_paper_4.pdf
 - Vickers, "The Non-Flat and Continually Changing Frequency Response of Multiband Compressors", AES 129th Convention, 2010: https://aes2.org/publications/elibrary-page/?id=15633 (abstract only read)
 - US 8,634,578 and its legal events (lapsed 21 January 2026): https://patents.google.com/patent/US8634578B2/en; US 9,673,770 (lapsed 6 June 2025): https://patents.google.com/patent/US9673770
-- Defraene and others, clipping as a convex problem, 2012: https://ftp.esat.kuleuven.be/pub/sista/vanwaterschoot/reports/13-239.pdf
+- Defraene and others, clipping as a convex problem, 2012: https://ftp.esat.kuleuven.be/pub/stadius/vanwaterschoot/abstracts/11-127.html (the abstract)
 - iZotope's patent, US 9,225,310 B1: https://patents.google.com/patent/US9225310B1/en
 - Hjortkjaer and Walther-Hansen on preference and compression: https://www.researchgate.net/publication/289961544_Factors_influencing_listener_preference_for_dynamic_range_compression

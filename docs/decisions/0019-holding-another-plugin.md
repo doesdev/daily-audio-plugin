@@ -25,6 +25,6 @@ The owner asked for Kit Chain: a plugin that holds others, in a row, and shows w
 ## What this gives up
 
 - It runs in the host's own process, so one that crashes takes the host with it, as it would if the host had loaded it.
-- VST3s are not held yet, nor is an editor shown.
+- VST3s are not held yet. An editor is shown on Windows, in a window of its own (added after this was written).
 - Sound goes in and out in singles. A host working in doubles is met by the plugin that holds, and not all the way through.
 - Notes that a plugin makes of its own are taken from it and let go.

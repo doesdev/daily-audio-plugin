@@ -26,7 +26,7 @@ A sidechain has been the host's to route: a second input, fed from another track
 
 ## What this gives up
 
-- The host does not know. It cannot make up for what is late, as it does for a sidechain it routes itself, so a sender behind a plugin with latency is late by that much. The page says how late, and the cure is to send from earlier in the chain.
+- The host does not know. It cannot make up for what is late, as it does for a sidechain it routes itself, so a sender behind a plugin with latency is late by that much. The page's figure for how late does not count it: it knows the sender's own latency, its bands and the lag, and not what stands before the sender on its track. The cure is to send from earlier in the chain.
 - A host that does not know may also stop: some rest a track with nothing on it, or render one track alone. Then nothing is sent, and the taker hears silence.
 - In a render the taker may be a block late, as in playing. It never waits for the sender, since `process` never waits.
 - Sound at one sample rate is not taken at another. Within a host there is only one.

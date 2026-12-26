@@ -4,7 +4,7 @@
   "leaders": [
     {
       "who": "Goodhertz Good Dither",
-      "does": "A dither with a mode, Optimal, that picks the dither and the noise shaping for any word length and sample rate, shaped to keep the peaks it adds in bounds",
+      "does": "Paid. A dither with a mode, Optimal, that picks the dither and the noise shaping for any word length and sample rate, shaped to keep the peaks it adds in bounds, and blanks itself on silence",
       "source": "https://goodhertz.com/good-dither"
     },
     {
@@ -16,12 +16,17 @@
       "who": "MDA Dither",
       "does": "Free. The usual kinds of dither with a control on the noise shaping",
       "source": "https://www.kvraudio.com/product/dither_by_mda"
+    },
+    {
+      "who": "iZotope Ozone Dither",
+      "does": "Paid, in a mastering suite. Four strengths of shaping with a drawing of it, and a meter of the bits in use; read in the manual of version 9",
+      "source": "https://s3.amazonaws.com/izotopedownloads/docs/ozone9/en/dither/index.html"
     }
   ],
   "points": {
     "picture": {
       "verdict": "exceeds",
-      "note": "The hiss by pitch against what the ear can just hear and against the same hiss left flat, worked out for the rate in use and held to the sound's own by a test; and how many bits come in and go out, a cell to a bit, with a word in yellow when it was cut down before it got here. None of the leaders' pages describes either."
+      "note": "The hiss by pitch against what the ear can just hear and against the same hiss left flat, worked out for the rate in use and held to the sound's own by a test, and a word in yellow when the sound was cut down before it got here: none of the leaders' pages describes either. How many bits come in and go out, a cell to a bit, which Ozone's meter also shows."
     },
     "precision": {
       "verdict": "meets",

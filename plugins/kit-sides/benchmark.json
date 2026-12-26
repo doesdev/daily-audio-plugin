@@ -10,13 +10,13 @@
     {
       "who": "iZotope Ozone Imager",
       "does": "Free. Narrows or widens with simple controls, a Stereoize mode that turns mono into stereo, and three vectorscope meters with correlation",
-      "source": "https://www.pluginboutique.com/product/2-Effects/27-Stereo-Width/5997-Ozone-Imager-2?a_aid=5d08a894507cb"
+      "source": "https://s3.amazonaws.com/izotopedownloads/docs/ozone9/en/imager/index.html"
     }
   ],
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "A bar for each half, soft as it came in and solid as it goes out, over four seconds of both: clearer than MSED's meters on what Balance is doing. But the cloud of dots both leaders put on the face is a sheet away here."
+      "note": "A bar for each half, soft as it came in and solid as Balance and Listen let it through, over four seconds of both: clearer than MSED's meters on what Balance is doing. But Sides from and Output move nothing in it, so the solid bar is not how loud a half goes out, and the cloud of dots both leaders put on the face is a sheet away here. It turns a half down and never up, where MSED does both."
     },
     "precision": {
       "verdict": "meets",

@@ -16,6 +16,11 @@
       "who": "Bertom EQ Curve Analyzer 2",
       "does": "Free. Two instances round a plugin or a device, one playing a signal and one reading it: magnitude and phase, with the latency set by hand, and two analyses compared",
       "source": "https://www.kvraudio.com/product/eq-curve-analyzer-by-bertom"
+    },
+    {
+      "who": "OD Examer",
+      "does": "Free, stand-alone. Loads plugins and shows frequency, phase, harmonics, folding, dynamics and a scope, two plugins on one graph, and hardware. It sees no plugin already in a project",
+      "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
     }
   ],
   "points": {
@@ -24,12 +29,12 @@
       "note": "Tone, level, distortion, wave, cost and what each move did, from the music and from silent tests side by side, which the leaders do not have. But no two dimensional sweep, no Hammerstein model and no picture of intermodulation, which Plugindoctor has."
     },
     "precision": {
-      "verdict": "meets",
-      "note": "Every setting is a kit value: typed, stepped, fine with Shift. Pointing at the picture reads it there."
+      "verdict": "under",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift, and pointing at the picture reads it there. But no picture can be zoomed, where nearly every one of Plugindoctor's can."
     },
     "compare": {
-      "verdict": "meets",
-      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit."
+      "verdict": "under",
+      "note": "Lines held under the ones there are now and saved with the project, and one setting drawn five ways at once. Undo, redo and A/B from the kit. But the difference cannot be heard, which FxDiff plays, nor one chain taken from another, which Plugindoctor draws."
     },
     "explains": {
       "verdict": "exceeds",

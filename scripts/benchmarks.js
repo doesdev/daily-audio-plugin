@@ -44,10 +44,23 @@ const leaderProblems = (where, leaders) => [
     .map(() => `${where}: a leader needs who and what they do`)
 ]
 
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+// How long what is said of the leaders is taken as it stands: they ship
+// new versions, and an entry that was right is not for ever.
+const LONG = 180 * 24 * 60 * 60 * 1000
+
+// The entries whose leaders were last looked up long before `now`, the
+// one longest ago first.
+export const longSince = (entries, now) => entries
+  .filter(({ looked }) => Date.parse(now) - Date.parse(looked) > LONG)
+  .sort((a, b) => Date.parse(a.looked) - Date.parse(b.looked))
+
 // Everything wrong with the kit's register, in words.
 export const registerProblems = (register, built, tests) => {
   const entries = register.entries ?? []
   const covered = entries.flatMap((entry) => entry.covers ?? [])
+  const ids = entries.map((entry) => entry.id)
+  const twice = new Set(ids.filter((id, i) => ids.indexOf(id) !== i))
   const each = entries.flatMap((entry) => {
     const at = `kit: ${entry.id}`
     const proof = entry.proof ?? []
@@ -56,6 +69,9 @@ export const registerProblems = (register, built, tests) => {
       ...(filled(entry.what) && filled(entry.ours)
         ? []
         : [`${at}: needs what it is and what ours does`]),
+      ...(DATE.test(entry.looked ?? '')
+        ? []
+        : [`${at}: needs \`looked\`, when its leaders were last looked up`]),
       ...(VERDICTS.includes(entry.verdict)
         ? []
         : [`${at}: verdict is not one of ${VERDICTS.join(', ')}`]),
@@ -75,6 +91,7 @@ export const registerProblems = (register, built, tests) => {
       .map((name) => `kit: ${name} is built but no benchmark covers it`),
     ...covered.filter((name) => !built.includes(name))
       .map((name) => `kit: a benchmark covers ${name}, which is not built`),
+    ...[...twice].map((id) => `kit: ${id}: has more than one entry`),
     ...each
   ]
 }
@@ -249,6 +266,11 @@ const main = () => {
   if (unsourced) {
     console.log(`benchmarks: ${unsourced} claims about leaders rest on memory, ` +
       'not a source: check each when its control is next touched')
+  }
+  const old = longSince(register.entries, new Date().toISOString())
+  if (old.length) {
+    console.log(`benchmarks: ${old.length} not looked up for half a year, ` +
+      `longest ago first: ${old.map(({ id }) => id).join(', ')}`)
   }
   return problems.length ? 1 : 0
 }

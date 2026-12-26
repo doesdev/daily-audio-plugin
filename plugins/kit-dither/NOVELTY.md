@@ -25,7 +25,7 @@ Nothing would make it new. What would change whether it is worth giving away is 
 
 Against Good Dither and Ozone's Dither, by `docs/design.md`'s seven:
 
-- The picture: ahead of what was found described. The hiss stands against the threshold of hearing, and the words are counted, in and out.
+- The picture: ahead of what was found described. The hiss stands against the threshold of hearing, and a word says when the sound was already cut down. The count of bits is met elsewhere: a mastering suite has one.
 - Precision: two lists. Nothing to be fine about.
 - Compare and recover: undo, redo and A/B from the kit, and the hiss alone, brought up to be heard.
 - Explaining itself: it says in words how near the hiss comes to being heard, and what listening level that is for.

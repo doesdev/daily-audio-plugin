@@ -4,19 +4,19 @@
   "leaders": [
     {
       "who": "Youlean Loudness Meter 2",
-      "does": "Free with a Pro upgrade. LUFS momentary, short term and integrated, loudness range, PLR and true peak, a true peak and loudness history graph, a loudness distribution graph, streaming presets, mono, stereo and 5.1",
-      "source": "https://www.pro-tools-expert.com/production-expert-1/free-plugin-youlean-loudness-meter-2"
+      "does": "Free: momentary, short term and integrated, loudness range, PLR and true peak, with a history and a distribution graph, in mono, stereo and 5.1. Paid: presets for streaming services and a target",
+      "source": "https://docs.youlean.co/youlean-loudness-meter/introduction/free-vs-pro"
     },
     {
       "who": "Voxengo SPAN",
       "does": "Free. A real-time spectrum analyser with EBU R128 and K-system metering, RMS, true peak and correlation",
-      "source": "https://blog.dubspot.com/es/plugins/compare/voxengo-span-vs-youlean-loudness-meter-2"
+      "source": "https://www.voxengo.com/product/span/"
     }
   ],
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "Three bars with the target down them, and words for how far off Integrated is: quick to read. But no history of loudness over the track, which is what Youlean is opened for, and no spectrum as SPAN has."
+      "note": "Three bars with the target down them, and words for how far off Integrated is: quick to read. But no history of loudness over the track, which is what Youlean is opened for, and no spectrum as SPAN has. Nor the highest momentary and short term, nor PLR. The count is started again by hand and not when the song starts."
     },
     "precision": {
       "verdict": "meets",
@@ -40,7 +40,7 @@
     },
     "presets": {
       "verdict": "under",
-      "note": "Four targets. Youlean ships a preset for every streaming service and broadcast standard."
+      "note": "Four targets. The paid Youlean ships a preset for every streaming service and broadcast standard; the free one has none."
     }
   },
   "tools": {

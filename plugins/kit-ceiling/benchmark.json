@@ -16,12 +16,17 @@
       "who": "LoudMax",
       "does": "Free. A threshold and a ceiling, a short lookahead, and a switch that catches the peaks between the samples",
       "source": "https://bedroomproducersblog.com/free-vst-plugins/limiter/"
+    },
+    {
+      "who": "ZL Limiter",
+      "does": "Free. True peak, a moving picture with what is taken, loudness and its range, a control for how far the sides part, and the difference to listen to",
+      "source": "https://bedroomproducersblog.com/2026/10/31/zl-audio-releases-zl-limiter-a-free-limiter-for-windows-macos-and-linux"
     }
   ],
   "points": {
     "picture": {
-      "verdict": "meets",
-      "note": "The peaks as they came to the ceiling and as they went on, over four seconds, what was taken under them at a larger scale, and the highest true peak since play started. Pro-L 2 draws as much over a longer time; LoudMax two meters."
+      "verdict": "under",
+      "note": "The peaks as they came to the ceiling and as they went on, over four seconds, what was taken under them at a larger scale, and the highest true peak since play started. Pro-L 2 draws as much over a longer time and names the most that was taken, which this does not; LoudMax has two meters."
     },
     "precision": {
       "verdict": "meets",
@@ -45,7 +50,7 @@
     },
     "presets": {
       "verdict": "meets",
-      "note": "Five, by use. Pro-L 2 ships more, most of them its styles."
+      "note": "Five, by use. Pro-L 2 ships more, sorted by kind of music."
     }
   },
   "tools": {

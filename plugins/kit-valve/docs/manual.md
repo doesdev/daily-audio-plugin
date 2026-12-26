@@ -90,7 +90,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 ### Output
 
-**Mix** blends what the valve makes with the sound that came in, from 0 to 100%.
+**Mix** blends what the valve makes with the sound that came in, from 0 to 100%. The sound that came in is taken after the input level, so at 0% with the two levels parted you hear it as loud as Input and Output leave it.
 
 The knob at the left of the glass is two rings, with their numbers under "Level". The inner ring is **Input**: how hard the sound is pushed into the valve, from -24 to +24 dB. The outer ring is **Output**: the level after everything else, from -24 to +24 dB. Each ring fills from the top, the way the number goes. Drag in the middle for the inner ring and nearer the edge for the outer.
 

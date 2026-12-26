@@ -29,7 +29,7 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 
 **Ceiling** is the level nothing goes past, from -24 to 0 dB. It is also the outer ring of the Level knob. Both sides take the one gain, so the picture between the speakers does not move.
 
-**True peak** holds the ceiling between the samples too, where a converter or an MP3 draws the wave higher than any sample stands. It is on by default. It reads 32 times finer than the standard meter does, and holds to the standard meter too. To do that it takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. Off, the ceiling holds at the samples, and a sound under it goes through to the bit.
+**True peak** holds the ceiling between the samples too, where a converter or an MP3 draws the wave higher than any sample stands. It is on by default. It reads eight points between each two samples, where the standard asks for four. To do that it takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. Off, the ceiling holds at the samples, and a sound under it goes through to the bit.
 
 **Release** is how long the gain takes to come back after a peak, from None to 500 ms. At **None**, where it opens, it comes back as fast as it fell. That keeps the most level, but on a loud held bass the gain moves with every wave of it, which bends it. Longer leaves the bass clean and the sound lower for as long. On a steady 50 Hz tone 3 dB over the ceiling, what is added to it stands 23 dB under it at None, 42 dB under at 100 ms and 54 dB under at 500 ms. It is for Light. Past Light the ceiling's own gain is left with next to nothing to do, and Release with it.
 
@@ -80,7 +80,7 @@ At its defaults Kit Ceiling is 7.7 ms late at 48 kHz: 3 ms of looking ahead, and
 
 **With Kit Limiter before it.** Set Kit Limiter's **Catch** to Off and the two ceilings to the same level: its bands bring the mix up, and this holds it. The two and Kit Dither in a row at Brimful's settings do what Brimful does.
 
-**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter whose filters are short can read a little high near the top of the range. Kit Ceiling holds to the standard meter and to one 32 times finer.
+**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter whose filters are short can read a little high: one built on the figures printed in the standard read up to 0.3 dB over in our tests, on bare tones and on noise driven hard, and 0.04 dB over on a mix made for testing. A meter that reads 32 points between samples finds nothing over. If a delivery is judged by such a meter, set the ceiling 0.3 dB lower.
 
 ## Sending
 

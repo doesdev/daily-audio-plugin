@@ -4,7 +4,7 @@
   "leaders": [
     {
       "who": "DMG Limitless",
-      "does": "Paid. Up to six bands, each with a fast and a slow limiter, and Separation for how far the bands go their own way; a clipper, dither, and a picture of peak level across the spectrum with what is taken shaded",
+      "does": "Paid. Up to six bands, each with a fast and a slow limiter, and Separation for how far the bands go their own way; a clipper, dither, and a picture of peak level across the spectrum with what is taken shaded; a graph over time that is zoomed and stands still under the pointer",
       "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
     },
     {
@@ -20,8 +20,8 @@
   ],
   "points": {
     "picture": {
-      "verdict": "exceeds",
-      "note": "Each band over four seconds as it came in and as it went on, with its mark, and in words where it now sits in the balance against where it came in, which none of the leaders tells. Under them what the ceiling took, or in yellow how far over it the sound goes on."
+      "verdict": "under",
+      "note": "Each band over four seconds as it came in and as it went on, with its mark, and in words where it now sits in the balance against where it came in, which none of the leaders tells. Under them what the ceiling took, or in yellow how far over it the sound goes on. But the leaders show as long a time as is asked and hold the most that was taken, and this does neither."
     },
     "precision": {
       "verdict": "meets",
