@@ -87,7 +87,7 @@ npm run gallery                    # the kit's own pictures, both themes
 
 ## Style
 
-- Rust: `cargo fmt`, clippy clean with `-D warnings`. Comments say why,
+- Rust: `npm run format` (`cargo fmt`, a few crates at a time), clippy clean with `-D warnings`. Comments say why,
   in plain words. Test names are sentences about behaviour. Table
   driven tests where cases share a shape.
 - JavaScript: StandardJS, no semicolons, lines to 80 characters,

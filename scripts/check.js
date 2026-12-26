@@ -11,6 +11,7 @@ import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkDocs } from './docs.js'
+import { format } from './format.js'
 import { inLanes } from './lib/lanes.js'
 import { ROOT, pageTests, plugins } from './lib/plugins.js'
 import { takeShots } from './shots.js'
@@ -66,7 +67,8 @@ export const STEPS = [
   ['the rule on the toolchain', node('scripts/toolchain.test.js')],
   ['what is left to CI', node('scripts/check.test.js')],
   ['the toolchain is the one CI checks with', node('scripts/toolchain.js')],
-  ['format', run(cargo, ['fmt', '--all', '--check'])],
+  ['the crates a format takes at once', node('scripts/format.test.js')],
+  ['format', () => format(true)],
   ['lint', run(cargo, [
     'clippy', '--workspace', '--all-targets', '--', '-D', 'warnings'
   ])],

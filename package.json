@@ -3,6 +3,7 @@
   "type": "module",
   "scripts": {
     "check": "node scripts/check.js",
+    "format": "node scripts/format.js",
     "new": "node scripts/new.js",
     "shots": "node scripts/shots.js",
     "docs": "node scripts/docs.js",

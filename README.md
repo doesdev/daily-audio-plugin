@@ -62,7 +62,7 @@ npm ci
 npm run check
 ```
 
-Runs `cargo fmt --check`, `cargo clippy`, `cargo test`, on Windows the editor in a real WebView2, the scripts' and the page's tests (the page in a headless browser), a check that every dependency's licence allows shipping, each manual against its plugin, and every scene of every plugin drawn with no error.
+Runs `npm run format -- --check` (`cargo fmt`, a few crates at a time), `cargo clippy`, `cargo test`, on Windows the editor in a real WebView2, the scripts' and the page's tests (the page in a headless browser), a check that every dependency's licence allows shipping, each manual against its plugin, and every scene of every plugin drawn with no error.
 
 ```sh
 npm run shots -- tape-bloom        # docs/images/*.png from scenes.json
