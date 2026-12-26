@@ -1,10 +1,8 @@
 //! A chain of plugins held from their own files: laid out, changed as
 //! it plays, saved, and opened again, with and without all of them.
 
-#[path = "../examples/held-step.rs"]
-mod held_step;
+mod step;
 
-use held_step::{DRIVE, KEYED, LATE, SLOW};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
@@ -15,6 +13,7 @@ use kit_dsp::BandMix;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use step::{DRIVE, KEYED, LATE, SLOW};
 
 #[global_allocator]
 static ALLOC: kit_test::Counting = kit_test::Counting;
