@@ -1,94 +1,32 @@
 # Reverberation
 
-Why `kit_dsp::Reverb` is built the way it is, what it is measured by,
-and where it is under the best. Read 3 December 2026; the papers and
-pages are listed at the end.
+Why `kit_dsp::Reverb` is built the way it is, what it is measured by, and where it is under the best. Read 3 December 2026; the papers and pages are listed at the end.
 
 ## What the best is
 
 Two kinds of leader, and they are good at different things.
 
-The published research (Aalto, Erlangen, CCRMA) has turned the
-feedback delay network from a craft into something that can be
-measured: how fast a room turns from echoes into a smooth wash, how
-closely its decay time can be set at each pitch, and how to keep any
-one pitch from ringing on. A decay time 5% off is about what an ear
-can tell, and that is the figure the accurate designs aim under.
+The published research (Aalto, Erlangen, CCRMA) has turned the feedback delay network from a craft into something that can be measured: how fast a room turns from echoes into a smooth wash, how closely its decay time can be set at each pitch, and how to keep any one pitch from ringing on. A decay time 5% off is about what an ear can tell, and that is the figure the accurate designs aim under.
 
-The products people pay for (FabFilter Pro-R 2, the Valhalla line,
-Relab, LiquidSonics) add what makes a reverb usable in a mix: decay
-time drawn as a curve over pitch, an equaliser after the room, a
-sense of distance, ducking under the dry sound, a gate, freeze, and
-styles that are deliberately not clean (a plate, an old digital box).
+The products people pay for (FabFilter Pro-R 2, the Valhalla line, Relab, LiquidSonics) add what makes a reverb usable in a mix: decay time drawn as a curve over pitch, an equaliser after the room, a sense of distance, ducking under the dry sound, a gate, freeze, and styles that are deliberately not clean (a plate, an old digital box).
 
 ## How ours is built
 
 Eight channels wide, in two parts.
 
-**A diffuser with no feedback.** Five steps; in each, every channel
-is delayed by a different amount, the channels are shuffled with
-some turned over, and a Hadamard mix spreads each echo over all
-eight. One echo in is 32,768 out. The older way, a row of allpass
-filters, builds density by feedback and rings like metal when it is
-turned up; this has no feedback to ring.
+**A diffuser with no feedback.** Five steps; in each, every channel is delayed by a different amount, the channels are shuffled with some turned over, and a Hadamard mix spreads each echo over all eight. One echo in is 32,768 out. The older way, a row of allpass filters, builds density by feedback and rings like metal when it is turned up; this has no feedback to ring.
 
-**A loop that loses nothing but what it is told to, through a mix
-that scatters.** Eight delay lines of unlike lengths. What they give
-goes through a Householder mix and then one more step like the
-diffuser's, a different delay on every channel and a Hadamard mix,
-and back in. That step is the "scattering feedback matrix" of
-Schlecht and Habets, of which the velvet-noise matrix is one kind:
-a mix that spreads what goes round in time as well as across the
-lines. Until 3 December the loop was sixteen lines and the
-Householder mix alone. Eight with the scattering step measure as
-even (see the table) for six tenths of the work. All of the decay is
-in one filter on each line, and its loss in decibels is in
-proportion to the time once round by that line (the line and the
-middle of the scattering step), so every line dies away at the same
-rate (Jot's rule). That is what lets the time be set in seconds.
+**A loop that loses nothing but what it is told to, through a mix that scatters.** Eight delay lines of unlike lengths. What they give goes through a Householder mix and then one more step like the diffuser's, a different delay on every channel and a Hadamard mix, and back in. That step is the "scattering feedback matrix" of Schlecht and Habets, of which the velvet-noise matrix is one kind: a mix that spreads what goes round in time as well as across the lines. Until 3 December the loop was sixteen lines and the Householder mix alone. Eight with the scattering step measure as even (see the table) for six tenths of the work. All of the decay is in one filter on each line, and its loss in decibels is in proportion to the time once round by that line (the line and the middle of the scattering step), so every line dies away at the same rate (Jot's rule). That is what lets the time be set in seconds.
 
-**Decay by pitch, drawn at one to ten points.** Five by default,
-at 63, 250, 1,000, 4,000 and 16,000 Hz, two octaves apart; a plugin
-may put its own (`Decay::at`, `Decay::of`), up to ten, which an
-octave apart from 31.5 Hz is the graphic equaliser the accurate
-designs put on each line. A smooth line runs through them all. Each
-is kept half an octave or more over the one before, from 20 Hz to what
-the rate can carry; asked for closer, or out of order, they are
-moved apart. Each line's filter is a gain, which is the middle
-point's, a shelf for the lowest point and one for the highest, and a
-bell for each of the others. A shelf's corner is halfway to the
-next point in. A bell is as wide as half the way between its
-neighbours and a quarter again, so that neighbours meet and overlap
-a little, unless the point is
-given a width of its own, a quarter of an octave to four: that is
-how a plugin draws a narrow dip at one pitch, or a broad one. The
-gains are found by trying: each try
-measures what every filter really gives at every one of the
-points and solves again, since a filter reaches into its neighbours
-and, once its gain is large, not in proportion.
+**Decay by pitch, drawn at one to ten points.** Five by default, at 63, 250, 1,000, 4,000 and 16,000 Hz, two octaves apart; a plugin may put its own (`Decay::at`, `Decay::of`), up to ten, which an octave apart from 31.5 Hz is the graphic equaliser the accurate designs put on each line. A smooth line runs through them all. Each is kept half an octave or more over the one before, from 20 Hz to what the rate can carry; asked for closer, or out of order, they are moved apart. Each line's filter is a gain, which is the middle point's, a shelf for the lowest point and one for the highest, and a bell for each of the others. A shelf's corner is halfway to the next point in. A bell is as wide as half the way between its neighbours and a quarter again, so that neighbours meet and overlap a little, unless the point is given a width of its own, a quarter of an octave to four: that is how a plugin draws a narrow dip at one pitch, or a broad one. The gains are found by trying: each try measures what every filter really gives at every one of the points and solves again, since a filter reaches into its neighbours and, once its gain is large, not in proportion.
 
-**Lines that wander.** Two of the eight change length slowly, each
-at its own pace, by well under a millisecond. Dattorro did this to
-stop a tail ringing, and the mix carries the wander to every line.
-A wandering line is read between two samples through an allpass,
-which delays by a part of a sample and loses nothing at any pitch.
-Until 3 December it was read along a curve drawn through the
-samples, which dulls the top a little every time round: a frozen
-room that wandered lost 3.8 dB in a minute, and a long tail fell
-faster at the top than was asked. Now it loses under half a dB.
+**Lines that wander.** Two of the eight change length slowly, each at its own pace, by well under a millisecond. Dattorro did this to stop a tail ringing, and the mix carries the wander to every line. A wandering line is read between two samples through an allpass, which delays by a part of a sample and loses nothing at any pitch. Until 3 December it was read along a curve drawn through the samples, which dulls the top a little every time round: a frozen room that wandered lost 3.8 dB in a minute, and a long tail fell faster at the top than was asked. Now it loses under half a dB.
 
-**The lines of a step are kept as one.** A sample of each side by
-side, so a write is eight neighbours in memory and not eight
-places, and a line whose length is a whole number of samples and is
-not moving, which is six of the loop's eight and all of the
-diffuser's unless the size is gliding, is read without working out
-where between two samples it is. That, and a wander that swings on
-two arcs in place of a sine worked out four times a sample, took the
-room from 4.0% of a core to 1.4% (`docs/performance.md`), with every
-measure below as it was; the scattering loop then took it to 0.9%.
+**The lines of a step are kept as one.** A sample of each side by side, so a write is eight neighbours in memory and not eight places, and a line whose length is a whole number of samples and is not moving, which is six of the loop's eight and all of the diffuser's unless the size is gliding, is read without working out where between two samples it is. That, and a wander that swings on two arcs in place of a sine worked out four times a sample, took the room from 4.0% of a core to 1.4% (`docs/performance.md`), with every measure below as it was; the scattering loop then took it to 0.9%.
 
-**Freeze.** The loop's filters are stepped round and nothing is let
-in.
+**A predelay before it all.** `set_predelay` holds the sound back before the room, by 0 to 250 ms, none unless it is asked for. It is kept at the host's own rate, so it is a whole number of the host's samples whatever rate the room runs at, and at nought the room is what it was without one, to the last bit. Moved while something sounds, it is read at the old place and at the new and fades from one to the other in 30 ms, by a curve with no corner in it: a read that slid there would bend the pitch of all it held, and one that jumped clicks (51 dB under a low note, over 5 kHz, where the fade adds nothing to what is there with it still). Dragged, it fades from place to place and ends exactly where it was let go. While the room is frozen what is played is not kept in it, or the last of it would come in once the room was let go. It is apart from the room's other settings because moving it costs nothing, where setting a room works out its filters.
+
+**Freeze.** The loop's filters are stepped round and nothing is let in.
 
 ## What it is measured by
 
@@ -113,140 +51,48 @@ In `kit/dsp/src/reverb.rs`, each a test:
 | Sixty narrow bands of a flat four second tail, 200 Hz to 8 kHz, at four sizes, still and wandering | Their fall over the same stretch spread by 0.7 to 1.15 dB (one standard deviation); the sixteen-line loop was 0.54 to 1.24 |
 | Pitches asked for too close, out of order or not numbers | Moved half an octave apart, in order, inside 20 Hz and what the rate carries; the room rings and dies |
 | A change of size | A glide with no click |
+| No predelay | The room without one to the last bit, set, moved, frozen, let go and reset, at 44.1 to 192 kHz, playing and rendering |
+| A predelay of 0.02 to 250 ms, at the same rates both ways | The room as it would be had the sound come that many samples later, to the last bit |
+| A predelay moved while a low note sounds: at once, by a hair, dragged and thrown about | What is over 5 kHz stays over 100 dB under the note; a move between two places where the note is the same sample is within 0.002 of no move |
 | At 88.2, 96 and 192 kHz | The time asked at each pitch within a twentieth, the level of the plain rate within a dB, under a millisecond and a half later, nothing left over 34 kHz |
 | A reset | Under 40 microseconds, and a click after it rings as in a new room |
 | A room that cannot be met (the top in a twentieth of a second beside a minute, the largest size) | Every line's loss a number, and the room never grows |
 
-It costs about 0.9% of one core at 48 kHz on the daily run's machine
-with five points and 1.35% with ten (4% until the lines were kept as
-one, 1.5% until the loop was eight lines and a mix that scatters),
-and a change of its settings 10 to 22 microseconds, so a plugin may
-move the decay every few milliseconds.
+It costs about 0.9% of one core at 48 kHz on the daily run's machine with five points and 1.35% with ten (4% until the lines were kept as one, 1.5% until the loop was eight lines and a mix that scatters), and a change of its settings 10 to 22 microseconds, so a plugin may move the decay every few milliseconds.
 
-**Above 64 kHz it runs at half the host's rate** (a quarter above
-128 kHz), between two of the oversampler's half-band filters, the
-same ones `docs/quality.md` describes. Run at the host's own 96 kHz
-the room's work was twice what it is at 48, about a tenth of a core,
-which is the whole of a plugin's budget; and nothing a room adds
-over 24 kHz is heard. Its pass band ends at 0.417 of the room's own
-rate, 20 kHz at 96 kHz and 18.4 kHz at 88.2, with 80 dB under from
-the far side of the half. The filters make the room start up to a
-millisecond and a half later, which is heard as a touch more
-pre-delay. Found when Stillroom, the first plugin on the room, went
-over the budget at 96 kHz.
+**Above 64 kHz it runs at half the host's rate** (a quarter above 128 kHz), between two of the oversampler's half-band filters, the same ones `docs/quality.md` describes. Run at the host's own 96 kHz the room's work was twice what it is at 48, about a tenth of a core, which is the whole of a plugin's budget; and nothing a room adds over 24 kHz is heard. Its pass band ends at 0.417 of the room's own rate, 20 kHz at 96 kHz and 18.4 kHz at 88.2, with 80 dB under from the far side of the half. The filters make the room start up to a millisecond and a half later, which is heard as a touch more predelay. Found when Stillroom, the first plugin on the room, went over the budget at 96 kHz.
 
-**A reset marks the lines empty and does not clear them.** A host may
-reset a plugin on the audio thread, and clearing a large room's
-memory took a third of a millisecond at 96 kHz, longer than a buffer
-of 16 lasts (`docs/performance.md`, "dropouts at small buffers").
-Each line counts what has been written since, and anything older
-reads as nought.
+**A reset marks the lines empty and does not clear them.** A host may reset a plugin on the audio thread, and clearing a large room's memory took a third of a millisecond at 96 kHz, longer than a buffer of 16 lasts (`docs/performance.md`, "dropouts at small buffers"). Each line counts what has been written since, and anything older reads as nought.
 
 ## Where it is under
 
-- **Decay by pitch stops half an octave apart.** Ten points, each
-  bell with a width of its own, is more than Pro-R 2's six bands and
-  as many as the accurate designs' ten. But two points cannot be put
-  closer than half an octave (a third was tried: met in a room of
-  ordinary size, not in the largest), where Pro-R 2's bands go
-  anywhere and can be notches or shelves in the middle; the lowest
-  and highest points are always shelves and the middle one has no
-  width.
-- **Between points the fall strays from a straight line** by up to
-  12% for ten points an octave apart and 6.5% for ten half an octave
-  apart, where the accurate designs aim under the 5% an ear can
-  tell everywhere. A plugin that draws the line it sets should draw
-  points close together. Making each bell reach further (it reaches
-  a quarter further than it did) is what brought it from 16%; more
-  reach and rooms whose times go up and down from point to point
-  can no longer be met, and extra points worked in between made it
-  worse, not better.
-- **A fall much shorter than the room is long cannot be met.** A
-  large room's lines are a third of a second long. Asked to fall in
-  a third of a second at the top beside two seconds lower down, a
-  line would have to lose 60 dB in one pass at one pitch and little
-  at the next, which second order filters cannot do. The nearest
-  try is kept, and it is not near. Until 3 December the nearest try
-  could be not a number at all, or could lose nothing between the
-  five pitches and grow; now a try that is not a number is never
-  kept, and a line whose filters could add up to a gain is turned
-  down until they cannot (a shelf or a bell never gives more than
-  the larger of its own gain and nothing). A plugin should make the
-  room smaller as the times get shorter.
-- **Half the pitches of its own, by the sums.** A loop holds as
-  many pitches of its own a Hz as it is seconds long in all: 1.0 s
-  now, where the sixteen lines came to 1.8. No measure tried shows
-  it. Of a twenty second tail in the smallest room, where pitches
-  stand furthest apart, the strongest pitch between 400 and 440 Hz
-  stood 14 dB over the mean, against 19 dB for the sixteen lines,
-  and in a room of ordinary size 9.5 dB against 14. But the sums say
-  a very long tail in a very small room has fewer pitches to be made
-  of, and that is a thing for an ear.
-- **The wander evens a long tail, not the fall of narrow bands.** A
-  flat four second room rung and split into sixty narrow bands: the
-  bands' fall over the same stretch is spread no less with the lines
-  wandering than still (see the table). But in the twenty second
-  tail above, the mean stood 14 dB over the median with the lines
-  still and 2 dB with them wandering: wandering fills in between a
-  long tail's standing pitches, which is what it is for. A slowly
-  turning mix beside it was planned, and is not built: neither the
-  measures nor the owner's ear asked for more.
-- **Nothing is tuned by ear or by training.** The lengths are
-  scattered by rule. The research now trains small networks to be
-  colourless; ours is checked for colour, not optimised for it.
-- **No early reflections of a shaped room,** no distance, no plate
-  or vintage style, no ducking or gate. Those are a plugin's to add,
-  and several are what a plugin's own twist would be.
-- **Heard by one person, once.** The owner listened to the first
-  demos (a hall, a small bright room, a long dark one, a hall with
-  nothing wandering; hits and a sung phrase) on 3 December and had
-  no notes. That was the loop of sixteen lines. A room drawn at ten
-  points, and the loop of eight lines that replaced it the same day,
-  have not been heard.
+- **Decay by pitch stops half an octave apart.** Ten points, each bell with a width of its own, is more than Pro-R 2's six bands and as many as the accurate designs' ten. But two points cannot be put closer than half an octave (a third was tried: met in a room of ordinary size, not in the largest), where Pro-R 2's bands go anywhere and can be notches or shelves in the middle; the lowest and highest points are always shelves and the middle one has no width.
+- **Between points the fall strays from a straight line** by up to 12% for ten points an octave apart and 6.5% for ten half an octave apart, where the accurate designs aim under the 5% an ear can tell everywhere. A plugin that draws the line it sets should draw points close together. Making each bell reach further (it reaches a quarter further than it did) is what brought it from 16%; more reach and rooms whose times go up and down from point to point can no longer be met, and extra points worked in between made it worse, not better.
+- **A fall much shorter than the room is long cannot be met.** A large room's lines are a third of a second long. Asked to fall in a third of a second at the top beside two seconds lower down, a line would have to lose 60 dB in one pass at one pitch and little at the next, which second order filters cannot do. The nearest try is kept, and it is not near. Until 3 December the nearest try could be not a number at all, or could lose nothing between the five pitches and grow; now a try that is not a number is never kept, and a line whose filters could add up to a gain is turned down until they cannot (a shelf or a bell never gives more than the larger of its own gain and nothing). A plugin should make the room smaller as the times get shorter.
+- **Half the pitches of its own, by the sums.** A loop holds as many pitches of its own a Hz as it is seconds long in all: 1.0 s now, where the sixteen lines came to 1.8. No measure tried shows it. Of a twenty second tail in the smallest room, where pitches stand furthest apart, the strongest pitch between 400 and 440 Hz stood 14 dB over the mean, against 19 dB for the sixteen lines, and in a room of ordinary size 9.5 dB against 14. But the sums say a very long tail in a very small room has fewer pitches to be made of, and that is a thing for an ear.
+- **The wander evens a long tail, not the fall of narrow bands.** A flat four second room rung and split into sixty narrow bands: the bands' fall over the same stretch is spread no less with the lines wandering than still (see the table). But in the twenty second tail above, the mean stood 14 dB over the median with the lines still and 2 dB with them wandering: wandering fills in between a long tail's standing pitches, which is what it is for. A slowly turning mix beside it was planned, and is not built: neither the measures nor the owner's ear asked for more.
+- **Nothing is tuned by ear or by training.** The lengths are scattered by rule. The research now trains small networks to be colourless; ours is checked for colour, not optimised for it.
+- **No early reflections of a shaped room,** no distance, no plate or vintage style, no ducking or gate. Those are a plugin's to add, and several are what a plugin's own twist would be.
+- **Heard by one person, once.** The owner listened to the first demos (a hall, a small bright room, a long dark one, a hall with nothing wandering; hits and a sung phrase) on 3 December and had no notes. That was the loop of sixteen lines. A room drawn at ten points, and the loop of eight lines that replaced it the same day, have not been heard.
 
 ## What is next, in order
 
-1. A person listens again: the loop is a different loop from the one
-   that was heard and passed. `cargo run -p kit-test --example
-   kit-demo -- OUT_DIR` renders the same five rooms on it.
-2. Shapes in the middle (a notch, a shelf) and points closer than
-   half an octave, if a plugin wants them.
-3. Early reflections of a shaped room, which are a plugin's twist
-   until two plugins want the same ones.
+1. A person listens again: the loop is a different loop from the one that was heard and passed. `cargo run -p kit-test --example kit-demo -- OUT_DIR` renders the same five rooms on it.
+2. Shapes in the middle (a notch, a shelf) and points closer than half an octave, if a plugin wants them.
+3. Early reflections of a shaped room, which are a plugin's twist until two plugins want the same ones.
 
-Done since this list was first written: the cost (4.0% to 0.9%: the
-lines kept as one, then eight lines and a mix that scatters in place
-of sixteen), decay points that can be moved, up to ten of them with
-widths of their own, as close as half an octave. The turning mix was
-weighed and left out.
+Done since this list was first written: the cost (4.0% to 0.9%: the lines kept as one, then eight lines and a mix that scatters in place of sixteen), decay points that can be moved, up to ten of them with widths of their own, as close as half an octave. The turning mix was weighed and left out.
 
 ## Read for this
 
-- Geraint Luff, "Let's Write A Reverb", Signalsmith Audio, 2021:
-  <https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb>
-- Schlecht and Habets, "Scattering in Feedback Delay Networks":
-  <https://arxiv.org/pdf/1912.08888>
-- Schlecht and Habets, "Accurate Reverberation Time Control in
-  Feedback Delay Networks", DAFx 2017:
-  <https://dafx.de/paper-archive/details/u4PbCcuhw94HZf0EWOML-g>
-- Prawda, Schlecht and Välimäki, "Improved Reverberation Time
-  Control for Feedback Delay Networks", DAFx 2019:
-  <https://dafx.de/paper-archive/details/JbPmKKJc3yrN_fd36-MBoQ>
-- Välimäki, Prawda and Schlecht, "Two-Stage Attenuation Filter for
-  Artificial Reverberation", 2024:
-  <https://cris.fau.de/publications/320208579>
-- Dal Santo, Prawda, Schlecht and Välimäki, "Optimizing tiny
-  colorless feedback delay networks", 2025:
-  <https://arxiv.org/abs/2402.11216v4>
-- Fagerström, Alary, Schlecht and Välimäki, "Velvet-Noise Feedback
-  Delay Network", DAFx 2020:
-  <https://acris.aalto.fi/ws/portalfiles/portal/52251303/DAFx2020_paper_23.pdf>
-- Abel and Huang, "A Simple, Robust Measure of Reverberation Echo
-  Density", AES 2006: <https://aes.org/publications/elibrary-page/?id=13819>
-- Sean Costello, "Reverbs: Diffusion, allpass delays, and metallic
-  artifacts", Valhalla DSP, 2011:
-  <https://valhalladsp.com/2011/01/21/reverbs-diffusion-allpass-delays-and-metallic-artifacts/>
-- Valley Audio, Plateau, on Dattorro's 1997 plate and why its lines
-  are modulated: <https://valleyaudio.github.io/rack/plateau>
-- FabFilter Pro-R 2 help:
-  <https://www.fabfilter.com/help/pro-r/intro/fabfilterpror>
+- Geraint Luff, "Let's Write A Reverb", Signalsmith Audio, 2021: <https://signalsmith-audio.co.uk/writing/2021/lets-write-a-reverb>
+- Schlecht and Habets, "Scattering in Feedback Delay Networks": <https://arxiv.org/pdf/1912.08888>
+- Schlecht and Habets, "Accurate Reverberation Time Control in Feedback Delay Networks", DAFx 2017: <https://dafx.de/paper-archive/details/u4PbCcuhw94HZf0EWOML-g>
+- Prawda, Schlecht and Välimäki, "Improved Reverberation Time Control for Feedback Delay Networks", DAFx 2019: <https://dafx.de/paper-archive/details/JbPmKKJc3yrN_fd36-MBoQ>
+- Välimäki, Prawda and Schlecht, "Two-Stage Attenuation Filter for Artificial Reverberation", 2024: <https://cris.fau.de/publications/320208579>
+- Dal Santo, Prawda, Schlecht and Välimäki, "Optimizing tiny colorless feedback delay networks", 2025: <https://arxiv.org/abs/2402.11216v4>
+- Fagerström, Alary, Schlecht and Välimäki, "Velvet-Noise Feedback Delay Network", DAFx 2020: <https://acris.aalto.fi/ws/portalfiles/portal/52251303/DAFx2020_paper_23.pdf>
+- Abel and Huang, "A Simple, Robust Measure of Reverberation Echo Density", AES 2006: <https://aes.org/publications/elibrary-page/?id=13819>
+- Sean Costello, "Reverbs: Diffusion, allpass delays, and metallic artifacts", Valhalla DSP, 2011: <https://valhalladsp.com/2011/01/21/reverbs-diffusion-allpass-delays-and-metallic-artifacts/>
+- Valley Audio, Plateau, on Dattorro's 1997 plate and why its lines are modulated: <https://valleyaudio.github.io/rack/plateau>
+- FabFilter Pro-R 2 help: <https://www.fabfilter.com/help/pro-r/intro/fabfilterpror>

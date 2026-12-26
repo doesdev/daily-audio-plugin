@@ -167,7 +167,7 @@ Twelve plugins are not daily plugins and a run does not make more like them unas
 
 Kit Meters is the fourth: `kit_dsp::Loudness` with a face. A meter worth giving away measures loudness and true peak, which the kit did not, so the loudness meter was built first, in the kit, to BS.1770 and against the EBU's test signals (`docs/kit.md`, "Loudness").
 
-Kit Room is the fifth, asked for by the owner on 4 December 2026: `kit_dsp::Reverb` with its own settings and no more. What a reverb alone lacks beside the free leaders (predelay, early reflections, a filter in and out) goes into the kit's reverb first and reaches Kit Room from there. The filter in and out came as the kit's equaliser (`kit_dsp::Eq`), eight bands before the room and eight after: more than the room alone, and the owner's decision of the same day, since a room is judged by what is let into it and out of it.
+Kit Room is the fifth, asked for by the owner on 4 December 2026: `kit_dsp::Reverb` with its own settings and no more. What a reverb alone lacks beside the free leaders (predelay, early reflections, a filter in and out) goes into the kit's reverb first and reaches Kit Room from there. The predelay came on 26 December 2026; early reflections have not. The filter in and out came as the kit's equaliser (`kit_dsp::Eq`), eight bands before the room and eight after: more than the room alone, and the owner's decision of the same day, since a room is judged by what is let into it and out of it.
 
 Kit EQ is the sixth, asked for by the owner on 4 December 2026: an equaliser built in the kit to stand beside the best (`docs/eq.md`) and given away, its editor agreed on the design canvas first (`design/canvas/eq`).
 

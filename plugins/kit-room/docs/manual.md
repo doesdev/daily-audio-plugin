@@ -20,6 +20,10 @@ Under the line the sound is drawn dying away: bright at the bottom, where it has
 
 Drag a dot up or down to set that time. Double-click near a dot to put it back to its default.
 
+While there is a **Predelay** the room stands off the ground. The dashed line at the bottom is the sound going in, the room begins over it, and the empty gap between them is the wait, higher the longer it is. Drag anywhere under the room, up or down, to set it; a double-click there puts it back to none. The seconds up the side are counted from where the room begins.
+
+![A predelay of 70 ms: the room begins off the ground, over the sound going in](images/predelay.png)
+
 ![A long, dark room: the bass rings five seconds and the top half of one](images/dark.png)
 
 ### Setting things
@@ -32,7 +36,7 @@ Hold Shift for fine moves, use the mouse wheel or the arrow keys for single step
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, and Only the top rings.
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, and Only the top rings. Long and dark waits 25 ms before it begins and A stone church 45, as rooms their size do; the rest begin at once.
 
 At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
@@ -55,6 +59,8 @@ All five alike is a room that rings the same at every pitch, which no real room 
 The room meets the time you ask at each of the five pitches. Two times far apart side by side (a tenth of a second beside thirty) are more than its filters can do, and it then gives the nearest it can: the long one shorter than asked.
 
 ### The room
+
+**Predelay**, from 0 to 250 ms, is how long after the sound the room begins. A short gap, 20 to 60 ms, lets a word or a hit be heard clear of its own room, which then sounds further behind it; past about 100 ms it is heard as an echo that turns into a room. It moves only the room: the sound itself, in the Mix, is never late, and the times still count from where the room begins. It can be moved while something plays, with no click and no slide in pitch. While Freeze is on nothing waits in it to come in afterwards. It opens at 0, where the room begins at once.
 
 **Size**, from 25 to 200%, is how big the room is. Bigger, and its echoes are further apart and slower to gather into a tail: the sound takes longer to arrive and longer to become smooth. Size does not change how long the room rings; the five times do that.
 
@@ -158,11 +164,15 @@ The two meters at the left of the glass are the level coming **In** and the leve
 
 The room is one stereo room: what goes in on the left is heard on both sides, as in a real one, and the two sides of its tail are unlike. Kit Room never splits the sound into middle and sides.
 
-Kit Room adds no latency unless Mix is set by band. It tells your host how long it rings, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
+Kit Room adds no latency unless Mix is set by band. It tells your host how long it rings, Predelay included, so a render does not cut the tail short. At sample rates over 64 kHz it runs the room at half or a quarter of your session's rate while playing, to save the processor, and at the session's own rate in a render to a file and with When playing at As rendered, where nothing over 24 kHz is left out.
 
 ## Troubleshooting
 
 **The sound is all room.** Mix opens at 100%, for a send. On a track, bring it down.
+
+**The room smears the words.** Give it a Predelay of 20 to 60 ms, or bring the times down.
+
+**The room is heard as an echo.** Predelay is long. Bring it down under about 60 ms.
 
 **A long tail rings at one note.** Turn Wander up.
 

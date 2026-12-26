@@ -2,6 +2,9 @@
 
 ## 0.6.1 (2026-12-26)
 
+- A Predelay, from 0 to 250 ms: how long after the sound the room begins, which keeps a voice or a hit clear of its own room. It moves with no click and no slide in pitch, and the sound itself is never late. On the glass the room stands off the ground by as much, and you can drag the gap. It opens at 0, so your projects sound as they did.
+- Two presets begin a little later than they did: Long and dark after 25 ms and A stone church after 45. A project that already uses one is not changed.
+- The large numbers on the sheet are a little smaller, so that ten fit in the row.
 - Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.

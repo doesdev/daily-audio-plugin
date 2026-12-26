@@ -25,7 +25,7 @@ Nothing would make it new. What would change whether it is worth giving away is 
 
 Against Supermassive, TAL-Reverb-4, Dragonfly and Pro-R 2, by `docs/design.md`'s seven:
 
-- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged. Under Pro-R 2, whose bands can be added, moved across and widened, with a live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
+- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. Under Pro-R 2, whose bands can be added, moved across and widened, with a live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
 - Precision: every setting is a kit value: typed, stepped, fine with Shift. The times are in seconds and the room meets them.
 - Compare and recover: undo, redo, A/B and Match from the kit.
 - Explaining itself: every setting says what it does at the foot.
@@ -33,4 +33,4 @@ Against Supermassive, TAL-Reverb-4, Dragonfly and Pro-R 2, by `docs/design.md`'s
 - Character: the house look. One room, where Supermassive is more than twenty and TAL has a sound people know by ear.
 - Presets: six of its own. Far fewer than any of the four ship.
 
-It is also under in having no predelay, which Pro-R 2 and Dragonfly have, and no early reflections of its own to set. Those belong in the kit's reverb first, and are what comes next for it. Where it is over them is what stands either side of the room: the kit's equaliser, eight bands before and eight after, each of any shape, on any part of the stereo sound, and able to follow the level, where the free ones have a cut or two and Pro-R 2 six bands after the room. That is the kit's piece too (`docs/eq.md`), and nothing of this plugin's own.
+It is also under in having no early reflections of its own to set. Those belong in the kit's reverb first. The predelay it lacked, which Pro-R 2 and Dragonfly have, it has now, from there: 0 to 250 ms, drawn as the gap the room stands off the ground by, and dragged there. Where it is over them is what stands either side of the room: the kit's equaliser, eight bands before and eight after, each of any shape, on any part of the stereo sound, and able to follow the level, where the free ones have a cut or two and Pro-R 2 six bands after the room. That is the kit's piece too (`docs/eq.md`), and nothing of this plugin's own.
