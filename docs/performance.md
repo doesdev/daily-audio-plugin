@@ -48,6 +48,8 @@ On the machine the daily run uses (a 2.3 GHz Xeon, two cores), on 28 November 20
 | Rough Patch (23 December), at its defaults, the suite's phrase | 1.7% | 2.9% |
 | Seating Plan (24 December), at its defaults, the suite's phrase | 0.62% | 1.28% |
 | Off Script (25 December), at its defaults, the suite's phrase | 0.37% | 0.66% |
+| Drip Feed (26 December), one key held at its defaults, blocks of 256 | 0.33% | not measured |
+| Drip Feed, sixteen keys dripping thirty-second notes, all it can sound | 4.3% | 8.3% |
 
 Seating Plan's worst block is the one in which a frame's notes are gathered and its bins seated, which is done all at once. On the machine the daily run uses it was 12.5% of a block of 16 at 48 kHz and 32% to 56% at 96 kHz, from one build to the next, where the suite allows half. On 26 December it was given only the bins a note can reach (its notes stop at 10 kHz, a fifth of a frame at 96 kHz), and the kit's transform was sliced finer in long frames. Measured before and after on one Windows machine, in blocks of 16 and the same to the last bit: 11% to 9% at 48 kHz, 26% to 18% at 96 kHz, and 102% to 51% at 192 kHz, where it had been a dropout. It has not been measured again on the daily run's machine.
 
