@@ -95,6 +95,7 @@ pub struct Block<'a> {
     spec: &'static [Param],
     out: &'a mut Vec<Event>,
     meters: &'a mut [f64],
+    told: &'static [Param],
     followed: &'a mut [f32],
     hearing: u32,
     kept: Option<&'a (dyn Any + Send + Sync)>,
@@ -275,10 +276,11 @@ impl Block<'_> {
         }
     }
 
-    /// Reports meter `index` for this block, 0 to 1.
+    /// Reports meter `index` for this block, 0 to 1, and past 1 for a
+    /// level over full scale (`level::to_fraction`).
     pub fn meter(&mut self, index: usize, value: f64) {
-        if let Some(slot) = self.meters.get_mut(index) {
-            *slot = value.clamp(0.0, 1.0);
+        if let (Some(slot), Some(row)) = (self.meters.get_mut(index), self.told.get(index)) {
+            *slot = row.told(value);
         }
     }
 }
@@ -775,6 +777,7 @@ impl<P: Plugin> Runner<P> {
             spec: Spec::of::<P>().params,
             out: &mut self.sent,
             meters: &mut self.meters,
+            told: P::METERS,
             followed: &mut self.followed[..],
             // A render to a file is the whole sound, whatever an
             // editor left open is listening to.
@@ -924,6 +927,7 @@ impl<P: Plugin> Runner<P> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::{fraction_to_db, peak, to_fraction};
     use crate::{Info, Role, meter, range};
 
     // Doubles what it hears, echoes each note a sample late, and
@@ -949,7 +953,8 @@ mod tests {
             min_size: (200, 100),
         };
         const PARAMS: &'static [Param] = &[range(0, "gain", "Gain", "", (0.0, 4.0, 2.0), "")];
-        const METERS: &'static [Param] = &[meter(1, "len", "Length").fraction()];
+        const METERS: &'static [Param] =
+            &[meter(1, "len", "Length").fraction(), meter(2, "out", "Out")];
 
         fn new() -> Self {
             Self
@@ -972,6 +977,8 @@ mod tests {
             }
             let frames = block.frames();
             block.meter(0, frames as f64 / 100.0);
+            let out = to_fraction(peak(block.output(0)));
+            block.meter(1, out);
         }
     }
 
@@ -999,7 +1006,19 @@ mod tests {
         let want: Vec<f32> = input.iter().map(|s| s * 2.0).collect();
         assert_eq!(out, vec![want.clone(), want]);
         assert_eq!(sent, vec![4, 17, 36], "each a sample late, in order");
-        assert_eq!(runner.meters(), [0.08], "the last piece was 8 long");
+        assert_eq!(runner.meters()[0], 0.08, "the last piece was 8 long");
+    }
+
+    #[test]
+    fn a_level_over_full_scale_is_reported_by_how_far_and_a_share_stops_at_the_whole() {
+        let mut runner = Runner::<Double>::new(48_000.0, 200);
+        runner.render(&vec![vec![1.0; 200]; 2], 200, 200);
+
+        let [share, level] = runner.meters() else {
+            panic!("two meters");
+        };
+        assert_eq!(*share, 1.0);
+        assert!((fraction_to_db(*level) - 6.02).abs() < 0.01, "{level}");
     }
 
     // Says back where each piece it was given stood, as meters.

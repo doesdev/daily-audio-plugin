@@ -7,7 +7,7 @@
 use crate::look::Looks;
 use crate::send::Sends;
 use crate::side::Reach;
-use crate::{Learn, Links};
+use crate::{Learn, Links, Spec};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -49,6 +49,9 @@ pub struct Scope {
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
+    // Each meter as it last was at full scale or past it, for an
+    // editor whose host carries the meters: see `over`.
+    overs: OnceLock<Box<[AtomicU64]>>,
     input: Box<[AtomicU32]>,
     output: Box<[AtomicU32]>,
     /// Half the left going out less half the right: with `output`,
@@ -99,6 +102,7 @@ impl Default for Scope {
             sends: Sends::default(),
             looks: Looks::default(),
             side: OnceLock::new(),
+            overs: OnceLock::new(),
             input: ring(),
             output: long(),
             apart: long(),
@@ -124,6 +128,34 @@ impl Default for Scope {
 }
 
 impl Scope {
+    /// From the instance, once, before any sound: what it has.
+    pub(crate) fn know(&self, spec: &Spec) {
+        let full = 1.0f64.to_bits();
+        let _ = self
+            .overs
+            .set(spec.meters.iter().map(|_| AtomicU64::new(full)).collect());
+        self.sends.know(spec);
+    }
+
+    /// From the audio thread, as a host is told that meter `index` is
+    /// full: how far over full scale it is, which a host is not told
+    /// since a parameter stops at 1.
+    pub fn set_over(&self, index: usize, told: f64) {
+        if let Some(slot) = self.overs.get().and_then(|overs| overs.get(index)) {
+            slot.store(told.to_bits(), Ordering::Relaxed);
+        }
+    }
+
+    /// What meter `index` was when a host was last told it is full: 1,
+    /// or past it for a level over full scale. It stays when the level
+    /// falls, for a host may carry the news of it later than that.
+    pub fn over(&self, index: usize) -> f64 {
+        self.overs
+            .get()
+            .and_then(|overs| overs.get(index))
+            .map_or(1.0, |slot| f64::from_bits(slot.load(Ordering::Relaxed)))
+    }
+
     /// From the instance, once, when its side is started.
     pub(crate) fn set_side(&self, reach: Reach) {
         let _ = self.side.set(reach);

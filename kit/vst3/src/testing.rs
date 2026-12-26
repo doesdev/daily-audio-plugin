@@ -7,6 +7,7 @@ use crate::{Factory, class_id};
 use kit::{Event as Midi, Plugin, Role, Spec};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::sync::Arc;
 use vst3::Steinberg::Vst::ChannelContext::IInfoListenerTrait;
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
@@ -322,6 +323,34 @@ fn create<I: Interface>(factory: &ComPtr<IPluginFactory>, class: [u32; 4]) -> Co
     assert_eq!(rc, kResultOk, "the factory makes the class");
     let unknown = unsafe { ComPtr::from_raw(obj as *mut FUnknown) }.expect("an object");
     unknown.cast::<I>().expect("the interface")
+}
+
+// The far end of a connection, which keeps the scope it is offered.
+struct Ear(RefCell<Option<Arc<kit::Scope>>>);
+
+impl Class for Ear {
+    type Interfaces = (IConnectionPoint,);
+}
+
+impl IConnectionPointTrait for Ear {
+    unsafe fn connect(&self, _other: *mut IConnectionPoint) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn disconnect(&self, _other: *mut IConnectionPoint) -> tresult {
+        kResultOk
+    }
+
+    unsafe fn notify(&self, message: *mut IMessage) -> tresult {
+        let taken = crate::connect::accept(message);
+        let rc = if taken.is_some() {
+            kResultOk
+        } else {
+            kResultFalse
+        };
+        *self.0.borrow_mut() = taken;
+        rc
+    }
 }
 
 // A channel's attributes as a host hands them over: its name, and
@@ -736,6 +765,16 @@ impl Host {
     /// What the controller says the setting with `id` is, from 0 to 1.
     pub fn value(&self, id: u32) -> f64 {
         unsafe { self.controller.getParamNormalized(id) }
+    }
+
+    /// What the processor offers whoever the host connects it to, as
+    /// the editor has it.
+    pub fn scope(&self) -> Arc<kit::Scope> {
+        let ear = ComWrapper::new(Ear(RefCell::default()));
+        let end = ear.to_com_ptr::<IConnectionPoint>().expect("an end");
+        let from = self.component.cast::<IConnectionPoint>().expect("another");
+        assert_eq!(unsafe { from.connect(end.as_ptr()) }, kResultOk);
+        ear.0.take().expect("a scope")
     }
 
     /// The meters the last block reported, as (host id, value).

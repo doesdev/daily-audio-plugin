@@ -405,9 +405,18 @@ impl<P: Plugin> Processor<P> {
         if since < self.meter_every.load(Ordering::Relaxed) {
             return;
         }
-        for ((slot, row), &value) in self.reported.iter().zip(self.spec.meters).zip(meters) {
+        let scope = self.shared.scope();
+        let rows = self.reported.iter().zip(self.spec.meters).zip(meters);
+        for (i, ((slot, row), &told)) in rows.enumerate() {
+            // A parameter stops at 1. How far past it a level is goes
+            // to the editor beside the host, and is there before it.
+            let value = told.clamp(0.0, 1.0);
+            if told >= 1.0 {
+                scope.set_over(i, told);
+            }
             let last = f64::from_bits(slot.load(Ordering::Relaxed));
-            if (value - last).abs() < METER_STEP {
+            let fills = value >= 1.0 && last < 1.0;
+            if (value - last).abs() < METER_STEP && !fills {
                 continue;
             }
 

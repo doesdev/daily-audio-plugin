@@ -704,8 +704,10 @@ impl Looks {
             head.moved.store(more, Ordering::Release);
         }
         let held = head.values.iter().skip(params.len());
+        // From 0 to 1 as every row is, whoever reads them and however
+        // old it is: a level over full scale is full.
         for (value, held) in meters.iter().zip(held) {
-            held.store(value.to_bits(), Ordering::Relaxed);
+            held.store(value.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
         }
 
         // One channel stands for both.
@@ -1367,7 +1369,9 @@ mod tests {
                     *y = wait.pop_front().unwrap_or(0.0) * gain;
                 }
             }
-            block.meter(0, 0.75);
+            // Three quarters of the way up, or 6 dB over when told to
+            // flip: who looks is told of a meter from 0 to 1.
+            block.meter(0, if block.on(1) { 1.1 } else { 0.75 });
         }
     }
 
@@ -1536,6 +1540,10 @@ mod tests {
         assert_eq!(values.len(), about.rows.len());
         assert_eq!(values[0], 0.25);
         assert_eq!(values[about.settings()], 0.75, "the meter");
+
+        set.shared.set(1, 1.0);
+        set.block();
+        assert_eq!(set.look.values()[about.settings()], 1.0, "and one over");
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! meter it can only read. Hosts and the editor deal in normalized
 //! values, 0 to 1; `plain` is the value in the setting's own terms.
 
-use crate::level::fraction_to_db;
+use crate::level;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -19,7 +19,9 @@ pub enum Kind {
         unit: &'static str,
         skew: f64,
     },
-    /// A meter: a level along `level::to_fraction`. Read-only.
+    /// A meter: a level along `level::to_fraction`. Read-only. An
+    /// editor is told it past 1 where the sound is past full scale; a
+    /// host, to which it is a parameter, never is.
     Level,
     /// A meter: any fraction the plugin reports. Read-only.
     Fraction,
@@ -1034,6 +1036,18 @@ impl Param {
         self.normalized(self.default)
     }
 
+    /// A meter's reading as far as it is told: a level past full scale
+    /// by how far, anything else from 0 to 1.
+    pub fn told(&self, reading: f64) -> f64 {
+        reading.clamp(
+            0.0,
+            match self.kind {
+                Kind::Level => level::MOST_TOLD,
+                _ => 1.0,
+            },
+        )
+    }
+
     pub fn display(&self, norm: f64) -> String {
         match self.kind {
             Kind::List(names) => names[self.index(norm).min(names.len() - 1)].to_string(),
@@ -1047,7 +1061,7 @@ impl Param {
                 format!("{:.*} {unit}", decimals, self.plain(norm))
             }
             Kind::Level if norm <= 0.0 => "silent".to_string(),
-            Kind::Level => format!("{:.0} dB", fraction_to_db(norm)),
+            Kind::Level => format!("{} dB", level::says(norm)),
             Kind::Fraction => format!("{:.0}%", norm.clamp(0.0, 1.0) * 100.0),
         }
     }
@@ -1082,6 +1096,7 @@ impl Param {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::level::MOST_TOLD;
 
     const CUTOFF: Param = range(
         0,
@@ -1372,7 +1387,26 @@ mod tests {
         assert!(level.read_only() && !MIX.read_only());
         assert_eq!(level.display(0.0), "silent");
         assert_eq!(level.display(0.5), "-30 dB");
+        assert_eq!(level.display(1.0), "0 dB");
+        assert_eq!(level.display(1.0 + 3.2 / 60.0), "+3.2 dB");
         assert_eq!(level.fraction().display(0.5), "50%");
         assert_eq!(level.parse("-30 dB"), None);
+    }
+
+    #[test]
+    fn a_level_is_told_past_full_scale_and_a_share_is_not() {
+        let level = meter(9, "out", "Output");
+        let cases = [
+            (level, 1.2, 1.2),
+            (level, 9.0, MOST_TOLD),
+            (level, -1.0, 0.0),
+        ];
+
+        for (p, reading, want) in cases {
+            assert_eq!(p.told(reading), want, "{reading}");
+        }
+        assert_eq!(level.fraction().told(1.2), 1.0);
+        // What a host is given of it is a parameter, from 0 to 1.
+        assert_eq!((level.plain(1.2), level.normalized(1.2)), (1.0, 1.0));
     }
 }

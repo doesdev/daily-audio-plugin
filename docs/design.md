@@ -132,10 +132,7 @@ which differ on the light sheet so they hold their contrast).
 - **On or off** (`toggle`): a switch, and beside it what it is and
   which it is, in words.
 - **A leaning between two things** (`slider`): a line and a round thumb, with a word at each end and no number. Used sparingly, for a setting that is felt and not read, where a number would only pretend to mean something. Anything whose number is worth reading stays a value.
-- **A level** (`meter`): the number is the meter, with six segments
-  under it breaking at -24, -12, -6, -3 and 0 dB. The top of the scale
-  is stretched so the last 12 dB get half the bar. The last segment is
-  the clip lamp and stays lit until clicked.
+- **A level** (`meter`): the number is the meter, with six segments under it breaking at -24, -12, -6, -3 and 0 dB. The top of the scale is stretched so the last 12 dB get half the bar. Over 0 dB the bar is full and the number says how far over, to a tenth. The last segment is the clip lamp and stays lit until clicked, or put out by a key.
 
 Anything pressed is at least 44 pixels (38 at Regular, 32 at Dense).
 

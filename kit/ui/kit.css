@@ -421,6 +421,7 @@ button { cursor: pointer; }
 .kit-zone-orange { flex: 7 1 0; --z: var(--z-orange); }
 .kit-zone-red { flex: 7 1 0; --z: var(--z-red); }
 .kit-zone-lamp { flex: 3 1 0; --z: var(--z-red); }
+button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-meter[data-clipped] .kit-zone-lamp::before { width: 100%; }
 
 /* ---- the sheet */

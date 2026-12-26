@@ -365,6 +365,34 @@ fn meters_are_told_to_the_host_at_an_editors_pace_whatever_the_buffer() {
 }
 
 #[test]
+fn a_host_is_told_a_level_from_0_to_1_and_the_editor_how_far_over_it_was() {
+    let mut host = Host::load::<Gain>(48_000.0, 1600);
+    let scope = host.scope();
+    let mut play = |db: f32| {
+        (0..2).for_each(|ch| host.input(ch).fill(level::db_to_gain(db)));
+        host.block(1600);
+        (host.reported(), scope.over(0))
+    };
+
+    assert_eq!(play(3.2).0, [(12, 1.0)], "full, and no more");
+    let over = play(3.2).1;
+    assert!((level::fraction_to_db(over) - 3.2).abs() < 0.001, "{over}");
+    // Further over is as full to the host, which hears nothing new.
+    let (said, over) = play(12.0);
+    assert_eq!(said, []);
+    assert!((level::fraction_to_db(over) - 12.0).abs() < 0.001, "{over}");
+    // Under full scale again. How far over it was is kept, for the
+    // editor may not have been told of the level until now.
+    let (said, over) = play(-30.0);
+    assert!((said[0].1 - 0.5).abs() < 1e-6, "{said:?}");
+    assert!((level::fraction_to_db(over) - 12.0).abs() < 0.001, "{over}");
+    // A hair under full scale and then just over it is too small a move
+    // to be told of for itself, but the host must hear that it is full.
+    assert!(play(-0.01).0[0].1 < 1.0);
+    assert_eq!(play(0.01).0, [(12, 1.0)]);
+}
+
+#[test]
 fn a_host_about_to_render_is_told_how_late_the_plugin_is_then() {
     let mut host = Host::load::<Gain>(48_000.0, 64);
     assert_eq!(host.latency(), 0);

@@ -291,10 +291,10 @@
           "source": "https://www.ableton.com/en/live-manual/12/mixing/"
         }
       ],
-      "ours": "The number is the peak. Six segments break at -24, -12, -6, -3 and 0 dB with the top of the scale stretched; colour by zone; a clip lamp that stays lit until clicked; the hold is the person's to choose. The bar rises at once and falls at a steady pace the person chooses, and the number is the held peak, so a level that jumps every reading can still be read. The lamp remembers a clip; the number's colour says only where the level is now.",
+      "ours": "The number is the peak, and over full scale it says how far over, to a tenth of a dB. Six segments break at -24, -12, -6, -3 and 0 dB with the top of the scale stretched; colour by zone; a clip lamp that stays lit until clicked, or put out by Enter or Space, and that tells a screen reader whether it clipped; the hold is the person's to choose. The bar rises at once and falls at a steady pace the person chooses, and the number is the held peak, so a level that jumps every reading can still be read. The lamp remembers a clip; the number's colour says only where the level is now.",
       "verdict": "under",
-      "gap": "A level stops at 0 dB before it leaves the audio side, so a peak a tenth over and one 12 dB over read the same: it says that it clipped and not by how much to turn down. The lamp is put out by a click alone, with no key.",
-      "next": "Levels told past 0 dB, the bar as it is, and the number saying how far over.",
+      "gap": "A level is read about 30 times a second and each reading is of the last block alone, so with a small buffer a clip shorter than the time between two readings can come and go with the lamp dark and the number too low. On a level that keeps moving, one block over full scale reached the host 8 times in 200 at 64 samples and 100 in 200 at 1,024.",
+      "next": "The loudest of every block since the last reading told, not the last block's.",
       "looked": "2026-12-26",
       "proof": [
         "a level fills six segments, breaking at -24, -12, -6, -3 and 0 dB",
@@ -302,7 +302,12 @@
         "a clip lights a lamp that stays lit until clicked",
         "a meter holds its peak for a moment, then lets go",
         "a meter holds its number and lets its bar fall at a pace",
-        "a bar never falls under the level, and a wide text is scaled to fit"
+        "a bar never falls under the level, and a wide text is scaled to fit",
+        "a_level_over_full_scale_is_reported_by_how_far_and_a_share_stops_at_the_whole",
+        "a_level_over_full_scale_reaches_the_page_as_it_is",
+        "a_host_is_told_a_level_from_0_to_1_and_the_editor_how_far_over_it_was",
+        "a peak over full scale says how far over, with the bar as full as at it",
+        "the clip lamp is put out by a key, and says by name whether it clipped"
       ]
     },
     {

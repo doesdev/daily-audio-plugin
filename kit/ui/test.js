@@ -334,6 +334,16 @@ test('the store folds what the host says', (assert) => {
   assert.deepEqual(moved.texts, ['200 ms', 'Hard'])
   assert.deepEqual(told.texts, ['200 ms', 'Fold'])
   assert.deepEqual(metered.levelTexts, ['-30 dB'])
+  assert.deepEqual([metered.levels, metered.peaks], [[0.5], [0.5]])
+  // A level over full scale is full to whatever draws it, and how far
+  // over it is stands beside that for what says a number.
+  const over = { levels: [1.2], levelTexts: ['+12.0 dB'] }
+  const states = [
+    reduce(ready, { type: 'meters', ...over }),
+    reduce(EMPTY, { ...hello, ...over })
+  ]
+  states.forEach(({ levels, peaks }) =>
+    assert.deepEqual([levels, peaks], [[1], [1.2]]))
   assert.is(reduce(ready, { type: 'unheard-of' }), ready)
 })
 

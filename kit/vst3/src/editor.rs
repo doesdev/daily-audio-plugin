@@ -115,14 +115,33 @@ impl Editor {
     fn open(&self, parent: *mut c_void) -> Option<()> {
         let link = self.scope.borrow().clone().unwrap_or_default();
         let on_action = gestures(self.spec, self.values.clone(), self.handler.clone(), link);
+        // The host's values, with a level that is full told as far over
+        // full scale as it is. Kept apart from the host's own, which
+        // stop at 1.
+        let shown: Values = self.values.iter().cloned().collect();
+        let pull = {
+            let (values, shown) = (self.values.clone(), shown.clone());
+            let link = self.scope.borrow().clone().unwrap_or_default();
+            let count = self.spec.params.len();
+            Box::new(move || {
+                let scope = link.borrow();
+                for (i, (cell, value)) in shown.iter().zip(values.iter()).enumerate() {
+                    let over = i.checked_sub(count).zip(scope.as_ref());
+                    cell.set(match over {
+                        Some((meter, scope)) if value.get() >= 1.0 => scope.over(meter),
+                        _ => value.get(),
+                    });
+                }
+            })
+        };
         let panel = Panel::open(
             self.spec,
             self.adopt,
             parent,
             self.size.get(),
-            self.values.clone(),
+            shown,
             on_action,
-            Box::new(|| {}),
+            pull,
         )?;
         // The sound itself, from the processor once the host has
         // connected it; until then the feed has nothing to say.
@@ -418,6 +437,9 @@ mod tests {
         let parent = HostWindow::open();
         let (values, edits, handler) = fresh();
         let (editor, view) = Editor::wrap(SPEC, |_| None, values.clone(), handler).expect("editor");
+        // As the processor offers it, before the window is opened.
+        let scope = kit::Shared::new(&SPEC).scope();
+        *editor.scope.borrow_mut() = Some(Rc::new(RefCell::new(Some(scope.clone()))));
 
         assert_eq!(
             unsafe { view.attached(parent.hwnd(), c"HWND".as_ptr()) },
@@ -441,6 +463,13 @@ mod tests {
         wait_for(&editor, GAIN_TEXT, "\"1.50\"");
         values[1].set(0.5);
         wait_for(&editor, LEVEL_TEXT, "\"-30 dB\"");
+
+        // The host carries that a level is full, and how far over it
+        // is comes from the processor. The host's own value stays 1.
+        scope.set_over(0, 1.0 + 3.2 / 60.0);
+        values[1].set(1.0);
+        wait_for(&editor, LEVEL_TEXT, "\"+3.2 dB\"");
+        assert_eq!(values[1].get(), 1.0);
 
         // Nothing the page sends may move a meter or an unknown id.
         let bad = format!(
