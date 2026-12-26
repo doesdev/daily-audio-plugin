@@ -9,6 +9,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - A person's presets, and what songs used, can be in a VST3 host's own preset list (`kit_webui::listed`), off until asked for. What was saved with the host's own button is listed among ours.
 - `Panel::open` is given the plugin's `adopt`, and a choice for every editor may be one of 256, for a choice of its own for every plugin.
 - The search field over the presets narrows before anything beside it goes to a second line.
+- `kit_dsp::Frames` slices the pieces of a long frame's work over the samples there are before the next piece is due, so a buffer of 16 at 192 kHz never pays for a whole piece. What comes out is the same to the last bit and as late as it was. Frames short enough that a piece was already due every 16 samples (4,096 and under) are worked on as before.
+- A daily run whose check fails only on the timing checks, and only for want of a faster machine, labels its pull request as on any other day and leaves the timing to CI (`docs/daily-run.md`, "When only the timing fails").
 
 ## 2026-12-25
 

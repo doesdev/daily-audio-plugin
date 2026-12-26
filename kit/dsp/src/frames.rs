@@ -13,9 +13,12 @@
 //!
 //! The work of a frame is done in sixteen pieces over the sixteenth of
 //! a frame that follows it, which is the price in lateness, and is
-//! what keeps a long transform inside a small buffer's time.
+//! what keeps a long transform inside a small buffer's time. A long
+//! frame's pieces are sliced again, over the samples until the next,
+//! which costs no lateness at all.
 
 use crate::bands::Fft;
+use std::ops::Range;
 
 // The pieces a frame's work is cut into: the window, five of the
 // transform, the two sounds told apart, what is done to them, the two
@@ -23,6 +26,10 @@ use crate::bands::Fft;
 // spare.
 const PIECES: usize = 16;
 const TURNS: usize = 5;
+// A piece is done over the samples there are before the next is due,
+// this many between one slice of it and the next: the smallest buffer
+// anyone plays through, so that none holds two slices.
+const SLICE: usize = 16;
 // How many frames lie over each sample.
 const OVER: usize = 4;
 
@@ -132,31 +139,51 @@ impl Frames {
         if let Some(began) = self.began {
             let gone = self.at - began;
             let apace = size / (PIECES * PIECES);
-            if gone.is_multiple_of(apace) {
-                self.work(began, gone / apace, change);
+            let slices = (apace / SLICE).max(1);
+            if gone.is_multiple_of(apace / slices) {
+                let slice = gone / (apace / slices);
+                self.work(began, slice / slices, (slice % slices, slices), change);
             }
         }
         out
     }
 
-    // Piece `piece` of the work on the frame that ended at `end`.
-    fn work(&mut self, end: usize, piece: usize, change: impl FnOnce(Spectra)) {
+    // Slice `slice` of `slices` of piece `piece` of the work on the
+    // frame that ended at `end`.
+    fn work(
+        &mut self,
+        end: usize,
+        piece: usize,
+        (slice, slices): (usize, usize),
+        change: impl FnOnce(Spectra),
+    ) {
         let size = self.size;
         let steps = self.fft.steps();
-        let until = |turn: usize| steps * turn / TURNS;
+        // This slice of something `all` long.
+        let of = |all: usize| all * slice / slices..all * (slice + 1) / slices;
+        let turn = |turn: usize| {
+            let from = steps * turn / TURNS;
+            let here = of(steps * (turn + 1) / TURNS - from);
+            (from + here.start, from + here.end)
+        };
         match piece {
+            // The oldest first: its place in the ring is the next to be
+            // written over, sixteen samples a slice, and a slice reads
+            // far more than that.
             0 => {
-                for i in 0..size {
+                for i in of(size) {
                     let from = (end + i) & (size - 1);
                     self.re[i] = self.came[0][from] as f64 * self.root[i];
                     self.im[i] = self.came[1][from] as f64 * self.root[i];
                 }
             }
             1..=TURNS => {
-                let (from, to) = (until(piece - 1), until(piece));
+                let (from, to) = turn(piece - 1);
                 self.fft.part(&mut self.re, &mut self.im, false, from, to);
             }
-            6 => self.tell_apart(),
+            6 => self.tell_apart(of(size / 2 + 1)),
+            // The plugin's own, and whole: it is given the frame once.
+            7 if slice > 0 => {}
             7 => {
                 let [ar, ai, br, bi] = &mut self.apart;
                 change(Spectra {
@@ -164,16 +191,16 @@ impl Frames {
                     second: (br, bi),
                 });
             }
-            8 => self.put_together(),
+            8 => self.put_together(of(size / 2 + 1)),
             9..=13 => {
-                let (from, to) = (until(piece - 9), until(piece - 8));
+                let (from, to) = turn(piece - 9);
                 self.fft.part(&mut self.re, &mut self.im, true, from, to);
             }
             14 => {
                 // The way home is unscaled, and the windows over a
                 // sample add up to half as many as there are frames.
                 let scale = 2.0 / (OVER * size) as f64;
-                for i in 0..size {
+                for i in of(size) {
                     let to = (end + size + i) & (2 * size - 1);
                     let gain = self.root[i] * scale;
                     self.owed[0][to] += self.re[i] * gain;
@@ -186,10 +213,10 @@ impl Frames {
 
     // Two real sounds in one transform: each is the half of it that
     // mirrors itself the way its own kind does.
-    fn tell_apart(&mut self) {
+    fn tell_apart(&mut self, bins: Range<usize>) {
         let size = self.size;
         let [ar, ai, br, bi] = &mut self.apart;
-        for k in 0..=size / 2 {
+        for k in bins {
             let j = (size - k) & (size - 1);
             let (r, i, s, t) = (self.re[k], self.im[k], self.re[j], self.im[j]);
             (ar[k], ai[k]) = ((r + s) * 0.5, (i - t) * 0.5);
@@ -197,14 +224,14 @@ impl Frames {
         }
     }
 
-    fn put_together(&mut self) {
+    fn put_together(&mut self, bins: Range<usize>) {
         let size = self.size;
         let [ar, ai, br, bi] = &mut self.apart;
         // The two ends have no imaginary part in a real sound.
         for end in [0, size / 2] {
             (ai[end], bi[end]) = (0.0, 0.0);
         }
-        for k in 0..=size / 2 {
+        for k in bins {
             let j = (size - k) & (size - 1);
             (self.re[j], self.im[j]) = (ar[k] + bi[k], br[k] - ai[k]);
             (self.re[k], self.im[k]) = (ar[k] - bi[k], ai[k] + br[k]);
@@ -250,7 +277,7 @@ mod tests {
 
     #[test]
     fn left_alone_both_sounds_come_back_as_they_were_as_late_as_it_says() {
-        for size in [256, 512, 2048] {
+        for size in [256, 512, 2048, 8192, 16_384] {
             let (a, b) = (noise(1, size * 14), noise(2, size * 14));
             let mut frames = Frames::new(size);
             let (x, y) = through(&mut frames, &a, &b, |_| {});
@@ -335,5 +362,23 @@ mod tests {
             let (most, steps) = (frames.fft.steps() / TURNS, frames.fft.steps());
             assert!(most * 4 < steps, "{size}: {most} of {steps} in one");
         }
+    }
+
+    // At 192 kHz a frame is so long that a piece of it done at once is
+    // most of a buffer of sixteen, and there are 64 samples to do it in.
+    #[test]
+    fn a_long_frames_pieces_are_themselves_done_a_part_at_a_time() {
+        let size = 16_384;
+        let (a, b) = (noise(7, size * 3), noise(8, size * 3));
+        let mut frames = Frames::new(size);
+        // How many samples of a frame's step the frame in hand is worked
+        // on in: twelve of its pieces touch it.
+        let mut worked = 0;
+        for (i, (&a, &b)) in a.iter().zip(&b).enumerate() {
+            let was = (i >= size * 2 && i < size * 9 / 4).then(|| frames.re.clone());
+            frames.next(a, b, |_| {});
+            worked += usize::from(was.is_some_and(|was| was != frames.re));
+        }
+        assert!(worked >= 12 * 4, "in {worked} samples");
     }
 }

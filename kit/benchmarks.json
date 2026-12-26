@@ -1938,7 +1938,7 @@
           "source": "https://downloads.eventideaudio.com/manuals/plug-ins/SplitEQ+2+User+Guide.pdf"
         }
       ],
-      "ours": "kit_dsp::Frames takes two sounds apart in one transform, hands a plugin both spectra to change where they stand, and puts them back: left alone each comes back to nine decimal places, and what is done to one is not in the other. Frames overlap four deep under the root of a Hann window both ways, so a gain that jumps between frames is heard as a fade. The transform is done in pieces over the sixteenth of a frame that follows, so a small buffer never pays for a whole one. At the 43 ms a plugin would start from it is 2,176 samples late at 48 kHz.",
+      "ours": "kit_dsp::Frames takes two sounds apart in one transform, hands a plugin both spectra to change where they stand, and puts them back: left alone each comes back to nine decimal places, and what is done to one is not in the other. Frames overlap four deep under the root of a Hann window both ways, so a gain that jumps between frames is heard as a fade. The transform is done in pieces over the sixteenth of a frame that follows, so a small buffer never pays for a whole one, and a long frame's pieces are sliced again, so neither does one at 192 kHz. At the 43 ms a plugin would start from it is 2,176 samples late at 48 kHz.",
       "verdict": "under",
       "gap": "One length of frame for every pitch: 43 ms tells two bass notes apart poorly and blurs a hi-hat, where spiff lets a person trade one for the other",
       "next": "Two lengths at once, the long one for the bass and the short one for the top, when a plugin on it is heard to need it",
@@ -1946,7 +1946,8 @@
         "left_alone_both_sounds_come_back_as_they_were_as_late_as_it_says",
         "what_is_done_to_one_sound_is_not_heard_in_the_other",
         "a_bin_is_the_pitch_it_says_and_taking_it_out_takes_the_tone_out",
-        "a_frames_work_is_done_in_pieces_before_the_next_is_due"
+        "a_frames_work_is_done_in_pieces_before_the_next_is_due",
+        "a_long_frames_pieces_are_themselves_done_a_part_at_a_time"
       ]
     },
     {
