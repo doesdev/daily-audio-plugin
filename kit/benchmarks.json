@@ -164,10 +164,10 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page.",
+      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page.",
       "verdict": "under",
-      "gap": "No next and one before without opening the list, no favourites, no tags or folders, and no default of one's own but for the quality settings. The small x deletes one's own at a press, with no way back in the list. Saving over a name asks nothing, and a save the disk refuses says nothing. Hearing one by pointing at it, and finding what another song used, are past the leaders.",
-      "next": "Arrows for the next and the one before, a star with a filter, and putting back what was deleted; then a default of one's own, then tags.",
+      "gap": "No tags or folders, no colours of star, and no default of one's own but for the quality settings. In a narrow window the arrows are folded away with the list still there. Hearing one by pointing at it, and finding what another song used, are past the leaders.",
+      "next": "A default of one's own, then tags.",
       "looked": "2026-12-26",
       "proof": [
         "a preset names settings in their own terms and leaves the rest",
@@ -178,7 +178,14 @@
         "presets_come_back_by_name_and_other_files_are_skipped",
         "a_name_becomes_a_file_a_file_system_will_take",
         "a preset that carries more is loaded with it, and undone as one",
-        "a_preset_carries_what_its_plugin_says_and_comes_back_whole"
+        "a_preset_carries_what_its_plugin_says_and_comes_back_whole",
+        "a view of the presets, and stepping on through it",
+        "the arrows beside the preset load the one before and the next",
+        "starred presets are a view of their own, which the arrows keep to",
+        "a preset deleted or saved over is put back in a press",
+        "a preset that could not be saved is said to be, and is not listed",
+        "what_was_saved_over_can_be_had_again_and_each_time_it_was",
+        "a_star_is_kept_for_any_preset_and_taken_away_again"
       ]
     },
     {

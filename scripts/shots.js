@@ -150,6 +150,14 @@ const centre = (spec) => `(() => {
   return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
 })()`
 
+const folded = (spec) => `(() => {
+  const el = window.find(${JSON.stringify(spec)})
+  if (!el?.closest('.kit-header[data-fold]')) return false
+  if (el.getClientRects().length) return false
+  el.click()
+  return true
+})()`
+
 const at = async (tab, spec) => {
   const point = await tab.evaluate(centre(spec))
   if (!point) throw fail('NOELEMENT', `nothing matches ${named(spec)}`)
@@ -258,6 +266,9 @@ export const soundRun = (mid, side, from = side, more = {}) => {
 
 export const STEPS = {
   click: async (tab, [spec]) => {
+    // A tool the header has folded away is still what a scene asks for:
+    // what it does is in Settings too.
+    if (await tab.evaluate(folded(spec))) return
     const point = await at(tab, spec)
     await mouse(tab, 'mouseMoved', point, 'none')
     await mouse(tab, 'mousePressed', point)

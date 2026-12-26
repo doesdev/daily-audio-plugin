@@ -546,6 +546,20 @@ export const SCENES = [
   },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
   {
+    name: 'presets-starred',
+    steps: [
+      ['tell', {
+        ...FILES,
+        list: ['Night drive', 'Old one'].map((name, at) =>
+          ({ name, values: { drive: 0.3 + 0.4 * at, tone: 0.6 } })),
+        starred: ['Warm tape', 'Night drive']
+      }],
+      ['click', '.kit-preset'],
+      ['click', '.kit-preset-drop[aria-label*="Old one"]'],
+      ['away']
+    ]
+  },
+  {
     name: 'presets-wide',
     steps: [['click', '.kit-preset'], ['click', '.kit-widen'], ['away']]
   },

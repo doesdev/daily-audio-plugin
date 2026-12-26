@@ -7,7 +7,7 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, presetMoves, presetValues, recorded, redone, reduce, songsBy, tagFor,
+  ago, presetBy, presetMoves, presetValues, presetsIn, recorded, redone, reduce, songsBy, tagFor,
   takenSays, tidyOf, twiceOf, undone
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -1131,6 +1131,128 @@ test('where the host keeps presets as files, the page asks it to', async (assert
     await click(tab, '.kit-preset-drop')
     const dropped = (await posted(tab)).at(-1)
     assert.is(dropped.type, 'preset-delete')
+  })
+})
+
+test('a view of the presets, and stepping on through it', (assert) => {
+  const list = [
+    { name: 'Init', by: 'Factory' }, { name: 'Warm', by: 'Factory' },
+    { name: 'One', by: 'Mine' }, { name: 'Two', by: 'Mine' }
+  ]
+  const views = [
+    ['All', 'Init Warm One Two'], ['Mine', 'One Two'], ['Starred', 'Warm Two']
+  ]
+  const steps = [
+    ['Init', 1, 'Warm'], ['Two', 1, 'Init'], ['Init', -1, 'Two'],
+    // From one that is on no list: a song's, or one deleted.
+    ['Gone', 1, 'Init'], ['Gone', -1, 'Two']
+  ]
+
+  views.forEach(([view, want]) => assert.is(
+    presetsIn(list, view, ['Two', 'Warm']).map(({ name }) => name).join(' '),
+    want))
+  steps.forEach(([name, by, want]) =>
+    assert.is(presetBy(list, name, by).name, want))
+  assert.is(presetBy([], 'Init', 1), undefined)
+})
+
+const BESIDE = ['.kit-preset-step:nth-child(1)', '.kit-preset-step:nth-child(2)']
+const LEFT = (sel) =>
+  `document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().left`
+const NAMES = `[...document.querySelectorAll('.kit-preset-name')]
+  .map((el) => el.firstChild.textContent)`
+
+test('the arrows beside the preset load the one before and the next', async (assert) => {
+  const [before, after] = BESIDE
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    const names = await tab.evaluate(NAMES)
+    await click(tab, '.kit-done')
+    await click(tab, after)
+    assert.is(await text(tab, '.kit-preset-at'), names[1])
+    const there = await tab.evaluate(LEFT(after))
+    // It is a preset loaded: one step to undo.
+    assert.false(await tab.evaluate('document.querySelector(".kit-undo").disabled'))
+    await click(tab, after)
+    assert.is(await tab.evaluate(LEFT(after)), there)
+    await click(tab, before)
+    await click(tab, before)
+    await click(tab, before)
+    assert.is(await text(tab, '.kit-preset-at'), names.filter((name) =>
+      name !== 'From the future').at(-1))
+  })
+})
+
+test('starred presets are a view of their own, which the arrows keep to', async (assert) => {
+  const told = { ...FILES, starred: ['Warm tape'] }
+  await onGallery('main', [['tell', told], ['click', '.kit-preset']], async (tab) => {
+    await click(tab, '.kit-starred')
+    assert.deepEqual(await tab.evaluate(NAMES), ['Warm tape'])
+    await click(tab, { sel: '.kit-panel-bar .kit-option', text: 'All' })
+    await tab.evaluate(`document.querySelector(
+      '.kit-preset-star[aria-label="Star Broken radio"]').click() ?? true`)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-star', name: 'Broken radio', on: true })
+    await click(tab, '.kit-starred')
+    assert.is((await tab.evaluate(NAMES)).length, 2)
+
+    await click(tab, '.kit-done')
+    const seen = []
+    for (const step of [1, 1, 1]) {
+      await click(tab, BESIDE[step])
+      seen.push(await text(tab, '.kit-preset-at'))
+    }
+    assert.is(new Set(seen).size, 2)
+    assert.is(seen[0], seen[2])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a preset deleted or saved over is put back in a press', async (assert) => {
+  const list = [{ name: 'From disk', values: { drive: 0.75 } }]
+  const drive = `window.kit.store.get().files
+    .find(({ name }) => name === 'From disk')?.values.drive`
+  const steps = [['tell', { type: 'presets', list, dir: 'C:/Presets' }],
+    ['click', '.kit-preset']]
+  await onGallery('main', steps, async (tab) => {
+    assert.false(await has(tab, '.kit-put-back'))
+    await click(tab, '.kit-preset-drop')
+    assert.is(await tab.evaluate(drive), undefined)
+    await click(tab, '.kit-put-back')
+    assert.is(await tab.evaluate(drive), 0.75)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-back', name: 'From disk' })
+    assert.false(await has(tab, '.kit-put-back'))
+
+    await click(tab, '.kit-save')
+    await tab.send('Input.insertText', { text: 'From disk' })
+    await STEPS.key(tab, ['Enter'])
+    assert.is(await tab.evaluate(drive), PARAMS[0].default)
+    await click(tab, '.kit-put-back')
+    assert.is(await tab.evaluate(drive), 0.75)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-back', name: 'From disk', over: true })
+  })
+})
+
+test('a preset that could not be saved is said to be, and is not listed', async (assert) => {
+  const told = { type: 'presets', list: [], dir: 'C:/Presets' }
+  const steps = [['tell', told], ['click', '.kit-preset'], ['click', '.kit-save']]
+  await onGallery('main', steps, async (tab) => {
+    await tab.send('Input.insertText', { text: 'Lost' })
+    await STEPS.key(tab, ['Enter'])
+    assert.true((await tab.evaluate(NAMES)).includes('Lost'))
+    // The disk was full: the host answers with what there is.
+    await STEPS.tell(tab, [told])
+    assert.false((await tab.evaluate(NAMES)).includes('Lost'))
+    assert.is(await text(tab, '.kit-song-none'),
+      'Lost could not be saved. Nothing in the folder changed')
+    // One that is kept says nothing.
+    await click(tab, '.kit-save')
+    await tab.send('Input.insertText', { text: 'Kept' })
+    await STEPS.key(tab, ['Enter'])
+    const { values } = (await posted(tab)).at(-1)
+    await STEPS.tell(tab, [{ ...told, list: [{ name: 'Kept', values }] }])
+    assert.false(await has(tab, '.kit-song-none'))
   })
 })
 
@@ -4013,14 +4135,26 @@ test('a header with more than its window holds folds away what Settings has',
 
 test('a header with room for its tools hides none of them', async (assert) => {
   await onGallery('main', [], async (tab) => {
-    assert.is(await tab.evaluate(`[...document.querySelectorAll('.kit-tool')]
-      .filter((el) => !el.getClientRects().length).length`), 0)
-    // And nothing in it lies over anything else.
-    assert.deepEqual(await tab.evaluate(`(() => {
+    const hidden = `[...document.querySelectorAll('.kit-header button')]
+      .filter((el) => !el.getClientRects().length)
+      .map((el) => el.className.split(' ').at(-1)).sort().join(' ')`
+    const over = `(() => {
       const boxes = [...document.querySelector('.kit-header').children]
         .map((el) => el.getBoundingClientRect())
       return boxes.slice(1).filter((box, i) => box.left < boxes[i].right).length
-    })()`), 0)
+    })()`
+    // With every tool there is, at the size a plugin starts at: what is
+    // in Settings as well makes room for the arrows beside the preset.
+    assert.is(await tab.evaluate(hidden), 'kit-density kit-theme')
+    assert.is(await tab.evaluate(over), 0)
+
+    await tab.send('Emulation.setDeviceMetricsOverride', {
+      width: 940, height: 536, deviceScaleFactor: 2, mobile: false
+    })
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 200))')
+    assert.is(await tab.evaluate(hidden), '')
+    // And nothing in it lies over anything else.
+    assert.is(await tab.evaluate(over), 0)
   })
 })
 

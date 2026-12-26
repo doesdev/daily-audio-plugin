@@ -343,6 +343,18 @@ export const fingerprint = (params, values) => params
   .slice(0, 4)
   .map(([, value]) => value)
 
+// Which presets a view of them shows, and the one `by` steps on from
+// `name` among those shown: round at either end, and from one that is
+// not among them to the first or the last.
+export const presetsIn = (list, view, starred = []) => list.filter((one) =>
+  ({ Mine: one.by === 'Mine', Starred: starred.includes(one.name) })[view] ??
+    true)
+export const presetBy = (list, name, by) => {
+  const at = list.findIndex((one) => one.name === name)
+  if (at < 0) return list[by > 0 ? 0 : list.length - 1]
+  return list[(at + by + list.length) % list.length]
+}
+
 // Whether a setting is about where sound is sent and where it is
 // taken from (`kit::send`). That is how a plugin sits in a project
 // and no part of its sound, so no preset says it: only a plugin that
@@ -1237,6 +1249,8 @@ export const EMPTY = {
   // The person's own presets as the host keeps them, in files; null
   // until it says, and for a host that keeps none.
   files: null,
+  // The names of those starred, the plugin's own among them.
+  starred: [],
   // The sound itself, while audio runs: { rate, input, output }, the
   // latest samples each way, oldest first. Null until the host sends.
   signal: null,
@@ -1306,7 +1320,8 @@ export const reduce = (state, msg) => {
     return {
       ...state,
       files: msg.list,
-      filesDir: msg.dir
+      filesDir: msg.dir,
+      starred: msg.starred ?? state.starred
     }
   }
   if (msg.type === 'host-presets') return { ...state, hostFiles: msg.list }
@@ -2138,6 +2153,7 @@ export const ICONS = {
   ears: 'M4.5 12v-2a5.5 5.5 0 0 1 11 0v2M4.5 11.5h1.6v4H5.3a.8.8 0 0 1-.8-.8Z' +
     'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
+  star: 'M10 4.1l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6Z',
   prev: 'M12.5 5 7.5 10l5 5',
   next: 'M7.5 5l5 5-5 5',
   plus: 'M10 4.5v11M4.5 10h11',
@@ -2979,12 +2995,13 @@ export const header = (ui, opts = {}) => {
 
 // What a header with more than its window holds puts away, in order,
 // each staying away for every step after it (`kit.css` reads them
-// from `data-fold`). First the gaps close up. Then only what has
-// another home goes: density and the theme are both in Settings,
-// which stays. Last, undo and redo, which the keyboard still does.
+// from `data-fold`). First the gaps close up and the preset's name takes one
+// width, whatever it is. Then only what has another home goes: density
+// and the theme, both in Settings, which stays, and the arrows beside
+// the preset, whose list stays. Last, undo and redo, which the keyboard still does.
 // Nothing of the plugin's own, and nothing that is the only way to
 // something, is ever folded.
-const FOLDS = ['tight', 'density', 'theme', 'undo']
+const FOLDS = ['tight', 'density', 'theme', 'steps', 'undo']
 
 const folding = (bar) => {
   let busy = false
@@ -3288,6 +3305,17 @@ const makePresets = (store, session, plugin, factory) => {
     }
   }
   let own = read()
+  // Starred on the page itself, where the host keeps no files.
+  const starsKey = `presets-starred:${plugin}`
+  let ownStars = kept(starsKey) ?? []
+  const starred = () => (hosted() ? store.get().starred : ownStars)
+  // What was deleted or saved over, each as a way to have it back.
+  const backs = []
+  // The name last asked to be saved, until the host has answered with
+  // what it holds, and one that it then did not.
+  let saving = null
+  let unsaved = null
+  let view = 'All'
   const hosted = () => store.get().files != null
   const mine = () => (hosted() ? store.get().files : own)
   // Told again as they now are, without waiting for the host to say.
@@ -3305,7 +3333,7 @@ const makePresets = (store, session, plugin, factory) => {
   let mark = null
   const waiting = []
   let before = null
-  const keep = () => {
+  const keepOwn = () => {
     try { window.localStorage.setItem(key, JSON.stringify(own)) } catch {}
   }
   // Kept by key, so a preset outlives a setting added or moved.
@@ -3375,11 +3403,44 @@ const makePresets = (store, session, plugin, factory) => {
       filed([...own, ...state.files.filter((f) =>
         !own.some((p) => p.name === f.name))])
       own = []
-      keep()
+      keepOwn()
     }
-    if (state.values !== prev.values || state.files !== prev.files) tell()
+    if (state.files !== prev.files && saving) {
+      // Kept is there, and as it was sent: one that could not be saved
+      // over is still what it was.
+      const held = state.files.find(({ name }) => name === saving.name)
+      const same = held && Object.entries(saving.values).every(
+        ([key, v]) => Math.abs((held.values[key] ?? 2) - v) < 1e-6)
+      if (!same) {
+        unsaved = saving.name
+        if (saving.over) backs.pop()
+      }
+      saving = null
+    }
+    if (state.values !== prev.values || state.files !== prev.files ||
+      state.starred !== prev.starred) tell()
   })
-  return {
+  // A person's own put to `now`, with what the host is asked to do.
+  const have = (now, asks) => {
+    unsaved = null
+    if (hosted()) {
+      asks.forEach(post)
+      filed(now)
+    } else {
+      own = now
+      keepOwn()
+    }
+    tell()
+  }
+  const removeAll = (names) => {
+    const out = mine().filter((p) => names.includes(p.name))
+    have(mine().filter((p) => !names.includes(p.name)),
+      out.map(({ name }) => ({ type: 'preset-delete', name })))
+    if (names.includes(at)) at = 'Init'
+    return () => have([...mine(), ...out],
+      out.map(({ name }) => ({ type: 'preset-back', name })))
+  }
+  const api = {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     list,
     get name () { return at },
@@ -3425,23 +3486,60 @@ const makePresets = (store, session, plugin, factory) => {
       if (preset.unknown?.length && ask) ask(preset, go)
       else go()
     },
+    // The next one, or the one before, of those the browser shows.
+    // One that has to ask first is passed over.
+    step: (by) => {
+      endPreview()
+      const all = presetsIn(list(), view, starred())
+        .filter((p) => !p.unknown?.length)
+      const to = presetBy(all, at, by)
+      if (to) api.load(to)
+    },
+    get view () { return view },
+    set view (name) { view = name },
+    isStarred: (name) => starred().includes(name),
+    star: (name, on) => {
+      const now = [...starred().filter((one) => one !== name),
+        ...(on ? [name] : [])]
+      if (hosted()) {
+        post({ type: 'preset-star', name, on })
+        store.receive({
+          type: 'presets',
+          list: mine(),
+          dir: store.get().filesDir,
+          starred: now
+        })
+      } else {
+        ownStars = now
+        keep(starsKey, now)
+        tell()
+      }
+    },
+    // The last deleted or saved over, in words, and back as it was.
+    get lost () { return backs.at(-1)?.said ?? null },
+    putBack: () => { backs.pop()?.back(); tell() },
+    // One that was to be saved and could not be.
+    get unsaved () { return unsaved },
     // Keeps what is set now under `name`; a factory name is left alone.
     save: (name) => {
       const taken = list().some((p) => p.name === name && p.by === 'Factory')
       const called = taken ? `${name} (mine)` : name
       const preset = { name: called, values: byKey(store.get().values) }
       const rest = mine().filter((p) => p.name !== called)
-      if (hosted()) {
-        post({ type: 'preset-save', ...preset })
-        filed([...rest, preset])
-      } else {
-        own = [...rest, preset]
-        keep()
+      const was = mine().find((p) => p.name === called)
+      if (was) {
+        backs.push({
+          said: `${called} was saved over`,
+          back: () => have(
+            [...mine().filter((p) => p.name !== called), was],
+            [{ type: 'preset-back', name: called, over: true }])
+        })
       }
       at = called
       loaded = null
       mark = carried?.() ?? null
-      tell()
+      have([...rest, preset], [{ type: 'preset-save', ...preset }])
+      if (hosted()) saving = { ...preset, over: Boolean(was) }
       return called
     },
     // One a song used, as a preset is loaded: named by where it was.
@@ -3465,35 +3563,13 @@ const makePresets = (store, session, plugin, factory) => {
     get twice () { return twiceOf(mine()) },
     // Takes several of a person's own out, and gives back a way to
     // have them again.
-    removeAll: (names) => {
-      const out = mine().filter((p) => names.includes(p.name))
-      const left = mine().filter((p) => !names.includes(p.name))
-      const have = (now, type, each) => {
-        if (hosted()) {
-          each.forEach(({ name }) => post({ type, name }))
-          filed(now)
-        } else {
-          own = now
-          keep()
-        }
-        tell()
-      }
-      have(left, 'preset-delete', out)
-      if (names.includes(at)) at = 'Init'
-      return () => have([...mine(), ...out], 'preset-back', out)
-    },
+    removeAll,
     remove: (name) => {
-      if (hosted()) {
-        post({ type: 'preset-delete', name })
-        filed(mine().filter((p) => p.name !== name))
-      } else {
-        own = own.filter((p) => p.name !== name)
-        keep()
-      }
-      if (at === name) at = 'Init'
+      backs.push({ said: `${name} is deleted`, back: removeAll([name]) })
       tell()
     }
   }
+  return api
 }
 
 // ---- linking: a setting that moves with the same one elsewhere
@@ -3741,7 +3817,7 @@ const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
 const presetBrowser = (ui) => () => {
   const { presets } = ui
   const params = ui.store.get().params
-  let filter = 'All'
+  let filter = presets.view
   let naming = false
   let trying = null
   // In the songs: whether every plugin's are shown, and whether what
@@ -3775,6 +3851,12 @@ const presetBrowser = (ui) => () => {
   h('span.kit-preset-name', {}, preset.name,
     preset.holds ? h('small', {}, preset.holds) : null),
   h('span.kit-preset-by', {}, preset.by)),
+  h('button.kit-preset-star', {
+    type: 'button',
+    'aria-pressed': String(presets.isStarred(preset.name)),
+    'aria-label': `Star ${preset.name}`,
+    onclick: () => presets.star(preset.name, !presets.isStarred(preset.name))
+  }, icon('star')),
   preset.by === 'Mine'
     ? h('button.kit-preset-drop', {
       type: 'button',
@@ -3801,13 +3883,24 @@ const presetBrowser = (ui) => () => {
   // The way to more room is put in the bar once it is made, and must
   // outlive the bar being drawn again.
   const widening = () => [...bar.querySelectorAll('.kit-widen')]
-  const showing = (name) => pill(name, filter === name, () => {
+  // The starred are shown by the star itself: the bar is full.
+  const show = (name) => {
     filter = name
+    // The arrows beside the name step through what is shown here.
+    if (name !== 'Songs') presets.view = name
     tidying = false
     presets.endPreview()
     if (name === 'Songs') post({ type: 'songs' })
     draw()
-  })
+  }
+  const showing = (name) => {
+    const [said, kind] = name === 'Starred'
+      ? [icon('star'), '.kit-starred']
+      : [name, '']
+    const button = pill(said, filter === name, () => show(name), kind)
+    button.setAttribute('aria-label', name)
+    return button
+  }
   const now = () => Date.now() / 1000
   const songs = () => ui.store.get().songs
   const takeOut = (ids) => {
@@ -3917,7 +4010,7 @@ const presetBrowser = (ui) => () => {
     if (inSongs) {
       bar.replaceChildren(
         find,
-        ...['All', 'Mine', 'Songs'].map(showing),
+        ...['All', 'Mine', 'Starred', 'Songs'].map(showing),
         h('span.kit-space'),
         ...(tidying && back ? [pill('Put back', false, back, '.kit-put-back')] : []),
         ...(tidying
@@ -3933,19 +4026,32 @@ const presetBrowser = (ui) => () => {
       return
     }
     const shown = presets.list()
-      .filter((p) => filter === 'All' || p.by === 'Mine')
+      .filter((p) => presetsIn([p], filter,
+        presets.isStarred(p.name) ? [p.name] : []).length)
       .filter((p) => p.name.toLowerCase().includes(typed))
     const entry = naming ? save() : null
     bar.replaceChildren(
       find,
-      ...(hosted ? ['All', 'Mine', 'Songs'] : ['All', 'Mine']).map(showing),
+      ...['All', 'Mine', 'Starred', ...(hosted ? ['Songs'] : [])].map(showing),
       h('span.kit-space'),
       entry ?? pill('Save as new', false, () => { naming = true; draw() },
         '.kit-save'),
       ...widening(),
       pill('Done', false, closePanel, '.kit-done'))
     entry?.focus()
-    rows.replaceChildren(...shown.map(row))
+    const said = presets.unsaved
+      ? `${presets.unsaved} could not be saved. Nothing in the folder changed`
+      : !shown.length && !typed && filter === 'Starred'
+          ? 'Nothing is starred yet. The star beside a preset puts it here'
+          : null
+    rows.replaceChildren(
+      ...(presets.lost
+        ? [h('p.kit-preset-lost', { role: 'status' }, presets.lost,
+            pill('Put back', false, presets.putBack, '.kit-put-back'))]
+        : []),
+      ...(said ? [h('p.kit-song-none', { role: 'status' }, said)] : []),
+      ...shown.map(row))
+    rows.scrollTop = top
   }
   find.addEventListener('input', draw)
   find.addEventListener('keydown', (event) => {
@@ -3956,8 +4062,10 @@ const presetBrowser = (ui) => () => {
     presets.endPreview()
   })
   // Redrawn when the list or the one chosen changes, not as values move.
-  const listed = () => JSON.stringify([presets.name,
-    presets.list().map(({ name, holds }) => [name, holds])])
+  const listed = () => JSON.stringify([
+    presets.name, presets.lost, presets.unsaved,
+    presets.list().map(({ name, holds }) =>
+      [name, holds, presets.isStarred(name)])])
   const stopSongs = ui.store.on((state, prev) => {
     if (state.songs !== prev.songs && filter === 'Songs') draw()
   })
@@ -3982,6 +4090,7 @@ const presetBrowser = (ui) => () => {
 
 // The name of what is loaded, beside the plugin's own: it opens the
 // browser, and wears a dot once the settings are no longer the preset's.
+// Beside it are the ways to the one before and the next.
 const presetPill = (ui) => {
   const name = h('span.kit-preset-at')
   const button = h('button.kit-preset', {
@@ -3997,7 +4106,15 @@ const presetPill = (ui) => {
   }
   ui.presets.on(show)
   show()
-  return button
+  const stepping = (glyph, label, by) => h('button.kit-preset-step', {
+    type: 'button', 'aria-label': label, onclick: () => ui.presets.step(by)
+  }, icon(glyph))
+  // Ahead of the name, so that a longer one never moves them from under
+  // the pointer.
+  return h('div.kit-preset-box', {},
+    stepping('prev', 'The preset before', -1),
+    stepping('next', 'The next preset', 1),
+    button)
 }
 
 // Quality (`docs/quality.md`): how many times the rate a plugin that

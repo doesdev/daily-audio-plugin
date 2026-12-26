@@ -64,10 +64,12 @@ button { cursor: pointer; }
   gap: 12px;
 }
 
+.kit-header[data-fold~='steps'] .kit-preset-step,
 .kit-header[data-fold~='density'] .kit-density,
 .kit-header[data-fold~='theme'] .kit-theme { display: none; }
 .kit-header[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }
 .kit-header[data-fold~='tight'] { gap: 6px; }
+.kit-header[data-fold~='tight']:not([data-fold~='steps']) .kit-preset { width: 118px; }
 .kit-header[data-fold~='tight'] .kit-tools { gap: 4px; }
 
 .kit-heading { min-width: 0; }
@@ -752,6 +754,29 @@ button { cursor: pointer; }
 /* The mark is as wide as it is: a header with too much in it folds. */
 .kit-heading.kit-brand { flex: none; }
 
+.kit-preset-box {
+  flex: none;
+  display: flex;
+  margin-right: auto;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+}
+
+.kit-preset-step {
+  width: 26px;
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 13px;
+  background: transparent;
+  color: var(--g-soft);
+}
+.kit-preset-step:first-child { margin-left: 6px; }
+
+.kit-preset-step:hover { color: var(--g-ink); }
+
 .kit-preset {
   flex: none;
   display: flex;
@@ -759,16 +784,19 @@ button { cursor: pointer; }
   gap: 6px;
   height: var(--target);
   max-width: 190px;
-  margin-right: auto;
-  padding: 0 10px 0 16px;
+  padding: 0 10px 0 6px;
   border: 0;
   border-radius: calc(var(--target) / 2);
-  background: var(--g-pill);
+  background: transparent;
   color: var(--g-ink);
   font-weight: 500;
 }
 
+.kit-header[data-fold~='steps'] .kit-preset { padding: 0 10px 0 16px; }
+
 .kit-preset-at {
+  flex: 1 1 auto;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -933,6 +961,7 @@ button { cursor: pointer; }
 .kit-panel-bar { flex-wrap: wrap; row-gap: 6px; }
 .kit-panel-bar > * { flex-shrink: 0; }
 .kit-panel-bar > .kit-space { flex-shrink: 1; }
+.kit-panel-bar:has(.kit-starred) > .kit-option:not(.kit-starred) { padding: 0 15px; }
 /* What is typed in gives way before anything is put on a second line. */
 .kit-panel-bar > .kit-find {
   flex: 100 1 110px;
@@ -995,6 +1024,17 @@ button { cursor: pointer; }
   margin: 0 -12px;
 }
 
+.kit-preset-list > p { grid-column: 1 / -1; padding: 0 12px; }
+.kit-preset-lost {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: var(--target);
+  margin: 0;
+  color: var(--soft);
+}
+.kit-preset-lost .kit-option { height: 30px; }
+
 .kit-preset-row {
   display: flex;
   align-items: center;
@@ -1043,6 +1083,23 @@ button { cursor: pointer; }
 
 .kit-preset-row[data-on='true'] { background: var(--chosen); color: var(--on-chosen); }
 .kit-preset-row[data-on='true'] :is(.kit-preset-by, small) { color: inherit; opacity: 0.6; }
+
+.kit-starred { width: var(--target); padding: 0; display: grid; place-items: center; }
+
+.kit-preset-star {
+  width: 30px;
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.3;
+}
+.kit-preset-star:hover, .kit-preset-star:focus-visible { opacity: 1; }
+.kit-preset-star[aria-pressed='true'] { opacity: 1; }
+.kit-preset-star[aria-pressed='true'] .kit-icon path { fill: currentColor; }
 
 .kit-preset-drop {
   width: var(--target);

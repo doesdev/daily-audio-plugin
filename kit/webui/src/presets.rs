@@ -137,20 +137,46 @@ pub fn delete(dir: &Path, name: &str) -> io::Result<()> {
     fs::remove_file(dir.join(file))
 }
 
+// Which are starred, a name to a line, beside them: the plugin's own
+// presets can be starred as well as a person's.
+const STARRED: &str = "Starred.txt";
+
+fn starred(dir: &Path) -> Vec<String> {
+    let all = fs::read_to_string(dir.join(STARRED)).unwrap_or_default();
+    let names = all.lines().map(str::trim).filter(|name| !name.is_empty());
+    names.map(Into::into).collect()
+}
+
+/// Has the preset called `name` starred, or not.
+pub fn star(dir: &Path, name: &str, on: bool) -> io::Result<()> {
+    if name.trim().is_empty() || name.contains(char::is_control) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let mut all = starred(dir);
+    all.retain(|one| one != name.trim());
+    if on {
+        all.push(name.trim().into());
+    }
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join(STARRED), all.join("\n") + "\n")
+}
+
 /// The presets in `dir`, as the page is told of them.
 pub fn message(spec: &Spec, dir: &Path) -> String {
     json!({
         "type": "presets",
         "list": list(spec, dir),
+        "starred": starred(dir),
         "dir": dir.to_string_lossy(),
     })
     .to_string()
 }
 
-/// The presets deleted from one editor, each as its file was, for as
-/// long as the editor is open: a page can have them back, and with all
-/// they carried, which it never had itself.
-pub type Deleted = RefCell<HashMap<String, Vec<u8>>>;
+/// The presets deleted or saved over from one editor, each as its file
+/// was, the last of a name on top, for as long as the editor is open:
+/// a page can have them back, and with all they carried, which it never
+/// had itself.
+pub type Deleted = RefCell<HashMap<String, Vec<Vec<u8>>>>;
 
 /// Does what a preset message from the page asks and answers with the
 /// presets as they now are; `None` if `text` is not a preset message.
@@ -164,30 +190,51 @@ pub fn handle(
 ) -> Option<String> {
     let msg: Value = serde_json::from_str(text).ok()?;
     let name = || msg.get("name").and_then(Value::as_str);
+    let file_of = |name: &str| file_name(name).map(|file| dir.join(file));
+    let was = |name: &str| fs::read(file_of(name)?).ok();
+    let remember = |name: &str, was: Vec<u8>| {
+        deleted
+            .borrow_mut()
+            .entry(name.into())
+            .or_default()
+            .push(was);
+    };
     // A failure leaves the files as they were, and the answer says so
     // by listing them unchanged.
     match msg.get("type")?.as_str()? {
         "preset-save" => {
             let (name, values) = (name()?, msg.get("values")?);
-            let _ = save(spec, dir, name, values, carried(&msg).as_ref());
+            let was = was(name);
+            if save(spec, dir, name, values, carried(&msg).as_ref()).is_ok()
+                && let Some(was) = was
+            {
+                remember(name, was);
+            }
         }
         "preset-delete" => {
             let name = name()?;
-            let was = file_name(name).and_then(|file| fs::read(dir.join(file)).ok());
+            let was = was(name);
             if delete(dir, name).is_ok()
                 && let Some(was) = was
             {
-                deleted.borrow_mut().insert(name.into(), was);
+                remember(name, was);
             }
         }
         "preset-back" => {
             let name = name()?;
-            let path = dir.join(file_name(name)?);
-            if let Some(was) = deleted.borrow_mut().remove(name)
-                && !path.exists()
+            let path = file_of(name)?;
+            // One saved over is put back over what took its place; one
+            // deleted never is over one made since.
+            let over = msg.get("over") == Some(&json!(true));
+            if (over || !path.exists())
+                && let Some(was) = deleted.borrow_mut().get_mut(name).and_then(Vec::pop)
             {
                 let _ = fs::write(path, was);
             }
+        }
+        "preset-star" => {
+            let on = msg.get("on") == Some(&json!(true));
+            let _ = star(dir, name()?, on);
         }
         _ => return None,
     }
@@ -329,6 +376,44 @@ mod tests {
         assert_eq!(parts_of(&spec, &dir, "Mine"), Some(parts));
         // Only what was deleted here, once, and over nothing.
         assert_eq!(tell("preset-back"), kept);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_was_saved_over_can_be_had_again_and_each_time_it_was() {
+        let (dir, spec, deleted) = (scratch("over"), spec(), Deleted::default());
+        let tell = |said: Value| told(&spec, &dir, &deleted, &said.to_string())["list"].clone();
+        let save = |gain: f64| json!({ "type": "preset-save", "name": "Mine", "values": { "gain": gain } });
+        let back = |over: bool| json!({ "type": "preset-back", "name": "Mine", "over": over });
+        let gone = json!({ "type": "preset-delete", "name": "Mine" });
+        tell(save(0.1));
+        tell(save(0.2));
+        let third = tell(save(0.3));
+
+        // One deleted is not put over one made since; one saved over is.
+        assert_eq!(tell(back(false)), third);
+        assert_eq!(tell(back(true))[0]["values"]["gain"], 0.2);
+        assert_eq!(tell(gone), json!([]));
+        assert_eq!(tell(back(false))[0]["values"]["gain"], 0.2);
+        assert_eq!(tell(back(true))[0]["values"]["gain"], 0.1);
+        assert_eq!(tell(back(true))[0]["values"]["gain"], 0.1, "no more");
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_star_is_kept_for_any_preset_and_taken_away_again() {
+        let (dir, spec, deleted) = (scratch("star"), spec(), Deleted::default());
+        let tell = |name: &str, on: bool| {
+            let said = json!({ "type": "preset-star", "name": name, "on": on });
+            told(&spec, &dir, &deleted, &said.to_string())["starred"].clone()
+        };
+        assert_eq!(tell("Warm tape", true), json!(["Warm tape"]));
+        assert_eq!(tell("Mine", true), json!(["Warm tape", "Mine"]));
+        assert_eq!(tell("Mine", true), json!(["Warm tape", "Mine"]), "once");
+        assert_eq!(tell("Two\nlines", true), json!(["Warm tape", "Mine"]));
+        assert_eq!(tell("Warm tape", false), json!(["Mine"]));
+        // It is no preset itself.
+        assert_eq!(list(&spec, &dir), Vec::<Value>::new());
         let _ = fs::remove_dir_all(&dir);
     }
 
