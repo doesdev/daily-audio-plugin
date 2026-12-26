@@ -1,12 +1,9 @@
 //! What Kit Chain itself promises, as a host and its page have it.
 
 mod common;
-#[path = "../examples/held-step.rs"]
-mod held_step;
+mod step;
 
 use common::Open;
-
-use held_step::{DRIVE, LATE, SLOW};
 use kit::look::{Answer, CHAIN, Look, Tried};
 use kit::{Keep, Param, Plugin, Shared, Spec};
 use kit_chain::crew::Shop;
@@ -21,6 +18,7 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
+use step::{DRIVE, LATE, SLOW};
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 128;
