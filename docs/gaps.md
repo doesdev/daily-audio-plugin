@@ -12,16 +12,15 @@ All of these were mended the same day: a core thrown off by a change of rate, le
 
 Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, and a preset of one's own to open with. Left:
 
-1. The predelay Stillroom has of its own clicks when it is moved and is a sample short. The kit's now does neither, and taking it would alter Stillroom's sound a little.
-2. Tags on presets (`presets`).
+1. Tags on presets (`presets`).
 
 ## Days
 
-3. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
-4. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
-5. The kit's equaliser in front of what is followed (`sidechain-filter`).
-6. The sound before the equaliser drawn behind the sound after (`eq`).
-7. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
+2. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
+3. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
+4. The kit's equaliser in front of what is followed (`sidechain-filter`).
+5. The sound before the equaliser drawn behind the sound after (`eq`).
+6. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
 
 ## Only a person or a real host can settle
 

@@ -766,7 +766,12 @@ struct Step {
 // between the two places is heard as neither a click nor a flutter.
 const MOVE_MS: f32 = 30.0;
 
-// What holds the sound back before the room: both sides side by side,
+/// What holds the sound back before the room (`Reverb::set_predelay`),
+/// for a plugin with something of its own between the two. Moved, it
+/// makes neither a click nor a bend of pitch, and it is exact to the
+/// sample.
+//
+// Both sides side by side,
 // at the host's own rate, so that a predelay is a whole number of the
 // host's samples whatever rate the room runs at.
 //
@@ -776,7 +781,7 @@ const MOVE_MS: f32 = 30.0;
 // and one that jumped would click. Sent somewhere else before it is
 // there, it finishes the fade it is in and then goes to wherever it
 // was sent last.
-struct Predelay {
+pub struct Predelay {
     line: Vec<[f32; 2]>,
     // How many samples there is room for, less one.
     mask: usize,
@@ -796,7 +801,7 @@ struct Predelay {
 }
 
 impl Predelay {
-    fn new(rate: f32) -> Self {
+    pub fn new(rate: f32) -> Self {
         let room = (samples(PREDELAY_MS, rate) + 1).next_power_of_two();
         Self {
             line: vec![[0.0; 2]; room],
@@ -812,7 +817,8 @@ impl Predelay {
         }
     }
 
-    fn ask(&mut self, ms: f32) {
+    /// For how long, in milliseconds, up to `PREDELAY_MS`.
+    pub fn ask(&mut self, ms: f32) {
         let ms = match ms.is_nan() {
             true => 0.0,
             false => ms.clamp(0.0, PREDELAY_MS),
@@ -829,7 +835,7 @@ impl Predelay {
         (self.from, self.to, self.along) = (self.asked, self.asked, 0.0);
     }
 
-    fn reset(&mut self) {
+    pub fn reset(&mut self) {
         self.fresh = 0;
         self.land();
     }
@@ -842,11 +848,11 @@ impl Predelay {
         }
     }
 
-    // A sample in and the one from a predelay ago out. `shut` is a
-    // frozen room: what comes in then is not kept, or the last of it
-    // would come out into the room once that is let go.
+    /// A sample in and the one from a predelay ago out. `shut` is a
+    /// frozen room: what comes in then is not kept, or the last of it
+    /// would come out into the room once that is let go.
     #[inline]
-    fn next(&mut self, left: f32, right: f32, shut: bool) -> (f32, f32) {
+    pub fn next(&mut self, left: f32, right: f32, shut: bool) -> (f32, f32) {
         self.at = (self.at + 1) & self.mask;
         self.line[self.at] = match shut {
             true => [0.0; 2],

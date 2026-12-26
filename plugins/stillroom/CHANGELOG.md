@@ -2,6 +2,7 @@
 
 ## 0.6.1 (2026-12-26)
 
+- Pre-delay can be moved while it plays without a click, and is exact to the sample. It was one sample short.
 - Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.

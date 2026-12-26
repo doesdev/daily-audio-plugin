@@ -10,7 +10,7 @@ use kit::{
     joined, list, meter, range,
 };
 use kit_dsp::{
-    BandMix, Bands, Delay, Eq, EqBand, Follow, Match, OF_MIDDLE, Pitch, PitchRead, REST_HELD,
+    BandMix, Bands, Eq, EqBand, Follow, Match, OF_MIDDLE, Pitch, PitchRead, Predelay, REST_HELD,
     REST_KEEP, REST_MOVING, Reverb, Room, STILL_SURE, Smooth,
 };
 
@@ -287,7 +287,7 @@ pub struct Stillroom {
     before: Eq,
     after: Eq,
     eq_start: [[EqBand; EQ_EACH]; 2],
-    predelay: [Delay; 2],
+    predelay: Predelay,
     // Samples since the plugin was started or reset, counted round
     // the readings' spacing.
     since: usize,
@@ -363,7 +363,7 @@ impl Plugin for Stillroom {
             before: Eq::new(rate),
             after: Eq::new(rate),
             eq_start: [[EqBand::default(); EQ_EACH]; 2],
-            predelay: std::array::from_fn(|_| Delay::new(1)),
+            predelay: Predelay::new(48_000.0),
             since: 0,
             every: every(rate),
             reading: None,
@@ -431,8 +431,7 @@ impl Plugin for Stillroom {
             }
             eq.settle();
         }
-        let most = (0.2 * rate) as usize + 2;
-        self.predelay = std::array::from_fn(|_| Delay::new(most));
+        self.predelay = Predelay::new(rate);
         self.since = 0;
         self.every = every(rate);
         self.reading = None;
@@ -448,7 +447,7 @@ impl Plugin for Stillroom {
         self.reverb.reset();
         self.before.reset();
         self.after.reset();
-        self.predelay.iter_mut().for_each(Delay::reset);
+        self.predelay.reset();
         self.since = 0;
         self.reading = None;
         self.shape = None;
@@ -489,7 +488,7 @@ impl Plugin for Stillroom {
         let dark = block.value(DARK) / 100.0;
         let size = block.value(SIZE) / 100.0;
         let wander = block.value(WANDER) / 100.0;
-        let predelay = (block.value(PREDELAY) * 0.001 * self.rate).max(1.0);
+        self.predelay.ask(block.value(PREDELAY));
 
         let mut heard = 0.0f32;
         for ch in 0..block.inputs() {
@@ -528,16 +527,11 @@ impl Plugin for Stillroom {
             }
             self.since = (self.since + 1) % self.every;
             let feed = self.feed.next(feed(self.decay));
-            let mut sent = [0.0f32; 2];
-            for ch in 0..2 {
-                let line = &mut self.predelay[ch];
-                line.write(ins[ch] * feed);
-                sent[ch] = line.read(predelay);
-            }
+            let (left, right) = self.predelay.next(ins[0] * feed, ins[1] * feed, false);
             // Only what goes into the room is equalised before it,
             // and only what comes out of it after: the sound itself,
             // and what its pitch is read from, are as they came.
-            let (left, right) = self.before.next(sent[0], sent[1]);
+            let (left, right) = self.before.next(left, right);
             let (left, right) = self.reverb.next(left, right);
             let (left, right) = self.after.next(left, right);
             let wet = [left, right];

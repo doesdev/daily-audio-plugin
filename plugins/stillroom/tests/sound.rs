@@ -144,6 +144,37 @@ fn a_longer_room_is_only_a_little_louder() {
     }
 }
 
+// A low note into the room while the pre-delay is thrown about: what is
+// heard at the top is what the throwing made.
+#[test]
+fn a_moved_pre_delay_does_not_click() {
+    let top = |moves: bool| {
+        let n = RATE as usize * 2;
+        let input = tone(110.0, 0.0, n);
+        let mut runner = with(&[WET, (MOVING, 0.4), (HELD, 0.4), (PREDELAY, 20.0)]);
+        let out: Vec<f32> = input
+            .chunks(2400)
+            .enumerate()
+            .flat_map(|(at, part)| {
+                let ms = if moves && at % 2 == 1 { 113.0 } else { 20.0 };
+                runner.params[PREDELAY] = Stillroom::PARAMS[PREDELAY].normalized(ms);
+                runner
+                    .render(&[part.to_vec(), part.to_vec()], part.len(), 256)
+                    .remove(0)
+            })
+            .collect();
+        // What is left of a low note taken from itself a sample on,
+        // three times over, is next to nothing; of a step it is most.
+        let high: Vec<f32> = out
+            .windows(4)
+            .map(|x| x[3] - 3.0 * x[2] + 3.0 * x[1] - x[0])
+            .collect();
+        db(rms(&high[n / 2..n - 2400]) / rms(&out[n / 2..n - 2400]))
+    };
+    let (still, moved) = (top(false), top(true));
+    assert!(moved < -80.0, "{moved} dB, and {still} left alone");
+}
+
 #[test]
 fn dark_shortens_the_top_and_leaves_the_middle() {
     let flat = tilt(2.0, 0.0);
