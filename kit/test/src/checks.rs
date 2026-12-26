@@ -540,6 +540,42 @@ pub fn hiss_under_a_low_note<P: Plugin>(rate: f32, rendering: bool) -> f64 {
     20.0 * ((rough / 1.5).sqrt() / level).max(1e-12).log10()
 }
 
+// What one instance costs while it sounds: an effect as it hears the
+// signal, an instrument as it is played the phrase.
+fn cost_of_the_sound<P: Plugin>(rate: f32, block: usize) -> budget::Cost {
+    let audio = signals::sung(rate);
+    let notes = notes::<P>(rate);
+    // Where in the signal the instance being timed has got to.
+    let at = std::cell::Cell::new(0usize);
+    cost(
+        rate,
+        block,
+        &audio,
+        || {
+            at.set(0);
+            Runner::<P>::new(rate, block)
+        },
+        |runner, chunk| {
+            let start = at.get();
+            let here = start as u32..(start + chunk.len()) as u32;
+            for e in notes.iter().filter(|e| here.contains(&e.offset)) {
+                runner.push(Event {
+                    offset: e.offset - start as u32,
+                    ..*e
+                });
+            }
+            runner.run(
+                chunk.len(),
+                Transport::default(),
+                |_, s, into| into.copy_from_slice(&chunk[s..s + into.len()]),
+                |_, _, _| {},
+                |_| {},
+            );
+            at.set(start + chunk.len());
+        },
+    )
+}
+
 /// One instance costs under a tenth of a core on average, and no block
 /// takes over half its own length, at any rate and block size.
 pub fn is_within_budget<P: Plugin>() {
@@ -551,39 +587,7 @@ pub fn is_within_budget<P: Plugin>() {
 /// (`docs/decisions/0013`). No block may take over half its own
 /// length whatever the mean.
 pub fn is_within_a_mean_of<P: Plugin>(mean: f64) {
-    let over = budget::over_a_mean_of(mean, |rate, block| {
-        let audio = signals::sung(rate);
-        let notes = notes::<P>(rate);
-        // Where in the signal the instance being timed has got to.
-        let at = std::cell::Cell::new(0usize);
-        cost(
-            rate,
-            block,
-            &audio,
-            || {
-                at.set(0);
-                Runner::<P>::new(rate, block)
-            },
-            |runner, chunk| {
-                let start = at.get();
-                let here = start as u32..(start + chunk.len()) as u32;
-                for e in notes.iter().filter(|e| here.contains(&e.offset)) {
-                    runner.push(Event {
-                        offset: e.offset - start as u32,
-                        ..*e
-                    });
-                }
-                runner.run(
-                    chunk.len(),
-                    Transport::default(),
-                    |_, s, into| into.copy_from_slice(&chunk[s..s + into.len()]),
-                    |_, _, _| {},
-                    |_| {},
-                );
-                at.set(start + chunk.len());
-            },
-        )
-    });
+    let over = budget::over_a_mean_of(mean, cost_of_the_sound::<P>);
     assert!(
         over.is_empty(),
         "over the realtime budget:\n{}",
@@ -667,15 +671,26 @@ pub fn a_tail_costs_no_more_than_the_sound<P: Plugin>() {
         }
         runner
     };
-    let loud = cost(rate, block, &sound, || Runner::<P>::new(rate, block), run).mean;
+    let loud = cost_of_the_sound::<P>(rate, block).mean;
     let after = cost(rate, block, &silence, played, run).mean;
-    // Three times over, and a floor under it, leave room for a
-    // machine that is busy; denormals cost eight times and more.
-    let most = (loud * 3.0).max(0.002);
+    // Three times over, and a floor under it, leave room for a machine
+    // that is busy; denormals cost eight times and more. An instrument
+    // costs far more played than left to ring, so eight times its tail
+    // could hide under its notes: it is held to those, and to six
+    // times what it costs with nothing ever played.
+    let most = match P::INFO.midi_in {
+        true => {
+            let idle = cost(rate, block, &sound, || Runner::<P>::new(rate, block), run).mean;
+            loud.min(idle * 6.0)
+        }
+        false => loud * 3.0,
+    }
+    .max(0.002);
     assert!(
         after < most,
-        "silence after a sound costs {:.2}% of a core where the sound cost {:.2}%",
+        "silence after a sound costs {:.2}% of a core, over {:.2}%, where the sound cost {:.2}%",
         after * 100.0,
+        most * 100.0,
         loud * 100.0
     );
 }
@@ -825,6 +840,47 @@ pub fn nothing_is_put_on_a_half_that_was_silent<P: Plugin>(settings: &[(usize, f
         "the {name} were silent going in and came out at {}",
         loudest(&out)
     );
+}
+
+/// A plugin set by `settings` to bend the sound leaves it standing on
+/// nought. A curve that is not the same either way, or a sound that
+/// is not, comes out of a bend with an offset that moves with how loud
+/// it is: headroom gone, and a click wherever it is cut. The sound
+/// here is lopsided and has no offset of its own, on both halves, at
+/// three levels, and what comes out may have one 50 dB under itself
+/// and no more (`docs/tone.md`, "The offset").
+pub fn the_bend_leaves_no_offset<P: Plugin>(settings: &[(usize, f64)]) {
+    let second = RATE as usize;
+    let note = |gain: f64, turn: f64| -> Vec<f32> {
+        (0..3 * second)
+            .map(|i| {
+                let w = std::f64::consts::TAU * 110.0 * i as f64 / RATE as f64;
+                (gain * (w.sin() + 0.5 * (2.0 * w + turn).sin())) as f32
+            })
+            .collect()
+    };
+    for level in [-40.0f64, -20.0, -6.0] {
+        let gain = 10f64.powf(level / 20.0);
+        let mut runner = Runner::<P>::new(RATE, 256);
+        for &(index, plain) in settings {
+            runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
+        }
+        let input = [note(gain, 0.9), note(gain * 0.7, 2.2)];
+        let out = runner.render(&input, 3 * second, 256);
+        for (side, x) in out.iter().enumerate().take(2) {
+            // The last second, which holds a whole number of the notes.
+            let late = &x[2 * second..];
+            let n = late.len() as f64;
+            let stands = late.iter().map(|v| *v as f64).sum::<f64>() / n;
+            let loud = (late.iter().map(|v| (*v as f64).powi(2)).sum::<f64>() / n).sqrt();
+            let under = 20.0 * (stands.abs() / loud.max(1e-9)).max(1e-9).log10();
+            assert!(
+                under < -50.0,
+                "{settings:?} at {level} dB, side {side}: it stands at {stands:.5}, \
+                 {under:.0} dB of the sound"
+            );
+        }
+    }
 }
 
 /// An effect with a Mix, at no mix, gives back what it was given, as

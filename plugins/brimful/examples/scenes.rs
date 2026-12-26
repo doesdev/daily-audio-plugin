@@ -5,48 +5,21 @@
 //! made mix the demos play.
 
 use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PLAYING, PUSH, RIDE, ROUND};
-use kit::level::fraction_to_db;
-use kit::{Plugin, Runner};
+use kit_test::{scenes, signals};
 use std::fmt::Write;
 
-mod sounds;
-
-use sounds::{RATE, made_mix};
-
-// The page keeps a meter reading for each thirtieth of a second, and a
-// hundred and twenty of them.
-const BLOCK: usize = 1600;
-const MOMENTS: usize = 120;
+const RATE: f32 = 48_000.0;
 
 // The `tell` steps for the last four seconds up to `until` seconds of
 // the made mix at `settings`, louder by `louder` dB.
 fn tells(until: f32, louder: f32, settings: &[(usize, f64)]) -> String {
     let gain = 10f32.powf(louder / 20.0);
-    let mix: Vec<f32> = made_mix(until).into_iter().map(|v| v * gain).collect();
-    let mut runner = Runner::<Brimful>::new(RATE, BLOCK);
-    for &(index, plain) in LOUD_SET.iter().chain(settings) {
-        runner.params[index] = Brimful::PARAMS[index].normalized(plain);
-    }
-    runner.settle();
-    let blocks = mix.len() / BLOCK;
-    let mut said = Vec::new();
-    for b in 0..blocks {
-        let piece = mix[b * BLOCK..(b + 1) * BLOCK].to_vec();
-        runner.render(&[piece.clone(), piece], BLOCK, BLOCK);
-        if b + MOMENTS >= blocks {
-            let m = runner.meters();
-            let text = |f: f64| format!("\"{:.0}\"", fraction_to_db(f));
-            let levels: Vec<String> = m.iter().map(|v| format!("{v:.5}")).collect();
-            let mut texts = vec![text(m[0]), text(m[1])];
-            texts.resize(m.len(), "\"\"".to_string());
-            said.push(format!(
-                "[\"tell\",{{\"type\":\"meters\",\"levels\":[{}],\"levelTexts\":[{}]}}]",
-                levels.join(","),
-                texts.join(",")
-            ));
-        }
-    }
-    said.join(",")
+    let mix: Vec<f32> = signals::made_mix(RATE, until)
+        .into_iter()
+        .map(|v| v * gain)
+        .collect();
+    let all: Vec<(usize, f64)> = LOUD_SET.iter().chain(settings).copied().collect();
+    scenes::tells::<Brimful>(RATE, &mix, &all)
 }
 
 // The first preset's pushes and ceiling, which the scenes are drawn

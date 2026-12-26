@@ -747,6 +747,11 @@ fn serve(inner: &Inner, stop: &AtomicBool) {
     }
 }
 
+// Who answers for an instance that has gone.
+struct Nobody;
+
+impl Side for Nobody {}
+
 impl Drop for Desk {
     fn drop(&mut self) {
         self.inner.ending.store(true, Ordering::Release);
@@ -759,6 +764,12 @@ impl Drop for Desk {
         // and with it whatever waits to hear of it.
         let left = std::mem::take(&mut held(&self.inner.errands).waiting);
         drop(left);
+        // The side as well, and not whenever the last who holds `inner`
+        // lets go: that may be a thread of the side's own, waiting in
+        // `Main::fetch`, and what the side holds may be such as can
+        // only be ended here.
+        let side = std::mem::replace(&mut *held(&self.inner.side), Box::new(Nobody));
+        drop(side);
     }
 }
 
@@ -1184,6 +1195,34 @@ mod tests {
         std::thread::sleep(Duration::from_millis(10));
         drop(desk);
         assert_eq!(asked.join().unwrap(), None);
+    }
+
+    #[test]
+    fn a_side_is_let_go_of_on_the_hosts_thread_whoever_is_still_waiting() {
+        // Where it was let go of. What a side holds may be another
+        // maker's plugin, which can only be ended there.
+        struct Owns(Arc<Mutex<Option<ThreadId>>>);
+        impl Side for Owns {}
+        impl Drop for Owns {
+            fn drop(&mut self) {
+                *held(&self.0) = Some(std::thread::current().id());
+            }
+        }
+        let shared = Arc::new(Shared::new(&spec()));
+        let keep = Arc::new(Keep::new(|_| None));
+        let ended = Arc::new(Mutex::new(None));
+        let desk = Desk::start(Box::new(Owns(ended.clone())), &shared, &keep, 0);
+        let main = Hand(&desk.inner).main();
+        // One of its threads is waiting for an errand as the instance
+        // goes, and has hold of what the desk had.
+        let waits = std::thread::spawn(move || main.fetch(&AtomicBool::new(false), |_| ()));
+        within("the wait", || !held(&desk.inner.errands).waiting.is_empty());
+        let also = desk.inner.clone();
+        drop(desk);
+        let here = std::thread::current().id();
+        assert_eq!(*held(&ended), Some(here), "before the instance has gone");
+        assert_eq!(waits.join().unwrap(), None);
+        drop(also);
     }
 
     #[test]

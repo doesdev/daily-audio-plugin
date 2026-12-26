@@ -1,0 +1,5 @@
+/* Kit Dither's own look, over the kit's: its two settings are choices,
+   and take half the sheet each. */
+.kit-values {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

@@ -1,0 +1,10 @@
+[
+  {"name":"editor","values":{"input":0.8,"level":0.8,"bits_in":1,"bits_out":0.75}},
+  {"name":"light","theme":"light","values":{"dither":5,"input":0.8,"level":0.8,"bits_in":1,"bits_out":0.5}},
+  {"name":"held","values":{"dither":5,"input":0.8,"level":0.8,"bits_in":1,"bits_out":0.5},"steps":[["hover","[data-key=\"dither_shape\"]"]]},
+  {"name":"flat","values":{"dither":5,"dither_shape":0,"input":0.8,"level":0.8,"bits_in":1,"bits_out":0.5}},
+  {"name":"twice","values":{"dither":1,"input":0.8,"level":0.8,"bits_in":0.5,"bits_out":0.75}},
+  {"name":"twice-light","theme":"light","values":{"dither":5,"input":0.8,"level":0.8,"bits_in":0.5,"bits_out":0.5}},
+  {"name":"off","values":{"dither":0,"input":0.8,"level":0.8,"bits_in":1,"bits_out":1}},
+  {"name":"dense","theme":"light","values":{"dither":5,"input":0.8,"level":0.8,"bits_in":1,"bits_out":0.5},"steps":[["click",".kit-density"],["click",".kit-density"],["away"]]}
+]

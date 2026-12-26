@@ -20,6 +20,7 @@ mod band_ride;
 mod bands;
 mod ceiling;
 mod correlation;
+mod coupling;
 mod delay;
 mod dither;
 mod eq;
@@ -27,6 +28,7 @@ mod follow;
 mod follower;
 mod frames;
 mod habit;
+mod held;
 mod inductor;
 mod least;
 mod level_match;
@@ -49,6 +51,7 @@ mod transient_reference;
 mod transient_split;
 mod tube;
 mod valve_loop;
+mod wait;
 
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
 pub use bands::{
@@ -56,6 +59,7 @@ pub use bands::{
 };
 pub use ceiling::{CEILING_MARGIN_DB, Ceiling, Release};
 pub use correlation::Correlation;
+pub use coupling::Coupling;
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use eq::{
@@ -66,6 +70,7 @@ pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, 
 pub use follower::Follower;
 pub use frames::{Frames, Spectra};
 pub use habit::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
+pub use held::Held;
 pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,
@@ -93,6 +98,7 @@ pub use valve_loop::{
     CONDUCTS, DEEPEST, EMISSION_KNEE, HISS, LEAST_Q, ValveLoop, follows_in, held_under, loop_gain,
     tank_q,
 };
+pub use wait::Wait;
 
 /// A number so small it is silence, added and taken away again so a
 /// decaying filter never slows to a crawl on denormals.

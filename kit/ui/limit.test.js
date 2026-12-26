@@ -1,8 +1,12 @@
-// What the Ceiling tab says of how the ceiling is held, playing and
-// in a file.
+// The parts of a limiter's page: what is said of how a ceiling is held,
+// playing and in a file, and of a ridden band.
 
 import test from 'mvt'
-import { DEPTHS, heldOf, costSaid, leversOf } from './held.js'
+import {
+  DEPTHS, bandSaid, costSaid, dbOf, heldOf, leanOf, leanSaid, leversOf
+} from './limit.js'
+
+const COSTS = [3, 5, 13]
 
 const [LIGHT, FAIR, , PRISTINE] = DEPTHS.map((_, depth) => depth)
 
@@ -23,7 +27,7 @@ test('it is news only where the file is not what is heard', (assert) => {
   ]
 
   cases.forEach(([playing, follows, file, news, starts]) => {
-    const said = costSaid(heldOf(playing, follows, file))
+    const said = costSaid(heldOf(playing, follows, file), COSTS)
     assert.is(said.news, news, `${playing} ${follows} ${file}`)
     assert.true(said.file[0].startsWith(starts), said.file[0])
   })
@@ -31,7 +35,7 @@ test('it is news only where the file is not what is heard', (assert) => {
 
 test('each depth says what it costs, in full and in short', (assert) => {
   DEPTHS.forEach((_, depth) => {
-    const [full, short] = costSaid(heldOf(depth, true, depth)).playing
+    const [full, short] = costSaid(heldOf(depth, true, depth), COSTS).playing
     assert.true(full.length > short.length && short.length > 0, full)
     assert.true(full.endsWith(short) || depth === LIGHT, full)
   })
@@ -54,3 +58,33 @@ test('each line has its lever, and a file\'s only where it differs',
         { playing: under, file: beside })
     })
   })
+
+test('what a way costs is said in the plugin\'s own figures', (assert) => {
+  const said = (costs) => costSaid(heldOf(2, true, 2), costs).playing[1]
+
+  assert.is(said([3, 5, 13]), '32 ms later, 5 times the cost.')
+  assert.is(said([4, 9, 30]), '32 ms later, 9 times the cost.')
+})
+
+test('a band says where it reaches and how hard it is pushed', (assert) => {
+  const at = { lowTo: 250, middleTo: 3500 }
+
+  assert.is(bandSaid(0, { ...at, push: 4.1 }), 'to 250 Hz, pushed 4.1 dB')
+  assert.is(bandSaid(1, { ...at, push: 0 }), 'to 3.5 kHz, not pushed')
+  assert.is(bandSaid(2, { ...at, push: -2 }), 'from 3.5 kHz, pulled 2.0 dB')
+})
+
+test('a band says where it now sits in the balance', (assert) => {
+  const cases = [
+    [0.5, 0, 'in its place'],
+    [0.25, -6, '6.0 dB lower in the balance'],
+    [0.625, 3, '3.0 dB higher in the balance']
+  ]
+
+  cases.forEach(([share, db, words]) => {
+    assert.is(leanOf(share), db)
+    assert.is(leanSaid(leanOf(share)), words)
+  })
+  assert.is(dbOf(1), 0)
+  assert.is(dbOf(0.5), -30)
+})

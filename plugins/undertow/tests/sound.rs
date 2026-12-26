@@ -603,3 +603,17 @@ fn only_the_bass_between_the_edges_pushes_and_the_sound_is_not_filtered() {
     );
     assert!(worst(&cut.0, &bass) < 1e-4, "the middle is not filtered");
 }
+
+#[test]
+fn what_the_valve_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and pushed into a valve set as lopsided as it goes.
+    the_bend_leaves_no_offset::<Undertow>(&[]);
+    the_bend_leaves_no_offset::<Undertow>(&[
+        (undertow::GAIN_IN, 12.0),
+        (undertow::TUBE_STAGE, 0.0),
+        (undertow::TUBE_BIAS, 60.0),
+        (undertow::TUBE_GRID, 60.0),
+        (undertow::TUBE_BLOOM, 40.0),
+    ]);
+}

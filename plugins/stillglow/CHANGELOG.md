@@ -1,5 +1,9 @@
 # Stillglow: what changed
 
+## 0.2.1 (2026-12-25)
+
+- A held note no longer drifts off centre as it glows. Leaning the valve left a steady offset under the note, too low to hear and largest here of any plugin with this valve, that took headroom and could click where a clip was cut. The glow is the same. With Match on, the level can move by a small part of a dB, since the offset is no longer counted as loudness.
+
 ## 0.2.0 (2026-12-25)
 
 - It can send its sound to any other DAP plugin that listens to a sidechain, with nothing routed in the host. A new button at the top switches it on and has the level, the name the others see and a mix by band of what is sent. Off until you ask, and what you hear is not changed.

@@ -338,7 +338,7 @@ pub fn signal(
 }
 
 /// The kit's own page, the same for every plugin.
-const KIT: [kit::Asset; 5] = [
+const KIT: [kit::Asset; 6] = [
     (
         "/index.html",
         "text/html",
@@ -359,6 +359,11 @@ const KIT: [kit::Asset; 5] = [
         "/kit/kit.js",
         "text/javascript",
         include_str!("../../ui/kit.js"),
+    ),
+    (
+        "/kit/limit.js",
+        "text/javascript",
+        include_str!("../../ui/limit.js"),
     ),
 ];
 
@@ -525,6 +530,7 @@ mod tests {
             ("/kit/kit.js", Some("text/javascript")),
             ("/kit/kit.css", Some("text/css")),
             ("/kit/look.css", Some("text/css")),
+            ("/kit/limit.js", Some("text/javascript")),
             ("/kit/fonts.css", Some("text/css")),
             ("/main.js", Some("text/javascript")),
             ("/test.js", None),

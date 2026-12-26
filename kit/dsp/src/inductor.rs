@@ -38,6 +38,7 @@
 //! It bends the sound, so a plugin runs it through the kit's
 //! oversampler (`docs/quality.md`).
 
+use crate::Coupling;
 use std::f64::consts::PI;
 
 /// How the coil is set. `size` is in hertz; the rest 0 to 1.
@@ -153,6 +154,9 @@ pub struct Inductor {
     iron: f32,
     // Whether what the band adds is taken off a second winding.
     tapped: bool,
+    // What keeps a shelf, and that winding, from leaving the sound
+    // standing off nought.
+    coupling: Coupling,
     // What the circuit remembers: the flux in the coil and the
     // charge on the capacitor, each as the filter's sum.
     flux: f64,
@@ -183,6 +187,7 @@ impl Inductor {
             push: 0.0,
             iron: 0.0,
             tapped: false,
+            coupling: Coupling::new(rate),
             flux: 0.0,
             charge: 0.0,
             full: 0.0,
@@ -203,6 +208,7 @@ impl Inductor {
         self.lag = 0.0;
         self.at = 0.0;
         self.reach = 0.0;
+        self.coupling.reset();
     }
 
     /// Whether what the band adds to the sound, or takes from it, is
@@ -212,7 +218,10 @@ impl Inductor {
     /// and no more than a winding in air would get (`COIL_FLOOR`)
     /// when full. So a tapped band gives way as the core fills, where
     /// a plain one stays as tall and only moves. Quiet, the two are
-    /// the same band to the sample.
+    /// the same band to the sample. How much is passed moves within
+    /// each swing, which would leave a lopsided sound standing off
+    /// nought; no winding passes a steady level, so that is taken off
+    /// (`Coupling`).
     pub fn tapped(&mut self, tapped: bool) {
         self.tapped = tapped;
     }
@@ -242,6 +251,10 @@ impl Inductor {
                 (g * amp.sqrt(), k, amp * amp, lift, 1.0 - amp * amp)
             }
         };
+        if !self.tapped && self.low == 0.0 {
+            // Not run on a bell: a shelf made of one starts afresh.
+            self.coupling.reset();
+        }
         self.push = coil_push(coil, hz);
         self.iron = coil.iron.clamp(0.0, 1.0);
     }
@@ -326,6 +339,9 @@ impl Inductor {
             current = hard * flux - stiff * lag / (1.0 + stiff);
         }
         let across = g * current + self.charge;
+        // The voltage that moves the flux, which never stands off
+        // nought for long: the flux would run away.
+        let moves = (flux - self.flux) / g;
         self.flux = 2.0 * flux - self.flux;
         self.charge = 2.0 * across - self.charge;
         self.full = full;
@@ -333,11 +349,26 @@ impl Inductor {
         self.at = flux;
         self.reach = (flux * self.push + beside).hypot(around);
         let plain = self.through * x + self.lift * current + self.low * across;
-        let out = match self.tapped {
-            // Through a second winding: what the band adds comes by
-            // way of the core, which passes less of it the fuller it
-            // is, down to what a winding in air would get.
-            true => x + (plain - x) / (1.0 + (1.0 / floor - 1.0) * full),
+        // A bell is never taken off the capacitor, and stands on nought
+        // by itself. What a shelf leaves standing is taken off, and so
+        // is what a second winding does.
+        let out = match self.tapped || self.low != 0.0 {
+            true => {
+                let lift = plain - x;
+                // Through a second winding what the band adds comes by
+                // way of the core, which passes less of it the fuller
+                // it is, down to what a winding in air would get.
+                let passed = match self.tapped {
+                    true => lift / (1.0 + (1.0 / floor - 1.0) * full),
+                    false => lift,
+                };
+                // Steel's losses move with the swing too, and leave an
+                // offset on the capacitor. What the lift would be with
+                // none is what the sound itself put there.
+                let clean = x - moves - self.k * current;
+                let came = lift + self.low * (clean - across);
+                x + passed - self.coupling.standing(came, passed)
+            }
             false => plain,
         };
         match out.is_finite() {
@@ -368,6 +399,7 @@ impl crate::Bend for Inductor {
     // charge are the sound's own and stay.
     fn retune(&mut self, rate: f32) {
         self.rate = (rate as f64).max(1.0);
+        self.coupling.retune(rate);
         let (band, coil) = (self.band, self.coil);
         self.set(&band, &coil);
     }
@@ -1214,6 +1246,94 @@ mod tests {
             (low(false, 0.0) - plain).abs() < 1.0,
             "the plain one: {plain}"
         );
+    }
+
+    #[test]
+    fn a_second_winding_leaves_nothing_standing_however_full_the_core() {
+        // A lopsided note fills the core further one way than the
+        // other, and a winding on a core passes no steady level.
+        for (level, iron) in [(0.1, 0.3), (0.5, 0.3), (0.5, 1.0), (2.0, 1.0)] {
+            let mut made = Inductor::new(RATE);
+            let band = CoilBand {
+                kind: CoilKind::LowShelf,
+                hz: 100.0,
+                gain_db: 12.0,
+                q: 0.7,
+            };
+            made.set(&band, &coil(1.0, 500.0, iron));
+            made.tapped(true);
+            let n = RATE as usize;
+            let (mut sum, mut power) = (0.0f64, 0.0f64);
+            for i in 0..3 * n {
+                let w = 2.0 * PI * 55.0 * i as f64 / RATE as f64;
+                let x = level * (w.sin() + 0.5 * (2.0 * w + 0.9).sin());
+                let y = made.next(x as f32) as f64;
+                if i >= 2 * n {
+                    sum += y;
+                    power += y * y;
+                }
+            }
+            let under = 20.0 * (sum.abs() / n as f64 / (power / n as f64).sqrt()).log10();
+            assert!(under < -60.0, "{level} on {iron}: {under:.0} dB");
+        }
+    }
+
+    #[test]
+    fn a_steel_shelf_leaves_nothing_standing_and_nor_does_any_other_band() {
+        // Steel's losses move with the swing, and on a lopsided note
+        // that leaves the capacitor standing off nought. A shelf is
+        // taken off the capacitor; a bell never is.
+        for kind in [CoilKind::LowShelf, CoilKind::HighShelf, CoilKind::Bell] {
+            for (gain_db, iron) in [(12.0, 1.0), (-12.0, 1.0), (12.0, 0.3), (12.0, 0.0)] {
+                for hz in [100.0, 1000.0] {
+                    let mut made = Inductor::new(RATE);
+                    let band = CoilBand {
+                        kind,
+                        hz,
+                        gain_db,
+                        q: 0.7,
+                    };
+                    made.set(&band, &coil(1.0, 500.0, iron));
+                    let n = RATE as usize;
+                    let (mut sum, mut power) = (0.0f64, 0.0f64);
+                    for i in 0..3 * n {
+                        let w = 2.0 * PI * 110.0 * i as f64 / RATE as f64;
+                        let x = 0.5 * (w.sin() + 0.5 * (2.0 * w + 0.9).sin());
+                        let y = made.next(x as f32) as f64;
+                        if i >= 2 * n {
+                            sum += y;
+                            power += y * y;
+                        }
+                    }
+                    let loud = (power / n as f64).sqrt();
+                    let under = 20.0 * (sum.abs() / n as f64 / loud).max(1e-12).log10();
+                    assert!(under < -60.0, "{band:?} on {iron}: {under:.0} dB");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_second_winding_leaves_the_low_notes_where_they_were() {
+        // Quiet, a tapped band is the plain one in time as well as in
+        // level: a plain filter against the offset would turn 20 Hz by
+        // six degrees, a tenth of the lift.
+        let band = CoilBand {
+            kind: CoilKind::LowShelf,
+            hz: 100.0,
+            gain_db: 12.0,
+            q: 0.7,
+        };
+        let (mut plain, mut tapped) = (Inductor::new(RATE), Inductor::new(RATE));
+        plain.set(&band, &coil(0.7, 500.0, 0.0));
+        tapped.set(&band, &coil(0.7, 500.0, 0.0));
+        tapped.tapped(true);
+        let mut off = 0.0f32;
+        for i in 0..2 * RATE as usize {
+            let x = 0.001 * (2.0 * PI * 20.0 * i as f64 / RATE as f64).sin() as f32;
+            off = off.max((plain.next(x) - tapped.next(x)).abs());
+        }
+        assert!(off < 4e-6, "off by {off}");
     }
 
     #[test]

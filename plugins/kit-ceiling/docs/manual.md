@@ -1,0 +1,105 @@
+# Kit Ceiling
+
+Kit Ceiling is a level nothing goes past, between the samples either. That is all it does. It is the ceiling Brimful ends in, on its own, with the same four ways of holding it: a gain that looks ahead, or the least change to the sound that will hold it, at three depths. Put it last on a master, after whatever you make it loud with, or on a bus as a safety. It is free, and it stays free.
+
+![The editor, with a made mix driven 9 dB into it](images/editor.png)
+
+## Getting started
+
+1. Put Kit Ceiling last, or last but for a dither.
+2. Set **Ceiling** to where the sound may reach. -1.0 dB is what streaming services ask for. It opens at 0 dB, full scale, and does nothing to what stays under it but take off the very top, above 20 kHz, which is how it holds between the samples.
+3. If the sound is not yet loud enough, turn up the **Level** knob. With its rings linked it drives harder and brings the ceiling down by as much, so you hear what it does at one loudness. Unlink them to drive harder and keep the ceiling where it is.
+4. If you hear the bass or a held note roughen, lengthen **Release**, or move **Playing** off Light.
+
+### The picture
+
+The glass is the last four seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
+
+Drag the picture up or down to move the ceiling.
+
+![The ceiling held: its line and its words are purple](images/ceiling.png)
+
+![At rest](images/resting.png)
+
+### Setting things
+
+Drag a number up or down to change it; hold Shift for fine moves; double-click it to type a value, or its line to go back to the default. While you hold a setting its range and default are shown under it, and the foot of the sheet says what the one under the pointer does. Beside the name is the preset that is loaded: press it for the others and to save your own. The arrows undo and redo, and **A B** flips between two sets of settings.
+
+## The settings
+
+**Ceiling** is the level nothing goes past, from -24 to 0 dB. It is also the outer ring of the Level knob. Both sides take the one gain, so the picture between the speakers does not move.
+
+**True peak** holds the ceiling between the samples too, where a converter or an MP3 draws the wave higher than any sample stands. It is on by default. It reads 32 times finer than the standard meter does, and holds to the standard meter too. To do that it takes off what lies above 92% of the way to the top of the sample rate, which is above 20.3 kHz at 44.1 kHz and 22 kHz at 48 kHz. Off, the ceiling holds at the samples, and a sound under it goes through to the bit.
+
+**Release** is how long the gain takes to come back after a peak, from None to 500 ms. At **None**, where it opens, it comes back as fast as it fell. That keeps the most level, but on a loud held bass the gain moves with every wave of it, which bends it. Longer leaves the bass clean and the sound lower for as long. On a steady 50 Hz tone 3 dB over the ceiling, what is added to it stands 23 dB under it at None, 42 dB under at 100 ms and 54 dB under at 500 ms. It is for Light. Past Light the ceiling's own gain is left with next to nothing to do, and Release with it.
+
+![Release at 150 ms: what is taken is let go slowly](images/release.png)
+
+### How it is held
+
+**Playing** and **Rendering** are how the ceiling is held while you play and in a file your host makes, each a line of four notches.
+
+**Light** is a gain: when a drum goes over, everything is turned down with it for a few milliseconds. It costs little, and it is where Kit Ceiling opens.
+
+**Fair**, **Fine** and **Pristine** hold what goes over by the least change that will hold it, worked out a fiftieth of a second at a time and put where the sound itself is loud enough to hide it. What rides on the drum stays where it was, and the sides keep their detail. They differ in how much work each moment is given: a tenth of it, a third, and all of it. All three are about 32 ms later than Light, and on a sound that is over the ceiling all the time they cost about 4, 9 and 26 times as much. Pristine can take half of a processor core at 48 kHz, and all of one at 96 kHz, where it may break up while playing. A file made with it only takes longer.
+
+![Playing at Fine, and the file as heard](images/fine.png)
+
+Under each line is what it costs in short, and its lever:
+
+- **Ahead**, at Light, is how far the ceiling looks ahead, from 0.5 to 10 ms: 3 ms by default. Its gain falls over the whole of that before a peak. Shorter moves faster, longer is gentler on the bass. It is part of Kit Ceiling's latency.
+- **Spare tones**, past Light, is how much less of the change is put under a voice or a held note than under noise as loud, from 0 to 18 dB: 18 by default. At 0 loudness alone says where the change goes.
+
+The round button between the lines is **File as heard**. On, as it opens, a file is what you heard, to the last bit. Off, or once you choose a notch on Rendering, a file is made its own way whatever you play, and Kit Ceiling says so in yellow, since the file is then not what you are hearing. To hear it first, play at its notch.
+
+![Light to play, Pristine to a file, said in yellow](images/apart.png)
+
+![The same in the light theme](images/apart-light.png)
+
+Between Fair, Fine and Pristine you can change as it plays. Going to or from Light changes the latency, so your host may restart the plugin.
+
+### Hear and level
+
+**Hear** plays **Out**, what goes on, or **Taken**, only what the ceiling took off, at the level it went.
+
+**Input** and **Link levels** are the knob on the glass. The inner ring is Input, how hard the sound is driven into the ceiling, from -24 to +24 dB. **Link levels** is the round button at its foot: on, turning one ring up brings the other down by as much. The link is the editor's: automation of Input from your host moves Input alone.
+
+**Match** holds the level going out to the level coming in, so more drive is heard for what it does and not for being louder. It only ever turns the sound down, so the ceiling holds.
+
+**Bypass** passes the sound through unchanged, as late as Kit Ceiling is. It is the On button at the top right, and your host's own bypass.
+
+There is no Mix. Sound mixed back in after a ceiling would go past it.
+
+### Latency
+
+At its defaults Kit Ceiling is 7.7 ms late at 48 kHz: 3 ms of looking ahead, and the reading between the samples. Past Light it is 39.7 ms late. Your host is told, and keeps the track in time.
+
+## Good to know
+
+**With a dither after it.** Kit Dither, or any dither, can move a sample a very little way past the ceiling: at most 0.005 dB at 16 bits. If that matters, set the ceiling 0.01 dB lower.
+
+**With Kit Limiter before it.** Set Kit Limiter's **Catch** to Off and the two ceilings to the same level: its bands bring the mix up, and this holds it. The two and Kit Dither in a row at Brimful's settings do what Brimful does.
+
+**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter whose filters are short can read a little high near the top of the range. Kit Ceiling holds to the standard meter and to one 32 times finer.
+
+## Sending
+
+Any DAP plugin that listens to a sidechain can listen to Kit Ceiling, with nothing routed in the host. Press the button at the top with a dot and two waves, and switch **Send** on there. In the other plugin's Sidechain sheet choose Sent, and pick Kit Ceiling from the list. Picking it there also works on its own: Kit Ceiling is then switched on for you.
+
+What you hear from Kit Ceiling is not changed. **Send level** is how loud it is sent, from -24 to +24 dB. **Send mix** is what is sent: at 100% what Kit Ceiling makes, at 0% the sound that came in, and between them a blend. Double-click the strip to cut it into bands, up to six, and drag each up or down to give it a mix of its own. More than one band sends it 5 to 40 ms later, which the sheet says; one band adds nothing.
+
+**Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Ceiling". Beside Send the sheet says who takes it.
+
+What is sent lines up with the song by itself. It can arrive a little late, by Kit Ceiling's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+
+In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 3 dB is 3 dB everywhere, and a value past another's range stops at its end.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project.
+
+![The editor at its densest, in the light theme](images/dense.png)
+
+![The editor in the light theme](images/light.png)

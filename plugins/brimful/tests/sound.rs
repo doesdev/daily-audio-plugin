@@ -4,11 +4,11 @@
 use brimful::{
     AHEAD, BAND_LEVELS, Brimful, CEILING_GAIN, DITHER, GAIN_IN, HEAR, HEAR_LOW, HEAR_OUT,
     HEAR_TAKEN, HIGHEST, HOLD, INTEGRATED, LEAN, LOUDNESS_RANGE, LOUDNESS_SPAN, MATCH, MIX,
-    MOMENTARY, OUTPUT, PEAK_SPAN, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM,
-    TARGET, TRUE_PEAK, lean_told, read,
+    MOMENTARY, OUTPUT, PUSH, RANGE_SPAN, RESTART, RIDE, ROUND, SHAPE, SHORT_TERM, TARGET,
+    TRUE_PEAK,
 };
 use brimful::{DEPTHS, FILE, FOLLOW, LIGHT, PLAYING, PRISTINE, TONES};
-use kit::level::fraction_to_db;
+use kit::level::{PEAK_SPAN, fraction_to_db, lean_told, read};
 use kit::{Param, Plugin, Runner, Transport};
 use kit_dsp::Loudness;
 
@@ -47,40 +47,9 @@ fn sum(a: &[f32], b: &[f32]) -> Vec<f32> {
     a.iter().zip(b).map(|(x, y)| x + y).collect()
 }
 
-// A loud bar of a mix: a kick on every beat over a held bass, a snare
-// on two and four, hats on the half beat and two notes held. Its
-// highest sample is at full scale.
+// A loud bar of a mix, its highest sample at full scale.
 fn made_mix(seconds: f32) -> Vec<f32> {
-    let n = (seconds * RATE) as usize;
-    let mut seed = 0x2545_F491u32;
-    let mut noise = move || {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        seed as f32 / u32::MAX as f32 * 2.0 - 1.0
-    };
-    let x: Vec<f32> = (0..n)
-        .map(|i| {
-            let t = i as f32 / RATE;
-            let beat = (t * 2.0).fract() / 2.0;
-            let half = (t * 4.0).fract() / 4.0;
-            let bar = (t / 2.0).fract() * 2.0;
-            let kick = (std::f32::consts::TAU * 55.0 * beat).sin() * (-beat * 25.0).exp();
-            let bass = 0.45 * (std::f32::consts::TAU * 41.2 * t).sin();
-            let snare = if (0.5..1.0).contains(&bar) || bar >= 1.5 {
-                0.35 * noise() * (-(bar.fract() * 2.0).fract() * 30.0).exp()
-            } else {
-                0.0
-            };
-            let hats = 0.12 * noise() * (-half * 60.0).exp();
-            let keys = 0.15
-                * ((std::f32::consts::TAU * 440.0 * t).sin()
-                    + (std::f32::consts::TAU * 659.3 * t).sin());
-            kick + bass + snare + hats + keys
-        })
-        .collect();
-    let top = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-    x.into_iter().map(|v| v / top).collect()
+    kit_test::signals::made_mix(RATE, seconds)
 }
 
 fn level_of(x: &[f32], hz: f64) -> f64 {

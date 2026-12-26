@@ -286,3 +286,17 @@ fn matched_it_goes_out_as_loud_as_it_came_in() {
     let off = db(went / came);
     assert!(off.abs() < 1.0, "matched, it is {off} dB off");
 }
+
+#[test]
+fn what_the_valve_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and pushed into a valve set as lopsided as it goes.
+    the_bend_leaves_no_offset::<Cleave>(&[]);
+    the_bend_leaves_no_offset::<Cleave>(&[
+        (cleave::GAIN_IN, 12.0),
+        (cleave::TUBE_STAGE, 0.0),
+        (cleave::TUBE_BIAS, 60.0),
+        (cleave::TUBE_GRID, 60.0),
+        (cleave::TUBE_BLOOM, 40.0),
+    ]);
+}

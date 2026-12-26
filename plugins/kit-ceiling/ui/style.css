@@ -1,0 +1,15 @@
+/* Kit Ceiling's own look, over the kit's: how the ceiling is held,
+   playing and in a file, each a line of four notches with a link
+   between them, then the ceiling, its release and true peak. */
+.kit-values {
+  grid-template-columns: minmax(0, 185fr) 34px minmax(0, 185fr)
+    minmax(0, 100fr) minmax(0, 100fr) 190px;
+  column-gap: 16px;
+  align-items: start;
+}
+
+/* The two lines are narrow here, so each says what it costs in short:
+   the whole of it would stand three lines deep and move the sheet. */
+.kit-way-full { display: none; }
+.kit-way-short { display: inline; }
+.kit-way .kit-way-cost { min-height: 14px; }

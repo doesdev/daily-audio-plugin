@@ -291,3 +291,21 @@ fn lifts_stacked_and_pushed_past_all_sense_stop_at_a_ceiling() {
     let peak = out.iter().fold(0.0f32, |m, s| m.max(s.abs()));
     assert!(peak <= 8.0, "it peaks at {peak}");
 }
+
+#[test]
+fn what_a_steel_shelf_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and with a low shelf on steel pushed as far as it
+    // goes, with nothing else filling the core.
+    the_bend_leaves_no_offset::<Ballast>(&[]);
+    the_bend_leaves_no_offset::<Ballast>(&[
+        (ballast::ON, 1.0),
+        (ballast::BAND + ballast::SHAPE, 1.0),
+        (ballast::BAND + ballast::HZ, 100.0),
+        (ballast::BAND + ballast::GAIN, 12.0),
+        (ballast::DRIVE, 100.0),
+        (ballast::SIZE, 500.0),
+        (ballast::IRON, 100.0),
+        (ballast::KEYED, 0.0),
+    ]);
+}

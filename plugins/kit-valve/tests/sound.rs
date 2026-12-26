@@ -248,3 +248,17 @@ fn it_is_as_late_as_the_manual_says() {
     runner.settle();
     assert_eq!(runner.latency(), 65);
 }
+
+#[test]
+fn what_the_valve_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and pushed into a valve set as lopsided as it goes.
+    the_bend_leaves_no_offset::<KitValve>(&[]);
+    the_bend_leaves_no_offset::<KitValve>(&[
+        (kit_valve::GAIN_IN, 12.0),
+        (kit_valve::TUBE_STAGE, 0.0),
+        (kit_valve::TUBE_BIAS, 60.0),
+        (kit_valve::TUBE_GRID, 60.0),
+        (kit_valve::TUBE_BLOOM, 40.0),
+    ]);
+}

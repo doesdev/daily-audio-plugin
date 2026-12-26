@@ -9,11 +9,11 @@
 //! the ceiling took. Under them, how loud what goes out is, against a
 //! target, and last of all, if asked, dither to the file's word length.
 
-use kit::level::{db_to_gain, peak, to_fraction};
+use kit::level::{PEAK_SPAN, db_to_gain, lean_told, peak, to_fraction, told};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range, toggle};
 use kit_dsp::{
-    BandMix, BandRide, Bands, Ceiling, Depth, Dither, DitherShape, LeastChange, Loudness, Match,
-    RIDE_BANDS, RideShape, Smooth,
+    BandMix, BandRide, Bands, Depth, Dither, DitherShape, Held, Loudness, Match, RIDE_BANDS,
+    RideShape, Smooth, Wait,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -59,27 +59,10 @@ pub const TONES: usize = 37;
 /// How the ceiling is held in a file, when it does not follow.
 pub const FILE: usize = 38;
 
-/// The four ways the ceiling is held. Light is a gain that looks
-/// ahead. The other three are the least change that holds it
-/// (`kit_dsp::LeastChange`) at a tenth, a third and all of its work.
-pub const DEPTHS: [&str; 4] = ["Light", "Fair", "Fine", "Pristine"];
-pub const LIGHT: usize = 0;
-pub const PRISTINE: usize = 3;
-
-/// Which of `DEPTHS` holds the ceiling: what is played, and in a
-/// render the file's own where it does not follow.
-pub const fn depth_held(rendering: bool, playing: usize, follows: bool, file: usize) -> usize {
-    if rendering && !follows { file } else { playing }
-}
-
-const fn depth_of(held: usize) -> Option<Depth> {
-    match held {
-        0 => None,
-        1 => Some(Depth::Fair),
-        2 => Some(Depth::Fine),
-        _ => Some(Depth::Pristine),
-    }
-}
+/// The four ways the ceiling is held (`kit::HELD_WAYS`).
+pub const DEPTHS: [&str; 4] = kit::HELD_WAYS;
+pub const LIGHT: usize = kit::HELD_LIGHT;
+pub const PRISTINE: usize = kit::HELD_PRISTINE;
 
 // What Hear plays.
 pub const HEAR_OUT: usize = 0;
@@ -101,7 +84,7 @@ pub const LEAN: usize = 9;
 /// How loud what goes out is, as a meter reads it: over the last
 /// 400 ms, the last three seconds and the whole pass, in LUFS; how far
 /// that has moved, in loudness units; and the highest true peak, in
-/// dB. Each is sent as its share of its span (`told`).
+/// dB. Each is sent as its share of its span (`kit::level::told`).
 pub const MOMENTARY: usize = 12;
 pub const SHORT_TERM: usize = 13;
 pub const INTEGRATED: usize = 14;
@@ -109,72 +92,11 @@ pub const LOUDNESS_RANGE: usize = 15;
 pub const HIGHEST: usize = 16;
 
 /// The spans the loudness readings are sent across, as Kit Meters
-/// sends them: loudness in LUFS, its range in loudness units, the true
-/// peak in dB.
+/// sends them: loudness in LUFS, its range in loudness units.
 pub const LOUDNESS_SPAN: (f32, f32) = (-70.0, 5.0);
 pub const RANGE_SPAN: (f32, f32) = (0.0, 30.0);
-pub const PEAK_SPAN: (f32, f32) = (-60.0, 6.0);
-
-/// A reading as the share of its span it is. Nothing at all is
-/// nought.
-pub fn told(reading: f32, (from, to): (f32, f32)) -> f64 {
-    match reading.is_finite() {
-        true => ((reading - from) / (to - from)).clamp(0.0, 1.0) as f64,
-        false => 0.0,
-    }
-}
-
-/// A share back as its reading, or none for nothing at all.
-pub fn read(share: f64, (from, to): (f32, f32)) -> Option<f32> {
-    (share > 0.0).then_some(from + share as f32 * (to - from))
-}
-
-/// How far a lean is told either way, in dB: the meter's fraction is
-/// `(lean + LEAN_DB) / (2 * LEAN_DB)`.
-pub const LEAN_DB: f32 = 12.0;
-
-/// A lean in dB as its meter tells it.
-pub fn lean_told(db: f32) -> f64 {
-    (((db + LEAN_DB) / (2.0 * LEAN_DB)).clamp(0.0, 1.0)) as f64
-}
-
 // How fast a moved drive is followed, in ms.
 const EASE_MS: f32 = 20.0;
-
-// A sound made to wait a fixed number of samples: what went in that
-// long ago comes out. Wrapped by a compare, which costs a great deal
-// less than a remainder at every sample.
-struct Waiting {
-    ring: Vec<f32>,
-    at: usize,
-}
-
-impl Waiting {
-    fn new(late: usize) -> Self {
-        Self {
-            ring: vec![0.0; late],
-            at: 0,
-        }
-    }
-
-    #[inline]
-    fn next(&mut self, x: f32) -> f32 {
-        if self.ring.is_empty() {
-            return x;
-        }
-        let out = std::mem::replace(&mut self.ring[self.at], x);
-        self.at = if self.at + 1 == self.ring.len() {
-            0
-        } else {
-            self.at + 1
-        };
-        out
-    }
-
-    fn reset(&mut self) {
-        self.ring.fill(0.0);
-    }
-}
 
 pub struct Brimful {
     rate: f32,
@@ -192,20 +114,17 @@ pub struct Brimful {
     follows: bool,
     file_at: usize,
     ride: BandRide,
-    ceiling: Ceiling,
-    // Past Light, what goes over is first held by the least change
-    // that holds it, a frame at a time; the ceiling after it then has
-    // next to nothing to do, and is what guarantees the hold.
-    least: Option<LeastChange>,
+    // The ceiling, held whichever of the four ways.
+    held: Held,
     drive: Smooth,
     matcher: Match,
     // The sound as driven, waiting as long as what comes out, for
     // Taken; each band as it went on, waiting as long as the ceiling
     // takes, to be heard alone; and what came in, waiting as long, for
     // matching.
-    driven: [Waiting; 2],
-    bands: [[Waiting; 2]; RIDE_BANDS],
-    heard: Waiting,
+    driven: [Wait; 2],
+    bands: [[Wait; 2]; RIDE_BANDS],
+    heard: Wait,
     // How loud what goes out is, and whether the host was playing at
     // the last block and where Restart stood, so that a start of play
     // or a flip counts again.
@@ -219,7 +138,7 @@ pub struct Brimful {
     // the driven sound waiting as long as the ride takes, to be mixed.
     mix: Bands,
     mix_start: BandMix,
-    dry: [Waiting; 2],
+    dry: [Wait; 2],
 }
 
 impl Brimful {
@@ -237,12 +156,7 @@ impl Brimful {
     }
 
     fn latency_samples(&self) -> usize {
-        self.ride.delay() + self.mix.delay() + self.held_late()
-    }
-
-    // How late the ceiling and what goes before it make the sound.
-    fn held_late(&self) -> usize {
-        self.least.as_ref().map_or(0, LeastChange::delay) + self.ceiling.delay()
+        self.ride.delay() + self.mix.delay() + self.held.delay()
     }
 }
 
@@ -294,61 +208,19 @@ impl Plugin for Brimful {
     // The ids are fixed for good too. A new setting takes the next id
     // and goes wherever it reads best; none is ever reused.
     const PARAMS: &'static [Param] = &[
-        range(0, "ride", "Ride", "Ride", (0.0, 100.0, 75.0), "%")
-            .step(1.0)
-            .decimals(0)
-            .about("How far a band over its mark is brought back towards it: at 75%, a band 12 dB over comes out 3 dB over, for the ceiling"),
-        range(1, "round", "Round", "Ride", (0.0, 100.0, 15.0), "%")
-            .step(1.0)
-            .decimals(0)
-            .about("How much of the sound goes round the bands untouched, into the ceiling"),
-        range(2, "rise", "Rise", "Ride", (0.05, 10.0, 0.3), "ms")
-            .skew(3.0)
-            .step(0.01)
-            .decimals(2)
-            .about("How soon a band's gain follows it down"),
-        range(3, "fall", "Fall", "Ride", (10.0, 1000.0, 120.0), "ms")
-            .skew(3.0)
-            .step(1.0)
-            .decimals(0)
-            .about("How soon a band's gain comes back up once it is under its mark"),
-        range(4, "push_low", "Low", "Bands", (-5.0, 10.0, 0.0), "dB")
-            .step(0.1)
-            .decimals(1)
-            .about("How much harder the low band is pushed into its ride: its mark is this far under the ceiling"),
-        range(5, "push_middle", "Middle", "Bands", (-5.0, 10.0, 0.0), "dB")
-            .step(0.1)
-            .decimals(1)
-            .about("How much harder the middle band is pushed into its ride: its mark is this far under the ceiling"),
-        range(6, "push_top", "Top", "Bands", (-5.0, 10.0, 0.0), "dB")
-            .step(0.1)
-            .decimals(1)
-            .about("How much harder the top band is pushed into its ride: its mark is this far under the ceiling"),
-        range(7, "low_to", "Low to", "Bands", (60.0, 1000.0, 250.0), "Hz")
-            .skew(3.0)
-            .step(1.0)
-            .decimals(0)
-            .about("Where the low band meets the middle"),
-        range(8, "middle_to", "Middle to", "Bands", (1000.0, 12_000.0, 3500.0), "Hz")
-            .skew(3.0)
-            .step(1.0)
-            .decimals(0)
-            .about("Where the middle band meets the top"),
-        range(9, "hold", "Hold", "Bands", (0.0, 100.0, 0.0), "%")
-            .step(1.0)
-            .decimals(0)
-            .about("How much of its place in the balance each band is given back. At 0 the band ridden hardest sits lower; at 100 each sits where it came in"),
-        range(10, "output", "Ceiling", "Ceiling", (-24.0, 0.0, 0.0), "dB")
-            .step(0.1)
-            .decimals(1)
-            .about("Nothing goes past it, between the samples either with true peak on"),
-        range(11, "ahead", "Ahead", "Ceiling", (0.5, 10.0, 3.0), "ms")
-            .skew(2.0)
-            .step(0.1)
-            .decimals(1)
-            .about("How far the ceiling looks ahead: its gain falls over this long before a peak and rises as fast after"),
-        toggle(12, "true_peak", "True peak", "Ceiling", true)
-            .about("Hold the ceiling between the samples too, as a meter 32 times finer reads them; the top 4% of the band is taken off first"),
+        kit::ride(0),
+        kit::ride_round(1),
+        kit::ride_rise(2),
+        kit::ride_fall(3),
+        kit::ride_push(4, 0),
+        kit::ride_push(5, 1),
+        kit::ride_push(6, 2),
+        kit::ride_low_to(7),
+        kit::ride_middle_to(8),
+        kit::ride_hold(9),
+        kit::ceiling(10),
+        kit::ceiling_ahead(11),
+        kit::ceiling_between(12),
         list(
             13,
             "hear",
@@ -365,8 +237,7 @@ impl Plugin for Brimful {
         // Until 0.1.8 this was When rendering, Best or As playing: a
         // project saved at Best opens with the file its own, at
         // Pristine, and one saved at As playing opens following.
-        toggle(30, "follow", "File as heard", "Ceiling", true)
-            .about("On, a file is made as the sound is played, to the last bit. Off, a file is made as Rendering says, whatever is played"),
+        kit::held_follow(30),
         range(31, "target", "Target", "Finish", (-36.0, -6.0, -14.0), "LUFS")
             .step(0.5)
             .decimals(1)
@@ -390,14 +261,9 @@ impl Plugin for Brimful {
         kit::band_mix(52, 6),
         // Until 0.1.8 this was When playing, Light or As rendered,
         // which are the first and the last of these.
-        list(53, "playing", "Playing", "Ceiling", &DEPTHS, LIGHT)
-            .about("How the ceiling is held while playing. Light is a gain that looks ahead, and costs little. Fair, Fine and Pristine hold it by the least change that holds it, at a tenth, a third and all of its work: 35 ms late, and heavier at each step"),
-        range(54, "tones", "Spare tones", "Ceiling", (0.0, kit_dsp::TONE as f64, kit_dsp::TONE as f64), "dB")
-            .step(1.0)
-            .decimals(0)
-            .about("Past Light, how much less of the change is put under a voice or a held note than under noise as loud. At 0 loudness alone says where the change goes"),
-        list(55, "file", "Rendering", "Ceiling", &DEPTHS, PRISTINE)
-            .about("How the ceiling is held in a file, where the file is not made as heard"),
+        kit::held_playing(53),
+        kit::held_tones(54),
+        kit::held_file(55),
     ];
 
     const METERS: &'static [Param] = &[
@@ -422,14 +288,12 @@ impl Plugin for Brimful {
 
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
-        ("/held.js", "text/javascript", include_str!("../ui/held.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];
 
     fn new() -> Self {
         let rate = 48_000.0;
         let ride = BandRide::new(rate, &RideShape::default());
-        let ceiling = Ceiling::new(rate, 3.0, true);
         Self {
             rate,
             ahead_ms: 3.0,
@@ -439,20 +303,19 @@ impl Plugin for Brimful {
             file_at: PRISTINE,
             true_peak: true,
             ride,
-            ceiling,
-            least: None,
+            held: Held::new(rate, 3.0, true, None, true),
             drive: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
-            driven: std::array::from_fn(|_| Waiting::new(0)),
-            bands: std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(0))),
-            heard: Waiting::new(0),
+            driven: std::array::from_fn(|_| Wait::new(0)),
+            bands: std::array::from_fn(|_| std::array::from_fn(|_| Wait::new(0))),
+            heard: Wait::new(0),
             loudness: Loudness::new(rate),
             playing: false,
             restart: false,
             dither: Dither::new(rate),
             mix: Bands::new(rate, 0),
             mix_start: BandMix::plain(1.0),
-            dry: std::array::from_fn(|_| Waiting::new(0)),
+            dry: std::array::from_fn(|_| Wait::new(0)),
         }
     }
 
@@ -485,41 +348,30 @@ impl Plugin for Brimful {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         self.ride = BandRide::new(rate, &RideShape::default());
-        let held = depth_held(self.rendering, self.playing_at, self.follows, self.file_at);
-        let depth = depth_of(held);
-        // Past Light the ceiling keeps the design of the plain rates
-        // at any rate (`Ceiling::finest`).
-        self.ceiling = match depth {
-            Some(_) => Ceiling::finest(rate, self.ahead_ms, self.true_peak),
-            None => Ceiling::new(rate, self.ahead_ms, self.true_peak),
-        };
-        // Playing, the work of each frame is spread over the half
-        // frame after it, half a frame later still, so that no block
-        // the host waits for carries a frame's worth. A file that
-        // follows is made the same way, and so is what was played to
-        // the last bit; a file of its own has no one waiting.
-        let alone = self.rendering && !self.follows;
-        self.least = depth.map(|depth| {
-            let mut least = match alone {
-                true => LeastChange::new(rate, self.true_peak),
-                false => LeastChange::spread(rate, self.true_peak),
-            };
-            least.set_depth(depth);
-            least
-        });
+        let way = kit::held_way(self.rendering, self.playing_at, self.follows, self.file_at);
+        // A file that follows is made the way it is played, its work
+        // spread the same, and so is what was played to the last bit;
+        // a file of its own has no one waiting.
+        self.held = Held::new(
+            rate,
+            self.ahead_ms,
+            self.true_peak,
+            Depth::of_way(way),
+            !self.rendering || self.follows,
+        );
         self.drive = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
         self.mix = Bands::new(rate, self.mix_start.latency_ms());
         self.mix.start(self.mix_start);
         let ride_late = self.ride.delay();
-        self.dry = std::array::from_fn(|_| Waiting::new(ride_late));
+        self.dry = std::array::from_fn(|_| Wait::new(ride_late));
         let late = self.latency_samples();
         // A band heard alone goes round the Mix and the ceiling, and
         // waits as long as both.
-        let ceiling_late = self.mix.delay() + self.held_late();
-        self.driven = std::array::from_fn(|_| Waiting::new(late));
-        self.bands = std::array::from_fn(|_| std::array::from_fn(|_| Waiting::new(ceiling_late)));
-        self.heard = Waiting::new(late);
+        let ceiling_late = self.mix.delay() + self.held.delay();
+        self.driven = std::array::from_fn(|_| Wait::new(late));
+        self.bands = std::array::from_fn(|_| std::array::from_fn(|_| Wait::new(ceiling_late)));
+        self.heard = Wait::new(late);
         self.loudness = Loudness::new(rate);
         self.dither = Dither::new(rate);
     }
@@ -530,16 +382,13 @@ impl Plugin for Brimful {
 
     fn reset(&mut self) {
         self.ride.reset();
-        self.ceiling.reset();
-        if let Some(least) = self.least.as_mut() {
-            least.reset();
-        }
+        self.held.reset();
         self.matcher.reset();
-        self.driven.iter_mut().for_each(Waiting::reset);
-        self.bands.iter_mut().flatten().for_each(Waiting::reset);
+        self.driven.iter_mut().for_each(Wait::reset);
+        self.bands.iter_mut().flatten().for_each(Wait::reset);
         self.heard.reset();
         self.mix.reset();
-        self.dry.iter_mut().for_each(Waiting::reset);
+        self.dry.iter_mut().for_each(Wait::reset);
         // The loudness read is kept: it is counted again when play
         // starts, not when the host stops or jumps.
         self.dither.reset();
@@ -562,22 +411,16 @@ impl Plugin for Brimful {
             DitherShape::from_choice(block.choice(SHAPE)),
         );
         let ceiling = db_to_gain(block.value(OUTPUT));
-        self.ceiling.set_ceiling(ceiling - self.dither.headroom());
+        self.held.set_ceiling(ceiling - self.dither.headroom());
+        self.held.set_tone(block.value(TONES));
         // Between the three depths past Light nothing is later or
         // sooner, so a change of depth is taken at the next frame.
-        let held = depth_held(
+        self.held.set_depth(Depth::of_way(kit::held_way(
             self.rendering,
             block.choice(PLAYING),
             block.on(FOLLOW),
             block.choice(FILE),
-        );
-        if let Some(least) = self.least.as_mut() {
-            least.set_ceiling(ceiling - self.dither.headroom());
-            least.set_tone(block.value(TONES));
-            if let Some(depth) = depth_of(held) {
-                least.set_depth(depth);
-            }
-        }
+        )));
         self.mix
             .tend(BandMix::read(|i| block.value(i), MIX, MIX_BANDS));
         let drive = db_to_gain(block.value(GAIN_IN));
@@ -608,12 +451,8 @@ impl Plugin for Brimful {
             let dry = [self.dry[0].next(l), self.dry[1].next(r)];
             let mixed_l = self.mix.next(0, dry[0], ridden.0);
             let mixed_r = self.mix.next(1, dry[1], ridden.1);
-            let (mixed_l, mixed_r) = match self.least.as_mut() {
-                Some(least) => least.next(mixed_l, mixed_r),
-                None => (mixed_l, mixed_r),
-            };
-            let (out_l, out_r) = self.ceiling.next(mixed_l, mixed_r);
-            least = least.min(self.ceiling.gain());
+            let (out_l, out_r) = self.held.next(mixed_l, mixed_r);
+            least = least.min(self.held.gain());
             // How loud the master is, before any matching for a listen.
             self.loudness.next(out_l, out_r);
             // What came in, as late as what goes out: for matching, and

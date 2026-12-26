@@ -423,3 +423,17 @@ fn matched_it_goes_out_as_loud_as_it_came_in() {
 
     assert!(db.abs() < 0.5, "matched, it is {db} dB from what came in");
 }
+
+#[test]
+fn what_the_valve_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and pushed into a valve set as lopsided as it goes.
+    the_bend_leaves_no_offset::<RoughPatch>(&[]);
+    the_bend_leaves_no_offset::<RoughPatch>(&[
+        (rough_patch::GAIN_IN, 12.0),
+        (rough_patch::TUBE_STAGE, 0.0),
+        (rough_patch::TUBE_BIAS, 60.0),
+        (rough_patch::TUBE_GRID, 60.0),
+        (rough_patch::TUBE_BLOOM, 40.0),
+    ]);
+}

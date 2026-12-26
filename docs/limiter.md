@@ -1,6 +1,6 @@
 # The limiter
 
-A plan, with its first two pieces built in the kit: a ceiling that holds by true peak (`kit_dsp::Ceiling`) and three bands ridden into it (`kit_dsp::BandRide`). No plugin limits anything yet.
+A plan, and how far it has got. Brimful is the limiter it led to, and Kit Limiter, Kit Ceiling and Kit Dither are its parts on their own (25 December 2026): three ridden bands (`kit_dsp::BandRide`), a ceiling held four ways (`kit_dsp::Held`) and dither (`kit_dsp::Dither`).
 
 The owner asked on 7 December 2026 for the kit's next piece to be limiting: true peak limiting, a clipping and saturation stage (ideally by band), multiband working, mid and side, and a transient split, built as the equaliser was but to a higher standard, the standard of the flagships and of the research, by the numbers and by the ear. This is what the leaders do, where the plan aims above them, the stages it is built in, how each is proved, and what is not known.
 
@@ -171,7 +171,7 @@ So on a mix like his, Stage 2 as a bend is not the lever: a bend before the ceil
 
 **A correction, 10 December.** Those two rows were written up as two speeds, fast after a short dip and slowing to 60 ms once the gain had been held down. They were not. The sketch started its count of time held down afresh whenever the gain caught up with what was wanted, which in music is every few samples, so the slow speed took no part: measured, it was used for none of the samples on which the gain was rising, and the same sketch with both speeds at 2 ms gives the same file. What was measured, and what the owner was sent as "two-speed", is one speed: 2 ms and 5 ms. The figures stand; the name did not.
 
-**The release built, and all of it on other mixes, 10 December.** The release is now in the kit's ceiling (`Ceiling::set_release`), unset in every plugin: a gain that comes back fast, riding a slow one that sinks only under a stretch that lasts, so one speed and two are the same code. It never stands over the gain without it, so the ceiling holds by true peak as before, and the tests say so. Measured through the kit's own true peak ceiling after Brimful's bands, on the owner's minute at 8.0 dB:
+**The release built, and all of it on other mixes, 10 December.** The release is now in the kit's ceiling (`Ceiling::set_release`), unset in every plugin then: a gain that comes back fast, riding a slow one that sinks only under a stretch that lasts, so one speed and two are the same code. It never stands over the gain without it, so the ceiling holds by true peak as before, and the tests say so. Measured through the kit's own true peak ceiling after Brimful's bands, on the owner's minute at 8.0 dB:
 
 | The kit's ceiling | Over | Time | New | Carried |
 |---|---|---|---|---|
@@ -475,7 +475,7 @@ The bands' gains, when there are bands, are the whole's gain raised to one less 
 
 ## Release
 
-What the leaders agree on, and what is built (`Ceiling::set_release`, which no plugin sets yet): two speeds, fast after a lone peak and slow when the reduction is sustained; a hold before letting go; and a pace that follows the sound, quicker when the peaks are far over the average. A release shorter than a few turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the slow stage stays at 50 ms and up when the low end is heavy, until Stage 4 can treat the low band apart. DMG's manual says plainly that there is no theory of release. It is tuned by ear, and that is one of the questions a listening test is for. A release of one speed, 5 to 10 ms, after Brimful's bands, is the one change tried that reads better than the ceiling Brimful ships, on the owner's minute by little and on five of six other mixes by more; two speeds read no better and no worse than one ("What is left to win on the owner's mix", above). The hold before letting go and the pace that follows the sound are not built.
+What the leaders agree on, and what is built (`Ceiling::set_release`, of which Kit Ceiling offers one speed as a setting since 25 December 2026, and no plugin a tuned pair): two speeds, fast after a lone peak and slow when the reduction is sustained; a hold before letting go; and a pace that follows the sound, quicker when the peaks are far over the average. A release shorter than a few turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the slow stage stays at 50 ms and up when the low end is heavy, until Stage 4 can treat the low band apart. DMG's manual says plainly that there is no theory of release. It is tuned by ear, and that is one of the questions a listening test is for. A release of one speed, 5 to 10 ms, after Brimful's bands, is the one change tried that reads better than the ceiling Brimful ships, on the owner's minute by little and on five of six other mixes by more; two speeds read no better and no worse than one ("What is left to win on the owner's mix", above). The hold before letting go and the pace that follows the sound are not built.
 
 ## The proofs
 

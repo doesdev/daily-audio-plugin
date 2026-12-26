@@ -157,8 +157,12 @@ fn ping_is_the_wires_own_ring_heard_after_the_hit() {
     assert!(ring > 1e-3, "{ring}");
     // With no Ping the valve is silent once the hit has gone: the wire
     // only moves the gain of a sound that is there.
-    let quiet = rms(&none[(0.07 * RATE) as usize..]);
+    let quiet = near(none, 2800.0, 0.07, 0.2);
     assert!(quiet < 1e-6, "{quiet}");
+    // What is left is the valve coming back to nought after the hit,
+    // too slow to be heard and 90 dB down as well.
+    let left = rms(&none[(0.07 * RATE) as usize..]);
+    assert!(left < 3e-5, "{left}");
 }
 
 #[test]
@@ -285,4 +289,18 @@ fn at_no_mix_nothing_of_the_valve_is_heard() {
     let late = runner.latency() as usize;
     let off = worst(&out[late..], &input);
     assert!(off < 1e-6, "{off}");
+}
+
+#[test]
+fn what_the_valve_leaves_standing_is_taken_off() {
+    use kit_test::checks::the_bend_leaves_no_offset;
+    // As it opens, and pushed into a valve set as lopsided as it goes.
+    the_bend_leaves_no_offset::<Shiver>(&[]);
+    the_bend_leaves_no_offset::<Shiver>(&[
+        (shiver::GAIN_IN, 12.0),
+        (shiver::TUBE_STAGE, 0.0),
+        (shiver::TUBE_BIAS, 60.0),
+        (shiver::TUBE_GRID, 60.0),
+        (shiver::TUBE_BLOOM, 40.0),
+    ]);
 }
