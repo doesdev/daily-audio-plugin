@@ -11,8 +11,8 @@ import {
 } from './kit/kit.js'
 import {
   EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, changed, isSplit,
-  itemOf, joined, moved, nameOf, nudged, parted, placeOf, splitName, stepsOf,
-  taken
+  itemOf, joined, moved, nameOf, nudged, parted, placeOf, since, splitName,
+  stepsOf, taken, wordsOf
 } from './chain.js'
 import {
   NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid,
@@ -43,7 +43,7 @@ const chainOf = (session) => {
     tellSide({ chain })
   }
   const put = (to) => {
-    chain = to
+    chain = since(to, chain)
     said = window.performance.now()
     late ??= window.setTimeout(send, 40)
     listeners.forEach((fn) => fn())
@@ -52,7 +52,7 @@ const chainOf = (session) => {
     if (to === chain) return
     const before = chain
     put(to)
-    session.record({ before, after: to, put })
+    session.record({ before, after: chain, put })
   }
   session.also({ now: () => chain, put })
   return {
@@ -75,6 +75,8 @@ const chainOf = (session) => {
 
 mount((ui) => {
   const chain = chainOf(ui.session)
+  ui.presets.carries(() => wordsOf(chain.now()))
+  chain.on(ui.presets.moved)
   const seen = {
     picked: null,
     not: {},
@@ -657,6 +659,10 @@ mount((ui) => {
       })
       chain.hear(told)
     },
+    // A preset's chain, ready to take the place of this one.
+    laid: (told) => ui.presets.given({
+      before: chain.now(), after: told.chain, put: chain.put
+    }),
     opened: ({ trouble }) => {
       seen.shut = trouble ?? ''
       refresh()

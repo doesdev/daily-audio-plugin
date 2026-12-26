@@ -1134,6 +1134,99 @@ test('where the host keeps presets as files, the page asks it to', async (assert
   })
 })
 
+// One of a person's own, and one of a song's, that carry a chain.
+const HELD = {
+  ...FILES,
+  list: [{ name: 'Thick', values: { drive: 0.75 }, holds: 'Two, Three', more: 'a' }]
+}
+const HELD_SONG = {
+  ...SONGS,
+  list: [{ ...SONGS.list[0], holds: 'Two, Three', more: 'a' }]
+}
+// The gallery with a plugin's own chain, whose presets carry it.
+const withChain = (tab) => tab.evaluate(`{
+  const { presets, session } = window.kit
+  window.chain = 'One'
+  const put = (to) => { window.chain = to; presets.moved() }
+  session.also({ now: () => window.chain, put })
+  presets.carries(() => window.chain)
+  window.gives = (after) => presets.given({ before: window.chain, after, put })
+}`)
+const DRIVE_AT = 'window.kit.store.get().values[0]'
+const DOT = 'document.querySelector(".kit-preset").dataset.changed'
+
+test('a preset that carries more is loaded with it, and undone as one', async (assert) => {
+  const steps = [['tell', HELD], ['click', '.kit-preset']]
+  const thick = { sel: '.kit-preset-pick', text: 'Thick' }
+  await onGallery('main', steps, async (tab) => {
+    await withChain(tab)
+    assert.is(await text(tab, '.kit-preset-name small'), 'Two, Three')
+    // Pointed at, it is not tried: nothing is made for a pointer.
+    await STEPS.hover(tab, [thick])
+    await STEPS.hover(tab, [thick])
+    assert.is(await tab.evaluate(DRIVE_AT), PARAMS[0].default)
+
+    await click(tab, thick)
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-give', from: { own: 'Thick' } })
+    // Neither half before the other.
+    assert.is(await tab.evaluate(DRIVE_AT), PARAMS[0].default)
+    await tab.evaluate('window.gives("Two, Three")')
+    assert.is(await tab.evaluate(DRIVE_AT), 0.75)
+    assert.is(await tab.evaluate('window.chain'), 'Two, Three')
+    assert.is(await text(tab, '.kit-preset-at'), 'Thick')
+    assert.is(await tab.evaluate(DOT), 'false')
+
+    await click(tab, '.kit-undo')
+    assert.is(await tab.evaluate(DRIVE_AT), PARAMS[0].default)
+    assert.is(await tab.evaluate('window.chain'), 'One')
+    await click(tab, '.kit-redo')
+    assert.is(await tab.evaluate(DRIVE_AT), 0.75)
+    assert.is(await tab.evaluate('window.chain'), 'Two, Three')
+    // The dot is for what it carries as well.
+    await tab.evaluate('window.chain = "Two"; window.kit.presets.moved()')
+    assert.is(await tab.evaluate(DOT), 'true')
+  })
+})
+
+test('a preset whose file has gone is loaded as its settings', async (assert) => {
+  const steps = [['tell', HELD], ['click', '.kit-preset']]
+  await onGallery('main', steps, async (tab) => {
+    await withChain(tab)
+    await click(tab, { sel: '.kit-preset-pick', text: 'Thick' })
+    await STEPS.tell(tab, [{ type: 'preset-refused' }])
+    assert.is(await tab.evaluate(DRIVE_AT), 0.75)
+    assert.is(await tab.evaluate('window.chain'), 'One')
+    assert.is(await tab.evaluate(DOT), 'false')
+  })
+})
+
+test('one that carries nothing leaves what the plugin has alone', async (assert) => {
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    await withChain(tab)
+    await click(tab, { sel: '.kit-preset-pick', text: 'Init' })
+    assert.is(await tab.evaluate('window.chain'), 'One')
+    assert.false((await posted(tab)).some(({ type }) => type === 'preset-give'))
+  })
+})
+
+test('one a song used is loaded and kept with what it carries', async (assert) => {
+  const from = { song: 'Slow Water/Bass/Gallery.vstpreset' }
+  await onGallery('main', inSongs(['tell', HELD_SONG]), async (tab) => {
+    await withChain(tab)
+    await click(tab, '.kit-song-pick')
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'preset-give', from })
+    await tab.evaluate('window.gives("Two, Three")')
+    assert.is(await text(tab, '.kit-preset-at'), 'Bass, Slow Water')
+    assert.is(await tab.evaluate('window.chain'), 'Two, Three')
+
+    await click(tab, '.kit-song-keep')
+    const saved = (await posted(tab)).at(-1)
+    assert.deepEqual([saved.type, saved.from], ['preset-save', from])
+    assert.is(await text(tab, '.kit-preset-name small'), 'Two, Three')
+  })
+})
+
 const DAY = 24 * 60 * 60
 
 test('how long ago is said as a person would', (assert) => {
@@ -1178,7 +1271,10 @@ test('what could go is told once each, with why', (assert) => {
     one(4, 'A', now - 2 * DAY),
     one(5, 'A', now - 300),
     // A song nobody has saved for over a year, whole.
-    one(6, 'B', now - 400 * DAY)
+    one(6, 'B', now - 400 * DAY),
+    // Nothing moved, and two set alike, but for what they carry.
+    { ...one(7, 'A', now, ''), more: 'a' },
+    { ...one(1, 'A', now - 90), id: 8, more: 'b' }
   ]
   assert.deepEqual(tidyOf(list, now).map(({ ids }) => ids), [[2], [3], [4], [6]])
   assert.deepEqual(tidyOf([], now), [])
@@ -1188,7 +1284,8 @@ test('of presets that say the same, the first by name is kept', (assert) => {
   const presets = [
     { name: 'A', values: { drive: 0.5, mix: 1 } },
     { name: 'B', values: { mix: 1, drive: 0.5 } },
-    { name: 'C', values: { mix: 0.9, drive: 0.5 } }
+    { name: 'C', values: { mix: 0.9, drive: 0.5 } },
+    { name: 'D', values: { drive: 0.5, mix: 1 }, more: 'a' }
   ]
   assert.deepEqual(twiceOf(presets), ['B'])
 })
@@ -1234,7 +1331,10 @@ test('what a song used is kept among a person\'s own in a press', async (assert)
     assert.deepEqual(saved, [{
       type: 'preset-save',
       name: 'Bass, Slow Water',
-      values: { drive: 0.75, tone: 0.4 }
+      values: { drive: 0.75, tone: 0.4 },
+      // Where it is from, for it to carry what that does and never
+      // what the plugin has now.
+      from: { song: 'Slow Water/Bass/Gallery.vstpreset' }
     }])
     assert.is(await text(tab, '.kit-preset-name'), 'Bass, Slow Water')
   })
@@ -1303,7 +1403,7 @@ test('a person\'s own twice over are taken out and put back in a press each', as
     assert.is(await text(tab, '.kit-song-none'), 'Nothing to tidy')
     await click(tab, '.kit-put-back')
     assert.deepEqual((await posted(tab)).at(-1),
-      { type: 'preset-save', name: 'Two', values: { drive: 0.75 } })
+      { type: 'preset-back', name: 'Two' })
   })
 })
 

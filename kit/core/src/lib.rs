@@ -58,7 +58,7 @@ pub use param::{
     ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round, sides_from, takes_best, toggle,
     tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
-pub use plugin::{Adopted, Asset, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
+pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{Block, EVENTS, Event, Runner, Sample, Scale, Transport, source};
 pub use scope::{LONG, OnLater, SCOPE, Scope};
 pub use shared::{BEGIN, END, SET, Shared};

@@ -533,10 +533,25 @@ impl Crew {
     // ---- What is wanted
 
     /// Has the chain be `layout`, as soon as it can be.
-    pub fn lay(&mut self, layout: Layout) {
+    pub fn lay(&mut self, mut layout: Layout) {
+        // A number that has been given stays given, whatever an undo
+        // goes back to: what its plugin saved is kept under it.
+        layout.last = layout.last.max(self.layout.last);
         self.layout = layout;
         self.waits = false;
         self.fit();
+    }
+
+    /// Keeps what each step of a preset's chain saved, and gives that
+    /// chain numbered so that it can be laid here in place of what
+    /// there is, or beside what there was if that is brought back.
+    pub fn take_in(&mut self, layout: &Layout, states: Vec<(u32, Vec<u8>)>) -> Layout {
+        let (layout, now) = layout.numbered_past(self.layout.last);
+        self.layout.last = layout.last;
+        let states = states.into_iter();
+        self.kept
+            .extend(states.filter_map(|(key, state)| Some((*now.get(&key)?, state))));
+        layout
     }
 
     // Everything of the layout that takes no new plan.

@@ -119,7 +119,7 @@
           "source": null
         }
       ],
-      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. The path through the real webview is compiled in CI but has no test of its own there.",
+      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through the real webview is compiled in CI but has no test of its own there.",
       "verdict": "meets",
       "proof": [
         "a preset names settings in their own terms and leaves the rest",
@@ -128,7 +128,9 @@
         "where the host keeps presets as files, the page asks it to",
         "a_preset_saved_is_listed_and_one_deleted_is_gone",
         "presets_come_back_by_name_and_other_files_are_skipped",
-        "a_name_becomes_a_file_a_file_system_will_take"
+        "a_name_becomes_a_file_a_file_system_will_take",
+        "a preset that carries more is loaded with it, and undone as one",
+        "a_preset_carries_what_its_plugin_says_and_comes_back_whole"
       ]
     },
     {
@@ -147,10 +149,10 @@
           "source": "https://forum.ableton.com/viewtopic.php?p=792218"
         }
       ],
-      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. Neither leader reads out a setting, and either takes the project's file being found first; both bring the whole track, sound and other makers' plugins with it, and this brings one plugin of ours at a time.",
+      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. Neither leader reads out a setting, and either takes the project's file being found first; both bring the whole track, sound and other makers' plugins with it. This brings one plugin of ours at a time, and where that one is Kit Chain, every plugin in it as it was set.",
       "verdict": "under",
-      "gap": "It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. What a plugin keeps beyond its settings, a chain's plugins above all, is in the file but is not loaded from the list. A channel's whole chain cannot be brought over in one go. What the meters read is not kept.",
-      "next": "Try it in a real host and mend the table of titles by what is seen. Then load a state whole from the list, so a chain comes back as it was."
+      "gap": "It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. A channel's whole chain cannot be brought over in one go. What the meters read is not kept.",
+      "next": "Try it in a real host and mend the table of titles by what is seen. Then put a whole channel's plugins into a Kit Chain from the list."
     },
     {
       "id": "explains-itself",
@@ -2563,7 +2565,7 @@
       "ours": "A crate that opens an installed CLAP, ours or another maker's, and runs it in this process: its settings in its own words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file what it plays when run directly, to the last bit. What is installed is listed without opening any of it. Kit Chain holds up to twelve, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own.",
       "verdict": "under",
       "gap": "CLAP alone, where the leaders hold VST3s too. No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. No other maker's plugin has been tried.",
-      "next": "VST3, then presets of a whole chain.",
+      "next": "VST3.",
       "proof": [
         "held_from_its_own_file_it_is_what_it_is_run_directly",
         "a_plugin_is_told_which_thread_it_is_on",

@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use kit::look::{Look, Room};
-use kit::{Desk, Keep, Reach, Runner, Shared, Spec};
+use kit::{Desk, Keep, Parts, Reach, Runner, Shared, Spec};
 use kit_chain::KitChain;
 use kit_chain::crew::Shop;
 use kit_chain::side::Keeper;
@@ -123,6 +123,19 @@ impl Open {
     pub fn say(&mut self, said: Value) {
         self.said.clear();
         self.reach.hear(&said.to_string());
+    }
+
+    /// Everything it would put in a preset beside its settings.
+    pub fn carried(&self) -> Parts {
+        let parts = self.reach.kept().expect("it is here");
+        let carried = Spec::of::<KitChain>().carried(&parts);
+        carried.expect("there is a chain")
+    }
+
+    /// A preset is loaded that carries these.
+    pub fn give(&mut self, parts: &Parts) {
+        self.said.clear();
+        assert!(self.reach.give(parts));
     }
 
     /// The same page still there, for as long as it takes.

@@ -478,3 +478,53 @@ fn playing_a_chain_of_held_plugins_allocates_nothing() {
     });
     assert_eq!(made, 0);
 }
+
+#[test]
+fn a_presets_chain_comes_in_as_it_was_saved_with_no_jump_and_goes_out_again() {
+    let folder = Folder::new("preset");
+    let mut theirs = Set::new(folder.shop());
+    let mut preset = row(&[1, 2]);
+    preset.solo = Some(2);
+    theirs.lay(preset);
+    theirs.crew.set(1, DRIVE, 5.0);
+    theirs.crew.set(2, SLOW, 0.9);
+    theirs.play(BLOCK);
+    let (preset, states) = (theirs.crew.layout().clone(), theirs.crew.save());
+    let mut bare = preset.clone();
+    bare.solo = None;
+    theirs.lay(bare);
+    let want = theirs.last();
+
+    // Into a chain that has the same numbers for others.
+    let mut set = Set::new(folder.shop());
+    let ours = row(&[1, 2, 3]);
+    set.lay(ours.clone());
+    (1..=3).for_each(|key| tuned(&mut set, key));
+    let before = set.last();
+    let most = set.steepest(set.heard.len() - 4800);
+    let from = set.heard.len();
+    let coming = set.crew.take_in(&preset, states);
+    let keys: Vec<u32> = coming.steps().map(|step| step.key).collect();
+    assert_eq!((keys, coming.last, coming.solo), (vec![21, 22], 22, None));
+    set.lay(coming);
+    near(&set.last(), &want, 1e-4);
+    let most = most.max(set.steepest(set.heard.len() - 4800));
+    let steepest = set.steepest(from);
+    assert!(steepest < most + 1.5 / 960.0, "{steepest} over {most}");
+
+    // And what it took the place of is brought back as it was.
+    set.lay(ours);
+    assert_eq!(off(&set.last(), &before), 0.0);
+}
+
+#[test]
+fn a_number_an_undo_went_back_past_is_not_given_to_another() {
+    let folder = Folder::new("numbers");
+    let mut set = Set::new(folder.shop());
+    let one = row(&[1]);
+    let mut two = row(&[1, 21]);
+    two.last = 21;
+    set.lay(two);
+    set.lay(one);
+    assert_eq!(set.crew.layout().last, 21);
+}

@@ -1,5 +1,13 @@
 # Kit Chain: what changed
 
+## 0.3.0 (2026-12-26)
+
+- A preset is the whole chain. Save one and it has every plugin, how each was set, their order, how the sound is parted, and what is round each. Load it and the chain changes while the music plays; one undo brings back the one you had, as you had it. The list says which plugins are in each.
+- What a song used comes back whole too. Press a Kit Chain under Songs and its plugins are there as they were, and Keep puts all of it among your own presets.
+- Tidy no longer calls a chain "as it starts" when only the plugins in it had been touched, or two chains the same when only their plugins differed.
+- A plugin put in after an undo always starts fresh. It could start with the settings of a plugin the undo had taken out.
+- Presets saved before this version have no plugins in them, and leave the chain you have as it is.
+
 ## 0.2.1 (2026-12-26)
 
 - Nothing you will hear or see: it is built with a newer compiler, and a few lines are written the way that one asks for.

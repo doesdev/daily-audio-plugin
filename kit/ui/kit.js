@@ -389,13 +389,13 @@ export const tidyOf = (list, now) => {
   const same = new Set()
   const twice = new Set([...list].sort((a, b) => b.at - a.at)
     .filter((one) => {
-      const said = JSON.stringify([one.plugin, one.moved, one.values])
+      const said = JSON.stringify([one.plugin, one.moved, one.values, one.more])
       if (same.has(said)) return true
       same.add(said)
       return false
     }).map((one) => one.id))
   const why = [
-    ['As it starts, with nothing moved', (one) => !one.moved],
+    ['As it starts, with nothing moved', (one) => !one.moved && !one.more],
     ['The same as a newer one', (one) => twice.has(one.id)],
     ['Not in its song\'s last save', (one) => last[one.song] - one.at > LATE],
     ['Not saved for a year', (one) => now - one.at > YEAR]
@@ -413,9 +413,9 @@ export const tidyOf = (list, now) => {
 // all but the first by name.
 export const twiceOf = (presets) => {
   const said = new Set()
-  return presets.filter(({ values }) => {
+  return presets.filter(({ values, more }) => {
     const rows = Object.entries(values).sort(([a], [b]) => a < b ? -1 : 1)
-    const one = JSON.stringify(rows)
+    const one = JSON.stringify([rows, more])
     return said.has(one) || !said.add(one)
   }).map(({ name }) => name)
 }
@@ -1286,6 +1286,9 @@ export const reduce = (state, msg) => {
     }
   }
   if (msg.type === 'host-presets') return { ...state, hostFiles: msg.list }
+  if (msg.type === 'preset-refused') {
+    return { ...state, refused: (state.refused ?? 0) + 1 }
+  }
   if (msg.type === 'songs') {
     const { type, ...songs } = msg
     return { ...state, songs }
@@ -1373,12 +1376,17 @@ const makeSession = (store) => {
     get canRedo () { return history.future.length > 0 },
     get slot () { return slot },
     put,
-    // Every setting to `to` as one step, but for the locked ones.
-    apply: (to) => {
+    // Every setting to `to` as one step, but for the locked ones, and
+    // with them whatever `more` changes, each as `record` is given it.
+    apply: (to, more = []) => {
       const moves = presetMoves(store.get().values, to, [...locked])
       moves.forEach(([index, , after]) => put(index, after))
+      more.forEach((one) => one.put(one.after))
       history = recorded(history, {
-        batch: moves.map(([index, before, after]) => ({ index, before, after }))
+        batch: [
+          ...moves.map(([index, before, after]) => ({ index, before, after })),
+          ...more
+        ]
       })
       tell()
     },
@@ -1860,6 +1868,8 @@ export const mount = (build, opts = {}) => {
     if (built || !state.ready) return
     built = true
     document.title = state.name
+    const presets = makePresets(store, session, state.name, opts.presets ?? [])
+    window.kit.presets = presets
     const ui = {
       name: state.name,
       build: state.build,
@@ -1867,7 +1877,7 @@ export const mount = (build, opts = {}) => {
       m: byKey(state.meters, (i) => meterHandle(store, i)),
       store,
       session,
-      presets: makePresets(store, session, state.name, opts.presets ?? []),
+      presets,
       // What the foot of the sheet says about the control under the
       // pointer; `foot` sets it up.
       hint: () => {},
@@ -3214,6 +3224,13 @@ const makePresets = (store, session, plugin, factory) => {
   let at = 'Init'
   // What was loaded, for one that is on no list: one a song used.
   let loaded = null
+  // For a plugin whose presets carry more than its settings (`holds`,
+  // `docs/decisions/0023`): what it says it has now, in words, what it
+  // had when one was last loaded or saved, and those asked for that
+  // its side has not answered yet, in order.
+  let carried = null
+  let mark = null
+  const waiting = []
   let before = null
   const keep = () => {
     try { window.localStorage.setItem(key, JSON.stringify(own)) } catch {}
@@ -3232,6 +3249,7 @@ const makePresets = (store, session, plugin, factory) => {
   // The settings a preset names that this version does not have.
   const unknown = (values) => Object.keys(values ?? {})
     .filter((name) => !params().some((row) => row.key === name))
+  const holding = ({ holds }, from) => holds ? { holds, from } : {}
   const list = () => [
     { name: 'Init', by: 'Factory', values: params().map((row) => row.default) },
     ...factory.map((preset) => ({
@@ -3244,13 +3262,15 @@ const makePresets = (store, session, plugin, factory) => {
       name: preset.name,
       by: 'Mine',
       values: fromKeys(preset.values),
-      unknown: unknown(preset.values)
+      unknown: unknown(preset.values),
+      ...holding(preset, { own: preset.name })
     })),
     ...(store.get().hostFiles ?? []).map((preset) => ({
       name: preset.name,
       by: 'Host',
       values: fromKeys(preset.values),
-      unknown: unknown(preset.values)
+      unknown: unknown(preset.values),
+      ...holding(preset, { host: preset.id })
     }))
   ]
   let ask = null
@@ -3261,12 +3281,24 @@ const makePresets = (store, session, plugin, factory) => {
     go(before)
     before = null
   }
+  // `preset` as it is now all here, in one step to undo.
+  const settle = (preset, more = []) => {
+    session.apply(placed(preset.values), more)
+    at = preset.name
+    loaded = preset.by === 'Songs' ? preset : null
+    mark = more.length ? carried?.() : null
+    tell()
+  }
   store.on((state, prev) => {
+    // One whose file has gone since, or no longer has it: its settings.
+    if (state.refused !== prev.refused && waiting.length) {
+      settle(waiting.shift())
+    }
     // The first time the host says it keeps presets, those the page
     // had been keeping go to it, and the page keeps none.
     if (state.files && !prev.files && own.length) {
       own.filter((p) => !state.files.some((f) => f.name === p.name))
-        .forEach((p) => post({ type: 'preset-save', ...p }))
+        .forEach((p) => post({ type: 'preset-save', ...p, from: {} }))
       filed([...own, ...state.files.filter((f) =>
         !own.some((p) => p.name === f.name))])
       own = []
@@ -3281,13 +3313,28 @@ const makePresets = (store, session, plugin, factory) => {
     // The settings are no longer what the named preset holds.
     get changed () {
       if (before) return false
+      if (mark !== null && mark !== carried()) return true
       const preset = loaded ?? list().find((p) => p.name === at)
       const now = store.get().values
       return !preset || placed(preset.values).some((v, i) =>
         Math.abs(v - now[i]) > 1e-9 && !session.isLocked(i))
     },
+    // The plugin's page says what its presets carry stands at now, in
+    // words that are the same whenever it is, and says so again by
+    // `moved` when that has changed.
+    carries: (now) => { carried = now },
+    moved: tell,
+    // What the last preset asked for carries is ready: `change` is as
+    // `session.record` is given one, and `put` is not called yet.
+    given: (change) => {
+      const preset = waiting.shift()
+      if (preset) settle(preset, [change])
+    },
     // Hear a preset without keeping it; `endPreview` puts things back.
+    // One that carries more is not tried by pointing at it: plugins
+    // are not made and let go of for a pointer passing by.
     preview: (preset) => {
+      if (preset.holds) return endPreview()
       before = before ?? [...store.get().values]
       go(placed(preset.values))
     },
@@ -3298,10 +3345,9 @@ const makePresets = (store, session, plugin, factory) => {
     load: (preset) => {
       endPreview()
       const go = () => {
-        session.apply(placed(preset.values))
-        at = preset.name
-        loaded = preset.by === 'Songs' ? preset : null
-        tell()
+        if (!preset.holds || !carried) return settle(preset)
+        waiting.push(preset)
+        post({ type: 'preset-give', from: preset.from })
       }
       if (preset.unknown?.length && ask) ask(preset, go)
       else go()
@@ -3321,6 +3367,7 @@ const makePresets = (store, session, plugin, factory) => {
       }
       at = called
       loaded = null
+      mark = carried?.() ?? null
       tell()
       return called
     },
@@ -3329,16 +3376,16 @@ const makePresets = (store, session, plugin, factory) => {
       name: `${one.channel}, ${one.song}`,
       by: 'Songs',
       values: fromKeys(one.values ?? {}),
-      unknown: unknown(one.values)
+      unknown: unknown(one.values),
+      ...holding(one, { song: one.id })
     }),
     // Kept among a person's own, just as the song has it.
     adopt: (one) => {
-      const { name, values } = {
-        name: `${one.channel}, ${one.song}`, values: one.values
-      }
+      const { values, holds, more } = one
+      const name = `${one.channel}, ${one.song}`
       const rest = mine().filter((p) => p.name !== name)
-      post({ type: 'preset-save', name, values })
-      filed([...rest, { name, values }])
+      post({ type: 'preset-save', name, values, from: { song: one.id } })
+      filed([...rest, { name, values, holds, more }])
       return name
     },
     // A person's own that say what another says already.
@@ -3350,7 +3397,7 @@ const makePresets = (store, session, plugin, factory) => {
       const left = mine().filter((p) => !names.includes(p.name))
       const have = (now, type, each) => {
         if (hosted()) {
-          each.forEach((preset) => post({ type, ...preset }))
+          each.forEach(({ name }) => post({ type, name }))
           filed(now)
         } else {
           own = now
@@ -3358,9 +3405,9 @@ const makePresets = (store, session, plugin, factory) => {
         }
         tell()
       }
-      have(left, 'preset-delete', out.map(({ name }) => ({ name })))
+      have(left, 'preset-delete', out)
       if (names.includes(at)) at = 'Init'
-      return () => have([...mine(), ...out], 'preset-save', out)
+      return () => have([...mine(), ...out], 'preset-back', out)
     },
     remove: (name) => {
       if (hosted()) {
@@ -3652,7 +3699,8 @@ const presetBrowser = (ui) => () => {
   h('span.kit-bars', { 'aria-hidden': 'true' },
     fingerprint(params, preset.values).map((value) =>
       h('i', { style: `--at: ${value}` }))),
-  h('span.kit-preset-name', {}, preset.name),
+  h('span.kit-preset-name', {}, preset.name,
+    preset.holds ? h('small', {}, preset.holds) : null),
   h('span.kit-preset-by', {}, preset.by)),
   preset.by === 'Mine'
     ? h('button.kit-preset-drop', {
@@ -3708,7 +3756,8 @@ const presetBrowser = (ui) => () => {
       : `${one.name}${one.name.startsWith(one.plugin) ? '' : `, ${one.plugin}`}`
     const said = [
       h('span.kit-song-name', {}, called),
-      h('span.kit-song-moved', {}, one.moved || 'As it starts')
+      h('span.kit-song-moved', {}, one.moved ||
+        (one.more ? 'With more than its settings' : 'As it starts'))
     ]
     const drop = h('button.kit-preset-drop', {
       type: 'button',
@@ -3834,7 +3883,8 @@ const presetBrowser = (ui) => () => {
     presets.endPreview()
   })
   // Redrawn when the list or the one chosen changes, not as values move.
-  const listed = () => `${presets.name}|${presets.list().map((p) => p.name)}`
+  const listed = () => JSON.stringify([presets.name,
+    presets.list().map(({ name, holds }) => [name, holds])])
   const stopSongs = ui.store.on((state, prev) => {
     if (state.songs !== prev.songs && filter === 'Songs') draw()
   })

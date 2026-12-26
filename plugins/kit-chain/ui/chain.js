@@ -13,6 +13,39 @@ export const HANDS = 16
 
 export const EMPTY = { form: 1, steps: [], hands: [], solo: null, last: 0 }
 
+// A number that has been given stays given: a chain that an undo goes
+// back to is told of those since, so that none is given again.
+export const since = (to, chain) =>
+  chain.last > to.last ? { ...to, last: chain.last } : to
+
+const round = (x) => typeof x === 'number' ? Math.round(x * 1000) / 1000 : x
+const FRESH = {
+  on: true,
+  match: true,
+  trim: 0,
+  hears: 0,
+  alone: false,
+  mix: { bands: 1, at: [1000], much: [1] }
+}
+// A chain in words that are the same for two that sound the same, but
+// for what is set inside each plugin: what a step does not say is as a
+// new one has it, and of a mix only the bands there are count.
+export const wordsOf = ({ steps, hands }) => {
+  const mix = ({ bands, at, much }) =>
+    [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1)]
+  const one = (step) => {
+    const { on, match, trim, hears, alone, ...rest } = { ...FRESH, ...step }
+    return [step.key, step.clap ?? nameOf(step), on, match, trim, hears, alone,
+      mix(rest.mix)]
+  }
+  const item = (it) => isSplit(it)
+    ? [it.key, it.split, it.at, it.lanes.map((lane) => lane.steps.map(one))]
+    : one(it)
+  const grip = ({ hand, step, id, from, to }) => [hand, step, id, from, to]
+  return JSON.stringify([steps.map(item), hands.map(grip)],
+    (_, x) => round(x))
+}
+
 export const isSplit = (item) => item.kind === 'split'
 
 export const splitsOf = (chain) => chain.steps.filter(isSplit)

@@ -199,6 +199,38 @@ fn main() -> std::io::Result<()> {
         [hands, of_valve, vec![away()]].concat(),
     );
 
+    // A person's own presets, and what songs used, with what is in each.
+    let mine = json!({ "type": "presets", "dir": "Presets", "list": [
+        { "name": "Bass, thick", "holds": "Kit EQ, Kit Valve, Ballast", "more": "1",
+          "values": { "mix": 0.8 } },
+        { "name": "Drum room", "holds": "Kit Valve, Ballast, Kit Room", "more": "2",
+          "values": { "mix": 0.6, "output": 0.4 } },
+        { "name": "Quieter", "values": { "output": 0.3 } },
+    ] });
+    let presets = vec![json!(["tell", mine]), json!(["click", ".kit-preset"])];
+    // Of a time to come, which is said as today whenever it is drawn.
+    let at = 4e9;
+    let used = |song: &str, channel: &str, holds: &str, ago: f64| {
+        json!({
+            "id": format!("{song}/{channel}/Kit Chain.vstpreset"),
+            "song": song, "channel": channel, "name": "Kit Chain",
+            "plugin": "Kit Chain", "at": at - ago, "holds": holds, "more": channel,
+            "moved": holds, "values": { "mix": 0.8 },
+        })
+    };
+    let songs = json!({ "type": "songs", "back": false, "list": [
+        used("Slow Water", "Bass", "Kit EQ, Kit Valve, Ballast", 0.0),
+        used("Slow Water", "Drum Bus", "Ballast, Kit Room", 0.0),
+        used("Glass Hour", "Voice", "Kit EQ, Shiver, Kit Room", 9e5),
+    ] });
+    let in_songs = vec![
+        json!(["click", { "sel": ".kit-option", "text": "Songs" }]),
+        json!(["tell", songs]),
+    ];
+    let picks = |more: Vec<Value>| [presets.clone(), more, vec![away()]].concat();
+    scene("presets", "dark", steps.clone(), picks(vec![]));
+    scene("songs", "light", steps.clone(), picks(in_songs));
+
     // The sound parted by pitch, one lane driven and one shaken.
     let parted = json!({ "form": 1, "last": 7, "hands": [], "steps": [
         one(0, 1),

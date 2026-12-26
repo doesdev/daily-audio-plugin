@@ -227,6 +227,14 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     })
 }
 
+/// What the plugin itself had kept in `bytes`, whichever plugin that
+/// is: every part but the kit's own.
+pub fn kept(bytes: &[u8]) -> Parts {
+    let mut parts = parts(bytes);
+    crate::send::part_of(&mut parts);
+    parts
+}
+
 /// Puts what was loaded where an instance keeps it, and tells the
 /// plugin's side, if it has one, before it returns (`Side::opened`).
 pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
@@ -425,6 +433,7 @@ mod tests {
             category: crate::Category::Other,
             reopened: |_, _| {},
             try_out: |_, _| None,
+            carries: None,
         }
     }
 

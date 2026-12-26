@@ -4,6 +4,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-26
 
+- A preset can carry more than settings (`Plugin::CARRIES`, `Side::given`, `ui.presets.carries` and `given`; `docs/decisions/0023`): a plugin says which of its parts are the sound's, and they are saved in a person's presets, come back from what a song used and from a copy in the host's own list, and load with the settings as one step to undo. Kit Chain is the first to have it.
+- Tidy knows what a plugin keeps beside its settings: one that has something is never "as it starts, with nothing moved", and two that differ only in that are not the same. A preset of your own that was tidied away comes back from its own file, with everything that was in it.
+- `npm run format` formats every crate a few at a time, and the check looks at them so. `cargo fmt --all` names every file in one command, and with this many plugins that is more than Windows takes when the repository is in a folder with a long path.
 - The check is made with Rust 1.100.1, the one the daily run's machine has. `rustup toolchain install 1.100.1 --profile minimal -c clippy,rustfmt`, then `rustup override set 1.100.1` in the repository. Its clippy asks for fixed-size chunk walks to be said with `as_chunks` in more places, and for a loop over a list to go over the list: they are said so now, and nothing sounds different.
 - A test that opens a library of ours finds it wherever cargo put it (`kit::built`): Rust 1.100 runs a test from another folder than before, with the library no longer beside it. Older versions work as they did.
 - `npm run check` goes on where Rust is newer than the one CI checks with, and leaves the lints and the format to CI. An older one still stops it. The daily run raises the pin itself when its machine has moved on (`docs/daily-run.md`, "When the machine's Rust is newer").

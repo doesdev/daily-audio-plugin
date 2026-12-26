@@ -9,9 +9,9 @@
 use crate::presets;
 use crate::songs::{self, Kept};
 use crate::vstpreset::{self, EXTENSION, Preset};
-use kit::Spec;
 use kit::state::Adopt;
-use serde_json::{Map, Value, json};
+use kit::{Parts, Spec};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -140,11 +140,15 @@ fn mine(spec: &Spec, from: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             .map(|p| given(p.key).unwrap_or(p.default_norm()))
             .collect();
         without_sending(spec, &mut values);
-        let state = kit::state::encode(spec, &values);
-        let bytes = file_of(spec, state, &songs::in_words(spec, &values));
+        let parts = presets::parts_of(spec, from, name).unwrap_or_default();
+        let state = kit::state::encode_whole(spec, &values, &[], &[], &parts);
+        let bytes = file_of(spec, state, &songs::in_words(spec, &values, &parts));
         Some((Path::new(MINE).join(format!("{name}.{EXTENSION}")), bytes))
     };
-    presets::list(from).into_iter().filter_map(one).collect()
+    presets::list(spec, from)
+        .into_iter()
+        .filter_map(one)
+        .collect()
 }
 
 // Its name says where it was as well as its folder does: a host may
@@ -160,7 +164,7 @@ fn used(spec: &Spec, adopt: Adopt, kept: Kept) -> Option<(PathBuf, Vec<u8>)> {
         false => format!(", {}", kept.name),
     };
     let name = format!("{}, {}{own}.{EXTENSION}", kept.channel, kept.song);
-    let words = songs::in_words(spec, &loaded.values);
+    let words = songs::in_words(spec, &loaded.values, &loaded.parts);
     let bytes = file_of(spec, state, &words);
     Some((Path::new(SONGS).join(&kept.song).join(name), bytes))
 }
@@ -224,6 +228,21 @@ pub fn sync(
     }
 }
 
+// Where a file of the host's is in its folder, as a page asks by it.
+fn id_of(dir: &Path, path: &Path) -> Option<String> {
+    Some(path.strip_prefix(dir).ok()?.to_str()?.replace('\\', "/"))
+}
+
+/// What the file a page knows as `id` carries.
+pub fn parts_at(dir: &Path, id: &str, spec: &Spec, adopt: Adopt) -> Option<Parts> {
+    // Looked for among those there are, so that a page can ask for
+    // nothing else.
+    let mut all = under(dir, DEEP).into_iter();
+    let path = all.find(|path| id_of(dir, path).as_deref() == Some(id))?;
+    let preset = read(&path).filter(|p| p.class == vstpreset::class(spec.info))?;
+    spec.carried(&kit::state::load(spec, adopt, &preset.state)?.parts)
+}
+
 /// What a person saved there with the host's own button, as the page
 /// is told of it.
 pub fn message(dir: &Path, spec: &Spec, adopt: Adopt) -> String {
@@ -231,9 +250,13 @@ pub fn message(dir: &Path, spec: &Spec, adopt: Adopt) -> String {
     let one = |path: PathBuf| {
         let preset = read(&path).filter(|p| p.class == class && p.about(MARK).is_none())?;
         let loaded = kit::state::load(spec, adopt, &preset.state)?;
-        let rows = spec.params.iter().zip(loaded.values);
-        let values: Map<String, Value> = rows.map(|(p, v)| (p.key.into(), json!(v))).collect();
-        Some(json!({ "name": path.file_stem()?.to_str()?, "values": values }))
+        let mut row = json!({
+            "id": id_of(dir, &path)?,
+            "name": path.file_stem()?.to_str()?,
+            "values": songs::values_of(spec, &loaded.values),
+        });
+        presets::told_of(&mut row, Some(spec), &loaded.parts);
+        Some(row)
     };
     let mut list: Vec<Value> = under(dir, DEEP).into_iter().filter_map(one).collect();
     list.sort_by_key(|preset| preset["name"].as_str().map(str::to_lowercase));

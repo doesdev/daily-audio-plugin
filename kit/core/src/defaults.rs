@@ -153,6 +153,7 @@ mod tests {
             category: crate::Category::Tools,
             reopened: |_, _| {},
             try_out: |_, _| None,
+            carries: None,
         }
     }
 

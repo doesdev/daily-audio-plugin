@@ -45,7 +45,7 @@
     },
     "presets": {
       "verdict": "under",
-      "note": "None of its own and none of a whole chain, which both leaders have. Next: a preset that carries the chain and what each plugin in it saves."
+      "note": "A preset has the whole chain and what each plugin in it saves, says which plugins those are, loads as it plays with no gap and undoes as one step; the chain any song used comes back the same way without having been saved. Under on two things both leaders have: none come with it, and one plugin with what is round it cannot be kept alone. Next: a preset of one step."
     }
   },
   "tools": {
