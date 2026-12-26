@@ -3,7 +3,9 @@
 // side; the line is the time the room takes to fall 60 dB there, and
 // under it the sound is drawn dying away, brightest where it has
 // only just been made. The five dots are the five times, and each
-// can be dragged where it stands. Either side of the room stands the
+// can be dragged where it stands. While there is a predelay the room
+// stands off the ground by as much, with the gap empty under it, and
+// the gap can be dragged too. Either side of the room stands the
 // kit's equaliser: one for what goes in and one for what comes out.
 // Opened, it takes the glass and the sheet until it is put away.
 
@@ -11,14 +13,10 @@ import {
   mount, glass, header, stage, column, readouts, meter, picture, sheet,
   values, value, toggle, foot, eitherSide
 } from './kit/kit.js'
+import {
+  TIMES, acrossOf, frameOf, heldAt, liftOf, timeAt
+} from './room.js'
 
-// The five times, lowest pitch first, and the pitch each is set at.
-export const TIMES = [
-  ['decay_63', 63], ['decay_250', 250], ['decay_1k', 1000],
-  ['decay_4k', 4000], ['decay_16k', 16000]
-]
-// The pitches the picture runs between.
-const HZ = [20, 20000]
 // The times with a line across the picture, in seconds.
 const LINES = [0.5, 2, 5, 10, 30]
 // How many columns the dying sound is drawn in.
@@ -29,37 +27,11 @@ const fontOf = () =>
 
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
 
-// Where a pitch stands across the picture, 0 to 1.
-export const acrossOf = (hz) =>
-  Math.log(hz / HZ[0]) / Math.log(HZ[1] / HZ[0])
-
-// The room's time at any place across, for the five as they are set:
-// each time at its own pitch, the outer two held to the edges, and
-// between two an eased run from one to the other, on the scale the
-// picture is drawn in. The room's own run between two is close to
-// this and not exactly it.
-export const timeAt = (heights) => (share) => {
-  const at = TIMES.map(([, hz]) => acrossOf(hz))
-  const next = at.findIndex((x) => x > share)
-  if (next === 0) return heights[0]
-  if (next < 0) return heights[heights.length - 1]
-  const along = (share - at[next - 1]) / (at[next] - at[next - 1])
-  const eased = (1 - Math.cos(Math.PI * along)) / 2
-  return heights[next - 1] + (heights[next] - heights[next - 1]) * eased
-}
-
-// Which of the five is nearest a place across.
-export const nearest = (share) => TIMES
-  .map(([, hz], i) => [Math.abs(acrossOf(hz) - share), i])
-  .reduce((a, b) => (b[0] < a[0] ? b : a))[1]
-
-// The part of the picture the room is drawn in.
-const frameOf = (width, height) =>
-  ({ left: 40, right: width - 14, top: 14, bottom: height - 26 })
-
 const draw = (ui) => (pen) => {
   const { ctx, width, height } = pen
-  const { left, right, top, bottom } = frameOf(width, height)
+  const wait = ui.p.predelay
+  const { left, right, top, bottom, ground } =
+    frameOf(width, height, wait.value)
   const handles = TIMES.map(([key]) => ui.p[key])
   // A time stands as high as its setting is along its range, so a
   // dot dragged is a setting moved by as much.
@@ -107,6 +79,32 @@ const draw = (ui) => (pen) => {
   })
   ctx.globalAlpha = 1
 
+  // The gap while the room waits: the sound going in is a dashed line
+  // on the ground, and the room begins over it. How long the gap is
+  // stands in it where there is room to say it.
+  const waiting = pen.touched === 'predelay'
+  if (waiting || ground - bottom >= 1) {
+    ctx.strokeStyle = waiting ? pen.accent : pen.soft
+    ctx.lineWidth = waiting ? 2 : 1
+    ctx.setLineDash([2, 4])
+    ctx.beginPath()
+    ctx.moveTo(left, Math.round(ground) - 0.5)
+    ctx.lineTo(right, Math.round(ground) - 0.5)
+    ctx.stroke()
+    ctx.setLineDash([])
+    if (waiting) {
+      ctx.beginPath()
+      ctx.moveTo(left, bottom)
+      ctx.lineTo(right, bottom)
+      ctx.stroke()
+    }
+  }
+  if (ground - bottom >= 16) {
+    ctx.font = `${waiting ? '500 ' : ''}11px ${font}`
+    ctx.fillStyle = waiting ? pen.accent : pen.soft
+    ctx.fillText(wait.text, left + 6, (ground + bottom) / 2 + 4)
+  }
+
   // The line itself: where each pitch has fallen 60 dB.
   ctx.strokeStyle = pen.ink
   ctx.lineWidth = 2
@@ -147,34 +145,48 @@ const draw = (ui) => (pen) => {
   }
 }
 
-// The picture as five controls: press near a dot and it is taken
-// hold of, and goes up and down with the pointer. A double-click
-// puts the nearest back to its default.
+// The picture as six controls. Press near a dot and it is taken hold
+// of, and goes to the pointer and up and down with it. Press under the
+// room and it is the predelay, which goes from where it was, so that a
+// press alone moves nothing. A double-click puts either back to its
+// default.
 const dragged = (ui) => (el) => {
-  const handles = TIMES.map(([key]) => ui.p[key])
-  // Where the pointer is in the room's part of the picture, 0 to 1
-  // across and up, whatever the editor is scaled to.
+  // Where the pointer is in the picture, in its own pixels whatever
+  // the editor is scaled to, and the room's part of it.
   const where = (event) => {
     const box = el.getBoundingClientRect()
-    const frame = frameOf(box.width, box.height)
-    return [
-      (event.clientX - box.left - frame.left) / (frame.right - frame.left),
-      (frame.bottom - (event.clientY - box.top)) / (frame.bottom - frame.top)
-    ]
+    const scale = box.width / el.offsetWidth || 1
+    const [width, height] = [box.width / scale, box.height / scale]
+    return {
+      x: (event.clientX - box.left) / scale,
+      y: (event.clientY - box.top) / scale,
+      frame: frameOf(width, height, ui.p.predelay.value)
+    }
+  }
+  const under = (event) => {
+    const { frame, x, y } = where(event)
+    return ui.p[heldAt(frame, x, y)]
   }
   let held = null
+  let from = null
+  const move = (event) => {
+    const { frame, y } = where(event)
+    held.move(clamp(held === ui.p.predelay
+      ? from.value + (from.y - y) / liftOf(frame)
+      : (frame.bottom - y) / (frame.bottom - frame.top)))
+  }
   el.dataset.drag = 'true'
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    const [across, up] = where(event)
-    held = handles[nearest(across)]
+    held = under(event)
+    from = { value: held.value, y: where(event).y }
     el.setPointerCapture(event.pointerId)
     held.begin()
     ui.touch(held.row.key)
-    held.move(clamp(up))
+    move(event)
   })
   el.addEventListener('pointermove', (event) => {
-    if (held) held.move(clamp(where(event)[1]))
+    if (held) move(event)
   })
   const stop = () => {
     if (!held) return
@@ -185,7 +197,7 @@ const dragged = (ui) => (el) => {
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
   el.addEventListener('dblclick', (event) => {
-    const handle = handles[nearest(where(event)[0])]
+    const handle = under(event)
     handle.set(handle.row.default)
   })
   return el
@@ -206,11 +218,13 @@ const PRESETS = [
   },
   {
     name: 'Long and dark',
-    values: { size: 160, ...times(5, 4, 3, 1.2, 0.5) }
+    values: { size: 160, predelay: 25, ...times(5, 4, 3, 1.2, 0.5) }
   },
   {
     name: 'A stone church',
-    values: { size: 200, wander: 70, ...times(7, 6, 5, 3, 1.2) }
+    values: {
+      size: 200, wander: 70, predelay: 45, ...times(7, 6, 5, 3, 1.2)
+    }
   },
   {
     name: 'Only the top rings',
@@ -224,10 +238,12 @@ mount((ui) => {
       'seconds up the side, and the line where the room has fallen ' +
       '60 dB. Under it the sound is drawn dying away, brighter the ' +
       'more the room is ringing now. The five dots are the five ' +
-      'times: drag one up or down'
+      'times: drag one up or down. While there is a predelay the room ' +
+      'stands off the ground by as much: drag the gap to change it'
   }))
   const own = values(
     ...TIMES.map(([key]) => value(ui.p[key], { ui })),
+    value(ui.p.predelay, { ui }),
     value(ui.p.size, { ui }),
     value(ui.p.wander, { ui }),
     value(ui.p.mix, { ui }),
