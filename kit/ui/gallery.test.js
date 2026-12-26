@@ -382,6 +382,51 @@ test('a panel widens over it all and moves nothing under it', async (assert) => 
   })
 })
 
+test('a band of the Mix is heard alone by a click or a hold, until the sheet shuts', async (assert) => {
+  const steps = [['click', '.kit-bands-open'],
+    ['bands', [120, 800, 5000], [20, 100, 60, 0]]]
+  const heard = (tab) => tab.evaluate(`[...document.querySelectorAll(
+    '.kit-band-hear[aria-pressed="true"]')].map((el) => el.dataset.hear).join()`)
+  const last = async (tab) => (await posted(tab)).filter(({ type }) =>
+    type === 'hear').at(-1)
+  const [on, off] = [
+    (band) => ({ type: 'hear', set: 'mix', band, how: 'round' }),
+    { type: 'hear', set: 'mix', band: null }
+  ]
+  await onGallery('main', steps, async (tab) => {
+    const settings = await tab.evaluate('window.kit.store.get().values.join()')
+    await click(tab, '[data-hear="1"]')
+    assert.is(await heard(tab), '1')
+    assert.deepEqual(await last(tab), on(2))
+    // Another takes its place, and a press on that one stops it.
+    await click(tab, '[data-hear="2"]')
+    assert.is(await heard(tab), '2')
+    assert.deepEqual(await last(tab), on(3))
+    await click(tab, '[data-hear="2"]')
+    assert.is(await heard(tab), '')
+    assert.deepEqual(await last(tab), off)
+
+    // Held, it lasts as long as it is held.
+    await STEPS.press(tab, ['[data-hear="0"]', 0])
+    assert.is(await heard(tab), '0')
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 450))')
+    await tab.evaluate(`document.querySelector('[data-hear="0"]')
+      .dispatchEvent(new PointerEvent('pointerup', { bubbles: true })) ?? true`)
+    assert.is(await heard(tab), '')
+
+    // It is no setting, and it ends with the sheet.
+    assert.is(await tab.evaluate('window.kit.store.get().values.join()'), settings)
+    await tab.evaluate(`document.querySelector('[data-hear="3"]').click() ?? true`)
+    assert.deepEqual(await last(tab), on(4))
+    await tab.evaluate(`document.querySelector('.kit-done').click() ?? true`)
+    await tab.evaluate('new Promise((resolve) => setTimeout(resolve, 200))')
+    assert.deepEqual(await last(tab), off)
+  })
+  // With one band there is nothing to hear alone.
+  await onGallery('main', [['click', '.kit-bands-open']], async (tab) =>
+    assert.false(await has(tab, '.kit-band-hear')))
+})
+
 test('the Mix can be set band by band from the button beside it', async (assert) => {
   const plain = (key) => `(() => {
     const { params, values } = window.kit.store.get()

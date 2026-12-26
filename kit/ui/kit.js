@@ -5291,7 +5291,7 @@ const byBand = (ui, el) => {
 // on a border takes it away. The line across is the mix as the filter
 // makes it. What it costs in latency is said beside the name.
 const mixPanel = (ui) => () => {
-  const { cost, one, room } = mixStrip(ui)
+  const { cost, one, room } = mixStrip(ui, true)
   return [
     h('div.kit-panel-bar', {},
       h('b.kit-panel-title', {}, 'Mix'),
@@ -5304,8 +5304,44 @@ const mixPanel = (ui) => () => {
 
 // What the sheet is made of: the strip itself, what it costs, and the
 // pill that goes back to one band. The send has one of its own.
-const mixStrip = (ui) => {
+//
+// With `hears` a band can be listened to alone. It is what goes out
+// that is heard so, so it is for the plugin's own Mix.
+const mixStrip = (ui, hears = false) => {
   const strip = h('div.kit-bands')
+  // The band being listened to alone, or -1, as an equaliser has it:
+  // never a setting. It ends with the sheet.
+  let alone = -1
+  let saying = null
+  const hear = (n) => {
+    if (n === alone) return
+    alone = n
+    clearInterval(saying)
+    hearBand('mix', n)
+    if (n >= 0) {
+      window.dispatchEvent(new CustomEvent('kit-hear', { detail: 'mix' }))
+      saying = setInterval(() => hearBand('mix', alone), 1000)
+    }
+    if (strip.isConnected) draw()
+  }
+  // Another listening stops this one, without a word: the last asked
+  // for is what is heard.
+  const hushed = (event) => {
+    if (event.detail === 'mix' || alone < 0) return
+    alone = -1
+    clearInterval(saying)
+    draw()
+  }
+  const shut = () => {
+    if (strip.isConnected) return
+    hear(-1)
+    window.removeEventListener('kit-hear', hushed)
+    window.removeEventListener('kit-panel', shut)
+  }
+  if (hears) {
+    window.addEventListener('kit-hear', hushed)
+    window.addEventListener('kit-panel', shut)
+  }
   const curve = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   curve.setAttribute('viewBox', '0 0 1000 100')
   curve.setAttribute('preserveAspectRatio', 'none')
@@ -5427,6 +5463,14 @@ const mixStrip = (ui) => {
     })
     return el
   }
+  const listener = (k) => {
+    const button = h('button.kit-band-hear', {
+      type: 'button', 'data-hear': k
+    }, icon('ears'))
+    clickOrHold(button, () => alone === k, (on) => hear(on ? k : -1))
+    tell(button, () => button.getAttribute('aria-label'), HEAR_HELP)
+    return button
+  }
   const border = (bands, k) => {
     const el = h('div.kit-border', {
       tabindex: 0,
@@ -5508,9 +5552,24 @@ const mixStrip = (ui) => {
       strip.replaceChildren(
         curve,
         ...bands.mixes.map((_, k) => band(bands, k, edges)),
-        ...bands.borders.map((_, k) => border(bands, k)))
+        ...bands.borders.map((_, k) => border(bands, k)),
+        ...(hears && bands.count > 1
+          ? bands.mixes.map((_, k) => listener(k))
+          : []))
       if (focused) refocus(`[data-${focused[0]}="${focused[1]}"]`)
     }
+    // Bands cut or taken away: which was heard is no longer so.
+    if (alone >= bands.count || bands.count < 2) hear(-1)
+    strip.toggleAttribute('data-hearing', alone >= 0)
+    const wide = strip.clientWidth || 1
+    strip.querySelectorAll('.kit-band-hear').forEach((el, k) => {
+      el.style.left = `${(edges[k] + edges[k + 1]) * 50}%`
+      el.hidden = (edges[k + 1] - edges[k]) * wide < 28
+      el.setAttribute('aria-pressed', String(alone === k))
+      el.setAttribute('aria-label', `Listen to band ${k + 1} alone`)
+      strip.querySelector(`[data-band="${k}"]`)
+        .toggleAttribute('data-heard', alone === k)
+    })
     line.setAttribute('points', Array.from({ length: 251 }, (_, i) => {
       const mix = bandCurve(bands, bandHz(i / 250), ms || BAND_LATENCIES[0])
       return `${i * 4},${(1 - mix) * 100}`
@@ -7260,6 +7319,38 @@ const hearBand = (set, n, how = 'round') => post({
   type: 'hear', set, band: n < 0 ? null : n + 1, ...(n < 0 ? {} : { how })
 })
 
+const HEAR_HELP = 'Click and it stays; hold and it lasts as long as it ' +
+  'is held. Press again, or Escape, to stop'
+const HEAR_HOLD_MS = 350
+
+// A click on the headphones stays; held, it lasts as long as it is
+// held. A pointer's press and release do it, so the click that follows
+// them is let pass; a click with no pointer behind it (a key, which
+// says so by counting no presses) turns it on or off.
+const clickOrHold = (button, isOn, turn) => {
+  let press = null
+  button.addEventListener('click', (event) => {
+    if (event.detail === 0) turn(!isOn())
+  })
+  button.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    press = { was: isOn(), at: performance.now() }
+    if (!press.was) turn(true)
+  })
+  button.addEventListener('pointerup', () => {
+    if (!press) return
+    // It was on: this press turns it off. It was off: a click leaves
+    // it on, and a hold ends with the hold.
+    const held = performance.now() - press.at >= HEAR_HOLD_MS
+    if (press.was || held) turn(false)
+    press = null
+  })
+  button.addEventListener('pointercancel', () => {
+    if (press && !press.was) turn(false)
+    press = null
+  })
+}
+
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
   .filter((n) => ui.p[`${set}${n + 1}_on`]).length
@@ -7890,36 +7981,11 @@ export const equaliser = (ui, opts = {}) => {
   const remover = roundButton('bin', 'Take this band away', () => remove())
   const before = roundButton('prev', 'The band before', () => step(-1))
   const after = roundButton('next', 'The band after', () => step(1))
-  // A click on the headphones stays; held, it lasts as long as it
-  // is held. A pointer's press and release do it, so the click that
-  // follows them is let pass; a click with no pointer behind it (a
-  // key, which says so by counting no presses) turns it on or off.
-  const HOLD_MS = 350
-  let press = null
   const listener = roundButton('ears', 'Listen to this band alone',
-    (event) => {
-      if (event.detail === 0) hear(alone === picked ? -1 : picked)
-    },
-    'Click and it stays; hold and it lasts as long as it is held. ' +
-    'Press again, or Escape, to stop')
+    undefined, HEAR_HELP)
   listener.classList.add('kit-eq-hear')
-  listener.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0 || picked < 0) return
-    press = { was: alone === picked, at: performance.now() }
-    if (!press.was) hear(picked)
-  })
-  const release = () => {
-    if (!press) return
-    const held = performance.now() - press.at >= HOLD_MS
-    // It was on: this press turns it off. It was off: a click leaves
-    // it on, and a hold ends with the hold.
-    if (press.was || held) hear(-1)
-    press = null
-  }
-  listener.addEventListener('pointerup', release)
-  listener.addEventListener('pointercancel', () => {
-    if (press && !press.was) hear(-1)
-    press = null
+  clickOrHold(listener, () => alone === picked, (on) => {
+    if (picked >= 0) hear(on ? picked : -1)
   })
   // While listening, at the foot: which of the two is heard.
   const wayButton = (name, title) => h('button.kit-option', {

@@ -2132,6 +2132,30 @@ button { cursor: pointer; }
 }
 
 .kit-band[data-low] .kit-band-said { bottom: calc(var(--mix) * 100% + 6px); }
+.kit-bands:has(.kit-band-hear) .kit-band[data-low] .kit-band-said { bottom: max(28px, calc(var(--mix) * 100% + 6px)); }
+
+.kit-band-hear {
+  position: absolute;
+  bottom: 4px;
+  width: 22px;
+  height: 22px;
+  margin-left: -11px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink);
+  opacity: 0.5;
+  z-index: 3;
+}
+.kit-band-hear[hidden] { display: none; }
+.kit-band-hear .kit-icon { width: 16px; height: 16px; }
+.kit-band-hear:hover, .kit-band-hear:focus-visible { opacity: 1; }
+.kit-band-hear[aria-pressed='true'] { opacity: 1; background: var(--touch); color: var(--sheet); }
+.kit-bands[data-hearing] .kit-band-fill { opacity: 0.08; }
+.kit-bands[data-hearing] .kit-band[data-heard] .kit-band-fill { background: var(--touch); opacity: 0.32; }
 
 .kit-band-said b { font-size: 15px; font-weight: 600; color: var(--ink); }
 

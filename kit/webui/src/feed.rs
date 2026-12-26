@@ -180,14 +180,16 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                 // Which equaliser, by the start of its keys, and
                 // which band of it from one; anything else is the
                 // whole sound.
-                let set = match msg.get("set").and_then(|s| s.as_str()) {
-                    Some("eq") => 1,
-                    Some("pre") => 2,
-                    Some("post") => 3,
-                    _ => 0,
+                let (set, most) = match msg.get("set").and_then(|s| s.as_str()) {
+                    Some("eq") => (1, kit::EQ_BANDS),
+                    Some("pre") => (2, kit::EQ_BANDS),
+                    Some("post") => (3, kit::EQ_BANDS),
+                    // The Mix's own bands, which the runner sees to.
+                    Some("mix") => (kit::HEARS_MIX, kit::MOST_BANDS),
+                    _ => (0, 0),
                 };
                 let band = msg.get("band").and_then(|b| b.as_u64()).unwrap_or(0);
-                let fits = set > 0 && (1..=kit::EQ_BANDS as u64).contains(&band);
+                let fits = (1..=most as u64).contains(&band);
                 // `how` of "change" is only what the band adds or
                 // takes away, not the sound round it.
                 let change = msg.get("how").and_then(|h| h.as_str()) == Some("change");
@@ -539,6 +541,8 @@ mod tests {
             r#"{"type":"hear","set":"eq","band":2,"how":"change"}"#
         ));
         assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
+        assert!(hear(r#"{"type":"hear","set":"mix","band":6}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_MIX << 8 | 6);
         assert!(hear(r#"{"type":"hear","set":"eq","band":null}"#));
         assert_eq!(scope.hearing(), 0);
         // A band no equaliser has, or an equaliser there is not, is
@@ -546,6 +550,7 @@ mod tests {
         for odd in [
             r#"{"type":"hear","set":"eq","band":25}"#,
             r#"{"type":"hear","set":"eq","band":0}"#,
+            r#"{"type":"hear","set":"mix","band":7}"#,
             r#"{"type":"hear","set":"side","band":2}"#,
         ] {
             assert!(hear(r#"{"type":"hear","set":"pre","band":2}"#));

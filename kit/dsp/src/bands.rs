@@ -173,6 +173,18 @@ impl BandMix {
         self.mixes.iter_mut().for_each(|m| *m = m.clamp(0.0, 1.0));
         self
     }
+
+    /// The edges of band `n`, counted from one, for it to be heard
+    /// alone: `None` where there is no such band, or only one.
+    pub fn part(&self, n: usize, rate: f32) -> Option<crate::Part> {
+        let kept = self.kept(rate);
+        (kept.count > 1 && (1..=kept.count).contains(&n)).then(|| {
+            [
+                if n > 1 { kept.borders[n - 2] } else { 0.0 },
+                if n < kept.count { kept.borders[n - 1] } else { f32::INFINITY },
+            ]
+        })
+    }
 }
 
 // Where the working-out of a filter has got to. It is done a little

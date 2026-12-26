@@ -6,7 +6,8 @@
 use crate::keep::{Keep, Made};
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{EqSet, Param, Plugin, Scope, Spec};
+use crate::{BANDS, EqSet, Param, Plugin, Scope, Spec};
+use kit_dsp::{Alone, BandMix, Part};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -331,7 +332,15 @@ pub struct Runner<P: Plugin> {
     /// What sends its sound to others and takes theirs, once there is
     /// a `Scope` to say to whom.
     post: Option<Post>,
+    /// Where the bands of its Mix start among the settings, if it has
+    /// them, and what one of them heard alone is made with.
+    bands: Option<usize>,
+    alone: Alone,
 }
+
+/// What stands for the bands of the Mix in what an editor asks to hear
+/// alone (`Scope::hear`), after the three equalisers.
+pub const HEARS_MIX: u32 = 4;
 
 /// What a host's sound comes in: singles or doubles. A format's
 /// wrapper is written once for both and this picks the runner's way.
@@ -438,6 +447,8 @@ impl<P: Plugin> Runner<P> {
             fine_out: buffers(P::INFO.audio_out, max),
             rendering: false,
             post: None,
+            bands: P::PARAMS.iter().position(|p| p.key == BANDS),
+            alone: Alone::new(rate, P::INFO.audio_out as usize),
         }
         .lagged()
     }
@@ -821,12 +832,31 @@ impl<P: Plugin> Runner<P> {
                 [&self.params, &self.meters],
             );
         }
+        // Last, so that who takes its sound or looks at it has the whole.
+        let part = self.hears_part();
+        self.alone.process(part, &mut self.outs, n);
         for e in &self.sent {
             send(Event {
                 offset: e.offset + start as u32,
                 ..*e
             });
         }
+    }
+
+    /// The band of the Mix the editor wants heard alone, by its edges:
+    /// `None` for the whole sound, and in a render.
+    fn hears_part(&mut self) -> Option<Part> {
+        if self.rendering {
+            self.alone.reset();
+            return None;
+        }
+        let hearing = self.scope.as_ref()?.hearing();
+        let (first, band) = (self.bands?, (hearing & 0xff) as usize);
+        if hearing >> 8 & 0xff != HEARS_MIX {
+            return None;
+        }
+        let at = |k: usize| P::PARAMS[k].plain(self.params[k]) as f32;
+        BandMix::read(at, first, first).part(band, self.rate)
     }
 
     /// Mixes the sound that came in over what the plugin made, by how
@@ -1393,6 +1423,103 @@ mod tests {
         runner.set_rendering(false);
         scope.hear(0);
         assert_eq!(runner.render(&input, 4, 4)[0][0], 0.0);
+    }
+
+    // Gives back what it is given, and has a Mix set by band.
+    struct Banded;
+
+    impl Plugin for Banded {
+        const INFO: &'static Info = Double::INFO;
+        const PARAMS: &'static [Param] = {
+            const SET: [Param; crate::BAND_SETTINGS + 1] = {
+                let mut all = [crate::mix(1); crate::BAND_SETTINGS + 1];
+                all[1] = crate::band_count(2);
+                let mut n = 1;
+                while n <= crate::MOST_BANDS {
+                    if n < crate::MOST_BANDS {
+                        all[1 + n] = crate::band_border(2 + n as u32, n);
+                    }
+                    all[6 + n] = crate::band_mix(7 + n as u32, n);
+                    n += 1;
+                }
+                all
+            };
+            &SET
+        };
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, block: &mut Block) {
+            for ch in 0..block.outputs() {
+                let (given, out) = block.io(ch);
+                out.copy_from_slice(given);
+            }
+        }
+    }
+
+    #[test]
+    fn a_band_of_the_mix_is_heard_alone_and_never_in_a_render_or_a_picture() {
+        let scope = Arc::new(Scope::default());
+        let mut runner = Runner::<Banded>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        let set = |runner: &mut Runner<Banded>, key: &str, plain: f64| {
+            let k = Banded::PARAMS.iter().position(|p| p.key == key).unwrap();
+            runner.params[k] = Banded::PARAMS[k].normalized(plain);
+        };
+        set(&mut runner, "bands", 3.0);
+        set(&mut runner, "border_1", 200.0);
+        set(&mut runner, "border_2", 2000.0);
+        let tone = |hz: f64| -> Vec<f32> {
+            let turn = std::f64::consts::TAU * hz / 48_000.0;
+            (0..9600).map(|i| (turn * i as f64).sin() as f32).collect()
+        };
+        let loud = |heard: &[f32]| heard[4800..].iter().fold(0.0f32, |a, s| a.max(s.abs()));
+        // Of 60 Hz, 632 Hz and 10 kHz, which are heard with each band.
+        let cases = [
+            (0, [true, true, true]),
+            (1, [true, false, false]),
+            (2, [false, true, false]),
+            (3, [false, false, true]),
+            // There is no fourth: the whole.
+            (4, [true, true, true]),
+        ];
+        for fine in [false, true] {
+            for (band, want) in cases {
+                for (hz, heard) in [60.0, 632.0, 10_000.0].into_iter().zip(want) {
+                    scope.hear(HEARS_MIX << 8 | band);
+                    let given = [tone(hz), tone(hz)];
+                    let most = match fine {
+                        false => loud(&runner.render(&given, 9600, 64)[0]),
+                        true => {
+                            let given = given.map(|ch| ch.iter().map(|s| *s as f64).collect());
+                            let out = runner.render_fine(&given, 9600, 64);
+                            let out: Vec<f32> = out[0].iter().map(|s| *s as f32).collect();
+                            loud(&out)
+                        }
+                    };
+                    assert_eq!(most > 0.9, heard, "band {band}, {hz} Hz: {most}");
+                    assert!(heard || most < 0.02, "band {band}, {hz} Hz: {most}");
+                    // Drawn and sent on, it is still the whole sound.
+                    let mut drawn = Vec::new();
+                    scope.latest(512, &mut Vec::new(), &mut drawn);
+                    assert!(drawn.iter().any(|s| s.abs() > 0.9), "{band} {hz}");
+                }
+            }
+        }
+
+        scope.hear(HEARS_MIX << 8 | 1);
+        runner.set_rendering(true);
+        let given = [tone(10_000.0), tone(10_000.0)];
+        assert_eq!(runner.render(&given, 9600, 64)[0], given[0]);
+        // One band is the plain Mix, with none to hear alone.
+        runner.set_rendering(false);
+        set(&mut runner, "bands", 1.0);
+        scope.hear(HEARS_MIX << 8 | 1);
+        assert_eq!(runner.render(&given, 9600, 64)[0], given[0]);
     }
 
     #[test]

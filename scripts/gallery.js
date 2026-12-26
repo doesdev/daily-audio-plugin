@@ -654,6 +654,15 @@ export const SCENES = [
     ]
   },
   {
+    name: 'mix-heard',
+    steps: [
+      ['click', '.kit-bands-open'],
+      ['bands', [120, 800, 5000], [20, 100, 60, 0]],
+      ['click', '[data-hear="1"]'],
+      ['away']
+    ]
+  },
+  {
     name: 'mix-banded',
     steps: [
       ['click', '.kit-bands-open'],

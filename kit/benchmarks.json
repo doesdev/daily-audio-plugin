@@ -1224,10 +1224,10 @@
           "source": "https://www.fabfilter.com/help/saturn/using/bandcontrols"
         }
       ],
-      "ours": "A button beside Mix opens a sheet where up to six bands are drawn across the spectrum, each as tall as its mix. Only what the plugin changed is divided: the dry sound is never filtered, so every band at nought gives it back to the sample and every band alike is exactly the plain Mix, which no split of the whole sound can say. No turn of phase. The latency follows the bands, 5 to 40 ms, is shown in the sheet, and is none with one band.",
+      "ours": "A button beside Mix opens a sheet where up to six bands are drawn across the spectrum, each as tall as its mix. Only what the plugin changed is divided: the dry sound is never filtered, so every band at nought gives it back to the sample and every band alike is exactly the plain Mix, which no split of the whole sound can say. No turn of phase. The latency follows the bands, 5 to 40 ms, is shown in the sheet, and is none with one band. Any band can be heard alone, by a click that stays or for as long as the press is held: what goes out, cut to the band at 24 dB an octave, fading in and out. It is never in a render, never a setting, ends with the sheet, and what is sent to others or drawn stays whole.",
       "verdict": "under",
-      "gap": "No band can be heard alone, which every leader with a mix by band allows. There is no way with no latency, where the leaders have one (ours was built twice and both ways left the dry sound in or notched it; docs/multiband.md). The borders are one steepness, set by the latency. Leaving the dry sound untouched is past all of them.",
-      "next": "One band heard alone from the sheet, by a press or a hold.",
+      "gap": "No band can be muted, though its mix at nought is the dry sound there. There is no way with no latency, where the leaders have one (ours was built twice and both ways left the dry sound in or notched it; docs/multiband.md). The borders are one steepness, set by the latency. Leaving the dry sound untouched is past all of them.",
+      "next": "Nothing planned: that a mix by band costs latency is the owner's decision of 2026-12-01 (docs/multiband.md).",
       "looked": "2026-12-26",
       "proof": [
         "every_band_at_nought_is_the_dry_sound_to_the_sample",
@@ -1239,7 +1239,11 @@
         "a_band_that_does_not_have_its_own_mix_is_caught",
         "bands_with_no_latency_told_are_caught",
         "the Mix can be set band by band from the button beside it",
-        "the latency of a mix by band follows its narrowest band"
+        "the latency of a mix by band follows its narrowest band",
+        "a_part_heard_alone_is_its_own_and_not_its_neighbours",
+        "going_from_one_part_to_another_is_no_click",
+        "a_band_of_the_mix_is_heard_alone_and_never_in_a_render_or_a_picture",
+        "a band of the Mix is heard alone by a click or a hold, until the sheet shuts"
       ]
     },
     {

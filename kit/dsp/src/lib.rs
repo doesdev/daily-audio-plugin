@@ -16,6 +16,7 @@
 #![allow(unknown_lints)]
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
+mod alone;
 mod band_ride;
 mod bands;
 mod ceiling;
@@ -54,6 +55,7 @@ mod valve_loop;
 mod wait;
 
 pub use band_ride::{BandRide, RIDE_BANDS, RideShape};
+pub use alone::{Alone, Part};
 pub use bands::{
     BandMix, Bands, Fft, LANES, LATENCIES_MS, LOWEST_HZ, MOST_BANDS, NARROWEST_HZ, WAITS,
 };
