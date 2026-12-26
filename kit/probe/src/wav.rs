@@ -65,8 +65,10 @@ pub fn decode(bytes: &[u8]) -> Option<(u32, Vec<Vec<f32>>)> {
     }
     let (count, rate) = format.filter(|(count, _)| *count > 0)?;
     let samples: Vec<f32> = out?
-        .chunks_exact(4)
-        .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .as_chunks()
+        .0
+        .iter()
+        .map(|b| f32::from_le_bytes(*b))
         .collect();
     let channels = (0..count)
         .map(|ch| samples.iter().skip(ch).step_by(count).copied().collect())

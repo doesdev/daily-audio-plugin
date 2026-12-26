@@ -442,11 +442,10 @@ impl LeastChange {
             }
         }
         let floor = (most * SPAN).max(f64::MIN_POSITIVE);
-        for which in 0..2 {
-            for k in 0..=half {
-                let held = self.weigh[which][k].max(floor);
-                self.weigh[which][k] = held;
-                least = least.min(held);
+        for weigh in &mut self.weigh {
+            for held in &mut weigh[..=half] {
+                *held = held.max(floor);
+                least = least.min(*held);
             }
         }
         self.weigh

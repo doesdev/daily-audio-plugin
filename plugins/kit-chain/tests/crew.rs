@@ -1,10 +1,8 @@
 //! A chain of plugins held from their own files: laid out, changed as
 //! it plays, saved, and opened again, with and without all of them.
 
-#[path = "../examples/held-step.rs"]
-mod held_step;
+mod step;
 
-use held_step::{DRIVE, KEYED, LATE, SLOW};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
@@ -12,9 +10,10 @@ use kit_chain::stage::{Post, Song, Stage};
 use kit_chain::tripwire::Tripwire;
 use kit_chain::worn::Wear;
 use kit_dsp::BandMix;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use step::{DRIVE, KEYED, LATE, SLOW};
 
 #[global_allocator]
 static ALLOC: kit_test::Counting = kit_test::Counting;
@@ -31,9 +30,7 @@ impl Folder {
         let name = format!("kit-chain-{name}-{}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&folder).unwrap();
-        let built = std::env::current_exe().unwrap();
-        let built = built.parent().and_then(Path::parent).unwrap();
-        let built = built
+        let built = kit::built::folder()
             .join("examples")
             .join(kit_hold::file_of("kit-chain-held-step"));
         std::fs::copy(&built, folder.join("Chain Step.clap"))

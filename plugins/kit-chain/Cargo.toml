@@ -1,6 +1,6 @@
 [package]
 name = "kit-chain"
-version = "0.2.0"
+version = "0.2.1"
 description = "Several plugins as one, in any order, changed as they play"
 edition.workspace = true
 license.workspace = true
@@ -37,7 +37,6 @@ kit-vst3 = { workspace = true }
 kit-clap = { workspace = true }
 kit-webui = { workspace = true }
 kit-hold = { workspace = true }
-kit-probe = { workspace = true }
 serde_json = "1"
 
 [dev-dependencies]

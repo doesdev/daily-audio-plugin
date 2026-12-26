@@ -517,7 +517,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "force-of-habit"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1178,13 +1178,12 @@ dependencies = [
 
 [[package]]
 name = "kit-chain"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
  "kit-hold",
- "kit-probe",
  "kit-test",
  "kit-vst3",
  "kit-webui",
@@ -1242,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "kit-introspect"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1657,7 +1656,7 @@ dependencies = [
 
 [[package]]
 name = "off-script"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1953,7 +1952,7 @@ dependencies = [
 
 [[package]]
 name = "rough-patch"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",
@@ -3034,7 +3033,7 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "kit",
  "kit-clap",

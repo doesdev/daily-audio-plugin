@@ -26,10 +26,12 @@ permissions:
   contents: read
 
 # The Rust the daily run's machine has (`rustc --version` there), so a
-# lint that passes where a plugin is made passes here too. Bump both
-# together.
+# lint that passes where a plugin is made passes here too. That machine
+# moves on by itself and cannot fetch an older one, so this follows it
+# and never goes past it (docs/daily-run.md, "When the machine's Rust
+# is newer").
 env:
-  RUST: 1.97.0
+  RUST: 1.100.1
 
 jobs:
   check:

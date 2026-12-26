@@ -1144,8 +1144,8 @@ impl Crew {
         drop(self.post.clear());
         let was = was.filter(|_| self.at == Some((rate, block)));
         self.at = Some((rate, block));
-        for seat in 0..SEATS {
-            let Some(taken) = self.seats[seat].as_mut() else {
+        for (seat, taken) in self.seats.iter_mut().enumerate() {
+            let Some(taken) = taken else {
                 continue;
             };
             // Whoever is on it may be another who had the seat before.

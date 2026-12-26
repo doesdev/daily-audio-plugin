@@ -210,7 +210,7 @@ impl Scope {
             true => self.held.fetch_add(1, Ordering::Relaxed),
             false => self
                 .held
-                .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
                     Some(n.saturating_sub(1))
                 })
                 .unwrap_or(0),

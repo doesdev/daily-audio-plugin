@@ -35,7 +35,7 @@ pub fn picture_json(bytes: &[u8]) -> Option<String> {
         return None;
     }
     let mut json = String::from(r#"{"partials":["#);
-    for (k, at) in bytes[1..].chunks_exact(3).take(count).enumerate() {
+    for (k, at) in bytes[1..].as_chunks::<3>().0.iter().take(count).enumerate() {
         let hz = u16::from_le_bytes([at[0], at[1]]) as f64 / 4.0;
         let db = at[2] as f64 / 2.0 + FLOOR_DB;
         let comma = if k > 0 { "," } else { "" };

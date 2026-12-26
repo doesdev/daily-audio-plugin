@@ -22,8 +22,7 @@ fn folder() -> PathBuf {
     kit::send::alone();
     let folder = std::env::temp_dir().join(format!("kit-chain-scenes-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let built = std::env::current_exe().unwrap();
-    let built = built.parent().and_then(Path::parent).unwrap();
+    let built = kit::built::folder();
     for name in USED {
         let crate_of = name.to_lowercase().replace(' ', "-");
         let one = built.join(kit_hold::file_of(&crate_of));

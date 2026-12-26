@@ -1737,11 +1737,9 @@ pub fn loads_in_every_format<P: Plugin>() {
     );
 }
 
-// The library cargo built of `package`, which it leaves beside the
-// tests that use it.
+// The library cargo built of `package` for these tests of it.
 fn library_of(package: &str) -> std::path::PathBuf {
-    let tests = std::env::current_exe().expect("where the tests are");
-    tests.with_file_name(kit_hold::file_of(package))
+    kit::built::library(package, &kit_hold::file_of(package))
 }
 
 /// Opened from the file that ships and held by another, as Kit Chain

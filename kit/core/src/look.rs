@@ -1360,11 +1360,11 @@ mod tests {
 
         fn process(&mut self, block: &mut Block) {
             let gain = block.value(0) * self.0.sign;
-            for ch in 0..2 {
+            for (ch, wait) in self.0.wait.iter_mut().enumerate() {
                 let (from, to) = block.io(ch);
                 for (x, y) in from.iter().zip(to) {
-                    self.0.wait[ch].push_back(*x);
-                    *y = self.0.wait[ch].pop_front().unwrap_or(0.0) * gain;
+                    wait.push_back(*x);
+                    *y = wait.pop_front().unwrap_or(0.0) * gain;
                 }
             }
             block.meter(0, 0.75);

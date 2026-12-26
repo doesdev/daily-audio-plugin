@@ -463,9 +463,7 @@ impl BandRide {
         let whole: f64 = (0..=half)
             .map(|n| self.re[n] * window[n] * if n == 0 { 1.0 } else { 2.0 })
             .sum();
-        for n in 0..=half {
-            self.re[n] /= whole;
-        }
+        self.re[..=half].iter_mut().for_each(|tap| *tap /= whole);
     }
 }
 

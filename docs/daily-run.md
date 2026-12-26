@@ -188,7 +188,7 @@ Before the editor, write `plugins/NAME/benchmark.json` (`docs/benchmarks.md`): t
 - Never weaken a check to pass a plugin. Not a threshold, not an `#[ignore]`, not a deleted assertion. If a check is wrong, that is a kit change with its own reasoning in `docs/decisions/`, in its own pull request, and no plugin ships on it the same day.
 - Never meet a check with a part the plugin would not otherwise have. A limiter, a clamp or a gate put in so that a check passes is the check weakened from the other side: the sound is changed for every user to satisfy a test. If the plugin is right and the check is not, that is the case above; say so in the pull request and stop.
 - A kit change goes in its own commit with its own tests, and the template must still pass.
-- Build with the toolchain CI pins (`RUST` in `.github/workflows/check.yml`). The check's first step says so and stops where it differs. Code is not changed to quiet a lint that only a newer toolchain has.
+- Build with the toolchain CI pins (`RUST` in `.github/workflows/check.yml`), where the machine has it. The check stops on an older one. On a newer one it goes on and leaves the lints and the format to CI ("When the machine's Rust is newer", below).
 - Never change an id that has shipped: not a setting's, not a class id, not the CLAP id.
 - Never commit a picture you have not looked at.
 - Say what was not verified. On Linux that is always the editor in a real WebView2 and both validators.
@@ -232,6 +232,16 @@ A run that cannot get a plugin through the check does not ship one. Push the bra
 - It fails alone in a plugin this branch has nothing to do with, and fails the same way on main: it is not the day's. Run every step of the check after `tests` by hand, open the pull request ready and with the `daily` label as on any day, and say in its body which check failed, on which plugin, and by how much. CI runs the same check whole and merges nothing that fails it. Name the plugin in the ledger line; making it cheaper is the next run's first repair.
 
 This is for timing and nothing else. Any other failure is a failure, wherever it is.
+
+### When the machine's Rust is newer
+
+The run's machine gets a newer Rust by itself, and it may not be able to fetch the one CI pins. That holds nothing up. Drip Feed was finished on 26 December and sat as a draft because of it, with CI green. Do not look for a mirror and do not run the steps by hand: `npm run check` goes on by itself, and says at the end if the lints or the format failed under the newer one.
+
+- Put right what is said of the day's own code, in words the older Rust knows too. Never name a lint in an `#[allow]` that the older one may not have: CI fails on the name.
+- What is said of code the day did not touch is left alone. Say in the pull request's body which Rust ran and what it objected to, open it ready and with the `daily` label as on any day, and let CI judge.
+- Every other step still has to pass.
+
+Then the pin follows, so that this does not become the usual way. When the day's pull request is open, raise `RUST` to exactly what `rustc --version` says here, never past it, in a pull request of its own with the `daily` label: that number, whatever the newer clippy asks for in code we have, and a line in `kit/CHANGELOG.md`. The whole check passes on it here, since the machine and the pin are then the same.
 
 If the same thing in the kit got in the way twice, the next run fixes it first, with tests and in its own commit, and then makes the plugin it was in the way of.
 

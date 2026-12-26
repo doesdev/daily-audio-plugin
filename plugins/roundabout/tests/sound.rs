@@ -69,7 +69,9 @@ fn pair(hz: f32, beat: f32, under: f32, seconds: f32) -> Vec<f32> {
 // How loud the tone at `hz` is round each look at `x`, whatever else
 // is playing: what is left of it turned down to nought hertz.
 fn heard_at(x: &[f32], hz: f32) -> Vec<f32> {
-    x.chunks_exact(LOOK)
+    x.as_chunks::<LOOK>()
+        .0
+        .iter()
         .enumerate()
         .map(|(n, chunk)| {
             let (re, im) = chunk

@@ -6,10 +6,10 @@ use kit::{Block, Info, Param, Plugin, Role, range};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-pub const DRIVE: u32 = 10;
-pub const LATE: u32 = 11;
-pub const SLOW: u32 = 12;
-pub const KEYED: u32 = 13;
+#[path = "../tests/step/mod.rs"]
+mod step;
+
+use step::{DRIVE, KEYED, LATE, SLOW};
 
 static ALIVE: AtomicUsize = AtomicUsize::new(0);
 
