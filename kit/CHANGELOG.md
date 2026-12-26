@@ -2,6 +2,11 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-26
+
+- `kit_dsp::Frames` slices the pieces of a long frame's work over the samples there are before the next piece is due, so a buffer of 16 at 192 kHz never pays for a whole piece. What comes out is the same to the last bit and as late as it was. Frames short enough that a piece was already due every 16 samples (4,096 and under) are worked on as before.
+- A daily run whose check fails only on the timing checks, and only for want of a faster machine, labels its pull request as on any other day and leaves the timing to CI (`docs/daily-run.md`, "When only the timing fails").
+
 ## 2026-12-25
 
 - What a limiter is made of is the kit's: `kit_dsp::Held` is a ceiling held any of the four ways, `kit_dsp::Wait` holds a sound back to be in time with one that is late, and the settings that go with a ceiling and with ridden bands are `kit::ceiling`, `kit::held_playing` and the rest, and `kit::ride` and the rest. They were Brimful's own, and Brimful sounds the same to the last bit on them.
