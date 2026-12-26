@@ -239,9 +239,7 @@ impl Bank {
     }
 
     fn strike(&mut self, voice: usize, tall: f64, width: f64) {
-        for c in voice * PARTIALS..(voice + 1) * PARTIALS {
-            self.spent[c] = false;
-        }
+        self.spent[voice * PARTIALS..][..PARTIALS].fill(false);
         self.left[voice] = width;
         self.width[voice] = width;
         self.tall[voice] = tall;

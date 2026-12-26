@@ -55,10 +55,10 @@ impl Plugin for Held {
     fn process(&mut self, block: &mut Block) {
         let gain = block.value(GAIN);
         let frames = block.frames();
-        for ch in 0..2 {
+        for (ch, past) in self.past.iter_mut().enumerate() {
             let (from, to) = block.io(ch);
             for i in 0..frames {
-                let past = &mut self.past[ch][(self.at + i) % LATE];
+                let past = &mut past[(self.at + i) % LATE];
                 to[i] = std::mem::replace(past, from[i]) * gain;
             }
         }

@@ -57,14 +57,13 @@ impl Plugin for Gain {
     fn process(&mut self, block: &mut Block) {
         let sign = if block.on(1) { -1.0 } else { 1.0 };
         let gain = block.value(0) * sign;
-        for ch in 0..block.outputs() {
+        let outputs = block.outputs();
+        for (ch, before) in self.before.iter_mut().enumerate().take(outputs) {
             let (input, key, output) = block.keyed_io(ch);
-            let mut before = self.before[ch];
             for ((o, i), k) in output.iter_mut().zip(input).zip(key) {
-                before = before * 0.5 + i * 0.5;
-                *o = before * gain + k;
+                *before = *before * 0.5 + i * 0.5;
+                *o = *before * gain + k;
             }
-            self.before[ch] = before;
         }
     }
 }

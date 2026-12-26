@@ -14,6 +14,7 @@ import { checkDocs } from './docs.js'
 import { inLanes } from './lib/lanes.js'
 import { ROOT, pageTests, plugins } from './lib/plugins.js'
 import { takeShots } from './shots.js'
+import { isNewer, versions } from './toolchain.js'
 
 const WINDOWS = process.platform === 'win32'
 const cargo = process.env.CARGO || 'cargo'
@@ -63,6 +64,7 @@ const scenes = async () => {
 
 export const STEPS = [
   ['the rule on the toolchain', node('scripts/toolchain.test.js')],
+  ['what is left to CI', node('scripts/check.test.js')],
   ['the toolchain is the one CI checks with', node('scripts/toolchain.js')],
   ['format', run(cargo, ['fmt', '--all', '--check'])],
   ['lint', run(cargo, [
@@ -97,15 +99,32 @@ export const STEPS = [
   ['scenes', scenes]
 ]
 
+// What a newer Rust may judge otherwise than CI's does. CI runs the
+// pinned one, so there nothing is ever left.
+const JUDGED_BY_RUST = ['format', 'lint']
+export const isLeftToCi = (name, newer) =>
+  newer && JUDGED_BY_RUST.includes(name)
+
 const main = async () => {
+  const { want, have } = versions()
+  const newer = isNewer(want, have)
+  const left = []
   for (const [name, step] of STEPS) {
     console.log(`\ncheck: ${name}`)
-    if (!(await step())) {
+    if (await step()) continue
+    if (!isLeftToCi(name, newer)) {
       console.error(`\ncheck: failed at: ${name}`)
       return 1
     }
+    left.push(name)
   }
-  console.log('\ncheck: all passed')
+  console.log('\ncheck: all passed' +
+    (left.length ? `, but for ${left.join(' and ')}` : ''))
+  if (left.length) {
+    console.log(`check: ${left.join(' and ')} failed under Rust ${have}, and ` +
+      `CI judges by ${want}. Put right what is said of your own code, in ` +
+      'words the older one knows, and say the rest in the pull request')
+  }
   if (!WINDOWS) {
     console.log('check: the WebView2 editor tests were skipped: ' +
       'they run on Windows only, in CI')

@@ -228,7 +228,7 @@ fn level_at(x: &[f64], rate: f64, hz: f64) -> f64 {
     let bins: Vec<usize> = (1..SIZE / 2)
         .filter(|k| (*k as f64 * rate / SIZE as f64 - hz).abs() <= wide / 2.0)
         .collect();
-    for part in x.chunks_exact(SIZE) {
+    for part in x.as_chunks::<SIZE>().0 {
         let mut re: Vec<f64> = part.iter().zip(&window).map(|(x, w)| x * w).collect();
         let mut im = vec![0.0; SIZE];
         fft.run(&mut re, &mut im, false);

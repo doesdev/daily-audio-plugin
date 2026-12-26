@@ -127,7 +127,9 @@ fn at_hz(x: &[f32], hz: f32) -> f32 {
 
 // Which of `keys` is loudest in the sound itself, every 50 ms.
 fn heard_leading(x: &[f32], keys: &[u8]) -> Vec<u8> {
-    x.chunks_exact((0.05 * RATE) as usize)
+    x.as_chunks::<{ (0.05 * RATE) as usize }>()
+        .0
+        .iter()
         .map(|piece| {
             *keys
                 .iter()
@@ -376,7 +378,9 @@ fn a_losing_note_drops_as_far_as_losers_says() {
             8.0,
         );
         let levels: Vec<f32> = during(&played.left, 2.0, 8.0)
-            .chunks_exact(4800)
+            .as_chunks::<4800>()
+            .0
+            .iter()
             .map(|p| at_hz(p, hz_of(57)))
             .collect();
         let most = levels.iter().fold(0.0f32, |a, b| a.max(*b));
@@ -424,7 +428,9 @@ fn overtones_take_turns_inside_one_note() {
         );
         [1.0, 2.0, 3.0].map(|k| {
             let l: Vec<f32> = during(&played.left, 1.0, 6.0)
-                .chunks_exact(4800)
+                .as_chunks::<4800>()
+                .0
+                .iter()
                 .map(|p| at_hz(p, k * hz_of(57)))
                 .collect();
             let most = l.iter().fold(0.0f32, |a, b| a.max(*b));
@@ -549,7 +555,9 @@ fn drift_parts_the_overtones_of_the_two_sides_and_never_the_note() {
             .map(|(l, r)| l + r)
             .collect();
         let l: Vec<f32> = during(&sum, 0.5, 5.0)
-            .chunks_exact(2400)
+            .as_chunks::<2400>()
+            .0
+            .iter()
             .map(|p| at_hz(p, overtone * hz_of(69)))
             .collect();
         let most = l.iter().fold(0.0f32, |a, b| a.max(*b));

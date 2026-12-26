@@ -70,7 +70,7 @@ pub fn picture_json(bytes: &[u8]) -> Option<String> {
         bytes[2] == 2,
         bytes[3]
     );
-    for (k, at) in bytes[4..].chunks_exact(3).enumerate() {
+    for (k, at) in bytes[4..].as_chunks::<3>().0.iter().enumerate() {
         let comma = if k > 0 { "," } else { "" };
         let gain = (at[2] as f32 - 128.0) / 5.0;
         let now = byte_level(at[1]).unwrap_or(FLOOR_DB);

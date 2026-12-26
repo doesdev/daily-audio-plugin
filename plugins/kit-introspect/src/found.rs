@@ -325,8 +325,8 @@ mod tests {
     #[test]
     fn a_filter_that_holds_some_pitches_back_is_not_called_late() {
         let mut low = flat();
-        for k in 0..POINTS {
-            low.delay_ms[k] = if point_hz(k) < 3000.0 { 2.0 } else { 0.0 };
+        for (k, ms) in low.delay_ms.iter_mut().enumerate() {
+            *ms = if point_hz(k) < 3000.0 { 2.0 } else { 0.0 };
         }
         let test = Readings {
             swept: Some([low.clone(), low]),
@@ -338,8 +338,8 @@ mod tests {
     #[test]
     fn a_filter_whose_pitches_lead_is_not_called_early() {
         let mut tilt = flat();
-        for k in 0..POINTS {
-            tilt.delay_ms[k] = -200.0 / (point_hz(k) as f32 + 700.0);
+        for (k, ms) in tilt.delay_ms.iter_mut().enumerate() {
+            *ms = -200.0 / (point_hz(k) as f32 + 700.0);
         }
         let mut both = tilt.clone();
         both.delay_ms.iter_mut().for_each(|ms| *ms += 2.0);

@@ -1,5 +1,9 @@
 # Kit Chain: what changed
 
+## 0.2.1 (2026-12-26)
+
+- Nothing you will hear or see: it is built with a newer compiler, and a few lines are written the way that one asks for.
+
 ## 0.2.0 (2026-12-26)
 
 - It is kept with each song. Whenever you save a project, how Kit Chain stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Kit Chain or for every plugin.
