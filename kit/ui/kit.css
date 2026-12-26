@@ -993,12 +993,24 @@ button { cursor: pointer; }
   letter-spacing: -0.01em;
 }
 
+/* What it carries beside its settings, under its name. */
+.kit-preset-name small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0;
+  color: var(--soft);
+}
+
 .kit-preset-by { font-size: 12px; color: var(--soft); }
 
 .kit-preset-row:hover { background: var(--track); }
 
 .kit-preset-row[data-on='true'] { background: var(--chosen); color: var(--on-chosen); }
-.kit-preset-row[data-on='true'] .kit-preset-by { color: inherit; opacity: 0.6; }
+.kit-preset-row[data-on='true'] :is(.kit-preset-by, small) { color: inherit; opacity: 0.6; }
 
 .kit-preset-drop {
   width: var(--target);

@@ -7,6 +7,7 @@
 #[cfg(windows)]
 pub mod apart;
 pub mod bridge;
+pub mod carried;
 pub mod choices;
 pub mod docs;
 #[cfg(windows)]
@@ -18,6 +19,7 @@ pub mod listed;
 #[cfg(windows)]
 mod panel;
 pub mod presets;
+mod sixty_four;
 pub mod song;
 pub mod songs;
 pub mod spread;

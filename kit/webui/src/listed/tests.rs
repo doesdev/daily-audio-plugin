@@ -29,7 +29,7 @@ struct Room {
 fn room(name: &str) -> Room {
     let all = scratch(&format!("listed-{name}"));
     let (host, own, songs) = (all.join("host"), all.join("own"), all.join("songs"));
-    presets::save(&THING, &own, "Warm", &json!({ "drive": 0.25 })).unwrap();
+    presets::save(&THING, &own, "Warm", &json!({ "drive": 0.25 }), None).unwrap();
     desk(&songs).keep(1, &moment("Slow Water", "Bass", 0.5));
     Room {
         all,

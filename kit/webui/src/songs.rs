@@ -8,10 +8,10 @@
 //! hundred plugins is not to wait for each.
 
 use crate::listed::{self, Shown};
-use crate::presets::file_name;
+use crate::presets::{file_name, told_of};
 use crate::vstpreset::{self, EXTENSION, Preset};
 use kit::state::Adopt;
-use kit::{Shared, Spec};
+use kit::{Parts, Shared, Spec};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::fs;
@@ -101,8 +101,15 @@ pub struct Moment {
     pub values: Vec<f64>,
 }
 
-/// What was moved from where it starts, in its own words.
-pub fn in_words(spec: &Spec, values: &[f64]) -> String {
+/// What a preset of it is, in its own words: what it carries beside
+/// its settings, and then what was moved from where it starts.
+pub fn in_words(spec: &Spec, values: &[f64], parts: &Parts) -> String {
+    let said = [spec.carried_words(parts), moved(spec, values)];
+    let said = said.into_iter().filter(|words| !words.is_empty());
+    said.collect::<Vec<_>>().join(". ")
+}
+
+fn moved(spec: &Spec, values: &[f64]) -> String {
     let mut moved: Vec<(usize, f64)> = spec
         .params
         .iter()
@@ -249,6 +256,7 @@ impl Desk {
         let dir = self.at.root.join(&song).join(&channel);
         let had = self.claims.remove(&id);
         let path = self.free(&dir, &called, had.as_ref());
+        let parts = kit::state::kept(&moment.state);
         let bytes = vstpreset::encode(&Preset {
             class: vstpreset::class(spec.info),
             state: moment.state.clone(),
@@ -260,7 +268,7 @@ impl Desk {
                 (CHANNEL, &moment.channel),
                 (CALLED, &moment.called),
                 (BY, &format!("{} {}", self.at.who.0, self.at.who.1)),
-                (MOVED, &in_words(&spec, &moment.values)),
+                (MOVED, &in_words(&spec, &moment.values, &parts)),
             ]
             .map(|(id, value)| (id.to_string(), value.to_string()))
             .to_vec(),
@@ -534,11 +542,20 @@ impl Drop for Keeper {
 
 // ---- for a page: what there is, taking some out, putting it back
 
-/// The settings of a kept state of `spec`'s own, by key.
-fn values_of(spec: &Spec, adopt: Adopt, state: &[u8]) -> Option<Map<String, Value>> {
-    let loaded = kit::state::load(spec, adopt, state)?;
-    let rows = spec.params.iter().zip(loaded.values);
-    Some(rows.map(|(p, v)| (p.key.to_string(), json!(v))).collect())
+/// The settings of a state of `spec`'s own, by key.
+pub(crate) fn values_of(spec: &Spec, values: &[f64]) -> Map<String, Value> {
+    let rows = spec.params.iter().zip(values);
+    rows.map(|(p, v)| (p.key.to_string(), json!(v))).collect()
+}
+
+/// What the file at `id` carries for a plugin of its own kind.
+pub fn parts_at(root: &Path, id: &str, spec: &Spec, adopt: Adopt) -> Option<Parts> {
+    let path = path_of(root, id)?;
+    let small = fs::metadata(&path).is_ok_and(|m| m.len() <= LARGEST);
+    let preset = vstpreset::decode(&small.then(|| fs::read(path).ok()).flatten()?)?;
+    let mine = preset.class == vstpreset::class(spec.info);
+    let loaded = mine.then(|| kit::state::load(spec, adopt, &preset.state));
+    spec.carried(&loaded.flatten()?.parts)
 }
 
 fn seconds(time: SystemTime) -> u64 {
@@ -638,16 +655,29 @@ pub fn list(root: &Path, spec: &Spec, adopt: Adopt) -> Vec<Value> {
         .map(|kept| {
             let said = |name: &str| kept.preset.about(name).unwrap_or_default();
             let mine = kept.preset.class == class;
-            json!({
+            let loaded = mine.then(|| kit::state::load(spec, adopt, &kept.preset.state));
+            let loaded = loaded.flatten();
+            // Of its own it is said anew: an earlier release may have
+            // had less to say.
+            let moved = match &loaded {
+                Some(loaded) => in_words(spec, &loaded.values, &loaded.parts),
+                None => said(MOVED).to_string(),
+            };
+            let mut row = json!({
                 "id": kept.id,
                 "song": kept.song,
                 "channel": kept.channel,
                 "name": kept.name,
                 "plugin": said(PLUGIN),
-                "moved": said(MOVED),
+                "moved": moved,
                 "at": kept.at,
-                "values": mine.then(|| values_of(spec, adopt, &kept.preset.state)).flatten(),
-            })
+                "values": loaded.as_ref().map(|loaded| values_of(spec, &loaded.values)),
+            });
+            match &loaded {
+                Some(loaded) => told_of(&mut row, Some(spec), &loaded.parts),
+                None => told_of(&mut row, None, &kit::state::kept(&kept.preset.state)),
+            }
+            row
         })
         .collect()
 }

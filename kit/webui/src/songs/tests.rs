@@ -18,7 +18,7 @@ const INFO: Info = Info {
     size: (1, 1),
     min_size: (1, 1),
 };
-const OTHER: Info = Info {
+pub(crate) const OTHER: Info = Info {
     name: "Other",
     vst3_processor: [9, 9, 9, 9],
     ..INFO
@@ -42,6 +42,7 @@ const fn spec(info: &'static Info) -> Spec {
         category: kit::Category::Other,
         reopened: |_, _| {},
         try_out: |_, _| None,
+        carries: None,
     }
 }
 
@@ -86,6 +87,13 @@ pub(crate) fn place(root: &Path) -> Place {
         who: (1, 1),
         spec: THING,
         adopt: |_| None,
+    }
+}
+
+impl Desk {
+    /// Has it keep another plugin's.
+    pub(crate) fn at_with(&mut self, spec: Spec) {
+        self.at.spec = spec;
     }
 }
 

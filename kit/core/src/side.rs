@@ -33,7 +33,7 @@
 //! waits while one runs, so long work is the side's to do elsewhere.
 
 use crate::look::Copier;
-use crate::{Keep, Peer, Plugin, Shared};
+use crate::{Keep, Parts, Peer, Plugin, Shared};
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -62,6 +62,13 @@ pub trait Side: Send + 'static {
     /// for, as it must be for a host that opens a project and renders
     /// it. A part the state does not have is one it did not keep.
     fn opened(&mut self, _hand: &Hand) {}
+
+    /// A preset is loaded that carries parts of this plugin's
+    /// (`Plugin::CARRIES`). Nothing has been put yet: the side takes
+    /// them in as an edit made while it plays, and says to its page
+    /// what came of it, so that the page can undo it with the settings
+    /// (`presets.given` in `kit.js`). Called on the host's own thread.
+    fn given(&mut self, _parts: &Parts, _hand: &Hand) {}
 
     /// The host is about to be given what to save: the last chance to
     /// put what this side holds and has not put. Everything `process`
@@ -568,6 +575,24 @@ impl Reach {
         }
     }
 
+    /// Every part as it stands, with what the side had not put yet, for
+    /// a preset to carry. `None` once the instance has gone.
+    pub fn kept(&self) -> Option<Parts> {
+        self.save();
+        Some(self.0.upgrade()?.keep.parts())
+    }
+
+    /// Gives the side what a preset carries. `false` once the instance
+    /// has gone.
+    pub fn give(&self, parts: &Parts) -> bool {
+        let Some(inner) = self.0.upgrade() else {
+            return false;
+        };
+        self.errands();
+        held(&inner.side).given(parts, &Hand(&inner));
+        true
+    }
+
     // Opens a project: `put` places what it holds, and the side is
     // told before anything else can reach it. What `process` sent
     // before belongs to the project before, and is heard first.
@@ -865,6 +890,7 @@ mod tests {
             category: crate::Category::Other,
             reopened: |_, _| {},
             try_out: |_, _| None,
+            carries: None,
         }
     }
 
@@ -934,6 +960,47 @@ mod tests {
         reach.hear("late");
         assert_eq!(reach.said(), None);
         assert_eq!(keep.get("said").as_deref(), Some(&b"{\"do\":\"this\"}"[..]));
+    }
+
+    #[test]
+    fn a_preset_takes_what_a_side_had_not_put_yet_and_gives_it_to_another() {
+        #[derive(Default)]
+        struct Holds(Vec<u8>);
+        impl Side for Holds {
+            fn hear(&mut self, message: &str, _hand: &Hand) {
+                self.0 = message.into();
+            }
+            fn saving(&mut self, hand: &Hand) {
+                hand.keep().put("held", &self.0);
+            }
+            fn given(&mut self, parts: &Parts, hand: &Hand) {
+                self.0 = parts.get("held").unwrap_or_default().to_vec();
+                hand.say("\"taken in\"");
+            }
+        }
+        let sides = [(); 2].map(|_| {
+            let shared = Arc::new(Shared::new(&spec()));
+            let keep = Arc::new(Keep::new(|_| None));
+            let desk = Desk::start(Box::<Holds>::default(), &shared, &keep, 0);
+            (shared, keep, desk)
+        });
+        let [one, other] = &sides;
+        one.2.reach().hear("three plugins");
+        let carried = one.2.reach().kept().expect("it is here");
+        assert_eq!(carried.get("held"), Some(&b"three plugins"[..]));
+
+        let reach = other.2.reach();
+        assert!(reach.give(&carried));
+        assert_eq!(reach.said().as_deref(), Some("\"taken in\""));
+        assert_eq!(
+            other.1.get("held"),
+            None,
+            "what to keep is the side's to say"
+        );
+        assert_eq!(reach.kept(), Some(carried.clone()));
+        drop(sides);
+        assert!(!reach.give(&carried));
+        assert_eq!(reach.kept(), None);
     }
 
     // Moves the one setting and names the one meter as it is told.

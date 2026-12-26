@@ -196,6 +196,13 @@ pub trait Plugin: Send + 'static {
     /// in ours, as the computer has it.
     const THEMES: &'static [&'static str] = &[];
 
+    /// What of its parts goes in a preset with the settings, for a
+    /// plugin whose sound is not in its settings alone: the plugins of
+    /// a chain, a pattern. It is given back by way of `Side::given`.
+    /// What was learned of one song is not for another, and is left
+    /// out by saying nothing here.
+    const CARRIES: Option<Carries> = None;
+
     fn new() -> Self;
 
     /// Called off the audio thread before any processing, and again
@@ -300,6 +307,15 @@ pub trait Plugin: Send + 'static {
 /// `Plugin::reopened`, without the plugin's type.
 pub type Reopened = fn(&mut [f64], &Parts);
 
+/// What a plugin's presets carry beside its settings.
+#[derive(Debug, Clone, Copy)]
+pub struct Carries {
+    /// Whether the part of this name is one.
+    pub takes: fn(&str) -> bool,
+    /// What is in them, in a few words for a list of presets.
+    pub words: fn(&Parts) -> String,
+}
+
 /// What an older build's state holds, in the kit's terms.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Adopted {
@@ -336,6 +352,8 @@ pub struct Spec {
     pub reopened: Reopened,
     /// Puts a sound through a copy of it made for that (`look`).
     pub try_out: TryOut,
+    /// What its presets carry beside the settings.
+    pub carries: Option<Carries>,
 }
 
 // The most settings a plugin may have, the kit's with them.
@@ -404,7 +422,25 @@ impl Spec {
             category: P::CATEGORY,
             reopened: P::reopened,
             try_out: crate::look::try_out::<P>,
+            carries: P::CARRIES,
         }
+    }
+
+    /// Those of `parts` that a preset carries: `None` for a plugin
+    /// whose presets are its settings, and where there are none.
+    pub fn carried(&self, parts: &Parts) -> Option<Parts> {
+        let takes = self.carries?.takes;
+        let mut carried = parts.clone();
+        for (name, _) in parts.iter().filter(|(name, _)| !takes(name)) {
+            carried.remove(name);
+        }
+        (!carried.is_empty()).then_some(carried)
+    }
+
+    /// What is in those, in words: nothing where there are none.
+    pub fn carried_words(&self, parts: &Parts) -> String {
+        let words = self.carries.zip(self.carried(parts));
+        words.map_or(String::new(), |(how, carried)| (how.words)(&carried))
     }
 
     /// Settings and meters together.

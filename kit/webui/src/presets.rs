@@ -3,10 +3,18 @@
 //! someone, and are still there after the host's cache is cleared.
 //! The page asks for them to be saved and deleted; nothing here trusts
 //! what it sends beyond a name and numbers from 0 to 1.
+//!
+//! A plugin whose sound is not in its settings alone has more in each
+//! (`Plugin::CARRIES`, `docs/decisions/0023`): its own parts, which
+//! are written here and never pass through the page.
 
-use kit::Spec;
+use crate::sixty_four;
+use kit::{Parts, Spec};
 use serde_json::{Map, Value, json};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -41,12 +49,42 @@ fn settings(values: &Value) -> Map<String, Value> {
         .collect()
 }
 
+fn parts_in(preset: &Value) -> Parts {
+    let mut parts = Parts::new();
+    let all = preset.get("parts").and_then(Value::as_object);
+    for (name, words) in all.into_iter().flatten() {
+        if let Some(bytes) = words.as_str().and_then(sixty_four::read) {
+            parts.put(name, &bytes);
+        }
+    }
+    parts
+}
+
+/// What a page is told of parts it is not given: `more`, which is the
+/// same for two that are, and where this plugin's presets carry them
+/// `holds`, what is in them in words.
+pub(crate) fn told_of(row: &mut Value, spec: Option<&Spec>, parts: &Parts) {
+    if parts.is_empty() {
+        return;
+    }
+    let mut all: Vec<_> = parts.iter().collect();
+    all.sort();
+    let mut sum = DefaultHasher::new();
+    all.hash(&mut sum);
+    row["more"] = json!(format!("{:016x}", sum.finish()));
+    if let Some(spec) = spec.filter(|spec| spec.carried(parts).is_some()) {
+        row["holds"] = json!(spec.carried_words(parts));
+    }
+}
+
 /// Every preset in `dir`, by name. A file that is not one is skipped.
-pub fn list(dir: &Path) -> Vec<Value> {
+pub fn list(spec: &Spec, dir: &Path) -> Vec<Value> {
     let read = |path: PathBuf| {
         let preset: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
         let name = preset.get("name")?.as_str()?.to_owned();
-        Some(json!({ "name": name, "values": settings(preset.get("values")?) }))
+        let mut row = json!({ "name": name, "values": settings(preset.get("values")?) });
+        told_of(&mut row, Some(spec), &parts_in(&preset));
+        Some(row)
     };
     let mut found: Vec<Value> = fs::read_dir(dir)
         .into_iter()
@@ -60,14 +98,33 @@ pub fn list(dir: &Path) -> Vec<Value> {
     found
 }
 
-pub fn save(spec: &Spec, dir: &Path, name: &str, values: &Value) -> io::Result<()> {
+/// What the preset called `name` carries.
+pub fn parts_of(spec: &Spec, dir: &Path, name: &str) -> Option<Parts> {
+    let words = fs::read_to_string(dir.join(file_name(name)?)).ok()?;
+    spec.carried(&parts_in(&serde_json::from_str(&words).ok()?))
+}
+
+pub fn save(
+    spec: &Spec,
+    dir: &Path,
+    name: &str,
+    values: &Value,
+    parts: Option<&Parts>,
+) -> io::Result<()> {
     let file = file_name(name).ok_or(io::ErrorKind::InvalidInput)?;
-    let preset = json!({
+    let mut preset = json!({
         "plugin": spec.info.name,
         "version": spec.info.version,
         "name": name,
         "values": settings(values),
     });
+    if let Some(parts) = parts {
+        let written = |(name, bytes): (&str, &[u8])| {
+            let words = json!(sixty_four::written(bytes));
+            (name.to_string(), words)
+        };
+        preset["parts"] = parts.iter().map(written).collect::<Map<_, _>>().into();
+    }
     fs::create_dir_all(dir)?;
     fs::write(
         dir.join(file),
@@ -81,28 +138,60 @@ pub fn delete(dir: &Path, name: &str) -> io::Result<()> {
 }
 
 /// The presets in `dir`, as the page is told of them.
-pub fn message(dir: &Path) -> String {
+pub fn message(spec: &Spec, dir: &Path) -> String {
     json!({
         "type": "presets",
-        "list": list(dir),
+        "list": list(spec, dir),
         "dir": dir.to_string_lossy(),
     })
     .to_string()
 }
 
+/// The presets deleted from one editor, each as its file was, for as
+/// long as the editor is open: a page can have them back, and with all
+/// they carried, which it never had itself.
+pub type Deleted = RefCell<HashMap<String, Vec<u8>>>;
+
 /// Does what a preset message from the page asks and answers with the
 /// presets as they now are; `None` if `text` is not a preset message.
-pub fn handle(spec: &Spec, dir: &Path, text: &str) -> Option<String> {
+/// `carried` finds what one about to be saved is to carry.
+pub fn handle(
+    spec: &Spec,
+    dir: &Path,
+    deleted: &Deleted,
+    text: &str,
+    carried: impl FnOnce(&Value) -> Option<Parts>,
+) -> Option<String> {
     let msg: Value = serde_json::from_str(text).ok()?;
     let name = || msg.get("name").and_then(Value::as_str);
     // A failure leaves the files as they were, and the answer says so
     // by listing them unchanged.
     match msg.get("type")?.as_str()? {
-        "preset-save" => drop(save(spec, dir, name()?, msg.get("values")?)),
-        "preset-delete" => drop(delete(dir, name()?)),
+        "preset-save" => {
+            let (name, values) = (name()?, msg.get("values")?);
+            let _ = save(spec, dir, name, values, carried(&msg).as_ref());
+        }
+        "preset-delete" => {
+            let name = name()?;
+            let was = file_name(name).and_then(|file| fs::read(dir.join(file)).ok());
+            if delete(dir, name).is_ok()
+                && let Some(was) = was
+            {
+                deleted.borrow_mut().insert(name.into(), was);
+            }
+        }
+        "preset-back" => {
+            let name = name()?;
+            let path = dir.join(file_name(name)?);
+            if let Some(was) = deleted.borrow_mut().remove(name)
+                && !path.exists()
+            {
+                let _ = fs::write(path, was);
+            }
+        }
         _ => return None,
     }
-    Some(message(dir))
+    Some(message(spec, dir))
 }
 
 #[cfg(test)]
@@ -142,7 +231,31 @@ mod tests {
             category: kit::Category::Other,
             reopened: |_, _| {},
             try_out: |_, _| None,
+            carries: None,
         }
+    }
+
+    // One whose presets carry its pattern and not what it learned.
+    fn patterned() -> Spec {
+        Spec {
+            carries: Some(kit::Carries {
+                takes: |name| name == "pattern",
+                words: |parts| format!("{} steps", parts.get("pattern").unwrap_or(&[]).len()),
+            }),
+            ..spec()
+        }
+    }
+
+    fn told(spec: &Spec, dir: &Path, deleted: &Deleted, text: &str) -> Value {
+        let mut parts = Parts::new();
+        parts.put("pattern", b"\0\x01\xff\x02");
+        parts.put("learned", b"this song");
+        let answer = handle(spec, dir, deleted, text, |_| spec.carried(&parts));
+        serde_json::from_str(&answer.unwrap()).unwrap()
+    }
+
+    fn unasked(_: &Value) -> Option<Parts> {
+        None
     }
 
     fn scratch(name: &str) -> PathBuf {
@@ -172,7 +285,7 @@ mod tests {
         let save =
             r#"{"type":"preset-save","name":"Mine","values":{"gain":0.25,"mode":7,"bad":"x"}}"#;
 
-        let told: Value = serde_json::from_str(&handle(&spec(), &dir, save).unwrap()).unwrap();
+        let told = told(&spec(), &dir, &Deleted::default(), save);
         assert_eq!(told["type"], "presets");
         assert_eq!(told["list"][0]["name"], "Mine");
         // Kept from 0 to 1, and what is not a number is not kept.
@@ -182,7 +295,13 @@ mod tests {
         );
         assert!(dir.join("Mine.json").is_file());
 
-        let gone = handle(&spec(), &dir, r#"{"type":"preset-delete","name":"Mine"}"#).unwrap();
+        // Of a plugin that is its settings nothing more is said.
+        assert_eq!(told["list"][0].get("more"), None);
+        let text = fs::read_to_string(dir.join("Mine.json")).unwrap();
+        assert!(!text.contains("parts"));
+
+        let delete = r#"{"type":"preset-delete","name":"Mine"}"#;
+        let gone = handle(&spec(), &dir, &Deleted::default(), delete, unasked).unwrap();
         assert_eq!(
             serde_json::from_str::<Value>(&gone).unwrap()["list"],
             json!([])
@@ -191,15 +310,58 @@ mod tests {
     }
 
     #[test]
+    fn a_preset_carries_what_its_plugin_says_and_comes_back_whole() {
+        let (dir, spec, deleted) = (scratch("whole"), patterned(), Deleted::default());
+        let ask = |kind: &str| json!({ "type": kind, "name": "Mine", "values": {} }).to_string();
+        let tell = |kind: &str| told(&spec, &dir, &deleted, &ask(kind))["list"].clone();
+
+        let kept = tell("preset-save");
+        assert_eq!(kept[0]["holds"], "4 steps");
+        assert!(kept[0]["more"].is_string());
+        let parts = parts_of(&spec, &dir, "Mine").unwrap();
+        assert_eq!(parts.get("pattern"), Some(&b"\0\x01\xff\x02"[..]));
+        assert_eq!(parts.get("learned"), None, "it is that song's");
+
+        // Deleted and asked for again, it has what the page never had.
+        assert_eq!(tell("preset-delete"), json!([]));
+        assert_eq!(parts_of(&spec, &dir, "Mine"), None);
+        assert_eq!(tell("preset-back"), kept);
+        assert_eq!(parts_of(&spec, &dir, "Mine"), Some(parts));
+        // Only what was deleted here, once, and over nothing.
+        assert_eq!(tell("preset-back"), kept);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_preset_whose_parts_are_spoiled_is_its_settings() {
+        let (dir, spec) = (scratch("spoiled"), patterned());
+        fs::create_dir_all(&dir).unwrap();
+        let cases = [
+            r#"{"pattern":"***"}"#,
+            r#"{"Not A Name":"Zg=="}"#,
+            "7",
+            "{}",
+        ];
+        for parts in cases {
+            let text = format!(r#"{{"name":"Mine","values":{{"a":0.5}},"parts":{parts}}}"#);
+            fs::write(dir.join("Mine.json"), text).unwrap();
+            let all = list(&spec, &dir);
+            assert_eq!(all, [json!({ "name": "Mine", "values": { "a": 0.5 } })]);
+            assert_eq!(parts_of(&spec, &dir, "Mine"), None, "{parts}");
+        }
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn presets_come_back_by_name_and_other_files_are_skipped() {
         let dir = scratch("list");
         for name in ["beta", "Alpha"] {
-            save(&spec(), &dir, name, &json!({ "gain": 0.5 })).unwrap();
+            save(&spec(), &dir, name, &json!({ "gain": 0.5 }), None).unwrap();
         }
         fs::write(dir.join("notes.txt"), "not one").unwrap();
         fs::write(dir.join("broken.json"), "{").unwrap();
 
-        let names: Vec<_> = list(&dir)
+        let names: Vec<_> = list(&spec(), &dir)
             .iter()
             .map(|p| p["name"].as_str().unwrap().to_owned())
             .collect();
@@ -211,15 +373,15 @@ mod tests {
     fn anything_but_a_preset_message_is_not_ours() {
         let dir = scratch("other");
 
-        assert_eq!(
-            handle(&spec(), &dir, r#"{"type":"set","id":1,"value":0.5}"#),
-            None
-        );
-        assert_eq!(handle(&spec(), &dir, "nonsense"), None);
-        assert_eq!(
-            handle(&spec(), &dir, r#"{"type":"preset-save","name":"/"}"#),
-            None
-        );
+        let not = [
+            r#"{"type":"set","id":1,"value":0.5}"#,
+            "nonsense",
+            r#"{"type":"preset-save","name":"/"}"#,
+        ];
+        for text in not {
+            let said = handle(&spec(), &dir, &Deleted::default(), text, unasked);
+            assert_eq!(said, None, "{text}");
+        }
         assert!(!dir.exists());
     }
 }

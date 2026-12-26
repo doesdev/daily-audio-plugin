@@ -395,6 +395,7 @@ mod tests {
         category: kit::Category::Other,
         reopened: |_, _| {},
         try_out: |_, _| None,
+        carries: None,
     };
 
     fn linked() -> (ScopeLink, Arc<Scope>) {

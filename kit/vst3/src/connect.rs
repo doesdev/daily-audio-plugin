@@ -189,6 +189,7 @@ mod tests {
         category: kit::Category::Other,
         reopened: |_, _| {},
         try_out: |_, _| None,
+        carries: None,
     };
 
     fn note(pid: i64, scope: &Arc<Scope>) -> (ComWrapper<Note>, vst3::ComPtr<IMessage>) {

@@ -946,6 +946,7 @@ mod tests {
             category: crate::Category::Other,
             reopened: |_, _| {},
             try_out: |_, _| None,
+            carries: None,
         }
     }
 

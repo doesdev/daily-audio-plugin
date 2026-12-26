@@ -3,13 +3,15 @@
 //! when they change; the page's actions go to whoever opened it.
 
 use crate::bridge::{self, Action};
+use crate::carried::{self, Shelves};
 use crate::choices::Choices;
 use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, said};
-use crate::presets;
+use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
 use crate::window::{self, Hwnd};
-use kit::{Ask, Spec};
+use kit::{Ask, Parts, Spec};
+use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroIsize;
@@ -62,6 +64,10 @@ struct Link {
     choices: Choices,
     // What each song used, and the host's own list of presets.
     shelf: Shelf,
+    // Where what a preset carries beside its settings is found, and
+    // the presets deleted while this is open.
+    shelves: Shelves,
+    deleted: Deleted,
 }
 
 impl Link {
@@ -77,6 +83,34 @@ impl Link {
         if let Some(view) = self.view.borrow().as_ref() {
             let _ = view.evaluate_script(&format!("window.kit && window.kit.receive({msg})"));
         }
+    }
+
+    // What a preset about to be saved is to carry: what the one it is
+    // a copy of does, or else what the plugin has now.
+    fn carries(&self, msg: &Value) -> Option<Parts> {
+        if let Some(from) = msg.get("from") {
+            return self.shelves.parts(from);
+        }
+        self.spec.carries?;
+        let side = self.side.borrow().as_ref().and_then(way_to);
+        self.spec.carried(&side?.kept()?)
+    }
+
+    // Gives the plugin's side what a preset carries, if that is what
+    // the page asks. What comes of it is the side's to say.
+    fn give(&self, text: &str) -> bool {
+        let Some(from) = carried::asked(text) else {
+            return false;
+        };
+        let side = self.side.borrow().as_ref().and_then(way_to);
+        let parts = self.shelves.parts(&from);
+        let given = side
+            .zip(parts)
+            .is_some_and(|(side, parts)| side.give(&parts));
+        if !given {
+            self.send(carried::REFUSED);
+        }
+        true
     }
 
     // What the plugin's own side has asked of the window. A drag runs
@@ -108,7 +142,7 @@ impl Link {
             self.send(&bridge::hello(&self.spec, &now));
             // The person's own presets, from their files.
             if let Some(dir) = presets::dir(&self.spec) {
-                self.send(&presets::message(&dir));
+                self.send(&presets::message(&self.spec, &dir));
             }
         } else {
             if now[..count] != sent[..count] {
@@ -236,6 +270,8 @@ impl Panel {
             hear: RefCell::new(None),
             choices: Choices::installed(spec.themes),
             shelf: Shelf::installed(spec, adopt),
+            shelves: Shelves::installed(spec, adopt),
+            deleted: Deleted::default(),
         });
 
         // Each tick holds its own count on the link: a host closing the
@@ -265,7 +301,7 @@ impl Panel {
                     .as_ref()
                     .is_some_and(|hear| hear(req.body()));
                 let heard = heard || link.shelf.hear(req.body());
-                if heard || link.choices.hear(req.body()) {
+                if heard || link.choices.hear(req.body()) || link.give(req.body()) {
                     return;
                 }
                 // A page a product brings is scaled from here, whole.
@@ -275,8 +311,10 @@ impl Panel {
                     }
                     return;
                 }
-                let kept = presets::dir(&link.spec)
-                    .and_then(|dir| presets::handle(&link.spec, &dir, req.body()));
+                let kept = link.shelves.own.as_ref().and_then(|dir| {
+                    let carries = |msg: &Value| link.carries(msg);
+                    presets::handle(&link.spec, dir, &link.deleted, req.body(), carries)
+                });
                 if let Some(now) = kept {
                     link.send(&now);
                     link.shelf.changed();

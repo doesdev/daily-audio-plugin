@@ -336,6 +336,7 @@ mod tests {
         category: kit::Category::Other,
         reopened: |_, _| {},
         try_out: |_, _| None,
+        carries: None,
     };
 
     type Edits = Rc<RefCell<Vec<(char, u32, f64)>>>;
