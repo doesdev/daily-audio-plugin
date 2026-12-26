@@ -12,7 +12,7 @@ use kit_chain::stage::{Post, Song, Stage};
 use kit_chain::tripwire::Tripwire;
 use kit_chain::worn::Wear;
 use kit_dsp::BandMix;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -31,9 +31,7 @@ impl Folder {
         let name = format!("kit-chain-{name}-{}", std::process::id());
         let folder = std::env::temp_dir().join(name);
         std::fs::create_dir_all(&folder).unwrap();
-        let built = std::env::current_exe().unwrap();
-        let built = built.parent().and_then(Path::parent).unwrap();
-        let built = built
+        let built = kit::built::folder()
             .join("examples")
             .join(kit_hold::file_of("kit-chain-held-step"));
         std::fs::copy(&built, folder.join("Chain Step.clap"))

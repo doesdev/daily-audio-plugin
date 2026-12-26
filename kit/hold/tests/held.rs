@@ -22,13 +22,8 @@ const BLOCK: usize = 128;
 
 // A library built beside these tests, as one of the crate's examples.
 fn built(name: &str) -> PathBuf {
-    let tests = std::env::current_exe().unwrap();
-    let file = tests
-        .parent()
-        .and_then(|deps| deps.parent())
-        .unwrap()
-        .join("examples")
-        .join(kit_hold::file_of(name));
+    let examples = kit::built::folder().join("examples");
+    let file = examples.join(kit_hold::file_of(name));
     assert!(
         file.exists(),
         "{file:?} is built by `cargo test -p kit-hold`, with no `--test`"

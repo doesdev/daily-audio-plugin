@@ -3,7 +3,7 @@
 
 use kit::{Block, Info, Param, Plugin, Role, range};
 use kit_vst3::testing::Host;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 
 struct Gain;
 
@@ -88,7 +88,9 @@ fn a_project_saved_keeps_what_it_used_and_a_preset_saved_does_not() {
 
     let host = Host::load::<Gain>(48000.0, 64);
     host.name_track("Bass");
-    host.save_said(Some("Project"), "C:\\Songs\\Slow Water.cpr");
+    // As a path is written on the system this is on.
+    let project = format!("Songs{MAIN_SEPARATOR}Slow Water.cpr");
+    host.save_said(Some("Project"), &project);
     // Waited for as the library goes, so it is there at once.
     drop(host);
     at("Songs/Slow Water/Bass/Gain.vstpreset");

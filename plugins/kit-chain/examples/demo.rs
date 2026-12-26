@@ -12,7 +12,7 @@ use common::Open;
 use kit_hold::Library;
 use kit_test::wav;
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const USED: [&str; 3] = ["Kit Valve", "Kit Room", "Shiver"];
 
@@ -21,8 +21,7 @@ const USED: [&str; 3] = ["Kit Valve", "Kit Room", "Shiver"];
 fn folder() -> Option<PathBuf> {
     let folder = std::env::temp_dir().join(format!("kit-chain-demo-{}", std::process::id()));
     std::fs::create_dir_all(&folder).ok()?;
-    let built = std::env::current_exe().ok()?;
-    let built = built.parent().and_then(Path::parent)?;
+    let built = kit::built::folder();
     for name in USED {
         let from = built.join(kit_hold::file_of(&name.to_lowercase().replace(' ', "-")));
         let to = folder.join(format!("{name}.clap"));

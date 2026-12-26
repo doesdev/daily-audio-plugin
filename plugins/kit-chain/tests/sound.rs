@@ -32,9 +32,9 @@ fn folder() -> &'static Path {
         kit::send::alone();
         let folder = std::env::temp_dir().join(format!("kit-chain-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let built = std::env::current_exe().unwrap();
-        let built = built.parent().and_then(Path::parent).unwrap();
-        let built = built.join("examples").join(file_of("kit-chain-held-step"));
+        let built = kit::built::folder()
+            .join("examples")
+            .join(file_of("kit-chain-held-step"));
         std::fs::copy(built, folder.join("Chain Step.clap"))
             .expect("`cargo test -p kit-chain` builds it, with no `--test`");
         let shop = folder.clone();

@@ -13,6 +13,8 @@ pub const BRAND: &str = "DAP";
 pub const HOME: &str = "doesdev";
 
 mod board;
+#[doc(hidden)]
+pub mod built;
 pub mod defaults;
 pub mod denormal;
 mod eq;
