@@ -67,6 +67,7 @@ export const OTHERS = [
   'br.delay.swarm', '4ms', 'Tapographic', 'Autocatalysis',
   'Chiral Audio', 'Dillon Bastan', 'Entanglement', 'Matsumoto',
   'Zeptosecond', 'CA Additive', 'Filterscape', 'SoundGhost', 'Cableguys',
+  'Pendulate', 'Droplets', 'Finneganeganegan', 'xoxos',
   'PanShaper', 'Sound Particles', 'Brightness Panner', 'Energy Panner',
   'Brauer Motion', 'Pivotuner', 'Volkov', 'Entonal', 'Node Audio',
   'Harmor', 'Soniccouture', 'BeepStreet', 'Sound Radix', 'Drum Leveler',
