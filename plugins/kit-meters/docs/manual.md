@@ -12,7 +12,7 @@ It is free, and it stays free.
 
 Put Kit Meters last on your mix bus, after everything else. Set **Target** to where you are aiming: -14 LUFS for most streaming, -23 for broadcast in Europe, -24 in America. Play the whole track from the start. When it ends, **Integrated** is the track's loudness, and the words beside it say how far over or under the target that is.
 
-Flip **Restart** before each pass, so the count begins where the track does.
+The count begins each time you press play, and stopping keeps what was read. To count from a place in the middle, flip **Restart** as it goes by.
 
 ### The picture
 
@@ -22,15 +22,17 @@ The dark glass is the meter. Three bars, each with its figure in LUFS:
 - **Short term** is the last three seconds: how loud this passage is.
 - **Integrated** is everything since the count began, with the quiet stretches left out so that a pause, or silence before the first note, does not pull the figure down. This is the one a target is met by, and it is drawn brightest.
 
+Momentary and Short term each have a white mark at the **highest** they have been since the count began, with its figure beside the name. A highest is only of a whole stretch, so the first comes after 400 thousandths of a second and the second after three seconds.
+
 The dashed line down all three is the Target. Beside Integrated the words say **on target** within half a unit, or how far **over** or **under**.
 
 ![Aiming for -18, and a little under](images/held.png)
 
-Under the bars, **Range** is how far the loudness moved between the quiet passages and the loud ones, in loudness units (LU): a few for a dense pop mix, ten or more for something with real quiet in it. **True peak** is the highest the wave has reached, including between the samples, where a converter will follow it even though no sample is there. Over -1 dB it says **too high**: that much room is what streaming services ask for, because their encoders overshoot.
+Under the bars, **Range** is how far the loudness moved between the quiet passages and the loud ones, in loudness units (LU): a few for a dense pop mix, ten or more for something with real quiet in it. **True peak** is the highest the wave has reached, including between the samples, where a converter will follow it even though no sample is there. Over -1 dB it says **too high**: that much room is what streaming services ask for, because their encoders overshoot. **PLR**, between the two, is the peak to loudness ratio: how far the true peak stands over Integrated, in LU. A loud, limited master may read 8 or less, and an open, dynamic one 14 or more.
 
 ![Too loud and too high](images/hot.png)
 
-Before any sound has come in, each says **Nothing yet**.
+Before any sound has come in, each says **Nothing yet**, and there is no highest.
 
 ![Before any sound](images/empty.png)
 
@@ -52,7 +54,7 @@ At the top right, the arrows undo and redo, and **A B** flips between two sets o
 
 **Target**, from -36 to -6 LUFS in whole units, is the loudness you are aiming for. It changes nothing but where the line is drawn and what Integrated is told against. It opens at -14.
 
-**Restart** starts Integrated, Range and True peak again from now. It is a switch, and it is the flip that counts: on to off restarts just as off to on does. A host can automate it, so an automation point at the start of the track restarts the count every time you play from there. The count also starts again whenever the host resets the plugin.
+**Restart** counts again from now: Integrated, Range, True peak, PLR and both highest. It is a switch, and it is the flip that counts: on to off restarts just as off to on does. Starting to play counts again too, and stopping keeps what was read. A host can automate Restart, so a point at the start of a chorus counts the song from there.
 
 Kit Meters has no bypass, no Mix and no levels of its own: it changes nothing, so there is nothing to switch off, blend or trim. It adds no latency.
 
@@ -62,9 +64,11 @@ To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a le
 
 ## Troubleshooting
 
-**Integrated does not match another meter.** Check that both began at the same moment: flip Restart and play from the same place. Two meters started a few seconds apart on a track with a quiet intro will differ.
+**Integrated does not match another meter.** Check that both began at the same moment: stop, and play from the same place with the other meter restarted. Two meters started a few seconds apart on a track with a quiet intro will differ.
 
 **Integrated barely moves.** That is what it is for: it is the average of everything so far. Watch Short term for the passage and Momentary for the moment.
+
+**The count does not start again when I play.** The host does not tell plugins when it plays. Flip Restart instead.
 
 **It says Nothing yet while sound plays.** Nothing is reaching it: check it is on the track you are listening to. Sound under -70 LUFS counts as nothing.
 

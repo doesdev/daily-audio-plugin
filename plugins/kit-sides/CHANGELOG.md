@@ -4,6 +4,9 @@
 
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
+- The solid bars, for the middle and for the sides, now show what really goes out. Sides from and Output used to move nothing in the picture: now a bass that Sides from takes off the sides is seen to go, and Output moves both bars. The soft bar is still what came in, and where Output is up a notch marks it.
+- The words over a bar say how loud that half goes out. They used to say how far it had been turned down.
+- The last four seconds are drawn the same way, soft for what came in and solid for what went out.
 
 ## 0.3.0 (2026-12-26)
 

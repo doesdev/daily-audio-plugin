@@ -2,10 +2,10 @@
 //! it shows is the kit's loudness meter. Written before the code
 //! that keeps each promise.
 
-use kit::{Param, Plugin, Runner};
+use kit::{Param, Plugin, Runner, Transport};
 use kit_meters::{
-    HIGHEST, INTEGRATED, KitMeters, LOUDEST, LOWEST, MOMENTARY, QUIETEST, RANGE, RESTART, SHORT,
-    TRUE_PEAK, WIDEST,
+    HIGHEST, INTEGRATED, KitMeters, LEAST, LOUDEST, LOWEST, MOMENTARY, MOST, PLR, QUIETEST, RANGE,
+    RESTART, SHORT, TOP_MOMENTARY, TOP_SHORT, TRUE_PEAK, WIDEST,
 };
 use kit_test::signals;
 
@@ -29,6 +29,34 @@ fn tone(seconds: f32, db: f32) -> Vec<Vec<f32>> {
 // A loudness meter's reading, back from the share it was sent as.
 fn lufs(runner: &Runner<KitMeters>, meter: usize) -> f32 {
     QUIETEST + runner.meters()[meter] as f32 * (LOUDEST - QUIETEST)
+}
+
+// The sound put through with the host's transport playing or stopped
+// throughout.
+fn played(runner: &mut Runner<KitMeters>, input: &[Vec<f32>], playing: bool) {
+    let mut start = 0;
+    while start < input[0].len() {
+        let n = (input[0].len() - start).min(256);
+        let at = start;
+        runner.run(
+            n,
+            Transport {
+                playing,
+                ..Transport::default()
+            },
+            |ch, s, into| into.copy_from_slice(&input[ch][at + s..at + s + into.len()]),
+            |_, _, _| {},
+            |_| {},
+        );
+        start += n;
+    }
+}
+
+// Every figure that is counted, and not only the one of the moment.
+const COUNTED: [usize; 6] = [INTEGRATED, RANGE, TRUE_PEAK, TOP_MOMENTARY, TOP_SHORT, PLR];
+
+fn counted(runner: &Runner<KitMeters>) -> Vec<f64> {
+    COUNTED.map(|meter| runner.meters()[meter]).to_vec()
 }
 
 #[test]
@@ -114,7 +142,119 @@ fn silence_reads_nothing() {
     let mut runner = with(&[]);
     let silence = vec![vec![0.0; 48_000]; 2];
     runner.render(&silence, 48_000, 256);
-    for meter in [MOMENTARY, SHORT, INTEGRATED, RANGE, TRUE_PEAK] {
+    for meter in [
+        MOMENTARY,
+        SHORT,
+        INTEGRATED,
+        RANGE,
+        TRUE_PEAK,
+        TOP_MOMENTARY,
+        TOP_SHORT,
+        PLR,
+    ] {
         assert_eq!(runner.meters()[meter], 0.0);
+    }
+}
+
+#[test]
+fn the_count_starts_again_when_the_song_does_and_is_kept_when_it_stops() {
+    let (loud, quiet, silence) = (tone(10.0, -10.0), tone(10.0, -30.0), tone(2.0, -200.0));
+    let mut runner = with(&[]);
+    played(&mut runner, &loud, true);
+    assert!((lufs(&runner, INTEGRATED) + 10.0).abs() < 0.2);
+    // Stopping counts nothing again: it reads as it would had the song
+    // played on into the same silence.
+    let mut on = with(&[]);
+    played(&mut on, &loud, true);
+    played(&mut on, &silence, true);
+    played(&mut runner, &silence, false);
+    assert_eq!(counted(&runner), counted(&on), "kept once stopped");
+    // Played again, it is the second pass alone.
+    let mut fresh = with(&[]);
+    played(&mut fresh, &quiet, true);
+    played(&mut runner, &quiet, true);
+    assert!((lufs(&runner, INTEGRATED) + 30.0).abs() < 0.2);
+    assert_eq!(counted(&runner), counted(&fresh), "from the second start");
+}
+
+#[test]
+fn a_host_that_resets_as_it_stops_leaves_the_count_to_be_read() {
+    let (loud, quiet) = (tone(10.0, -10.0), tone(10.0, -30.0));
+    let mut runner = with(&[]);
+    played(&mut runner, &loud, true);
+    let read = counted(&runner);
+    // A host may stop a plugin with no block to say so, and ask it for
+    // one before the song goes on.
+    runner.reset();
+    played(&mut runner, &tone(0.01, -200.0), false);
+    let kept = lufs(&runner, INTEGRATED);
+    assert!((kept + 10.0).abs() < 0.2, "integrated read {kept}");
+    assert_eq!(counted(&runner)[2], read[2], "the true peak");
+    // And with no block at all while stopped, the next start still
+    // begins the count.
+    runner.reset();
+    played(&mut runner, &loud, true);
+    runner.reset();
+    played(&mut runner, &quiet, true);
+    let got = lufs(&runner, INTEGRATED);
+    assert!((got + 30.0).abs() < 0.2, "integrated read {got}");
+}
+
+#[test]
+fn the_highest_are_kept_since_the_start() {
+    // Four seconds at -20, one at -10, then six at -30.
+    let mut runner = with(&[]);
+    for (seconds, db) in [(4.0, -20.0), (1.0, -10.0), (6.0, -30.0)] {
+        let part = tone(seconds, db);
+        runner.render(&part, part[0].len(), 256);
+    }
+    assert!((lufs(&runner, MOMENTARY) + 30.0).abs() < 0.2);
+    assert!((lufs(&runner, SHORT) + 30.0).abs() < 0.2);
+    // 400 ms fit within the second at -10; three seconds hold that one
+    // and two at -20, which is -14.0.
+    let (moment, short) = (lufs(&runner, TOP_MOMENTARY), lufs(&runner, TOP_SHORT));
+    assert!((moment + 10.0).abs() < 0.2, "highest momentary {moment}");
+    let want = 10.0 * ((0.1f32 + 2.0 * 0.01) / 3.0).log10();
+    assert!((short - want).abs() < 0.2, "highest short term {short}");
+}
+
+#[test]
+fn a_highest_is_of_a_whole_stretch_and_the_same_at_any_block() {
+    // A tenth of a second loud and then quiet: over the first tenth
+    // alone it is far over what any 400 ms of it is.
+    let mut input = tone(0.1, -6.0);
+    for (ch, rest) in tone(3.9, -40.0).into_iter().enumerate() {
+        input[ch].extend(rest);
+    }
+    let read = |block: usize| {
+        let mut runner = Runner::<KitMeters>::new(RATE, 8192);
+        // Under three seconds there is no whole stretch of them yet.
+        let early: Vec<Vec<f32>> = input.iter().map(|x| x[..96_000].to_vec()).collect();
+        runner.render(&early, 96_000, block);
+        assert_eq!(runner.meters()[TOP_SHORT], 0.0);
+        let late: Vec<Vec<f32>> = input.iter().map(|x| x[96_000..].to_vec()).collect();
+        runner.render(&late, late[0].len(), block);
+        (lufs(&runner, TOP_MOMENTARY), lufs(&runner, TOP_SHORT))
+    };
+    let (moment, short) = read(64);
+    // A quarter of 400 ms is 6 dB down, and a thirtieth of 3 s is 14.8.
+    assert!((moment + 12.0).abs() < 0.3, "highest momentary {moment}");
+    assert!((short + 20.8).abs() < 0.3, "highest short term {short}");
+    for block in [1000, 8192] {
+        assert_eq!(read(block), (moment, short), "in blocks of {block}");
+    }
+}
+
+#[test]
+fn plr_is_the_true_peak_less_the_integrated_loudness() {
+    // A tone on both sides peaks at its own loudness. On one side
+    // alone it is 3 LU quieter with the same peak.
+    let both = tone(5.0, -12.0);
+    let one = vec![both[0].clone(), vec![0.0; both[0].len()]];
+    for (input, want) in [(both, 0.0), (one, 3.0)] {
+        let mut runner = with(&[]);
+        runner.render(&input, input[0].len(), 256);
+        let got = LEAST + runner.meters()[PLR] as f32 * (MOST - LEAST);
+        assert!((got - want).abs() < 0.2, "{got}, not {want}");
     }
 }
