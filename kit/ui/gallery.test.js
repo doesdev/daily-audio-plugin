@@ -7,11 +7,12 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  presetMoves, presetValues, recorded, redone, reduce, tagFor, takenSays, undone
+  ago, presetMoves, presetValues, recorded, redone, reduce, songsBy, tagFor,
+  takenSays, tidyOf, twiceOf, undone
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
-  PARAMS, SCENES, SENDS, TAKEN, openGallery, withGallery
+  FILES, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery, withGallery
 } from '../../scripts/gallery.js'
 import { STEPS, crowded, sound, soundRun } from '../../scripts/shots.js'
 
@@ -1130,6 +1131,202 @@ test('where the host keeps presets as files, the page asks it to', async (assert
     await click(tab, '.kit-preset-drop')
     const dropped = (await posted(tab)).at(-1)
     assert.is(dropped.type, 'preset-delete')
+  })
+})
+
+const DAY = 24 * 60 * 60
+
+test('how long ago is said as a person would', (assert) => {
+  const cases = [
+    [-5, 'today'], [0.9, 'today'], [1, 'yesterday'], [2, '2 days ago'],
+    [13, '13 days ago'], [14, '2 weeks ago'], [59, '8 weeks ago'],
+    [60, '2 months ago'], [364, '12 months ago'], [365, '1 year ago'],
+    [800, '2 years ago']
+  ]
+  cases.forEach(([days, said]) =>
+    assert.is(ago(1e9 - days * DAY, 1e9), said, `${days}`))
+})
+
+test('what songs used is by song, then channel, and found by any word', (assert) => {
+  const shape = (opts) => songsBy(SONGS.list, 'Gallery', opts).map((song) =>
+    [song.song, ...song.channels.map(({ channel, items }) =>
+      `${channel}: ${items.map((one) => one.name)}`)])
+
+  // The song saved last first, and this plugin's alone.
+  assert.deepEqual(shape(), [
+    ['Slow Water', 'Bass: Gallery', 'Drums: Gallery,Gallery 2', 'Old Pad: Gallery'],
+    ['Glass Hour', 'Master: Gallery']
+  ])
+  assert.deepEqual(shape({ typed: 'BASS water' }), [['Slow Water', 'Bass: Gallery']])
+  assert.deepEqual(shape({ typed: 'master', every: true }),
+    [['Glass Hour', 'Master: Gallery,Kit Limiter']])
+  assert.deepEqual(shape({ typed: 'ceiling', every: true }),
+    [['Glass Hour', 'Master: Kit Limiter']])
+  assert.deepEqual(shape({ typed: 'nowhere' }), [])
+})
+
+test('what could go is told once each, with why', (assert) => {
+  const one = (id, song, at, moved = 'Drive 1 dB', values = { drive: id }) =>
+    ({ id, song, at, moved, values, plugin: 'Gallery' })
+  const now = 500 * DAY
+  const list = [
+    one(1, 'A', now),
+    one(2, 'A', now - 60, ''),
+    // The same as 1, and older: 1 is the one to keep.
+    { ...one(1, 'A', now - 120), id: 3 },
+    // Long before its song's last save, and just before it.
+    one(4, 'A', now - 2 * DAY),
+    one(5, 'A', now - 300),
+    // A song nobody has saved for over a year, whole.
+    one(6, 'B', now - 400 * DAY)
+  ]
+  assert.deepEqual(tidyOf(list, now).map(({ ids }) => ids), [[2], [3], [4], [6]])
+  assert.deepEqual(tidyOf([], now), [])
+})
+
+test('of presets that say the same, the first by name is kept', (assert) => {
+  const presets = [
+    { name: 'A', values: { drive: 0.5, mix: 1 } },
+    { name: 'B', values: { mix: 1, drive: 0.5 } },
+    { name: 'C', values: { mix: 0.9, drive: 0.5 } }
+  ]
+  assert.deepEqual(twiceOf(presets), ['B'])
+})
+
+const inSongs = (...more) => [
+  ['tell', FILES], ['click', '.kit-preset'],
+  ['click', { sel: '.kit-option', text: 'Songs' }], ['tell', SONGS], ...more
+]
+const songNames = `[...document.querySelectorAll('.kit-song-name')]
+  .map((el) => el.textContent)`
+
+test('a song is looked in only where there is somewhere it is kept', async (assert) => {
+  await onGallery('main', [['click', '.kit-preset']], async (tab) => {
+    const pills = `[...document.querySelectorAll('.kit-panel-bar .kit-option')]
+      .map((el) => el.textContent)`
+    assert.false((await tab.evaluate(pills)).includes('Songs'))
+    await STEPS.tell(tab, [FILES])
+    await click(tab, '.kit-done')
+    await click(tab, '.kit-preset')
+    assert.true((await tab.evaluate(pills)).includes('Songs'))
+  })
+})
+
+test('what a song used is loaded as a preset is, and undone as one', async (assert) => {
+  await onGallery('main', inSongs(), async (tab) => {
+    assert.true((await posted(tab)).some(({ type }) => type === 'songs'))
+    assert.deepEqual(await tab.evaluate(songNames),
+      ['Gallery', 'Gallery', 'Gallery 2', 'Gallery', 'Gallery'])
+    await click(tab, '.kit-song-row .kit-song-pick')
+    assert.is(await text(tab, '.kit-preset-at'), 'Bass, Slow Water')
+    const drive = 'window.kit.store.get().values[0]'
+    assert.is(await tab.evaluate(drive), 0.75)
+    assert.is(await tab.evaluate(
+      'document.querySelector(".kit-preset").dataset.changed'), 'false')
+    await click(tab, '.kit-undo')
+    assert.is(await tab.evaluate(drive), PARAMS[0].default)
+  })
+})
+
+test('what a song used is kept among a person\'s own in a press', async (assert) => {
+  await onGallery('main', inSongs(['click', '.kit-song-keep']), async (tab) => {
+    const saved = (await posted(tab)).filter(({ type }) => type === 'preset-save')
+    assert.deepEqual(saved, [{
+      type: 'preset-save',
+      name: 'Bass, Slow Water',
+      values: { drive: 0.75, tone: 0.4 }
+    }])
+    assert.is(await text(tab, '.kit-preset-name'), 'Bass, Slow Water')
+  })
+})
+
+test('another plugin\'s are read and not loaded', async (assert) => {
+  await onGallery('main', inSongs(['click', '.kit-every']), async (tab) => {
+    assert.true((await tab.evaluate(songNames)).includes('Kit Limiter'))
+    const said = `[...document.querySelectorAll('.kit-song-row')]
+      .filter((el) => !el.querySelector('button.kit-song-pick'))
+      .map((el) => el.querySelector('.kit-song-moved').textContent)`
+    assert.deepEqual(await tab.evaluate(said),
+      ['Low cut 40 Hz, Bell 2.1 dB', 'Gain 4.5 dB, Ceiling -1 dB'])
+  })
+})
+
+test('one, or all shown of a song, is taken out and can be put back', async (assert) => {
+  await onGallery('main', inSongs(), async (tab) => {
+    await click(tab, '.kit-song-row .kit-preset-drop')
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'songs-remove', ids: ['Slow Water/Bass/Gallery.vstpreset'] })
+    await click(tab, '.kit-song-head .kit-preset-drop')
+    // Only what is shown: the other plugins\' stay.
+    assert.deepEqual((await posted(tab)).at(-1).ids, [
+      'Slow Water/Bass/Gallery.vstpreset',
+      'Slow Water/Drums/Gallery.vstpreset',
+      'Slow Water/Drums/Gallery 2.vstpreset',
+      'Slow Water/Old Pad/Gallery.vstpreset'
+    ])
+    await click(tab, '.kit-tidy')
+    assert.false(await has(tab, '.kit-put-back'))
+    await STEPS.tell(tab, [{ ...SONGS, back: true }])
+    await click(tab, '.kit-put-back')
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'songs-restore' })
+  })
+})
+
+test('the presets\' bar is one line, whatever is shown', async (assert) => {
+  const tops = `new Set([...document.querySelectorAll('.kit-panel-bar > *')]
+    .filter((el) => el.offsetHeight)
+    .map((el) => el.offsetTop + el.offsetHeight / 2)).size`
+  await onGallery('main', inSongs(), async (tab) => {
+    await STEPS.tell(tab, [{ ...SONGS, back: true }])
+    assert.is(await tab.evaluate(tops), 1, 'songs')
+    await click(tab, '.kit-tidy')
+    assert.is(await tab.evaluate(tops), 1, 'tidying')
+    await click(tab, { sel: '.kit-panel-bar .kit-option', text: 'All' })
+    assert.is(await tab.evaluate(tops), 1, 'presets')
+  })
+})
+
+test('a person\'s own twice over are taken out and put back in a press each', async (assert) => {
+  const files = {
+    ...FILES,
+    list: [
+      { name: 'One', values: { drive: 0.75 } },
+      { name: 'Two', values: { drive: 0.75 } }
+    ]
+  }
+  const steps = [['tell', files], ['click', '.kit-preset'],
+    ['click', { sel: '.kit-option', text: 'Songs' }],
+    ['tell', { ...SONGS, list: [] }], ['click', '.kit-tidy']]
+  await onGallery('main', steps, async (tab) => {
+    await click(tab, '.kit-song-out')
+    assert.deepEqual((await posted(tab)).at(-1), { type: 'preset-delete', name: 'Two' })
+    assert.is(await text(tab, '.kit-song-none'), 'Nothing to tidy')
+    await click(tab, '.kit-put-back')
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-save', name: 'Two', values: { drive: 0.75 } })
+  })
+})
+
+test('what is kept is chosen for every plugin, for one, and for the host', async (assert) => {
+  const steps = [['tell', FILES], ['click', '.kit-settings'],
+    ['click', { sel: '.kit-drawer-tab', text: 'Songs' }]]
+  const now = (row) => `document.querySelector(
+    '[data-setting="${row}"] [aria-pressed="true"]').textContent`
+  const cases = [
+    ['keep-what-songs-use', 'On', 'Off', 'songs', 'off'],
+    ['keep-gallery', 'As above', 'On', 'songs.gallery', 'on'],
+    ['in-the-host', 'Off', 'Mine and songs', 'host-presets', 'songs']
+  ]
+  await onGallery('main', steps, async (tab) => {
+    for (const [row, standard, pick, key, value] of cases) {
+      assert.is(await tab.evaluate(now(row)), standard, row)
+      await click(tab, { sel: `[data-setting="${row}"] button`, text: pick })
+      assert.deepEqual((await posted(tab)).at(-1), { type: 'choice', key, value })
+      assert.is(await tab.evaluate(now(row)), pick, row)
+    }
+    // Chosen in another editor, it shows here.
+    await STEPS.tell(tab, [{ type: 'choices', values: { songs: 'on' } }])
+    assert.is(await tab.evaluate(now(cases[0][0])), 'On')
   })
 })
 

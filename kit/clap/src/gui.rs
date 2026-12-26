@@ -231,7 +231,15 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
         }
     });
     let size = (gui.size.0 as i32, gui.size.1 as i32);
-    gui.panel = Panel::open(core.spec, parent, size, values, gestures(core), pull);
+    gui.panel = Panel::open(
+        core.spec,
+        core.adopt,
+        parent,
+        size,
+        values,
+        gestures(core),
+        pull,
+    );
     // The sound itself: here the editor and the audio thread share it.
     if let Some(panel) = &gui.panel {
         let scope = std::rc::Rc::new(std::cell::RefCell::new(Some(core.shared.scope())));

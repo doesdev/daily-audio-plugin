@@ -10,7 +10,7 @@ checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
 name = "aftersound"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -51,7 +51,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
 name = "ballast"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -69,7 +69,7 @@ checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
 name = "bifilar"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "brimful"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -207,7 +207,7 @@ checksum = "a76abbdb2907f6fd97fb6bc0b7be96b77d328f2dd9669d1075cc03369ed22154"
 
 [[package]]
 name = "cleave"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -235,7 +235,7 @@ dependencies = [
 
 [[package]]
 name = "cone-rider"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -453,7 +453,7 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "fall-in"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -505,7 +505,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "force-of-habit"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -773,7 +773,7 @@ dependencies = [
 
 [[package]]
 name = "grit-iron"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -837,7 +837,7 @@ dependencies = [
 
 [[package]]
 name = "hand-me-down"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -879,7 +879,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "henry"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "hindsight"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1038,7 +1038,7 @@ dependencies = [
 
 [[package]]
 name = "inrush"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "ironside"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "kindling"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1154,7 +1154,7 @@ dependencies = [
 
 [[package]]
 name = "kit-ceiling"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1166,7 +1166,7 @@ dependencies = [
 
 [[package]]
 name = "kit-chain"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1191,7 +1191,7 @@ dependencies = [
 
 [[package]]
 name = "kit-dither"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1207,7 +1207,7 @@ version = "0.1.0"
 
 [[package]]
 name = "kit-eq"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1230,7 +1230,7 @@ dependencies = [
 
 [[package]]
 name = "kit-introspect"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1244,7 +1244,7 @@ dependencies = [
 
 [[package]]
 name = "kit-iron"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1256,7 +1256,7 @@ dependencies = [
 
 [[package]]
 name = "kit-limiter"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1268,7 +1268,7 @@ dependencies = [
 
 [[package]]
 name = "kit-meters"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1300,7 +1300,7 @@ dependencies = [
 
 [[package]]
 name = "kit-send"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "kit-sides"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "kit-valve"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1384,7 +1384,7 @@ dependencies = [
 
 [[package]]
 name = "lamina"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1448,7 +1448,7 @@ dependencies = [
 
 [[package]]
 name = "lodestone"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1645,7 +1645,7 @@ dependencies = [
 
 [[package]]
 name = "off-script"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "pecking-order"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "quench"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1929,7 +1929,7 @@ dependencies = [
 
 [[package]]
 name = "roshambo"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1941,7 +1941,7 @@ dependencies = [
 
 [[package]]
 name = "rough-patch"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1953,7 +1953,7 @@ dependencies = [
 
 [[package]]
 name = "roundabout"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -1965,7 +1965,7 @@ dependencies = [
 
 [[package]]
 name = "rounds"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2036,7 +2036,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "seating-plan"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2048,7 +2048,7 @@ dependencies = [
 
 [[package]]
 name = "second-wind"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2154,7 +2154,7 @@ dependencies = [
 
 [[package]]
 name = "shiver"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2184,7 +2184,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slow-clap"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2196,7 +2196,7 @@ dependencies = [
 
 [[package]]
 name = "small-hours"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2256,7 +2256,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "stillglow"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2268,7 +2268,7 @@ dependencies = [
 
 [[package]]
 name = "stillroom"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2280,7 +2280,7 @@ dependencies = [
 
 [[package]]
 name = "stillwide"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2316,7 +2316,7 @@ dependencies = [
 
 [[package]]
 name = "switchgear"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2401,7 +2401,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "template"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2462,7 +2462,7 @@ dependencies = [
 
 [[package]]
 name = "tickler"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2595,7 +2595,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "undertow"
-version = "0.11.1"
+version = "0.12.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -2767,7 +2767,7 @@ dependencies = [
 
 [[package]]
 name = "well-timed"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -3022,7 +3022,7 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "kit",
  "kit-clap",
@@ -3127,7 +3127,7 @@ dependencies = [
 
 [[package]]
 name = "yoke-eq"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "kit",
  "kit-clap",

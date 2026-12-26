@@ -1,5 +1,11 @@
 # Seating Plan: what changed
 
+## 0.3.0 (2026-12-26)
+
+- It is kept with each song. Whenever you save a project, how Seating Plan stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Seating Plan or for every plugin.
+- Tidy, among the songs, lists what could go and why, takes it out in a press and puts it back in another.
+- Your presets, and what songs used, can also be in a VST3 host's own preset list: In the host, in Settings under Songs. Off until you ask. What you save with the host's own button is now among Seating Plan's presets.
+
 ## 0.2.1 (2026-12-26)
 
 - Easier on the computer with small buffers at high sample rates. At 192 kHz with a buffer of 16 samples it could need more time than there was, and drop out; it now needs half. It sounds the same, to the last bit.

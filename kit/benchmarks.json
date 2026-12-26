@@ -132,6 +132,27 @@
       ]
     },
     {
+      "id": "what-a-song-used",
+      "what": "Finding what a plugin was set to in another song",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Cubase Pro",
+          "does": "Imports chosen tracks from another project's file into the one that is open, from a list of the tracks in it",
+          "source": "https://steinberg.help/cubase_pro/v13/en/cubase_nuendo/topics/track_handling/track_handling_import_options_for_tracks_from_project_r.html"
+        },
+        {
+          "who": "Ableton Live",
+          "does": "A saved set opens in the browser to show its tracks, which can be dragged into the one that is open",
+          "source": "https://forum.ableton.com/viewtopic.php?p=792218"
+        }
+      ],
+      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. Neither leader reads out a setting, and either takes the project's file being found first; both bring the whole track, sound and other makers' plugins with it, and this brings one plugin of ours at a time.",
+      "verdict": "under",
+      "gap": "It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. What a plugin keeps beyond its settings, a chain's plugins above all, is in the file but is not loaded from the list. A channel's whole chain cannot be brought over in one go. What the meters read is not kept.",
+      "next": "Try it in a real host and mend the table of titles by what is seen. Then load a state whole from the list, so a chain comes back as it was."
+    },
+    {
       "id": "explains-itself",
       "what": "Learning what a control does without a manual",
       "covers": [

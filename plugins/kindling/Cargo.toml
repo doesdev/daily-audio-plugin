@@ -1,6 +1,6 @@
 [package]
 name = "kindling"
-version = "0.2.0"
+version = "0.3.0"
 description = "Every key switches on a valve, and the note is its warming"
 edition.workspace = true
 license.workspace = true

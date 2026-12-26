@@ -1,5 +1,11 @@
 # Off Script: what changed
 
+## 0.2.0 (2026-12-26)
+
+- It is kept with each song. Whenever you save a project, how Off Script stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Off Script or for every plugin.
+- Tidy, among the songs, lists what could go and why, takes it out in a press and puts it back in another.
+- Your presets, and what songs used, can also be in a VST3 host's own preset list: In the host, in Settings under Songs. Off until you ask. What you save with the host's own button is now among Off Script's presets.
+
 ## 0.1.0 (2026-12-25)
 
 - First release: an echo that answers only what your part does not usually do. It learns how loud each place in the bar usually is and echoes only what goes past that, a fill or a hit harder than usual, in time with the song, while the groove as it always goes passes dry.

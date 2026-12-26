@@ -1,5 +1,11 @@
 # Undertow: what changed
 
+## 0.12.0 (2026-12-26)
+
+- It is kept with each song. Whenever you save a project, how Undertow stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Undertow or for every plugin.
+- Tidy, among the songs, lists what could go and why, takes it out in a press and puts it back in another.
+- Your presets, and what songs used, can also be in a VST3 host's own preset list: In the host, in Settings under Songs. Off until you ask. What you save with the host's own button is now among Undertow's presets.
+
 ## 0.11.1 (2026-12-25)
 
 - The valve no longer pushes the half it carries off centre. A loud passage left a steady offset on it, too low to hear, that took headroom and could click where a clip was cut. The bass on that half stays in step with the other.

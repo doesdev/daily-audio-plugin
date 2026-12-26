@@ -150,3 +150,17 @@ What you hear from Seating Plan is not changed. **Send level** is how loud it is
 What is sent lines up with the song by itself. It can arrive a little late, by Seating Plan's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## Songs
+
+Each time you save a project, how Seating Plan stands on each of its channels is kept by itself. In another project, open the presets and choose **Songs**: they are listed by song, then channel, the song saved last first. Type any word of the song, the channel or a value to find one. Point at one to hear it, press it to load it, and one undo takes you back. **Keep** puts it among your own presets, called after its channel and its song.
+
+**Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself.
+
+There is one for each Seating Plan in a song, as it was at the last save. If you save the project under another name, that is another song, and the first keeps what it had. A copy that you took off a channel stays in the list until it is taken out.
+
+**Tidy** says what could go, each with why and how many: those as Seating Plan starts with nothing moved, the same as a newer one, not in their song's last save, or not saved for a year, and those of your own presets that say what another says. It covers every DAP plugin. **Take out** takes them out and **Put back** brings the last lot back. What a song used is gone for good thirty days after it is taken out.
+
+In Settings, under **Songs**, all of this can be switched off for every DAP plugin or for Seating Plan alone. **In the host** also puts your presets, or those and what songs used, in the preset list of a host that plays VST3s. They are copies: save over one there and it is yours, and is not changed again. What you save with the host's own button is listed among Seating Plan's presets either way.
+
+This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Seating Plan needs to know the name of the song, which not every host tells a plugin. Where it cannot be told, nothing is kept.

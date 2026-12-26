@@ -479,6 +479,7 @@ impl IEditControllerTrait for Controller {
 
         crate::editor::Editor::create(
             self.spec,
+            self.adopt,
             self.values.clone(),
             self.handler.clone(),
             self.scope.clone(),

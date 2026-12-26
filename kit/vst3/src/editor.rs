@@ -4,6 +4,7 @@
 
 use crate::controller::{Handler, Values};
 use kit::Spec;
+use kit::state::Adopt;
 use kit_webui::feed::ScopeLink;
 use kit_webui::{Action, OnAction, Panel};
 use std::cell::{Cell, RefCell};
@@ -15,6 +16,8 @@ use vst3::{Class, ComPtr, ComRef, ComWrapper};
 
 pub struct Editor {
     spec: Spec,
+    // How the plugin reads a state its older build wrote.
+    adopt: Adopt,
     values: Values,
     handler: Handler,
     panel: RefCell<Option<Panel>>,
@@ -71,11 +74,12 @@ impl Editor {
     /// A new editor as the raw view pointer `createView` hands the host.
     pub fn create(
         spec: Spec,
+        adopt: Adopt,
         values: Values,
         handler: Handler,
         scope: ScopeLink,
     ) -> *mut IPlugView {
-        let Some((editor, view)) = Self::wrap(spec, values, handler) else {
+        let Some((editor, view)) = Self::wrap(spec, adopt, values, handler) else {
             return std::ptr::null_mut();
         };
         *editor.scope.borrow_mut() = Some(scope);
@@ -85,12 +89,14 @@ impl Editor {
 
     pub(crate) fn wrap(
         spec: Spec,
+        adopt: Adopt,
         values: Values,
         handler: Handler,
     ) -> Option<(ComWrapper<Self>, ComPtr<IPlugView>)> {
         let (w, h) = kit::opens_at(spec.info.size);
         let editor = ComWrapper::new(Self {
             spec,
+            adopt,
             values,
             handler,
             panel: RefCell::new(None),
@@ -111,6 +117,7 @@ impl Editor {
         let on_action = gestures(self.spec, self.values.clone(), self.handler.clone(), link);
         let panel = Panel::open(
             self.spec,
+            self.adopt,
             parent,
             self.size.get(),
             self.values.clone(),
@@ -409,7 +416,7 @@ mod tests {
     fn editor_round_trips_with_the_host() {
         let parent = HostWindow::open();
         let (values, edits, handler) = fresh();
-        let (editor, view) = Editor::wrap(SPEC, values.clone(), handler).expect("editor");
+        let (editor, view) = Editor::wrap(SPEC, |_| None, values.clone(), handler).expect("editor");
 
         assert_eq!(
             unsafe { view.attached(parent.hwnd(), c"HWND".as_ptr()) },
@@ -452,7 +459,7 @@ mod tests {
         let editors: Vec<_> = (0..3)
             .map(|_| {
                 let (values, _, handler) = fresh();
-                Editor::wrap(SPEC, values, handler).expect("editor")
+                Editor::wrap(SPEC, |_| None, values, handler).expect("editor")
             })
             .collect();
 

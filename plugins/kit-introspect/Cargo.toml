@@ -1,6 +1,6 @@
 [package]
 name = "kit-introspect"
-version = "0.1.0"
+version = "0.2.0"
 description = "Shows what a plugin or a whole chain does to the sound"
 edition.workspace = true
 license.workspace = true

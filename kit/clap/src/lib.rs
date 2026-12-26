@@ -10,6 +10,7 @@ mod gui;
 pub mod held;
 mod instance;
 mod params;
+mod place;
 mod ports;
 pub mod testing;
 pub mod transport;

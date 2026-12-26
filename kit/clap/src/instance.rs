@@ -21,6 +21,7 @@ use clap_sys::process::{
     CLAP_PROCESS_CONTINUE, CLAP_PROCESS_ERROR, clap_process, clap_process_status,
 };
 use kit::{BEGIN, Desk, END, Event, Keep, Param, Plugin, Runner, SET, Sample, Shared, Spec};
+use kit_webui::songs::Keeper;
 use std::cell::UnsafeCell;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -35,6 +36,8 @@ pub struct Core {
     pub shared: Arc<Shared>,
     /// What the plugin keeps with a project beyond its settings.
     pub keep: Arc<Keep>,
+    /// Has it kept with what each song used, as its project is saved.
+    pub songs: Keeper,
     // The plugin's own side off the audio thread, if it has one.
     desk: Option<Desk>,
     /// How the plugin reads a state its older build wrote.
@@ -170,6 +173,7 @@ pub fn create<P: Plugin>(
             spec,
             linking: OnceLock::new(),
             shared,
+            songs: Keeper::new(spec, P::adopt),
             desk,
             keep,
             adopt: P::adopt,
@@ -346,6 +350,10 @@ unsafe extern "C" fn get_extension(_: *const clap_plugin, id: *const c_char) -> 
         .or_else(|| {
             (id == CLAP_EXT_TRACK_INFO || id == CLAP_EXT_TRACK_INFO_COMPAT)
                 .then_some(&TRACK as *const _ as *const c_void)
+        })
+        .or_else(|| {
+            (id == crate::place::PLACE)
+                .then_some(&crate::place::PLACED as *const _ as *const c_void)
         })
         .or_else(|| {
             (id == crate::held::WHO).then_some(&crate::held::SAYS_WHO as *const _ as *const c_void)

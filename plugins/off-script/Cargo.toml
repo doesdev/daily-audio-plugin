@@ -1,6 +1,6 @@
 [package]
 name = "off-script"
-version = "0.1.0"
+version = "0.2.0"
 description = "An echo that answers only what the part does not usually do"
 edition.workspace = true
 license.workspace = true
