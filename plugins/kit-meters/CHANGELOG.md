@@ -4,6 +4,9 @@
 
 - Hold Shift part way through a drag and it slows from where it is. The value used to jump.
 - One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
+- The count starts again each time you press play, so Integrated, Range and True peak are of this pass with nothing to flip first. Stopping keeps what was read, even in a host that resets its plugins as it stops. Restart still starts it from any place.
+- Momentary and Short term each keep the highest they have been since the count began: a mark on the bar, and the figure beside the name.
+- PLR, how far the true peak stands over the integrated loudness, is between Range and True peak.
 
 ## 0.3.0 (2026-12-26)
 
