@@ -1,5 +1,11 @@
 # Kit Chain: what changed
 
+## 0.3.1 (2026-12-26)
+
+- Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
+- Hold Shift part way through a drag and it slows from where it is. The value used to jump.
+- One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
+
 ## 0.3.0 (2026-12-26)
 
 - A preset is the whole chain. Save one and it has every plugin, how each was set, their order, how the sound is parted, and what is round each. Load it and the chain changes while the music plays; one undo brings back the one you had, as you had it. The list says which plugins are in each.

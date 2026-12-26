@@ -80,7 +80,7 @@ At its defaults Kit Ceiling is 7.7 ms late at 48 kHz: 3 ms of looking ahead, and
 
 **With Kit Limiter before it.** Set Kit Limiter's **Catch** to Off and the two ceilings to the same level: its bands bring the mix up, and this holds it. The two and Kit Dither in a row at Brimful's settings do what Brimful does.
 
-**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter whose filters are short can read a little high: one built on the figures printed in the standard read up to 0.3 dB over in our tests, on bare tones and on noise driven hard, and 0.04 dB over on a mix made for testing. A meter that reads 32 points between samples finds nothing over. If a delivery is judged by such a meter, set the ceiling 0.3 dB lower.
+**A meter shows it over.** Check that nothing follows Kit Ceiling and that Hear is on Out. A meter that reads 32 points between samples finds nothing over, and nor does one built on the figures printed in the standard, which reads a little high: the ceiling is held to that reading too.
 
 ## Sending
 

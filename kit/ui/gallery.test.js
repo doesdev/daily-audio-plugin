@@ -3464,6 +3464,104 @@ test('what is no setting of the host\'s is worked and undone as one is', async (
   })
 })
 
+const SETTINGS = 'window.kit.store.get().values.slice()'
+const middle = (sel, across = 0.5, up = 0.5) => `(() => {
+  const r = document.querySelector('${sel}').getBoundingClientRect()
+  return { x: r.left + r.width * ${across}, y: r.bottom - r.height * ${up} }
+})()`
+const SHIFT = 8
+const pointer = (tab, type, point, modifiers = 0) =>
+  tab.send('Input.dispatchMouseEvent', {
+    type,
+    ...point,
+    button: 'left',
+    buttons: type === 'mouseReleased' ? 0 : 1,
+    clickCount: 1,
+    modifiers
+  })
+
+test('Shift in the middle of a drag slows it and moves nothing', async (assert) => {
+  const cases = [
+    ['main', '[data-key="drive"] .kit-scrub', 40, 0],
+    ['pairs', '.kit-span', 20, 0],
+    ['levels', '.kit-rings', 0, 30]
+  ]
+  for (const [page, sel, across, up] of cases) {
+    await onGallery(page, [], async (tab) => {
+      const at = await tab.evaluate(middle(sel))
+      const moved = (by) => ({ x: at.x + across + by, y: at.y - up - by })
+      const first = await tab.evaluate(SETTINGS)
+      await pointer(tab, 'mousePressed', at)
+      await pointer(tab, 'mouseMoved', moved(0))
+      const before = await tab.evaluate(SETTINGS)
+      await pointer(tab, 'mouseMoved', moved(1), SHIFT)
+      const after = await tab.evaluate(SETTINGS)
+      await pointer(tab, 'mouseReleased', moved(1), SHIFT)
+      const most = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])))
+      assert.true(most(first, before) > 0.05, `${sel} did not move`)
+      assert.true(most(before, after) < 0.01,
+        `${sel} jumped by ${most(before, after)}`)
+    })
+  }
+})
+
+test('a drag that moves two settings is one step to undo', async (assert) => {
+  const undos = async (tab, first) => {
+    const past = []
+    while (await tab.evaluate('window.kit.session.canUndo')) {
+      await click(tab, '.kit-undo')
+      past.push(await tab.evaluate(SETTINGS))
+    }
+    assert.is(past.length, 1)
+    assert.deepEqual(past[0], first)
+  }
+  await onGallery('pairs', [], async (tab) => {
+    const sel = '.kit-pad'
+    const first = await tab.evaluate(SETTINGS)
+    await pointer(tab, 'mousePressed', await tab.evaluate(middle(sel, 0.3, 0.3)))
+    await pointer(tab, 'mouseMoved', await tab.evaluate(middle(sel, 0.8, 0.9)))
+    await pointer(tab, 'mouseReleased', await tab.evaluate(middle(sel, 0.8, 0.9)))
+    const moved = await tab.evaluate(SETTINGS)
+    assert.is(moved.filter((v, i) => v !== first[i]).length, 2)
+    await undos(tab, first)
+    await click(tab, '.kit-redo')
+    assert.deepEqual(await tab.evaluate(SETTINGS), moved)
+  })
+})
+
+test('A and B each undo only what was done to them', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const type = async (key, text) => {
+      await STEPS.dblclick(tab, [`[data-key="${key}"] .kit-value`])
+      await STEPS.type(tab, [text, 'Enter'])
+    }
+    const settings = () => tab.evaluate(SETTINGS)
+    const flip = () => tab.evaluate('window.kit.session.flip() ?? true')
+    const can = () => tab.evaluate('window.kit.session.canUndo')
+
+    const first = await settings()
+    await type('drive', '6')
+    const a = await settings()
+    // B starts as a copy of A, and what made it can be taken back there.
+    await flip()
+    assert.true(await can())
+    await type('drive', '30')
+    const b = await settings()
+    await flip()
+    assert.deepEqual(await settings(), a)
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await settings(), first)
+    assert.false(await can())
+    await click(tab, '.kit-redo')
+    assert.deepEqual(await settings(), a)
+    // B is as it was left, and goes back to where it began.
+    await flip()
+    assert.deepEqual(await settings(), b)
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await settings(), a)
+  })
+})
+
 test('a list of a product with nothing in it says so', async (assert) => {
   await onGallery('product', [], async (tab) => {
     const made = await tab.evaluate(`import('./kit/kit.js').then((kit) => {

@@ -66,6 +66,18 @@ const CROSS: u32 = 32;
 /// runs at, keeping what it remembers.
 pub trait Bend: Copy {
     fn retune(&mut self, rate: f32);
+
+    /// How many samples at the plain rate it has to be given before
+    /// what it gives back is right, where part of what it remembers
+    /// is kept outside it and does not come over with a copy.
+    fn takes_in(&self) -> usize {
+        0
+    }
+
+    /// Told to a copy as it takes over from the one it was made of,
+    /// while that one plays on: where some of it is kept outside it,
+    /// the copy must not write over the other's.
+    fn copied(&mut self) {}
 }
 
 // One half-band filter's taps: those either side of the middle, the
@@ -238,7 +250,7 @@ fn through(halves: &mut [Half], taps: &[Taps], x: f32, bend: &mut impl FnMut(f32
 // How long each doubling of a lane to `log2` delays the sound, as its
 // filters alone and with the odd samples padded out: the whole delay
 // in samples at the plain rate, which doublings pad, and how late the
-// sound is at the top, in samples there.
+// newest sample at the top is, in samples there.
 fn delays(taps: &[Taps; MOST], log2: usize) -> (usize, [bool; MOST], usize) {
     let mut pads = [false; MOST];
     let (mut below, mut at_top) = (0, 0);
@@ -248,9 +260,18 @@ fn delays(taps: &[Taps; MOST], log2: usize) -> (usize, [bool; MOST], usize) {
         // it would leave half a sample.
         pads[s] = s > 0 && (own + below / 2) % 2 == 1;
         below = own + usize::from(pads[s]) + below / 2;
-        at_top += own << (log2 - 1 - s);
+        at_top += taps[s].m << (log2 - s);
     }
     (below, pads, at_top)
+}
+
+// The moment of the sound the bend stands at, at every rate: this many
+// plain samples back, as late as the way up to the highest makes it.
+fn stands(taps: &[Taps; MOST]) -> usize {
+    (0..=MOST)
+        .map(|k| delays(taps, k).2.div_ceil(1 << k))
+        .max()
+        .unwrap_or(0)
 }
 
 // The bend at one rate, with everything it needs to stand in for
@@ -258,7 +279,16 @@ fn delays(taps: &[Taps; MOST], log2: usize) -> (usize, [bool; MOST], usize) {
 #[derive(Clone, Copy)]
 struct Lane<T> {
     log2: usize,
+    rate: f32,
     halves: [Half; MOST],
+    // How long the sound waits before it goes up, in plain samples, so
+    // that at every rate the bend stands at the same moment of it.
+    wait: usize,
+    // Which of the bend's turns in a sample is at that very moment.
+    turn: u32,
+    // How long the way up takes to fill, and the way down after it.
+    rises: u32,
+    falls: u32,
     // The plain-rate delay that makes every lane as late as the
     // latest.
     pad: [f32; PAD],
@@ -275,22 +305,31 @@ struct Lane<T> {
 impl<T: Bend> Lane<T> {
     fn new(taps: &[Taps; MOST], log2: usize, latest: usize, rate: f32, mut inner: T) -> Self {
         let (delay, pads, at_top) = delays(taps, log2);
+        let up = at_top.div_ceil(1 << log2);
+        let wait = stands(taps) - up;
+        let lag = latest - delay - wait;
         let mut halves = [Half::new(); MOST];
         for (half, pad) in halves.iter_mut().zip(pads) {
             half.pad = pad;
         }
-        inner.retune(rate * (1 << log2) as f32);
+        let rate = rate * (1 << log2) as f32;
+        inner.retune(rate);
         Self {
             log2,
+            rate,
             halves,
             pad: [0.0; PAD],
             pad_at: 0,
-            lag: latest - delay,
+            wait,
+            turn: ((1 << log2) - ((up << log2) - at_top)) as u32,
+            rises: 2 * up as u32,
+            falls: (2 * (delay - up) + lag) as u32 + 2,
+            lag,
             side: [0.0; SIDE],
             side_at: 0,
             // Drawing a line to each new value of the second signal
             // already makes it one plain sample late.
-            side_lag: at_top.saturating_sub(1 << log2),
+            side_lag: at_top.saturating_sub(1),
             side_was: 0.0,
             inner,
         }
@@ -338,10 +377,85 @@ impl<T: Bend> Lane<T> {
     }
 }
 
+// How many samples a handing over takes.
+const HANDS: u32 = 3;
+
+// One sample through both lanes, the `step`th of the few in which the
+// coming one takes the bend from the one now running.
+//
+// What a core has summed up is the sound to half a step past the last
+// sample it was given, and a step is longer at a lower rate. So the two
+// are joined where the edge of a step in one is the edge of a step in
+// the other, or half way through one of the faster lane's: that one is
+// given as half a step, by a bend told for the once that it runs twice
+// as fast. A core given a stretch of the sound twice, or made to miss
+// one, would carry it for most of a second.
+#[inline(never)]
+fn hand_over<T: Bend>(
+    (now, coming): (&mut Lane<T>, &mut Lane<T>),
+    taps: &[Taps; MOST],
+    step: u32,
+    here: (f32, f32),
+    there: (f32, f32),
+    f: &mut impl FnMut(&mut T, f32, f32) -> f32,
+) -> f32 {
+    // Turns are counted from the first of these samples. In the second
+    // each lane comes to the one moment they share.
+    let shared = |lane: &Lane<T>| (1 << lane.log2) + lane.turn;
+    let slower = coming.log2 < now.log2;
+    let half = 1 << (now.log2.abs_diff(coming.log2) - 1);
+    let (rate, to) = (now.rate, coming.rate);
+
+    let copy_at = shared(now) - if slower { half } else { 0 };
+    let mut turn = step << now.log2;
+    let mut copy = None;
+    let heard = now.run(taps, here.0, here.1, &mut |inner, x, side| {
+        turn += 1;
+        if slower && turn == copy_at {
+            let mut stood = *inner;
+            stood.retune(2.0 * rate);
+            f(&mut stood, x, side);
+            copy = Some(stood);
+        }
+        let bent = f(inner, x, side);
+        if !slower && turn == copy_at {
+            copy = Some(*inner);
+        }
+        bent
+    });
+    if let Some(mut stood) = copy {
+        stood.copied();
+        stood.retune(to);
+        coming.inner = stood;
+    }
+
+    let begin_at = shared(coming) + if slower { 0 } else { half };
+    let mut turn = step << coming.log2;
+    coming.run(taps, there.0, there.1, &mut |inner, x, side| {
+        turn += 1;
+        if turn < begin_at {
+            return x;
+        }
+        if slower || turn > begin_at {
+            return f(inner, x, side);
+        }
+        inner.retune(2.0 * to);
+        let bent = f(inner, x, side);
+        inner.retune(to);
+        bent
+    });
+    heard
+}
+
 #[derive(Clone, Copy)]
 enum Phase {
     Steady,
-    // The coming lane is run and not heard, this many samples more.
+    // The coming lane's way up is run, this many samples more, and
+    // nothing is bent there yet.
+    Rising(u32),
+    // The bend itself goes over, in this many samples more.
+    Handing(u32),
+    // The coming lane is run whole and not heard, this many more.
     Filling(u32),
     // The two are crossed, this many samples more.
     Crossing(u32),
@@ -356,8 +470,13 @@ pub struct Oversampled<T: Bend> {
     now: Lane<T>,
     coming: Lane<T>,
     phase: Phase,
-    // The sound itself, kept as long as every lane is late.
+    // The sound itself, kept as long as every lane is late, and the
+    // second signal beside it.
     dry: [f32; PAD],
+    beside: [f32; PAD],
+    // Nothing has come yet: the second signal's first value is taken
+    // as what it had been all along, and not as a jump from nought.
+    fresh: bool,
     dry_at: usize,
 }
 
@@ -382,6 +501,8 @@ impl<T: Bend> Oversampled<T> {
             coming: now,
             phase: Phase::Steady,
             dry: [0.0; PAD],
+            beside: [0.0; PAD],
+            fresh: true,
             dry_at: 0,
         }
     }
@@ -415,6 +536,8 @@ impl<T: Bend> Oversampled<T> {
         self.coming = self.now;
         self.phase = Phase::Steady;
         self.dry = [0.0; PAD];
+        self.beside = [0.0; PAD];
+        self.fresh = true;
     }
 
     /// One sample through the bend at two to the `log2` times the
@@ -429,13 +552,29 @@ impl<T: Bend> Oversampled<T> {
         mut f: impl FnMut(&mut T, f32, f32) -> f32,
     ) -> f32 {
         let log2 = log2.min(MOST);
+        if self.fresh {
+            self.fresh = false;
+            self.beside.fill(side);
+            self.now.side.fill(side);
+            self.now.side_was = side;
+        }
         if matches!(self.phase, Phase::Steady) && log2 != self.now.log2 {
             self.coming = Lane::new(&self.taps, log2, self.latest, self.rate, self.now.inner);
-            self.phase = Phase::Filling(self.latest as u32 + 40);
+            self.phase = match self.coming.rises {
+                0 => Phase::Handing(HANDS),
+                rises => Phase::Rising(rises),
+            };
         }
         let taps = &self.taps;
         self.dry[self.dry_at] = x;
-        let late = self.dry[(self.dry_at + PAD - self.latest) % PAD];
+        self.beside[self.dry_at] = side;
+        let back = |by: usize| (self.dry_at + PAD - by) % PAD;
+        let late = self.dry[back(self.latest)];
+        let met = |lane: &Lane<T>| {
+            let at = back(lane.wait);
+            (self.dry[at], self.beside[at])
+        };
+        let (here, there) = (met(&self.now), met(&self.coming));
         self.dry_at = (self.dry_at + 1) % PAD;
         // At the plain rate a lane gives the bent sound whole; above
         // it, what the bend added, to go on the sound made late.
@@ -443,12 +582,29 @@ impl<T: Bend> Oversampled<T> {
             0 => out,
             _ => late + out,
         };
-        let heard = self.now.run(taps, x, side, &mut f);
+        if let Phase::Handing(left) = self.phase {
+            let lanes = (&mut self.now, &mut self.coming);
+            let heard = hand_over(lanes, taps, HANDS - left, here, there, &mut f);
+            self.phase = match left {
+                0 | 1 => Phase::Filling(self.coming.falls + self.coming.inner.takes_in() as u32),
+                _ => Phase::Handing(left - 1),
+            };
+            return whole(&self.now, heard);
+        }
+        let heard = self.now.run(taps, here.0, here.1, &mut f);
         let heard = whole(&self.now, heard);
         match self.phase {
-            Phase::Steady => heard,
+            Phase::Steady | Phase::Handing(_) => heard,
+            Phase::Rising(left) => {
+                self.coming.run(taps, there.0, there.1, &mut |_, x, _| x);
+                self.phase = match left {
+                    0 | 1 => Phase::Handing(HANDS),
+                    _ => Phase::Rising(left - 1),
+                };
+                heard
+            }
             Phase::Filling(left) => {
-                self.coming.run(taps, x, side, &mut f);
+                self.coming.run(taps, there.0, there.1, &mut f);
                 self.phase = match left {
                     0 | 1 => Phase::Crossing(CROSS),
                     _ => Phase::Filling(left - 1),
@@ -456,7 +612,7 @@ impl<T: Bend> Oversampled<T> {
                 heard
             }
             Phase::Crossing(left) => {
-                let next = self.coming.run(taps, x, side, &mut f);
+                let next = self.coming.run(taps, there.0, there.1, &mut f);
                 let next = whole(&self.coming, next);
                 let across = 1.0 - left as f32 / CROSS as f32;
                 self.phase = match left {
@@ -709,6 +865,7 @@ impl Need {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{CoilBand, CoilKind, CoilShape, Coils, ValveLoop};
 
     const RATE: f32 = 48_000.0;
 
@@ -717,6 +874,10 @@ mod tests {
     struct Wire;
     impl Bend for Wire {
         fn retune(&mut self, _rate: f32) {}
+    }
+
+    fn db(x: f32) -> f32 {
+        20.0 * x.max(1e-9).log10()
     }
 
     fn sine(hz: f32, n: usize) -> Vec<f32> {
@@ -926,6 +1087,134 @@ mod tests {
         let off = apart(&input, &out, over.delay(), 2000);
         assert!(off < 2e-3, "{off}");
         assert_eq!(over.log2(), 0);
+    }
+
+    // The most a bend that changes rate part way is off one that ran at
+    // the new rate all along, in dB, over the twentieth of a second from
+    // when the two have crossed: the worst of every change there is.
+    fn thrown<T: Bend>(bend: T, input: &[f32], f: impl Fn(&mut T, f32) -> f32) -> (f32, String) {
+        let at = input.len() - 2_800;
+        let run = |rendering: bool, first: usize, to: usize| -> Vec<f32> {
+            let mut over = Oversampled::new(RATE, rendering, bend);
+            let out = input.iter().enumerate().map(|(i, x)| {
+                let log2 = if i < at { first } else { to };
+                over.next(*x, 0.0, log2, |bend, x, _| f(bend, x))
+            });
+            out.collect()
+        };
+        let mut worst = (f32::MIN, String::new());
+        for rendering in [false, true] {
+            for to in 0..=MOST {
+                let held = run(rendering, to, to);
+                for from in (0..=MOST).filter(|from| *from != to) {
+                    let changed = run(rendering, from, to);
+                    let off = (at + 400..held.len())
+                        .map(|i| (changed[i] - held[i]).abs())
+                        .fold(0.0, f32::max);
+                    if db(off) > worst.0 {
+                        worst = (db(off), format!("rendering {rendering}, {from} to {to}"));
+                    }
+                }
+            }
+        }
+        worst
+    }
+
+    // A bend with a memory has to be handed over at the very moment of
+    // the sound it stands at. A core sums the sound up, so one that is
+    // given a stretch of it twice, or misses one, is off by that much
+    // until it has leaked away, most of a second later.
+    #[test]
+    fn a_core_that_changes_rate_goes_on_from_where_it_stood() {
+        for (drive, iron) in [(0.5, 0.0), (1.0, 0.0), (1.0, 1.0)] {
+            let mut core = crate::Transformer::new(RATE);
+            core.set(crate::IronShape {
+                drive,
+                iron,
+                ..crate::IronShape::default()
+            });
+            for hz in [50.0, 110.0] {
+                let input: Vec<f32> = sine(hz, 15_123).iter().map(|x| 0.7 * x).collect();
+                let (off, which) = thrown(core, &input, |core, x| core.next(x));
+                assert!(
+                    off < -70.0,
+                    "drive {drive}, iron {iron}, {hz} Hz, {which}: {off:.1} dB"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn coils_and_valves_that_change_rate_go_on_from_where_they_stood() {
+        let low: Vec<f32> = sine(60.0, 15_123).iter().map(|x| 0.7 * x).collect();
+        for kind in [CoilKind::Bell, CoilKind::LowShelf] {
+            for iron in [0.0, 1.0] {
+                let mut coils = Coils::<2>::new(RATE);
+                let coil = CoilShape {
+                    drive: 0.7,
+                    size: 100.0,
+                    iron,
+                };
+                for (index, hz) in [80.0, 1500.0].into_iter().enumerate() {
+                    let band = CoilBand {
+                        kind,
+                        hz,
+                        gain_db: 9.0,
+                        q: 1.0,
+                    };
+                    coils.set(index, &band, &coil);
+                }
+                let (off, which) = thrown(coils, &low, |coils, x| coils.next(x));
+                assert!(off < -60.0, "{kind:?}, iron {iron}, {which}: {off:.1} dB");
+            }
+        }
+        for stage in 0..3 {
+            let mut tube = Tube::new(RATE);
+            tube.set(TubeShape {
+                stage,
+                bias: 0.4,
+                grid: 0.5,
+                bloom: 0.5,
+                feedback: 0.3,
+                sag: 0.5,
+                glow: 0.5,
+            });
+            let (off, which) = thrown(tube, &low, |tube, x| tube.next(2.0 * x, 0.0));
+            assert!(off < -60.0, "stage {stage}, {which}: {off:.1} dB");
+        }
+    }
+
+    // A setting that has stood at one since before the first sample is
+    // one from the first sample, whatever the rate.
+    #[test]
+    fn what_goes_beside_the_sound_was_there_from_the_start() {
+        for log2 in 0..=MOST {
+            let mut over = Oversampled::new(RATE, false, Wire);
+            for again in [false, true] {
+                let mut least = f32::MAX;
+                for x in sine(1000.0, 1_000) {
+                    over.next(x, 1.0, log2, |_, x, beside| {
+                        least = least.min(beside);
+                        x
+                    });
+                }
+                assert_eq!(least, 1.0, "log2 {log2}, after a reset {again}");
+                over.reset(|_| {});
+            }
+        }
+    }
+
+    // A tank struck once and left to ring: were it handed over a moment
+    // out, the two would cross out of step with one another.
+    #[test]
+    fn a_tank_that_rings_through_a_change_of_rate_stays_in_step() {
+        let mut struck = ValveLoop::new(RATE, 7);
+        struck.set_note(1760.0, 200.0);
+        struck.set_tube(TubeShape::default(), 1);
+        struck.strike(0.5);
+        let nothing = vec![0.0; 4_800];
+        let (off, which) = thrown(struck, &nothing, |tank, x| tank.next(x as f64, 0.5) as f32);
+        assert!(off < -50.0, "{which}: {off:.1} dB");
     }
 
     // A sine at 5 kHz driven four times over into `tanh`: its ninth

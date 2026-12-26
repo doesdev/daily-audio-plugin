@@ -30,7 +30,7 @@ Two settings, in Settings, under the plugin's own tab, of any plugin that bends 
 - Rates of 2, 4, 8 and 16, each doubling one half-band filter. Every other tap of a half-band is nought, so a doubling costs one sum on the way up and one on the way down.
 - Two sets of filters. When playing, they hold what they stop 80 dB down and the sound is 39 samples late. When rendering they hold it 130 dB down and it is 65 samples late.
 - **The delay is the same whole number of samples at every rate**, Off included. A plugin tells its host that number once for playing and once for rendering, and moving between rates never moves the sound in time. Everything the bend is mixed with waits as long.
-- **Changing rate is not heard.** The new rate runs beside the old until its filters are full, then the two are crossed over 32 samples.
+- **Changing rate is not heard.** The new rate runs beside the old until its filters are full, then the two are crossed over 32 samples. At every rate the bend stands at the same moment of the sound, and once the new rate's way up is full the bend itself is handed over there, at the edge of a step. So a core that sums the sound up is neither given a stretch of it twice nor made to miss one, which it would carry for most of a second. The kit's tests change every rate for every other under a transformer, coils, a valve and a ringing tank.
 - A second signal that steers the bend (Undertow's bias) is carried up to the high rate and held back to meet the sound there.
 
 ### Auto (`kit_dsp::Need`)

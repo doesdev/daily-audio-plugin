@@ -1,5 +1,11 @@
 # Force of Habit: what changed
 
+## 0.3.2 (2026-12-26)
+
+- Level matching leaves what rings on alone. Once the sound stopped it turned a tail down, by up to 24 dB, and the next phrase started too quiet.
+- Hold Shift part way through a drag and it slows from where it is. The value used to jump.
+- One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
+
 ## 0.3.1 (2026-12-26)
 
 - Nothing you will hear or see: it is built with a newer compiler, and a few lines are written the way that one asks for.

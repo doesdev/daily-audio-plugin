@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import {
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
   densityFor, describe,
-  differences, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
+  differences, dragFrom, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
@@ -231,6 +231,39 @@ test('the page scales whole to its window, in proportion', (assert) => {
   assert.is(fitScale([1440, 400], base), 1)
   assert.is(fitScale([1080, 900], base), 1.5)
   assert.is(fitScale([100, 100], base), 0.5)
+})
+
+test('Shift pressed or let go part way through a drag moves nothing', (assert) => {
+  const range = { steps: 0 }
+  const cases = [
+    // [from, where the pointer goes: [at, fine]..., what each gives]
+    ['pressed', [[80, false], [80, true], [96, true]], [1, 1, 1]],
+    ['pressed lower down', [[40, false], [40, true], [56, true], [40, true]],
+      [0.75, 0.75, 0.76, 0.75]],
+    ['let go', [[80, true], [80, false], [88, false]], [0.55, 0.55, 0.6]],
+    ['both, and back to the start', [[40, false], [40, true], [40, false],
+      [0, false]], [0.75, 0.75, 0.75, 0.5]]
+  ]
+
+  cases.forEach(([name, moves, wanted]) => {
+    const drag = dragFrom(0.5, 0)
+    const got = moves.map(([at, fine]) => drag(range, at, fine))
+    assert.deepEqual(got.map((v) => Number(v.toFixed(6))), wanted, name)
+  })
+})
+
+test('gestures that were under way together are one step to undo', (assert) => {
+  const [a, b, c] = [0, 1, 2].map((index) => ({ index, before: 0, after: 1 }))
+  const both = recorded(recorded(NO_HISTORY, a), b, true)
+  const [back, change] = undone(both)
+
+  assert.is(both.past.length, 1)
+  assert.deepEqual(change.batch, [a, b])
+  assert.deepEqual(redone(back)[1].batch, [a, b])
+  assert.deepEqual(recorded(both, c, true).past, [{ batch: [a, b, c] }])
+  // Nothing there to join, and nothing to add.
+  assert.deepEqual(recorded(NO_HISTORY, a, true).past, [a])
+  assert.is(recorded(both, { index: 3, before: 1, after: 1 }, true), both)
 })
 
 test('history steps back through gestures and forward again', (assert) => {

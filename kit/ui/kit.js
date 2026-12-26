@@ -44,6 +44,24 @@ export const dragged = (row, from, by, fine = false, span = 160) => {
   return clamp(from + by / (fine ? length * 10 : length))
 }
 
+// A drag from `value`, taken hold of with the pointer at `start`: given
+// where the pointer is now, where that puts the control. Shift pressed
+// or let go part way changes how far the next pixel goes and nothing
+// before it, so the value never jumps.
+export const dragFrom = (value, start) => {
+  let last = start
+  let slow = null
+  return (row, at, fine = false, span) => {
+    if (slow !== null && fine !== slow) {
+      value = dragged(row, value, last - start, slow, span)
+      start = last
+    }
+    slow = fine
+    last = at
+    return dragged(row, value, at - start, fine, span)
+  }
+}
+
 // One notch of the wheel or an arrow key: a step where the steps are
 // few, else a fiftieth of the range (a five-hundredth when fine), and
 // never less than one step.
@@ -197,16 +215,22 @@ export const fitScale = ([width, height], [baseW, baseH]) =>
 
 export const NO_HISTORY = { past: [], future: [] }
 
+const movesOf = (change) => change.batch ?? [change]
+
 // A finished gesture: `index` went from `before` to `after`. Several
 // settings moved as one (a preset loaded) are a `batch` of those, and
-// step back and forward as one.
-export const recorded = (history, change) => {
+// step back and forward as one. One that `joins` was under way while
+// the last was, a pad's other half, and is the same step as it.
+export const recorded = (history, change, joins = false) => {
   const nothing = change.batch
     ? !change.batch.length
     : change.before === change.after
-  return nothing
-    ? history
-    : { past: [...history.past, change].slice(-100), future: [] }
+  if (nothing) return history
+  const last = joins && history.past.at(-1)
+  const [past, step] = last
+    ? [history.past.slice(0, -1), { batch: [last, change].flatMap(movesOf) }]
+    : [history.past, change]
+  return { past: [...past, step].slice(-100), future: [] }
 }
 
 // [the history after stepping back, the change undone] or null.
@@ -1338,6 +1362,10 @@ const makeSession = (store) => {
   let history = NO_HISTORY
   let slot = 'A'
   const kept = { A: null, B: null }
+  // Gestures are counted as they begin and end, to know which of them
+  // were under way at once.
+  let count = 0
+  let ended = 0
   const listeners = new Set()
   const tell = () => listeners.forEach((fn) => fn())
 
@@ -1353,8 +1381,8 @@ const makeSession = (store) => {
     if (!result) return
     const [next, change] = result
     history = next
-    const moves = change.batch ?? [change]
-    moves.forEach((move) => (move.put
+    ended = 0
+    movesOf(change).forEach((move) => (move.put
       ? move.put(pick(move))
       : put(move.index, pick(move))))
     tell()
@@ -1366,7 +1394,15 @@ const makeSession = (store) => {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     // `change` is a setting's, or { before, after, put } for what is no
     // setting: `put` is given one of the two to go back to.
-    record: (change) => { history = recorded(history, change); tell() },
+    // `began` is what `begun` gave when the gesture started: one that
+    // started before the last had ended is one step with it.
+    begun: () => ++count,
+    record: (change, began = Infinity) => {
+      const next = recorded(history, change, began < ended)
+      if (next !== history) ended = ++count
+      history = next
+      tell()
+    },
     // Has A and B keep something more: `now()` says what it is and
     // `put` brings it back.
     also: (one) => { others.add(one); return () => others.delete(one) },
@@ -1388,6 +1424,7 @@ const makeSession = (store) => {
           ...more
         ]
       })
+      ended = 0
       tell()
     },
     // A locked setting stays where it is when a preset is loaded.
@@ -1399,13 +1436,17 @@ const makeSession = (store) => {
     isLocked: (index) => locked.has(index),
     get locked () { return [...locked] },
     // Keeps what is set now under this letter and goes to the other,
-    // which starts as a copy: the first flip changes nothing.
+    // which starts as a copy: the first flip changes nothing. Each has
+    // its own steps to undo, a copy starting with those it was made by.
     flip: () => {
       const now = [...store.get().values]
       const more = new Map([...others].map((one) => [one, one.now()]))
-      kept[slot] = { values: now, more }
+      const left = { values: now, more, history }
+      kept[slot] = left
       slot = slot === 'A' ? 'B' : 'A'
-      const to = kept[slot] ?? kept[slot === 'A' ? 'B' : 'A']
+      const to = kept[slot] ?? left
+      history = to.history
+      ended = 0
       differences(now, to.values).forEach(([i, v]) => put(i, v))
       to.more.forEach((was, one) => {
         if (was !== more.get(one)) one.put(was)
@@ -1419,6 +1460,7 @@ const makeSession = (store) => {
 const settingHandle = (store, session, index) => {
   const row = () => store.get().params[index]
   let before = null
+  let began = null
   const move = (value) => {
     const norm = snap(row(), value)
     if (norm === store.get().values[index]) return
@@ -1427,11 +1469,12 @@ const settingHandle = (store, session, index) => {
   }
   const begin = () => {
     before = store.get().values[index]
+    began = session.begun()
     post({ type: 'begin', id: row().id })
   }
   const end = () => {
     post({ type: 'end', id: row().id })
-    session.record({ index, before, after: store.get().values[index] })
+    session.record({ index, before, after: store.get().values[index] }, began)
   }
   return {
     index,
@@ -1477,12 +1520,16 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
     : whole.step > 0 ? Math.round((whole.hi - whole.lo) / whole.step) : 0
   whole.default = normOf(whole, row.default ?? 0)
   let before = null
-  const begin = () => { before = now() }
+  let began = null
+  const begin = () => {
+    before = now()
+    began = session.begun()
+  }
   const move = (norm) => {
     const plain = plainOf(whole, snap(whole, norm))
     if (plain !== now()) put(plain)
   }
-  const end = () => session.record({ before, after: now(), put })
+  const end = () => session.record({ before, after: now(), put }, began)
   return {
     own: true,
     row: whole,
@@ -1498,6 +1545,16 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
     on
   }
 }
+
+// Several settings moved in one go, each [handle, to]: one gesture.
+const moveAll = (moves) => {
+  moves.forEach(([handle]) => handle.begin())
+  moves.forEach(([handle, to]) => handle.move(to))
+  moves.forEach(([handle]) => handle.end())
+}
+
+const defaultAll = (handles) =>
+  moveAll(handles.map((handle) => [handle, handle.row.default]))
 
 const meterHandle = (store, index) => ({
   index,
@@ -2338,7 +2395,7 @@ const adjustable = (el, handle, mark, ui, upright = false) => {
   }
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    from = { at: along(event), value: handle.value }
+    from = dragFrom(handle.value, along(event))
     el.setPointerCapture(event.pointerId)
     hold(true)
     handle.begin()
@@ -2348,8 +2405,7 @@ const adjustable = (el, handle, mark, ui, upright = false) => {
     const box = el.getBoundingClientRect()
     const span = upright ? box.height : box.width
     const fine = event.shiftKey || prefs.fine === 'Always'
-    const by = along(event) - from.at
-    handle.move(dragged(handle.row, from.value, by, fine, span))
+    handle.move(from(handle.row, along(event), fine, span))
   })
   const stop = () => {
     if (!from) return
@@ -2757,7 +2813,10 @@ const draggable = (el, ui, { x, y }) => {
   el.dataset.drag = 'true'
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    from = { px: event.clientX, py: event.clientY, x: x?.value, y: y?.value }
+    from = {
+      x: x && dragFrom(x.value, event.clientX),
+      y: y && dragFrom(y.value, -event.clientY)
+    }
     el.setPointerCapture(event.pointerId)
     moved.forEach((handle) => handle.begin())
     ui.touch((y ?? x).row.key)
@@ -2766,8 +2825,8 @@ const draggable = (el, ui, { x, y }) => {
     if (!from) return
     const box = el.getBoundingClientRect()
     const fine = event.shiftKey || prefs.fine === 'Always'
-    x?.move(dragged(x.row, from.x, event.clientX - from.px, fine, box.width))
-    y?.move(dragged(y.row, from.y, from.py - event.clientY, fine, box.height))
+    x?.move(from.x(x.row, event.clientX, fine, box.width))
+    y?.move(from.y(y.row, -event.clientY, fine, box.height))
   })
   const stop = () => {
     if (!from) return
@@ -2777,8 +2836,7 @@ const draggable = (el, ui, { x, y }) => {
   }
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
-  el.addEventListener('dblclick', () =>
-    moved.forEach((handle) => handle.set(handle.row.default)))
+  el.addEventListener('dblclick', () => defaultAll(moved))
 }
 
 // A tool in the header: an icon in a round target, named for a reader.
@@ -4638,7 +4696,7 @@ export const span = (lo, hi, opts = {}) => {
           ? { handle: tied(lo, hi, TIES.linked), most: () => 1, least: () => 0 }
           : null
     if (!which) return
-    drag = { ...which, x: event.clientX, from: which.handle.value, box }
+    drag = { ...which, to: dragFrom(which.handle.value, event.clientX), box }
     bar.setPointerCapture(event.pointerId)
     el.dataset.held = 'true'
     opts.ui?.touch(lo.row.key)
@@ -4646,8 +4704,8 @@ export const span = (lo, hi, opts = {}) => {
   })
   bar.addEventListener('pointermove', (event) => {
     if (!drag) return
-    const to = dragged(drag.handle.row, drag.from, event.clientX - drag.x,
-      event.shiftKey, drag.box.width)
+    const fine = event.shiftKey || prefs.fine === 'Always'
+    const to = drag.to(drag.handle.row, event.clientX, fine, drag.box.width)
     drag.handle.move(clamp(to, drag.least(), drag.most()))
   })
   const stop = () => {
@@ -4851,7 +4909,10 @@ export const levels = (ui, opts = {}) => {
     if (event.button !== 0 || event.target.closest('button, input')) return
     const name = linked() ? 'input' : under(event)
     drag = {
-      name, at: event.clientY, input: input.value, output: output.value
+      name,
+      to: dragFrom(sides[name].value, -event.clientY),
+      input: input.value,
+      output: output.value
     }
     shown = name
     rings.setPointerCapture(event.pointerId)
@@ -4863,8 +4924,7 @@ export const levels = (ui, opts = {}) => {
     if (!drag) return
     const fine = event.shiftKey || prefs.fine === 'Always'
     const { row } = sides[drag.name]
-    move(drag.name,
-      dragged(row, drag[drag.name], drag.at - event.clientY, fine), drag)
+    move(drag.name, drag.to(row, -event.clientY, fine), drag)
   })
   const stop = () => {
     if (!drag) return
@@ -4876,8 +4936,7 @@ export const levels = (ui, opts = {}) => {
   rings.addEventListener('pointercancel', stop)
   rings.addEventListener('dblclick', (event) => {
     if (event.target.closest('button, input, output')) return
-    moving(linked() ? 'input' : under(event))
-      .forEach((n) => sides[n].set(sides[n].row.default))
+    defaultAll(moving(linked() ? 'input' : under(event)).map((n) => sides[n]))
   })
   rings.addEventListener('wheel', (event) => {
     event.preventDefault()
@@ -4893,7 +4952,7 @@ export const levels = (ui, opts = {}) => {
       const { row, value: from } = sides[name]
       if (event.key === 'Enter') return texts[name].edit()
       if (event.key === 'Delete' || event.key === 'Backspace') {
-        return moving(name).forEach((n) => sides[n].set(sides[n].row.default))
+        return defaultAll(moving(name).map((n) => sides[n]))
       }
       const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
       if (!by[event.key]) return
@@ -4991,12 +5050,7 @@ const bandMoves = (ui, bands) => {
 }
 
 // Sets the bands in one go: a split, a border taken away, One band.
-const bandsSet = (ui, bands) => {
-  const moves = bandMoves(ui, bands)
-  moves.forEach(([handle]) => handle.begin())
-  moves.forEach(([handle, norm]) => handle.move(norm))
-  moves.forEach(([handle]) => handle.end())
-}
+const bandsSet = (ui, bands) => moveAll(bandMoves(ui, bands))
 
 const hzText = (hz) => (hz < 1000
   ? `${Math.round(hz)} Hz`
@@ -6263,8 +6317,10 @@ const followStrip = (ui, from, to) => {
   room.addEventListener('pointercancel', stop)
   // Twice on it puts both edges back at the ends.
   room.addEventListener('dblclick', () => {
-    from.set(normOf(from.row, FOLLOW_FROM))
-    to.set(normOf(to.row, FOLLOW_TO))
+    moveAll([
+      [from, normOf(from.row, FOLLOW_FROM)],
+      [to, normOf(to.row, FOLLOW_TO)]
+    ])
   })
   says()
   return el

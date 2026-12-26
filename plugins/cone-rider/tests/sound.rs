@@ -3,9 +3,11 @@
 
 use cone_rider::{
     BALANCE, BOTH, Cone, ConeRider, GAIN_IN, KEY, LISTEN, MATCH, MIX, OUTPUT, OVERSAMPLING, PUSH,
-    REACH, RENDER, RIDES, Rider, SIDES, THROW, TRAVEL, cents_at, hermite, q_of, reach_at, wanted,
+    REACH, RENDER, RIDES, Rider, SIDES, THROW, TRAVEL, cents_at, hermite, q_of, reach_at, ring_of,
+    wanted,
 };
 use kit::{Param, Plugin, Runner};
+use kit_dsp::Oversampled;
 use kit_test::signals;
 use std::f32::consts::PI;
 
@@ -519,4 +521,35 @@ fn nothing_it_does_to_the_sides_is_heard_in_mono() {
 fn it_puts_nothing_on_sides_that_were_silent() {
     use kit_test::checks::{Half, nothing_is_put_on_a_half_that_was_silent};
     nothing_is_put_on_a_half_that_was_silent::<ConeRider>(&thrown(), Half::Side);
+}
+
+// The delay a rider reads is kept outside it, so the one that takes
+// over at a new rate starts with an empty ring, or one with an older
+// sound in it. It is not heard until the ring holds as far back as it
+// reads, which at a high rate is longer than the filters take.
+#[test]
+fn a_change_of_rate_lets_no_older_sound_through_at_any_rate_a_host_may_ask_for() {
+    for rate in [48_000.0f32, 96_000.0, 192_000.0] {
+        let n = (rate * 0.2) as usize;
+        let sound: Vec<f32> = (0..n)
+            .map(|i| 0.5 * (std::f32::consts::TAU * 440.0 * i as f32 / rate).sin())
+            .collect();
+        let run = |rates: [usize; 4]| -> Vec<f32> {
+            let mut over = Oversampled::new(rate, false, Rider::new(rate));
+            let mut rings = vec![0.0; 2 * ring_of(rate)];
+            let each = sound.iter().enumerate().map(|(i, x)| {
+                over.next(*x, 0.0, rates[4 * i / n], |rider, x, ahead| {
+                    rider.next(&mut rings, x, ahead)
+                })
+            });
+            each.collect()
+        };
+        let (held, changed) = (run([0; 4]), run([0, 1, 0, 2]));
+        let off = held
+            .iter()
+            .zip(&changed)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(off < 1e-3, "at {rate} Hz it is off by {off}");
+    }
 }

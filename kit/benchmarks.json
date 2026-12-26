@@ -24,10 +24,10 @@
           "source": "https://xferrecords.com/web-manual/serum-2/using-knobs-and-sliders"
         }
       ],
-      "ours": "Drag the number or its line; Shift for a tenth the speed, or always fine by preference; wheel and arrows by a step; double-click the number or press Enter to type, with units and k understood; a digit starts a value with no click; Delete or a double-click on the line for the default; the range and the default are shown while it is held. A range that rounds to many steps, such as a frequency in whole hertz, drags and scrolls across its whole range like any other; only a setting of a few steps moves a step at a time. A number too wide for its column is drawn smaller, in the same box, so its line stays level with its neighbours'.",
+      "ours": "Drag the number or its line; Shift for a tenth the speed, pressed or let go at any point in the drag with nothing jumping, or always fine by preference; wheel and arrows by a step; double-click the number or press Enter to type, with units and k understood; a digit starts a value with no click; Delete or a double-click on the line for the default; the range and the default are shown while it is held. A range that rounds to many steps, such as a frequency in whole hertz, drags and scrolls across its whole range like any other; only a setting of a few steps moves a step at a time. A number too wide for its column is drawn smaller, in the same box, so its line stays level with its neighbours'.",
       "verdict": "under",
-      "gap": "Shift pressed or let go in the middle of a drag makes the value jump, since the whole of the drag is worked out again at the new speed: measured in the page, a value dragged from 33% to 73% fell to 37% with the next pixel. So getting near and then holding Shift, which is how a value is mostly set, does not work, here or on the picture, the level knob and a span. Each notch of the wheel is a step of its own to undo. Always fine is honoured by a drag and not by the wheel or the arrows. A note name, a percentage and a multiple cannot be typed.",
-      "next": "Work each move from the last one, so Shift can come and go, and make a run of the wheel one step. Then notes, a percentage and a multiple.",
+      "gap": "Each notch of the wheel is a step of its own to undo. Always fine is honoured by a drag and not by the wheel or the arrows. A note name, a percentage and a multiple cannot be typed.",
+      "next": "Make a run of the wheel one step to undo. Then notes, a percentage and a multiple.",
       "looked": "2026-12-26",
       "proof": [
         "a slide along a value is one gesture for the host",
@@ -36,7 +36,9 @@
         "a digit starts a value with no click first, and Delete is the default",
         "a setting held is purple, with its range, until it is let go",
         "a frequency in whole hertz drags and nudges like a range, not a hertz at a time",
-        "a number too wide for its column is drawn smaller, not over its neighbour, and its line stays level with theirs"
+        "a number too wide for its column is drawn smaller, not over its neighbour, and its line stays level with theirs",
+        "Shift pressed or let go part way through a drag moves nothing",
+        "Shift in the middle of a drag slows it and moves nothing"
       ]
     },
     {
@@ -122,17 +124,20 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step; A and B, where B starts as a copy of A. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). Both are forgotten when the editor closes.",
+      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step, and so is a gesture that moves two settings; A and B, where B starts as a copy of A and each has its own steps to undo. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). Both are forgotten when the editor closes.",
       "verdict": "under",
-      "gap": "Both are forgotten when the editor closes. One gesture that moves two settings (a linked pair, the level knob, a span, the pad, a drag across a picture) is two steps to undo, so one press leaves the sound half way: measured, two presses for one drag of a linked pair. A and B share one history and a flip is not in it, so undoing on A can put on A a value that only B ever had, also measured. There is no way to make one side the same as the other after the first flip.",
-      "next": "One step for one gesture, and a history that knows which side it was made on. Then a copy from one side to the other, then both kept while the instance lives.",
+      "gap": "Both are forgotten when the editor closes. There is no way to make one side the same as the other after the first flip.",
+      "next": "A copy from one side to the other, then both kept while the instance lives.",
       "looked": "2026-12-26",
       "proof": [
         "undo and redo step through the page's own changes",
         "compare flips between two sets of settings",
         "a preset loaded is one step to undo",
         "a preset loads as one step, names itself, and undoes as one",
-        "what is no setting of the host's is worked and undone as one is"
+        "what is no setting of the host's is worked and undone as one is",
+        "gestures that were under way together are one step to undo",
+        "a drag that moves two settings is one step to undo",
+        "A and B each undo only what was done to them"
       ]
     },
     {
@@ -481,10 +486,10 @@
           "source": "https://www.fabfilter.com/help/pro-mb/using/display"
         }
       ],
-      "ours": "Linked (the gap kept, and a link to let go), mirrored, opposed (one line shared), and a span dragged by either end or its middle. Both settings are one gesture for the host.",
+      "ours": "Linked (the gap kept, and a link to let go), mirrored, opposed (one line shared), and a span dragged by either end or its middle. Both settings are one gesture for the host and one step to undo.",
       "verdict": "under",
-      "gap": "A span cannot be typed, moved by the keys or the wheel, or put back to where it rests, and a pair takes two steps to undo. No plugin of ours uses any of them yet.",
-      "next": "One step for one gesture (undo-and-compare), then typing and arrows for each end.",
+      "gap": "A span cannot be typed, moved by the keys or the wheel, or put back to where it rests. No plugin of ours uses any of them yet.",
+      "next": "Typing and arrows for each end of a span.",
       "looked": "2026-12-26",
       "proof": [
         "a pair moves together, apart, or one against the other",
@@ -511,13 +516,14 @@
           "source": "https://www.fabfilter.com/help/pro-mb/using/display"
         }
       ],
-      "ours": "A pad whose point is two ordinary settings; their numbers move as it does.",
+      "ours": "A pad whose point is two ordinary settings; their numbers move as it does, and a drag of it is one step to undo.",
       "verdict": "under",
-      "gap": "The point jumps to where it is pressed and cannot be moved finely, by the keys, or back to where it rests, and is two steps to undo. The kit's own picture does the first and the last, and is what our plugins use; none uses the pad.",
+      "gap": "The point jumps to where it is pressed and cannot be moved finely, by the keys, or back to where it rests. The kit's own picture does the first and the last, and is what our plugins use; none uses the pad.",
       "next": "Built on the drag the picture has, when a plugin first wants a pad, or taken out.",
       "looked": "2026-12-26",
       "proof": [
-        "the pad moves two settings with one point"
+        "the pad moves two settings with one point",
+        "a drag that moves two settings is one step to undo"
       ]
     },
     {
@@ -586,10 +592,10 @@
           "source": "https://docs.tokyodawn.net/slickeq-manual/"
         }
       ],
-      "ours": "kit::level_match(id) with kit_dsp::Match: a button in the header, beside the bypass, that holds the level going out to the level coming in. It compares the two over 400 ms, eases over 150 ms so it cannot act as a compressor, holds once both sides are silent, reaches at most 24 dB, and sits before the output trim, which stays the person's own. It keeps listening while off, so it is right the moment it is switched on. Every plugin ships it or says why not. It matches level, not loudness as the ear weighs it.",
+      "ours": "kit::level_match(id) with kit_dsp::Match: a button in the header, beside the bypass, that holds the level going out to the level coming in. It compares the two over 400 ms, eases over 150 ms so it cannot act as a compressor, holds once what comes in has stopped (20 dB under its own level of late), so an echo or a room that rings on is left as loud as it is, still learns a passage that is only quieter, reaches at most 24 dB, and sits before the output trim, which stays the person's own. It keeps listening while off, so it is right the moment it is switched on. Every plugin ships it or says why not. It matches level, not loudness as the ear weighs it.",
       "verdict": "under",
-      "gap": "It chases a tail. When the sound stops and the effect rings on, as an echo or a room does, what came in is forgotten faster than what goes out dies away, so it turns the tail down, to the full 24 dB in about three seconds (measured with the kit's own sums on a half second echo at 80%), and the next phrase starts that much too quiet and takes a few tenths of a second to come back. It matches level and not loudness as the ear weighs it.",
-      "next": "Hold the answer while what comes in is well under its own recent level, with a test that lets an echo ring; then weigh both sides as the loudness meter does.",
+      "gap": "It matches level and not loudness as the ear weighs it. After a passage falls by more than 20 dB it goes on with the last answer for some seconds before it takes the new one.",
+      "next": "Weigh both sides as the loudness meter does.",
       "looked": "2026-12-26",
       "proof": [
         "it_undoes_a_change_of_level_whichever_way_it_went",
@@ -597,7 +603,10 @@
         "it_moves_too_slowly_to_be_a_compressor",
         "off_it_listens_but_leaves_the_level_alone_and_on_it_is_ready",
         "level matching is one press in the header, and says which way it is",
-        "a plugin ships a mix and a level match, or says why not"
+        "a plugin ships a mix and a level match, or says why not",
+        "what_rings_on_after_a_phrase_is_not_turned_down_for_it",
+        "a_passage_that_is_only_quieter_is_matched_as_itself",
+        "between_the_notes_of_a_bass_it_goes_on_listening"
       ]
     },
     {
@@ -850,10 +859,10 @@
           "source": "https://github.com/jatinchowdhury18/AnalogTapeModel/blob/master/CHANGELOG.md"
         }
       ],
-      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, with no join for a bend that remembers nothing. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz.",
+      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz.",
       "verdict": "under",
-      "gap": "A change of rate throws off a bend that remembers: the lane coming in starts with the core as it stands and is then given sound the core has already had, or misses some, by as much as the two rates' filters differ. Measured on 26 December 2026 on the kit's transformer: on Auto, on a made mix, about three changes a second, each leaving the low end wrong by a peak of 29 dB under full scale at half Drive and 13 at full, dying away over half a second, where holding one rate leaves 54 dB under or better. The named test of it bends nothing and could not see it. And no rate has next to no delay, which three leaders offer: even Off is 39 samples late.",
-      "next": "Start the coming lane where the core will next be fed from, with a test that changes rate under a real core. Then a minimum-phase set of filters for playing.",
+      "gap": "No rate has next to no delay, which three leaders offer: even Off is 39 samples late. And Auto thinks of a core as a smooth curve, where steel has a corner each time its flux turns: on a made mix through steel it chose 1x and 2x where those are 27 and 43 dB off 16x at their worst instant, and 8x is 69.",
+      "next": "A minimum-phase set of filters for playing. And a rate for steel worked out from what steel does.",
       "looked": "2026-12-26",
       "proof": [
         "a_bend_that_does_nothing_gives_back_the_very_samples_late",
@@ -864,7 +873,11 @@
         "bypassed_a_late_plugin_gives_the_sound_as_late_as_it_said",
         "a_pair_at_twice_the_rate_with_nothing_done_is_the_pair_late_and_whole",
         "what_is_done_to_a_pair_at_twice_the_rate_comes_back_done_and_as_late",
-        "a_sound_brought_to_half_the_rate_and_back_is_itself_late_as_far_up_as_is_heard"
+        "a_sound_brought_to_half_the_rate_and_back_is_itself_late_as_far_up_as_is_heard",
+        "a_core_that_changes_rate_goes_on_from_where_it_stood",
+        "coils_and_valves_that_change_rate_go_on_from_where_they_stood",
+        "a_tank_that_rings_through_a_change_of_rate_stays_in_step",
+        "what_goes_beside_the_sound_was_there_from_the_start"
       ]
     },
     {
@@ -1895,10 +1908,10 @@
           "source": "https://www.toneprojects.com/download/Tone_Projects_Uni-L_Manual.pdf"
         }
       ],
-      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it.",
+      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it.",
       "verdict": "under",
-      "gap": "The release does not follow the sound and no pair of times is tuned, where the leaders ship both. Both sides always take one gain, where the leaders let them part by a knob. And the filter the standard prints is not the one it is held to: measured on 26 December 2026 with a ceiling of -1 dB, a meter built on the printed numbers reads up to 0.21 dB over it on a held tone, 0.27 on noise driven hard and 0.04 on a made mix, where the finest meter finds none over.",
-      "next": "Hold to the standard's printed filter as well as our own. Then a release that follows the sound, by ear and by docs/limiter.md's measure, then how far the sides may part.",
+      "gap": "The release does not follow the sound and no pair of times is tuned, where the leaders ship both. Both sides always take one gain, where the leaders let them part by a knob.",
+      "next": "A release that follows the sound, by ear and by docs/limiter.md's measure, then how far the sides may part.",
       "looked": "2026-12-26",
       "proof": [
         "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
@@ -1918,7 +1931,8 @@
         "each_way_is_the_kits_own_parts_in_a_row_to_the_last_bit",
         "made_for_a_host_that_waits_it_is_the_same_sound_half_a_frame_later",
         "what_goes_in_comes_out_that_many_samples_later",
-        "a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own"
+        "a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own",
+        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter"
       ]
     },
     {

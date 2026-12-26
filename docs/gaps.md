@@ -6,30 +6,28 @@ Each entry has its own gap and next. This is the order to take them in: first wh
 
 ## Wrong today
 
-1. **A core is thrown off when Auto changes the rate** (`oversampling`). Measured on the kit's transformer on a made mix: about three changes a second, each leaving the low end wrong by a peak of 29 dB under full scale at half Drive and 13 at full, dying away over half a second. Held at one rate it does not happen. Every plugin that runs a bend with a memory through the oversampler wants looking at: a transformer, a coil, a valve.
-2. **Level matching turns a tail down** (`level-match`). An echo or a room that rings on after the sound stops is turned down by up to 24 dB, and the next phrase starts that much too quiet.
-3. **Shift in the middle of a drag makes the value jump** (`set-a-value`), in every editor.
-4. **One gesture on two settings takes two undos, and undo after a flip can put B's value on A** (`undo-and-compare`).
-5. **The ceiling reads a little over on a meter built on the standard's printed filter** (`a-ceiling-that-holds`): 0.21 dB on a held tone, 0.27 on noise driven hard, 0.04 on a made mix. The manuals say so now.
-6. Kit Sides' solid bar takes no account of Sides from or Output. Kit Meters' count does not start with the song, as Brimful's does.
+The first five on this list were mended the same day: a core thrown off by a change of rate, level matching turning a tail down, Shift jumping in the middle of a drag, two undos for one gesture and B's value on A, and a ceiling over on a meter built on the standard's printed filter. Left:
+
+1. Kit Sides' solid bar takes no account of Sides from or Output. Kit Meters' count does not start with the song, as Brimful's does.
+2. Auto chooses too low a rate for a steel core (`oversampling`), which bends sharply each time its flux turns and is not the smooth curve Auto takes it for. Measured on a made mix at half Drive: at its worst instant 30 dB off what 16 times gives, where 8 times is 69.
 
 ## A day or less, and met every day
 
-7. The window's size kept, by plugin (`fits-the-window`).
-8. The menu of a value on every control and every row of a drawer, which also lets bypass be learned by a controller (`a-values-menu`, `midi-learn`, `a-drawer-of-a-product-s-own`).
-9. Presets: the next and the one before, a star, and putting back what was deleted (`presets`).
-10. A band heard alone in the mix by band (`mix-by-band`).
-11. The difference played in Kit Introspect (`looked-at`).
-12. A level told past 0 dB (`read-a-level`).
-13. Predelay in the kit's room and Kit Room (`reverb`).
+3. The window's size kept, by plugin (`fits-the-window`).
+4. The menu of a value on every control and every row of a drawer, which also lets bypass be learned by a controller (`a-values-menu`, `midi-learn`, `a-drawer-of-a-product-s-own`).
+5. Presets: the next and the one before, a star, and putting back what was deleted (`presets`).
+6. A band heard alone in the mix by band (`mix-by-band`).
+7. The difference played in Kit Introspect (`looked-at`).
+8. A level told past 0 dB (`read-a-level`).
+9. Predelay in the kit's room and Kit Room (`reverb`).
 
 ## Days
 
-14. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
-15. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
-16. The kit's equaliser in front of what is followed (`sidechain-filter`).
-17. The sound before the equaliser drawn behind the sound after (`eq`).
-18. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
+10. A limiter's picture with a time that can be chosen and the most taken held (`a-limiter-on-its-face`), for Brimful, Kit Limiter and Kit Ceiling at once.
+11. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`).
+12. The kit's equaliser in front of what is followed (`sidechain-filter`).
+13. The sound before the equaliser drawn behind the sound after (`eq`).
+14. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
 
 ## Only a person or a real host can settle
 

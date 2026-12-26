@@ -136,7 +136,7 @@ The bands take 20 ms, and the ceiling its lookahead, and with true peak on a fur
 
 **The bass sounds as if it is moving.** **Fall** is short for a held bass note: lengthen it. Or lower **Low** so the low band is ridden less, and leave more to the ceiling.
 
-**A meter shows the output over the ceiling.** With true peak on, a meter that reads 32 points between samples finds nothing over. A meter whose filters are short can read a little high: one built on the figures printed in the standard read up to 0.3 dB over in our tests, on bare tones and on noise driven hard, and 0.04 dB over on a mix made for testing. If a delivery is judged by such a meter, set the ceiling 0.3 dB lower. If your meter still reads over, it reads more than the sound has; check with Hear on Out and nothing after Brimful.
+**A meter shows the output over the ceiling.** With true peak on, a meter that reads 32 points between samples finds nothing over. A meter built on the figures printed in the standard, which reads a little high, finds nothing over either: the ceiling is held to that reading too. If your meter still reads over, it reads more than the sound has; check with Hear on Out and nothing after Brimful.
 
 **It costs more than most.** About 5% of a core at 48 kHz and at 96 kHz: the three bands, and the true peak reading. With true peak off the ceiling itself costs next to nothing. The loudness reading and dither add about a twentieth to that.
 

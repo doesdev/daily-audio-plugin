@@ -1,5 +1,10 @@
 # Kit Sides: what changed
 
+## 0.3.1 (2026-12-26)
+
+- Hold Shift part way through a drag and it slows from where it is. The value used to jump.
+- One drag or press that moves two settings or more is one step to undo, and A and B each undo only what was done to them. Undo on A could bring in a value that only B had had.
+
 ## 0.3.0 (2026-12-26)
 
 - It is kept with each song. Whenever you save a project, how Kit Sides stands on each channel is kept by itself, under the song and the channel. In the presets, Songs finds it again from any other project, by any word of the song, the channel or a value: point at one to hear it, press it to load it, or Keep it among your own. Every plugin there reads out what the other DAP plugins on those channels were set to. On until you switch it off in Settings, under Songs, for Kit Sides or for every plugin.
