@@ -5,7 +5,7 @@
 export const COLUMNS = 96
 export const FLOOR = -60
 // How far from usual a hit may be and be the usual hit still, whole
-// at the first and not at all at the second (src/habit.rs).
+// at the first and not at all at the second (kit/dsp/src/habit.rs).
 export const STRANGE = [8, 13]
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x))
@@ -16,7 +16,8 @@ const smoothstep = ([from, to], x) => {
 }
 
 // The gain for a moment `off` dB from usual, as the plugin works it
-// out (`gain_db` in src/habit.rs; tests/sound.rs has the same numbers).
+// out (`gain_db` in kit/dsp/src/habit.rs; tests/sound.rs has the same
+// numbers).
 export const gainDb = (off, furthest, { tame, lift, range, newHits }) => {
   const far = Math.max(Math.abs(off), Math.abs(furthest))
   const same = 1 - smoothstep(STRANGE, far)

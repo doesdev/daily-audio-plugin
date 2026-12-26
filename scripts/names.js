@@ -79,7 +79,8 @@ export const OTHERS = [
   'Modality Machine', 'harmonic-tension-vst3', 'Essentia', 'PARSHL', 'SPEAR',
   'MSpectralPan', 'AudioSourceRE', 'RePAN', 'BLEASS', 'Adaptiverb',
   'Unfiltered Audio', 'iFeature', 'Midipolyphony', "Hit'n'Mix", 'RipX',
-  'Yamaha'
+  'Yamaha', 'Initial Audio', 'SaschArt', 'dynamicEcho', 'Audiobrain',
+  'Lyric Aware Delay', 'DDLY', 'EchoBoy'
 ]
 
 // Who a register may name that is not a product measured against: a

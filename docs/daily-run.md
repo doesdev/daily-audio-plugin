@@ -148,6 +148,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Kit Send | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Introspect | no | no | no | no | no | no | no | no | no | no | no | no | no | no | no |
 | Kit Chain | yes | yes | no | no | no | no | yes | no | yes | no | no | no | no | no | yes |
+| Off Script | yes | yes | no | no | no | no | no | no | yes | no | no | no | no | no | yes |
 | Kit Limiter | yes | yes | no | no | no | no | yes | no | yes | no | no | yes | no | yes | no |
 | Kit Ceiling | no | yes | no | no | no | no | yes | no | no | no | no | own | no | own | no |
 | Kit Dither | no | no | no | no | no | no | no | no | no | no | no | no | yes | no | no |

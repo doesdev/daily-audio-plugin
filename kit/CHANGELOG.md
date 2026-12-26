@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-25
 
+- What is usual at each place in the bar is the kit's: `kit_dsp::Habit` learns it and says how far each moment strays from its own place, and `kit::round` says where in a beat, a bar or a few bars a block stands. Force of Habit was built on them and sounds as it did, to the sample.
 - What a limiter is made of is the kit's: `kit_dsp::Held` is a ceiling held any of the four ways, `kit_dsp::Wait` holds a sound back to be in time with one that is late, and the settings that go with a ceiling and with ridden bands are `kit::ceiling`, `kit::held_playing` and the rest, and `kit::ride` and the rest. They were Brimful's own, and Brimful sounds the same to the last bit on them.
 - The parts of a limiter's page are in `kit/ui/limit.js`, which a page asks for as it does `kit.js`: how a ceiling is held and what that costs, a ridden band's lane, a level about a mark, and what was taken.
 - One of the kit's settings can open somewhere else in a plugin whose whole job it is (`Param::starts_at`).

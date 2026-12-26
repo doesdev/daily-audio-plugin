@@ -5,16 +5,14 @@
 //! that is as it always is passes untouched, however loud. Turned the
 //! other way it pushes what is out of the ordinary further out.
 
-mod clock;
-mod habit;
 mod side;
 
-pub use clock::{Clock, OWN_TEMPO, Place, round_beats};
-pub use habit::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
 use kit::level::{db_to_gain, peak, to_fraction};
+pub use kit::round::{Clock, OWN_TEMPO, Place, round_beats};
 use kit::{
     Asset, Block, Built, Info, Param, Parts, Plugin, Role, Side, list, meter, range, toggle,
 };
+pub use kit_dsp::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
 use kit_dsp::{BandMix, Bands, Follow, Match, Smooth, pole};
 pub use side::{LEARNED_BYTES, PART, PICTURE_BYTES, Saved, picture_json};
 

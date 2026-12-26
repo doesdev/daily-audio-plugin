@@ -7,7 +7,7 @@ A compressor with no threshold: it learns how loud your part usually is at each 
 - `NOVELTY.md`: what is new about it, and what was found looking for it elsewhere.
 - `benchmark.json`: how it stands against the best of its kind.
 - `src/lib.rs`: the spec (who it is, its settings and its meters) and the plugin round the sound.
-- `src/habit.rs`: where in the bar it is, what it has learned of each place, and the gain that follows.
+- What is usual at each place in the bar, and the gain that follows, is the kit's: `kit_dsp::Habit`, with `kit::round` for where in the bar it is.
 - `src/side.rs`: the plugin's side off the audio thread: the picture sent to the page, and what is kept with the project.
 - `ui/main.js`, `ui/round.js`, `ui/style.css`: the editor, built round the bar as it usually goes and as it went this time.
 - `tests/suite.rs`: the checks every plugin is held to.
