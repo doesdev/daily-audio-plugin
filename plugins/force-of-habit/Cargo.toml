@@ -1,6 +1,6 @@
 [package]
 name = "force-of-habit"
-version = "0.2.0"
+version = "0.2.1"
 description = "A compressor that learns how loud each place in the bar usually is"
 edition.workspace = true
 license.workspace = true

@@ -1977,6 +1977,36 @@
       ]
     },
     {
+      "id": "habit",
+      "what": "Knowing what is usual at each place in the bar, and how far the sound now strays from it, for an effect that answers only what is out of the ordinary",
+      "covers": [],
+      "leaders": [
+        {
+          "who": "Sound Radix Drum Leveler",
+          "does": "Finds each beat and applies gain to each beat individually to achieve a target level set by hand, with two thresholds to tell ghost notes from full hits; the target is the same for every beat of the bar",
+          "source": "https://assets.soundradix.com/downloads/Drum%20Leveler%201.1.2%20User%20Manual.pdf"
+        },
+        {
+          "who": "Ableton Live",
+          "does": "Takes the timing and volume of a clip as a groove, a pattern of levels by place in the bar, from one clip, and puts it on MIDI notes",
+          "source": "https://www.ableton.com/en/live-manual/12/using-grooves/"
+        }
+      ],
+      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. Force of Habit and Off Script are built on it.",
+      "verdict": "exceeds",
+      "proof": [
+        "a_place_heard_for_the_first_time_is_not_moved",
+        "a_part_played_as_it_always_is_is_left_alone",
+        "a_hit_louder_than_its_place_usually_is_is_told_how_far",
+        "a_quiet_beat_is_held_to_its_own_place_and_not_to_the_loud_one",
+        "a_hit_where_there_usually_is_none_gets_only_its_share",
+        "what_is_learned_is_written_and_read_back_to_half_a_decibel",
+        "a_round_of_another_length_starts_again",
+        "a_bar_starts_a_round_where_the_host_says_it_began",
+        "with_no_place_from_the_host_its_own_beat_runs_on"
+      ]
+    },
+    {
       "id": "a-shared-store",
       "what": "One store on the machine that every plugin can keep things in and read each other's from",
       "covers": [],

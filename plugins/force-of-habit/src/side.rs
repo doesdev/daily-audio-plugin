@@ -2,8 +2,8 @@
 //! picture of the round for the page when the page asks, and keeps
 //! what was learned with the project while Keep is on.
 
-use crate::habit::{CELLS, COLUMNS, FLOOR_DB};
 use kit::{Built, Hand, Parts, Side};
+use kit_dsp::{CELLS, COLUMNS, FLOOR_DB};
 use std::fmt::Write;
 
 /// The name what was learned is kept under.
