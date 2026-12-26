@@ -142,6 +142,8 @@ impl Plugin for KitChain {
 
     const METERS: &'static [Param] = &[meter(19, "level", "Out"), meter(20, "input", "In")];
 
+    const CARRIES: Option<kit::Carries> = Some(side::CARRIES);
+
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         (

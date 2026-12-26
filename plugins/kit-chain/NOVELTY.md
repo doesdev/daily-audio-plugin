@@ -34,6 +34,6 @@ Against Inter::State and PatchWork, by `docs/design.md`'s seven:
 - Explaining itself: the foot says what is under the pointer, a step that is not playing says why, and a chain can be asked what each part is worth.
 - Fitting the screen: scales whole, three densities.
 - Character: the house look, one tone.
-- Presets: under. There are none, and none can be made of a whole chain yet. Both leaders have them.
+- Presets: under. One of your own is the whole chain with everything each plugin saves, loaded as it plays and undone in one step, and the chain of any song you have saved comes back the same way. But none come with it, and a preset of one plugin and what is round it cannot be kept. Both leaders have both.
 
 Where else it is under, said plainly: CLAPs only, where all of the others hold VST3; twelve plugins, where the leaders hold 24 and 64; no instruments and no notes; no wiring of anything to anything, and a split cannot be put inside a split; one core; nothing that moves by itself; a plugin that crashes takes the host with it, as in every one of the others as far as their pages say. No maker's plugin but ours has been tried in it.

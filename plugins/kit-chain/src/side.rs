@@ -11,7 +11,7 @@ use crate::stage::{Post, Stage};
 use crate::tripwire::Tripwire;
 use crate::windows::Windows;
 use kit::look::{CHAIN, Copier};
-use kit::{Common, Hand, Home, Side};
+use kit::{Carries, Common, Hand, Home, Parts, Side};
 use kit_hold::{Held, Library, Refused, Setting, What};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -207,7 +207,8 @@ impl Shared {
 /// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
 /// `{again}`, a step to be tried once more; `{edit}`, one whose own
 /// editor is to be opened; and `{missed: true}`, to be told what each
-/// step is worth. It is told `chain`, `there`, `picked`, `settings`,
+/// step is worth. It is told `laid`, a preset's chain, ready for it to
+/// lay; and `chain`, `there`, `picked`, `settings`,
 /// `said`, `opened`, `moved`, `missed` and `river`.
 pub struct Keeper {
     shared: Arc<Shared>,
@@ -221,14 +222,28 @@ pub struct Keeper {
     finds: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
 
+// What the name of a part starts with that is a step's.
+const STEP: &str = "step.";
+
 fn part(key: u32) -> String {
-    format!("step.{key}")
+    format!("{STEP}{key}")
 }
 
-fn read(hand: &Hand) -> (Layout, Vec<(u32, Vec<u8>)>) {
-    let words = hand.keep().get(CHAIN).unwrap_or_default();
-    let layout = Layout::parse(&String::from_utf8_lossy(&words));
-    let state = |key: u32| Some((key, hand.keep().get(&part(key))?));
+/// What a preset has beside the settings: the chain, and what each
+/// plugin in it saves.
+pub const CARRIES: Carries = Carries {
+    takes: |name| name == CHAIN || name.starts_with(STEP),
+    words: |parts| {
+        let (layout, _) = read(parts);
+        let names = layout.steps().map(|step| step.which.name.as_str());
+        names.collect::<Vec<_>>().join(", ")
+    },
+};
+
+fn read(parts: &Parts) -> (Layout, Vec<(u32, Vec<u8>)>) {
+    let words = parts.get(CHAIN).unwrap_or_default();
+    let layout = Layout::parse(&String::from_utf8_lossy(words));
+    let state = |key: u32| Some((key, parts.get(&part(key))?.to_vec()));
     let states = layout.steps().filter_map(|step| state(step.key)).collect();
     (layout, states)
 }
@@ -496,7 +511,7 @@ impl Side for Keeper {
     // On the host's own thread, before its call returns: the chain has
     // to be there for the next block.
     fn opened(&mut self, hand: &Hand) {
-        let (layout, states) = read(hand);
+        let (layout, states) = read(&hand.keep().parts());
         let shared = self.shared.clone();
         let late = shared
             .crew
@@ -512,6 +527,15 @@ impl Side for Keeper {
             }),
         }
         *locked(&self.said) = None;
+    }
+
+    // The page lays it, as the one change it is to undo.
+    fn given(&mut self, parts: &Parts, hand: &Hand) {
+        let (layout, states) = read(parts);
+        self.with(hand, move |crew, hand| {
+            let chain = crew.take_in(&layout, states).write();
+            hand.say(&json!({ "kind": "laid", "chain": chain }).to_string());
+        });
     }
 
     fn saving(&mut self, hand: &Hand) {
@@ -530,7 +554,7 @@ impl Side for Keeper {
         }
         let parts = hand.keep().parts();
         let old = parts.iter().map(|(name, _)| name);
-        old.filter(|name| name.starts_with("step.") && !names.iter().any(|n| n == name))
+        old.filter(|name| name.starts_with(STEP) && !names.iter().any(|n| n == name))
             .for_each(|name| hand.keep().remove(name));
     }
 

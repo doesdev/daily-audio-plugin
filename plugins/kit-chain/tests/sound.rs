@@ -297,6 +297,54 @@ fn what_is_moved_inside_the_chain_is_the_projects_a_moment_after() {
     }
 }
 
+#[test]
+fn a_preset_carries_the_plugins_and_how_each_was_set_to_another_chain() {
+    let _one = alone();
+    let mut theirs = Open::new(folder());
+    theirs.say(json!({ "open": true, "chain": chain(2).write() }));
+    let plays = |steps: usize| {
+        move |said: &Value| {
+            let joints = said["joints"].as_array();
+            joints.is_some_and(|all| all.len() == steps + 1)
+        }
+    };
+    theirs.until("river", plays(2));
+    theirs.say(json!({ "set": { "step": 2, "id": DRIVE, "to": 7.0 } }));
+    theirs.until("said", |_| true);
+    // Whatever was moved last is in it, without waiting for a save.
+    let carried = theirs.carried();
+    assert_eq!(
+        Spec::of::<KitChain>().carried_words(&carried),
+        "Chain Step, Chain Step"
+    );
+    drop(theirs);
+
+    let mut open = Open::new(folder());
+    open.say(json!({ "open": true, "chain": chain(3).write() }));
+    open.until("river", plays(3));
+    open.give(&carried);
+    let laid = open.until("laid", |_| true)["chain"].clone();
+    let keys: Vec<&Value> = laid["steps"].as_array().unwrap().iter().collect();
+    assert_eq!(
+        [&keys[0]["key"], &keys[1]["key"], &laid["last"]],
+        [&json!(4), &json!(5), &json!(5)]
+    );
+    // Nothing has changed until the page says so.
+    open.stay(0.2);
+    assert_eq!(open.carried().len(), 4);
+
+    open.say(json!({ "chain": laid }));
+    open.until("river", plays(2));
+    open.say(json!({ "settings": 5 }));
+    let rows = open.until("settings", |_| true);
+    let drive = rows["rows"].as_array().unwrap().iter();
+    let drive = drive.clone().find(|row| row["id"] == DRIVE).unwrap();
+    assert_eq!(drive["at"], 7.0);
+    let parts = open.carried();
+    let names: Vec<&str> = parts.iter().map(|(name, _)| name).collect();
+    assert_eq!(names, [CHAIN, "step.4", "step.5"]);
+}
+
 // What comes back from a trial of the chain with `values`.
 fn tried(open: &mut Open, look: &Look, values: &[f64], sound: &[Vec<f32>]) -> Tried {
     let until = Instant::now() + Duration::from_secs(20);

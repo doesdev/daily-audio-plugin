@@ -8,7 +8,7 @@ import {
 } from '../../../scripts/shots.js'
 import {
   EMPTY, added, before, besides, changed, gripped, itemOf, joined, letGo,
-  moved, nudged, parted, placeOf, stepsOf, taken
+  moved, nudged, parted, placeOf, since, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
   STREAMS, between, flowed, laid, louder, louderSaid, nearest, spanOf,
@@ -54,6 +54,37 @@ test('a number is never given twice', (assert) => {
   const chain = taken(chainOf('a', 'b'), 2)
   const next = added(chain, { at: 0 }, step('c'))
   assert.deepEqual(stepsOf(next).map(({ key }) => key), [3, 1])
+})
+
+test('a number an undo went back past is not given again', (assert) => {
+  const chain = chainOf('a')
+  const later = added(chain, { at: 1 }, step('b'))
+  const back = since(chain, later)
+  assert.is(said(back), 'a')
+  assert.is(added(back, { at: 1 }, step('c')).steps[1].key, 3)
+  assert.is(since(later, chain), later)
+})
+
+test('a chain says the same however little of it is written', (assert) => {
+  const told = chainOf('a', 'b')
+  const full = {
+    ...told,
+    steps: told.steps.map((one) => ({
+      ...one,
+      trim: 1e-9,
+      hears: 0,
+      alone: false,
+      mix: { bands: 1, at: [900, 1000], much: [1, 1, 0.5] }
+    })),
+    last: 9
+  }
+  assert.is(wordsOf(full), wordsOf(told))
+  const others = [
+    taken(told, 2), nudged(told, 1, 1), changed(told, 1, { on: false }),
+    changed(told, 1, { trim: -0.5 }), besides(told, 1),
+    changed(told, 1, { mix: { bands: 1, at: [], much: [0.5] } })
+  ]
+  others.forEach((one) => assert.not(wordsOf(one), wordsOf(told)))
 })
 
 test('what held a step that has gone is let go', (assert) => {
@@ -388,5 +419,56 @@ test('a step\'s mix and trim are its own', async (assert) => {
     const [{ mix }, other] = (await told('chain')).steps
     assert.true(mix.much[0] < 1, `${mix.much}`)
     assert.is(other.mix.much[0], 1)
+  })
+})
+
+test('a preset brings its plugins, and one undo takes them out again', async (
+  assert
+) => {
+  await onPage(async ({ tab, told, does, says }) => {
+    const text = (sel) => tab.evaluate(
+      `document.querySelector(${JSON.stringify(sel)})?.textContent`)
+    const names = () => tab.evaluate(
+      "[...document.querySelectorAll('.chain-name b')].map((b) => b.textContent)")
+    const dot = () => tab.evaluate(
+      "document.querySelector('.kit-preset').dataset.changed")
+    const before = await names()
+    await does('tell', {
+      type: 'presets',
+      dir: 'C:/Presets',
+      list: [{
+        name: 'Bass', values: { mix: 0.5 }, holds: 'Shiver, Kit EQ', more: 'a'
+      }]
+    })
+    await does('click', '.kit-preset')
+    await does('click', { sel: '.kit-preset-pick', text: 'Bass' })
+    assert.deepEqual(await tab.evaluate(
+      "window.posted.find(({ type }) => type === 'preset-give').from"),
+    { own: 'Bass' })
+    assert.deepEqual(await names(), before)
+
+    const one = (key, plugin) => ({
+      ...step(plugin), key, file: plugin, clap: `a.${plugin}`
+    })
+    const chain = {
+      ...EMPTY, steps: [one(5, 'Shiver'), one(6, 'Kit EQ')], last: 6
+    }
+    await says({ kind: 'laid', chain })
+    assert.deepEqual(keysOf(await told('chain')), [5, 6])
+    assert.deepEqual(await names(), ['Shiver', 'Kit EQ'])
+    assert.is(await text('.kit-preset-at'), 'Bass')
+    assert.is(await dot(), 'false')
+
+    await does('key', 'z', { ctrl: true })
+    assert.deepEqual(await names(), before)
+    const back = await told('chain')
+    // The numbers it brought are not given to anything else.
+    assert.deepEqual([keysOf(back), back.last], [[1, 2, 3, 4], 6])
+    await does('key', 'z', { ctrl: true, shift: true })
+    assert.deepEqual(await names(), ['Shiver', 'Kit EQ'])
+    assert.is(await dot(), 'false')
+    await does('focus', "[data-step='5']")
+    await does('key', 'Delete')
+    assert.is(await dot(), 'true')
   })
 })

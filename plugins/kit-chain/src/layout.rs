@@ -9,6 +9,7 @@ use crate::plan::{LANES, Place, SPLITS, STEPS};
 use crate::worn::Wear;
 use kit_dsp::{BandMix, MOST_BANDS};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// How many settings the chain has for a host to move what is inside.
 pub const HANDS: usize = 16;
@@ -236,6 +237,14 @@ impl Item {
         };
         one.into_iter().chain(lanes.into_iter().flatten().flatten())
     }
+
+    fn steps_mut(&mut self) -> impl Iterator<Item = &mut Step> {
+        let (one, lanes) = match self {
+            Self::Step(step) => (Some(step), None),
+            Self::Split(split) => (None, Some(&mut split.lanes)),
+        };
+        one.into_iter().chain(lanes.into_iter().flatten().flatten())
+    }
 }
 
 impl Layout {
@@ -294,8 +303,8 @@ impl Layout {
         layout
     }
 
-    fn number(&mut self) {
-        let mut seen = Vec::new();
+    // The number of everything in it, in order.
+    fn keys(&mut self) -> Vec<&mut u32> {
         let mut keys: Vec<&mut u32> = Vec::new();
         for item in &mut self.items {
             match item {
@@ -307,15 +316,52 @@ impl Layout {
                 }
             }
         }
+        keys
+    }
+
+    fn number(&mut self) {
+        let mut seen = Vec::new();
+        let mut last = self.last;
+        let keys = self.keys();
         let most = keys.iter().map(|key| **key).max().unwrap_or(0);
-        self.last = self.last.max(most);
+        last = last.max(most);
         for key in keys {
             if *key == 0 || seen.contains(key) {
-                self.last += 1;
-                *key = self.last;
+                last += 1;
+                *key = last;
             }
             seen.push(*key);
         }
+        self.last = last;
+    }
+
+    /// The same with everything in it numbered past `last`, for it to
+    /// come into a chain that has had numbers up to that: each number
+    /// that was, and what it is now. Nothing is soloed in it.
+    pub fn numbered_past(&self, last: u32) -> (Self, BTreeMap<u32, u32>) {
+        let mut layout = Self {
+            last,
+            solo: None,
+            ..self.clone()
+        };
+        let mut now = BTreeMap::new();
+        for key in layout.keys() {
+            let next = last + 1 + now.len() as u32;
+            now.insert(*key, next);
+            *key = next;
+        }
+        layout.last = last + now.len() as u32;
+        let steps = layout.items.iter_mut().flat_map(Item::steps_mut);
+        for step in steps {
+            if let Hears::After(key) = step.hears {
+                // What is not there is heard as what comes in.
+                step.hears = now.get(&key).map_or(Hears::In, |key| Hears::After(*key));
+            }
+        }
+        for grip in &mut layout.grips {
+            grip.step = now.get(&grip.step).copied().unwrap_or(0);
+        }
+        (layout, now)
     }
 
     pub fn parse(text: &str) -> Self {
@@ -377,11 +423,7 @@ impl Layout {
     pub fn resting(&self, key: u32) -> Self {
         let mut layout = self.clone();
         for item in &mut layout.items {
-            let steps: Vec<&mut Step> = match item {
-                Item::Step(step) => vec![step],
-                Item::Split(split) => split.lanes.iter_mut().flatten().collect(),
-            };
-            let one = steps.into_iter().find(|step| step.key == key);
+            let one = item.steps_mut().find(|step| step.key == key);
             one.into_iter().for_each(|step| step.wear.on = false);
         }
         layout

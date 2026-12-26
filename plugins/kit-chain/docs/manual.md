@@ -122,7 +122,13 @@ Your project keeps the chain, everything round each plugin, and everything each 
 
 ![A plugin that is not here](images/missing.png)
 
-Undo, and **A B**, cover the chain and what is round each plugin. Undo covers a held plugin's settings when you move them in Kit Chain, but not what you turn in its own editor. A and B do not keep what is inside the plugins. There are no presets of a whole chain yet: save the track, or copy Kit Chain from one track to another.
+Undo, and **A B**, cover the chain and what is round each plugin. Undo covers a held plugin's settings when you move them in Kit Chain, but not what you turn in its own editor. A and B do not keep what is inside the plugins.
+
+![Presets of your own, with the plugins in each](images/presets.png)
+
+A preset is the whole chain: which plugins, in what order and how the sound is parted, what is round each and on each Hand, and everything each plugin saves. Press the name at the top, then **Save as new**. Under the name of each preset you have saved the list says which plugins are in it. Press one to load it. The chain changes while the music plays, and one undo brings back the one that was there, with every plugin as you had set it. A preset with plugins in it is not played when you only point at it.
+
+A preset that has no plugins in it, **Init** among them, changes Kit Chain's own settings and leaves the chain as it is. If a preset has a plugin that is not on this computer, its place is kept as it is in a project. The dot beside the name says that the settings or the chain have changed since you loaded it, but not that you turned something inside one of the plugins.
 
 ## Seen from outside
 
@@ -164,9 +170,13 @@ In a host's list the bands are **Send bands**, **Send border 1**, **Send border 
 
 ## Songs
 
-Each time you save a project, how Kit Chain stands on each of its channels is kept by itself. In another project, open the presets and choose **Songs**: they are listed by song, then channel, the song saved last first. Type any word of the song, the channel or a value to find one. Point at one to hear it, press it to load it, and one undo takes you back. **Keep** puts it among your own presets, called after its channel and its song.
+Each time you save a project, how Kit Chain stands on each of its channels is kept by itself. In another project, open the presets and choose **Songs**: they are listed by song, then channel, the song saved last first. Type any word of the song, the channel or a value to find one.
 
-**Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself. Loading one brings back Kit Chain's own settings and not the plugins in it, though the file has them all.
+![What two songs used](images/songs.png)
+
+Press one to load it, with every plugin that was in the chain as it was set, and one undo takes you back. One that had no plugins in it is played when you point at it. **Keep** puts it among your own presets, called after its channel and its song.
+
+**Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself.
 
 There is one for each Kit Chain in a song, as it was at the last save. If you save the project under another name, that is another song, and the first keeps what it had. A copy that you took off a channel stays in the list until it is taken out.
 
