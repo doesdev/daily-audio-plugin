@@ -14,11 +14,34 @@ Double-click the glass where you want a band. At the very bottom it is a low cut
 
 ### The picture
 
-Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Behind it, as dim columns, is the sound coming out, and the dash across each column is how loud that pitch was coming in: a dash standing clear over its column is what was taken away, and one under the top is what was added, by the bands and by Output, Balance and Match. **Before the equaliser**, in Settings under Look, puts the dashes away. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
+Pitch runs along the bottom, from 20 Hz to 20 kHz, and dB up the side. The line is what every band does together. Where bands work on different parts of the sound there is a line for each part, with its name by it, and the part the chosen band works on is the bright one; where every part gets the same there is one. Behind it, as dim columns, is the sound coming out, and the dash across each column is how loud that pitch was coming in: a dash standing clear over its column is what was taken away, and one under the top is what was added, by the bands and by Output, Balance and Match. **Before the equaliser**, in Settings under Look, puts the dashes away. Each band is a dot; the chosen one is larger, with a ring, and its own shape is drawn dotted.
+
+A piano stands along the bottom, each key at its own pitch, with the key nearest the chosen band lit. The note is said too, over the number and in the pill while a dot is held: `D7 +37` is 37 cents over D7, and can be typed as it is said. **Piano**, in Settings under Look, puts the keys away. Two more there are for the sound behind the line: **Detail of the sound** is how narrow its columns are, and **Pace of the sound** how quickly they go to where it is. Slow is nearer to how loud each pitch is over a second or so than to each moment. All of these are for every editor, and change nothing you hear.
+
+**Freeze**, at the top of the picture, holds the sound there as it is, to look at and to set bands by. What you hear goes on, and the line still moves as you drag. Press it again to let it go.
+
+**Grab a peak** holds it too and rings the pitches that stand out, up to eight. Press a ring to put a narrow bell there and drag as you press to turn it up or down: one undo takes back both. With the keyboard, the arrows go from ring to ring and Enter takes one. Escape leaves it, and so does a press anywhere else.
 
 ![A band being dragged](images/held.png)
 
 While a dot is held it turns purple with its shape filled in, and a pill over it reads its pitch and gain. Hold Shift for a tenth of the speed, and Ctrl to keep the pitch and move the gain alone. The wheel over a dot is its width. Right-click a dot for its shape, or to take the band away. A double-click on a dot puts its gain back to nothing.
+
+### Several bands at once
+
+Drag from an empty place to draw a box, and every band whose dot is in it is chosen. Shift and a click on a dot chooses one more, or lets it go again. Drag any of them and all go, with how far apart they are kept; the first to come to the end of its range stops them all. The sheet shows the one pressed last, and a number, the shape, the part, the power button or the bin is then for all of them. Each is one step to undo. Escape, or a click on an empty place, lets them go.
+
+The picture works from the keyboard too, once it is clicked or tabbed to:
+
+| Keys | What they do |
+| --- | --- |
+| Left, Right | Move what is chosen down or up in pitch, with Shift for fine |
+| Up, Down | Turn it up or down, with Shift for fine |
+| Ctrl with Left or Right | The band before or after |
+| Ctrl and Shift with Left or Right | That one as well |
+| Ctrl+A | Every band |
+| Enter | Off, or on again |
+| Delete | Take away |
+| Escape | Let several go |
 
 ### The column beside the picture
 
@@ -82,7 +105,7 @@ The pill at the right of the row is the part of the sound the band works on: **B
 
 ![How a band follows the level](images/level.png)
 
-**Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the plugin's sidechain and not to the sound itself. Beside it a pill says where that comes from, for every band that listens to it (**Sidechain source** in a host's list): the track the host routes there, or another DAP plugin, picked by name, with nothing routed. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
+**Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the plugin's sidechain and not to the sound itself. While a band set so is chosen, the sidechain is drawn in the picture as a stepped line, or the picture says that it is silent. It is both sides of it together, so what is only between the two is not seen. Beside it a pill says where that comes from, for every band that listens to it (**Sidechain source** in a host's list): the track the host routes there, or another DAP plugin, picked by name, with nothing routed. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
 ### Phase
 

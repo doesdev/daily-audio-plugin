@@ -26,11 +26,11 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: the sound drawn before and after, but none from the sidechain and no holding it still, one curve for every part together, no peak grabbed to make a band, no several bands moved at once, no piano along the bottom. Next: a curve for each part."
+      "note": "The curve over the sound, a dot a band dragged where it stands, the band's own shape while it is held, and a following band drawn where it was set, where it goes and where it is now. A named curve for each part bands work on, several bands chosen with a box or Shift and moved as one, the sound frozen, a peak of it grabbed to make a band, the sidechain drawn for a band that goes by it, and a piano along the bottom. Under Pro-Q 4: the analyser is no finer on request, no other track is shown in it, the sidechain is drawn in 48 steps from the mean of its two sides, and the sound is one spectrum for both sides and not one for each part. Next: another track's sound in the picture."
     },
     "precision": {
       "verdict": "under",
-      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. Under the leaders in that a pitch moves in whole Hz and reads in Hz alone, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
+      "note": "Every number is a kit value: typed, stepped, fine with Shift, and the dot and the number are the same setting. The curve drawn is the curve heard, which tests hold on both sides. Under the leaders in that a pitch moves in whole Hz, slopes are in steps of 6 dB, and a band is numbered by pitch on the page and by its slot in a host."
     },
     "compare": {
       "verdict": "under",
