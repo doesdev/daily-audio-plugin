@@ -890,10 +890,10 @@
           "source": "https://github.com/jatinchowdhury18/AnalogTapeModel/blob/master/CHANGELOG.md"
         }
       ],
-      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz.",
+      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz. Steel's lag, which lets go at a corner each time the flux turns, is worked between the samples in the transformer, so a steel core folds less at 4x than it did at 16x (108 dB down for 95, on a tone near full level), and both it and the coils tell Auto what corners they make, so that the rate chosen is the one steel needs.",
       "verdict": "under",
-      "gap": "No rate has next to no delay, which three leaders offer: even Off is 39 samples late. And Auto thinks of a core as a smooth curve, where steel has a corner each time its flux turns: on a made mix through steel it chose 1x and 2x where those are 27 and 43 dB off 16x at their worst instant, and 8x is 69.",
-      "next": "A minimum-phase set of filters for playing. And a rate for steel worked out from what steel does.",
+      "gap": "No rate has next to no delay, which three leaders offer: even Off is 39 samples late. And a coil on steel folds more than a transformer does, its lag being worked only at the samples: pushed in a band at 5 kHz it is given 16x and still folds 86 to 100 dB down, and Wound Bells, which picks its rate from its settings, takes its coils for smooth ones.",
+      "next": "A minimum-phase set of filters for playing. And a coil's lag worked between the samples, as the transformer's is.",
       "looked": "2026-12-26",
       "proof": [
         "a_bend_that_does_nothing_gives_back_the_very_samples_late",
@@ -908,7 +908,12 @@
         "a_core_that_changes_rate_goes_on_from_where_it_stood",
         "coils_and_valves_that_change_rate_go_on_from_where_they_stood",
         "a_tank_that_rings_through_a_change_of_rate_stays_in_step",
-        "what_goes_beside_the_sound_was_there_from_the_start"
+        "what_goes_beside_the_sound_was_there_from_the_start",
+        "the_rate_chosen_for_a_steel_core_keeps_what_folds_under_the_floor",
+        "the_rate_chosen_for_a_coil_on_steel_keeps_what_folds_under_the_floor",
+        "a_steel_core_folds_little_at_four_times_the_rate",
+        "at_sixteen_times_a_steel_core_sounds_as_it_did",
+        "nickel_is_given_the_rate_its_curve_wants_and_no_more"
       ]
     },
     {

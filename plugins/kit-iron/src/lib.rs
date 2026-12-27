@@ -243,7 +243,7 @@ impl Plugin for KitIron {
                     Rate::Auto => self.needs[ch].next(x, core.inner().reach()),
                 };
                 let bent = core.next(x, 0.0, rate, |iron, x, _| iron.next(x));
-                furthest = furthest.max(core.inner().reach());
+                furthest = furthest.max(core.inner().reach().up);
                 // The core comes out late, so what it is mixed with
                 // waits as long.
                 let waiting = &mut self.waiting[ch];

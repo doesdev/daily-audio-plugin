@@ -121,6 +121,19 @@ The steeper filters for rendering cost within a tenth of these. The valve is thr
 
 Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16. The same for the other two that have it, on a 55 Hz note with noise in both channels: Ironside from 0.52% to 0.59% as it opens and 3.4% to 4.0% in a render at its best, and Small Hours from 1.0% to 1.2% and 15.5% to 18.2%. Yoke EQ, for its shelves, goes from 1.3% to 1.4% and 20.1% to 21.3%.
 
+Steel costs more at Auto since 26 December 2026, when Auto began to give it the rate it needs (`docs/quality.md`, "Auto"). One channel of a loud made mix at 48 kHz, release build, the old code and the new timed by turns on a machine with other work on it, the best of many runs:
+
+| Bend | Auto before | Auto now | Rates before (1, 2, 4, 8, 16) | Rates now |
+| --- | --- | --- | --- | --- |
+| A core, nickel, Drive a half | 0.36% | 0.34% | 12, 88, 0, 0, 0% of the time | the same |
+| A core, Iron 30%, Drive a half | 0.36% | 0.85% | 12, 88, 0, 0, 0% | 0, 29, 71, 0, 0% |
+| A core, steel, Drive a half | 0.35% | 1.27% | 12, 88, 0, 0, 0% | 0, 1, 44, 54, 0% |
+| A core, steel, full Drive | 0.54% | 0.93% | 0, 65, 35, 0, 0% | 0, 1, 95, 3, 0% |
+| Three coils, Iron 30%, Drive 70% | 0.94% | 2.19% | 47, 53, 0, 0, 0% | 1, 47, 52, 0, 0% |
+| Three coils, steel, Drive 70% | 0.98% | 1.08% | 47, 53, 0, 0, 0% | the same |
+
+Working a core's lag between the samples is about 0.12% of that at any rate held up to 4 times, and a tenth of the whole at 16. Nearly every sample takes a short way through it, standing well inside its play or being dragged steadily on; looking ahead on every sample cost five times as much. For the old lag to have folded as little, a steel core would have run at 16 times throughout, 2.9%, and still not have reached the floor.
+
 Two things were measured on the way:
 
 - **A second build for AVX2 was no faster.** The filter sums were laid out eight abreast, compiled once for any x86-64 and once for AVX2, and chosen by asking the processor. A sum of 56 took 8.6 ns the plain way and 9.2 ns the wide way, and the filters as a whole were the same to within the noise. The plain build already does them four at a time, and at these lengths the adding up at the end is what takes the time. The second build was taken out.
