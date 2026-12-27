@@ -20,11 +20,10 @@ use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Rate, Role, Side};
 use kit::{list, meter, quality, range, toggle};
 use kit_dsp::{
-    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Inductor, Need, Oversampled, Smooth,
+    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Inductor, Need, Oversampled, Ringing, Smooth,
     coil_fill, coil_push,
 };
 use kit_sound::{Sound, Sounds};
-use own::Riding;
 pub use own::{Own, RIDERS, Rider};
 
 // Indexes into PARAMS, for `Block`.
@@ -181,7 +180,7 @@ struct Bank {
     note: [f32; VOICES],
     // What rides on it, how full its core has been to them, and how
     // many samples until they are turned again.
-    riding: [Riding; VOICES],
+    riding: [Ringing; VOICES],
     rides: [f32; VOICES],
     until: [u32; VOICES],
     // How full each coil's core has lately been, eased.
@@ -227,7 +226,7 @@ impl Bank {
             takes: [0.0; VOICES * PARTIALS],
             lifts: [1.0; VOICES * PARTIALS],
             note: [1.0; VOICES],
-            riding: [Riding::NONE; VOICES],
+            riding: [Ringing::NONE; VOICES],
             rides: [0.0; VOICES],
             until: [0; VOICES],
             filled: [0.0; VOICES * PARTIALS],
@@ -252,7 +251,7 @@ impl Bank {
 
     fn reset(&mut self) {
         self.coils.iter_mut().for_each(Inductor::reset);
-        self.riding.iter_mut().for_each(Riding::reset);
+        self.riding.iter_mut().for_each(Ringing::reset);
         self.rides = [0.0; VOICES];
         self.filled = [0.0; VOICES * PARTIALS];
         self.swung = [0.0; VOICES * PARTIALS];
@@ -276,7 +275,7 @@ impl Bank {
             self.spent[c] = false;
             self.heard[c] = 0.0;
         }
-        self.riding[voice] = Riding::NONE;
+        self.riding[voice] = Ringing::NONE;
         (self.rides[voice], self.until[voice]) = (0.0, 0);
         (self.left[voice], self.last[voice]) = (0.0, 0.0);
         (self.since[voice], self.period[voice]) = (0.0, 0.0);
@@ -304,7 +303,7 @@ impl Bank {
             self.riding[v].turn(bent_by(self.rides[v]), rate);
         }
         self.until[v] -= 1;
-        self.riding[v].next()
+        self.riding[v].ring()
     }
 
     #[inline]
@@ -530,7 +529,9 @@ impl WoundBells {
             bank.share = share;
             bank.note[v] = note.gain;
             if let Some(own) = &own {
-                bank.riding[v].wind(own, key_hz, highest, |r| (s.ring * r).min(most));
+                own.wind(&mut bank.riding[v], key_hz, highest, |r| {
+                    (s.ring * r).min(most)
+                });
                 bank.until[v] = 0;
             }
             for (p, (wound, band, take, lift)) in bands.iter().enumerate() {
@@ -658,7 +659,7 @@ impl WoundBells {
         let rides = STRIKE as f32 * velocity * made as f32;
         self.bank.each(|bank| {
             bank.strike(v, tall, width);
-            bank.riding[v].strike(rides, hz as f32, width as f32);
+            own::strike(&mut bank.riding[v], rides, hz as f32, width as f32);
         });
     }
 

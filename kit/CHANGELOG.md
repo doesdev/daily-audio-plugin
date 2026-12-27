@@ -4,9 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
-- An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed, Fall In and Wound Bells are the first to take one.
+- An instrument can be given a sound of your own: let go of a file anywhere on its editor, or choose one. It is kept whole in the project and in a preset, undone in one step, and A and B each have their own. `kit-sound` is the side, the keeping and six sounds the kit has already; `sound.js` is the page's half, with `soundOf(ui)` and `soundPick(ui, sound)`. Drip Feed, Fall In, Wound Bells and Inrush take one.
 - `soundOr(ui, sound, list, own)` puts a sound and a list of things to strike in a foot as one choice, for an instrument whose own bodies stay beside it, and `isStruck(sound, own)` says which it is.
 - `kit_dsp::Body` finds what a sound is made of: up to 24 modes, each with a pitch, a loudness and a ring, and the hit that is left once they are out.
+- `kit_dsp::Ringing` rings up to 24 tones down, each at a pitch, a loudness and a length of its own, together for less than one of the kit's coils. They can be bent while they ring, and what is bent out of hearing fades and does not fold. Wound Bells and Inrush play a sound's overtones with it.
 - A plugin's own preset may bring something besides settings: `brings` on the preset, and `ui.presets.brings(fn)` for what putting it changes.
 - Every plugin's `benchmark.json` answers for one more tool, `brought`: whether it takes a sound of a person's own, or why that makes no sense there.
 - An editor can take a file of its own that is let go of on it (`ui.presets.files(fn)`), beside a preset's: the kit looks once and gives each to its own. No other file is ever opened in place of the editor.

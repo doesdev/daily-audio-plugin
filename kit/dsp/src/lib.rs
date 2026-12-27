@@ -42,6 +42,7 @@ mod oversample;
 mod partials;
 mod pitch;
 mod reverb;
+mod ringing;
 mod shift;
 mod smooth;
 mod stillness;
@@ -93,6 +94,7 @@ pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Reach, Twice,
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};
+pub use ringing::{RINGS, Ringing};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
