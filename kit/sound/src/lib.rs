@@ -38,5 +38,5 @@ mod side;
 mod sound;
 
 pub use made::{STARTERS, Starter, starter};
-pub use side::{Sounds, card, starters};
+pub use side::{FILE_S, LEAST_S, Sounds, card, starters};
 pub use sound::{CARRIES, LONGEST_S, PART, RATE, Sound};

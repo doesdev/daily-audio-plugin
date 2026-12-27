@@ -20,6 +20,8 @@ pub const CARRIES: Carries = Carries {
 /// The longest name kept, in letters.
 const NAME: usize = 40;
 const VERSION: u8 = 1;
+/// As quiet as nothing at all, on the scale a file is on.
+const QUIET: f64 = 1e-4;
 /// The first mode of one put to a file is how loud a hundredth is.
 const FULL: f64 = 32_767.0;
 /// Copies of it at half the rate and half again, for keys far over its
@@ -47,7 +49,24 @@ impl Sound {
     /// are coarser than what they are made of, and a project has to
     /// sound the same when it is opened as when it was saved.
     pub fn new(name: &str, samples: &[f64]) -> Result<Self, &'static str> {
-        let sound = trimmed(samples).ok_or("There is nothing to hear in it")?;
+        Self::part_of(name, samples, 0, samples.len())
+    }
+
+    /// Takes in `long` samples of `whole` from `from` on. Where the
+    /// whole goes on either side of that, it is let in and let down, so
+    /// that the cut is not heard.
+    pub fn part_of(
+        name: &str,
+        whole: &[f64],
+        from: usize,
+        long: usize,
+    ) -> Result<Self, &'static str> {
+        let from = from.min(whole.len());
+        let to = whole.len().min(from + long);
+        let goes_on = |x: &[f64]| x.iter().any(|x| x.abs() > QUIET);
+        let (before, after) = (goes_on(&whole[..from]), goes_on(&whole[to..]));
+        let sound =
+            trimmed(&whole[from..to], before, after).ok_or("There is nothing to hear in it")?;
         let body = Body::of(&sound, RATE).ok_or("It is too short to play with")?;
         let made = Self {
             name: named(name),
@@ -166,11 +185,7 @@ impl Sound {
     /// The tallest it stands in each of `many` parts of it, for a
     /// picture.
     pub fn shape(&self, many: usize) -> Vec<f32> {
-        let end = |k: usize| k * self.samples.len() / many;
-        let tallest = |s: &[f32]| s.iter().fold(0.0f32, |m, x| m.max(x.abs()));
-        (0..many)
-            .map(|k| tallest(&self.samples[end(k)..end(k + 1)]))
-            .collect()
+        shape(&self.samples, many)
     }
 
     /// A name for this sound and no other, from what is in it.
@@ -181,6 +196,16 @@ impl Sound {
             self.written().iter().fold(0xcbf2_9ce4_8422_2325, grown)
         )
     }
+}
+
+pub(crate) fn tallest(x: &[f32]) -> f32 {
+    x.iter().fold(0.0f32, |m, x| m.max(x.abs()))
+}
+
+// The tallest `x` stands in each of `many` parts of it.
+pub(crate) fn shape(x: &[f32], many: usize) -> Vec<f32> {
+    let end = |k: usize| k * x.len() / many;
+    (0..many).map(|k| tallest(&x[end(k)..end(k + 1)])).collect()
 }
 
 // Four points and the cubic through the middle two that leaves each
@@ -229,11 +254,12 @@ fn halved(x: &[f32]) -> Vec<f32> {
 }
 
 // From where it starts to where it has gone or as much as is taken in,
-// at a peak of one. `None` where there is nothing.
-fn trimmed(x: &[f64]) -> Option<Vec<f64>> {
+// at a peak of one. `None` where there is nothing. `before` and `after`
+// are whether it was cut out of something that is heard either side.
+fn trimmed(x: &[f64], before: bool, after: bool) -> Option<Vec<f64>> {
     let tallest = |x: &[f64]| x.iter().fold(0.0f64, |m, x| m.max(x.abs()));
     let peak = tallest(x);
-    if !peak.is_finite() || peak < 1e-4 {
+    if !peak.is_finite() || peak < QUIET {
         return None;
     }
     let edge = (0.001 * RATE) as usize;
@@ -241,18 +267,24 @@ fn trimmed(x: &[f64]) -> Option<Vec<f64>> {
     let from = first.saturating_sub(edge);
     let last = x.iter().rposition(|x| x.abs() > 0.001 * peak)?;
     let most = (LONGEST_S * RATE) as usize;
-    let cut = last + 1 - from > most;
+    let cut = last + 1 - from > most || (after && last + edge >= x.len());
     let to = (last + 1).min(from + most);
     let peak = tallest(&x[from..to]);
     let mut out: Vec<f64> = x[from..to].iter().map(|x| x / peak).collect();
     let edge = edge.min(out.len() / 2);
     // Only what comes before it starts is faded: a hit begins at once.
-    for (i, x) in out.iter_mut().take(edge.min(first - from)).enumerate() {
+    // One that was begun already is let in.
+    let lets_in = match before && first == 0 {
+        true => edge,
+        false => edge.min(first - from),
+    };
+    for (i, x) in out.iter_mut().take(lets_in).enumerate() {
         *x *= i as f64 / edge as f64;
     }
     // One cut off short is let down over a fiftieth of a second.
     if cut {
         let down = (0.02 * RATE) as usize;
+        let down = down.min(out.len() / 2);
         for (i, x) in out.iter_mut().rev().take(down).enumerate() {
             *x *= i as f64 / down as f64;
         }
@@ -309,6 +341,40 @@ mod tests {
         (0..(seconds * RATE) as usize)
             .map(|i| 0.3 * falls(i as f64 / RATE))
             .collect()
+    }
+
+    #[test]
+    fn a_part_cut_out_of_a_sound_begins_and_ends_without_a_click() {
+        let whole: Vec<f64> = (0..(3.0 * RATE) as usize)
+            .map(|i| 0.5 * (TAU * 220.0 * (i as f64 + 40.0) / RATE).sin())
+            .collect();
+        let second = RATE as usize;
+        // Within 5 ms of the start and of the end, how tall.
+        let ends = |sound: &Sound| {
+            let x = &sound.samples;
+            let tall = |x: &[f32]| x.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+            (tall(&x[..3]), tall(&x[x.len() - 3..]))
+        };
+        let cases = [
+            ("out of the middle", second, second, true, true),
+            ("from the start", 0, second, false, true),
+            ("to the end", 2 * second, second, true, false),
+            (
+                "as long as is taken",
+                second / 2,
+                second * 3 / 2,
+                true,
+                true,
+            ),
+        ];
+        for (what, from, long, begins, stops) in cases {
+            let sound = Sound::part_of("x", &whole, from, long).unwrap();
+            let (first, last) = ends(&sound);
+            assert_eq!(first < 0.05, begins, "{what} begins at {first}");
+            assert_eq!(last < 0.05, stops, "{what} ends at {last}");
+        }
+        let all = Sound::part_of("x", &whole[..second], 0, second).unwrap();
+        assert_eq!(all, Sound::new("x", &whole[..second]).unwrap());
     }
 
     #[test]

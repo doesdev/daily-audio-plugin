@@ -3101,6 +3101,8 @@
         "soundOf",
         "soundPick",
         "soundCard",
+        "soundFile",
+        "isFine",
         "soundOr",
         "isStruck"
       ],
@@ -3121,10 +3123,10 @@
           "source": "https://rolandzwaga.github.io/krate-audio/innexus/manual.html"
         }
       ],
-      "ours": "A file let go of anywhere on the editor, or chosen from a dialog, is read (WAV, AIFF, FLAC, MP3, Ogg, M4A), taken from where it starts, and played: the settings that make it heard move with it, and the two are one step to undo. A and B each have their own. The drawer draws the sound and every mode found in it, says its note, and has six sounds the instrument has already. It is kept whole in the project and in a preset, so neither ever asks where a file went. What is no sound, is silent or is too short is said in words and leaves what was there.",
+      "ours": "A file let go of anywhere on the editor, or chosen from a dialog, is read (WAV, AIFF, FLAC, MP3, Ogg, M4A), and played from where it starts: the settings that make it heard move with it, and the two are one step to undo. A and B each have their own. The first minute of the file is drawn whole, with the part that is played (up to a second and a half) to drag along it, by either end, finely with Shift, by the arrow keys or by typing, and each part tried is one step to undo. The drawer draws the sound and every mode found in it, says its note, and has six sounds the instrument has already. What is played is kept in the project and in a preset, so neither ever asks where a file went. What is no sound, is silent or is too short is said in words and leaves what was there.",
       "verdict": "under",
-      "gap": "It takes the first second and a half: which part of a longer file is not chosen, as it is by dragging the ends on Simpler. The next file in a folder is not a press away.",
-      "next": "The sound in the drawer drawn from the whole file, with the part that is taken to drag along it.",
+      "gap": "The next file in a folder is not a press away, as it is by Hot-Swap on Simpler. The file is not drawn any closer than whole, and is not there to take another part of once a project has been closed.",
+      "next": "The files beside the last one chosen a press away, and the wheel to look closer at the one that is drawn.",
       "looked": "2026-12-27",
       "proof": [
         "a file let go of anywhere on the editor is read and handed to the side",
@@ -3137,6 +3139,12 @@
         "an AIFF is read, either way round, and one packed is left",
         "a_file_let_go_of_on_an_editor_is_kept_with_the_project",
         "a_preset_hands_the_page_the_sound_to_put_and_puts_nothing_itself",
+        "a file is drawn whole, and the part of it that is played is dragged",
+        "a part taken is one step to undo, and moves no setting",
+        "the keys move a part, and send it once they rest",
+        "where a part begins and how long it is are typed",
+        "another_part_of_it_is_a_sound_of_its_own_and_undo_goes_back",
+        "a_minute_of_a_longer_file_is_held_and_another_part_of_it_played",
         "a_sound_is_kept_and_read_again_as_it_was"
       ]
     }

@@ -3537,7 +3537,7 @@ const shell = (handle, kind, opts, ...children) => {
 }
 
 // Whether a move is to be a fine one: Shift, or always by preference.
-const isFine = (event) => event.shiftKey || prefs.fine === 'Always'
+export const isFine = (event) => event.shiftKey || prefs.fine === 'Always'
 
 // Which way a notch of the wheel goes, 1 for more and 0 for neither. A
 // browser turns the wheel on its side while Shift is held.

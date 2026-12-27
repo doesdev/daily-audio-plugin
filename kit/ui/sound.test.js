@@ -4,12 +4,12 @@
 
 import test from 'mvt'
 import {
-  LONGEST_S, RATE, mixed, modePlace, nameOf, noteOf, packed, readAiff,
-  soundSaid, startOf
+  FILE_S, RATE, mixed, modePlace, nameOf, noteOf, packed, partMoved, partTyped,
+  readAiff, soundSaid, wholeOf
 } from './sound.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
-  GLASS, openGallery, soundTold, withGallery
+  FILED, GLASS, openGallery, soundTold, withGallery
 } from '../../scripts/gallery.js'
 import { STEPS } from '../../scripts/shots.js'
 
@@ -27,15 +27,51 @@ test('two channels are one, and two upside down are not nothing', (assert) => {
   assert.deepEqual([...mixed([x, down])], [...x])
 })
 
-test('a second and a half is sent, from where it starts', (assert) => {
-  const long = new Float32Array(60 * RATE)
-  long.fill(0.4, 5 * RATE)
-  const sent = startOf(long)
+test('a file is sent whole, and a minute of one that is longer',
+  (assert) => {
+    const short = new Float32Array(20 * RATE)
+    short.fill(0.4, 5 * RATE)
+    assert.is(wholeOf(short), short)
 
-  assert.is(sent.length, LONGEST_S * RATE)
-  const at = sent.findIndex((v) => v > 0)
-  assert.true(at > 0 && at < 0.003 * RATE, `it starts at ${at}`)
-  assert.is(startOf(new Float32Array(100)).length, 100)
+    // From where it starts, so that a minute of silence is not it.
+    const long = new Float32Array(150 * RATE)
+    long.fill(0.4, 70 * RATE)
+    const sent = wholeOf(long)
+    assert.is(sent.length, FILE_S * RATE)
+    const at = sent.findIndex((v) => v > 0)
+    assert.true(at > 0 && at < 0.003 * RATE, `it starts at ${at}`)
+  })
+
+test('a part moves along its file, and either end by itself', (assert) => {
+  const part = { from: 2, long: 1 }
+  const cases = [
+    ['along', 'both', 4, [4, 1]],
+    ['past the start', 'both', -1, [0, 1]],
+    ['past the end', 'both', 9.8, [9, 1]],
+    ['its start', 'from', 2.4, [2.4, 0.6]],
+    ['its start, too far back', 'from', 0.5, [1.5, 1.5]],
+    ['its start, onto its end', 'from', 3.5, [2.95, 0.05]],
+    ['its end', 'to', 2.5, [2, 0.5]],
+    ['its end, too far on', 'to', 9, [2, 1.5]],
+    ['its end, onto its start', 'to', 1, [2, 0.05]]
+  ]
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  cases.forEach(([name, end, at, [from, long]]) => {
+    const to = partMoved(part, end, at, 10)
+    assert.true(near(to.from, from) && near(to.long, long),
+      `${name}: ${JSON.stringify(to)}`)
+  })
+  // A file shorter than the most that is played.
+  const { from, long } = partMoved({ from: 0, long: 0.4 }, 'to', 3, 0.4)
+  assert.deepEqual([from, long], [0, 0.4])
+})
+
+test('a place in a file is typed in seconds or as a clock has it', (assert) => {
+  const cases = [
+    ['12.5', 12.5], ['12.5 s', 12.5], ['0:12.5', 12.5], ['1:02', 62],
+    ['250 ms', 0.25], ['12,5', 12.5], ['', null], ['soon', null], ['-1', null]
+  ]
+  cases.forEach(([text, want]) => assert.is(partTyped(text), want, text))
 })
 
 test('what is sent is 16 bits a sample, as tall as they go', (assert) => {
@@ -205,6 +241,214 @@ test('a sound brought in is one step to undo, with what it moves',
 
       await STEPS.key(tab, ['z', { ctrl: true, shift: true }])
       assert.deepEqual((await tab.evaluate(sounds)).at(-1), { use: 'glass' })
+    })
+  })
+
+const shown = "document.querySelector('.kit-sound-file')"
+const partAt = (tab) => tab.evaluate(`(() => {
+  const box = ${shown}.getBoundingClientRect()
+  const [lo, hi] = ['lo', 'hi'].map((end) => {
+    const { left, width } =
+      ${shown}.querySelector('.kit-sound-' + end).getBoundingClientRect()
+    return (left + width / 2 - box.left) / box.width
+  })
+  return { lo, hi, left: box.left, width: box.width, y: box.top + 20 }
+})()`)
+// Takes hold at `from` and lets go at `to`, both parts of the way along.
+const dragFile = (tab, from, to, how = {}) => tab.evaluate(`(() => {
+  const box = ${shown}.getBoundingClientRect()
+  const at = (kind, part) => ${shown}.dispatchEvent(new PointerEvent(kind, {
+    bubbles: true, button: 0, pointerId: 1, clientY: box.top + 20,
+    clientX: box.left + part * box.width, ...${JSON.stringify(how)}
+  }))
+  ${shown}.setPointerCapture = () => {}
+  at('pointerdown', ${from}); at('pointermove', ${to}); at('pointerup', ${to})
+})()`)
+const parts = `${sounds}.filter(({ part }) => part).map(({ part }) => part)`
+const about = (a, b) => Math.abs(a - b) < 0.02
+
+test('a file is drawn whole, and the part of it that is played is dragged',
+  async (assert) => {
+    const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      const { lo, hi } = await partAt(tab)
+      assert.true(about(lo, 0.2) && about(hi, 0.35), `${lo} to ${hi}`)
+
+      // Ten seconds of it: along, by either end, and to where it is put.
+      const cases = [
+        ['along', [0.27, 0.47], {}, [4, 1.5]],
+        ['its end', [0.548, 0.5], {}, [4, 1.02]],
+        ['its start', [0.402, 0.45], {}, [4.48, 0.54]],
+        ['where it is put', [0.8, 0.8], {}, [8, 0.54]],
+        ['finely', [0.827, 0.927], { shiftKey: true }, [8.1, 0.54]]
+      ]
+      for (const [name, [from, to], how, [at, long]] of cases) {
+        await dragFile(tab, from, to, how)
+        const sent = (await tab.evaluate(parts)).at(-1)
+        assert.true(about(sent.from, at) && about(sent.long, long),
+          `${name}: ${JSON.stringify(sent)}`)
+      }
+      assert.is((await tab.evaluate(parts)).length, cases.length)
+      // It stays where it was put while it is listened to.
+      assert.true(about((await partAt(tab)).lo, 0.81))
+      assert.is(await text(tab, '.kit-open-sound span'), 'Listening')
+    })
+  })
+
+test('a part of a whole minute can still be taken hold of by its middle',
+  async (assert) => {
+    const now = { ...FILED, file: { ...FILED.file, seconds: 60, from: 30 } }
+    const steps = [soundTold({ now }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      const { width } = await partAt(tab)
+      // A few pixels to either side of its middle, and past its ends.
+      const cases = [
+        ['its middle', 30.75, 0, 'both'],
+        ['left of it', 30.75, -2.5, 'both'],
+        ['right of it', 30.75, 2.5, 'both'],
+        ['its start, from outside', 30, -4, 'from'],
+        ['its end, from outside', 31.5, 4, 'to']
+      ]
+      for (const [name, at, by, end] of cases) {
+        const held = await tab.evaluate(`(() => {
+          const box = ${shown}.getBoundingClientRect()
+          const tell = (kind) => ${shown}.dispatchEvent(new PointerEvent(kind, {
+            bubbles: true, button: 0, pointerId: 1,
+            clientX: box.left + ${at / 60 * width + by}
+          }))
+          ${shown}.setPointerCapture = () => {}
+          tell('pointerdown')
+          const { held } = ${shown}.dataset
+          tell('pointerup')
+          return held
+        })()`)
+        assert.is(held, end, name)
+      }
+      // Taken hold of and let go of where it was, it is left alone.
+      assert.is((await tab.evaluate(parts)).length, 0)
+    })
+  })
+
+test('a part taken is one step to undo, and moves no setting',
+  async (assert) => {
+    const steps = [soundTold(), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      const shape = 'window.kit.store.get().values[4]'
+      const other = { ...FILED, id: 'other' }
+      other.file = { ...FILED.file, from: 5 }
+      await say(tab, { now: FILED })
+      const was = await tab.evaluate(shape)
+      await dragFile(tab, 0.27, 0.57)
+      await say(tab, { now: other, took: true, part: true })
+      assert.is(await tab.evaluate(shape), was)
+      assert.true(about((await partAt(tab)).lo, 0.5))
+
+      await STEPS.key(tab, ['z', { ctrl: true }])
+      assert.deepEqual((await tab.evaluate(sounds)).at(-1), { use: FILED.id })
+      await say(tab, { now: FILED })
+      assert.true(about((await partAt(tab)).lo, 0.2))
+    })
+  })
+
+test('the keys move a part, and send it once they rest', async (assert) => {
+  const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+  await onSound(steps, async (tab) => {
+    const press = (key, end, more = {}) => tab.evaluate(`(() => {
+      const el = ${shown}.querySelector('.kit-sound-${end}')
+      el.focus()
+      el.dispatchEvent(new KeyboardEvent('keydown', {
+        key: ${JSON.stringify(key)}, bubbles: true, cancelable: true,
+        ...${JSON.stringify(more)}
+      }))
+      return el.getAttribute('aria-valuetext')
+    })()`)
+    await press('ArrowRight', 'part')
+    assert.is(await press('ArrowRight', 'part'), '2.02 s to 3.52 s')
+    assert.is(await press('ArrowLeft', 'hi', { shiftKey: true }), '3.519 s')
+    assert.is((await tab.evaluate(parts)).length, 0)
+    const [sent, ...more] = await until(tab, `((all) => all.length && all)(
+      ${parts})`)
+    assert.is(more.length, 0)
+    assert.true(about(sent.from, 2.02) && about(sent.long, 1.499))
+    // The keyboard stays where it was through what is told.
+    await say(tab, { now: FILED })
+    assert.true(await tab.evaluate(
+      "document.activeElement.matches('.kit-sound-hi')"))
+  })
+})
+
+test('where a part begins and how long it is are typed', async (assert) => {
+  const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+  await onSound(steps, async (tab) => {
+    const type = async (k, words) => {
+      await tab.evaluate(`(() => {
+        const out = document.querySelectorAll(
+          '.kit-drawer .kit-sound-where output')[${k}]
+        out.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+        const input = out.querySelector('input')
+        input.value = ${JSON.stringify(words)}
+        input.dispatchEvent(new KeyboardEvent('keydown',
+          { key: 'Enter', bubbles: true }))
+      })()`)
+      return (await tab.evaluate(parts)).at(-1)
+    }
+    assert.deepEqual(await type(0, '7.25'), { from: 7.25, long: 1.5 })
+    assert.deepEqual(await type(1, '300 ms'), { from: 7.25, long: 0.3 })
+    assert.true(await tab.evaluate(`document.activeElement ===
+      document.querySelectorAll('.kit-sound-where output')[1]`))
+    // What is no place changes nothing.
+    await type(0, 'soon')
+    assert.is((await tab.evaluate(parts)).length, 2)
+  })
+})
+
+test('a drag and words half typed are left alone by what is told, and it is ' +
+  'drawn once they are done', async (assert) => {
+  const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+  await onSound(steps, async (tab) => {
+    const input = "document.querySelector('.kit-sound-where input')"
+    await tab.evaluate(`document.querySelector('.kit-sound-where output')
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))`)
+    await tab.evaluate(`${input}.value = '3.2'`)
+    await say(tab, { now: FILED })
+    assert.is(await tab.evaluate(`${input}?.value`), '3.2')
+    const name = '.kit-drawer .kit-prefs-name'
+    await say(tab, { now: { ...FILED, name: 'Another' } })
+    assert.true((await text(tab, name)).startsWith('Taps'))
+    await tab.evaluate(`${input}.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+    await until(tab, `document.querySelector('${name}').textContent
+      .startsWith('Another')`)
+    assert.is((await tab.evaluate(parts)).length, 0)
+
+    // Taken hold of, told something, and let go of.
+    const at = (kind, part) => tab.evaluate(`(() => {
+      const box = ${shown}.getBoundingClientRect()
+      ${shown}.setPointerCapture = () => {}
+      ${shown}.dispatchEvent(new PointerEvent('${kind}', {
+        bubbles: true, button: 0, pointerId: 1,
+        clientX: box.left + ${part} * box.width
+      }))
+    })()`)
+    await at('pointerdown', 0.27)
+    await at('pointermove', 0.37)
+    await say(tab, { now: FILED })
+    await at('pointermove', 0.47)
+    await at('pointerup', 0.47)
+    const [sent] = await tab.evaluate(parts)
+    assert.true(about(sent.from, 4), JSON.stringify(sent))
+    await until(tab, `document.querySelector('${name}').textContent
+      .startsWith('Taps')`)
+  })
+})
+
+test('a sound whose file is not here is shown with nothing to drag',
+  async (assert) => {
+    const steps = [soundTold({ now: GLASS }), ['click', '.kit-open-sound']]
+    await onSound(steps, async (tab) => {
+      assert.true(await tab.evaluate(`${shown} === null`))
+      assert.true(await tab.evaluate(
+        "document.querySelector('.kit-sound-card') !== null"))
     })
   })
 

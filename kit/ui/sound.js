@@ -6,14 +6,19 @@
 // without either holding any of it.
 
 import {
-  choice, clamp, drawer, flag, h, normOf, onSide, ownOptions, ownRow, tellSide
+  choice, clamp, drawer, flag, h, isFine, normOf, onSide, ownOptions, ownRow,
+  ownValue, tellSide
 } from './kit.js'
 
-// What the kit keeps (`kit_sound::RATE`, `LONGEST_S`).
+// What the kit keeps, the least of a sound that is played, and the most
+// of a file that is held beside it to take another part of
+// (`kit_sound::RATE`, `LONGEST_S`, `LEAST_S`, `FILE_S`).
 export const RATE = 48000
 export const LONGEST_S = 1.5
+export const LEAST_S = 0.05
+export const FILE_S = 60
 // Past this a file is a recording of something else, and would be
-// unpacked whole to have a second and a half of it taken.
+// unpacked whole to have a second and a half of it played.
 const MOST_BYTES = 200e6
 // How loud a sound is where it starts, against its loudest.
 const STARTS = 0.05
@@ -35,13 +40,40 @@ export const mixed = (channels) => {
   return energyOf(all) < 0.25 * energyOf(first) ? first : all
 }
 
-// From where it starts, as much as is kept. The side trims it again,
-// finely: this is what spares sending a minute of it.
-export const startOf = (x) => {
+// As much of a file as is held: all of it, or a minute of one that is
+// longer, from where it starts.
+export const wholeOf = (x) => {
+  const most = FILE_S * RATE
+  if (x.length <= most) return x
   const peak = x.reduce((most, v) => Math.max(most, Math.abs(v)), 0)
   const at = x.findIndex((v) => Math.abs(v) > STARTS * peak)
   const from = Math.max(0, at - Math.round(0.002 * RATE))
-  return x.slice(from, from + Math.round(LONGEST_S * RATE))
+  return x.slice(from, from + most)
+}
+
+// A part of a file of `seconds` with `end` of it moved to `at`: `from`
+// or `to`, which stop at each other and at the most that is played, or
+// `both`, which keeps how long it is and stops at the file's ends.
+export const partMoved = ({ from, long }, end, at, seconds) => {
+  const most = Math.min(LONGEST_S, seconds)
+  const least = Math.min(LEAST_S, seconds)
+  const to = from + long
+  if (end === 'both') return { from: clamp(at, 0, seconds - long), long }
+  if (end === 'to') {
+    const room = Math.min(most, seconds - from)
+    return { from, long: clamp(at - from, least, room) }
+  }
+  const start = clamp(at, Math.max(0, to - most), to - least)
+  return { from: start, long: to - start }
+}
+
+// Seconds from what a person types: 12.5, 0:12.5 or 250 ms.
+export const partTyped = (text) => {
+  const said = text.trim().replace(',', '.')
+  const [, minutes = 0, number, unit] =
+    /^(?:(\d+):)?(\d+\.?\d*|\.\d+)\s*(s|ms)?$/i.exec(said) ?? []
+  if (number === undefined) return null
+  return (minutes * 60 + Number(number)) / (/^ms$/i.test(unit) ? 1000 : 1)
 }
 
 // As the side reads it: 16 bits a sample, as tall as they go, in
@@ -174,6 +206,9 @@ const decoded = async (buffer) => {
 // `card()` is what is known of it (its name, `modes`, `root`, `shape`)
 // or null, `busy()` whether one is on its way, `trouble()` what went
 // wrong with the last, and `on(fn)` is told when any of that changes.
+// `file()` is the file it was cut from (`seconds`, `shape`, and `from`
+// and `long` of the part that is played), or null where that is no
+// longer here, and `part({ from, long })` plays another part of it.
 export const soundOf = (ui, opts = {}) => {
   const listeners = new Set()
   let ref = null
@@ -181,6 +216,8 @@ export const soundOf = (ui, opts = {}) => {
   let starters = []
   let busy = false
   let trouble = ''
+  // The part asked for, until it is there to be played.
+  let asked = null
   const tell = () => {
     listeners.forEach((fn) => fn())
     ui.presets.moved()
@@ -188,14 +225,14 @@ export const soundOf = (ui, opts = {}) => {
   const put = (to) => {
     ref = to
     trouble = ''
+    asked = null
     busy = to !== null && card?.id !== to.id
     if (to === null) card = null
     tellSide({ sound: { use: to?.id ?? null } })
     tell()
   }
-  const change = (to) => {
+  const change = (to, moves = to ? opts.takes?.() ?? [] : []) => {
     const values = [...ui.store.get().values]
-    const moves = to ? opts.takes?.() ?? [] : []
     moves.forEach(([handle, plain]) => {
       values[handle.index] = normOf(handle.row, plain)
     })
@@ -211,7 +248,9 @@ export const soundOf = (ui, opts = {}) => {
     trouble = told.trouble ?? ''
     card = told.now
     const now = card && { id: card.id, name: card.name }
-    if (told.took) change(now)
+    if (!busy) asked = null
+    // Another part of the same is no reason to move a setting again.
+    if (told.took) told.part ? change(now, []) : change(now)
     else if (!busy) ref = now
     tell()
   }
@@ -219,18 +258,28 @@ export const soundOf = (ui, opts = {}) => {
     if (!file) return
     busy = true
     trouble = ''
+    asked = null
     tell()
     try {
       if (file.size > MOST_BYTES) throw new Error(TOO_LARGE)
       const channels = await decoded(await file.arrayBuffer())
         .catch(() => { throw new Error(NOT_ONE) })
-      const data = packed(startOf(mixed(channels)))
+      const data = packed(wholeOf(mixed(channels)))
       tellSide({ sound: { take: { name: nameOf(file.name), data } } })
     } catch (ex) {
       busy = false
       trouble = ex.message
       tell()
     }
+  }
+  const part = ({ from, long }) => {
+    if (!card?.file) return
+    const whole = (x) => Math.round(x * 1000) / 1000
+    asked = { from: whole(from), long: whole(long) }
+    busy = true
+    trouble = ''
+    tellSide({ sound: { part: asked } })
+    tell()
   }
   ui.session.also({ key: 'sound', now: () => ref, put })
   ui.presets.carries(() => ref?.name ?? '')
@@ -247,8 +296,11 @@ export const soundOf = (ui, opts = {}) => {
     starters: () => starters,
     busy: () => busy,
     trouble: () => trouble,
+    file: () => card?.file ? { ...card.file, ...asked } : null,
+    parting: () => asked !== null,
+    part,
     take,
-    use: change,
+    use: (to) => change(to),
     on: (fn) => {
       listeners.add(fn)
       return () => listeners.delete(fn)
@@ -314,6 +366,187 @@ export const soundCard = (card) => {
   h('g.kit-sound-modes', {}, modes))
 }
 
+// How far from an end a press still takes hold of it, in pixels, how
+// far a key moves one, in seconds, and how long the keys rest before
+// what they did is listened to.
+const HOLD = 10
+const KEY_S = 0.01
+const FINE_S = 0.001
+const RESTS_MS = 400
+const WAYS = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }
+
+const inSeconds = (x, fine = false) => `${x.toFixed(fine ? 3 : 2)} s`
+// To the millisecond where it is not on a hundredth.
+const place = (x) =>
+  inSeconds(x, Math.abs(x * 100 - Math.round(x * 100)) > 0.05)
+
+// The file a sound was cut from, drawn whole, with the part that is
+// played over it: drag that along, or either end of it, finely with
+// Shift, or press where it is to begin. It is listened to once it is let
+// go of. `again()` draws it as the sound now has it, `holding()` gives
+// what puts the keyboard back where it was on it, and `engaged()` is
+// whether it is being dragged or typed in, when it is not to be taken
+// out of the page: `done` is told once it no longer is.
+export const soundFile = (sound, done = () => {}) => {
+  const grip = (name, label) => h(`i.kit-sound-${name}`, {
+    tabindex: 0,
+    role: 'slider',
+    'aria-orientation': 'horizontal',
+    'aria-label': label
+  })
+  const ends = {
+    both: grip('part', 'The part that is played'),
+    from: grip('lo', 'Where it begins'),
+    to: grip('hi', 'Where it ends')
+  }
+  const wave = h('path')
+  const strip = h('div.kit-sound-file', {
+    role: 'group', 'aria-label': 'The file, and the part that is played'
+  },
+  h('svg', {
+    viewBox: '0 0 960 100', preserveAspectRatio: 'none', 'aria-hidden': 'true'
+  }, wave), Object.values(ends))
+  const where = h('div.kit-sound-where')
+  let part = null
+  let seconds = 1
+  let shape = null
+  let drag = null
+  let resting = null
+
+  const show = () => {
+    const to = part.from + part.long
+    strip.style.setProperty('--from', part.from / seconds)
+    strip.style.setProperty('--to', to / seconds)
+    const said = {
+      both: [part.from, `${place(part.from)} to ${place(to)}`],
+      from: [part.from, place(part.from)],
+      to: [to, place(to)]
+    }
+    Object.entries(said).forEach(([end, [now, words]]) => {
+      ends[end].setAttribute('aria-valuemin', 0)
+      ends[end].setAttribute('aria-valuemax', seconds)
+      ends[end].setAttribute('aria-valuenow', now)
+      ends[end].setAttribute('aria-valuetext', words)
+    })
+  }
+  const send = () => {
+    clearTimeout(resting)
+    resting = null
+    const now = sound.file()
+    if (now && (now.from !== part.from || now.long !== part.long)) {
+      sound.part(part)
+    }
+  }
+  const typed = (end) => (text) => {
+    const to = partTyped(text)
+    if (to === null) return
+    part = partMoved(part, end, end === 'to' ? part.from + to : to, seconds)
+    show()
+    send()
+  }
+  const numbers = () => [...where.querySelectorAll('output')]
+  // Gives the keyboard back the place it has here now, once what is
+  // drawn has been drawn again.
+  const holding = () => {
+    const on = document.activeElement
+    const at = numbers().findIndex((el) => el.contains(on))
+    const to = () => strip.contains(on) ? on : numbers()[at]
+    return () => to()?.focus({ preventScroll: true })
+  }
+  const words = () => {
+    const back = holding()
+    where.replaceChildren(
+      h('small', {}, 'From'),
+      ownValue(place(part.from), { label: 'From', typed: typed('both') }),
+      h('small', {}, 'for'),
+      ownValue(place(part.long), { label: 'For', typed: typed('to') }),
+      h('small', {}, `of ${inSeconds(seconds)}`))
+    back()
+  }
+  const engaged = () =>
+    drag !== null || where.querySelector('[data-editing]') !== null
+  const again = () => {
+    const file = sound.file()
+    if (!file || engaged() || resting) return
+    part = { from: file.from, long: file.long }
+    seconds = file.seconds
+    if (shape !== file.shape) {
+      shape = file.shape
+      const step = 960 / shape.length
+      wave.setAttribute('d', shape.map((tall, i) => {
+        const half = Math.max(0.6, tall * 47)
+        return `M${(i + 0.5) * step} ${50 - half}V${50 + half}`
+      }).join(''))
+    }
+    show()
+    words()
+  }
+
+  strip.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return
+    const { left, width } = strip.getBoundingClientRect()
+    const x = event.clientX - left
+    const [lo, hi] = [part.from, part.from + part.long]
+      .map((at) => at / seconds * width)
+    // A narrow part is nearly all middle, its ends held from outside.
+    const inner = hi - lo < 3 * HOLD ? Math.min(2, (hi - lo) / 3) : HOLD
+    const end = x > lo - HOLD && x < lo + inner
+      ? 'from'
+      : x > hi - inner && x < hi + HOLD ? 'to' : 'both'
+    if (end === 'both' && (x < lo || x > hi)) {
+      part = partMoved(part, 'both', x / width * seconds, seconds)
+    }
+    const at = end === 'to' ? part.from + part.long : part.from
+    // From where it stood when it was taken hold of, or it would creep.
+    drag = { end, at, last: event.clientX, width, was: part }
+    strip.setPointerCapture(event.pointerId)
+    strip.dataset.held = end
+    show()
+  })
+  strip.addEventListener('pointermove', (event) => {
+    if (!drag) return
+    const { end, last, width, was } = drag
+    const by = (event.clientX - last) / width * seconds
+    drag.at += isFine(event) ? by / 10 : by
+    drag.last = event.clientX
+    part = partMoved(was, end, drag.at, seconds)
+    show()
+    words()
+  })
+  const stop = () => {
+    if (!drag) return
+    const { end } = drag
+    drag = null
+    delete strip.dataset.held
+    ends[end].focus({ preventScroll: true })
+    send()
+    done()
+  }
+  strip.addEventListener('pointerup', stop)
+  strip.addEventListener('pointercancel', stop)
+  // Once the typing is over, and not in the middle of its ending.
+  where.addEventListener('focusout', () => setTimeout(() => {
+    if (!engaged()) done()
+  }))
+  Object.entries(ends).forEach(([end, el]) => {
+    el.addEventListener('keydown', (event) => {
+      const way = WAYS[event.key]
+      const far = { Home: 0, End: seconds }[event.key]
+      if (!way && far === undefined) return
+      event.preventDefault()
+      const now = end === 'to' ? part.from + part.long : part.from
+      const by = isFine(event) ? FINE_S : KEY_S
+      part = partMoved(part, end, far ?? now + way * by, seconds)
+      show()
+      words()
+      clearTimeout(resting)
+      resting = setTimeout(send, RESTS_MS)
+    })
+  })
+  const el = h('div.kit-sound-from', {}, strip, where)
+  return { el, again, holding, engaged }
+}
+
 // Whether a sound is what is played: there is one, and `own`, the
 // switch that puts it in place of something else, is on.
 export const isStruck = (sound, own) =>
@@ -342,6 +575,7 @@ export const soundOr = (ui, sound, list, own) => {
 // it opens: the sound, a way to choose a file, and the kit's own.
 export const soundPick = (ui, sound) => {
   let again = () => {}
+  const whole = soundFile(sound, () => show())
   const file = h('input', {
     type: 'file',
     accept: 'audio/*,.wav,.aif,.aiff,.aifc,.flac,.mp3,.ogg,.opus,.m4a',
@@ -360,9 +594,12 @@ export const soundPick = (ui, sound) => {
     return card ? soundSaid(card) : 'Drop a file anywhere on this window'
   }
   const own = () => {
-    const card = sound.busy() ? null : sound.card()
+    // Another part of it is on its way: what is played is still this.
+    const card = sound.busy() && !sound.parting() ? null : sound.card()
     const now = sound.name()
+    if (card?.file) whole.again()
     return [
+      card?.file ? whole.el : null,
       card ? soundCard(card) : null,
       ownRow(now ?? 'No sound', about(), h('div.kit-options', {}, ownOptions([
         ['Choose a file', false, () => file.click()],
@@ -391,7 +628,13 @@ export const soundPick = (ui, sound) => {
       : sound.name() ?? 'None'
     button.dataset.trouble = String(Boolean(sound.trouble()))
     button.setAttribute('aria-label', `Sound: ${said.textContent}`)
-    if (document.querySelector('.kit-drawer[data-panel="sound"]')) again()
+    if (!document.querySelector('.kit-drawer[data-panel="sound"]')) return
+    // The strip is the same one, taken out and put back, which the
+    // keyboard would lose its place by.
+    if (whole.engaged()) return
+    const back = whole.holding()
+    again()
+    back()
   }
   sound.on(show)
   show()

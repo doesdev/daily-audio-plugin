@@ -106,9 +106,19 @@ fn wav() -> Vec<u8> {
     out
 }
 
-// Has a file dropped on an editor by `drops`, and holds what comes of
-// it to being that file.
-fn takes(drops: impl Fn(&Panel, &HostWindow, &Path)) {
+fn within(panel: &Panel, js: &str, want: &str) {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        let got = eval(panel, js);
+        if got.as_deref() == Some(want) {
+            return;
+        }
+        assert!(Instant::now() < until, "{js}: {got:?}, not {want}");
+    }
+}
+
+// Opens an editor that takes a sound, with a file by it, for `then`.
+fn editor(then: impl Fn(&Panel, &HostWindow, &Path, &Keep)) {
     let home = home();
     let file = home.join("A tone.wav");
     std::fs::create_dir_all(&home).expect("a folder");
@@ -133,31 +143,14 @@ fn takes(drops: impl Fn(&Panel, &HostWindow, &Path)) {
     panel.side(link.clone());
     panel.hear(kit_webui::feed::learner(spec, link));
 
-    let within = |js: &str, want: &str| {
-        let until = Instant::now() + Duration::from_secs(20);
-        loop {
-            let got = eval(&panel, js);
-            if got.as_deref() == Some(want) {
-                return;
-            }
-            assert!(Instant::now() < until, "{js}: {got:?}, not {want}");
-        }
-    };
-    within("document.getElementById('app').dataset.ready", "\"true\"");
-    // The page has asked its side what there is, and been told.
-    within("window.sound.starters().length", "6");
-    drops(&panel, &window, &file);
-    within("window.sound.card()?.name", "\"A tone\"");
-
-    let kept = Sound::kept(&keep.parts()).expect("it is kept with the project");
-    assert_eq!(kept.name, "A tone");
-    assert!(kept.body.pitched);
-    assert!(
-        (kept.body.root_hz - 440.0).abs() < 0.5,
-        "{}",
-        kept.body.root_hz
+    within(
+        &panel,
+        "document.getElementById('app').dataset.ready",
+        "\"true\"",
     );
-    assert!((kept.long() / kit_sound::RATE - 0.5).abs() < 0.01);
+    // The page has asked its side what there is, and been told.
+    within(&panel, "window.sound.starters().length", "6");
+    then(&panel, &window, &file, &keep);
 
     drop(panel);
     drop(desk);
@@ -166,6 +159,25 @@ fn takes(drops: impl Fn(&Panel, &HostWindow, &Path)) {
     while std::fs::remove_dir_all(&home).is_err() && Instant::now() < until {
         pump(100);
     }
+}
+
+// Has a file dropped on an editor by `drops`, and holds what comes of
+// it to being that file.
+fn takes(drops: impl Fn(&Panel, &HostWindow, &Path)) {
+    editor(|panel, window, file, keep| {
+        drops(panel, window, file);
+        within(panel, "window.sound.card()?.name", "\"A tone\"");
+
+        let kept = Sound::kept(&keep.parts()).expect("it is kept with the project");
+        assert_eq!(kept.name, "A tone");
+        assert!(kept.body.pitched);
+        assert!(
+            (kept.body.root_hz - 440.0).abs() < 0.5,
+            "{}",
+            kept.body.root_hz
+        );
+        assert!((kept.long() / kit_sound::RATE - 0.5).abs() < 0.01);
+    });
 }
 
 #[test]
@@ -186,7 +198,49 @@ fn a_file_let_go_of_on_an_editor_is_kept_with_the_project() {
     });
 }
 
-// The same by the system's own drag, which is what a file from a folder
+// Seventy seconds of a tap every half second, each a tone higher than
+// the one before for a minute: some eight megabytes to the side.
+#[test]
+#[ignore = "opens a WebView2; npm run check runs it on Windows"]
+fn a_minute_of_a_longer_file_is_held_and_another_part_of_it_played() {
+    editor(|panel, _, _, keep| {
+        let js = "(() => {
+          const [rate, long] = [44100, 70]
+          const view = new DataView(new ArrayBuffer(44 + 2 * rate * long))
+          const word = (at, s) => [...s].forEach((c, k) =>
+            view.setUint8(at + k, c.charCodeAt(0)))
+          word(0, 'RIFF'); view.setUint32(4, view.byteLength - 8, true)
+          word(8, 'WAVEfmt '); view.setUint32(16, 16, true)
+          view.setUint16(20, 1, true); view.setUint16(22, 1, true)
+          view.setUint32(24, rate, true); view.setUint32(28, 2 * rate, true)
+          view.setUint16(32, 2, true); view.setUint16(34, 16, true)
+          word(36, 'data'); view.setUint32(40, 2 * rate * long, true)
+          for (let i = 0; i < rate * long; i++) {
+            const tap = Math.floor(i / rate * 2)
+            const t = i / rate - tap / 2
+            view.setInt16(44 + 2 * i, 20000 * Math.exp(-12 * t) *
+              Math.sin(2 * Math.PI * (400 + 10 * tap) * t), true)
+          }
+          window.sound.take(new File([view.buffer], 'Taps.wav'))
+        })()";
+        let begun = Instant::now();
+        eval(panel, js).expect("said to the page");
+        within(panel, "window.sound.file()?.seconds", "60");
+        println!("a minute held after {:.1?}", begun.elapsed());
+        let root = || Sound::kept(&keep.parts()).expect("a sound").body.root_hz;
+        assert!((root() - 400.0).abs() < 2.0 || (root() - 410.0).abs() < 2.0);
+
+        // The hundredth tap, fifty seconds in.
+        let begun = Instant::now();
+        eval(panel, "window.sound.part({ from: 50, long: 0.45 })").expect("said");
+        within(panel, "window.sound.parting()", "false");
+        println!("another part of it after {:.1?}", begun.elapsed());
+        within(panel, "window.sound.file().from", "50");
+        assert!((root() - 1400.0).abs() < 2.0, "{}", root());
+    });
+}
+
+// A file let go of, by the system's own drag, which is what a file from a folder
 // or from a host's browser comes by. It shows a window under the
 // pointer for a few seconds, wherever that is, so it is run by hand:
 // `DAP_DROP=1 cargo test -p kit-webui --test dropped -- --ignored`.

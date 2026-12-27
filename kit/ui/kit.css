@@ -3926,6 +3926,63 @@ div.kit-others {
   white-space: nowrap;
 }
 
+/* The file a sound was cut from, and the part of it that is played. */
+.kit-sound-from { flex: none; margin: 10px 0 0; }
+
+.kit-sound-file {
+  position: relative;
+  height: 56px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.kit-sound-file svg { display: block; width: 100%; height: 100%; }
+
+.kit-sound-file path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  opacity: 0.4;
+}
+
+.kit-sound-file i { position: absolute; top: 0; bottom: 0; display: block; }
+
+.kit-sound-part {
+  left: calc(var(--from) * 100%);
+  width: calc((var(--to) - var(--from)) * 100%);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  cursor: grab;
+}
+
+.kit-sound-lo, .kit-sound-hi {
+  width: 4px;
+  border-radius: 2px;
+  background: var(--ink);
+  cursor: ew-resize;
+}
+
+.kit-sound-lo { left: calc(var(--from) * 100% - 2px); }
+.kit-sound-hi { left: calc(var(--to) * 100% - 2px); }
+
+.kit-sound-file[data-held='both'] { cursor: grabbing; }
+
+.kit-sound-file[data-held='both'] .kit-sound-part {
+  background: color-mix(in srgb, var(--touch) 30%, transparent);
+}
+
+.kit-sound-file[data-held='both'] i:not(.kit-sound-part),
+.kit-sound-file[data-held='from'] .kit-sound-lo,
+.kit-sound-file[data-held='to'] .kit-sound-hi { background: var(--touch); }
+
+.kit-sound-where {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 6px 0 0;
+}
+
+.kit-sound-where small { color: var(--soft); font-size: 13px; }
+
 .kit-sound-card {
   flex: none;
   display: block;

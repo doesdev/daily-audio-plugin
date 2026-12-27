@@ -95,8 +95,30 @@ fn tone(hz: f64) -> Vec<f64> {
 }
 
 fn sent(hz: f64) -> String {
-    let short = |x: f64| ((x * 32_000.0) as i16).to_le_bytes();
-    packed(&tone(hz).into_iter().flat_map(short).collect::<Vec<u8>>())
+    sent_as(&tone(hz))
+}
+
+fn sent_as(x: &[f64]) -> String {
+    let short = |x: &f64| ((x * 32_000.0) as i16).to_le_bytes();
+    packed(&x.iter().flat_map(short).collect::<Vec<u8>>())
+}
+
+// Four seconds: a fifth of silence, then a note a second, each gone by
+// the next.
+const NOTES: [f64; 4] = [500.0, 700.0, 900.0, 1100.0];
+fn notes() -> Vec<f64> {
+    let mut x = vec![0.0; (4.2 * RATE) as usize];
+    for (k, hz) in NOTES.iter().enumerate() {
+        let from = ((0.2 + k as f64) * RATE) as usize;
+        for (into, x) in x[from..].iter_mut().zip(tone(*hz)) {
+            *into = x;
+        }
+    }
+    x
+}
+
+fn near(told: &Value, want: f64) -> bool {
+    (told.as_f64().expect("a number") - want).abs() < 0.01
 }
 
 #[test]
@@ -149,7 +171,7 @@ fn what_cannot_be_played_is_said_and_leaves_the_sound_there_was() {
     one.tell(json!({ "take": { "name": "Tap", "data": sent(500.0) } }));
     one.said(|s| s["took"] == true);
     let silence = packed(&[0; 20_000]);
-    let long = packed(&vec![1; 400_000]);
+    let long = packed(&vec![1; 2 * (61.0 * RATE) as usize]);
     let cases = [
         (
             json!({ "take": { "name": "x", "data": silence } }),
@@ -213,4 +235,116 @@ fn a_preset_hands_the_page_the_sound_to_put_and_puts_nothing_itself() {
     assert_eq!(one.kept(), None);
     one.tell(json!({ "use": told["given"]["id"] }));
     assert_eq!(one.kept().as_deref(), Some("Theirs"));
+}
+
+#[test]
+fn a_long_file_is_shown_whole_with_the_part_that_is_played() {
+    let one = instance();
+    one.tell(json!({ "take": { "name": "Notes", "data": sent_as(&notes()) } }));
+    let told = one.said(|s| s["took"] == true);
+    let file = &told["now"]["file"];
+    assert!(near(&file["seconds"], 4.2), "{file}");
+    assert!(near(&file["from"], 0.2), "from where it starts: {file}");
+    assert!(near(&file["long"], 1.5), "{file}");
+    let shape = file["shape"].as_array().expect("a shape");
+    let at = |seconds: f64| shape[(seconds / 4.2 * shape.len() as f64) as usize].as_f64();
+    assert!(at(0.1) < Some(0.01) && at(0.21) > Some(0.5) && at(3.21) > Some(0.5));
+    assert_eq!(told["part"], Value::Null);
+}
+
+#[test]
+fn another_part_of_it_is_a_sound_of_its_own_and_undo_goes_back() {
+    let one = instance();
+    one.tell(json!({ "take": { "name": "Notes", "data": sent_as(&notes()) } }));
+    let first = one.said(|s| s["took"] == true)["now"].clone();
+    one.tell(json!({ "part": { "from": 2.15, "long": 0.6 } }));
+    assert_eq!(one.said(|s| s["busy"] == true)["now"]["id"], first["id"]);
+    let told = one.said(|s| s["took"] == true);
+    assert_eq!(told["part"], true, "the page knows that it asked");
+    let now = &told["now"];
+    assert_eq!(now["name"], "Notes");
+    assert_ne!(now["id"], first["id"]);
+    assert!((now["root"].as_f64().unwrap() - 900.0).abs() < 3.0, "{now}");
+    assert!(near(&now["file"]["from"], 2.15) && near(&now["file"]["long"], 0.6));
+    let kept = Sound::kept(&one.keep.parts()).expect("a sound");
+    assert!(kept.long() < 0.6 * RATE, "only the part is kept");
+
+    one.tell(json!({ "use": first["id"] }));
+    let back = one.said(|s| s["now"]["id"] == first["id"]);
+    assert!(near(&back["now"]["file"]["from"], 0.2), "{back}");
+}
+
+#[test]
+fn a_part_is_kept_inside_the_file_and_no_longer_than_is_played() {
+    let one = instance();
+    one.tell(json!({ "take": { "name": "Notes", "data": sent_as(&notes()) } }));
+    one.said(|s| s["took"] == true);
+    for (from, long, want) in [
+        (9.0, 1.0, (3.2, 1.0)),
+        (-4.0, 1.4, (0.0, 1.4)),
+        (1.1, 30.0, (1.1, 1.5)),
+        (1.2, 0.0, (1.2, 0.05)),
+    ] {
+        one.tell(json!({ "part": { "from": from, "long": long } }));
+        let file = one.said(|s| s["took"] == true)["now"]["file"].clone();
+        let is = near(&file["from"], want.0) && near(&file["long"], want.1);
+        assert!(is, "{from} for {long}: {}, {}", file["from"], file["long"]);
+    }
+}
+
+#[test]
+fn an_empty_part_is_said_and_leaves_the_one_there_was() {
+    let one = instance();
+    one.tell(json!({ "take": { "name": "Notes", "data": sent_as(&notes()) } }));
+    one.said(|s| s["took"] == true);
+    one.tell(json!({ "part": { "from": 0.0, "long": 0.1 } }));
+    let told = one.said(|s| s["trouble"].is_string());
+    assert_eq!(told["trouble"], "There is nothing to hear in it");
+    assert!(near(&told["now"]["file"]["from"], 0.2));
+}
+
+#[test]
+fn the_file_is_there_for_a_window_opened_again_and_not_in_the_project() {
+    let one = instance();
+    one.tell(json!({ "take": { "name": "Notes", "data": sent_as(&notes()) } }));
+    one.said(|s| s["took"] == true);
+    one.tell(json!({}));
+    assert!(one.said(|_| true)["now"]["file"].is_object());
+
+    let spec = Spec::of::<Holds>();
+    let saved = state::save(&spec, &one.shared, &one.keep);
+    let open = |one: &Instance| {
+        let loaded = state::load(&spec, |_| None, &saved).expect("a project");
+        state::take(&one.shared, &one.keep, loaded);
+    };
+    // Gone back to in the same instance, it still has its file.
+    open(&one);
+    assert!(one.said(|_| true)["now"]["file"].is_object());
+
+    let other = instance();
+    open(&other);
+    let told = other.said(|s| s["now"]["name"] == "Notes");
+    assert_eq!(told["now"]["file"], Value::Null);
+    other.tell(json!({ "part": { "from": 1.0, "long": 1.0 } }));
+    assert_eq!(
+        other.said(|s| s["trouble"].is_string())["trouble"],
+        "Choose the file again to take another part of it"
+    );
+}
+
+#[test]
+fn the_last_four_files_are_held_whole_and_the_sounds_of_the_rest() {
+    let one = instance();
+    let ids: Vec<Value> = (0..5)
+        .map(|k| {
+            let data = sent(400.0 + 100.0 * f64::from(k));
+            one.tell(json!({ "take": { "name": "Tap", "data": data } }));
+            one.said(|s| s["took"] == true)["now"]["id"].clone()
+        })
+        .collect();
+    for (k, id) in ids.iter().enumerate() {
+        one.tell(json!({ "use": id }));
+        let now = one.said(|s| s["now"]["id"] == *id)["now"].clone();
+        assert_eq!(now["file"].is_object(), k > 0, "file {k}");
+    }
 }

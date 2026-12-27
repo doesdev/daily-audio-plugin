@@ -538,6 +538,22 @@ export const GLASS = {
   shape: Array.from({ length: 160 }, (_, i) =>
     Math.exp(-i / 42) * (0.86 + 0.14 * Math.cos(i / 4.5)))
 }
+// One cut out of a file of ten seconds: eight taps of a glass, the
+// second of them played.
+export const FILED = {
+  ...GLASS,
+  id: 'taps',
+  name: 'Taps on a glass',
+  file: {
+    seconds: 10,
+    from: 2,
+    long: 1.5,
+    shape: Array.from({ length: 960 }, (_, i) => {
+      const at = (i / 96 + 0.55) % 1.27
+      return Math.exp(-at * 4) * (0.55 + 0.4 * Math.sin(i / 130) ** 2)
+    })
+  }
+}
 export const soundTold = (more = {}) => ['tell', {
   type: 'side',
   data: {
@@ -1274,6 +1290,23 @@ export const SCENES = [
     page: 'sound',
     steps: [
       soundTold({ now: GLASS }), ['click', '.kit-open-sound'], ['away']
+    ]
+  },
+  // One cut out of a longer file, which is drawn whole over it.
+  {
+    name: 'sound-file',
+    page: 'sound',
+    steps: [
+      soundTold({ now: FILED }), ['click', '.kit-open-sound'], ['away']
+    ]
+  },
+  // Its end with a hand on it.
+  {
+    name: 'sound-file-held',
+    page: 'sound',
+    steps: [
+      soundTold({ now: FILED }), ['click', '.kit-open-sound'],
+      ['pressAt', '.kit-sound-file', [0.35, 0.5], -30]
     ]
   },
   {
