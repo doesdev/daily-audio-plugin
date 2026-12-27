@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo, A/B and Match from the kit, Mix to set how much goes out, and Hear on each bus: the mix, the bus as found, as sent, or everything without it. Match rests while one bus is heard alone. Forgotten when the editor closes, as everywhere in the kit."
+      "note": "Undo, redo, A/B and Match from the kit, Mix to set how much goes out, and Hear on each bus: the mix, the bus as found, as sent, or everything without it. Match rests while one bus is heard alone. A and B and undo are saved with the project."
     },
     "explains": {
       "verdict": "meets",

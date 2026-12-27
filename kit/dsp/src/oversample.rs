@@ -25,6 +25,13 @@
 //!   something else (Undertow's bias) gets it at the high rate and
 //!   as late as the sound itself is by then.
 //!
+//! Those are filters with no turn of phase, and half their length is
+//! their delay. `Filters::Soon` is another set for playing, with next
+//! to none: 5 samples, at every rate alike. What it costs is a turn of
+//! phase in what the bend adds, nothing to speak of to 5 kHz and more
+//! toward the top, and never in the sound itself, which the first
+//! promise keeps out of the filters whichever set it is.
+//!
 //! Each doubling is one half-band filter: every other tap of it is
 //! nought, so going up costs one sum a pair of samples and coming
 //! down the same. The sums are laid out as eight running totals side
@@ -126,6 +133,152 @@ pub(crate) fn design(stage: usize, down_db: f64) -> Taps {
         coef[len - 1 - k] = (h * scale) as f32;
     }
     Taps { coef, len, m }
+}
+
+/// Which filters a bend runs between (`docs/quality.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Filters {
+    /// No turn of phase, and 80 dB down.
+    #[default]
+    Playing,
+    /// No turn of phase, 130 dB down, and later for it.
+    Rendering,
+    /// Next to no delay, and 80 dB down: what the bend adds is turned
+    /// toward the top.
+    Soon,
+}
+
+impl Filters {
+    /// What a render gets is never the soonest: it has the time.
+    pub fn of(rendering: bool, soon: bool) -> Self {
+        match (rendering, soon) {
+            (true, _) => Self::Rendering,
+            (_, true) => Self::Soon,
+            _ => Self::Playing,
+        }
+    }
+}
+
+impl From<bool> for Filters {
+    fn from(rendering: bool) -> Self {
+        Self::of(rendering, false)
+    }
+}
+
+// The most links a chain has, both its halves together.
+const LINKS: usize = 6;
+// How long the slowest link takes to forget, in plain samples: to 80 dB.
+const FORGETS: u32 = 64;
+
+// One half-band filter with the least delay there is: two chains of
+// all-passes, every other link of `coef` in each, one chain a sample
+// after the other. Under a quarter of the rate they agree, and over it
+// they are opposite and cancel.
+#[derive(Clone, Copy)]
+struct Chain {
+    coef: [f32; LINKS],
+    len: usize,
+    // How late it is far under its edge, in samples at the higher rate.
+    late: f64,
+}
+
+// The elliptic one for the stage that doubles from `stage` up, which is
+// the shortest there is for how far down it holds what it stops. Its
+// poles from the theta functions' own series, after Valenzuela and
+// Constantinides, 1983.
+fn chain(stage: usize, down_db: f64) -> Chain {
+    use std::f64::consts::PI;
+    let edge = EDGE / (2 << stage) as f64;
+    let k = (PI * edge).tan().powi(2);
+    let root = (1.0 - k * k).sqrt().sqrt();
+    let e = 0.5 * (1.0 - root) / (1.0 + root);
+    let q = e * (1.0 + e.powi(4) * (2.0 + e.powi(4) * (15.0 + 150.0 * e.powi(4))));
+    let power = 10f64.powf(-down_db / 10.0);
+    let a = power / (1.0 - power);
+    let order = ((a * a / 16.0).ln() / q.ln()).ceil().max(3.0) as usize | 1;
+    let len = ((order - 1) / 2).min(LINKS);
+    let mut coef = [0.0f32; LINKS];
+    let mut late = 0.5;
+    for (c, coef) in coef.iter_mut().enumerate().take(len) {
+        let turn = (c + 1) as f64 * PI / order as f64;
+        let sign = |i: i32| if i % 2 == 0 { 1.0 } else { -1.0 };
+        let over: f64 = (0..12)
+            .map(|i| sign(i) * q.powi(i * (i + 1)) * ((2 * i + 1) as f64 * turn).sin())
+            .sum();
+        let under: f64 = (1..12)
+            .map(|i| sign(i) * q.powi(i * i) * (2.0 * i as f64 * turn).cos())
+            .sum();
+        let w = (over * q.powf(0.25) / (0.5 + under)).powi(2);
+        let x = ((1.0 - w * k) * (1.0 - w / k)).sqrt() / (1.0 + w);
+        let at = (1.0 - x) / (1.0 + x);
+        *coef = at as f32;
+        late += (1.0 - at) / (1.0 + at);
+    }
+    Chain { coef, len, late }
+}
+
+// What one chain remembers, on the way up or the way down: for each
+// link what went in last and what came out.
+#[derive(Clone, Copy)]
+struct Links([[f32; 2]; LINKS]);
+
+impl Links {
+    // One sample to each half of the chain.
+    #[inline]
+    fn next(&mut self, chain: &Chain, first: f32, second: f32) -> (f32, f32) {
+        let mut x = [first, second];
+        for (k, (coef, kept)) in chain
+            .coef
+            .iter()
+            .zip(&mut self.0)
+            .enumerate()
+            .take(chain.len)
+        {
+            let x = &mut x[k & 1];
+            let y = coef * (*x - kept[1]) + kept[0];
+            *kept = [*x, y];
+            *x = y;
+        }
+        (x[0], x[1])
+    }
+}
+
+// One doubling through chains: the way up and the way back down.
+#[derive(Clone, Copy)]
+struct Soon {
+    up: Links,
+    down: Links,
+}
+
+impl Soon {
+    const fn new() -> Self {
+        Self {
+            up: Links([[0.0; 2]; LINKS]),
+            down: Links([[0.0; 2]; LINKS]),
+        }
+    }
+}
+
+// Up through each doubling in turn, the bend at the top, and down, as
+// `through` does it.
+fn through_soon(
+    doublings: &mut [Soon],
+    chains: &[Chain],
+    x: f32,
+    bend: &mut impl FnMut(f32) -> f32,
+) -> f32 {
+    let (Some((it, above)), Some((chain, later))) =
+        (doublings.split_first_mut(), chains.split_first())
+    else {
+        return bend(x);
+    };
+    let (a, b) = it.up.next(chain, x, x);
+    let (a, b) = (
+        through_soon(above, later, a, bend),
+        through_soon(above, later, b, bend),
+    );
+    let (b, a) = it.down.next(chain, b, a);
+    0.5 * (a + b)
 }
 
 #[inline(always)]
@@ -247,11 +400,66 @@ fn through(halves: &mut [Half], taps: &[Taps], x: f32, bend: &mut impl FnMut(f32
     half.fall(tap, a, b)
 }
 
-// How long each doubling of a lane to `log2` delays the sound, as its
-// filters alone and with the odd samples padded out: the whole delay
-// in samples at the plain rate, which doublings pad, and how late the
-// newest sample at the top is, in samples there.
-fn delays(taps: &[Taps; MOST], log2: usize) -> (usize, [bool; MOST], usize) {
+// The filters of every doubling, of whichever kind they are.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Copy)]
+enum Set {
+    Straight([Taps; MOST]),
+    Soon([Chain; MOST]),
+}
+
+// How late a lane is by its filters: the whole delay in samples at the
+// plain rate, which doublings pad, how late the newest sample at the top
+// is, in samples there, and for chains, which are late by parts of a
+// sample, the parts that make those two up to whole ones.
+struct Late {
+    whole: usize,
+    pads: [bool; MOST],
+    at_top: usize,
+    parts: [f64; 2],
+}
+
+impl Set {
+    fn new(filters: Filters) -> Self {
+        let straight = |down| Self::Straight(std::array::from_fn(|s| design(s, down)));
+        match filters {
+            Filters::Playing => straight(PLAYING_DB),
+            Filters::Rendering => straight(RENDERING_DB),
+            Filters::Soon => Self::Soon(std::array::from_fn(|s| chain(s, PLAYING_DB))),
+        }
+    }
+
+    fn late(&self, log2: usize) -> Late {
+        match self {
+            Self::Straight(taps) => straight(taps, log2),
+            Self::Soon(chains) => soon(&chains[..log2]),
+        }
+    }
+
+    // The moment of the sound the bend stands at, at every rate: this
+    // many plain samples back, as late as the way up to the highest
+    // makes it.
+    fn stands(&self) -> usize {
+        (0..=MOST)
+            .map(|k| self.late(k).at_top.div_ceil(1 << k))
+            .max()
+            .unwrap_or(0)
+    }
+
+    // How late the latest lane is, once each has waited for that moment.
+    fn latest(&self) -> usize {
+        let stands = self.stands();
+        (0..=MOST)
+            .map(|k| {
+                let late = self.late(k);
+                late.whole + stands - late.at_top.div_ceil(1 << k)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+}
+
+fn straight(taps: &[Taps; MOST], log2: usize) -> Late {
     let mut pads = [false; MOST];
     let (mut below, mut at_top) = (0, 0);
     for s in (0..log2).rev() {
@@ -262,16 +470,61 @@ fn delays(taps: &[Taps; MOST], log2: usize) -> (usize, [bool; MOST], usize) {
         below = own + usize::from(pads[s]) + below / 2;
         at_top += taps[s].m << (log2 - s);
     }
-    (below, pads, at_top)
+    Late {
+        whole: below,
+        pads,
+        at_top,
+        parts: [0.0; 2],
+    }
 }
 
-// The moment of the sound the bend stands at, at every rate: this many
-// plain samples back, as late as the way up to the highest makes it.
-fn stands(taps: &[Taps; MOST]) -> usize {
-    (0..=MOST)
-        .map(|k| delays(taps, k).2.div_ceil(1 << k))
-        .max()
-        .unwrap_or(0)
+fn soon(chains: &[Chain]) -> Late {
+    let top = chains.len();
+    let mut late = Late {
+        whole: 0,
+        pads: [false; MOST],
+        at_top: 0,
+        parts: [0.0; 2],
+    };
+    if top == 0 {
+        return late;
+    }
+    let (mut all, mut up) = (0.0, 0.0);
+    for (s, chain) in chains.iter().enumerate() {
+        // Coming down, the later of the two samples is the one that is
+        // there, so half a sample of it is had back.
+        all += (chain.late - 0.5) / (1 << s) as f64;
+        up += chain.late * (1 << (top - 1 - s)) as f64;
+    }
+    // One link before the way up brings the bend to a whole sample at the
+    // top, so that another rate can take over from it there, and one
+    // after the way down brings the sound to a whole one at the plain
+    // rate. A link does that well for no less than half a sample.
+    let turns = (1 << top) as f64;
+    let before = ((up + 0.5 * turns).ceil() - up) / turns;
+    let whole = (all + before + 0.5).ceil();
+    late.parts = [before, whole - all - before];
+    late.whole = whole as usize;
+    late.at_top = ((up + before * turns).round() as usize + 1).saturating_sub(1 << top);
+    late
+}
+
+// What the doublings of a lane remember. One kind or the other and not
+// both side by side: a plugin holds several of these, and what it holds
+// is made on the stack of whoever loads it.
+// The larger kind cannot be boxed: a lane is made anew on the audio
+// thread at every change of rate.
+#[allow(clippy::large_enum_variant)]
+#[derive(Clone, Copy)]
+enum Doublings {
+    Straight([Half; MOST]),
+    Soon {
+        each: [Soon; MOST],
+        // The links that make a chain's delay up to a whole one, before
+        // the way up and after the way down: how far each goes, what
+        // went in last and what came out.
+        parts: [[f32; 3]; 2],
+    },
 }
 
 // The bend at one rate, with everything it needs to stand in for
@@ -280,7 +533,7 @@ fn stands(taps: &[Taps; MOST]) -> usize {
 struct Lane<T> {
     log2: usize,
     rate: f32,
-    halves: [Half; MOST],
+    doublings: Doublings,
     // How long the sound waits before it goes up, in plain samples, so
     // that at every rate the bend stands at the same moment of it.
     wait: usize,
@@ -303,27 +556,40 @@ struct Lane<T> {
 }
 
 impl<T: Bend> Lane<T> {
-    fn new(taps: &[Taps; MOST], log2: usize, latest: usize, rate: f32, mut inner: T) -> Self {
-        let (delay, pads, at_top) = delays(taps, log2);
+    fn new(set: &Set, log2: usize, latest: usize, rate: f32, mut inner: T) -> Self {
+        let Late {
+            whole: delay,
+            pads,
+            at_top,
+            parts,
+        } = set.late(log2);
         let up = at_top.div_ceil(1 << log2);
-        let wait = stands(taps) - up;
+        let wait = set.stands() - up;
         let lag = latest - delay - wait;
-        let mut halves = [Half::new(); MOST];
-        for (half, pad) in halves.iter_mut().zip(pads) {
-            half.pad = pad;
-        }
+        let doublings = match set {
+            Set::Straight(_) => Doublings::Straight(pads.map(|pad| Half { pad, ..Half::new() })),
+            Set::Soon(_) => Doublings::Soon {
+                each: [Soon::new(); MOST],
+                parts: parts.map(|part| [((1.0 - part) / (1.0 + part)) as f32, 0.0, 0.0]),
+            },
+        };
         let rate = rate * (1 << log2) as f32;
         inner.retune(rate);
+        // A chain rings on, where a filter with no turn is simply full.
+        let rings = match set {
+            Set::Soon(_) if log2 > 0 => FORGETS,
+            _ => 0,
+        };
         Self {
             log2,
             rate,
-            halves,
+            doublings,
             pad: [0.0; PAD],
             pad_at: 0,
             wait,
             turn: ((1 << log2) - ((up << log2) - at_top)) as u32,
-            rises: 2 * up as u32,
-            falls: (2 * (delay - up) + lag) as u32 + 2,
+            rises: 2 * up as u32 + rings,
+            falls: (2 * (delay - up) + lag) as u32 + 2 + rings,
             lag,
             side: [0.0; SIDE],
             side_at: 0,
@@ -338,7 +604,7 @@ impl<T: Bend> Lane<T> {
     #[inline]
     fn run(
         &mut self,
-        taps: &[Taps; MOST],
+        set: &Set,
         x: f32,
         side: f32,
         f: &mut impl FnMut(&mut T, f32, f32) -> f32,
@@ -350,7 +616,7 @@ impl<T: Bend> Lane<T> {
                 let step = (side - self.side_was) / (1 << log2) as f32;
                 let mut now = self.side_was;
                 let Self {
-                    halves,
+                    doublings,
                     side: ring,
                     side_at,
                     side_lag,
@@ -366,7 +632,26 @@ impl<T: Bend> Lane<T> {
                     *side_at = (*side_at + 1) % SIDE;
                     f(inner, x, met) - x
                 };
-                through(&mut halves[..log2], &taps[..log2], x, &mut bend)
+                match (doublings, set) {
+                    (Doublings::Straight(halves), Set::Straight(taps)) => {
+                        through(&mut halves[..log2], &taps[..log2], x, &mut bend)
+                    }
+                    (Doublings::Soon { each, parts }, Set::Soon(chains)) => {
+                        let link = |[go, was, gone]: &mut [f32; 3], x: f32| {
+                            let y = *go * (x - *gone) + *was;
+                            (*was, *gone) = (x, y);
+                            y
+                        };
+                        let [before, after] = parts;
+                        let x = link(before, x);
+                        link(
+                            after,
+                            through_soon(&mut each[..log2], &chains[..log2], x, &mut bend),
+                        )
+                    }
+                    // A lane is made of the set it is run with.
+                    _ => bend(x),
+                }
             }
         };
         self.side_was = side;
@@ -393,7 +678,7 @@ const HANDS: u32 = 3;
 #[inline(never)]
 fn hand_over<T: Bend>(
     (now, coming): (&mut Lane<T>, &mut Lane<T>),
-    taps: &[Taps; MOST],
+    set: &Set,
     step: u32,
     here: (f32, f32),
     there: (f32, f32),
@@ -409,7 +694,7 @@ fn hand_over<T: Bend>(
     let copy_at = shared(now) - if slower { half } else { 0 };
     let mut turn = step << now.log2;
     let mut copy = None;
-    let heard = now.run(taps, here.0, here.1, &mut |inner, x, side| {
+    let heard = now.run(set, here.0, here.1, &mut |inner, x, side| {
         turn += 1;
         if slower && turn == copy_at {
             let mut stood = *inner;
@@ -431,7 +716,7 @@ fn hand_over<T: Bend>(
 
     let begin_at = shared(coming) + if slower { 0 } else { half };
     let mut turn = step << coming.log2;
-    coming.run(taps, there.0, there.1, &mut |inner, x, side| {
+    coming.run(set, there.0, there.1, &mut |inner, x, side| {
         turn += 1;
         if turn < begin_at {
             return x;
@@ -465,7 +750,7 @@ enum Phase {
 #[derive(Clone, Copy)]
 pub struct Oversampled<T: Bend> {
     rate: f32,
-    taps: [Taps; MOST],
+    set: Set,
     latest: usize,
     now: Lane<T>,
     coming: Lane<T>,
@@ -481,21 +766,17 @@ pub struct Oversampled<T: Bend> {
 }
 
 impl<T: Bend> Oversampled<T> {
-    /// `inner` as made for `rate`. `rendering` picks the steeper
-    /// filters, which keep more out and are later for it. Works out
-    /// its filters here, so never on the audio thread.
-    pub fn new(rate: f32, rendering: bool, inner: T) -> Self {
-        let down = match rendering {
-            true => RENDERING_DB,
-            false => PLAYING_DB,
-        };
-        let mut taps = [design(0, down); MOST];
-        (1..MOST).for_each(|s| taps[s] = design(s, down));
-        let latest = (0..=MOST).map(|k| delays(&taps, k).0).max().unwrap_or(0);
-        let now = Lane::new(&taps, 0, latest, rate, inner);
+    /// `inner` as made for `rate`, run between `filters`: true is a
+    /// render's, which keep more out and are later for it, and false
+    /// those for playing. Works them out here, so never on the audio
+    /// thread.
+    pub fn new(rate: f32, filters: impl Into<Filters>, inner: T) -> Self {
+        let set = Set::new(filters.into());
+        let latest = set.latest();
+        let now = Lane::new(&set, 0, latest, rate, inner);
         Self {
             rate,
-            taps,
+            set,
             latest,
             now,
             coming: now,
@@ -531,7 +812,7 @@ impl<T: Bend> Oversampled<T> {
     /// Forgets the sound so far. The rate stays.
     pub fn reset(&mut self, f: impl Fn(&mut T)) {
         let inner = self.now.inner;
-        self.now = Lane::new(&self.taps, self.now.log2, self.latest, self.rate, inner);
+        self.now = Lane::new(&self.set, self.now.log2, self.latest, self.rate, inner);
         f(&mut self.now.inner);
         self.coming = self.now;
         self.phase = Phase::Steady;
@@ -559,13 +840,13 @@ impl<T: Bend> Oversampled<T> {
             self.now.side_was = side;
         }
         if matches!(self.phase, Phase::Steady) && log2 != self.now.log2 {
-            self.coming = Lane::new(&self.taps, log2, self.latest, self.rate, self.now.inner);
+            self.coming = Lane::new(&self.set, log2, self.latest, self.rate, self.now.inner);
             self.phase = match self.coming.rises {
                 0 => Phase::Handing(HANDS),
                 rises => Phase::Rising(rises),
             };
         }
-        let taps = &self.taps;
+        let set = &self.set;
         self.dry[self.dry_at] = x;
         self.beside[self.dry_at] = side;
         let back = |by: usize| (self.dry_at + PAD - by) % PAD;
@@ -584,19 +865,19 @@ impl<T: Bend> Oversampled<T> {
         };
         if let Phase::Handing(left) = self.phase {
             let lanes = (&mut self.now, &mut self.coming);
-            let heard = hand_over(lanes, taps, HANDS - left, here, there, &mut f);
+            let heard = hand_over(lanes, set, HANDS - left, here, there, &mut f);
             self.phase = match left {
                 0 | 1 => Phase::Filling(self.coming.falls + self.coming.inner.takes_in() as u32),
                 _ => Phase::Handing(left - 1),
             };
             return whole(&self.now, heard);
         }
-        let heard = self.now.run(taps, here.0, here.1, &mut f);
+        let heard = self.now.run(set, here.0, here.1, &mut f);
         let heard = whole(&self.now, heard);
         match self.phase {
             Phase::Steady | Phase::Handing(_) => heard,
             Phase::Rising(left) => {
-                self.coming.run(taps, there.0, there.1, &mut |_, x, _| x);
+                self.coming.run(set, there.0, there.1, &mut |_, x, _| x);
                 self.phase = match left {
                     0 | 1 => Phase::Handing(HANDS),
                     _ => Phase::Rising(left - 1),
@@ -604,7 +885,7 @@ impl<T: Bend> Oversampled<T> {
                 heard
             }
             Phase::Filling(left) => {
-                self.coming.run(taps, there.0, there.1, &mut f);
+                self.coming.run(set, there.0, there.1, &mut f);
                 self.phase = match left {
                     0 | 1 => Phase::Crossing(CROSS),
                     _ => Phase::Filling(left - 1),
@@ -612,7 +893,7 @@ impl<T: Bend> Oversampled<T> {
                 heard
             }
             Phase::Crossing(left) => {
-                let next = self.coming.run(taps, there.0, there.1, &mut f);
+                let next = self.coming.run(set, there.0, there.1, &mut f);
                 let next = whole(&self.coming, next);
                 let across = 1.0 - left as f32 / CROSS as f32;
                 self.phase = match left {
@@ -1095,12 +1376,14 @@ mod tests {
         (4.0 * (re * re + im * im).sqrt() / x.len() as f64) as f32
     }
 
+    const SETS: [Filters; 3] = [Filters::Playing, Filters::Rendering, Filters::Soon];
+
     #[test]
     fn a_bend_that_does_nothing_gives_back_the_very_samples_late() {
         // Not nearly: bit for bit, at every rate and through a change
         // of rate, since only what a bend adds meets a filter.
         let input = sine(1000.0, 6000);
-        for rendering in [false, true] {
+        for rendering in SETS {
             for log2 in 0..=MOST {
                 let mut over = Oversampled::new(RATE, rendering, Wire);
                 let late = over.delay();
@@ -1112,7 +1395,7 @@ mod tests {
                     assert_eq!(
                         out[i].to_bits(),
                         input[i - late].to_bits(),
-                        "rendering {rendering}, log2 {log2}, sample {i}"
+                        "{rendering:?}, log2 {log2}, sample {i}"
                     );
                 }
             }
@@ -1154,18 +1437,101 @@ mod tests {
     }
 
     #[test]
+    fn the_soonest_filters_have_next_to_no_delay_at_any_rate() {
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            assert_eq!(Oversampled::new(rate, Filters::Soon, Wire).delay(), 5);
+        }
+    }
+
+    // How loud what a bend adds comes out and how far round it is, in
+    // degrees, against the sound as late as it is told: a gain is the
+    // plainest bend, and what it adds is the sound itself, less.
+    fn added(filters: Filters, log2: usize, hz: f32) -> (f32, f32) {
+        let n = 48_000;
+        let input = sine(hz, n);
+        let mut over = Oversampled::new(RATE, filters, Wire);
+        let out: Vec<f32> = input
+            .iter()
+            .map(|x| over.next(*x, 0.0, log2, |_, x, _| x * 0.5))
+            .collect();
+        let late = over.delay();
+        let (re, im) = (n / 2..n).fold((0.0f64, 0.0f64), |(re, im), i| {
+            let turn = std::f64::consts::TAU * hz as f64 * (i - late) as f64 / RATE as f64;
+            let more = (input[i - late] - out[i]) as f64;
+            (re + more * turn.sin(), im + more * turn.cos())
+        });
+        let level = 2.0 * re.hypot(im) / (n / 4) as f64;
+        (db(level as f32), im.atan2(re).to_degrees() as f32)
+    }
+
+    #[test]
+    fn with_the_soonest_filters_what_is_added_is_level_and_turned_only_at_the_top() {
+        // How far round it may be, at each pitch: what is told of it in
+        // `docs/quality.md`.
+        let cases = [(100.0, 0.1), (1000.0, 0.2), (5000.0, 3.0), (10_000.0, 20.0)];
+        for log2 in 1..=MOST {
+            for (hz, most) in cases {
+                let (level, turned) = added(Filters::Soon, log2, hz);
+                assert!(level.abs() < 0.02, "log2 {log2}, {hz} Hz: {level} dB");
+                assert!(
+                    turned.abs() < most,
+                    "log2 {log2}, {hz} Hz: {turned} degrees"
+                );
+            }
+            // To the top of the band it is at its level all the same.
+            let (level, _) = added(Filters::Soon, log2, 20_000.0);
+            assert!(level.abs() < 0.02, "log2 {log2}, 20 kHz: {level} dB");
+        }
+    }
+
+    #[test]
+    fn mixed_with_the_dry_the_soonest_filters_leave_no_dips() {
+        // Half of the sound and half of it bent, as a Mix does it, the
+        // sound waiting as long as is told: at no pitch is it off by
+        // more than what is turned of what was added, and that with a
+        // full tone driven well into the curve, where a filter the sound
+        // went through whole would take a bite out of the top of any.
+        for log2 in 0..=MOST {
+            for hz in [60.0, 1000.0, 5000.0, 10_000.0, 15_000.0, 20_000.0] {
+                let level = |filters: Filters| {
+                    let input = sine(hz, 24_000);
+                    let mut over = Oversampled::new(RATE, filters, Wire);
+                    let late = over.delay();
+                    let out: Vec<f32> = (0..input.len())
+                        .map(|i| {
+                            let bent =
+                                over.next(input[i], 0.0, log2, |_, x, _| (1.5 * x).tanh() / 1.5);
+                            let dry = if i < late { 0.0 } else { input[i - late] };
+                            0.5 * dry + 0.5 * bent
+                        })
+                        .collect();
+                    db(part(&out[8000..], hz))
+                };
+                let off = level(Filters::Soon) - level(Filters::Playing);
+                let most = [(20_000.0, 3.0), (15_000.0, 1.5), (0.0, 0.2)]
+                    .into_iter()
+                    .find(|(from, _)| hz >= *from)
+                    .map_or(0.0, |(_, most)| most);
+                assert!(off.abs() < most, "log2 {log2}, {hz} Hz: {off:.2} dB");
+            }
+        }
+    }
+
+    #[test]
     fn a_second_signal_arrives_with_the_sound() {
         // The bend gives back the second signal alone, so what comes
         // out shows when it got there.
         let side = sine(300.0, 6000);
-        for log2 in 0..=MOST {
-            let mut over = Oversampled::new(RATE, true, Wire);
+        for (log2, filters) in (0..=MOST).flat_map(|k| SETS.map(|set| (k, set))) {
+            let mut over = Oversampled::new(RATE, filters, Wire);
             let out: Vec<f32> = side
                 .iter()
                 .map(|s| over.next(0.0, *s, log2, |_, _, side| side))
                 .collect();
             let off = apart(&side, &out, over.delay(), 2000);
-            assert!(off < 2e-3, "log2 {log2}: {off}");
+            // Met to a part of a sample at the top rate.
+            let most = if filters == Filters::Soon { 0.02 } else { 2e-3 };
+            assert!(off < most, "{filters:?}, log2 {log2}: {off}");
         }
     }
 
@@ -1189,7 +1555,7 @@ mod tests {
     // when the two have crossed: the worst of every change there is.
     fn thrown<T: Bend>(bend: T, input: &[f32], f: impl Fn(&mut T, f32) -> f32) -> (f32, String) {
         let at = input.len() - 2_800;
-        let run = |rendering: bool, first: usize, to: usize| -> Vec<f32> {
+        let run = |rendering: Filters, first: usize, to: usize| -> Vec<f32> {
             let mut over = Oversampled::new(RATE, rendering, bend);
             let out = input.iter().enumerate().map(|(i, x)| {
                 let log2 = if i < at { first } else { to };
@@ -1198,7 +1564,7 @@ mod tests {
             out.collect()
         };
         let mut worst = (f32::MIN, String::new());
-        for rendering in [false, true] {
+        for rendering in SETS {
             for to in 0..=MOST {
                 let held = run(rendering, to, to);
                 for from in (0..=MOST).filter(|from| *from != to) {
@@ -1207,7 +1573,7 @@ mod tests {
                         .map(|i| (changed[i] - held[i]).abs())
                         .fold(0.0, f32::max);
                     if db(off) > worst.0 {
-                        worst = (db(off), format!("rendering {rendering}, {from} to {to}"));
+                        worst = (db(off), format!("{rendering:?}, {from} to {to}"));
                     }
                 }
             }
@@ -1314,7 +1680,7 @@ mod tests {
 
     // A sine at 5 kHz driven four times over into `tanh`: its ninth
     // harmonic is at 45 kHz, which at the plain rate folds to 3 kHz.
-    fn folded(log2: usize, rendering: bool) -> f32 {
+    fn folded(log2: usize, rendering: impl Into<Filters>) -> f32 {
         let input = sine(5000.0, 48_000);
         let mut over = Oversampled::new(RATE, rendering, Wire);
         let out: Vec<f32> = input
@@ -1338,6 +1704,11 @@ mod tests {
         for (log2, rendering, most) in cases.into_iter().chain(fine) {
             let left = folded(log2, rendering);
             assert!(left < most, "log2 {log2}, rendering {rendering}: {left}");
+        }
+        // The soonest keep as much out as the others for playing.
+        for (log2, _, most) in cases {
+            let left = folded(log2, Filters::Soon);
+            assert!(left < most, "log2 {log2}, the soonest: {left}");
         }
     }
 
@@ -2011,6 +2382,22 @@ mod tests {
         }
     }
 
+    #[test]
+    #[ignore = "prints how far round the soonest filters turn what is added"]
+    fn how_far_round_the_soonest_turn() {
+        for log2 in 1..=MOST {
+            for hz in [
+                500.0, 2000.0, 5000.0, 8000.0, 10_000.0, 12_000.0, 15_000.0, 20_000.0,
+            ] {
+                let (level, turned) = added(Filters::Soon, log2, hz);
+                println!(
+                    "x{}, {hz} Hz: {level:.3} dB, {turned:.1} degrees",
+                    1 << log2
+                );
+            }
+        }
+    }
+
     // Not a test of anything: prints what each rate costs, for
     // `docs/performance.md`.
     // `cargo test --release -p kit-dsp what_each_rate_costs -- --ignored --nocapture`
@@ -2018,7 +2405,7 @@ mod tests {
     #[ignore]
     fn what_each_rate_costs() {
         let input = sine(1000.0, 480_000);
-        for rendering in [false, true] {
+        for rendering in SETS {
             for log2 in 0..=MOST {
                 let cost = |valve: bool| {
                     let mut over = Oversampled::new(RATE, rendering, Tube::new(RATE));
@@ -2036,7 +2423,7 @@ mod tests {
                     began.elapsed().as_secs_f64() / 10.0 * 100.0
                 };
                 println!(
-                    "rendering {rendering}, x{}: filters {:.3}% of a core; with a valve {:.3}%",
+                    "{rendering:?}, x{}: filters {:.3}% of a core; with a valve {:.3}%",
                     1 << log2,
                     cost(false),
                     cost(true)

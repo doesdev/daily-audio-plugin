@@ -61,7 +61,7 @@ At the top right, the arrows undo and redo your changes (Ctrl+Z and Ctrl+Shift+Z
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are saved with it too.
 
 ## The settings
 
@@ -150,6 +150,20 @@ What you hear from Second Wind is not changed. **Send level** is how loud it is 
 What is sent lines up with the song by itself. It can arrive a little late, by Second Wind's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Second Wind start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Second Wind alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Second Wind's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

@@ -36,6 +36,6 @@ An instrument, plugin or published patch whose overtones are each pulled onto a 
 - **Presets.** Chromaphone 3 has over a thousand and Harmor ships hundreds; Fall In has eleven, one for each thing worth hearing it do.
 - **Depth.** Chromaphone has two layers of two coupled resonators, a mallet and noise exciter and effects; Harmor has two parts and a whole additive engine. Fall In has one body a key and the pull, on purpose, and nothing after it.
 - **A sound of your own.** Twelve overtones of it are struck, those heard most, and not the hit it began with or its noise. A bell or a gong comes back as itself; a drum loses its slap.
-- **The kit's own gaps** (`docs/design.md`): A and B and the undo history are forgotten when the editor closes, and nothing moves a setting for you.
+- **The kit's own gaps** (`docs/design.md`): nothing moves a setting for you.
 
 Where it is over: neither leader draws where each overtone is. Fall In's picture is the ladder of a note's harmonics with every overtone's path onto it drawn from the settings by the same rule the sound follows, and each overtone of the last note struck where it is now.

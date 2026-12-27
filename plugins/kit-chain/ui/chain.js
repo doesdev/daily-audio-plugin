@@ -6,9 +6,9 @@
 // A place is where in the chain something goes: `{ at }` for the main
 // road, `{ split, lane, at }` for a lane of the split with that key.
 
-export const MOST = 12
+export const MOST = 64
 export const MOST_SPLITS = 4
-export const MOST_LANES = 4
+export const MOST_LANES = 8
 export const HANDS = 16
 
 export const EMPTY = { form: 1, steps: [], hands: [], solo: null, last: 0 }
@@ -25,6 +25,7 @@ const FRESH = {
   trim: 0,
   hears: 0,
   alone: false,
+  notes: true,
   mix: { bands: 1, at: [1000], much: [1] }
 }
 // A chain in words that are the same for two that sound the same, but
@@ -34,9 +35,10 @@ export const wordsOf = ({ steps, hands }) => {
   const mix = ({ bands, at, much }) =>
     [bands, at.slice(0, bands - 1), much.slice(0, bands === 1 ? 1 : bands + 1)]
   const one = (step) => {
-    const { on, match, trim, hears, alone, ...rest } = { ...FRESH, ...step }
+    const { on, match, trim, hears, alone, notes, ...rest } =
+      { ...FRESH, ...step }
     return [step.key, step.clap ?? step.vst3 ?? nameOf(step), on, match, trim,
-      hears, alone, mix(rest.mix)]
+      hears, alone, notes, mix(rest.mix)]
   }
   const item = (it) => isSplit(it)
     ? [it.key, it.split, it.at, it.lanes.map((lane) => lane.steps.map(one))]
@@ -217,8 +219,9 @@ export const changed = (chain, key, to) => ({
 // ---- splits
 
 export const PARTED = [
-  ['alike', 'Side by side', ['One', 'Two', 'Three', 'Four']],
-  ['pitch', 'By pitch', ['Lows', 'Low mids', 'High mids', 'Highs']],
+  ['alike', 'Side by side',
+    ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight']],
+  ['pitch', 'By pitch', []],
   ['sides', 'Middle and sides', ['Middle', 'Sides']],
   ['hits', 'Hits and the rest', ['Hits', 'What follows']]
 ]
@@ -226,14 +229,31 @@ const kindOf = (how) => PARTED.find(([kind]) => kind === how) ?? PARTED[0]
 
 export const splitName = ({ split }) => kindOf(split)[1]
 
-export const laneName = ({ split, lanes }, lane) => {
-  const names = kindOf(split)[2]
-  if (split !== 'pitch') return names[lane]
-  return [['Lows', 'Highs'], ['Lows', 'Mids', 'Highs']][lanes.length - 2]
-    ?.[lane] ?? names[lane]
-}
+// What the lanes of a split by pitch are called, and where they end
+// until they are moved, for two of them and up.
+const PITCHES = [
+  ['Lows', 'Highs'],
+  ['Lows', 'Mids', 'Highs'],
+  ['Lows', 'Low mids', 'High mids', 'Highs'],
+  ['Lows', 'Low mids', 'Mids', 'High mids', 'Highs'],
+  ['Deep lows', 'Lows', 'Low mids', 'High mids', 'Highs', 'Top'],
+  ['Deep lows', 'Lows', 'Low mids', 'Mids', 'High mids', 'Highs', 'Top'],
+  ['Deep lows', 'Lows', 'Low mids', 'Mids', 'High mids', 'Low highs', 'Highs',
+    'Top']
+]
+const BORDERS = [
+  [1000],
+  [250, 2500],
+  [150, 800, 4000],
+  [120, 500, 2000, 6000],
+  [80, 250, 800, 2500, 8000],
+  [60, 150, 400, 1200, 3500, 9000],
+  [60, 120, 300, 700, 1800, 4500, 10000]
+]
 
-const BORDERS = [[1000], [250, 2500], [150, 800, 4000]]
+export const laneName = ({ split, lanes }, lane) => split === 'pitch'
+  ? PITCHES[lanes.length - 2][lane]
+  : kindOf(split)[2][lane]
 
 // `lanes` made `count` long: what was in those that go is put at the
 // end of the last that stays.

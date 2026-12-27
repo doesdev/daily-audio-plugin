@@ -20,6 +20,10 @@
 //! One stray teaches nothing. What is well off the usual level is
 //! learned from only when it comes twice running, the same way, which
 //! is the part having changed and not the player having slipped.
+//!
+//! When a hit usually lands is kept as well, for each hit by itself and
+//! finer than a cell, so that one can be told to be early or late
+//! (`hits`). Nothing is moved by it: it is there to be shown.
 
 /// How many cells a round is cut into.
 pub const CELLS: usize = 2048;
@@ -51,6 +55,43 @@ const STARTS_DB: f32 = 1.5;
 const KEPT: usize = AHEAD * 2 + 1;
 // What is loaded counts as having been heard this many times.
 const LOADED: u8 = 4;
+
+/// How many hits of a round are told from one another.
+pub const HITS: usize = 64;
+/// How early or late a hit may be and be the usual one, in ticks.
+pub const MOST_LATE: f32 = 40.0;
+// A hit is a rise over all of this many ticks before it, which is
+// longer than a low note takes from one of its peaks to the next.
+const QUIET: usize = 14;
+// That stretch ends this long before the hit, so that a bowed or a
+// plucked note, which takes a while to be there, is one too.
+const COMING: usize = 8;
+// And the next one is no sooner after it than this, in ticks.
+const APART: f64 = 25.0;
+// Off by more than this, in ticks, it is learned from when it comes
+// twice and not once.
+const SLIPPED: f32 = 12.0;
+
+// A hit there usually is: where, in cells, how many rounds that was
+// learned from, how many it has now been missing for, which way it
+// slipped the last time if it did, and how late it was then, in ticks,
+// once that can be said.
+#[derive(Clone, Copy)]
+struct Hit {
+    at: f64,
+    rounds: u8,
+    missing: u8,
+    slipped: i8,
+    late: Option<f32>,
+}
+
+const NO_HIT: Hit = Hit {
+    at: 0.0,
+    rounds: 0,
+    missing: 0,
+    slipped: 0,
+    late: None,
+};
 
 /// What to do about what is not usual.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,6 +140,15 @@ pub struct Habit {
     // How far back and on of a moment the level usual was read from,
     // in cells, when it was last.
     read: (usize, usize),
+    // The hits there usually are, the first `many` of them, and how
+    // many ticks ago the last one there was landed.
+    hits: Box<[Hit; HITS]>,
+    many: usize,
+    since: f64,
+    // How far under all that is usual near it the moment last
+    // answered for was, in dB, and whether a hit usually begins near it.
+    under: f32,
+    starting: bool,
     // What the picture shows: each column's level and gain this time.
     pub shown: [(f32, f32); COLUMNS],
 }
@@ -137,6 +187,11 @@ impl Habit {
             new: false,
             changed: false,
             read: (0, 0),
+            hits: Box::new([NO_HIT; HITS]),
+            many: 0,
+            since: f64::MAX,
+            under: 0.0,
+            starting: false,
             shown: [(FLOOR_DB, 0.0); COLUMNS],
         }
     }
@@ -147,6 +202,8 @@ impl Habit {
         self.now.fill(f32::NAN);
         self.cell = None;
         (self.furthest, self.before, self.new) = (0.0, [FLOOR_DB; STRUCK], false);
+        self.since = f64::MAX;
+        (self.under, self.starting) = (0.0, false);
     }
 
     pub fn forget(&mut self) {
@@ -154,7 +211,7 @@ impl Habit {
         self.usual.fill(FLOOR_DB);
         self.rounds.fill(0);
         self.strayed.fill(0);
-        self.known = 0;
+        (self.known, self.many) = (0, 0);
         self.changed = false;
         self.shown.fill((FLOOR_DB, 0.0));
     }
@@ -180,9 +237,104 @@ impl Habit {
         std::mem::take(&mut self.changed)
     }
 
+    /// How far under all that is usual within Slack of it the moment
+    /// last answered for was, in dB: nought where it was as loud as
+    /// usual or louder, where nothing has been heard yet, and while
+    /// the song is stopped. A hit left out reads as how loud it
+    /// usually is over what is there in its place, whatever `Asked`
+    /// says, since a gain is not what it is for: Understudy plays
+    /// something in the hit's place by it.
+    pub fn under(&self) -> f32 {
+        self.under
+    }
+
+    /// Whether a hit usually begins within Slack of the moment last
+    /// answered for: false where nothing has been heard yet and while
+    /// the song is stopped. So that something played in a hit's place
+    /// begins where the hit would have, and not partway down its tail
+    /// because what else is played there has died away first.
+    pub fn starting(&self) -> bool {
+        self.starting
+    }
+
     /// How many rounds have been learned from where it is now.
     pub fn rounds_here(&self) -> u8 {
         self.cell.map_or(0, |cell| self.rounds[cell])
+    }
+
+    /// The hits there usually are, each with where in the round it is,
+    /// from nought to one, and how late it was the last time it came, in
+    /// ticks (under nought, early), once it has come before.
+    pub fn hits(&self) -> impl Iterator<Item = (f64, Option<f32>)> + '_ {
+        self.hits[..self.many]
+            .iter()
+            .map(|hit| (hit.at / CELLS as f64, hit.late))
+    }
+
+    // Whether a hit lands at the moment now leaving: it stands over
+    // all that was there for a while a little before it.
+    fn lands(&self) -> bool {
+        let ago = |ago: usize| self.levels[(self.newest + KEPT - ago) % KEPT];
+        let before = (COMING..COMING + QUIET)
+            .map(|k| ago(AHEAD + k))
+            .fold(FLOOR_DB, f32::max);
+        ago(AHEAD) > before + STRUCK_DB * 2.0
+    }
+
+    // One landed `at` cells into the round, with `per` cells to a tick.
+    fn landed(&mut self, at: f64, per: f64, asked: &Asked) {
+        // How far on from `from` the moment `at` is, the short way round.
+        let from = |from: f64| {
+            let half = CELLS as f64 / 2.0;
+            (at - from + half).rem_euclid(CELLS as f64) - half
+        };
+        let near = self.hits[..self.many]
+            .iter_mut()
+            .map(|hit| ((from(hit.at) / per) as f32, hit))
+            .min_by(|(a, _), (b, _)| a.abs().total_cmp(&b.abs()))
+            .filter(|(late, _)| late.abs() <= MOST_LATE);
+        let Some((late, hit)) = near else {
+            if self.many < HITS {
+                self.hits[self.many] = Hit {
+                    at,
+                    rounds: 1,
+                    ..NO_HIT
+                };
+                self.many += 1;
+            }
+            return;
+        };
+        (hit.late, hit.missing) = (Some(late), 0);
+        let slipped = match late.abs() > SLIPPED {
+            true => late.signum() as i8,
+            false => 0,
+        };
+        let again = slipped == std::mem::replace(&mut hit.slipped, slipped);
+        if asked.kept || (slipped != 0 && !again) {
+            return;
+        }
+        hit.rounds = hit.rounds.saturating_add(1).min(asked.memory.max(1));
+        let moved = late as f64 * per / hit.rounds as f64;
+        hit.at = (hit.at + moved).rem_euclid(CELLS as f64);
+    }
+
+    // A round has gone by: a hit that has not come for as many as
+    // Memory looks back over is not usual any more.
+    fn went_round(&mut self, asked: &Asked) {
+        let mut kept = 0;
+        for k in 0..self.many {
+            let mut hit = self.hits[k];
+            hit.missing = hit.missing.saturating_add(1);
+            // Nothing is said of one that did not come.
+            if hit.missing > 1 {
+                hit.late = None;
+            }
+            if asked.kept || hit.missing <= asked.memory.max(2) {
+                self.hits[kept] = hit;
+                kept += 1;
+            }
+        }
+        self.many = kept;
     }
 
     /// The level usual in a column of the picture, if it is known.
@@ -335,6 +487,7 @@ impl Habit {
     ) -> f32 {
         self.newest = (self.newest + 1) % KEPT;
         self.levels[self.newest] = level.max(FLOOR_DB);
+        (self.under, self.starting) = (0.0, false);
         let Some(at) = at else {
             self.cell = None;
             return 0.0;
@@ -353,6 +506,18 @@ impl Habit {
         let cell = ((at * CELLS as f64) as usize).min(CELLS - 1);
         let slack = asked.slack.min(MOST_SLACK);
         let level = self.loudest(slack * 2, slack * 2 + LEAD);
+        // The end of a round, and not a jump back in the song.
+        if self
+            .cell
+            .is_some_and(|was| was > CELLS * 3 / 4 && cell < CELLS / 4)
+        {
+            self.went_round(asked);
+        }
+        self.since += 1.0;
+        if self.since >= APART && self.lands() {
+            self.since = 0.0;
+            self.landed(at * CELLS as f64, CELLS as f64 / ticks, asked);
+        }
         let cells = |ticks_of: usize| ticks_of as f64 / ticks * CELLS as f64;
         let reach = cells(slack).ceil() as usize;
         self.read = (
@@ -361,6 +526,9 @@ impl Habit {
         );
         let reach = reach.clamp(1, CELLS / 8);
         let off = self.off(cell, level, reach);
+        self.under = off.map_or(0.0, |off| (-off).max(0.0));
+        // As wide as a hit is looked for as new, below.
+        self.starting = self.rounds[cell] > 0 && self.starts(cell, reach + 2 + reach / 4);
         let before = self.before.iter().copied().fold(level, f32::min);
         if level > before + STRUCK_DB {
             self.furthest = 0.0;
@@ -525,6 +693,121 @@ mod tests {
         }
     }
 
+    // How late each hit of a round was said to be, once it was over.
+    fn lateness(rounds: usize, last: &[(usize, f32)], asked: &Asked) -> Vec<Option<f32>> {
+        let mut habit = Habit::new();
+        play(&mut habit, rounds, &BEAT, last, asked);
+        let mut late: Vec<_> = habit.hits().collect();
+        late.sort_by(|a, b| a.0.total_cmp(&b.0));
+        late.into_iter().map(|(_, late)| late).collect()
+    }
+
+    #[test]
+    fn a_hit_is_told_to_be_early_or_late_to_a_millisecond_whatever_its_level() {
+        for (slipped, level) in [(9i32, -12.0), (-7, -12.0), (22, -20.0), (-30, -6.0)] {
+            let mut last = BEAT;
+            last[1] = ((500 + slipped) as usize, level);
+            let late = lateness(4, &last, &asked());
+            assert_eq!(late.len(), 4);
+            let said = late[1].expect("it has come before");
+            assert!((said - slipped as f32).abs() <= 1.0, "{slipped}: {said}");
+            for k in [0, 2, 3] {
+                let said = late[k].expect("it has come before");
+                assert!(said.abs() <= 1.0, "hit {k}: {said}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_note_that_takes_a_while_to_be_there_is_told_as_well() {
+        // Up over 15 ms, out of the end of the one before it.
+        let bowed = |tick: usize, at: usize| {
+            let up = (tick as f32 - at as f32) / 15.0;
+            let tail = -8.0 - 0.04 * tick as f32;
+            tail.max(FLOOR_DB + 50.0 * up.clamp(0.0, 1.0))
+        };
+        let mut habit = Habit::new();
+        for round in 0..5 {
+            let at = if round == 4 { 1_010 } else { 1_000 };
+            for tick in 0..TICKS {
+                let place = Some(tick as f64 / TICKS as f64);
+                habit.next(bowed(tick, at), place, 4.0, TICKS as f64, &asked());
+            }
+        }
+        let late: Vec<_> = habit
+            .hits()
+            .filter(|(at, _)| *at > 0.4 && *at < 0.6)
+            .collect();
+        assert_eq!(late.len(), 1, "{late:?}");
+        let said = late[0].1.expect("it has come before");
+        assert!((said - 10.0).abs() <= 1.0, "{said}");
+    }
+
+    #[test]
+    fn nothing_is_said_of_a_hit_that_came_once_or_did_not_come() {
+        assert!(lateness(0, &BEAT, &asked()).iter().all(Option::is_none));
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        play(&mut habit, 1, &BEAT[..2], &BEAT[..2], &asked());
+        let said: Vec<_> = habit.hits().filter(|(at, _)| *at > 0.45).collect();
+        assert!(said.iter().all(|(_, late)| late.is_none()), "{said:?}");
+        // And in time it is no hit of this part's.
+        play(&mut habit, 5, &BEAT[..2], &BEAT[..2], &asked());
+        assert_eq!(habit.hits().count(), 2);
+    }
+
+    #[test]
+    fn where_a_hit_usually_lands_is_learned_and_one_slip_teaches_nothing() {
+        let mut slipped = BEAT;
+        slipped[1].0 = 530;
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &slipped, &asked());
+        play(&mut habit, 0, &BEAT, &BEAT, &asked());
+        let second = |habit: &Habit| {
+            let mut hits: Vec<_> = habit.hits().collect();
+            hits.sort_by(|a, b| a.0.total_cmp(&b.0));
+            hits[1].1.expect("it has come before")
+        };
+        assert!(second(&habit).abs() <= 1.0, "{}", second(&habit));
+        // Played there from now on, that is where it goes.
+        play(&mut habit, 12, &slipped, &slipped, &asked());
+        assert!(second(&habit).abs() <= 1.5, "{}", second(&habit));
+        // Kept, it stays where it was put.
+        let kept = Asked {
+            kept: true,
+            ..asked()
+        };
+        play(&mut habit, 6, &BEAT, &BEAT, &kept);
+        assert!((second(&habit) + 30.0).abs() <= 2.0, "{}", second(&habit));
+    }
+
+    #[test]
+    fn a_hit_is_as_late_at_any_tempo_and_as_the_tempo_moves() {
+        // The same place in the round, with the round getting shorter:
+        // 9 ms late is 9 ms late in each.
+        let song: Vec<(f32, f64, f64)> = (0..8usize)
+            .flat_map(|round| {
+                let ticks = 2_000 - round * 60;
+                let late = if round == 7 { 9 } else { 0 };
+                let hits = [(0, -6.0), (ticks / 2 + late, -9.0)];
+                (0..ticks).map(move |tick| {
+                    let at = tick as f64 / ticks as f64;
+                    (level(tick, &hits), at, ticks as f64)
+                })
+            })
+            .collect();
+        let mut habit = Habit::new();
+        for k in 0..song.len() {
+            // Where the song is, is said of the moment that leaves.
+            let (_, at, ticks) = song[k.saturating_sub(AHEAD)];
+            habit.next(song[k].0, Some(at), 4.0, ticks, &asked());
+        }
+        let said: Vec<_> = habit.hits().map(|(_, late)| late).collect();
+        assert_eq!(said.len(), 2);
+        let late = said[1].expect("it has come before");
+        assert!((late - 9.0).abs() <= 1.5, "{late}");
+    }
+
     #[test]
     fn what_is_learned_is_written_and_read_back_to_half_a_decibel() {
         let mut habit = Habit::new();
@@ -538,6 +821,88 @@ mod tests {
         again.write(&mut back);
         assert_eq!(bytes, back);
         assert!(bytes.iter().any(|b| *b > 0));
+    }
+
+    fn deepest(x: &[f32]) -> f32 {
+        x.iter().copied().fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn a_hit_left_out_is_told_how_far_under_its_place_it_is() {
+        let left_out = [BEAT[0], BEAT[2], BEAT[3]];
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        let under = unders_after(&mut habit, &left_out);
+        // The second beat is usually at -12 and there is nothing.
+        let at = deepest(&under[480..560]);
+        assert!(at > 40.0, "under by {at}");
+        // And the beats that were played are not under at all.
+        let rest = deepest(&under[0..300]).max(deepest(&under[1_000..1_300]));
+        assert!(rest < 0.5, "the beats played are under by {rest}");
+    }
+
+    #[test]
+    fn a_hit_played_softer_is_told_by_how_much() {
+        let mut softer = BEAT;
+        softer[1].1 = -18.0;
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        let under = unders_after(&mut habit, &softer);
+        let at = deepest(&under[480..600]);
+        assert!((at - 6.0).abs() < 1.0, "under by {at}");
+    }
+
+    #[test]
+    fn a_hit_usually_begins_near_its_place_and_not_down_its_tail() {
+        let mut habit = Habit::new();
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        let starting: Vec<bool> = (0..TICKS)
+            .map(|tick| {
+                habit.next(
+                    level(tick, &BEAT),
+                    Some(tick as f64 / TICKS as f64),
+                    4.0,
+                    TICKS as f64,
+                    &asked(),
+                );
+                habit.starting()
+            })
+            .collect();
+        // The second beat begins at 500: within Slack of it, a hit
+        // begins; 60 ticks down its tail, none does.
+        assert!(starting[498..=508].iter().all(|s| *s), "at the hit");
+        assert!(!starting[560], "down its tail");
+        assert!(!starting[800], "between the hits");
+        habit.next(FLOOR_DB, None, 4.0, TICKS as f64, &asked());
+        assert!(!habit.starting(), "the song stopped");
+        assert!(!Habit::new().starting(), "nothing heard yet");
+    }
+
+    #[test]
+    fn nothing_is_under_where_nothing_has_been_heard_or_the_song_is_stopped() {
+        let mut habit = Habit::new();
+        let under = unders_after(&mut habit, &[]);
+        assert_eq!(deepest(&under), 0.0, "a place not heard yet");
+        play(&mut habit, 4, &BEAT, &BEAT, &asked());
+        habit.next(FLOOR_DB, None, 4.0, TICKS as f64, &asked());
+        assert_eq!(habit.under(), 0.0, "the song stopped");
+    }
+
+    // One round of `last` after whatever `habit` has heard, and how far
+    // under its habit each tick of it was.
+    fn unders_after(habit: &mut Habit, last: &[(usize, f32)]) -> Vec<f32> {
+        (0..TICKS)
+            .map(|tick| {
+                habit.next(
+                    level(tick, last),
+                    Some(tick as f64 / TICKS as f64),
+                    4.0,
+                    TICKS as f64,
+                    &asked(),
+                );
+                habit.under()
+            })
+            .collect()
     }
 
     #[test]

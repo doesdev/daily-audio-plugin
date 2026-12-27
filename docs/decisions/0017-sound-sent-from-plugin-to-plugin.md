@@ -43,6 +43,16 @@ A sidechain has been the host's to route: a second input, fed from another track
 
 4. **Another rate is read at ours**, by a windowed sinc that leaves out what the taker could not hold, 32 samples either side, under a millisecond. With the song to go by, each is asked for the same moment of it. With none, or from a program that has never been at our place in the song, the two are on clocks of their own even where both say 48 kHz: the taker then keeps a little in hand and reads up to a thousandth faster or slower as that runs out or piles up. In one host, at one rate, nothing is resampled and every sample is the one that was sent.
 
+## Since, 2026-12-27
+
+1. **What no plugin sends can be taken too:** a pulse at the song's tempo, and the notes played to the plugin (`kit/core/src/made.rs`). Each is chosen from the same list and known by a number, as a sender is, from a range no plugin is ever given. So there is no new setting and nothing new in a project, and a release from before finds nobody by that number, hears silence and says it is not here. What is made is put where the host's sidechain would be, so a plugin follows it, filters it and lets it be heard as it does a routed one, and the suite holds every plugin with a sidechain to that.
+
+2. **It is a sweep and not a flat signal.** A sidechain here has a filter in front of it, and bands, so what is made has as much in every octave as in any other: whatever a plugin listens to finds something there. It is about 9 dB under full scale, since it can be listened to.
+
+3. **A pulse is worked out from the song's place** and from nothing kept, so it falls on the same sample in a loop, after a jump and in a render. With the song stopped there is none.
+
+4. **How loud each sidechain is taken is a setting of the kit's** (`key_taken`), after all the others, 0 dB and to the bit what it was until it is moved. The leader has one, and a host's own fader for a routed track changes what everybody else hears of it.
+
 ## Not done here
 
 macOS has a mapping of the same kind under another name, and the code is written for it, but it has been run on Windows and nowhere else until CI has.

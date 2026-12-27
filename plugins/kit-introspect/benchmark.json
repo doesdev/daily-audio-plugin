@@ -25,12 +25,12 @@
   ],
   "points": {
     "picture": {
-      "verdict": "under",
-      "note": "Tone, level, distortion, wave, cost and what each move did, from the music and from silent tests side by side, which the leaders do not have. But no two dimensional sweep, no Hammerstein model and no picture of intermodulation, which Plugindoctor has."
+      "verdict": "meets",
+      "note": "Tone, level, distortion, wave, cost and what each move did, from the music, from a file and from silent tests side by side. A waveshape, the powers of a bend to the seventh, two notes together, harmonics by pitch and level, and every pitch out for every pitch in with folding marked. Plugindoctor lets the notes of its tests be set by hand; ours are fixed, but for the level."
     },
     "precision": {
-      "verdict": "under",
-      "note": "Every setting is a kit value: typed, stepped, fine with Shift, and pointing at the picture reads it there. But no picture can be zoomed, where nearly every one of Plugindoctor's can."
+      "verdict": "meets",
+      "note": "Every setting is a kit value: typed, stepped, fine with Shift, and pointing at the picture reads it there. Every picture but the cost and the changes is seen closer, by a box, the wheel or the keys, as Plugindoctor's are."
     },
     "compare": {
       "verdict": "under",

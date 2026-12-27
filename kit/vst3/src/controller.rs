@@ -114,6 +114,8 @@ pub struct Controller {
     track: RefCell<String>,
     // And where that stands among its channels, from the first.
     order: Cell<Option<u32>>,
+    // And the colour the host has it in, as 0xRRGGBB.
+    colour: Cell<Option<u32>>,
     // How a plugin whose own side makes it later has the host asked
     // with its editor shut: the side says so from any thread, and the
     // host is only to be asked on its own.
@@ -160,6 +162,12 @@ impl ChannelContext::IInfoListenerTrait for Controller {
             // Counted from one, as the format has it.
             let at = u32::try_from(at).ok().map(|at| at.saturating_sub(1));
             self.order.set(at);
+            self.tell_track();
+        }
+        let mut colour: int64 = 0;
+        if unsafe { list.getInt(ChannelContext::kChannelColorKey, &mut colour) } == kResultOk {
+            // How see-through it is comes first, and is not wanted.
+            self.colour.set(Some(colour as u32 & 0xFF_FF_FF));
             self.tell_track();
         }
         kResultOk
@@ -223,6 +231,9 @@ impl Controller {
         if let (Some(at), Some(scope)) = (self.order.get(), self.scope.borrow().as_ref()) {
             scope.links.set_order(Some(at));
         }
+        if let (Some(rgb), Some(scope)) = (self.colour.get(), self.scope.borrow().as_ref()) {
+            scope.links.set_colour(Some(rgb));
+        }
         let track = self.track.borrow();
         if let (false, Some(scope)) = (track.is_empty(), self.scope.borrow().as_ref()) {
             scope.links.set_track(&track);
@@ -279,6 +290,7 @@ impl Controller {
             },
             track: RefCell::default(),
             order: Cell::new(None),
+            colour: Cell::new(None),
             #[cfg(windows)]
             knock: RefCell::default(),
         }

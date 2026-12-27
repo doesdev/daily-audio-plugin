@@ -19,13 +19,16 @@ pub mod defaults;
 pub mod denormal;
 mod eq;
 pub mod everywhere;
+pub mod glance;
 mod home;
 mod keep;
 mod learn;
+pub mod leaving;
 mod less;
 pub mod level;
 pub mod link;
 pub mod look;
+pub mod made;
 pub mod others;
 mod param;
 pub mod past;
@@ -44,38 +47,41 @@ mod typed;
 pub use board::{Board, Named, SLOTS};
 pub use eq::{
     EQ_AHEAD, EQ_AHEAD_MS, EQ_ATTACK, EQ_BAND_IDS, EQ_BAND_SETTINGS, EQ_BANDS, EQ_BELOW, EQ_BYPASS,
-    EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_MOVED_DB, EQ_ON, EQ_PHASE,
-    EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE, EQ_SHAPES,
-    EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS, KEY_ROWS,
-    KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_latency_ms, eq_length, eq_linear, eq_linears,
-    eq_moved, eq_moves, eq_phase, eq_render, joined,
+    EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_MORE, EQ_MOVED_DB, EQ_ON,
+    EQ_PHASE, EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE,
+    EQ_SHAPES, EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS,
+    KEY_ROWS, KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_latency_ms, eq_length, eq_linear,
+    eq_linears, eq_mores, eq_moved, eq_moves, eq_phase, eq_render, eq_stand, eq_stands, joined,
 };
 pub use everywhere::Rule;
 pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
-pub use learn::{LEARNABLE, Learn, PRESSES};
+pub use learn::{LEARNABLE, Learn, Map, PRESSES};
 pub use less::{Less, Wants};
 pub use link::{Links, Peer, Tied};
 pub use param::{
-    BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,
-    KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, SIDES_SLOPE, balance, band_border,
-    band_count, band_mix, bypass, ceiling, ceiling_ahead, ceiling_between, coil_drive, coil_iron,
-    coil_key, coil_on, coil_share, coil_size, dither, dither_bits, dither_shape, held_file,
+    BAND_SETTINGS, BANDS, BYPASS, FILTERS, HEARS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM,
+    KEY_HEAR, KEY_OF, KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, SIDES_MAKEUP,
+    SIDES_SLOPE, STRUCK, auto_gain, balance, band_border, band_count, band_mix, bypass, ceiling,
+    ceiling_ahead, ceiling_auto, ceiling_between, ceiling_sides, coil_drive, coil_iron, coil_key,
+    coil_on, coil_share, coil_size, dither, dither_bits, dither_shape, filters, hears, held_file,
     held_follow, held_playing, held_tones, held_way, input_level, iron_drive, iron_grip,
     iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
     key_of, key_to, level_link, level_match, list, listen, meter, mix, name_sum, output_level,
     oversampling, play_best, quality, range, render_best, render_quality, renders_best, ride,
-    ride_fall, ride_hold, ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round,
-    sides_from, sides_slope, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow,
-    tube_grid, tube_sag, tube_stage,
+    ride_fall, ride_hold, ride_low_to, ride_middle_to, ride_pace, ride_push, ride_rise, ride_round,
+    ride_together, sides_from, sides_makeup, sides_slope, struck, takes_best, toggle, tube_bias,
+    tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{
-    Block, EVENTS, Event, Frames, HEARS_CHANGE, HEARS_MIX, Runner, Sample, Scale, Transport, source,
+    Block, EVENTS, Event, Frames, HEARS_CHANGE, HEARS_GUARD, HEARS_KEY, HEARS_MIX, Runner, Sample,
+    Scale, Transport, source,
 };
 pub use scope::{
-    Around, LONG, Levels, MOST_LEANS, MOST_STEPS, OnLater, SCOPE, Scope, Steps, long_for,
+    Around, LONG, Levels, MOST_LEANS, MOST_SAVED, MOST_STEPS, OnLater, SCOPE, Scope, Steps,
+    long_for,
 };
 pub use shared::{BEGIN, END, SET, Shared};
 pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

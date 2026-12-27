@@ -1,0 +1,1035 @@
+//! A room set to ring like one that was recorded. What is given is an
+//! impulse response: a real room, or somebody's box, answering a click.
+//! What comes back is a `Room` and a predelay for `Reverb`, and how loud
+//! each of the two is at each pitch, for an equaliser after it to make
+//! up. None of the recording is kept or played.
+//!
+//! How long it rings is read at every third of an octave: the energy of
+//! about half an octave, followed down to where it goes under the
+//! recording's own noise (Lundeby's way), and the slope of what was
+//! still to come (Schroeder's). A point is put where it helps most.
+//! How big it is, how far off and how late have no such sum, so rooms of
+//! our own are rung and the one whose first moments are nearest is kept.
+//!
+//! It allocates, and takes a second or two: never on the audio thread.
+//! Whoever asks can have it stop (`likeness_while`), as a plugin that is
+//! closed must.
+
+use crate::reverb::SIZE;
+use crate::{Decay, Fft, PREDELAY_MS, Point, Reverb, Room, Shape};
+
+/// The shortest and longest a pitch may be set to ring, in seconds.
+const SECONDS: (f64, f64) = (0.1, 30.0);
+/// The rates one may be recorded at.
+const RATES: (f32, f32) = (44_100.0, 192_000.0);
+/// The most of one that is listened to, in seconds.
+pub const LONGEST_S: f32 = 30.0;
+// The least there can be of one, in seconds.
+const LEAST_S: f32 = 0.05;
+// The lowest and highest pitch that is read, a third of an octave apart.
+const LOWEST: f64 = 31.5;
+const HIGHEST: f64 = 16_000.0;
+// How far a band reaches either way before nothing of it is left, in
+// octaves: at 0.75 half its power is within about a quarter of one.
+const REACH: f64 = 0.75;
+// What follows the first arrival by less than this is that arrival.
+const ARRIVAL_S: f64 = 0.0025;
+// The slope is read from 5 dB under where it starts, over 30 dB if there
+// are as many clear of the noise and no fewer than 15.
+const FROM_DB: f64 = 5.0;
+const OVER_DB: f64 = 30.0;
+const LEAST_DB: f64 = 15.0;
+// How far over the noise a fall is still a fall.
+const CLEAR_DB: f64 = 8.0;
+// How far over what is guessed of the end of one it is still followed.
+const HEARD_DB: f64 = 3.0;
+// How far from a straight line a fall may stray, in dB, and be one, and
+// how near to one is as good as it gets.
+const STRAIGHT_DB: f64 = 2.5;
+const STRAIGHT_ENOUGH_DB: f64 = 0.4;
+// Where a fall is looked for from, in seconds after the first arrival.
+const STARTS_S: [f64; 7] = [0.0, 0.03, 0.06, 0.1, 0.16, 0.24, 0.35];
+// The latest that a pitch may be at its loudest, in seconds. In a room
+// all of them begin together, and in a sweep one after another.
+const TOGETHER_S: f64 = 0.45;
+// What a room twice or half the size its time would have counts against
+// it, beside how far off its first moments are.
+const UNUSUAL: f64 = 1.0;
+// How loud walls are tried, against the sound as it would be there, and
+// how much nearer they must bring a room to be worth having.
+const WALLS: [f32; 5] = [0.25, 0.5, 1.0, 2.0, 4.0];
+const WORTH_WALLS: f64 = 0.6;
+// How many pitches must be read for it to be a room.
+const LEAST_READ: usize = 6;
+
+/// How long a recorded room rings at one pitch.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Rung {
+    pub hz: f32,
+    /// Seconds to fall 60 dB, where that could be read.
+    pub secs: Option<f32>,
+}
+
+/// How loud a pitch is, in dB, in the recording and in our room, each
+/// against its own loudest.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Loud {
+    pub hz: f32,
+    pub theirs: f32,
+    pub ours: f32,
+}
+
+/// A room of ours that rings like one that was recorded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Likeness {
+    pub room: Room,
+    pub predelay_ms: f32,
+    /// How long after theirs it begins, which nothing can mend.
+    pub late_ms: f32,
+    /// What was read of the recording, lowest first.
+    pub rung: Vec<Rung>,
+    /// The two, side by side, wherever the recording has anything.
+    pub loud: Vec<Loud>,
+    /// How far our times are from those read, on average, as a share.
+    pub out: f32,
+}
+
+/// Why a sound is not a room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unlike {
+    /// Too short, silent, or at a rate that is not read.
+    Nothing,
+    /// It does not fall away as a room does: music, or a sweep that
+    /// has not been made into an impulse response.
+    NotARoom,
+    /// It was told to stop before it was done.
+    Stopped,
+}
+
+// A recording from its first arrival on, both sides, and its transform.
+struct Heard {
+    rate: f64,
+    len: usize,
+    sides: [Vec<f32>; 2],
+    fft: usize,
+    spectra: Vec<(Vec<f64>, Vec<f64>)>,
+}
+
+// One band of one: its power moment by moment.
+struct Band {
+    power: Vec<f64>,
+    step: f64,
+}
+
+// What a band comes to.
+#[derive(Debug, Clone, Copy)]
+struct Fall {
+    secs: Option<f64>,
+    energy: f64,
+}
+
+fn pitches(rate: f64) -> Vec<f64> {
+    (0..)
+        .map(|k| LOWEST * 2f64.powf(k as f64 / 3.0))
+        .take_while(|hz| *hz <= HIGHEST * 1.02 && *hz <= 0.36 * rate)
+        .collect()
+}
+
+// Where the first of it arrives: the first sample within 20 dB of the
+// loudest, which a recording's noise is far under.
+fn arrival(sides: &[&[f32]; 2]) -> Option<usize> {
+    let tall = |i: usize| sides[0][i].abs().max(sides[1][i].abs());
+    let len = sides[0].len();
+    let most = (0..len).map(tall).fold(0.0, f32::max);
+    if most <= 1e-7 || !most.is_finite() {
+        return None;
+    }
+    (0..len).find(|i| tall(*i) >= 0.1 * most)
+}
+
+impl Heard {
+    // `skip` leaves out the first arrival, which is the sound itself and
+    // not the room.
+    fn of(sides: [&[f32]; 2], rate: f64, skip: bool) -> Option<Self> {
+        let from = arrival(&sides)?;
+        let most = (LONGEST_S as f64 * rate) as usize;
+        let sides = sides.map(|side| side[from..].iter().take(most).copied().collect::<Vec<_>>());
+        let len = sides[0].len();
+        if len < (LEAST_S as f64 * rate) as usize {
+            return None;
+        }
+        let lead = if skip { (ARRIVAL_S * rate) as usize } else { 0 };
+        // Room after it, so that a band's ringing back from its start
+        // does not come round into its end.
+        let fft = (len + (0.1 * rate) as usize).next_power_of_two();
+        let plan = Fft::new(fft);
+        let spectra = sides
+            .iter()
+            .map(|side| {
+                let mut re = vec![0.0f64; fft];
+                let mut im = vec![0.0f64; fft];
+                for (to, x) in re.iter_mut().zip(side).skip(lead) {
+                    *to = *x as f64;
+                }
+                plan.run(&mut re, &mut im, false);
+                (re, im)
+            })
+            .collect();
+        Some(Self {
+            rate,
+            len,
+            sides,
+            fft,
+            spectra,
+        })
+    }
+
+    // The power round `hz` over time. Only the band's own part of the
+    // transform is brought back, so it comes at a rate of its own.
+    fn band(&self, hz: f64) -> Band {
+        let bin = self.rate / self.fft as f64;
+        let first = ((hz * 2f64.powf(-REACH)) / bin).ceil().max(1.0) as usize;
+        let last = ((hz * 2f64.powf(REACH)) / bin).floor() as usize;
+        let last = last.min(self.fft / 2 - 1).max(first);
+        let size = (last - first + 1).next_power_of_two().max(64);
+        let plan = Fft::new(size);
+        let mut power = vec![0.0f64; size];
+        for (from_re, from_im) in &self.spectra {
+            let mut re = vec![0.0f64; size];
+            let mut im = vec![0.0f64; size];
+            for (k, at) in (first..=last).enumerate() {
+                let away = (at as f64 * bin / hz).log2() / REACH;
+                let much = (0.5 * std::f64::consts::PI * away).cos().powi(2);
+                (re[k], im[k]) = (from_re[at] * much, from_im[at] * much);
+            }
+            plan.run(&mut re, &mut im, true);
+            for (sum, (re, im)) in power.iter_mut().zip(re.iter().zip(&im)) {
+                *sum += (*re).powi(2) + (*im).powi(2);
+            }
+        }
+        let step = self.fft as f64 / self.rate / size as f64;
+        let there = ((self.len as f64 / self.rate / step) as usize).clamp(1, size);
+        power.truncate(there);
+        // The transforms are unscaled, and each band's is its own size.
+        let scale = 2.0 * step / (self.fft as f64).powi(2);
+        power.iter_mut().for_each(|p| *p *= scale);
+        Band { power, step }
+    }
+
+    // How each pitch falls, or nothing if it was told to stop.
+    fn falls(&self, wanted: &impl Fn() -> bool) -> Option<Vec<(f64, Fall)>> {
+        pitches(self.rate)
+            .into_iter()
+            .map(|hz| wanted().then(|| (hz, self.band(hz).fall(hz))))
+            .collect()
+    }
+}
+
+fn db(power: f64) -> f64 {
+    10.0 * power.max(1e-300).log10()
+}
+
+// The slope of `y` over `x`, and how far `y` strays from it.
+fn line(points: impl Iterator<Item = (f64, f64)> + Clone) -> Option<(f64, f64)> {
+    let n = points.clone().count() as f64;
+    if n < 4.0 {
+        return None;
+    }
+    let (sx, sy) = points
+        .clone()
+        .fold((0.0, 0.0), |(a, b), (x, y)| (a + x, b + y));
+    let (mx, my) = (sx / n, sy / n);
+    let (xx, xy) = points.clone().fold((0.0, 0.0), |(a, b), (x, y)| {
+        (a + (x - mx).powi(2), b + (x - mx) * (y - my))
+    });
+    let slope = xy / xx;
+    let off = points.map(|(x, y)| (y - my - slope * (x - mx)).powi(2));
+    Some((slope, (off.sum::<f64>() / n).sqrt()))
+}
+
+impl Band {
+    // Seconds to fall 60 dB by what is still to come from `from` on, and
+    // how far that strays from a straight line.
+    fn slope(&self, to_come: &[f64], from: usize, rest: f64) -> Option<(f64, f64)> {
+        let whole = db(*to_come.get(from)?);
+        let under = |i: &usize| whole - db(to_come[*i]);
+        let first = (from..to_come.len()).find(|i| under(i) >= FROM_DB)?;
+        // As far as what is still to come was heard and not guessed.
+        let until = (FROM_DB + OVER_DB).min(whole - db(rest) - HEARD_DB);
+        if until - FROM_DB < LEAST_DB {
+            return None;
+        }
+        let last = (first..to_come.len()).find(|i| under(i) >= until);
+        let last = last.unwrap_or(to_come.len());
+        let (slope, off) = line((first..last).map(|i| (i as f64 * self.step, -under(&i))))?;
+        (slope < 0.0).then(|| (-60.0 / slope, off))
+    }
+
+    // How fast it falls, and how much there is of it but for the noise.
+    fn fall(&self, hz: f64) -> Fall {
+        let n = self.power.len();
+        // Evened over long enough that a band's own beating does not
+        // look like the end of it.
+        let span = ((0.03f64.max(3.0 / hz)) / self.step).ceil().max(1.0) as usize;
+        let evened: Vec<f64> = self
+            .power
+            .chunks(span)
+            .map(|some| some.iter().sum::<f64>() / some.len() as f64)
+            .collect();
+        let most = evened.iter().copied().fold(0.0, f64::max);
+        let start = evened.iter().position(|p| *p == most).unwrap_or(0);
+        // The last tenth of it is taken for the noise, and never less
+        // than what sixteen bits have under the loudest.
+        let last = &self.power[n - (n / 10).max(1)..];
+        let noise = (last.iter().sum::<f64>() / last.len() as f64).max(most * 1e-10);
+        let clear = noise * 10f64.powf(CLEAR_DB / 10.0);
+        // Where it goes under and stays there: between a room's first
+        // echoes and the rest of it there may be next to nothing.
+        let stays = ((0.25 / self.step) as usize / span).max(2);
+        let under = |k: &usize| evened[*k..].iter().take(stays).all(|p| *p < clear);
+        let knee = (start..evened.len())
+            .position(|k| under(&k))
+            .map_or(n, |k| ((start + k) * span).min(n));
+        let above = |i: usize| (self.power[i] - noise).max(0.0);
+        let energy = (0..knee).map(above).sum::<f64>() * self.step;
+        if (start * span) as f64 * self.step > TOGETHER_S {
+            return Fall { secs: None, energy };
+        }
+        // A first word on how fast it falls, from its level alone.
+        let whole = knee.div_ceil(span).min(evened.len());
+        let levels = (start..whole).map(|k| ((k * span) as f64 * self.step, db(evened[k])));
+        let mut secs = line(levels)
+            .filter(|(slope, _)| *slope < 0.0)
+            .map(|(slope, _)| -60.0 / slope);
+        // What is under the noise is left out of what is still to come,
+        // and is put back as the fall that has been read would have it.
+        for _ in 0..5 {
+            let Some(guess) = secs else { break };
+            let from = knee.saturating_sub(span);
+            let level = (from..knee).map(above).sum::<f64>() / span as f64;
+            let half = 10f64.powf(-3.0 * span as f64 * self.step / guess);
+            let rest = level * half * guess / (6.0 * std::f64::consts::LN_10);
+            let mut left = rest / self.step;
+            let mut to_come: Vec<f64> = (0..knee)
+                .rev()
+                .map(|i| {
+                    left += above(i);
+                    left
+                })
+                .collect();
+            to_come.reverse();
+            // From the first moment that what follows falls in a
+            // straight line, or the one it is straightest from: close
+            // by, a room's first echoes stand over the rest of it, and
+            // a large one is still gathering for a while.
+            let mut read: Option<(f64, f64)> = None;
+            for late in STARTS_S {
+                let from =
+                    ((late / self.step) as usize).max(if late > 0.0 { start * span } else { 0 });
+                let Some(found) = self.slope(&to_come, from, rest / self.step) else {
+                    continue;
+                };
+                if read.is_none_or(|(_, off)| found.1 < 0.8 * off) {
+                    read = Some(found);
+                }
+                if found.1 < STRAIGHT_ENOUGH_DB {
+                    break;
+                }
+            }
+            let read = read
+                .filter(|(_, off)| *off < STRAIGHT_DB)
+                .map(|(secs, _)| secs);
+            secs = read;
+        }
+        Fall { secs, energy }
+    }
+}
+
+// Where the points go: of the pitches that were read, those that leave a
+// line from each to the next, in how fast it falls, nearest to all.
+fn drawn(read: &[(f64, f64)], count: usize) -> Vec<(f64, f64)> {
+    let count = count.clamp(1, crate::reverb::MOST).min(read.len());
+    let at: Vec<f64> = read.iter().map(|(hz, _)| hz.log2()).collect();
+    // Evened with its neighbours, as one band alone is a chance.
+    let secs: Vec<f64> = (0..read.len())
+        .map(|i| {
+            let near = &read[i.saturating_sub(1)..(i + 2).min(read.len())];
+            let own = read[i].1.ln();
+            let all: f64 = near.iter().map(|(_, secs)| secs.ln()).sum::<f64>() + own;
+            (all / (near.len() + 1) as f64).exp()
+        })
+        .collect();
+    let n = read.len();
+    if count == 1 {
+        let mean = secs.iter().map(|s| s.ln()).sum::<f64>() / n as f64;
+        return vec![(read[n / 2].0, mean.exp())];
+    }
+    // How far out the pitches from `a` to `b` are on the line between.
+    let cost = |a: usize, b: usize| -> f64 {
+        (a..b)
+            .map(|i| {
+                let along = (at[i] - at[a]) / (at[b] - at[a]);
+                let rate = (1.0 - along) / secs[a] + along / secs[b];
+                (1.0 / rate / secs[i]).ln().powi(2)
+            })
+            .sum()
+    };
+    // Past the first and the last point the room levels off.
+    let level = |all: std::ops::Range<usize>, at: usize| -> f64 {
+        all.map(|i| (secs[at] / secs[i]).ln().powi(2)).sum()
+    };
+    // The best way to each pitch by so many points, a point at a time.
+    let mut best: Vec<f64> = (0..n).map(|a| level(0..a, a)).collect();
+    let mut ways = Vec::new();
+    for _ in 1..count {
+        let mut next = vec![f64::INFINITY; n];
+        let mut from = vec![0; n];
+        for b in 1..n {
+            for a in (0..b).filter(|a| best[*a].is_finite()) {
+                let all = best[a] + cost(a, b);
+                if all < next[b] {
+                    (next[b], from[b]) = (all, a);
+                }
+            }
+        }
+        ways.push(from);
+        best = next;
+    }
+    let ends = |b: &usize| best[*b] + level(*b..n, *b);
+    let mut at = (0..n)
+        .min_by(|a, b| ends(a).total_cmp(&ends(b)))
+        .unwrap_or(n - 1);
+    let mut points = vec![at];
+    for from in ways.iter().rev() {
+        at = from[at];
+        points.push(at);
+    }
+    points.reverse();
+    points.into_iter().map(|i| (read[i].0, secs[i])).collect()
+}
+
+// The first moments of a room: when it begins after the first arrival,
+// in seconds, and how its power is shared out after that, in dB.
+const MOMENTS: [f64; 8] = [0.0, 0.01, 0.02, 0.04, 0.08, 0.16, 0.3, 0.5];
+#[derive(Debug, Clone, Copy)]
+struct First {
+    begins: f64,
+    shares: [f64; MOMENTS.len() - 1],
+    // How smooth it is by then: few echoes or many.
+    dense: [f64; 3],
+}
+
+impl First {
+    fn of(sides: &[Vec<f32>; 2], rate: f64, lead: f64) -> Option<Self> {
+        let lead = (lead * rate) as usize;
+        let len = sides[0].len();
+        let power = |i: usize| (sides[0][i] as f64).powi(2) + (sides[1][i] as f64).powi(2);
+        let short = ((0.002 * rate) as usize).max(1);
+        let level: Vec<f64> = (lead..len.min(lead + (0.6 * rate) as usize))
+            .step_by(short)
+            .map(|i| (i..(i + short).min(len)).map(power).sum())
+            .collect();
+        let most = level.iter().copied().fold(0.0, f64::max);
+        let begins = lead + level.iter().position(|p| *p > 0.01 * most)? * short;
+        let at = |secs: f64| (begins + (secs * rate) as usize).min(len);
+        let whole: f64 = (at(0.0)..at(0.5)).map(power).sum();
+        let shares = std::array::from_fn(|k| {
+            let some: f64 = (at(MOMENTS[k])..at(MOMENTS[k + 1])).map(power).sum();
+            db(some / whole + 1e-4)
+        });
+        let dense = [0.0, 0.03, 0.06].map(|from| {
+            let some = &sides[0][at(from)..at(from + 0.03)];
+            let spread = (some.iter().map(|x| (*x as f64).powi(2)).sum::<f64>()
+                / some.len().max(1) as f64)
+                .sqrt();
+            let out = some.iter().filter(|x| (x.abs() as f64) > spread).count();
+            out as f64 / some.len().max(1) as f64 / 0.3173
+        });
+        Some(Self {
+            begins: begins as f64 / rate,
+            shares,
+            dense,
+        })
+    }
+
+    fn off(&self, other: &Self) -> f64 {
+        let shares = self.shares.iter().zip(&other.shares);
+        let shares: f64 = shares.map(|(a, b)| (a - b).powi(2)).sum();
+        let dense = self.dense.iter().zip(&other.dense);
+        let dense: f64 = dense.map(|(a, b)| (a - b).powi(2)).sum();
+        shares / self.shares.len() as f64 + 20.0 * dense
+    }
+}
+
+// What our own room gives back for a click.
+fn rung(room: &Room, rate: f32, secs: f32) -> [Vec<f32>; 2] {
+    let mut reverb = Reverb::new(rate);
+    reverb.set(room);
+    reverb.reset();
+    let (left, right) = (0..(rate * secs) as usize)
+        .map(|i| {
+            let click = if i == 0 { 1.0 } else { 0.0 };
+            reverb.next(click, click)
+        })
+        .unzip();
+    [left, right]
+}
+
+// The room with these points, set to ring for them.
+fn with(room: &Room, points: &[(f64, f64)]) -> Room {
+    let points: Vec<Point> = points
+        .iter()
+        .map(|(hz, secs)| Point {
+            hz: *hz as f32,
+            secs: secs.clamp(SECONDS.0, SECONDS.1) as f32,
+            wide: 0.0,
+        })
+        .collect();
+    Room {
+        decay: Decay::of(&points),
+        ..*room
+    }
+}
+
+// How far the times a room really gives are from those that were read.
+fn times_out(room: &Room, rate: f32, read: &[(f64, f64)]) -> f64 {
+    let mut reverb = Reverb::new(rate);
+    reverb.set(room);
+    let off = read.iter().map(|(hz, secs)| {
+        let got = reverb.time_at(*hz as f32) as f64;
+        (got / secs.clamp(SECONDS.0, SECONDS.1)).ln().abs()
+    });
+    off.sum::<f64>() / read.len() as f64
+}
+
+/// A room that rings like `sound`, an impulse response as its left and
+/// right (the same twice for one side alone) at `rate`, its decay drawn
+/// with up to `points`.
+pub fn likeness(sound: [&[f32]; 2], rate: f32, points: usize) -> Result<Likeness, Unlike> {
+    likeness_while(sound, rate, points, || true)
+}
+
+/// The same, for as long as `wanted` says so: it is asked every few
+/// hundredths of a second.
+pub fn likeness_while(
+    sound: [&[f32]; 2],
+    rate: f32,
+    points: usize,
+    wanted: impl Fn() -> bool,
+) -> Result<Likeness, Unlike> {
+    let sane = sound[0].len() == sound[1].len()
+        && (RATES.0..=RATES.1).contains(&rate)
+        && sound.iter().all(|side| side.iter().all(|x| x.is_finite()));
+    if !sane {
+        return Err(Unlike::Nothing);
+    }
+    let theirs = Heard::of(sound, rate as f64, true).ok_or(Unlike::Nothing)?;
+    let falls = theirs.falls(&wanted).ok_or(Unlike::Stopped)?;
+    let read: Vec<(f64, f64)> = falls
+        .iter()
+        .filter_map(|(hz, fall)| Some((*hz, fall.secs?)))
+        .collect();
+    if read.len() < LEAST_READ {
+        return Err(Unlike::NotARoom);
+    }
+    let first = First::of(&theirs.sides, rate as f64, ARRIVAL_S).ok_or(Unlike::NotARoom)?;
+    let asked = drawn(&read, points);
+    let plain = with(&Room::default(), &asked);
+
+    // A room that rings for two seconds is about ours at its own size,
+    // and one that rings for less is smaller. It counts for little where
+    // the first moments say otherwise.
+    let middle = read
+        .iter()
+        .filter(|(hz, _)| (250.0..=2000.0).contains(hz))
+        .map(|(_, secs)| secs.ln());
+    let n = middle.clone().count().max(1) as f64;
+    let usual = (0.5 * (middle.sum::<f64>() / n).exp())
+        .sqrt()
+        .clamp(SIZE.0 as f64, SIZE.1 as f64);
+    // A long ring in a very small room of ours has few pitches to be
+    // made of, however near its first moments are.
+    let least = (0.5 * usual).max(SIZE.0 as f64);
+
+    // Every size with every distance, and then closer round the best.
+    let sized = |size: f64, distance: f64| Room {
+        size: size.clamp(least, SIZE.1 as f64) as f32,
+        distance: distance.clamp(0.0, 1.0) as f32,
+        ..plain
+    };
+    let try_one = |room: Room| {
+        if !wanted() {
+            return None;
+        }
+        let ours = First::of(&rung(&room, rate, 0.75), rate as f64, 0.0)?;
+        let out = times_out(&room, rate, &read);
+        let unlikely = (room.size as f64 / usual).log2().powi(2);
+        // A room that begins too soon can be made to wait, and one that
+        // begins too late cannot be hurried.
+        let late = (100.0 * (ours.begins - first.begins)).max(0.0).powi(2);
+        let off = first.off(&ours) + 200.0 * out * out + UNUSUAL * unlikely + late;
+        Some((off, room, ours.begins))
+    };
+    let better = |a: Option<(f64, Room, f64)>, b: Option<(f64, Room, f64)>| match (a, b) {
+        (Some(a), Some(b)) => Some(if b.0 < a.0 { b } else { a }),
+        (a, b) => a.or(b),
+    };
+    let mut best = None;
+    for k in 0..7 {
+        for far in [0.25, 0.5, 0.75, 1.0] {
+            best = better(best, try_one(sized(0.25 * 2f64.powf(k as f64 / 2.0), far)));
+        }
+    }
+    for (wide, far) in [(1.19, 0.125), (1.09, 0.06), (1.045, 0.03)] {
+        let (size, distance) = match &best {
+            Some((_, room, _)) => (room.size as f64, room.distance as f64),
+            None => break,
+        };
+        for (size, distance) in [
+            (size * wide, distance),
+            (size / wide, distance),
+            (size, distance + far),
+            (size, distance - far),
+        ] {
+            best = better(best, try_one(sized(size, distance)));
+        }
+    }
+    if !wanted() {
+        return Err(Unlike::Stopped);
+    }
+    let best = best.ok_or(Unlike::NotARoom)?;
+    // Our room takes a while to begin, and a real one's walls answer at
+    // once: a plan is taken where it brings the whole a good deal nearer.
+    let mut walled = None;
+    for shape in Shape::ALL {
+        for walls in WALLS {
+            for distance in [best.1.distance, 1.0] {
+                walled = better(
+                    walled,
+                    try_one(Room {
+                        shape: Some(shape),
+                        walls,
+                        distance,
+                        ..best.1
+                    }),
+                );
+            }
+        }
+    }
+    let (_, mut room, begins) = match walled {
+        Some(walled) if walled.0 < WORTH_WALLS * best.0 => walled,
+        _ => best,
+    };
+
+    // Listen to ours as the recording was listened to, and mend what is
+    // out by what it came to.
+    let longest = asked.iter().fold(0.0f64, |most, (_, secs)| most.max(*secs));
+    let secs = (0.8 * longest).clamp(0.6, LONGEST_S as f64) as f32;
+    let mut points = asked;
+    let mut found = None;
+    for turn in 0..3 {
+        let heard = rung(&room, rate, secs);
+        let ours = Heard::of([&heard[0], &heard[1]], rate as f64, false).ok_or(Unlike::Nothing)?;
+        let ours = ours.falls(&wanted).ok_or(Unlike::Stopped)?;
+        let both = falls
+            .iter()
+            .zip(&ours)
+            .filter_map(|((hz, a), (_, b))| Some((*hz, (a.secs? / b.secs?).ln())));
+        let both: Vec<(f64, f64)> = both.collect();
+        let out = both.iter().map(|(_, off)| off.abs()).sum::<f64>() / both.len().max(1) as f64;
+        if found.as_ref().is_none_or(|(least, _, _)| out < *least) {
+            found = Some((out, room, ours));
+        }
+        if turn == 2 || out < 0.01 {
+            break;
+        }
+        for (hz, secs) in &mut points {
+            // Of the pitches within half an octave of the point.
+            let near = both.iter().filter(|(at, _)| (at / *hz).log2().abs() < 0.5);
+            let (sum, n) = near.fold((0.0, 0.0), |(sum, n), (_, off)| (sum + off, n + 1.0));
+            *secs *= (sum / f64::max(n, 1.0)).clamp(-0.5, 0.5).exp();
+        }
+        room = with(&room, &points);
+    }
+    let (out, room, ours) = found.ok_or(Unlike::NotARoom)?;
+    let loudest = |falls: &[(f64, Fall)]| falls.iter().fold(0.0, |most, (_, f)| f.energy.max(most));
+    let (most, ours_most) = (loudest(&falls), loudest(&ours));
+    let loud = falls.iter().zip(&ours).map(|((hz, a), (_, b))| Loud {
+        hz: *hz as f32,
+        // A band's energy is over its width, which grows with its pitch.
+        theirs: db(a.energy / most).max(-120.0) as f32,
+        ours: db(b.energy / ours_most).max(-120.0) as f32,
+    });
+    let apart_ms = 1000.0 * (first.begins - begins);
+    Ok(Likeness {
+        room,
+        predelay_ms: apart_ms.clamp(0.0, PREDELAY_MS as f64) as f32,
+        late_ms: (-apart_ms).max(0.0) as f32,
+        rung: falls
+            .iter()
+            .map(|(hz, fall)| Rung {
+                hz: *hz as f32,
+                secs: fall.secs.map(|secs| secs as f32),
+            })
+            .collect(),
+        loud: loud.collect(),
+        out: out as f32,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: f32 = 48_000.0;
+
+    // Numbers that look like chance and are the same every time.
+    struct Chance(u64);
+
+    impl Chance {
+        fn next(&mut self) -> f64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 >> 11) as f64 / (1u64 << 53) as f64
+        }
+
+        fn noise(&mut self) -> f64 {
+            let (a, b) = (self.next().max(1e-12), self.next());
+            (-2.0 * a.ln()).sqrt() * (std::f64::consts::TAU * b).cos()
+        }
+    }
+
+    // A room that is not one of ours: noise in ten bands an octave wide,
+    // each falling at its own pace from `times` (63 Hz and up, by
+    // octaves), a click before it and `under` dB of noise beneath.
+    fn made(times: &[f64; 9], secs: f64, gap_ms: f64, under: f64, rate: f32) -> [Vec<f32>; 2] {
+        let mut chance = Chance(0x1234_5678_9abc_def1);
+        let len = (secs * rate as f64) as usize;
+        let gap = (gap_ms * 0.001 * rate as f64) as usize;
+        [0, 1].map(|_| {
+            let mut out = vec![0.0f64; len];
+            let size = len.next_power_of_two();
+            let plan = Fft::new(size);
+            let mut re: Vec<f64> = (0..size).map(|_| chance.noise()).collect();
+            let mut im = vec![0.0f64; size];
+            plan.run(&mut re, &mut im, false);
+            for (k, t60) in times.iter().enumerate() {
+                let hz = 63.0 * 2f64.powi(k as i32);
+                let (mut br, mut bi) = (vec![0.0f64; size], vec![0.0f64; size]);
+                for i in 1..size / 2 {
+                    let away = (i as f64 * rate as f64 / size as f64 / hz).log2();
+                    // Each fades into the next, and the ends hold.
+                    let away = match k {
+                        0 => away.max(0.0),
+                        8 => away.min(0.0),
+                        _ => away,
+                    };
+                    if away.abs() < 1.0 {
+                        let much = (0.5 * std::f64::consts::PI * away).cos();
+                        (br[i], bi[i]) = (re[i] * much, im[i] * much);
+                    }
+                }
+                plan.run(&mut br, &mut bi, true);
+                for i in 0..len - gap {
+                    let fall = 10f64.powf(-3.0 * i as f64 / rate as f64 / t60);
+                    out[i + gap] += 0.05 * 2.0 * br[i] / size as f64 * fall;
+                }
+            }
+            out[0] += 1.0;
+            let under = 10f64.powf(under / 20.0);
+            out.iter()
+                .map(|x| (x + under * chance.noise()) as f32)
+                .collect()
+        })
+    }
+
+    const HALL: [f64; 9] = [2.8, 2.5, 2.3, 2.1, 2.0, 1.8, 1.4, 1.0, 0.7];
+    const SMALL: [f64; 9] = [0.6, 0.5, 0.45, 0.4, 0.4, 0.38, 0.35, 0.3, 0.25];
+    const CELLAR: [f64; 9] = [1.2, 2.4, 3.0, 2.0, 1.2, 0.9, 0.7, 0.5, 0.4];
+
+    fn time_near(times: &[f64; 9], hz: f64) -> f64 {
+        let at = (hz / 63.0).log2().clamp(0.0, 8.0);
+        let k = (at as usize).min(7);
+        let along = at - k as f64;
+        times[k].powf(1.0 - along) * times[k + 1].powf(along)
+    }
+
+    fn likened(sound: &[Vec<f32>; 2]) -> Result<Likeness, Unlike> {
+        likeness([&sound[0], &sound[1]], RATE, 5)
+    }
+
+    #[test]
+    fn how_long_a_recorded_room_rings_is_read_at_every_pitch() {
+        // With as much noise under it as a quiet recording has and as a
+        // poor one has.
+        for (name, times, secs) in [
+            ("hall", HALL, 4.0),
+            ("small", SMALL, 1.2),
+            ("cellar", CELLAR, 4.0),
+        ] {
+            for under in [-120.0, -80.0, -60.0] {
+                let sound = made(&times, secs, 12.0, under, RATE);
+                let heard = Heard::of([&sound[0], &sound[1]], RATE as f64, true).unwrap();
+                let (mut off, mut unread) = (Vec::new(), 0);
+                for (hz, fall) in heard
+                    .falls(&|| true)
+                    .unwrap()
+                    .iter()
+                    .filter(|(hz, _)| *hz > 100.0)
+                {
+                    let Some(got) = fall.secs else {
+                        unread += 1;
+                        continue;
+                    };
+                    // Each octave of this room fades into the next, so
+                    // a pitch has the times of those beside it as well.
+                    let near = |away: f64| time_near(&times, hz * 2f64.powf(away));
+                    let (a, b) = (near(-1.0 / 3.0), near(1.0 / 3.0));
+                    let want = got.clamp(a.min(b), a.max(b));
+                    off.push((got / near(0.0)).ln().abs());
+                    // One ring of a narrow band is a few dozen chances
+                    // and no more: how near its slope can be read.
+                    // Over a poor recording's noise there is a third of
+                    // the fall to read it from.
+                    let less = if under > -70.0 { 3f64.sqrt() } else { 1.0 };
+                    let chance = less / (0.5 * hz * want).sqrt();
+                    assert!(
+                        (got / want).ln().abs() < 0.12 + chance,
+                        "{name}, {under} dB, {hz:.0} Hz: {got:.2} s for {want:.2}"
+                    );
+                }
+                // A pitch that sinks at once into a poor recording's
+                // noise is said to be unread, and not guessed at.
+                let most = if under > -70.0 { 3 } else { 0 };
+                assert!(unread <= most, "{name}, {under} dB: {unread} unread");
+                let mean = off.iter().sum::<f64>() / off.len() as f64;
+                // The cellar's times are two to one an octave apart, so
+                // its own are less sure.
+                let sure = under < -70.0 && name != "cellar";
+                let most = if sure { 0.07 } else { 0.1 };
+                assert!(mean < most, "{name}, {under} dB: {mean:.3} out on average");
+            }
+        }
+    }
+
+    #[test]
+    fn our_room_is_set_to_ring_for_as_long_as_theirs() {
+        for (name, times, secs) in [
+            ("hall", HALL, 4.0),
+            ("small", SMALL, 1.2),
+            ("cellar", CELLAR, 4.0),
+        ] {
+            let like = likened(&made(&times, secs, 12.0, -80.0, RATE)).unwrap();
+            assert!(like.out < 0.08, "{name}: {:.3} out", like.out);
+            // A long ring in our very smallest room has few pitches to
+            // be made of: a hall is not put in one.
+            let least = if name == "hall" { 0.5 } else { 0.25 };
+            assert!(like.room.size >= least, "{name}: {}", like.room.size);
+            // It begins about when theirs does: 12 ms after the sound.
+            assert!(like.late_ms < 6.0, "{name}: {} ms late", like.late_ms);
+            // And by the room's own account of itself, not this file's.
+            let mut reverb = Reverb::new(RATE);
+            reverb.set(&like.room);
+            for hz in [125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0] {
+                let (got, want) = (reverb.time_at(hz) as f64, time_near(&times, hz as f64));
+                assert!(
+                    (got / want).ln().abs() < 0.25,
+                    "{name}, {hz} Hz: {got:.2} s for {want:.2}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_room_of_our_own_is_found_again() {
+        for (size, distance, predelay) in [
+            (0.5, 1.0, 0.0),
+            (1.0, 1.0, 40.0),
+            (1.0, 0.5, 0.0),
+            (1.6, 0.75, 20.0),
+        ] {
+            let room = Room {
+                size,
+                distance,
+                ..Room::default()
+            };
+            let late = (predelay * 0.001 * RATE) as usize;
+            let sound = rung(&room, RATE, 3.0).map(|side| {
+                let mut all = vec![0.0; late];
+                all.extend(side);
+                all[0] = 1.0;
+                all
+            });
+            let like = likened(&sound).unwrap();
+            let what = format!("{size} {distance} {predelay}: {like:?}");
+            assert!((like.room.size / size).ln().abs() < 0.2, "size, {what}");
+            assert!(
+                (like.room.distance - distance).abs() < 0.15,
+                "distance, {what}"
+            );
+            assert!(
+                (like.predelay_ms - predelay).abs() < 6.0,
+                "predelay, {what}"
+            );
+            assert!(like.out < 0.05, "times, {what}");
+            assert_eq!(like.room.shape, None, "walls, {what}");
+        }
+    }
+
+    #[test]
+    fn a_later_room_is_later_and_no_other_way_unlike() {
+        let [near, far] =
+            [60.0, 110.0].map(|gap| likened(&made(&HALL, 4.0, gap, -90.0, RATE)).unwrap());
+        let later = far.predelay_ms - near.predelay_ms;
+        assert!((45.0..=55.0).contains(&later), "{later}: {near:?} {far:?}");
+        assert!((far.room.size / near.room.size).ln().abs() < 0.35);
+    }
+
+    #[test]
+    fn how_loud_each_pitch_is_comes_with_it() {
+        // The same room with its top turned down is that much down there.
+        let sound = made(&HALL, 4.0, 12.0, -100.0, RATE);
+        let dull = sound.each_ref().map(|side| {
+            let mut low = 0.0;
+            let turn = crate::pole(1000.0 / (std::f32::consts::TAU * 2000.0), RATE);
+            side.iter()
+                .map(|x| {
+                    low += (1.0 - turn) * (x - low);
+                    low
+                })
+                .collect::<Vec<f32>>()
+        });
+        let [plain, dull] = [&sound, &dull].map(|sound| likened(sound).unwrap());
+        let apart = |hz: f32| {
+            let at = |like: &Likeness| {
+                let near = |a: &&Loud, b: &&Loud| (a.hz - hz).abs().total_cmp(&(b.hz - hz).abs());
+                like.loud.iter().min_by(near).unwrap().theirs
+            };
+            at(&dull) - at(&plain)
+        };
+        let tilt = apart(8000.0) - apart(250.0);
+        assert!((-14.0..=-10.0).contains(&tilt), "{tilt}");
+        assert!(
+            dull.loud
+                .iter()
+                .all(|l| l.ours.is_finite() && l.theirs.is_finite())
+        );
+    }
+
+    #[test]
+    fn what_is_no_room_is_not_taken_for_one() {
+        let len = (3.0 * RATE) as usize;
+        let mut chance = Chance(99);
+        let hiss: Vec<f32> = (0..len).map(|_| 0.1 * chance.noise() as f32).collect();
+        // A sweep up in three seconds, as one is recorded before it is
+        // made into an impulse response.
+        let sweep: Vec<f32> = (0..len)
+            .map(|i| {
+                let along = i as f64 / len as f64;
+                let turns = 20.0 * 3.0 / 1000f64.ln() * (1000f64.powf(along) - 1.0);
+                (std::f64::consts::TAU * turns).sin() as f32
+            })
+            .collect();
+        // Eight beats, each dying away.
+        let beat: Vec<f32> = (0..len)
+            .map(|i| {
+                let since = (i % (len / 8)) as f64 / RATE as f64;
+                (chance.noise() * 10f64.powf(-3.0 * since / 0.3)) as f32
+            })
+            .collect();
+        for (what, sound) in [("hiss", &hiss), ("a sweep", &sweep), ("beats", &beat)] {
+            assert_eq!(
+                likeness([sound, sound], RATE, 5),
+                Err(Unlike::NotARoom),
+                "{what}"
+            );
+        }
+        let nothing = vec![0.0; len];
+        let broken = vec![f32::NAN; len];
+        for (what, sound, rate) in [
+            ("silence", &nothing[..], RATE),
+            ("nothing", &[], RATE),
+            ("a click alone", &[1.0, 0.0, 0.0], RATE),
+            ("not numbers", &broken[..], RATE),
+            ("too low a rate", &hiss[..], 8_000.0),
+        ] {
+            assert_eq!(
+                likeness([sound, sound], rate, 5),
+                Err(Unlike::Nothing),
+                "{what}"
+            );
+        }
+    }
+
+    #[test]
+    fn told_to_stop_it_stops_wherever_it_was() {
+        let sound = made(&SMALL, 1.2, 12.0, -80.0, RATE);
+        // Before a pitch is read, among the rooms tried, and at the last.
+        let asked = std::cell::Cell::new(0);
+        let whole = likeness_while([&sound[0], &sound[1]], RATE, 5, || {
+            asked.set(asked.get() + 1);
+            true
+        });
+        assert!(whole.is_ok());
+        let all = asked.get();
+        for at in [0, 20, 60, all / 2, all - 1] {
+            asked.set(0);
+            let stopped = likeness_while([&sound[0], &sound[1]], RATE, 5, || {
+                asked.set(asked.get() + 1);
+                asked.get() <= at
+            });
+            assert_eq!(stopped, Err(Unlike::Stopped), "at {at} of {all}");
+            assert!(asked.get() <= at + 80, "at {at}: asked {}", asked.get());
+        }
+    }
+
+    #[test]
+    fn at_another_rate_it_is_the_same_room() {
+        for rate in [44_100.0, 96_000.0] {
+            let sound = made(&HALL, 4.0, 12.0, -90.0, rate);
+            let like = likeness([&sound[0], &sound[1]], rate, 5).unwrap();
+            assert!(like.out < 0.08, "{rate}: {}", like.out);
+        }
+    }
+
+    #[test]
+    #[ignore = "says how long it takes"]
+    fn how_long_it_takes() {
+        for (times, secs) in [(SMALL, 1.2), (HALL, 4.0), (HALL, 12.0)] {
+            let sound = made(&times, secs, 12.0, -80.0, RATE);
+            let at = std::time::Instant::now();
+            let like = likened(&sound).unwrap();
+            println!("{secs} s: {:?}, {:.3} out", at.elapsed(), like.out);
+            let Room {
+                size,
+                distance,
+                shape,
+                walls,
+                ..
+            } = like.room;
+            println!(
+                "size {size} distance {distance} predelay {} late {} {shape:?} {walls}",
+                like.predelay_ms, like.late_ms
+            );
+        }
+    }
+
+    #[test]
+    fn a_line_is_drawn_with_as_many_points_as_asked() {
+        let read: Vec<(f64, f64)> = pitches(48_000.0)
+            .into_iter()
+            .map(|hz| (hz, time_near(&CELLAR, hz)))
+            .collect();
+        let mut last = f64::INFINITY;
+        for count in [1, 2, 3, 5, 10] {
+            let points = drawn(&read, count);
+            assert_eq!(points.len(), count);
+            assert!(points.windows(2).all(|two| two[0].0 < two[1].0));
+            let out = times_out(&with(&Room::default(), &points), RATE, &read);
+            assert!(out <= last + 0.02, "{count}: {out} after {last}");
+            last = out;
+        }
+        assert!(last < 0.05, "{last}");
+    }
+}

@@ -4,11 +4,11 @@
 
 use kit::level::{db_to_gain, fraction_to_db, lean_told};
 use kit::{Param, Plugin, Runner};
-use kit_dsp::{BandRide, Ceiling, Loudness, RideShape};
+use kit_dsp::{BandRide, Ceiling, Loudness, Release, RideShape};
 use kit_limiter::{
-    AHEAD_MS, BAND_LEVELS, CATCH, CATCH_OFF, CATCH_TRUE_PEAK, FALL, GAIN_IN, HEAR, HEAR_LOW, HOLD,
-    KitLimiter, LEAN, LOW_TO, MATCH, MIDDLE_TO, MIX, OUTPUT, OVER, OVER_DB, PLAYED, PUSH, RENDER,
-    RIDE, RISE, ROUND, TAKEN,
+    AHEAD_MS, AUTO, BAND_LEVELS, CATCH, CATCH_OFF, CATCH_TRUE_PEAK, FALL, GAIN_IN, HEAR, HEAR_LOW,
+    HOLD, KitLimiter, LEAN, LOW_TO, MATCH, MIDDLE_TO, MIX, OUTPUT, OVER, OVER_DB, PACE, PLAYED,
+    PUSH, RENDER, RIDE, RISE, ROUND, SIDES, TAKEN, TOGETHER,
 };
 use kit_test::signals;
 
@@ -87,15 +87,26 @@ fn tones(n: usize, parts: &[(f64, f64)]) -> Vec<f32> {
 #[test]
 fn it_is_the_kits_bands_and_the_kits_ceiling_in_a_row_to_the_last_bit() {
     let x = mix(RATE, 1.0, 6.0);
-    for catch in 0..3 {
+    for (catch, auto, sides) in [
+        (0, false, 100.0),
+        (1, false, 100.0),
+        (2, false, 100.0),
+        (2, true, 100.0),
+        (1, true, 30.0),
+    ] {
         let out = render(
             &mut with(&[
                 (CATCH, catch as f64),
+                (AUTO, auto as u8 as f64),
+                (SIDES, sides),
                 (RIDE, 80.0),
                 (ROUND, 20.0),
                 (RISE, 1.0),
                 (FALL, 200.0),
                 (HOLD, 50.0),
+                (PACE, 300.0),
+                (PACE + 2, 50.0),
+                (TOGETHER, 40.0),
                 (LOW_TO, 300.0),
                 (MIDDLE_TO, 4000.0),
             ]),
@@ -121,11 +132,16 @@ fn it_is_the_kits_bands_and_the_kits_ceiling_in_a_row_to_the_last_bit() {
             how_far: read(RIDE, 80.0) / 100.0,
             dry: read(ROUND, 20.0) / 100.0,
             hold: read(HOLD, 50.0) / 100.0,
+            paces: [(0, 300.0), (1, 100.0), (2, 50.0)]
+                .map(|(b, pace)| read(PACE + b, pace) / 100.0),
+            together: read(TOGETHER, 40.0) / 100.0,
         };
         let mut ceiling =
             (catch != CATCH_OFF).then(|| Ceiling::new(RATE, AHEAD_MS, catch == CATCH_TRUE_PEAK));
         if let Some(ceiling) = ceiling.as_mut() {
             ceiling.set_ceiling(top);
+            ceiling.set_release(auto.then_some(Release::FOLLOWS));
+            ceiling.set_link(sides as f32 / 100.0);
         }
         for (i, v) in x.iter().enumerate() {
             if i % BLOCK == 0 {
@@ -144,8 +160,17 @@ fn caught_nothing_passes_the_ceiling_and_with_catch_off_it_says_how_far_it_goes_
     let x = mix(RATE, 3.0, 0.0);
     for (drive, top) in [(6.0, -1.0), (18.0, -6.0)] {
         let settings = |catch: usize| [(CATCH, catch as f64), (GAIN_IN, drive), (OUTPUT, top)];
-        let caught = render(&mut with(&settings(CATCH_TRUE_PEAK)), &x);
-        assert!(true_peak(RATE, &caught) <= top as f32);
+        for (auto, sides) in [(0.0, 100.0), (1.0, 100.0), (1.0, 0.0)] {
+            let ways = [
+                &settings(CATCH_TRUE_PEAK)[..],
+                &[(AUTO, auto), (SIDES, sides)],
+            ];
+            let caught = render(&mut with(&ways.concat()), &x);
+            assert!(
+                true_peak(RATE, &caught) <= top as f32,
+                "auto {auto}, {sides}%"
+            );
+        }
         let samples = render(&mut with(&settings(1)), &x);
         let highest = |out: &[Vec<f32>]| {
             20.0 * out

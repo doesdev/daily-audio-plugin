@@ -10,9 +10,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { withBrowser } from './lib/browser.js'
+import { EQ_SHAPES } from '../kit/ui/kit.js'
+import { eachAlone } from './lib/browser.js'
 import { ROOT } from './lib/plugins.js'
-import { crowded, openScene, writeScene } from './shots.js'
+import { crowded, openScene, unhelped, writeScene } from './shots.js'
 
 const UI = join(ROOT, 'kit', 'ui')
 export const SIZE = [820, 536]
@@ -88,6 +89,12 @@ export const PARAMS = [
     'Over this the effect does not listen', { skew: 4 }),
   list(73, 'key_hear', 'Hear followed', ['Off', 'On'],
     'Plays what the effect follows, in place of what it makes'),
+  list(144, 'rests', 'In rests', ['Keep', 'Held', 'Moving'],
+    'What a rest does to it'),
+  list(94, 'hears', 'Hears', ['One note', 'Chords'],
+    'What must stand still'),
+  list(95, 'struck', 'Struck again', ['Holds on', '12 dB', '6 dB', '3 dB'],
+    'How much louder a note must come to start again on its pitch'),
   list(17, 'match', 'Match', ['Off', 'On'],
     'Holds how loud it goes out to how loud it came in'),
   range(18, 'balance', 'Balance', [-100, 100, 0], '%',
@@ -107,8 +114,11 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
       'Below this the sides are taken away', { step: 5, steps: 60 }),
     floor: 'Off'
   },
-  list(91, 'sides_slope', 'Sides slope', ['12 dB/oct', '24 dB/oct'],
-    'How fast the sides fall away below Sides from'),
+  list(91, 'sides_slope', 'Sides slope', [
+    '12 dB/oct', '24 dB/oct', '48 dB/oct'
+  ], 'How fast the sides fall away below Sides from'),
+  range(92, 'sides_makeup', 'Sides makeup', [0, 200, 0], '%',
+    'How much of the bass taken from the sides goes into the middle'),
   // A mix by band: the count, five borders and six mixes, as
   // kit::band_count and the eleven after it have them.
   range(50, 'bands', 'Bands', [1, 6, 1], '', 'How many bands the Mix is set by',
@@ -126,6 +136,8 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
     'Input and output move as one'), default: 1 },
   list(40, 'oversampling', 'Oversampling',
     ['Auto', 'Off', '2x', '4x', '8x', '16x'], 'The rate the bend runs at'),
+  list(93, 'filters', 'Filters', ['In step', 'Least delay'],
+    'What the bend runs between while playing'),
   list(90, 'played', 'When playing', ['Light', 'As rendered'],
     'What you hear while playing'),
   list(41, 'render', 'When rendering',
@@ -137,13 +149,13 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
     'How far a loud sound pushes the valve off its rest'),
   range(31, 'tube_feedback', 'Feedback', [0, 100, 0], '%',
     'How much the stage holds itself straight'),
-  range(40, 'coil_drive', 'Drive', [0, 100, 0], '%',
+  range(140, 'coil_drive', 'Drive', [0, 100, 0], '%',
     'How hard the sound is pushed into the coil\'s core'),
-  range(41, 'coil_size', 'Size', [20, 1000, 100], 'Hz',
+  range(141, 'coil_size', 'Size', [20, 1000, 100], 'Hz',
     'The pitch at which a full level fills the coil'),
-  range(42, 'coil_iron', 'Iron', [0, 100, 0], '%',
+  range(142, 'coil_iron', 'Iron', [0, 100, 0], '%',
     'From nickel to steel'),
-  range(43, 'coil_share', 'Share', [0, 100, 100], '%',
+  range(143, 'coil_share', 'Share', [0, 100, 100], '%',
     'How much of one core the bands are wound on'),
   range(24, 'iron_drive', 'Drive', [0, 100, 0], '%',
     'How hard the sound is pushed into the core'),
@@ -260,6 +272,38 @@ export const EQ_PARAMS = [
     short: 'Linear',
     default: n === 3 ? 1 : 0
   })),
+  // And what came after them, as kit::eq_mores and kit::auto_gain have
+  // it.
+  ...Array.from({ length: 8 }, (_, n) => [
+    {
+      ...list(1300 + n * 3, `eq${n + 1}_wall`, `Band ${n + 1} wall`,
+        ['Off', 'On'], 'A cut falls as steeply as can be'),
+      short: 'Wall'
+    },
+    {
+      ...list(1301 + n * 3, `eq${n + 1}_straight`,
+        `Band ${n + 1} straight line`, ['Off', 'On'],
+        'A tilt is one straight line across the whole range'),
+      short: 'Straight'
+    },
+    {
+      ...range(1302 + n * 3, `eq${n + 1}_shelf`,
+        `Band ${n + 1} shelf width`, [0.2, 2, 0.71], 'Q',
+        'How narrow the bend of a 12 dB an octave shelf is',
+        { skew: 2, decimals: 2, step: 0.01, steps: 180, group: 'Equaliser' }),
+      default: Math.sqrt(0.51 / 1.8),
+      short: 'Width'
+    }
+  ]).flat(),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1340 + n, `eq${n + 1}_stands`, `Band ${n + 1} stands out`,
+      ['Off', 'On'], 'This band turns only the pitches in it that stand ' +
+      'out from what is round them'),
+    short: 'Stands out'
+  })),
+  list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
+    'Turns the sound by as much as the bands make it louder or quieter, ' +
+    'worked out from the bands as they are set'),
   { ...list(404, 'eq_render', 'When rendering', ['Best', 'As playing'],
     'What a render to a file gets. Best: in linear phase every band ' +
     'that follows the level is linear too, where the parts allow, and ' +
@@ -292,7 +336,11 @@ PARAMS.push(
   list(921, 'key_wait', 'Wait for a sent sidechain',
     ['Never', 'In a render', 'Always'],
     'Holds the sound back until what is sent is there, so the two are on ' +
-    'time whichever the host runs first. The host is told how long')
+    'time whichever the host runs first. The host is told how long'),
+  range(922, 'key_taken', 'Sidechain level', [-24, 24, 0], 'dB',
+    'How loud the sidechain is taken, wherever it comes from. What you ' +
+    'hear is not changed, but for the sidechain itself while you listen ' +
+    'to it', { decimals: 1 })
 )
 
 // Whose sound goes where, as `bridge::sends` tells it.
@@ -313,7 +361,14 @@ export const SENDS = {
     { uid: '11', id: '501', called: 'The kick', track: 'Kick', name: 'Kit Send' },
     { uid: '12', id: '502', called: '', track: 'Snare', name: 'Kit Send' },
     { uid: '13', id: '0', called: '', track: 'Bass', name: 'Kit Iron' }
-  ]
+  ],
+  made: {
+    notes: '1',
+    lengths: Array.from({ length: 9 }, (_, i) => `${10 + 10 * i}%`),
+    pulses: ['1 bar', '1/2', '1/4D', '1/4', '1/4, off the beat', '1/4T', '1/8D',
+      '1/8', '1/8T', '1/16', '1/16T'].map((name, i) => (
+      { name, ids: Array.from({ length: 9 }, (_, l) => `${16 + 11 * l + i}`) }))
+  }
 }
 export const TAKEN = {
   ...SENDS,
@@ -325,6 +380,21 @@ export const TAKEN = {
     id: '501',
     stands: 'taking',
     late: 1.3
+  }]
+}
+
+// The same with a pulse chosen, which no plugin sends.
+const PULSED = {
+  ...SENDS,
+  taken: [{
+    called: 'Pulse, 1/4',
+    track: '',
+    name: '',
+    uid: '30',
+    id: '30',
+    stands: 'taking',
+    late: 0,
+    made: true
   }]
 }
 
@@ -395,8 +465,22 @@ export const OTHERS = {
     me: '9',
     groups: {},
     peers: [
-      { uid: '1', name: 'Undertow', track: 'Bass', order: 3, keys: {} },
-      { uid: '2', name: 'Undertow', track: 'Drum Bus', order: 1, keys: {} },
+      {
+        uid: '1',
+        name: 'Undertow',
+        track: 'Bass',
+        order: 3,
+        colour: '#4f8fd8',
+        keys: {}
+      },
+      {
+        uid: '2',
+        name: 'Undertow',
+        track: 'Drum Bus',
+        order: 1,
+        colour: '#d8864f',
+        keys: {}
+      },
       { uid: '3', name: 'Aftersound', track: 'Keys', order: 6, keys: {} },
       { uid: '4', name: 'Kit Limiter', keys: {} }
     ]
@@ -443,6 +527,55 @@ export const OTHERS = {
         ]),
         values: [0.2, 0.45, 0.4, 0.5, 0.5, 0.3, 0.5, 0],
         levels: [0.2]
+      }
+    ]
+  }
+}
+
+// The same with how each sounds, an equaliser among them.
+const glance = (lift, tilt) => Array.from({ length: 30 }, (_, i) =>
+  Math.round(lift - tilt * i - 9 * Math.abs(Math.sin(i * 1.7))))
+const listed = (key, choices) =>
+  ({ key, title: key, group: '', kind: 'list', choices, default: 0, floor: '' })
+const bandRows = (n) => [
+  listed(`eq${n}_on`, ['Off', 'On']),
+  listed(`eq${n}_shape`, EQ_SHAPES),
+  ranged(`eq${n}_hz`, `Band ${n}`, 10, 30000, 'Hz', { decimals: 0, skew: 4 }),
+  ranged(`eq${n}_gain`, 'Gain', -30, 30, 'dB'),
+  ranged(`eq${n}_q`, 'Width', 0.1, 40, 'Q', { skew: 3 }),
+  listed(`eq${n}_slope`, Array.from({ length: 16 }, (_, i) => `${6 * i + 6}`))
+]
+export const HEARD = {
+  links: {
+    ...OTHERS.links,
+    peers: [
+      ...OTHERS.links.peers.slice(0, 3),
+      {
+        uid: '5',
+        name: 'Kit EQ',
+        track: 'Voice',
+        order: 4,
+        colour: '#d8864f',
+        keys: {}
+      }
+    ]
+  },
+  told: {
+    type: 'others',
+    list: [
+      ...OTHERS.told.list.map((one, i) => ({
+        ...one, heard: [glance(-14 - 9 * i, 1.6), glance(-10 - 9 * i, 1.4)]
+      })),
+      {
+        uid: '5',
+        ...wearing([...bandRows(1), ...bandRows(2)]),
+        values: [
+          1, 3 / (EQ_SHAPES.length - 1), 0.29, 0.5, 0.26, 2 / 15,
+          1, 0, 0.577, 0.66, 0.3, 1 / 15,
+          1, 0.5, 0
+        ],
+        levels: [0.6],
+        heard: [glance(-20, 0.8), glance(-17, 0.6)]
       }
     ]
   }
@@ -499,7 +632,8 @@ export const withGallery = async (fn) => {
   try {
     mkdirSync(join(site, 'kit'))
     const files = [
-      'kit.js', 'limit.js', 'sound.js', 'kit.css', 'look.css', 'fonts.css'
+      'kit.js', 'limit.js', 'sound-file.js', 'sound.js', 'tone.js', 'page.css', 'kit.css',
+      'look.css', 'fonts.css'
     ]
     files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
@@ -599,6 +733,20 @@ export const SCENES = [
   // A wordmark and a transport beside the kit's own tools want a
   // wider window than a daily plugin's.
   { name: 'product', page: 'product', size: EQ_SIZE },
+  // The kit's tools on a page a product brings, and what they open.
+  { name: 'placed', page: 'placed', size: EQ_SIZE },
+  {
+    name: 'placed-settings',
+    page: 'placed',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-settings'], ['away']]
+  },
+  {
+    name: 'placed-presets',
+    page: 'placed',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-preset'], ['away']]
+  },
   // Two tasks a tab apart, and a slider with its number out.
   {
     name: 'tasks',
@@ -667,6 +815,13 @@ export const SCENES = [
     steps: [['sound', 0.3, 0.13], ['away']]
   },
   {
+    // The picture as large as the window, its numbers small under it.
+    name: 'eq-full',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['sound', 0.3, 0.13], ['click', '.kit-eq-grow'], ['away']]
+  },
+  {
     name: 'eq-held',
     page: 'eq',
     size: EQ_SIZE,
@@ -697,6 +852,126 @@ export const SCENES = [
     page: 'eq',
     size: EQ_SIZE,
     steps: [['click', '.kit-eq-row .kit-eq-select:last-child'], ['away']]
+  },
+  // A box being drawn round some of the bands.
+  {
+    name: 'eq-box',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['pressAt', '.kit-eq-picture', [0.25, 0.12], 490, 170]
+    ]
+  },
+  // And those in it moved together.
+  {
+    name: 'eq-several',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['boxAt', '.kit-eq-picture', [0.25, 0.12], 490, 170],
+      ['pressAt', '.kit-eq-picture', [0.693, 0.357], 24, -24]
+    ]
+  },
+  // Its peaks marked, to put a band on one, with the sound held still.
+  {
+    name: 'eq-peaks',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['click', { sel: '.kit-eq-words button', text: 'Grab a peak' }],
+      ['away']
+    ]
+  },
+  // A band that goes by the sidechain, with the sound of that as a line.
+  {
+    name: 'eq-key',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq4_keyed', 1],
+      ['sound', 0.3, 0.13, undefined, { followed: true }],
+      ['clickAt', '.kit-eq-picture', [0.83, 0.5]],
+      ['click', { sel: '.kit-eq-words button', text: 'Freeze' }],
+      ['away']
+    ]
+  },
+  // A tone being matched to what is on the sidechain: what is asked, and
+  // the bands that come nearest, before they are placed. And then placed.
+  ...['eq-tone', 'eq-toned'].map((name) => ({
+    name,
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-eq-words button', text: 'Match tone' }],
+      ['click', { sel: '.kit-eq-heard .kit-option', text: 'Sidechain' }],
+      ['sound', 0.3, 0.13, undefined, { seconds: 4.5, followed: true }],
+      ['click', { sel: '.kit-eq-heard .kit-option', text: 'Sidechain' }],
+      ...(name === 'eq-toned' ? [['click', '.kit-eq-place']] : []),
+      ['away']
+    ]
+  })),
+  // A cut that is a wall, a tilt in a straight line, and a shelf with a
+  // width of its own, each with what is said of it.
+  ...[['eq-wall', 1], ['eq-straight', 2], ['eq-shelf', 5]].map(([name, n]) => ({
+    name,
+    page: 'gained',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'auto_gain', 1],
+      ['set', 'eq1_wall', 1],
+      ['set', 'eq2_shape', 7],
+      ['set', 'eq2_hz', 1000],
+      ['set', 'eq2_straight', 1],
+      ['set', 'eq5_hz', 5000],
+      ['set', 'eq5_shelf', 1.6],
+      ['click', '.kit-eq-row .kit-eq-select'],
+      ['click', {
+        sel: '.kit-eq-list button[role=option]',
+        text: { 1: '1', 2: '2', 5: '4' }[n]
+      }],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  })),
+  {
+    // One that turns only what stands out in it: its curve stays, and the
+    // pitches it has turned stand under their dashes.
+    name: 'eq-stands',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq4_hz', 900],
+      ['set', 'eq4_q', 0.5],
+      ['set', 'eq4_place', 0],
+      ['set', 'eq4_stands', 1],
+      ['click', '.kit-eq-row .kit-eq-select'],
+      ['click', { sel: '.kit-eq-list button[role=option]', text: '3' }],
+      ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
+  {
+    name: 'eq-settings',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-settings'], ['away'], ['wait', 200]]
+  },
+  // Broader columns and no piano, as it can be set.
+  {
+    name: 'eq-broad',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['tell', {
+        type: 'choices', values: { grain: 'Medium', piano: 'Away' }
+      }],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
   },
   {
     name: 'eq-sides',
@@ -923,7 +1198,9 @@ export const SCENES = [
     name: 'controllers',
     steps: [
       ['tell', {
-        type: 'learn', waiting: null, map: { 4: 21, 5: 20 }, presses: [4]
+        type: 'learn', waiting: null, map: { 4: 21, 5: 20 },
+        presses: [4],
+        starts: { 4: [21, false] }
       }],
       ['click', '.kit-settings'],
       ['click', { sel: '.kit-drawer-tab', text: 'Controllers' }],
@@ -945,6 +1222,12 @@ export const SCENES = [
   },
   { name: 'bypassed', steps: [['click', '.kit-power'], ['away']] },
   { name: 'groups', page: 'groups' },
+  {
+    name: 'stands',
+    page: 'stands',
+    steps: [['click', '.kit-stands'],
+      ['click', '.kit-stands-panel .kit-option:nth-child(2)']]
+  },
   { name: 'levels', page: 'levels', steps: [['drag', '.kit-rings', 40]] },
   {
     name: 'levels-apart',
@@ -1105,6 +1388,35 @@ export const SCENES = [
     ]
   },
   {
+    // Worked by a pulse at the tempo, with its list open.
+    name: 'sidechain-pulse',
+    page: 'tone',
+    steps: [
+      ['tell', PULSED],
+      ['set', 'key', 1],
+      ['set', 'key_sent', 1],
+      ['click', '.kit-follow-open'],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['click', '.kit-sender-pick'],
+      ['click', { sel: '.kit-pop button', text: 'A pulse at the tempo' }]
+    ]
+  },
+  {
+    // How loud what is sent is taken, opened from its list.
+    name: 'sidechain-level',
+    page: 'tone',
+    steps: [
+      ['tell', PULSED],
+      ['set', 'key', 1],
+      ['set', 'key_sent', 1],
+      ['set', 'key_taken', 4.5],
+      ['click', '.kit-follow-open'],
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['click', '.kit-sender-pick'],
+      ['click', { sel: '.kit-pop button', text: 'How loud it is taken' }]
+    ]
+  },
+  {
     // The same with a steep cut and a lift in front of it.
     name: 'sidechain-sheet-banded',
     page: 'tone',
@@ -1258,6 +1570,19 @@ export const SCENES = [
       ['click', '.kit-tool.kit-others'],
       ['tell', OTHERS.told],
       ['click', '[data-uid="3"] .kit-other-name'],
+      ['away']
+    ]
+  },
+  // How each sounds, and two of them pinned.
+  {
+    name: 'others-heard',
+    page: 'tone',
+    steps: [
+      ['tell', HEARD.links],
+      ['click', '.kit-tool.kit-others'],
+      ['tell', HEARD.told],
+      ['click', '[data-uid="5"] .kit-other-pin'],
+      ['click', '[data-uid="1"] .kit-other-pin'],
       ['away']
     ]
   },
@@ -1425,35 +1750,36 @@ export const SCENES = [
 const THEMES = ['light', 'dark']
 
 // Every scene in both themes, or only those named.
-export const takeGallery = (out, only = []) => withGallery((site) =>
-  withBrowser(async (browser) => {
-    mkdirSync(out, { recursive: true })
-    const taken = []
-    const wanted = SCENES.filter(({ name }) =>
-      !only.length || only.includes(name))
-    for (const scene of wanted) {
-      for (const theme of THEMES) {
-        const name = `${scene.name}-${theme}`
-        const tab = await openGallery(browser, site, { ...scene, name, theme })
-        try {
-          await tab.evaluate('document.fonts.ready.then(() => true)')
-          if (tab.errors.length) throw new Error(`${name}: ${tab.errors[0]}`)
-          const tight = await tab.evaluate(crowded)
-          if (tight.length) {
-            throw new Error(`${name}: the glass has no room for ${tight[0]}`)
-          }
-          const { data } = await tab.send('Page.captureScreenshot', {
-            format: 'png'
-          })
-          writeFileSync(join(out, `${name}.png`), Buffer.from(data, 'base64'))
-          taken.push(name)
-        } finally {
-          await tab.close()
-        }
+export const takeGallery = (out, only = []) => {
+  mkdirSync(out, { recursive: true })
+  const wanted = SCENES
+    .filter(({ name }) => !only.length || only.includes(name))
+    .flatMap((scene) => THEMES.map((theme) =>
+      ({ ...scene, name: `${scene.name}-${theme}`, theme })))
+  return withGallery((site) => eachAlone(wanted, async (browser, scene) => {
+    const { name } = scene
+    const tab = await openGallery(browser, site, scene)
+    try {
+      await tab.evaluate('document.fonts.ready.then(() => true)')
+      if (tab.errors.length) throw new Error(`${name}: ${tab.errors[0]}`)
+      const tight = await tab.evaluate(crowded)
+      if (tight.length) {
+        throw new Error(`${name}: the glass has no room for ${tight[0]}`)
       }
+      const mute = await tab.evaluate(unhelped)
+      if (mute.length) {
+        throw new Error(`${name}: help says nothing of ${mute[0]}`)
+      }
+      const { data } = await tab.send('Page.captureScreenshot', {
+        format: 'png'
+      })
+      writeFileSync(join(out, `${name}.png`), Buffer.from(data, 'base64'))
+      return name
+    } finally {
+      await tab.close()
     }
-    return taken
   }))
+}
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const out = process.env.GALLERY_OUT ?? join(ROOT, 'docs', 'images', 'kit')

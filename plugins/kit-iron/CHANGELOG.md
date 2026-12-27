@@ -1,5 +1,25 @@
 # Kit Iron: what changed
 
+## 0.5.0 (2026-12-27)
+
+- When playing, in Settings, can be As rendered: you hear just what a render at Best makes before you make it. It is heavy, for a listen, and starts at Light.
+- Filters, in Settings: Least delay makes it 34 samples sooner, for playing through it live, and turns the very top of what it adds a little for that. It opens In step, which is as it always was, and a render never uses Least delay.
+- Match catches up a second and a half after a big drop in level.
+- The presets Kit Iron comes with are tagged by what they are for, and your own can be sorted into folders on disk. Rename a preset of your own where you tag it, and its tags go with its file when you send it to someone. Copy all the settings from the menu on the preset's name and paste them into another Kit Iron, or drop a preset's file on the editor.
+- Fixed: with about thirty or more DAP plugins open at once on a busy Windows machine, one could bring the host down.
+- Every instance, in Settings and in the header where there is room, has all the DAP plugins that are open, up to 256, in the order of your tracks. Each has a small live picture of what goes in and what comes out, its level and its main settings: bypass one, or choose one to have all it has in front of you. Pin the ones you are working on, show them alone, and keep a set of them under a name.
+- A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. One of A and B can be copied to the other: right-click it, or press the button beside them where there is room.
+- Settings can have every DAP plugin render at Best, play at its lightest, or play with the least delay, whatever each one is set to, and each has its own choice back when you stop.
+- Teach your hardware once: in Settings, under Controllers, Keep these has every new instance start with the controllers this one follows. A button on your controller can turn a switch over, or go to the next in a list, with each press.
+- F11, or Full screen in Settings, gives the editor the whole screen. Escape brings it back.
+- Kit Iron can have a theme of its own while every other plugin keeps theirs: Theme is for, in Settings. You can make a theme there too, with each colour seen as you pick it, or drop a theme's file on the editor to keep it and wear it.
+- Move one end of a link without the others: drag it with Alt held, or choose Move this one alone from its menu. It keeps the distance you leave it at, and still follows the rest.
+- The menu of a setting you have moved since its preset offers to put it back to what the preset has. What your host offers in groups opens there under each group's name, and the arrow keys walk the menu.
+- The bars of In and Out carry a small mark where the average over a third of a second is, beside the peak. The input counts clipped samples as the output does.
+- With help on, every button says what it does. The presets, their stars and tags, links and a Mix by bands said nothing before.
+- A panel taller than the sheet opens over the foot of the picture and no longer moves it, and one you widen opens wide the next time. Shut it and the keyboard is back on what opened it. An arrow key held down is one step to undo.
+- The VST3 no longer lets an old tail ring on when your host stops and starts it again.
+
 ## 0.4.0 (2026-12-26)
 
 - The window opens as large as you last left it, in any host.

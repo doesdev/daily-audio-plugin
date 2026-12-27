@@ -26,6 +26,9 @@ const closeOn = (el) => el.closest('.kit-drawer')?.querySelector('.kit-done')
 export const adder = (ui, take, bring) => {
   const fresh = { find: '', asked: '', format: '', inside: null, trouble: '', came: '' }
   const seen = { all: null, channels: null, song: '', ...fresh }
+  // The files that are known to have an instrument in them: those asked
+  // what they hold since the page was opened.
+  const marked = new Set()
   let again = () => {}
   const close = () => closeOn(document.querySelector('.kit-drawer .kit-done') ??
     document.body)
@@ -44,9 +47,10 @@ export const adder = (ui, take, bring) => {
       ...ownOptions([['Back', false, () => {
         seen.inside = null
         again()
-      }]])),
+      }, 'The list of every plugin again.']])),
     ownList(seen.inside.map((one) => [
-      nameOf(one), one.maker, false, () => use(one)
+      nameOf(one), one.maker, false, () => use(one),
+      one.instrument ? 'Instrument' : null
     ]), { label: seen.asked })
   ]
   const all = () => {
@@ -70,7 +74,8 @@ export const adder = (ui, take, bring) => {
         name === seen.asked && seen.trouble,
         false,
         () => pick(name, first),
-        [first, ...others].join(', '),
+        [marked.has(name) && 'Instrument', first, ...others]
+          .filter(Boolean).join(', '),
         others.map((format) => [`Use the ${format}`, () => pick(name, format)])
       ]), {
         label: 'Plugins', empty: none, favourites: ui.favourites('plugins')
@@ -124,6 +129,7 @@ export const adder = (ui, take, bring) => {
       if (!here()) tellSide({ list: true, songs: true })
       show()
     },
+    marks: (files) => files.forEach((file) => marked.add(file)),
     // What came of bringing a channel in, in the list it was picked
     // from, which stays: some of it may not be here.
     came: (words) => {
@@ -140,6 +146,9 @@ export const adder = (ui, take, bring) => {
         if (here()) again()
       },
       picked: (said) => {
+        if (said.all?.some(({ instrument }) => instrument)) {
+          marked.add(said.all[0].file)
+        }
         if (said.for !== askedFor() || !here()) return
         if (said.trouble) seen.trouble = said.trouble
         else if (said.all.length === 1) return use(said.all[0])
@@ -249,7 +258,7 @@ export const inner = (ui, chain) => {
                 waits = null
                 tell()
                 again()
-              }]]))
+              }, 'It waits no longer, and moves only what it did.']]))
             : null,
           said ? ownRow(said, null) : null
         ].filter(Boolean)
@@ -304,7 +313,8 @@ export const inner = (ui, chain) => {
                 waits = going ? null : hand
                 tell()
                 again()
-              }]])),
+              }, 'Waits for you to move a setting of any step, and has the ' +
+                'Hand move it from then on.']])),
             ...mine().map(({ grip, at }) => {
               const { now } = chain
               const step = itemOf(now(), grip.step)
@@ -314,7 +324,7 @@ export const inner = (ui, chain) => {
                 ...ownOptions([['Let go', false, () => {
                   chain.change(letGo(now(), at))
                   again()
-                }]]))
+                }, 'The Hand moves it no longer. It stays where it is.']]))
             })
           ]
         }

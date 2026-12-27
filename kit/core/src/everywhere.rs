@@ -1,6 +1,6 @@
 //! A person's standing word on quality, for every DAP plugin they
 //! have: that whatever an instance is set to, a render takes the full
-//! path, or that playing takes the lightest (`docs/quality.md`,
+//! path, or that playing takes the lightest or the soonest (`docs/quality.md`,
 //! "Everywhere").
 //!
 //! It is not a setting and moves none. It is put over an instance's
@@ -20,16 +20,20 @@ pub enum Rule {
     /// Playing takes the lightest path there is. A render is never
     /// touched: As playing is then what was chosen for playing.
     PlaysLight,
+    /// Playing takes the filters with the least delay, for playing
+    /// through a project live. A render is never touched.
+    PlaysSoon,
 }
 
 impl Rule {
-    pub const ALL: [Self; 2] = [Self::RendersBest, Self::PlaysLight];
+    pub const ALL: [Self; 3] = [Self::RendersBest, Self::PlaysLight, Self::PlaysSoon];
 
     /// What it is called in its file, between instances and by a page.
     pub fn name(self) -> &'static str {
         match self {
             Self::RendersBest => "renders-best",
             Self::PlaysLight => "plays-light",
+            Self::PlaysSoon => "plays-soon",
         }
     }
 
@@ -43,6 +47,8 @@ impl Rule {
         match self {
             Self::RendersBest => &[("render", 0)],
             Self::PlaysLight => &[("oversampling", 1), ("played", 0)],
+            // As rendered would be as late as a render is.
+            Self::PlaysSoon => &[("filters", 1), ("played", 0)],
         }
     }
 
@@ -103,24 +109,26 @@ pub fn keep(dir: &Path, rule: Rule, on: bool) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Param, oversampling, play_best, render_best, render_quality};
+    use crate::{Param, filters, oversampling, play_best, render_best, render_quality};
 
     // What the sound gets of each choice.
     #[test]
     fn a_rule_is_over_what_an_instance_chose_and_gives_it_back() {
-        const ALL: &[Param] = &[oversampling(1), play_best(2), render_quality(3)];
-        let (best, light) = (Rule::RendersBest, Rule::PlaysLight);
-        // 8x, As rendered, and As playing for a file.
-        let own = [4, 1, 1];
+        const ALL: &[Param] = &[oversampling(1), play_best(2), render_quality(3), filters(4)];
+        let (best, light, soon) = (Rule::RendersBest, Rule::PlaysLight, Rule::PlaysSoon);
+        // 8x, As rendered, As playing for a file, and In step.
+        let own = [4, 1, 1, 0];
         // (the rules on, whether rendering, what the sound is given)
-        let cases: [(&[Rule], bool, [usize; 3]); 7] = [
+        let cases: [(&[Rule], bool, [usize; 4]); 9] = [
             (&[], false, own),
             (&[], true, own),
-            (&[best], true, [4, 1, 0]),
-            (&[light], false, [1, 0, 1]),
+            (&[best], true, [4, 1, 0, 0]),
+            (&[light], false, [1, 0, 1, 0]),
+            (&[soon], false, [4, 0, 1, 1]),
+            (&[soon], true, own),
             // A render as playing is what was chosen for playing.
             (&[light], true, own),
-            (&[best, light], true, [4, 1, 0]),
+            (&[best, light], true, [4, 1, 0, 0]),
             (&[], false, own),
         ];
         let shared = crate::Shared::new(&crate::link::tests::spec(ALL));
@@ -132,9 +140,9 @@ mod tests {
             for rule in Rule::ALL {
                 scope.links.everywhere.set(rule, on.contains(&rule));
             }
-            let mut out = [0.0; 3];
+            let mut out = [0.0; 4];
             shared.sounding(&mut out, rendering);
-            let got = [0, 1, 2].map(|i| ALL[i].index(out[i]));
+            let got = [0, 1, 2, 3].map(|i| ALL[i].index(out[i]));
             assert_eq!(got, want, "{on:?}, rendering {rendering}");
             // What the host, the page and a save have never moves.
             assert_eq!(shared.values(), kept);
@@ -154,6 +162,7 @@ mod tests {
             (Rule::PlaysLight, oversampling(1), Some("Off")),
             (Rule::PlaysLight, play_best(1), Some("Light")),
             (Rule::PlaysLight, render_best(1), None),
+            (Rule::PlaysSoon, filters(1), Some("Least delay")),
         ];
         for (rule, param, want) in cases {
             assert_eq!(named(rule, param).as_deref(), want, "{}", param.key);
@@ -169,17 +178,17 @@ mod tests {
             all.read(&dir);
             Rule::ALL.map(|rule| all.is_on(rule))
         };
-        assert_eq!(read(), [false, false]);
+        assert_eq!(read(), [false; 3]);
         keep(&dir, Rule::RendersBest, false).unwrap();
         keep(&dir, Rule::RendersBest, true).unwrap();
         keep(&dir, Rule::RendersBest, true).unwrap();
-        assert_eq!(read(), [true, false]);
+        assert_eq!(read(), [true, false, false]);
         // A default for every plugin clears the plugins' own files, and
         // not this.
         crate::defaults::keep(&dir, None, "render", 1.0).unwrap();
-        assert_eq!(read(), [true, false]);
+        assert_eq!(read(), [true, false, false]);
         keep(&dir, Rule::RendersBest, false).unwrap();
-        assert_eq!(read(), [false, false]);
+        assert_eq!(read(), [false; 3]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

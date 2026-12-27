@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit, as Saturn has. Midside has A/B and copy across but names no undo. Both are forgotten when the editor closes, the kit's gap."
+      "note": "Undo, redo and A/B from the kit, as Saturn has. Midside has A/B and copy across but names no undo. Both are saved with the project."
     },
     "explains": {
       "verdict": "meets",
@@ -63,7 +63,7 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
+    "played": true,
     "send": true,
     "sent": true,
     "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"

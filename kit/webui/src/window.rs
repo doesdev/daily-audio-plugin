@@ -161,14 +161,12 @@ unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> i
     }
 }
 
-/// Registers the window class once per load of this DLL. A second
-/// register fails harmlessly with "already exists".
+/// Registers the window class. A second register fails harmlessly with
+/// "already exists", and is needed where one that was done with the
+/// library, and took the class with it, has opened it again.
 fn register() {
-    static DONE: OnceLock<()> = OnceLock::new();
-    DONE.get_or_init(|| {
-        let class = WndClassW::plain(wndproc, class_name());
-        unsafe { RegisterClassW(&class) };
-    });
+    let class = WndClassW::plain(wndproc, class_name());
+    unsafe { RegisterClassW(&class) };
 }
 
 /// Classes a DLL registers outlive it unless removed; call on unload.

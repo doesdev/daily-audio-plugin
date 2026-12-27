@@ -24,7 +24,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo and redo of every setting and A/B. PanShaper's page promises undo for edits to its curves and Orbit's says nothing of it. The kit forgets both when the editor closes."
+      "note": "Undo and redo of every setting and A/B. PanShaper's page promises undo for edits to its curves and Orbit's says nothing of it. Both are saved with the project."
     },
     "explains": {
       "verdict": "meets",

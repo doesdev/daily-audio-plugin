@@ -1,6 +1,6 @@
 // Brimful's editor. The glass shows what only this limiter does: the
 // sound in three bands, each as it came in, dim, and as it went on,
-// solid, over the last 4, 10 or 30 seconds, with the mark its gain
+// solid, over a stretch from 4 seconds to all since it was opened, with the mark its gain
 // rides it towards dashed across it; where each band now sits in the
 // balance against where it came in, in words beside it; and under them
 // what the ceiling took, with a thin line at the most it has taken, and
@@ -22,7 +22,7 @@ import {
 } from './kit/kit.js'
 import {
   DEPTHS, RIDDEN, fontOf, footWords, heldNow, heldWays, laneRead, limitPicture,
-  rideLane, takenHang, tookOf, waySaidAt, wordsAt
+  rideLane, takenHang, takingSaid, tookOf, waySaidAt, wordsAt
 } from './kit/limit.js'
 import { ceilingSaid, loudSaid, readingOf } from './told.js'
 
@@ -169,8 +169,9 @@ const draw = (ui) => (pen) => {
   const playing = pen.past(ui.m.input).some((f) => f > 0)
   const below = 16
   const stripTall = 34
-  const loudTall = 58
   const gap = 6
+  // Put away in Settings, its room goes to the bands.
+  const loudTall = pen.loud ? 58 : -gap
   const tall = (height - below - stripTall - loudTall - 4 * gap) / 3
   RIDDEN.forEach((_, band) => {
     const top = band * (tall + gap)
@@ -182,16 +183,18 @@ const draw = (ui) => (pen) => {
     left: 0, right: width, top: stripTop, bottom: stripTop + stripTall
   }, playing)
   const loudTop = stripTop + stripTall + gap
-  loudLane(ui, pen, {
-    left: 0, right: width, top: loudTop, bottom: loudTop + loudTall
-  })
+  if (pen.loud) {
+    loudLane(ui, pen, {
+      left: 0, right: width, top: loudTop, bottom: loudTop + loudTall
+    })
+  }
   footWords(pen, playing
-    ? (pen.touched === 'ride'
-        ? 'Purple: what Ride takes off each band.'
-        : 'Dim: each band as it comes in. Solid: as it goes on. ' +
-          'Dashed: its mark, or the target.')
-    : 'Play something: each band, the ceiling and the loudness are drawn ' +
-      'here.')
+    ? (takingSaid(pen.touched) ??
+        ('Dim: each band as it comes in. Solid: as it goes on. ' +
+          `Dashed: its mark${pen.loud ? ', or the target' : ''}.`))
+    : `Play something: each band${pen.loud
+      ? ', the ceiling and the loudness'
+      : ' and the ceiling'} are drawn here.`)
 }
 
 // Init, the kit's own first preset, is the plugin as it opens: nothing
@@ -227,6 +230,11 @@ const PRESETS = [
     values: { ...LOUD, hold: 50 }
   },
   {
+    name: 'The bands as one',
+    tags: ['Mix', 'Clean'],
+    values: { ...LOUD, together: 100 }
+  },
+  {
     name: 'A plain ceiling',
     tags: ['Mix', 'Clean'],
     values: { output: -1, ride: 0, round: 100 }
@@ -250,6 +258,10 @@ mount((ui) => {
         p.hold]
     },
     {
+      name: 'Timing',
+      handles: [p.pace_low, p.pace_middle, p.pace_top, p.together]
+    },
+    {
       name: 'Ceiling',
       handles: [p.playing, p.follow, p.file, p.output, p.true_peak]
     },
@@ -268,6 +280,7 @@ mount((ui) => {
           meter(ui.m.input, { title: 'In' }),
           meter(ui.m.level, { title: 'Out' })),
         limitPicture(ui, draw(ui), {
+          loud: true,
           label: 'The sound in three bands over the last seconds: each ' +
             'as it came in, dim, and as it went on, solid, with the ' +
             'mark its gain rides it towards, dashed, and where it now ' +

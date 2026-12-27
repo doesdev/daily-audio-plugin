@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, values,
-  value, choice, foot, follows, h, stillness, tubeCurve
+  value, foot, follows, stands, h, stillness, tubeCurve
 } from './kit/kit.js'
 import { PHRASE_SECS, ladder, leanAt, modelPhrase, pushAt } from './glow.js'
 
@@ -261,5 +261,5 @@ mount((ui) => [
       value(ui.p.let_go, { ui }),
       value(ui.p.steady, { ui }),
       value(ui.p.mix, { ui })),
-    foot(ui, choice(ui.p.rests, { ui }), follows(ui)))
+    foot(ui, ...stands(ui), follows(ui)))
 ], { presets: PRESETS })

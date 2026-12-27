@@ -24,7 +24,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B in the header, as Saturn 2 has; True Iron has two A/B slots and no undo in its guide. Under both in one respect: the kit forgets A/B and undo when the editor closes."
+      "note": "Undo, redo and A/B in the header, as Saturn 2 has; True Iron has two A/B slots and no undo in its guide. A/B and undo are saved with the project."
     },
     "explains": {
       "verdict": "meets",
@@ -58,7 +58,7 @@
     "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
+    "played": true,
     "send": true,
     "sent": true,
     "brought": "It is an effect: what it works on is the track, and there is no voice in it for a sound to be"

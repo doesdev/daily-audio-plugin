@@ -37,10 +37,10 @@ The kind is a stereo imager: a tool that decides where parts of a sound stand. T
 
 - **The picture**: exceeds. The field from left to right with each note standing at its seat, its overtones stacked over it as a column of short lines up a scale of pitch, named, and the middle marked; the Spread drawn as how far the seats may go. Ozone Imager shows the field as a vectorscope and MSpectralPan a curve over pitch; neither can show a note, since neither knows one.
 - **Precision**: meets: every setting is a kit value.
-- **Compare and recover**: meets, with undo, redo and A/B; under where the kit is, as both are forgotten when the editor closes.
+- **Compare and recover**: meets, with undo, redo and A/B, and both are saved with the project.
 - **Explains itself**: meets: every setting has a line in the foot, and the glass says how many notes it hears.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look.
 - **Presets**: under: five, one for each kind of sound it is for.
 
-Also under: it needs a frame of about 85 ms to tell two close notes apart, and is that late and a little more, which the host makes up; below about 120 Hz two notes a semitone apart are too close for the frame and are heard as one. A note an octave over another shares every overtone with it and sits in its seat; a harmonic two notes share goes with the lower. A note whose overtones are far from whole multiples (a bell, a piano's top) is found by the ones near enough to Fit, and the rest stay in the middle. It hears no onsets of its own, so a note sits down a frame after it is struck.
+Also under: it needs a long frame to tell two close notes apart, and is that late and a little more, which the host makes up. As it opens, at 85 ms, a semitone is parted down to about 390 Hz and a tone to 196; Frame, 43 or 170 ms, moves both an octave either way. A note an octave over another shares every overtone with it and sits in its seat; a harmonic two notes share goes with the lower. A note whose overtones are far from whole multiples (a bell, a piano's top) is found by the ones near enough to Fit, and the rest stay in the middle. It hears no onsets of its own, so a note sits down a frame after it is struck.

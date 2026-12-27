@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
-use strict::Seen;
+use strict::{Kind, Note, Seen};
 
 #[global_allocator]
 static ALLOC: kit_test::Counting = kit_test::Counting;
@@ -101,7 +101,7 @@ fn a_library_says_what_is_in_it() {
         let (one, words) = (&all[0], ["Held Gain", "kit", "0.3.0"]);
         assert_eq!([&*one.name, &*one.maker, &*one.version], words);
         assert_eq!((&*one.id, one.format), (id, format));
-        assert!(one.is_effect());
+        assert!(one.is_effect() && !one.is_instrument());
     }
 }
 
@@ -516,4 +516,111 @@ fn another_makers_plugin_is_nobody_the_others_know() {
     let seen = Arc::new(Seen::default());
     let held = Held::of(|host| strict::make(host, &seen)).unwrap();
     assert_eq!(held.uid(), None);
+}
+
+fn a_kind(kind: Kind) -> (Arc<Seen>, Held) {
+    let seen = Arc::new(Seen::default());
+    *seen.kind.lock().unwrap() = kind;
+    let held = strict(&seen).unwrap();
+    (seen, held)
+}
+
+const ON: u16 = clap_sys::events::CLAP_EVENT_NOTE_ON;
+const OFF: u16 = clap_sys::events::CLAP_EVENT_NOTE_OFF;
+
+#[test]
+fn a_note_is_told_in_the_words_a_plugin_knows() {
+    use clap_sys::ext::note_ports::*;
+    let played = [
+        ([0x92, 60, 127], 5),
+        ([0x92, 60, 0], 40),
+        ([0x92, 61, 127], 41),
+        ([0x82, 61, 127], 90),
+        // Notes are all it knows of.
+        ([0xB2, 64, 127], 95),
+    ];
+    let bytes: Vec<Note> = played.map(|(data, at)| Note::Midi(data, at)).into();
+    let own = vec![
+        Note::Own(ON, 2, 60, 1.0, 5),
+        Note::Own(OFF, 2, 60, 0.0, 40),
+        Note::Own(ON, 2, 61, 1.0, 41),
+        Note::Own(OFF, 2, 61, 1.0, 90),
+    ];
+    for (dialects, takes, wanted) in [
+        (0, false, vec![]),
+        (CLAP_NOTE_DIALECT_MIDI, true, bytes.clone()),
+        (CLAP_NOTE_DIALECT_MIDI_MPE, true, bytes.clone()),
+        // Three bytes say more than its own do.
+        (CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI, true, bytes),
+        (CLAP_NOTE_DIALECT_CLAP, true, own),
+        (CLAP_NOTE_DIALECT_MIDI2, false, vec![]),
+    ] {
+        let (seen, mut held) = a_kind(Kind {
+            dialects,
+            ..Kind::default()
+        });
+        assert_eq!(held.takes_notes(), takes, "{dialects}");
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        for (data, at) in played {
+            runs.midi(data, at);
+        }
+        assert!(runs.block(BLOCK, None));
+        assert_eq!(*seen.notes.lock().unwrap(), wanted, "{dialects}");
+        runs.block(BLOCK, None);
+        assert!(seen.notes.lock().unwrap().is_empty(), "and only once");
+    }
+}
+
+#[test]
+fn an_input_that_is_not_the_main_one_is_a_sidechain_even_where_it_is_first() {
+    let is = |ins: &'static [bool], instrument| {
+        let (_seen, mut held) = a_kind(Kind {
+            ins,
+            instrument,
+            ..Kind::default()
+        });
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        runs.takes_sound().then(|| runs.input(1)[0] = 1.0);
+        for key in 0..held.keys().len() {
+            runs.key(key, 1)[0] = 1.0;
+        }
+        assert!(runs.block(BLOCK, None));
+        assert_eq!(runs.takes_sound(), held.channels().0 > 0);
+        (held.channels(), held.keys(), held.is_instrument())
+    };
+    assert_eq!(is(&[true], false), ((2, 2), vec![], false));
+    assert_eq!(is(&[true, false], false), ((2, 2), vec![2], false));
+    assert_eq!(is(&[], false), ((0, 2), vec![], true));
+    assert_eq!(is(&[false], true), ((0, 2), vec![2], true));
+    assert_eq!(is(&[false, false], true), ((0, 2), vec![2, 2], true));
+    // One that says it is an instrument is one, whatever it takes in.
+    assert_eq!(is(&[true], true), ((2, 2), vec![], true));
+    // An effect whose maker left the mark off is an effect still.
+    assert_eq!(is(&[false], false), ((2, 2), vec![], false));
+}
+
+fn voice(format: Format) -> Held {
+    let library = Library::open_as(&built("kit-hold-voice"), format).unwrap();
+    assert!(library.alone());
+    let one = &library.plugins()[0];
+    assert!(!one.is_effect() && one.is_instrument(), "{one:?}");
+    library.make(&one.id).unwrap()
+}
+
+#[test]
+fn an_instrument_plays_what_is_struck_at_the_sample_it_was_struck() {
+    for format in BOTH {
+        let mut held = voice(format);
+        assert!(held.is_instrument() && held.takes_notes());
+        assert_eq!((held.channels(), held.keys()), ((0, 2), vec![]));
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        runs.block(BLOCK, None);
+        runs.midi([0x90, 60, 127], 17);
+        runs.midi([0x80, 60, 0], 90);
+        assert!(runs.block(BLOCK, None));
+        for (i, x) in runs.output(1).iter().enumerate() {
+            let wanted = if (17..90).contains(&i) { 1.0 } else { 0.0 };
+            assert_eq!(*x, wanted, "{format:?} {i}");
+        }
+    }
 }

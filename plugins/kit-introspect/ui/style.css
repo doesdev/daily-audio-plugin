@@ -70,6 +70,11 @@ div.look-step { background: none; box-shadow: inset 0 0 0 1px var(--g-line); }
 
 .look-seen { flex: 1 1 0; min-width: 0; display: flex; position: relative; }
 .look-seen > [hidden] { display: none; }
+.look-seen .kit-picture { cursor: crosshair; touch-action: none; }
+.look-seen .kit-picture:focus-visible {
+  outline: 2px solid var(--g-soft);
+  outline-offset: 3px;
+}
 .look-none {
   position: absolute;
   inset: 0;
@@ -164,6 +169,24 @@ div.look-step { background: none; box-shadow: inset 0 0 0 1px var(--g-line); }
 
 .kit-sheet .kit-values { grid-template-columns: 1fr 1fr 1.25fr; }
 .look-choices { display: flex; justify-content: space-between; gap: 14px; }
+.look-from { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* On the sheet, where every other pill has an edge and no ground. */
+.look-mine {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 180px;
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}
+.look-mine:hover { border-color: var(--ink); background: transparent; }
+.look-mine[data-read] {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
+.look-mine[hidden] { display: none; }
 .look-note {
   flex: 0 1 190px;
   min-width: 90px;

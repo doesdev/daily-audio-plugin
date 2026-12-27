@@ -77,7 +77,32 @@ export const said = (told, kept) => {
   return `What is usual, heard ${times(told.rounds)}`
 }
 
+// How early or late a hit is told to be: under this it is as usual,
+// in ms, which is about what is heard as a slip in a steady part.
+export const SLIP = 3
+
+// The hits of the round that have been before, each with where it
+// usually is and how late it came, in ms, under nought for early; and
+// whether that was this time round, with the round `place` of the way
+// gone.
+export const hitsOf = (told, place) => (told?.hits ?? [])
+  .filter(([, late]) => late !== null)
+  .map(([at, late]) => ({ at, late, reached: at <= place }))
+  .sort((a, b) => a.at - b.at)
+
+// The last hit there was, in words, where it slipped.
+export const slipSaid = (hits) => {
+  const last = hits.filter(({ reached }) => reached).at(-1)
+  if (!last || Math.abs(last.late) < SLIP) return null
+  return `${Math.round(Math.abs(last.late))} ms ${last.late < 0
+    ? 'early'
+    : 'late'}`
+}
+
 // How much is being done now, in words; nothing under a tenth of a dB.
-export const movedSaid = (db) => Math.abs(db) < 0.1
-  ? 'As usual'
-  : `${db < 0 ? 'Down' : 'Up'} ${Math.abs(db).toFixed(1)} dB`
+export const movedSaid = (db, slip = null) => [
+  Math.abs(db) < 0.1
+    ? slip === null && 'As usual'
+    : `${db < 0 ? 'Down' : 'Up'} ${Math.abs(db).toFixed(1)} dB`,
+  slip
+].filter(Boolean).join(', ')

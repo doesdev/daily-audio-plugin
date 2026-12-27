@@ -29,7 +29,7 @@ An instrument, hardware or software, whose separate notes are made to move one a
 The best of the field: SWAM Percussion Designer (paid), RipplerX (free) and GenericDrum (free); `benchmark.json` has each.
 
 - **The picture.** Each note as a line at its pitch over the last four seconds, bending up and settling, with the core's fill beside them: the notes pulling on each other is what is drawn. None of the three draws a note's pitch moving. Under in that a picture of the struck body (the leaders' bars and plates) is not drawn at all.
-- **Precision, compare, explains, fits.** The kit's: typed values, fine drag, undo, A and B, every setting's line at the foot, resizing. A and B and the history are forgotten when the editor is closed (`docs/design.md`).
+- **Precision, compare, explains, fits.** The kit's: typed values, fine drag, undo, A and B, every setting's line at the foot, resizing. A and B and the history are saved with the project.
 - **Character.** The house look. Four struck bodies of three partials each, and a sound of a person's own with up to 24, where the leaders have dozens of models and up to 64 partials. Under still in models, and in the strike: the hit a sound began with, and its noise, are not played, so a drum loses its slap.
 - **Presets.** Eleven, five of them on a sound they bring, that show what the core does. Under: the leaders ship hundreds.
 - Not heard by a person, and no modulation, which the kit has not got.

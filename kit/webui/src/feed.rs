@@ -123,7 +123,13 @@ pub fn said(link: &ScopeLink) -> Vec<String> {
 pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
     let link = link.borrow();
     let scope = link.as_ref()?;
-    Some(scope.steps.kept().map(|kept| bridge::steps(&kept)))
+    // A project's may have been spoiled, and is a page's to read only
+    // where it is what a page writes.
+    let whole = |kept: &String| {
+        serde_json::from_str::<serde_json::Value>(kept).is_ok_and(|said| said.is_object())
+    };
+    let kept = scope.steps.kept().filter(whole);
+    Some(kept.map(|kept| bridge::steps(&kept)))
 }
 
 /// What the meters were before this page was there: nothing until there
@@ -200,7 +206,7 @@ impl SongFeed {
 /// again it keeps the distance it was left at. `default` makes `plain` where a
 /// setting starts from now on, for this plugin or, with `reach` as
 /// `all`, for every DAP plugin. `hear` with an equaliser's `set`
-/// (`eq`, `pre` or `post`) and a `band` from one has that band heard
+/// (`eq`, `pre`, `post` or `key`) and a `band` from one has that band heard
 /// alone, and with no band the whole sound again; with `how` of
 /// `change` it is only what that band adds or takes away. `around`
 /// with a `set` of `pre` or `post` says which of a plugin's two
@@ -231,7 +237,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
         // What the page would have the next one know, as it came.
         if kind == Some("steps") {
             if let (Some(scope), Some(data)) = (link.borrow().as_ref(), msg.get("data")) {
-                scope.steps.keep(data.to_string());
+                let saved = msg.get("saved").filter(|saved| saved.is_object());
+                let saved = saved.map(|saved| saved.to_string());
+                scope.steps.keep(data.to_string(), saved);
             }
             return true;
         }
@@ -262,6 +270,24 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             (Some("press"), Some(scope), Some(index)) => {
                 let on = msg.get("on").and_then(|on| on.as_bool()) == Some(true);
                 scope.learn.press(index, on);
+            }
+            // What a new instance is to start with: what this one
+            // follows, or nothing; or this one is to follow that.
+            (Some("map"), Some(scope), _) => {
+                let keep = |map: kit::Map| {
+                    let kept = |dir: std::path::PathBuf| {
+                        kit::defaults::keep_map(&dir, &spec, &map).is_ok()
+                    };
+                    if scope.links.kept_in().is_none_or(kept) {
+                        scope.learn.start_with(map);
+                    }
+                };
+                match msg.get("to").and_then(|to| to.as_str()) {
+                    Some("keep") => keep(scope.learn.map()),
+                    Some("drop") => keep(kit::Map::new()),
+                    Some("use") => scope.learn.take(&scope.learn.starts()),
+                    _ => {}
+                }
             }
             (Some("tie"), Some(scope), Some(index)) => {
                 if let (Some(peer), Some(key)) = (peer, key) {
@@ -302,6 +328,19 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     scope.links.rule(rule, on);
                 }
             }
+            // Where the bands of the Stereo sheet part.
+            (Some("borders"), Some(scope), _) => {
+                let at = |k: usize| msg.get("hz")?.get(k)?.as_f64();
+                if let (Some(a), Some(b), Some(c), Some(d)) = (at(0), at(1), at(2), at(3)) {
+                    scope.part([a, b, c, d].map(|hz| hz as f32));
+                }
+            }
+            // How far back the two stereo readings look.
+            (Some("look-back"), Some(scope), _) => {
+                if let Some(seconds) = msg.get("seconds").and_then(|s| s.as_f64()) {
+                    scope.look_back(seconds as f32);
+                }
+            }
             (Some("hear"), Some(scope), _) => {
                 // Which equaliser, by the start of its keys, and
                 // which band of it from one; anything else is the
@@ -310,6 +349,10 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     Some("eq") => (1, kit::EQ_BANDS),
                     Some("pre") => (2, kit::EQ_BANDS),
                     Some("post") => (3, kit::EQ_BANDS),
+                    // Those in front of what a plugin follows.
+                    Some("key") => (kit::HEARS_KEY, kit::KEY_BANDS),
+                    // What the guard for bass on the sides takes.
+                    Some("guard") => (kit::HEARS_GUARD, 1),
                     // The Mix's own bands, which the runner sees to.
                     Some("mix") => (kit::HEARS_MIX, kit::MOST_BANDS),
                     _ => (0, 0),
@@ -351,8 +394,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             }
             (
                 Some(
-                    "learn" | "forget" | "press" | "tie" | "untie" | "alone" | "default" | "rule"
-                    | "hear" | "around" | "call" | "takes" | "watch" | "unwatch" | "put",
+                    "learn" | "forget" | "press" | "map" | "tie" | "untie" | "alone" | "default"
+                    | "rule" | "hear" | "borders" | "look-back" | "around" | "call" | "takes"
+                    | "watch" | "unwatch" | "put",
                 ),
                 _,
                 _,
@@ -367,15 +411,18 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// and nothing while it does not.
 ///
 /// With it goes how many samples have clipped since the first it was
-/// asked, which is when the editor opened, how alike the two sides were
+/// asked, which is when the editor opened, and how many had by then,
+/// how alike the two sides were
 /// measured to be and which way they lean, and on
 /// every third sending, some ten times a second, how much of each
 /// pitch is on the sides, worked out here from the third of a second
-/// the scope keeps. Neither is sent for a plugin with one channel out.
+/// the scope keeps, with how much was before the guard for bass on the
+/// sides where that is at work. Neither is sent for a plugin with one channel out.
 /// On the same sendings, for a plugin with a sidechain, goes how loud
 /// what it follows is at each pitch. And with every one, for a plugin
 /// with the kit's equaliser on the page, how loud at each pitch what
-/// goes into it is and what comes out (`Pitches`).
+/// goes into it is and what comes out (`Pitches`), and where that is all
+/// the plugin is and it has a sidechain, how loud what is on that is.
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
     let sent = Cell::new(0usize);
@@ -388,14 +435,24 @@ pub fn signal(link: ScopeLink) -> Feed {
     let long = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
     let followed = RefCell::new((Vec::new(), Vec::new()));
     let pitches: RefCell<Option<Pitches>> = RefCell::new(None);
-    let sides = RefCell::new(<[[Vec<f32>; 2]; 2]>::default());
+    let sides = RefCell::new(<[[Vec<f32>; 2]; 3]>::default());
+    // What goes into the guard for bass on the sides, and how much of it
+    // had been written when it was last looked at.
+    let guarded = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
+    let guarded_at = Cell::new(None);
     Box::new(move || {
         let link = link.borrow();
         let scope = link.as_ref()?;
         let now = scope.written();
-        let clipped = scope.clipped();
-        let from = before.get().unwrap_or(clipped);
+        let clipped = [scope.clipped_in(), scope.clipped()];
+        let from: [u64; 2] = before.get().unwrap_or(clipped);
         before.set(Some(from));
+        let clips = bridge::Clips {
+            means: scope.averages(),
+            came: clipped[0].saturating_sub(from[0]),
+            went: clipped[1].saturating_sub(from[1]),
+            shut: from[1],
+        };
         if now == last.replace(now) {
             return None;
         }
@@ -416,16 +473,27 @@ pub fn signal(link: ScopeLink) -> Feed {
             &levels[..]
         });
         let mut bands = [None; WIDE];
+        let mut guarded = guarded.borrow_mut();
+        let (mid, side, came) = &mut *guarded;
         let shared = (alike.is_some() && due).then(|| {
             scope.long(LONG, far, wide);
             let mut spread = spread.borrow_mut();
             let spread = spread.get_or_insert_with(Spread::default);
-            spread.of(scope.rate(), far, wide, shares);
+            spread.of(scope.rate(), far, wide, scope.parted(), shares);
             bands.copy_from_slice(spread.bands());
-            (&shares[..], &bands[..])
+            // One nothing has been written to since is of a guard that is
+            // off, or of a plugin that has none.
+            let at = scope.guarded.written();
+            let moved = guarded_at.replace(Some(at)).is_some_and(|was| was != at);
+            let before = moved.then(|| {
+                scope.guarded.read(mid, side);
+                spread.shares(scope.rate(), mid, side, came);
+                &came[..]
+            });
+            (&shares[..], &bands[..], before)
         });
         let mut sides = sides.borrow_mut();
-        let [went_in, came_out] = &mut *sides;
+        let [went_in, came_out, key] = &mut *sides;
         let rate = scope.rate();
         let around: Vec<_> = EqSet::ALL
             .into_iter()
@@ -436,11 +504,18 @@ pub fn signal(link: ScopeLink) -> Feed {
                 }
                 let mut pitches = pitches.borrow_mut();
                 let pitches = pitches.get_or_insert_with(Pitches::default);
-                let told = [&*went_in, &*came_out].map(|[left, right]| {
-                    let mut levels = Vec::new();
-                    pitches.levels(rate, left, right, &mut levels);
-                    levels
-                });
+                // With what is on the sidechain after them, while there is
+                // anything, for a plugin that is one equaliser.
+                let keyed = set == EqSet::Main && scope.heard_key(long_for(rate), key);
+                let told = [Some(&*went_in), Some(&*came_out), keyed.then_some(&*key)]
+                    .into_iter()
+                    .flatten()
+                    .map(|[left, right]| {
+                        let mut levels = Vec::new();
+                        pitches.levels(rate, left, right, &mut levels);
+                        levels
+                    })
+                    .collect();
                 Some((set.name(), told))
             })
             .collect();
@@ -452,7 +527,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             output,
             apart,
             alike,
-            clipped.saturating_sub(from),
+            clips,
             shared,
             heard,
             &around,
@@ -466,22 +541,70 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn what_was_on_the_sides_before_the_guard_is_told_while_it_works() {
+        let scope = Arc::new(Scope::default());
+        let feed = signal(Rc::new(RefCell::new(Some(scope.clone()))));
+        scope.set_rate(48_000.0);
+        scope.compare((0..100).map(|i| ((i as f32).sin(), 0.0)));
+        let turn = std::f32::consts::TAU * 60.0 / 48_000.0;
+        // Bass in the middle going out, where it was on the sides too.
+        let told = |guard: bool| -> Value {
+            let mut last = Value::Null;
+            for _ in 0..3 {
+                for i in 0..20_000 {
+                    let low = (i as f32 * turn).sin() * 0.5;
+                    if guard {
+                        scope.guarded.write(low, low);
+                    }
+                    scope.push(low, low, 0.0);
+                }
+                let said: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+                if said.get("spread").is_some() {
+                    last = said;
+                }
+            }
+            last
+        };
+        // 60 Hz is step 7 of 48.
+        assert!(told(false)["before"].is_null());
+        let with = told(true);
+        assert_eq!(
+            (&with["spread"][7], &with["before"][7]),
+            (&0.into(), &500.into())
+        );
+        // Off again, there is nothing before it to tell, once what was
+        // written since the last look has been.
+        told(false);
+        assert!(told(false)["before"].is_null());
+    }
+
+    #[test]
     fn what_has_clipped_is_counted_from_when_the_editor_opened() {
         let scope = Arc::new(Scope::default());
         scope.set_rate(48_000.0);
-        scope.clip(7);
+        scope.clip(1, 7);
         let link: ScopeLink = Rc::new(RefCell::new(Some(scope.clone())));
         let feed = signal(link);
         let told = || -> Value { serde_json::from_str(&feed().expect("a message")).unwrap() };
         assert_eq!(feed(), None, "it is asked as it opens");
-        scope.clip(2);
+        scope.clip(5, 2);
         scope.push(1.0, 1.0, 0.0);
         assert_eq!(told()["clipped"], 2);
         scope.push(0.0, 0.0, 0.0);
         assert_eq!(told()["clipped"], 2);
-        scope.clip(3);
+        scope.clip(0, 3);
         scope.push(1.0, 1.0, 0.0);
-        assert_eq!(told()["clipped"], 5);
+        // What came in is counted apart, and what had clipped before is
+        // said and not counted.
+        let said = told();
+        assert_eq!(said["clipped"], 5);
+        assert_eq!(said["clippedIn"], 5);
+        assert_eq!(said["clippedShut"], 7);
+        // And how loud each is on average, to a tenth of a dB.
+        scope.set_rate(48_000.0);
+        scope.average((0..200_000).map(|_| [0.01, 0.25]));
+        scope.push(0.0, 0.0, 0.0);
+        assert_eq!(told()["means"], serde_json::json!([-20.0, -6.0]));
     }
 
     #[test]
@@ -635,6 +758,25 @@ mod tests {
         let long = "x".repeat(kit::MOST_STEPS);
         assert!(hear(&format!(r#"{{"type":"steps","data":"{long}"}}"#)));
         assert!(steps(&link).flatten().unwrap().len() < 100);
+    }
+
+    #[test]
+    fn what_a_page_would_have_saved_is_the_project_s_and_the_first_page_s() {
+        let (link, scope) = linked();
+        let hear = learner(SPEC, link.clone());
+        assert!(hear(
+            r#"{"type":"steps","data":{"slot":"B","notes":{}},"saved":{"slot":"B"}}"#
+        ));
+        assert_eq!(scope.steps.saved().as_deref(), Some(r#"{"slot":"B"}"#));
+        assert!(hear(r#"{"type":"steps","data":{"slot":"A"},"saved":null}"#));
+        assert_eq!(scope.steps.saved(), None, "nothing is left to save");
+
+        // [what a project had, whether a page is told of it]
+        for (had, told) in [(r#"{"slot":"B"}"#, true), ("{\"slot", false), ("4", false)] {
+            let (link, scope) = linked();
+            scope.steps.load(Some(had.into()));
+            assert_eq!(steps(&link).flatten().is_some(), told, "{had}");
+        }
     }
 
     #[test]
@@ -818,6 +960,23 @@ mod tests {
         }
     }
 
+    // One equaliser with a sidechain, which does nothing to anything.
+    struct Keyed;
+
+    impl kit::Plugin for Keyed {
+        const INFO: &'static Info = &INFO;
+        const PARAMS: &'static [kit::Param] = &MAIN;
+        const KEY_IN: u32 = 2;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, _block: &mut kit::Block) {}
+    }
+
     // What the page is told goes either side of each equaliser, once
     // `asks` has been said, for a tone at 100 Hz and full scale: how
     // loud it is there, in tenths of a dB.
@@ -877,6 +1036,34 @@ mod tests {
     }
 
     #[test]
+    fn the_page_is_told_how_loud_each_pitch_is_on_an_equalisers_sidechain() {
+        let shared = kit::Shared::new(&Spec::of::<Keyed>());
+        let link: ScopeLink = Rc::new(RefCell::new(Some(shared.scope())));
+        let feed = signal(link);
+        let mut runner = kit::Runner::<Keyed>::new(48_000.0, 512);
+        runner.watch(shared.scope());
+        let turn = std::f32::consts::TAU * 100.0 / 48_000.0;
+        let tone: Vec<f32> = (0..24_000).map(|i| (i as f32 * turn).sin() * 0.1).collect();
+        let quiet = vec![0.0; 24_000];
+        let mut told = |key: &Vec<f32>| {
+            let input = [tone.clone(), tone.clone(), key.clone(), quiet.clone()];
+            runner.render(&input, 24_000, 512);
+            let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
+            told["around"]["eq"].as_array().expect("its levels").clone()
+        };
+        // Nothing is said of a sidechain with nothing on it.
+        assert_eq!(told(&quiet).len(), 2);
+        let ways = told(&tone);
+        assert_eq!(ways.len(), 3);
+        // On one side alone, 3 dB under what it is on both.
+        assert_eq!(ways[2].as_array().unwrap().len(), crate::pitches::STEPS);
+        assert_eq!(
+            (&ways[0][37], &ways[2][37]),
+            (&(-200).into(), &(-230).into())
+        );
+    }
+
+    #[test]
     fn the_page_asks_a_setting_to_learn_by_its_id_and_to_forget() {
         let (link, scope) = linked();
         let hear = learner(SPEC, link);
@@ -905,19 +1092,61 @@ mod tests {
     }
 
     #[test]
+    fn the_page_has_a_new_one_start_with_what_this_one_follows() {
+        let (link, scope) = linked();
+        let hear = learner(SPEC, link);
+        let said = || {
+            let said = bridge::learn(&SPEC, &scope.learn);
+            serde_json::from_str::<serde_json::Value>(&said).unwrap()["starts"].clone()
+        };
+        assert_eq!(said(), serde_json::json!({}));
+        scope.learn.bind(0, Some(74));
+        scope.learn.bind(1, Some(20));
+        scope.learn.press(1, true);
+        let mine = scope.learn.map();
+        assert!(hear(r#"{"type":"map","to":"keep"}"#));
+        assert_eq!(
+            said(),
+            serde_json::json!({ "4": [74, false], "9": [20, true] })
+        );
+
+        scope.learn.bind(0, None);
+        scope.learn.bind(1, Some(9));
+        assert!(hear(r#"{"type":"map","to":"use"}"#));
+        assert_eq!(scope.learn.map(), mine);
+        assert!(hear(r#"{"type":"map","to":"drop"}"#));
+        assert_eq!(said(), serde_json::json!({}));
+        assert_eq!(scope.learn.map(), mine, "this one keeps its own");
+        assert!(hear(r#"{"type":"map"}"#));
+    }
+
+    #[test]
     fn the_page_asks_to_hear_one_band_of_one_equaliser_and_to_stop() {
         let (link, scope) = linked();
         let hear = learner(SPEC, link);
         scope.set_rate(48_000.0);
 
+        assert!(hear(r#"{"type":"borders","hz":[60,200,2000,8000]}"#));
+        assert_eq!(scope.parted(), Some([60.0, 200.0, 2000.0, 8000.0]));
+        assert!(hear(r#"{"type":"borders","hz":[60,200]}"#));
+        assert_eq!(scope.parted(), Some([60.0, 200.0, 2000.0, 8000.0]));
+        assert!(hear(r#"{"type":"look-back","seconds":3}"#));
+        assert!(hear(r#"{"type":"look-back"}"#));
+        scope.compare((0..480_000).map(|_| (0.5, 0.0)));
+        scope.compare((0..12_000).map(|_| (0.0, 0.5)));
+        assert!(scope.alike().unwrap() > 0.8);
         assert!(hear(r#"{"type":"hear","set":"post","band":5}"#));
         assert_eq!(scope.hearing(), 3 << 8 | 5);
+        assert!(hear(r#"{"type":"hear","set":"guard","band":1}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_GUARD << 8 | 1);
         assert!(hear(r#"{"type":"hear","set":"eq","band":1}"#));
         assert_eq!(scope.hearing(), 1 << 8 | 1);
         assert!(hear(
             r#"{"type":"hear","set":"eq","band":2,"how":"change"}"#
         ));
         assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
+        assert!(hear(r#"{"type":"hear","set":"key","band":6}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_KEY << 8 | 6);
         assert!(hear(r#"{"type":"hear","set":"mix","band":6}"#));
         assert_eq!(scope.hearing(), kit::HEARS_MIX << 8 | 6);
         assert!(hear(
@@ -933,6 +1162,7 @@ mod tests {
             r#"{"type":"hear","set":"eq","band":0}"#,
             r#"{"type":"hear","set":"mix","band":7,"how":"change"}"#,
             r#"{"type":"hear","set":"mix","band":null}"#,
+            r#"{"type":"hear","set":"key","band":7}"#,
             r#"{"type":"hear","set":"side","band":2}"#,
         ] {
             assert!(hear(r#"{"type":"hear","set":"pre","band":2}"#));
@@ -1073,14 +1303,14 @@ mod tests {
         // not known, or not said to be on or off, is nothing.
         assert_eq!(
             told().expect("told")["everywhere"],
-            serde_json::json!({ "renders-best": false, "plays-light": false })
+            serde_json::json!({ "renders-best": false, "plays-light": false, "plays-soon": false })
         );
         assert!(hear(r#"{"type":"rule","name":"renders-best","on":true}"#));
         assert!(hear(r#"{"type":"rule","name":"plays-light","on":1}"#));
         assert!(hear(r#"{"type":"rule","name":"louder","on":true}"#));
         assert_eq!(
             told().expect("told")["everywhere"],
-            serde_json::json!({ "renders-best": true, "plays-light": false })
+            serde_json::json!({ "renders-best": true, "plays-light": false, "plays-soon": false })
         );
         // A peer given as anything but its number in text links nothing.
         assert!(hear(r#"{"type":"tie","id":4,"peer":7}"#));

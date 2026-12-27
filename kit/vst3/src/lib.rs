@@ -198,9 +198,17 @@ pub fn factory<P: Plugin>() -> *mut IPluginFactory {
     factory_of(vec![listed::<P>()])
 }
 
-/// Call from the library's exit: frees what the editor registered.
+/// Call as the library is entered.
+pub fn load() {
+    kit::leaving::came();
+}
+
+/// Call from the library's exit: the last of these frees what the
+/// editor registered.
 pub fn unload() {
-    kit_webui::unregister();
+    if kit::leaving::went() {
+        kit_webui::unregister();
+    }
 }
 
 /// The entry points a VST3 host looks for, for plugin type `$plugin`,
@@ -211,6 +219,7 @@ macro_rules! export {
         #[cfg(target_os = "windows")]
         #[unsafe(no_mangle)]
         extern "system" fn InitDll() -> bool {
+            $crate::load();
             true
         }
 
@@ -224,24 +233,28 @@ macro_rules! export {
         #[cfg(target_os = "linux")]
         #[unsafe(no_mangle)]
         extern "system" fn ModuleEntry(_: *mut ::std::ffi::c_void) -> bool {
+            $crate::load();
             true
         }
 
         #[cfg(target_os = "linux")]
         #[unsafe(no_mangle)]
         extern "system" fn ModuleExit() -> bool {
+            $crate::unload();
             true
         }
 
         #[cfg(target_os = "macos")]
         #[unsafe(no_mangle)]
         extern "system" fn BundleEntry(_: *mut ::std::ffi::c_void) -> bool {
+            $crate::load();
             true
         }
 
         #[cfg(target_os = "macos")]
         #[unsafe(no_mangle)]
         extern "system" fn BundleExit() -> bool {
+            $crate::unload();
             true
         }
 

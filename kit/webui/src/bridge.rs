@@ -11,6 +11,7 @@
 //! and `end`.
 
 use crate::spread::Band;
+use kit::made;
 use kit::send::Stands;
 use kit::{Kind, Param, Rule, Spec};
 use serde_json::{Value, json};
@@ -242,8 +243,9 @@ pub fn says(words: &[(String, String)]) -> String {
 }
 
 /// Which controller each setting has learned, by the setting's id, and
-/// the id of the one waiting for a controller to be moved, and those a
-/// press of theirs turns over.
+/// the id of the one waiting for a controller to be moved, those a
+/// press of theirs turns over, and what a new instance starts with:
+/// by id, a controller and whether it is pressed.
 pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
     let map: serde_json::Map<String, Value> = spec
         .params
@@ -259,7 +261,16 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
         .waiting()
         .and_then(|index| spec.params.get(index))
         .map(|p| p.id);
-    json!({ "type": "learn", "waiting": waiting, "map": map, "presses": presses }).to_string()
+    let start = |(index, cc): (usize, u8)| {
+        let said = json!([cc & !kit::PRESSES, cc & kit::PRESSES != 0]);
+        Some((spec.params.get(index)?.id.to_string(), said))
+    };
+    let starts: serde_json::Map<String, Value> =
+        learn.starts().into_iter().filter_map(start).collect();
+    json!({
+        "type": "learn", "waiting": waiting, "map": map, "presses": presses, "starts": starts,
+    })
+    .to_string()
 }
 
 /// Linking as the page shows it: this instance's number, the group
@@ -310,6 +321,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
                 "keeps": peer.keeps,
                 "called": peer.called,
                 "order": peer.order,
+                "colour": peer.colour.map(|rgb| format!("#{rgb:06x}")),
                 "keys": keys,
             })
         })
@@ -387,6 +399,12 @@ pub fn others(news: &[kit::others::News]) -> String {
             if let Some(levels) = &one.levels {
                 said["levels"] = json!(levels);
             }
+            // In two halves, as they are drawn; whole numbers.
+            if let Some(heard) = &one.heard {
+                let whole: Vec<i64> = heard.iter().map(|db| *db as i64).collect();
+                let (came, went) = whole.split_at(whole.len() / 2);
+                said["heard"] = json!([came, went]);
+            }
             said
         })
         .collect();
@@ -395,6 +413,19 @@ pub fn others(news: &[kit::others::News]) -> String {
 
 fn named(of: &kit::Named) -> Value {
     json!({ "called": of.name, "track": of.track, "name": of.plugin })
+}
+
+// What a sidechain can take that no plugin sends.
+fn made_here() -> Value {
+    let all = made::all();
+    let words = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>();
+    json!({
+        "notes": all.notes.to_string(),
+        "lengths": all.lengths,
+        "pulses": all.pulses.iter()
+            .map(|(name, ids)| json!({ "name": name, "ids": words(ids) }))
+            .collect::<Vec<_>>(),
+    })
 }
 
 /// What this instance sends and takes as the page shows it: what it is
@@ -418,6 +449,7 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
                 Stands::Taking => "taking",
             });
             row["late"] = json!((ms * 10.0).round() / 10.0);
+            row["made"] = json!(made::is(one.id));
             row
         })
         .collect();
@@ -440,6 +472,7 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
         "takers": told.taken_by.iter().map(named).collect::<Vec<_>>(),
         "taken": taken,
         "offered": offered,
+        "made": (!told.taken.is_empty()).then(made_here),
     })
     .to_string()
 }
@@ -447,6 +480,21 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
 /// A sample is sent as a whole number of this many to full scale: it
 /// is shorter to write than a fraction, and fine enough to draw.
 pub const SIGNAL_SCALE: f32 = 16384.0;
+
+/// How many samples have clipped: coming in and going out since the
+/// editor opened, and going out before it did. With it how loud the two
+/// are on average (`Scope::averages`).
+#[derive(Clone, Copy, Default)]
+pub struct Clips {
+    pub means: [f32; 2],
+    pub came: u64,
+    pub went: u64,
+    pub shut: u64,
+}
+
+/// How much of each step of pitch is on the sides, the bands under it,
+/// and what was there before a guard, where one works.
+pub type Spread<'a> = (&'a [i32], &'a [Band], Option<&'a [i32]>);
 
 /// The sound itself: the latest samples that came in and went out,
 /// oldest first, at `rate`, each mixed to one channel, and `side`,
@@ -457,11 +505,12 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// alike the left and the right are as the plugin measured it from
 /// every sample (`Scope::alike`), where it has two channels out, with
 /// how far the sound leans to the right, in dB (`Scope::leans`), and
-/// `clipped` how many samples have clipped since the editor opened.
+/// `clipped` how many samples have clipped (`Clips`).
 /// `spread`, when it is given, how much of each step of pitch is on
 /// the sides (`spread::Spread`), and with it, for each of its wider
 /// bands, how alike the two sides are and how far they lean
-/// (`Spread::bands`). `followed`, when it is given, is how
+/// (`Spread::bands`), and `before`, where there is a guard for bass on
+/// the sides at work, how much was on them going into it. `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
 /// same steps, in dB (`Spread::levels`).
 #[allow(clippy::too_many_arguments)]
@@ -472,10 +521,10 @@ pub fn signal(
     output: &[f32],
     apart: &[f32],
     alike: Option<[f32; 2]>,
-    clipped: u64,
-    spread: Option<(&[i32], &[Band])>,
+    clipped: Clips,
+    spread: Option<Spread>,
     followed: Option<&[i32]>,
-    around: &[(&str, [Vec<i32>; 2])],
+    around: &[(&str, Vec<Vec<i32>>)],
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -491,7 +540,10 @@ pub fn signal(
         "input": whole(input),
         "output": whole(output),
         "side": whole(apart),
-        "clipped": clipped,
+        "clipped": clipped.went,
+        "clippedIn": clipped.came,
+        "clippedShut": clipped.shut,
+        "means": clipped.means.map(|db| (db as f64 * 10.0).round() / 10.0),
     });
     // To a thousandth: finer than either is read.
     let fine = |both: [f32; 2]| both.map(|v| (v as f64 * 1000.0).round() / 1000.0);
@@ -499,8 +551,9 @@ pub fn signal(
         let [alike, leans] = fine(both);
         (told["alike"], told["leans"]) = (json!(alike), json!(leans));
     }
-    if let Some((spread, bands)) = spread {
+    if let Some((spread, bands, before)) = spread {
         told["spread"] = json!(spread);
+        told["before"] = json!(before);
         told["bands"] = bands.iter().map(|band| json!(band.map(fine))).collect();
     }
     if let Some(followed) = followed {
@@ -509,7 +562,7 @@ pub fn signal(
     if !around.is_empty() {
         told["around"] = around
             .iter()
-            .map(|(set, [before, after])| (set.to_string(), json!([before, after])))
+            .map(|(set, ways)| (set.to_string(), json!(ways)))
             .collect::<serde_json::Map<_, _>>()
             .into();
     }
@@ -517,7 +570,7 @@ pub fn signal(
 }
 
 /// The kit's own page, the same for every plugin.
-const KIT: [kit::Asset; 7] = [
+const KIT: [kit::Asset; 10] = [
     (
         "/index.html",
         "text/html",
@@ -533,6 +586,11 @@ const KIT: [kit::Asset; 7] = [
         "text/css",
         include_str!("../../ui/look.css"),
     ),
+    (
+        "/kit/page.css",
+        "text/css",
+        include_str!("../../ui/page.css"),
+    ),
     ("/kit/kit.css", "text/css", include_str!("../../ui/kit.css")),
     (
         "/kit/kit.js",
@@ -545,9 +603,19 @@ const KIT: [kit::Asset; 7] = [
         include_str!("../../ui/limit.js"),
     ),
     (
+        "/kit/sound-file.js",
+        "text/javascript",
+        include_str!("../../ui/sound-file.js"),
+    ),
+    (
         "/kit/sound.js",
         "text/javascript",
         include_str!("../../ui/sound.js"),
+    ),
+    (
+        "/kit/tone.js",
+        "text/javascript",
+        include_str!("../../ui/tone.js"),
     ),
 ];
 
@@ -766,9 +834,12 @@ mod tests {
             ("/index.html", Some("text/html")),
             ("/kit/kit.js", Some("text/javascript")),
             ("/kit/kit.css", Some("text/css")),
+            ("/kit/page.css", Some("text/css")),
             ("/kit/look.css", Some("text/css")),
             ("/kit/limit.js", Some("text/javascript")),
             ("/kit/sound.js", Some("text/javascript")),
+            ("/kit/sound-file.js", Some("text/javascript")),
+            ("/kit/tone.js", Some("text/javascript")),
             ("/kit/fonts.css", Some("text/css")),
             ("/main.js", Some("text/javascript")),
             ("/test.js", None),
@@ -814,5 +885,30 @@ mod tests {
         assert_eq!(said["offered"][0]["called"], "The kick");
         assert_eq!(said["track"], "Bass");
         assert_eq!(said["sending"], false);
+        assert_eq!(said["taken"][0]["made"], false);
+    }
+
+    #[test]
+    fn a_page_with_a_sidechain_is_told_what_can_be_made_for_it() {
+        use kit::send::{Taken, Told};
+        let say = |told: &Told| -> Value { serde_json::from_str(&sends(told, 48_000.0)).unwrap() };
+        assert_eq!(say(&Told::default())["made"], Value::Null);
+        let one = kit::made::all().pulses[3].1[1];
+        let told = Told {
+            taken: vec![Taken {
+                owner: one,
+                id: one,
+                ..Taken::default()
+            }],
+            ..Told::default()
+        };
+        let said = say(&told);
+        assert_eq!(said["taken"][0]["made"], true);
+        let made = &said["made"];
+        assert_eq!(made["notes"], kit::made::NOTES.to_string());
+        assert_eq!(made["lengths"], json!(kit::made::all().lengths));
+        assert_eq!(made["pulses"][3]["name"], "1/4");
+        // Numbers in words, as a sender's are, and the same ones.
+        assert_eq!(made["pulses"][3]["ids"][1], said["taken"][0]["uid"]);
     }
 }

@@ -2,6 +2,46 @@
    river: a stretch for each step with its name under it, and between
    them where something may be put. */
 .chain-over { position: absolute; inset: 0; }
+.chain-road { position: absolute; inset: 0 auto 0 0; width: 100%; }
+
+/* A chain longer than the glass goes on past its ends, and the whole of
+   it is in little underneath. */
+.kit-picture[data-long] .chain-over {
+  bottom: 26px;
+  overflow-x: clip;
+}
+.chain-whole { display: none; }
+.kit-picture[data-long] .chain-whole {
+  position: absolute;
+  inset: auto 0 0;
+  display: block;
+  height: 18px;
+  cursor: grab;
+  touch-action: none;
+}
+.chain-marks { position: absolute; inset: 4px 0; }
+.chain-marks i {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--g-ink)
+    calc(20% + 80% * var(--does, 0)), transparent);
+}
+.chain-marks i[data-rests] {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--g-soft);
+  opacity: 0.6;
+}
+.chain-marks i[data-news] { background: var(--alert); }
+.chain-marks i[data-picked] { box-shadow: 0 5px 0 -3px var(--g-ink); }
+.chain-here {
+  position: absolute;
+  inset: 0 auto;
+  border: 1.5px solid var(--g-soft);
+  border-radius: 6px;
+}
+.chain-whole:hover .chain-here { border-color: var(--g-ink); }
+.chain-whole[data-held] { cursor: grabbing; }
+.chain-whole[data-held] .chain-here { border-color: var(--g-touch); }
 
 .chain-stretch {
   position: absolute;
@@ -48,6 +88,21 @@
   gap: 6px;
   height: 22px;
 }
+/* In one of more than a few, all of it is on the line over the road,
+   and its number only where there is room for both. */
+.chain-stretch[data-tight] { align-items: flex-start; border-radius: 9px; }
+.chain-stretch[data-tight] .chain-name {
+  height: 16px;
+  padding: 0 7px;
+  border-radius: 8px;
+}
+.chain-stretch[data-tight] b, .chain-stretch[data-tight] small {
+  min-height: 0;
+  font-size: 12px;
+  line-height: 16px;
+}
+.chain-stretch[data-narrow] small { display: none; }
+.chain-stretch[data-narrow][data-news] b { color: var(--alert); }
 .chain-stretch[data-rests] .chain-name { opacity: 0.55; }
 .chain-stretch[data-news] small { color: var(--alert); }
 .chain-stretch[aria-pressed='true'] .chain-name {
@@ -89,6 +144,12 @@
   background: currentcolor;
 }
 .chain-gap i::after { rotate: 90deg; }
+.chain-gap[data-short] { height: 24px; }
+.chain-gap[data-tight] { height: 16px; }
+.chain-gap[data-tight] i { height: 16px; }
+.chain-gap[data-tight] i::before, .chain-gap[data-tight] i::after {
+  inset: 7.25px 7px;
+}
 .chain-gap:hover, .chain-gap:focus-visible { color: var(--g-ink); }
 .chain-gap:hover i { background: var(--g-hover); }
 
@@ -158,6 +219,17 @@
   flex: 1 1 0;
   grid-template-columns: repeat(var(--count, 2), minmax(0, 1fr));
 }
+/* As many borders as eight lanes have between them are four to a row,
+   and the ways to part it are two to a row to leave them room. */
+.chain-wide:has(+ [data-many]) { width: 330px; }
+.chain-wide:has(+ [data-many]) .kit-options { flex-wrap: wrap; }
+.chain-numbers[data-many] {
+  --num: 27px;
+  --gap: 5px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: 14px;
+}
+.chain-numbers[data-many] .kit-range { display: none; }
 .chain-curve {
   flex: none;
   display: flex;

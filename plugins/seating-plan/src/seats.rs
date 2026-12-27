@@ -16,9 +16,14 @@ use kit_dsp::{Frames, PartialShape, find_partials};
 
 /// The most notes seated at once.
 pub const MOST_SEATS: usize = 8;
-/// How long a frame is, in ms: long enough to part two notes a
-/// semitone apart above about 120 Hz.
-pub const FRAME_MS: f32 = 85.0;
+/// How long a frame is, in ms, by the choice of Frame: the longer, the
+/// closer two notes may lie and still be parted, and the later. The
+/// second, where it starts, parts two a tone apart down to 196 Hz and
+/// two a third apart down to 92, and each length an octave under the
+/// one before.
+pub const FRAMES_MS: [f32; 3] = [43.0, 85.0, 170.0];
+/// Where Frame starts.
+pub const EVEN: usize = 1;
 
 // The most partials a frame is read by, and the most notes it may
 // gather them into before the loudest are seated.
@@ -31,7 +36,9 @@ const LOWEST_HZ: f64 = 35.0;
 // A partial this far under the loudest, in amplitude, starts no note
 // of its own, though it may be claimed by one.
 const STARTS: f64 = 0.03;
-// How many frames running a note must be heard before it is seated,
+// How many frames running a note must be heard before it is seated: in
+// frames and not in time, as a chance peak lasts as long as the frames
+// it is in,
 // and how far its pitch may move from one to the next and still be
 // the same note, in cents.
 const SURE: u32 = 3;
@@ -155,9 +162,10 @@ pub struct Seats {
 }
 
 impl Seats {
-    /// Allocates.
-    pub fn new(rate: f32) -> Self {
-        let frames = Frames::new(Frames::size_for(rate, FRAME_MS));
+    /// Read in frames of `FRAMES_MS[frame]`. Allocates.
+    pub fn new(rate: f32, frame: usize) -> Self {
+        let ms = FRAMES_MS[frame.min(FRAMES_MS.len() - 1)];
+        let frames = Frames::new(Frames::size_for(rate, ms));
         let bins = frames.size() / 2 + 1;
         let (read, moved) = bins_of(rate as f64 / frames.size() as f64, bins);
         Self {

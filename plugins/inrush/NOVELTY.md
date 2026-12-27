@@ -31,7 +31,7 @@ An instrument, a patch or a sample library whose notes are a modelled core switc
 The best of the field, physically modelled instruments that make a note from a modelled object rather than an oscillator: Applied Acoustics Systems' Chromaphone 3 (paid) and RipplerX (free); `benchmark.json` has each.
 
 - **The picture.** Every note's flux over the last four seconds: the centre it swings about and how far it swings, against the lines where the core is full. A note switched on at the worst moment starts with its swing hanging past the line, and is seen to drift back to the middle as it settles. None of the leaders draws what its object is doing over time like this. Under in that the plates themselves are not drawn, nor a sound ringing on them.
-- **Precision, compare, explains, fits.** The kit's: typed values, fine drag, undo, A and B, every setting's line at the foot, resizing. A and B and the history are forgotten when the editor is closed (`docs/design.md`).
+- **Precision, compare, explains, fits.** The kit's: typed values, fine drag, undo, A and B, every setting's line at the foot, resizing. A and B and the history are saved with the project.
 - **Character.** The house look, and a voice none of them has. With a sound of a person's own on the iron it is a struck instrument over a hum, with up to 24 overtones. Under: one object and one sound at a time, where the leaders have many models and layers, no filter or envelope past what the iron does, and nobody has listened to it.
 - **Presets.** Eleven that show the inrush and the memory, five of them on a sound they bring. Under: the leaders ship hundreds.
 - No modulation, which the kit has not got.

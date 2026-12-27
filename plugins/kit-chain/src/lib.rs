@@ -12,6 +12,7 @@ pub mod crew;
 pub mod guests;
 pub mod layout;
 pub mod missed;
+pub mod notes;
 pub mod parts;
 pub mod plan;
 pub mod player;
@@ -94,7 +95,7 @@ impl Plugin for KitChain {
         role: Role::Effect,
         audio_in: 2,
         audio_out: 2,
-        midi_in: false,
+        midi_in: true,
         midi_out: false,
         size: (1000, 680),
         min_size: (750, 480),
@@ -162,6 +163,11 @@ impl Plugin for KitChain {
             "/panels.js",
             "text/javascript",
             include_str!("../ui/panels.js"),
+        ),
+        (
+            "/whole.js",
+            "text/javascript",
+            include_str!("../ui/whole.js"),
         ),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];
@@ -287,6 +293,7 @@ impl Plugin for KitChain {
                 hands: std::array::from_fn(|k| block.value(k) / 100.0),
             };
             let key = [&self.key[0][..n], &self.key[1][..n]];
+            stage.hear(block.events);
             stage.play(&shared.post, [&mut *l, &mut *r], key, &song);
         }
         for i in 0..n {

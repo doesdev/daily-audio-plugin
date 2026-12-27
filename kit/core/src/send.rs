@@ -10,8 +10,9 @@
 pub use crate::board::Named;
 use crate::board::{Board, now_ms};
 use crate::level::db_to_gain;
+use crate::made::{self, Maker};
 use crate::recast::{Recast, reach};
-use crate::{Links, Param, Parts, Shared, Spec, Transport, param};
+use crate::{Event, Links, Param, Parts, Shared, Spec, Transport, param};
 use kit_dsp::{BandMix, Bands};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -35,9 +36,9 @@ pub const SEND_ROWS: usize = 15;
 
 /// How many settings the kit puts behind those of a plugin with `keys`
 /// sidechains: sending, where each comes from, and, where there is one,
-/// whether it is waited for.
+/// whether it is waited for and how loud each is taken.
 pub(crate) const fn rows(keys: usize) -> usize {
-    SEND_ROWS + keys + (keys > 0) as usize
+    SEND_ROWS + keys + (keys > 0) as usize + keys
 }
 
 /// The key of the choice of when a sidechain is waited for.
@@ -54,6 +55,16 @@ const RENDER_WAITS: f32 = 0.2;
 pub const SEND_KEY: &str = "send";
 /// The keys of the choices of where each sidechain comes from.
 pub const SENT_KEYS: [&str; MOST_TAKEN] = ["key_sent", "key_sent_2", "key_sent_3", "key_sent_4"];
+
+/// The keys of how loud each sidechain is taken.
+pub const LEVEL_KEYS: [&str; MOST_TAKEN] =
+    ["key_taken", "key_taken_2", "key_taken_3", "key_taken_4"];
+const LEVEL_TITLES: [&str; MOST_TAKEN] = [
+    "Sidechain level",
+    "Sidechain 2 level",
+    "Sidechain 3 level",
+    "Sidechain 4 level",
+];
 
 const GROUP: &str = "Send";
 
@@ -150,7 +161,20 @@ pub(crate) const fn row(k: usize, sender: bool, keys: usize) -> Param {
         _ => {
             // Room is left for more about sending before these.
             let input = k - SEND_ROWS;
-            if input >= keys {
+            if input > keys {
+                let input = input - keys - 1;
+                return param::range(
+                    SEND_IDS + 0xa0 + input as u32,
+                    LEVEL_KEYS[input],
+                    LEVEL_TITLES[input],
+                    "Input",
+                    (-24.0, 24.0, 0.0),
+                    "dB",
+                )
+                .decimals(1)
+                .about("How loud the sidechain is taken, wherever it comes from. What you hear is not changed, but for the sidechain itself while you listen to it");
+            }
+            if input == keys {
                 return param::list(
                     SEND_IDS + 0x90,
                     WAIT_KEY,
@@ -518,7 +542,7 @@ impl Sends {
             }
             let (id, called) = &kept.from[k];
             let id = *id;
-            let there = Board::best(&all, id, called).filter(|s| s.owner != me);
+            let there = Board::best(&all, id, called).filter(|s| s.owner != me && !made::is(id));
             self.ids[k].store(id, Ordering::Relaxed);
             let slot = there.map_or(0, |s| s.slot as u32 + 1);
             self.found[k].store(slot, Ordering::Release);
@@ -527,7 +551,7 @@ impl Sends {
                 // another with its number.
                 kept.from[k].1 = named;
             }
-            if takes(k) && id != 0 && from == 0 {
+            if takes(k) && id != 0 && !made::is(id) && from == 0 {
                 from = id;
             }
         }
@@ -659,6 +683,22 @@ impl Sends {
         if k >= self.keys.load(Ordering::Relaxed) as usize {
             return;
         }
+        // Not a plugin: made here, of the tempo or of what is played.
+        if let Some(called) = made::called(owner) {
+            let Ok(mut kept) = self.kept.lock() else {
+                return;
+            };
+            let name = Named {
+                name: called,
+                ..Named::default()
+            };
+            (kept.waits[k], kept.from[k]) = (0, (owner, name));
+            self.found_to_wait.store(0, Ordering::Relaxed);
+            self.found[k].store(0, Ordering::Release);
+            self.ids[k].store(owner, Ordering::Release);
+            self.hurry.store(true, Ordering::Release);
+            return;
+        }
         let Some(board) = self.reach() else {
             return;
         };
@@ -720,11 +760,15 @@ impl Sends {
             let (id, named) = kept.from[k].clone();
             let found = self.found[k].load(Ordering::Relaxed) > 0;
             let here = all.iter().find(|s| id != 0 && s.id == id);
+            let made = made::is(id);
             Taken {
-                owner: here.map_or(kept.waits[k], |s| s.owner),
+                owner: match made {
+                    true => id,
+                    false => here.map_or(kept.waits[k], |s| s.owner),
+                },
                 id,
                 named,
-                stands: match (id, found) {
+                stands: match (id, found || made) {
                     (0, _) if kept.waits[k] == 0 => Stands::Unset,
                     (0, _) | (_, false) => Stands::Away,
                     _ => match Stands::of(self.stands[k].load(Ordering::Relaxed)) {
@@ -816,6 +860,8 @@ pub(crate) struct Post {
     fade: f32,
     room: [Vec<f32>; 2],
     takes: Vec<Taking>,
+    // How loud each is taken now, and none before it has been.
+    levels: [Option<f32>; MOST_TAKEN],
     // For what is sent at another rate.
     recast: Recast,
 }
@@ -835,6 +881,7 @@ impl Post {
             takes: (0..spec.keys.min(MOST_TAKEN as u32))
                 .map(|_| Taking::new(rate))
                 .collect(),
+            levels: [None; MOST_TAKEN],
             recast: Recast::new(),
         }
     }
@@ -883,7 +930,8 @@ impl Post {
 
     /// Puts what was sent where the host's sidechain is, for each that
     /// is set to it. `keys` are the sidechains' channels, `width` each,
-    /// and `waits` how long the plugin's own sound is being held back.
+    /// and `waits` how long the plugin's own sound is being held back,
+    /// which is what `place` and `played` are of.
     #[allow(clippy::too_many_arguments)]
     pub fn take(
         &mut self,
@@ -894,6 +942,8 @@ impl Post {
         width: usize,
         waits: usize,
         sends: &Sends,
+        place: &Transport,
+        played: &[Event],
     ) {
         let inputs = keys.chunks_mut(width.max(1));
         let here = Here {
@@ -912,6 +962,17 @@ impl Post {
             let id = sends.ids[k].load(Ordering::Relaxed);
             let found = (sends.found[k].load(Ordering::Acquire) as usize).checked_sub(1);
             into.iter_mut().for_each(|buf| buf[..n].fill(0.0));
+            if made::is(id) {
+                taking.slot = None;
+                let stands = match taking.maker.fill(id, n, place, played, into) {
+                    true => Stands::Taking,
+                    false => Stands::Quiet,
+                };
+                sends.stands[k].store(stands as u32, Ordering::Relaxed);
+                sends.late[k].store(0, Ordering::Relaxed);
+                continue;
+            }
+            taking.maker.rest();
             let slot = sends.board().and_then(|board| {
                 let there = found.filter(|slot| board.answers(*slot, id));
                 Some((board, there.or_else(|| board.glance(id))?))
@@ -928,6 +989,31 @@ impl Post {
             }
             sends.stands[k].store(stands as u32, Ordering::Relaxed);
             sends.late[k].store(taking.behind, Ordering::Relaxed);
+        }
+    }
+
+    /// Makes each sidechain as loud as it is set to be taken, wherever
+    /// it came from. A change is a straight line over the block, and at
+    /// 0 dB nothing is touched.
+    pub fn level(&mut self, n: usize, params: &[f64], keys: &mut [Vec<f32>], width: usize) {
+        let taken = self.takes.len();
+        let first = SEND_ROWS + taken + 1;
+        for (k, into) in keys.chunks_mut(width.max(1)).enumerate() {
+            let at = params.get(self.first + first + k);
+            let (Some(&norm), Some(now)) = (at, self.levels.get_mut(k)) else {
+                return;
+            };
+            let to = db_to_gain(row(first + k, false, taken).plain(norm) as f32);
+            let from = now.replace(to).unwrap_or(to);
+            if from == 1.0 && to == 1.0 {
+                continue;
+            }
+            let step = (to - from) / n as f32;
+            for buf in into {
+                for (i, x) in buf[..n].iter_mut().enumerate() {
+                    *x *= from + step * (i + 1) as f32;
+                }
+            }
         }
     }
 
@@ -1086,6 +1172,8 @@ struct Taking {
     drift: Drift,
     // For the page: how late it all is.
     behind: u32,
+    // For one that is made here and not sent.
+    maker: Maker,
 }
 
 // Keeping up with a sender whose clock is not ours.
@@ -1129,6 +1217,7 @@ impl Taking {
             sure: (SURE * rate) as u64,
             drift: Drift::NEW,
             behind: 0,
+            maker: Maker::new(rate),
         }
     }
 

@@ -112,7 +112,7 @@ What was measured:
 
 ## A wall
 
-A cut in front of what an effect follows can be a wall (`kit_dsp::EQ_WALL`, and the Wall setting of `EqSet::Key`). It is an elliptic filter of the twelfth order: six sections, where the cut of 96 dB an octave has eight. What it keeps is flat to a hundredth of a dB as far as its corner, where it is 3 dB down as every other cut is, and 2.6 semitones past that it is 96 dB down and stays there. That is about 440 dB an octave.
+A cut can be a wall (`kit_dsp::EQ_WALL`; the Wall setting of `EqSet::Key` in front of what an effect follows, and of `kit::eq_mores` in the sound itself). It is an elliptic filter of the twelfth order: six sections, where the cut of 96 dB an octave has eight. What it keeps is flat to a hundredth of a dB as far as its corner, where it is 3 dB down as every other cut is, and 2.6 semitones past that it is 96 dB down and stays there. That is about 440 dB an octave.
 
 | A note this far past the corner | 96 dB an octave | A wall |
 | --- | --- | --- |
@@ -133,7 +133,27 @@ So from four semitones in it is no later than the steepest slope, and it is late
 
 It costs less than the 96 dB cut does, having two sections fewer: 38 to 53 ns a frame in front of what is followed at 48 kHz against 51 to 67, on the machine this was written on.
 
-It is only for what is followed. In a band of the equaliser itself, where the ringing would be heard, the steepest is 96 dB an octave.
+In the sound itself that ringing can be heard, on a drum most of all, so the foot of the page says how long it is while a wall is chosen: 60 dB down 57 turns of the corner after the sound has stopped, 57 ms at 1 kHz and 0.9 s at 60 Hz.
+
+In linear phase it rings before the sound as well as after, and it is only as steep as the filter is long enough to be. A low cut at 48 kHz, by how far down it is three semitones past its corner:
+
+| Length | 60 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz |
+|---|---|---|---|---|---|
+| 20 ms | 9 dB | 17 dB | 27 dB | 62 dB | 85 dB |
+| 40 ms | 16 dB | 27 dB | 62 dB | 85 dB | 99 dB |
+| 85 ms | 30 dB | 66 dB | 85 dB | 99 dB | 97 dB |
+| 170 ms | 62 dB | 85 dB | 99 dB | 97 dB | 97 dB |
+| 340 ms | 89 dB | 99 dB | 97 dB | 97 dB | 97 dB |
+
+A cut too low for its length also takes from what it should leave: at 20 ms one at 60 Hz has 3.6 dB off two semitones over its corner. The test asks for 80 dB from the pitch where each length has room for it.
+
+## A straight tilt, and a shelf's own width
+
+A tilt was a shelf and its cut turned about one pitch: level a few octaves either side of it. A straight one (`kit_dsp::EQ_STRAIGHT`) is a line, a fifth of its gain for every octave, over the whole range of hearing. No filter has such a slope, so it is twelve first order steps in a row, two to a section, evenly spread by pitch from 4 Hz to 60 kHz, each a pole and a zero as far apart as the line is steep, and the whole put at its level at the tilt's own pitch. It is level under 10 Hz. Measured from 20 Hz to 20 kHz at every rate from 44.1 kHz, it is within 0.04 dB of the line at a gain of 3, 0.12 at 10 and 0.37 at 30. Being that many filters it stays as set and does not follow the level.
+
+A 12 dB an octave shelf has one more number, how narrow its bend is (`EQ_SHAPED`, 0.2 to 2). At 0.71 it is the shelf it always was, to the last bit. Lower it slides, higher it steps, with a dip before it and a rise after. It is fitted to its analog curve at sixteen pitches, starting from the usual shelf and pulled no further from it than it takes to come within a twentieth of a dB. Over every width and 18 dB either way, one put anywhere to 1 kHz is within 0.07 dB of analog to 20 kHz at 44.1 kHz, one at 5 kHz within 0.32 and one anywhere to 16 kHz within 0.36; at 96 kHz the worst is 0.17.
+
+Each is a setting of its own beside the band's others (`kit::eq_mores`, `EqBand::with`), and not a new choice in the list of shapes or slopes: a host keeps a list as how far along it is, and a choice more would move every one that was saved.
 
 ## Bands that follow the level
 
@@ -225,6 +245,38 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **What is still under.** The longest stretch is a third of a second, so a bass note takes about that long to stand at its full height, and there is no choosing between finer and quicker. 40 and 45 Hz are not told apart. No sound from the side input, no other track, no holding the picture still, and no peak taken hold of to make a band.
 
+## One sound's tone made like another's
+
+**Match tone** on the page (`kit/ui/tone.js`) places ordinary bands so that one sound stands as another does. It is worked out on the page, as nothing in it is heard until the bands are placed: the sound code is asked for nothing it did not have, but for a ring of the sidechain (`Scope::key`), read into pitches exactly as what goes in and comes out are.
+
+**Hearing.** What to sound like comes from the sidechain or from what comes into this equaliser. The sidechain is heard at the same time as the sound itself, so both have the same stretch of the song. What comes in is heard first, for a reference played through the track, and kept on the machine, so it can be matched in another place later. Each is averaged by power over all that was heard, silence left out. What is compared is that average evened out over about half an octave, which is its tone and not which notes were played.
+
+**What is asked for.** The difference between the two, less its own mean over the pitches that count, so how loud either is asks for nothing. The bands are free to come out louder or quieter than that as a whole too, since a band spent on putting every pitch up alike is a band wasted, and the dotted line is drawn at the level they do. A pitch counts only where both have something there: from 60 dB under a sound's loudest pitch it counts less and from 80 not at all, with 3 dB an octave allowed for the fall every sound has toward the top. The two ends of hearing count for less and less, under 40 Hz and over 14 kHz, down to nothing: a record's rumble is no part of its tone. So a reference with no bass asks for no cut without end, and hiss is not turned up to be cymbals. No more than 18 dB is asked for at any pitch.
+
+**The bands.** One is added at a time, a bell or a shelf, where it takes most of what is left, and after each all of them are moved together to come nearer (Levenberg and Marquardt's least squares on pitch, gain and width). It stops at the number chosen, or sooner where one more brings the whole less than 0.05 dB nearer. A band's gain has a small price, so two do not pull against each other to save a hundredth.
+
+**How near.** Over twenty made-up differences, each two to six random bells and shelves of up to 8 dB, six bands are 0.07 dB out on average (root mean square over the pitches, against what is asked) and 0.12 at worst, and three are 0.11. A fit takes about 12 ms and at worst 29 on the machine this was written on, on the page's thread, at most two and a half times a second while it hears. The page says how far out the bands it offers are.
+
+**What it is not.** The bands work on both sides alike: the middle and the sides are not matched apart. The reference is a sound that is played, and not a file dropped on it. It matches how loud each pitch is on average and not how that moves.
+
+## Bands that turn only what stands out
+
+A band that follows the level goes by all it hears and moves as one: a note that rings takes everything round it down with it. With `EqDynamic::stands` it goes by each pitch in it by itself. `kit_dsp::EqStands` does it, after `Eq`, which plays such a band only as it is set.
+
+It works in frames of two lengths at once (`TwoLengths`): 85 ms under 1 kHz, where notes stand close, and 21 over it, where things are quick. In each, a pitch is turned as far as two things say together: how far its level is past the threshold, over the band's reach, and how far it stands out from the half octave either side of it, from nothing at 10 dB to all of it at 16. What is round it is a mean of levels and not of powers, so two notes a third apart at 200 Hz do not hide one another. The gain at each pitch is the band's own curve at the end of its range, so a bell still turns its middle most, and each pitch comes and goes at the band's attack and release, a frame at a time: nothing is quicker than the 21 ms a quarter of a long frame is, or the 5 of a short.
+
+Measured at 48 kHz with a band asked for 12 dB: a steady note comes down 11.99 at 300 Hz, 1 kHz and 3 kHz, one that slides an octave a second 11.8, one that wobbles half a semitone either way 12.0, and each of two notes side by side 11.5 at least. Loud white noise 40 dB over the threshold, with nothing standing out of it, is a tenth of a dB down and otherwise as it was to 20 dB; the same band going by its level as a whole takes that noise down with the note. It is 4,592 samples late, 96 ms, and 104 at 44.1 and 88.2 kHz, on top of what linear phase takes, and only while a band is set so. One such band costs 1.8% of a core and twenty-four 4.7%, and the slowest block of 64 takes 8% of its time with one and 28% with all of them.
+
+It hears the band's own sound and not a key, and what is loud and not what is quiet. What it changes cannot be heard alone, only the sound round it. A hit low down that is loud enough to stand out is turned over the whole of its frame, so some of the turn comes before it.
+
+## A gain worked out from the bands
+
+Match holds the level out to the level in by measuring both, so it is right for the sound that is playing, late by as long as it listens, and moves with the song. **Auto gain** (`kit::auto_gain`, `kit_dsp::EqMakeUp`) is the other way: how much louder a set of bands makes a sound that is as loud at each pitch as music is on average, worked out from their curves, and taken back at once. It is one number that changes only when a band does.
+
+That average sound is as much in each third of an octave up to 100 Hz and 1.5 dB an octave less from there, weighed as loudness is measured (ITU-R BS.1770), in thirty thirds from 25 Hz to 20 kHz. Four fifths of its power is taken to be in what its two sides share, so a band on the sides counts for less than one on the middle. A band that follows the level counts as it is set and not as it has moved, since turning that back up would undo it. It is off while one band is listened to alone, and is never more than 30 dB either way.
+
+Noise of just that make-up, through a wide and a narrow lift, a wide cut, shelves up and down, a low cut and a tilt, comes back to within 0.13 LU of where it was, from as much as 4.8 away. A sound unlike it is out by as much as it is unlike it: pink noise, with less at the bottom and more at the top, is held to within 0.2 LU for the wide lift, turned down 2.5 too far for a low shelf of 9 dB at 150 Hz, and left 2.9 too loud by a high shelf of 9 at 3 kHz. For a sound like that Match is the one to use. Match can be on with it, and then has only what is left to do.
+
 ## What it costs
 
 On the daily run's machine, at 48 kHz, both sides:
@@ -247,11 +299,11 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
 - **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no phase that matches an analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog), and none mixed between the two.
-- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. No learning a threshold from the sound. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. And nothing like Pro-Q 4's bands that work on single pitches inside a band.
-- **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6 or 12, with no width of their own. A wall is there for what an effect follows and not for the sound itself (see "A wall"). The leaders have any slope, to a brick wall, on every shape.
-- **Shapes**: no level tilt across the whole spectrum, no flat topped bell, no bell whose width follows its gain, no models of old equalisers.
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. No learning a threshold from the sound. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by a tenth of a second, take no key, and have no say in how narrow what they turn is, where Pro-Q 4 has a [density](https://www.fabfilter.com/help/pro-q/using/spectral-dynamics) and takes the sidechain for its own.
+- **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves at 6 or 12, the second with a width of its own. The leaders have any slope between, and steeper ones on every shape.
+- **Shapes**: no flat topped bell, no bell whose width follows its gain, no models of old equalisers. A straight tilt does not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **No matching to another sound.** The matching of level came with its face.
+- **Matching to another sound** places bands on both sides alike and hears a reference only as it plays: no file is dropped on it, and the middle and the sides are not matched apart.
 - **Stereo only**: no surround.
 
 ## The inductor

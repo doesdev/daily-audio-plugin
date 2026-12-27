@@ -2,12 +2,12 @@
 //! each promise.
 
 use kit::{Param, Plugin, Runner};
-use kit_dsp::PitchRead;
+use kit_dsp::{PitchRead, Stillness};
 use kit_test::signals;
 use stillroom::{
-    AS_HELD, AS_MOVING, BLOOM, HELD, KEEP, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT, PREDELAY,
-    SETTLE, STEADY, STILL, Stillness, Stillroom, decay_at, feed, note_fraction, room_fraction,
-    tilt,
+    AS_HELD, AS_MOVING, BLOOM, HEARS, HELD, KEEP, KEY, LET_GO, MATCH, MIX, MOVING, OUTPUT,
+    PREDELAY, SETTLE, STEADY, STILL, STRUCK, Stillroom, decay_at, feed, note_fraction,
+    room_fraction, tilt,
 };
 use stillroom::{PLAYED, RENDER};
 
@@ -548,4 +548,49 @@ fn rendering_as_playing_is_what_is_heard_to_the_bit() {
         out(false) == out(true),
         "a render at As playing is not what is heard"
     );
+}
+
+// Notes that ring together and die away as strings do.
+fn strings(hz: &[f32], n: usize) -> Vec<f32> {
+    let wave = |hz: f32, t: f32| {
+        (1..4)
+            .map(|k| (std::f32::consts::TAU * hz * k as f32 * t).sin() / k as f32)
+            .sum()
+    };
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / RATE;
+            let all: f32 = hz.iter().map(|&hz| -> f32 { wave(hz, t) }).sum();
+            0.12 * all * (t / 0.003).min(1.0) * 0.5f32.powf(t / 0.7)
+        })
+        .collect()
+}
+
+#[test]
+fn a_note_struck_again_and_a_chord_are_told_as_asked() {
+    let string = strings(&[220.0], SECOND);
+    let chord = strings(&[196.0, 246.9, 293.7], SECOND);
+    let other = strings(&[174.6, 220.0, 261.6], SECOND);
+    // How still it is a tenth of a second into the second of two sounds,
+    // and at the end of it.
+    let still = |settings: &[(usize, f64)], second: &[f32]| {
+        let first = if second == string { &string } else { &chord };
+        let all = [settings, &[(SETTLE, 500.0), (LET_GO, 60.0)]].concat();
+        let mut runner = with(&all);
+        let mut after = |part: &[f32]| {
+            runner.render(&[part.to_vec(), part.to_vec()], part.len(), 256);
+            runner.meters()[STILL]
+        };
+        after(first);
+        (after(&second[..SECOND / 8]), after(&second[SECOND / 8..]))
+    };
+    assert!(still(&[], &string).0 > 0.99, "as it comes, it holds on");
+    let struck = still(&[(STRUCK, 2.0)], &string);
+    assert!(
+        struck.0 < 0.5 && struck.1 > 0.99,
+        "struck again: {struck:?}"
+    );
+    let chords = [(HEARS, 1.0)];
+    let moved = still(&chords, &other);
+    assert!(moved.0 < 0.5 && moved.1 > 0.99, "another chord: {moved:?}");
 }

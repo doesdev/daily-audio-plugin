@@ -53,6 +53,8 @@ pub struct Asked {
 /// What a format does for the half of a plugin that stays on the
 /// thread that made it. Each is as `Held` has it.
 pub(crate) trait Holds {
+    /// Tells it what to hold on to for as long as it lives.
+    fn of_library(&mut self, lives: Arc<()>);
     fn shape(&self) -> Shape;
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused>;
     fn tend(&self) -> Asked;
@@ -95,6 +97,9 @@ pub(crate) struct Owned<M: Made> {
     made: Arc<M>,
     // Between being made ready to play and being let rest.
     ready: bool,
+    // Says to its library that it lives, for as long as this is here:
+    // so it comes last.
+    lives: Option<Arc<()>>,
 }
 
 impl<M: Made> Owned<M> {
@@ -102,7 +107,12 @@ impl<M: Made> Owned<M> {
         Self {
             made: Arc::new(made),
             ready: false,
+            lives: None,
         }
+    }
+
+    pub fn of_library(&mut self, lives: Arc<()>) {
+        self.lives = Some(lives);
     }
 
     pub fn made(&self) -> &Arc<M> {
@@ -144,7 +154,7 @@ impl<M: Made> Drop for Owned<M> {
             // Its other half is still in the audio thread's hands: it
             // is left alive for good, which costs what it holds. To
             // free it would be to free what is being played.
-            false => std::mem::forget(self.made.clone()),
+            false => std::mem::forget((self.made.clone(), self.lives.take())),
         }
     }
 }
@@ -154,16 +164,23 @@ pub struct Held {
     // Its editor, while that is open and after.
     shown: RefCell<Option<Rc<dyn Shows>>>,
     inner: Box<dyn Holds>,
+    // Whether its maker lists it as an instrument.
+    played: bool,
     _here: PhantomData<*const ()>,
 }
 
 impl Held {
-    pub(crate) fn new(inner: impl Holds + 'static) -> Self {
+    pub(crate) fn new(inner: impl Holds + 'static, played: bool) -> Self {
         Self {
+            played,
             shown: RefCell::default(),
             inner: Box::new(inner),
             _here: PhantomData,
         }
+    }
+
+    pub(crate) fn of_library(&mut self, lives: Arc<()>) {
+        self.inner.of_library(lives);
     }
 
     /// A CLAP made by `make`, which is given its host. For a plugin
@@ -171,7 +188,9 @@ impl Held {
     pub fn of(
         make: impl FnOnce(*const clap_sys::host::clap_host) -> *const clap_sys::plugin::clap_plugin,
     ) -> Result<Self, Refused> {
-        clap::Held::new(false, make).map(Self::new)
+        let held = clap::Held::new(false, make)?;
+        let played = held.is_listed_an_instrument();
+        Ok(Self::new(held, played))
     }
 
     /// A VST3 of `class`, as `Listed::id` has it, from a factory rather
@@ -184,7 +203,7 @@ impl Held {
         class: &str,
         copy: bool,
     ) -> Result<Self, Refused> {
-        unsafe { vst3::of_factory(factory, class, copy) }.map(Self::new)
+        unsafe { vst3::of_factory(factory, class, copy) }.map(|held| Self::new(held, false))
     }
 
     /// The number one of ours goes by among the others while it lives,
@@ -194,16 +213,29 @@ impl Held {
         self.inner.uid().filter(|uid| *uid != 0)
     }
 
-    /// How many channels its sound has, in and out.
+    /// How many channels its sound has, in and out. One with no sound
+    /// put in has none in, whatever it has for sidechains.
     pub fn channels(&self) -> (usize, usize) {
         let shape = self.inner.shape();
         let first = |ports: &[usize]| ports.first().copied().unwrap_or(0);
-        (first(&shape.ins), first(&shape.outs))
+        (first(&shape.ins[..shape.before_keys()]), first(&shape.outs))
+    }
+
+    /// Whether it makes a sound of its own from what is played to it:
+    /// it says so, or has nowhere for a sound to go in.
+    pub fn is_instrument(&self) -> bool {
+        self.played || self.channels().0 == 0
+    }
+
+    /// Whether notes and controllers can be played to it.
+    pub fn takes_notes(&self) -> bool {
+        self.inner.shape().midi
     }
 
     /// How many channels each of its sidechains has.
     pub fn keys(&self) -> Vec<usize> {
-        self.inner.shape().ins.into_iter().skip(1).collect()
+        let shape = self.inner.shape();
+        shape.ins[shape.before_keys()..].to_vec()
     }
 
     /// Makes it ready to play blocks of up to `block` at `rate`, and

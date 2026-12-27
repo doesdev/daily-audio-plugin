@@ -8,8 +8,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS,
-    Smooth, Svf, Tube, TubeShape,
+    BandMix, Bands, Delay, Filters, Follow, Match, Need, Oversampled, PLAYING_TURNS,
+    RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -40,6 +40,8 @@ pub const KEY_OF: usize = 34;
 pub const KEY_FROM: usize = 35;
 pub const KEY_TO: usize = 36;
 pub const KEY_HEAR: usize = 37;
+pub const FILTERS: usize = 38;
+pub const PLAYED: usize = 39;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -204,6 +206,12 @@ pub struct Shiver {
     matcher: Match,
     follow: Follow,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // One valve and one wire a side. Each valve runs at whatever rate
     // keeps what it adds from folding back, and comes out late by a
     // fixed count, so what it is mixed with waits that long too.
@@ -295,6 +303,8 @@ impl Plugin for Shiver {
         kit::key_from(38),
         kit::key_to(39),
         kit::key_hear(40),
+        kit::filters(41),
+        kit::play_best(42),
     ];
 
     // A sidechain: another track can shake the wire.
@@ -325,6 +335,8 @@ impl Plugin for Shiver {
             matcher: Match::new(rate),
             follow: Follow::new(rate),
             rendering: false,
+            soon: false,
+            played: false,
             valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
             needs: [Need::new(rate); 2],
             wires: [Wire::new(rate); 2],
@@ -351,13 +363,17 @@ impl Plugin for Shiver {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -372,8 +388,13 @@ impl Plugin for Shiver {
         self.ping = Smooth::new(at(PING) / 100.0, EASE_MS, rate);
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
-        self.valves =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Tube::new(rate)));
+        self.valves = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering || self.played, self.soon),
+                Tube::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         self.wires = [Wire::new(rate); 2];
         let late = self.valves[0].delay();
@@ -425,7 +446,8 @@ impl Plugin for Shiver {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,

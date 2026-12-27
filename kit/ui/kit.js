@@ -18,6 +18,11 @@
 // `ui.p` holds a handle for each setting by its key and `ui.m` one for
 // each meter. `mount(auto)` lays every setting out with no more said.
 
+import {
+  heardFrom, heardKept, heardOn, toneBands, toneHz,
+  toneLine, toneTarget, unheard
+} from './tone.js'
+
 export const VERSION = 2
 
 // ---- values: pure, so they run under node as well
@@ -378,28 +383,37 @@ export const redone = ({ past, future }) => future.length
 // back again. What is no setting's (`put`) is kept by the name it was
 // given, where it has one: `nameOf(put)`, and `putOf(name)` back. The
 // oldest steps go first where there are more than `most` characters.
-const packedMoves = (history, nameOf) => {
+// A setting is kept by its id where `idOf(index)` says it, and found
+// by `indexOf(id)`: a later build may have it in another place.
+const packedMoves = (history, nameOf, idOf) => {
+  const byId = ({ index, ...move }) => ({ id: idOf(index), ...move })
   const pack = (change) => movesOf(change).flatMap(({ put, ...move }) => {
     const own = put && nameOf(put)
-    return put ? (own ? [{ ...move, own }] : []) : [move]
+    if (put) return own ? [{ ...move, own }] : []
+    return [idOf ? byId(move) : move]
   })
   const steps = (all) => all.map(pack).filter((moves) => moves.length)
   return { past: steps(history.past), future: steps(history.future) }
 }
 
-export const packed = (history, nameOf, most = Infinity) => {
-  const all = packedMoves(history, nameOf)
+export const packed = (history, nameOf, most = Infinity, idOf = null) => {
+  const all = packedMoves(history, nameOf, idOf)
   while (all.past.length && JSON.stringify(all).length > most) {
     all.past = all.past.slice(Math.ceil(all.past.length / 2))
   }
   return JSON.stringify(all).length > most ? NO_HISTORY : all
 }
 
-export const unpacked = (kept, putOf) => {
+export const unpacked = (kept, putOf, indexOf = () => -1) => {
+  const setting = ({ id, ...move }) => {
+    if (id === undefined) return [move]
+    const index = indexOf(id)
+    return index < 0 ? [] : [{ index, ...move }]
+  }
   const step = (moves) => {
     const batch = moves.flatMap(({ own, ...move }) => {
       const put = own && putOf(own)
-      return own ? (put ? [{ ...move, put }] : []) : [move]
+      return own ? (put ? [{ ...move, put }] : []) : setting(move)
     })
     return batch.length === 1 ? batch[0] : { batch }
   }
@@ -466,6 +480,15 @@ export const zoneFills = (level) => {
     const from = i ? ZONES[i - 1].to : -60
     return clamp((db - from) / (to - from))
   })
+}
+
+// Where along them a level stands: which one, and how far through it, or
+// null at the foot, where a mark would say nothing.
+export const zoneAt = (level) => {
+  if (level === null || level <= 0) return null
+  const fills = zoneFills(Math.min(level, 1 - 1e-6))
+  const i = fills.findLastIndex((fill) => fill > 0)
+  return [i, fills[i]]
 }
 
 // The name of the segment a level has reached.
@@ -888,11 +911,22 @@ export const PREFS = {
   // Whether what goes into an equaliser is drawn behind what comes
   // out of it.
   before: ['Shown', 'Away'],
+  // How wide the columns of that sound are, and how quickly they go to
+  // where it is; and the keys along the bottom of it.
+  grain: ['Fine', 'Medium', 'Broad'],
+  pace: ['Quick', 'Medium', 'Slow'],
+  piano: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
   // Which of the levels in it are drawn: both, one of them, or what
   // was taken from the one to make the other.
   shown: ['In and out', 'In', 'Out', 'Taken'],
+  // Whether what hangs from its ceiling is, and where it has one, the
+  // loudness under it: away, the rest has its room.
+  taken: ['Shown', 'Away'],
+  loud: ['Shown', 'Away'],
+  // How far back the two stereo readings look.
+  back: ['0.1 s', '0.3 s', '1 s', '3 s'],
   // What the room of a full screen goes to.
   screen: ['Picture', 'Everything']
 }
@@ -903,8 +937,14 @@ export const PREF_DEFAULTS = {
   fine: 'With Shift',
   fall: 'Medium',
   before: 'Shown',
+  grain: 'Fine',
+  pace: 'Quick',
+  piano: 'Shown',
   zoom: '1x',
   shown: 'In and out',
+  taken: 'Shown',
+  loud: 'Shown',
+  back: '0.3 s',
   screen: 'Picture'
 }
 
@@ -1331,21 +1371,58 @@ export const ALIKE_REMEMBERS = 10
 // The trace with the newest reading added, `at` seconds into the
 // sound, and what is older than it remembers let go. A time that has
 // gone back is another run of sound; nothing measured adds nothing.
-export const alikeTrace = (trace, at, alike) => {
+export const alikeTrace = (trace, at, alike, leans) => {
   if (alike === null || alike === undefined) return trace
   const last = trace[trace.length - 1]
   const before = last && at < last.at ? [] : trace
   return [
     ...before.filter((moment) => at - moment.at < ALIKE_REMEMBERS),
-    { at, alike }
+    { at, alike, ...(leans === undefined ? {} : { leans }) }
   ]
 }
+
+// The furthest each band went over the same ten seconds: the least alike
+// its sides were, and the most either was the louder by. `past` is
+// `{ at, bands }`, and a band that said nothing throughout is null.
+export const furthestBands = (past) => [0, 1, 2, 3, 4].map((i) => {
+  const said = past.map(({ bands }) => bands?.[i]).filter(Boolean)
+  return said.length
+    ? [Math.min(...said.map(([alike]) => alike)),
+        said.map(([, leans]) => leans)
+          .reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a))]
+    : null
+})
 
 // The other way to draw left against right: how far the sound reaches
 // in each of `rays` directions, from hard left through straight up,
 // the middle, to hard right. A sample and its opposite lie on one
 // line through the middle, so they are one direction. It is read at a
 // glance and it loses the shape, which is what the dots are for.
+// A record of the furthest it has reached that way in all, kept as the
+// picture was drawn at the time: `by` is how much it was drawn up by.
+export const furthest = (record, reach, by) =>
+  reach.map((far, ray) => Math.max(record?.[ray] ?? 0, Math.min(1, far * by)))
+// The line drawn round all of that, as across and up: nothing the sound
+// did lies outside it, and one stray sample is a corner and no spike.
+export const roundOf = (record) => {
+  const half = record.map((far, ray) => {
+    const a = (ray / (record.length - 1) - 0.5) * Math.PI
+    return [Math.sin(a) * far, Math.cos(a) * far]
+  })
+  const points = [...half, ...half.map(([x, y]) => [-x, -y])]
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  // Turns right, or not at all, at the last but one: it is inside.
+  const inside = ([a, b], [c, d], [e, f]) =>
+    (c - a) * (f - b) - (d - b) * (e - a) <= 1e-12
+  const side = (all) => all.reduce((line, point) => {
+    const kept = [...line]
+    while (kept.length > 1 && inside(kept.at(-2), kept.at(-1), point)) {
+      kept.pop()
+    }
+    return [...kept, point]
+  }, []).slice(0, -1)
+  return [...side(points), ...side([...points].reverse())]
+}
 export const fanOf = (output, side, rays = 61) => {
   const reach = new Array(rays).fill(0)
   output.forEach((m, i) => {
@@ -1424,9 +1501,17 @@ const [BELL, LOW_SHELF, HIGH_SHELF, LOW_CUT, HIGH_CUT, NOTCH, BAND_PASS, TILT] =
 
 // A cut's slope past all those: a wall, for a band that has it.
 export const EQ_WALL = Infinity
+// And a tilt's: one straight line, a fifth of its gain an octave.
+export const EQ_STRAIGHT = -1
+const STRAIGHT_FROM = 10
 const isCut = (shape) => shape === LOW_CUT || shape === HIGH_CUT
 const isShelf = (shape) =>
   shape === LOW_SHELF || shape === HIGH_SHELF || shape === TILT
+
+// Whether a band can follow the level: it has a gain, and is not a tilt
+// in a straight line, which is many filters in a row.
+export const eqCanFollow = ({ shape, slope }) => eqHasGain(shape) &&
+  !(shape === TILT && slope === EQ_STRAIGHT)
 
 // Whether a shape has a gain to set.
 export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
@@ -1435,14 +1520,18 @@ export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
 // shows them: a bell has a gain and a width, a shelf a gain and a
 // slope, a cut a slope and how much it rings, and the rest a width.
 // Where a cut can be a wall it says so last, and one that is has
-// neither slope nor ring.
-export const eqShows = (shape, wall) => {
+// neither slope nor ring; and a tilt that is a straight line has no
+// slope to choose. `bend` is whether a shelf has a width of its own.
+export const eqShows = (shape, wall, { straight, bend } = {}) => {
   if (isCut(shape)) {
     return wall === true
       ? ['hz', 'wall']
       : ['hz', 'slope', 'ring', ...(wall === false ? ['wall'] : [])]
   }
-  if (isShelf(shape)) return ['hz', 'gain', 'slope']
+  if (shape === TILT && straight) return ['hz', 'gain']
+  if (isShelf(shape)) {
+    return ['hz', 'gain', 'slope', ...(bend && shape !== TILT ? ['bend'] : [])]
+  }
   return shape === BELL ? ['hz', 'gain', 'q'] : ['hz', 'q']
 }
 
@@ -1450,6 +1539,7 @@ export const eqShows = (shape, wall) => {
 // sixteen or a wall, a shelf or a tilt 6 or 12, and the rest what they are.
 export const eqSlope = (shape, slope) => {
   const sixes = Math.max(1, Math.round(slope / 6)) * 6
+  if (shape === TILT && slope === EQ_STRAIGHT) return slope
   if (isCut(shape)) return slope === EQ_WALL ? slope : Math.min(96, sixes)
   return isShelf(shape) ? Math.min(12, sixes) : 12
 }
@@ -1499,7 +1589,13 @@ const eqPower = (band, hz) => {
   const power = eqPower2(x)
   const slope = eqSlope(band.shape, band.slope)
   const tilt = band.shape === TILT ? root * root : 1
-  const steep = Math.sqrt(root) / EQ_FLAT
+  // A 12 dB an octave shelf's bend, as wide as every one was before it
+  // could be set.
+  const steep = Math.sqrt(root) / (band.bend ?? EQ_FLAT)
+  if (band.shape === TILT && slope === EQ_STRAIGHT) {
+    return 10 ** (clamp(band.gain, -30, 30) *
+      Math.log2(Math.max(hz, STRAIGHT_FROM) / band.hz) / 50)
+  }
   switch (band.shape) {
     case BELL:
       return power([1, root / q, 1]) / power([1, 1 / (root * q), 1])
@@ -1532,9 +1628,81 @@ export const eqDb = (band, hz) => (band.on
   ? 10 * Math.log10(Math.max(1e-30, eqPower(band, hz)))
   : 0)
 
+// What turns the sound back down by as much as a set of bands turn it up,
+// in dB, worked out from them: `kit_dsp::EqMakeUp`, whose numbers these
+// are and which says what they stand for.
+const MAKE_UP = [
+  0.0071, 0.0129, 0.0213, 0.0315, 0.0424, 0.0524, 0.0606, 0.0597, 0.0567,
+  0.0527, 0.0482, 0.0437, 0.0395, 0.0357, 0.0325, 0.0302, 0.0294, 0.0305,
+  0.0334, 0.0358, 0.0359, 0.0340, 0.0311, 0.0280, 0.0250, 0.0223, 0.0198,
+  0.0178, 0.0158, 0.0141
+]
+const MIDDLE = 0.8
+export const eqMakeUp = (bands) => {
+  const louder = MAKE_UP.reduce((sum, counts, k) => {
+    const hz = 1000 * 2 ** ((k - 16) / 3)
+    const [both, left, right, mid, side] = EQ_PLACES.map((_, place) =>
+      10 ** (eqCurve(bands.filter((band) => band.place === place), hz) / 10))
+    return sum + counts * both * 0.5 * (left + right) *
+      (MIDDLE * mid + (1 - MIDDLE) * side)
+  }, 0)
+  return clamp(-10 * Math.log10(Math.max(1e-12, louder)), -30, 30)
+}
+
+// How long a wall at `hz` rings on for, in ms, until it is 60 dB down.
+export const eqWallRings = (hz) => 56600 / hz
+
 // What every band does together at a pitch.
 export const eqCurve = (bands, hz) =>
   bands.reduce((all, band) => all + eqDb(band, hz), 0)
+
+// What each band does at each of `hzs`, in dB: worked out once, and
+// everything the picture draws is sums of these.
+export const eqLines = (bands, hzs) =>
+  bands.map((band) => hzs.map((hz) => eqDb(band, hz)))
+
+// The bands on any of `places` together, from their `lines`.
+export const eqSum = (bands, lines, places) => (lines[0] ?? []).map((_, i) =>
+  bands.reduce((all, { place }, n) =>
+    (places.includes(place) ? all + lines[n][i] : all), 0))
+
+// The curves there are to draw: one where every part of the sound is
+// done the same to, and else one for each part, left and right, middle
+// and sides, or all four: `{ place, of, db }`, the part as its place in
+// `EQ_PLACES`, the places whose bands are in it, and the curve. A part's
+// own is what the bands on it do with those on both, as the engine's
+// `response` has it.
+const EQ_APART = 0.05
+export const eqParts = (bands, lines) => {
+  const sums = EQ_PLACES.map((_, place) => eqSum(bands, lines, [place]))
+  const alike = ([a, b]) =>
+    sums[a].every((db, i) => Math.abs(db - sums[b][i]) < EQ_APART)
+  const pairs = [[1, 2], [3, 4]]
+  // What is the same on both of a pair is so for all of the sound.
+  const shared = [0, ...pairs.filter(alike).map(([a]) => a)]
+  const apart = pairs.filter((pair) => !alike(pair)).flat()
+  return (apart.length ? apart : [0]).map((place) => {
+    const of = [...new Set([...shared, place])]
+    return { place, of, db: eqSum(bands, lines, of) }
+  })
+}
+
+// Where the name of each of `curves` stands: at which of its columns,
+// where it is furthest from every other, and over it (1) or under (-1),
+// whichever is away from them. `free(k, i, over)` says whether curve
+// `k`'s name has room there; null where it has none anywhere.
+export const eqNamesAt = (curves, free = () => true) =>
+  curves.map((curve, k) => {
+    const others = curves.filter((_, j) => j !== k)
+    return curve.reduce((best, db, i) => {
+      const off = others.map((other) => db - other[i])
+      const near = Math.min(...off.map(Math.abs))
+      const over = off.reduce((all, by) => all + by, 0) > 0 ? 1 : -1
+      return near > (best?.[2] ?? -1) && free(k, i, over)
+        ? [i, over, near]
+        : best
+    }, null)?.slice(0, 2) ?? null
+  })
 
 // Where a pitch stands across the picture, 0 to 1, and back.
 export const eqAcross = (hz) =>
@@ -1580,6 +1748,78 @@ export const eqColumns = (levels, count) => {
   })
 }
 
+// Where a column that stands at `was` is `secs` later when the sound is
+// at `to`. Quick, it goes up at once and comes down no faster than can
+// be followed; slower, it goes most of the way in the time said here,
+// which is as good as what is heard over that long.
+const EQ_PACES = { Medium: 0.25, Slow: 1.2 }
+export const eqGoes = (pace, was, to, secs) => {
+  if (was === undefined) return to
+  const over = EQ_PACES[pace]
+  if (!over) return Math.max(to, was - secs)
+  return was + (to - was) * (1 - Math.exp(-secs / over))
+}
+
+// The keys of a piano across the picture, each at its own pitch: `from`
+// and `to` across it, white ones side by side as they are on a piano,
+// and black ones over where two meet.
+const NOTES = [
+  'C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'
+]
+const midiOf = (hz) => 69 + 12 * Math.log2(hz / 440)
+const noteNamed = (midi) =>
+  `${NOTES[midi % 12]}${Math.floor(midi / 12) - 1}`
+export const eqKeys = () => {
+  const [low, high] = [midiOf(EQ_FROM), midiOf(EQ_TO)]
+  const across = (midi) => clamp((midi - low) / (high - low))
+  const black = (midi) => NOTES[midi % 12].length > 1
+  return Array.from({ length: Math.ceil(high) - Math.floor(low) + 1 },
+    (_, i) => Math.floor(low) + i)
+    .map((midi) => ({
+      midi,
+      name: noteNamed(midi),
+      black: black(midi),
+      // A white key goes half way under the black one beside it.
+      from: across(midi - (!black(midi) && black(midi - 1) ? 1 : 0.5)),
+      to: across(midi + (!black(midi) && black(midi + 1) ? 1 : 0.5))
+    }))
+    .filter(({ from, to }) => to > from)
+}
+
+// A pitch as the note nearest it and how many cents off that it is, as
+// it can be typed: "D7 +37".
+export const eqNote = (hz) => {
+  const midi = Math.round(midiOf(hz))
+  const cents = Math.round((midiOf(hz) - midi) * 100)
+  return [noteNamed(midi), cents && `${cents > 0 ? '+' : ''}${cents}`]
+    .filter(Boolean).join(' ')
+}
+
+// Where the sound stands clear of what is round it: the pitches of
+// `levels` (as `eqColumns` has them) that are over both beside them and
+// well over the middle of those within a few notes, lowest first and no
+// more than `most`, those that stand out furthest. A peak between two
+// steps is put between them, by how loud each side of it is.
+const PEAK_OVER = 6
+const PEAK_ROUND = 10
+const PEAK_LEAST = -78
+export const eqPeaks = (levels, most = 8) => {
+  const all = (levels ?? []).map((db) => db ?? -SOUND_DB)
+  const at = (i) => all[clamp(i, 0, all.length - 1)]
+  return all.flatMap((db, i) => {
+    if (db < PEAK_LEAST || db < at(i - 1) || db <= at(i + 1)) return []
+    const round = all.slice(Math.max(0, i - PEAK_ROUND), i + PEAK_ROUND + 1)
+      .sort((a, b) => a - b)
+    const over = db - round[Math.floor(round.length / 2)]
+    if (over < PEAK_OVER) return []
+    const [left, right] = [at(i - 1), at(i + 1)]
+    const bend = left - 2 * db + right
+    const by = bend < 0 ? clamp((left - right) / (2 * bend), -0.5, 0.5) : 0
+    return [{ hz: eqHz((i + 0.5 + by) / all.length), db, over }]
+  }).sort((a, b) => b.over - a.over).slice(0, most)
+    .sort((a, b) => a.hz - b.hz)
+}
+
 // Where a band's dot stands, across and up: at its pitch and its
 // gain, or for a shape with no gain at its corner, 3 dB down for a
 // cut and on the line for the rest.
@@ -1622,6 +1862,36 @@ export const eqNearest = (bands, span, [x, y], [width, height], reach = 18) =>
     })
     .filter(([far]) => far <= reach)
     .reduce((best, one) => (one[0] < best[0] ? one : best), [Infinity, -1])[1]
+
+// The bands whose dots are in the box between two places on the
+// picture, whichever way round it was drawn.
+export const eqInBox = (bands, span, from, to, [width, height]) =>
+  bands.flatMap((band, n) => {
+    const [across, up] = eqSpot(band, span)
+    const within = [across * width, (1 - up) * height].every((v, i) =>
+      v >= Math.min(from[i], to[i]) && v <= Math.max(from[i], to[i]))
+    return band.on && within ? [n] : []
+  })
+
+// Where settings that stand at `froms`, all of the kind `row` is, are
+// put when one that was at `from` goes to `to`: each by as much, so
+// that how far apart they are is kept. As much is as many times where a
+// setting is read so (a pitch, a width, a time), and the same amount
+// where it is not. One that comes to an end of its range stops all.
+export const eqShifted = ({ lo, hi, skew }, froms, from, to) => {
+  const times = skew > 1 && lo > 0
+  const [into, back] = times ? [Math.log, Math.exp] : [(v) => v, (v) => v]
+  const at = froms.map(into)
+  const by = clamp(into(to) - into(from),
+    into(lo) - Math.min(...at), into(hi) - Math.max(...at))
+  return at.map((v) => back(v + by))
+}
+
+// Bands by their places in the order they are counted, as they are
+// said: "Bands 2, 3 and 5".
+export const eqNamed = (places) => (places.length < 2
+  ? `Band ${places[0]}`
+  : `Bands ${places.slice(0, -1).join(', ')} and ${places.at(-1)}`)
 
 // A pitch and a gain as they are said.
 export const eqSaysHz = (hz) => (hz < 1000
@@ -1710,10 +1980,11 @@ export const eqDot = (ctx, place, [x, y], r, ink, ground) => {
 // and its top.
 const PILL_TALL = 24
 const PILL_OFF = 20
-export const eqPillAt = ([px, py], wide, [width, height]) => {
+export const eqPillAt = ([px, py], wide, [width, height], words = [0, 0]) => {
   const left = clamp(px - wide / 2, 4, Math.max(4, width - wide - 4))
   const over = py - PILL_OFF - PILL_TALL
-  const top = over >= 4 ? over : py + PILL_OFF
+  const least = left < words[0] ? Math.max(4, words[1]) : 4
+  const top = over >= least ? over : py + PILL_OFF
   return [left, clamp(top, 4, Math.max(4, height - PILL_TALL - 4))]
 }
 
@@ -1741,9 +2012,10 @@ export const eqClear = (rects, [width, height], box = 36, opts = {}) => {
 // What the list of bands says of one beside its pitch.
 export const eqSays = (band) => {
   if (band.bypass) return 'off'
-  if (band.follows && eqHasGain(band.shape)) return 'follows level'
-  if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
+  if (band.follows && eqCanFollow(band)) return 'follows level'
   const slope = eqSlope(band.shape, band.slope)
+  if (slope === EQ_STRAIGHT) return `${eqSaysDb(band.gain)}, straight`
+  if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
   return isCut(band.shape)
     ? slope === EQ_WALL ? 'wall' : `${slope} dB/oct`
     : EQ_SHAPES[band.shape].toLowerCase()
@@ -1765,9 +2037,25 @@ export const eqLinearSays = (linear, following) => {
   return `${some} of ${following} ${is} linear. ${where}`
 }
 
+// What a wall at `hz` costs, in words: how long it rings on for, or in
+// linear phase that some of it is before the sound.
+export const eqWallSays = (hz, linear) => {
+  if (linear) return 'Rings before and after'
+  const ms = eqWallRings(hz)
+  const long = ms >= 1000
+    ? `${(ms / 1000).toFixed(1)} s`
+    : `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`
+  return `Rings for ${long}`
+}
+
 // What the phase pill says: how the equaliser runs and what it costs.
-export const eqPhaseSays = (linear, ms) =>
-  (linear ? `Linear, ${ms} ms` : 'As filters')
+// Bands that go by what stands out are later by `EQ_STANDS_MS`, however it
+// runs.
+export const EQ_STANDS_MS = 100
+export const eqPhaseSays = (linear, ms, stands) => {
+  const late = (linear ? ms : 0) + (stands ? EQ_STANDS_MS : 0)
+  return `${linear ? 'Linear' : 'As filters'}${late ? `, ${late} ms` : ''}`
+}
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
 
@@ -1852,6 +2140,8 @@ export const EMPTY = {
   // How many samples had clipped when the count was last put back: the
   // host counts them all from when the editor opened.
   clippedFrom: 0,
+  // The same of what comes in.
+  clippedInFrom: 0,
   // MIDI learn, where the host side has it: { waiting, map }, the id
   // of the setting waiting for a controller and each setting's
   // controller by its id. Null until the host says.
@@ -1879,15 +2169,27 @@ export const EMPTY = {
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
 const aroundOf = (told) => Object.fromEntries(Object.entries(told)
   .map(([set, ways]) => {
-    const [before, after] = ways.map((levels) =>
+    const [before, after, key] = ways.map((levels) =>
       levels.map((v) => (v <= -1200 ? null : v / 10)))
-    return [set, { before, after }]
+    return [set, { before, after, ...(key ? { key } : {}) }]
   }))
 
 // How many samples of what goes out have clipped since the count was
-// last put back.
-export const clippedSince = ({ signal, clippedFrom }) =>
-  (signal?.clipped ?? 0) - clippedFrom
+// last put back, or of what comes in, by the key of its meter: what is
+// counted, and where it was put back.
+const CLIPS = {
+  level: ['clipped', 'clippedFrom'],
+  input: ['clippedIn', 'clippedInFrom']
+}
+// How loud that is on average, in dB, or null where nothing says.
+const meanOf = (state, key) => {
+  const at = ['input', 'level'].indexOf(key)
+  return state.signal?.means?.[at] ?? null
+}
+export const clippedSince = (state, key = 'level') => {
+  const [count, from] = CLIPS[key]
+  return (state.signal?.[count] ?? 0) - state[from]
+}
 
 // A count of them, in few letters however long it is.
 export const clippedSays = (count) => {
@@ -1911,10 +2213,12 @@ export const reduce = (state, msg) => {
   if (msg.type === 'signal') {
     const real = (samples) => samples.map((v) => v / msg.scale)
     const clipped = msg.clipped ?? 0
+    const came = msg.clippedIn ?? 0
     return {
       ...state,
       // A count that has gone back is another run of sound.
       clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
+      clippedInFrom: came < state.clippedInFrom ? 0 : state.clippedInFrom,
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -1926,12 +2230,24 @@ export const reduce = (state, msg) => {
         // Which way they lean, and how many samples have clipped.
         ...(msg.leans === undefined ? {} : { leans: msg.leans }),
         ...(msg.clipped === undefined ? {} : { clipped }),
+        ...(msg.clippedIn === undefined ? {} : { clippedIn: came }),
+        // How loud the two are on average, coming in and going out, in dB.
+        ...(msg.means ? { means: msg.means } : {}),
+        // How many had before the editor opened.
+        ...(msg.clippedShut ? { clippedShut: msg.clippedShut } : {}),
         ...(msg.at === undefined ? {} : { at: msg.at }),
         // How much of each step of pitch is on the sides, which comes
         // with some of the sound and stands until it comes again.
         ...(msg.spread
           ? { spread: msg.spread.map((v) => (v < 0 ? null : v / 1000)) }
           : state.signal?.spread ? { spread: state.signal.spread } : {}),
+        // And how much was before the guard for bass on the sides, while
+        // that is at work.
+        ...(msg.spread
+          ? msg.before
+            ? { before: msg.before.map((v) => (v < 0 ? null : v / 1000)) }
+            : {}
+          : state.signal?.before ? { before: state.signal.before } : {}),
         // And with it how alike the two sides are in each of five bands
         // and which is the louder: [alike, leans], or null for silence.
         ...(msg.bands
@@ -1949,7 +2265,8 @@ export const reduce = (state, msg) => {
     }
   }
   if (msg.type === 'unclip') {
-    return { ...state, clippedFrom: state.signal?.clipped ?? 0 }
+    const [count, from] = CLIPS[msg.key ?? 'level']
+    return { ...state, [from]: state.signal?.[count] ?? 0 }
   }
   if (msg.type === 'learn') {
     return {
@@ -1957,8 +2274,10 @@ export const reduce = (state, msg) => {
       learn: {
         waiting: msg.waiting,
         map: msg.map ?? {},
-        // Those a press of theirs turns over, where the host says.
-        ...(msg.presses ? { presses: msg.presses } : {})
+        // Those a press of theirs turns over, where the host says, and
+        // the controllers a new instance starts with.
+        ...(msg.presses ? { presses: msg.presses } : {}),
+        ...(msg.starts ? { starts: msg.starts } : {})
       }
     }
   }
@@ -2130,11 +2449,25 @@ const makeSession = (store) => {
   // the host may close this one for at any moment.
   const nameOf = (put) => [...others].find((one) => one.put === put)?.key
   const putOf = (name) => [...others].find((one) => one.key === name)?.put
-  const packedSide = (side) => side && {
-    values: side.values,
+  const idOf = (index) => store.get().params[index].id
+  const indexOf = (id) => store.get().params.findIndex((p) => p.id === id)
+  const packedSide = (side, most) => side && {
+    values: side.values.map((value, index) => [idOf(index), value]),
     more: Object.fromEntries([...side.more]
       .filter(([one]) => one.key).map(([one, was]) => [one.key, was])),
-    history: packed(side.history, nameOf, STEPS_KEPT)
+    history: packed(side.history, nameOf, most, idOf)
+  }
+  const left = (most) => ({
+    slot,
+    history: packed(history, nameOf, most, idOf),
+    other: packedSide(kept[slot === 'A' ? 'B' : 'A'], most)
+  })
+  // What a project saves of it: fewer steps, and nothing of a page
+  // that nothing was done on.
+  const saved = () => {
+    const { other, ...mine } = left(STEPS_SAVED)
+    const some = other || mine.history.past.length || mine.history.future.length
+    return some ? { ...mine, other } : null
   }
   let keeping = null
   const keep = () => {
@@ -2143,31 +2476,32 @@ const makeSession = (store) => {
     post({
       type: 'steps',
       data: {
-        slot,
-        history: packed(history, nameOf, STEPS_KEPT),
-        other: packedSide(kept[slot === 'A' ? 'B' : 'A']),
+        ...left(STEPS_KEPT),
         notes: Object.fromEntries(
           [...notes].map(([name, note]) => [name, note.now()]))
-      }
+      },
+      saved: saved()
     })
   }
   const keepSoon = () => { keeping ??= setTimeout(keep, KEEP_MS) }
-  // What an earlier page of this instance left, unless something has
-  // been done on this one already.
+  // What an earlier page of this instance left, or the project it was
+  // saved in, unless something has been done on this one already.
   const resume = (left) => {
     const touched = history !== NO_HISTORY || kept.A || kept.B
     if (touched || !['A', 'B'].includes(left?.slot)) return
-    history = unpacked(left.history, putOf)
+    history = unpacked(left.history, putOf, indexOf)
     slot = left.slot
     Object.entries(left.notes ?? {})
       .forEach(([name, was]) => notes.get(name)?.put(was))
     const { other } = left
-    if (other?.values?.length === store.get().values.length) {
+    if (other?.values) {
       const named = [...others].filter((one) => one.key in (other.more ?? {}))
+      const were = new Map(other.values)
       kept[slot === 'A' ? 'B' : 'A'] = {
-        values: other.values,
+        // One this build has and that did not is as it ships.
+        values: store.get().params.map((p) => were.get(p.id) ?? p.default),
         more: new Map(named.map((one) => [one, other.more[one.key]])),
-        history: unpacked(other.history, putOf)
+        history: unpacked(other.history, putOf, indexOf)
       }
     }
     listeners.forEach((fn) => fn())
@@ -2301,9 +2635,11 @@ const makeSession = (store) => {
 const RUN_MS = { wheel: 500, key: 1500 }
 
 // How soon after a step the plugin is told of it, and how many
-// characters of steps it is given for each of A and B.
+// characters of steps it is given for each of A and B: for the next
+// page, and for the project.
 const KEEP_MS = 100
 const STEPS_KEPT = 400000
+const STEPS_SAVED = 30000
 
 // A handle on one setting: what a control reads and how it moves it.
 const settingHandle = (store, session, index) => {
@@ -2424,18 +2760,38 @@ const meterHandle = (store, index) => ({
     return says[meters[index]?.key] ?? null
   },
   get text () { return this.named ?? store.get().levelTexts[index] ?? '' },
-  // For the level of what goes out, which is what is counted: how many
-  // samples have clipped since that was put back. Null for any other.
+  // For the levels of what goes out and of what comes in, which are
+  // counted: how many samples have clipped since that was put back. Null
+  // for any other.
   get clipped () {
-    const { meters } = store.get()
-    return meters[index]?.key === 'level' ? clippedSince(store.get()) : null
+    const { key } = store.get().meters[index] ?? {}
+    return CLIPS[key] ? clippedSince(store.get(), key) : null
   },
-  putBack: () => store.receive({ type: 'unclip' }),
+  // How many of what goes out had before the editor opened.
+  get clippedShut () {
+    const { meters, signal } = store.get()
+    return meters[index]?.key === 'level' ? signal?.clippedShut ?? 0 : 0
+  },
+  // How loud it is on average over a third of a second, on the scale of
+  // `value`; null where nothing says.
+  get mean () {
+    const { key } = store.get().meters[index] ?? {}
+    const db = meanOf(store.get(), key)
+    return db === null ? null : clamp((db + 60) / 60)
+  },
+  putBack: () => {
+    const { key } = store.get().meters[index]
+    store.receive({ type: 'unclip', key })
+  },
   on: (fn) => store.on((s, prev) => {
     const key = s.meters[index]?.key
     const renamed = s.says[key] !== prev.says[key]
-    const counted = key === 'level' && clippedSince(s) !== clippedSince(prev)
-    if (s.peaks[index] !== prev.peaks[index] || renamed || counted) fn()
+    const counted = CLIPS[key] &&
+      clippedSince(s, key) !== clippedSince(prev, key)
+    const evened = meanOf(s, key) !== meanOf(prev, key)
+    if (s.peaks[index] !== prev.peaks[index] || renamed || counted || evened) {
+      fn()
+    }
   })
 })
 
@@ -2552,6 +2908,7 @@ const holdPrefs = (next) => {
   prefs = prefsFor(next)
   try { window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch {}
   applyPrefs()
+  window.dispatchEvent(new Event('kit-prefs'))
 }
 
 const setPref = (key, choice) => {
@@ -2848,6 +3205,16 @@ const fitWindow = (base) => {
   fit()
 }
 
+// What the kit lays over a page (tips, menus, the drawer, a task) is laid
+// over this: `#app`, or what a page a product brings says it is. `under`
+// is what of that page's the drawer opens beneath, so it stays in reach.
+const home = { el: null, under: null }
+const homeEl = () => home.el ?? document.getElementById('app')
+const makeHome = (el, under = null) => {
+  Object.assign(home, { el, under })
+  homeEl()?.setAttribute('data-kit-home', '')
+}
+
 // Builds the page once the host says hello. `build` gets the handles
 // and returns a node or a list of them. `opts.density` is the density
 // the plugin starts in until the person picks one, `opts.densities`
@@ -2855,7 +3222,21 @@ const fitWindow = (base) => {
 // the presets it ships: [{ name, values: { key: value in its own
 // terms } }].
 export const mount = (build, opts = {}) => {
-  const root = opts.root ?? document.getElementById('app')
+  makeHome(opts.root ?? null)
+  return join(opts, (ui, store) => {
+    const root = homeEl()
+    root.replaceChildren(...[build(ui)].flat(Infinity).filter(Boolean))
+    fitTo(root, store.get().size, () => store.get().full === true)
+    root.dataset.ready = 'true'
+  })
+}
+
+// Everything a page of the kit's tools needs but the page: what the
+// plugin is and how it stands, its history, its presets, the past of its
+// meters and the keys that work anywhere. `made` is given the handles
+// once the host says hello, and `opts.hear` whatever it says that is
+// none of the kit's.
+const join = (opts, made) => {
   startTheme()
   startDensity(opts.density, opts.densities)
   prefs = readPrefs()
@@ -2879,7 +3260,8 @@ export const mount = (build, opts = {}) => {
     if (msg.type === 'steps') return session.resume(msg.data)
     if (msg.type === 'before') return hearBefore(msg)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
-    return store.receive(msg)
+    store.receive(msg)
+    opts.hear?.(msg)
   }
   window.kit = {
     receive, store, session, touched: () => touched, trail, tellSide, onSide
@@ -2926,7 +3308,7 @@ export const mount = (build, opts = {}) => {
     const open = document.querySelector(
       '.kit-sheet[data-panel], .kit-drawer')
     const waiting = store.get().learn?.waiting != null
-    const task = document.querySelector('#app > [data-task]')
+    const task = homeEl()?.querySelector(':scope > [data-task]')
     const full = store.get().full === true
     if (!open && !waiting && !task && !full) return
     event.stopImmediatePropagation()
@@ -2983,6 +3365,8 @@ export const mount = (build, opts = {}) => {
       shown: {
         all: PREFS.shown,
         now: () => prefs.shown,
+        taken: () => prefs.taken === 'Shown',
+        loud: () => prefs.loud === 'Shown',
         pick: (shown) => setPref('shown', shown)
       },
       zoom: {
@@ -3001,7 +3385,7 @@ export const mount = (build, opts = {}) => {
       // Says something on the glass in place of the picture, until it
       // is answered: `notice`'s options, or nothing to take it away.
       notify: (said) => {
-        const stageEl = document.querySelector('.kit-stage')
+        const stageEl = document.querySelector('.kit-stage') ?? homeEl()
         stageEl?.querySelector(':scope > .kit-notice')?.remove()
         if (stageEl) delete stageEl.dataset.noticed
         if (!said || !stageEl) return
@@ -3029,14 +3413,14 @@ export const mount = (build, opts = {}) => {
         ]
       })
     }
-    root.replaceChildren(...[build(ui)].flat(Infinity).filter(Boolean))
-    fitTo(root, state.size, () => store.get().full === true)
+    made(ui, store)
     store.on((now, prev) => {
       if (now.full !== prev.full) window.dispatchEvent(new Event('kit-screen'))
     })
-    root.dataset.ready = 'true'
   })
   window.addEventListener('keydown', (event) => {
+    // A page a product brings may have its own use for any of these.
+    if (event.defaultPrevented) return
     const typing = event.target.matches?.('input, select')
     const mod = event.ctrlKey || event.metaKey
     // Escape hands the keyboard back to the host, so its transport
@@ -3078,6 +3462,23 @@ const leaveFiles = () => {
   window.addEventListener('drop', (event) => event.preventDefault(), true)
 }
 
+// The joining of a page that has none of the kit's tools.
+const alone = (opts) => {
+  startTheme()
+  startDensity(opts.density, opts.densities)
+  prefs = readPrefs()
+  applyPrefs()
+  const receive = (msg) => {
+    if (msg?.type === 'choices') return hearChoices(msg.values ?? {})
+    if (msg?.type === 'themes') return hearThemes(msg)
+    if (msg?.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
+    return opts.hear?.(msg)
+  }
+  window.kit = { receive, tellSide, onSide }
+  leaveFiles()
+  post({ type: 'ready' })
+}
+
 // A product that brings a page of its own (its markup, its styles and
 // its modules, given as the plugin's assets in place of the kit's)
 // joins the kit's editor with this where a page of the kit's calls
@@ -3094,20 +3495,17 @@ const leaveFiles = () => {
 // `opts.hear` is given whatever else the kit says (its hello, its
 // meters, settings moved outside the page) for a page that wants it;
 // one whose side says all of that in the product's words leaves it out.
+// `opts.pieces` is for a page that would have the kit's tools as well:
+// it is called once, when the host has said hello, with the same `ui` a
+// page of the kit's is built from, and puts what it wants of the kit's
+// where it likes: `bar(presets(ui), tools(ui))`, a `value`, `levels(ui)`,
+// any of them. The page links `kit.css` for those. What they open is laid
+// over `opts.home`, which fills the window (`#app` where it is not said),
+// and the drawer under `opts.under`, the page's own head.
 export const attach = (opts = {}) => {
-  startTheme()
-  startDensity(opts.density, opts.densities)
-  prefs = readPrefs()
-  applyPrefs()
-  const receive = (msg) => {
-    if (msg?.type === 'choices') return hearChoices(msg.values ?? {})
-    if (msg?.type === 'themes') return hearThemes(msg)
-    if (msg?.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
-    return opts.hear?.(msg)
-  }
-  window.kit = { receive, tellSide, onSide }
-  leaveFiles()
-  post({ type: 'ready' })
+  makeHome(opts.home ?? null, opts.under ?? null)
+  if (opts.pieces) join(opts, (ui) => opts.pieces(ui))
+  else alone(opts)
   if (opts.size) fitWindow(opts.size)
   // The theme, for a page that offers it as a control of its own in
   // place of the kit's Settings: `on` is told when it changes, here or
@@ -3212,6 +3610,7 @@ export const ICONS = {
   ears: 'M4.5 12v-2a5.5 5.5 0 0 1 11 0v2M4.5 11.5h1.6v4H5.3a.8.8 0 0 1-.8-.8Z' +
     'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
+  pin: 'M7.500 4.500h5M8.500 4.500v4.500L6 11.500h8L11.500 9V4.500M10 11.500V16',
   star: 'M10 4.1l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6Z',
   home: 'M4.8 9 10 4.5l5.2 4.5v6.5H4.8z',
   prev: 'M12.5 5 7.5 10l5 5',
@@ -3282,7 +3681,7 @@ const hideTip = () => {
 
 const showTip = (anchor, said) => {
   hideTip()
-  const app = document.getElementById('app')
+  const app = homeEl()
   if (!app || !anchor.isConnected) return
   tip = h('div.kit-tip', { role: 'tooltip' },
     said.title ? h('b', {}, said.title) : null,
@@ -3304,6 +3703,14 @@ const showTip = (anchor, said) => {
 // Gives `el` a tooltip: `say(help)` is `{ title, text }`, or nothing
 // for none; `help` is whether help is on. A press puts it away.
 const tips = new WeakMap()
+const tipOpens = new WeakMap()
+// The nearest thing round `el` that has a tooltip.
+const tipRound = (el) => {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    if (tips.has(at)) return at
+  }
+  return null
+}
 const tipped = (el, say) => {
   tips.set(el, say)
   const open = () => {
@@ -3314,12 +3721,19 @@ const tipped = (el, say) => {
       if (said) showTip(el, said)
     }, help ? 120 : 450)
   }
+  tipOpens.set(el, open)
   el.addEventListener('pointerenter', open)
   el.addEventListener('focusin', () => {
     if (el.matches(':focus-visible')) open()
   })
   ;['pointerleave', 'pointerdown', 'focusout'].forEach((name) =>
     el.addEventListener(name, hideTip))
+  // Off one thing and still on the one it stands in, which the pointer
+  // never left and so does not enter again.
+  el.addEventListener('pointerleave', ({ relatedTarget }) => {
+    const round = tipRound(el)
+    if (round?.contains(relatedTarget)) tipOpens.get(round)()
+  })
   return el
 }
 
@@ -3416,6 +3830,33 @@ const overwrite = (out, { label, text, keep, show }) => (start) => {
   input.setSelectionRange(start.length, start.length)
 }
 
+const widthOf = (el) => el?.getBoundingClientRect().width ?? 0
+
+// Has `words` in `el` drawn smaller until they are no wider than
+// `room()`, and says whether they came to be.
+const fitWords = (el, words, room) => {
+  el.style.setProperty('--fit', 1)
+  let size = textFit(widthOf(words), room())
+  el.style.setProperty('--fit', size.toFixed(3))
+  // A typeface rounds its widths at each size, so what it comes to is
+  // read back and a little more taken off while it is still too wide.
+  while (size > LEAST_FIT && widthOf(words) > room()) {
+    size = Math.max(LEAST_FIT, size - 0.01)
+    el.style.setProperty('--fit', size.toFixed(3))
+  }
+  return widthOf(words) <= room()
+}
+
+// Runs `fit` when the room there is may have changed.
+const refits = (fit) => {
+  ;['resize', 'kit-density', 'kit-panel'].forEach((name) =>
+    window.addEventListener(name, () => requestAnimationFrame(fit)))
+  requestAnimationFrame(fit)
+  // What stood in for the typeface until it came was another width.
+  document.fonts?.ready.then(fit)
+  document.fonts?.addEventListener?.('loadingdone', fit)
+}
+
 // A value as its number drawn large and its unit small, which can be
 // typed over: double-click it, or press Enter on its control.
 const valueText = (handle) => {
@@ -3423,20 +3864,11 @@ const valueText = (handle) => {
   // A number too wide for its column is drawn smaller, not let run
   // into the next one.
   const fit = () => {
-    out.style.setProperty('--fit', 1)
     const number = out.querySelector('.kit-number')
     if (!out.isConnected || !number) return
     // Only the number is scaled: its unit keeps its size and its room.
-    const wide = (el) => el?.getBoundingClientRect().width ?? 0
-    const room = wide(out) - wide(out.querySelector('.kit-unit')) - 1
-    let size = textFit(wide(number), room)
-    out.style.setProperty('--fit', size.toFixed(3))
-    // A typeface rounds its widths at each size, so what it comes to is
-    // read back and a little more taken off while it is still too wide.
-    while (size > LEAST_FIT && wide(number) > room) {
-      size = Math.max(LEAST_FIT, size - 0.01)
-      out.style.setProperty('--fit', size.toFixed(3))
-    }
+    const room = widthOf(out) - widthOf(out.querySelector('.kit-unit')) - 1
+    fitWords(out, number, () => room)
   }
   const show = () => {
     if (out.dataset.editing) return
@@ -3447,12 +3879,7 @@ const valueText = (handle) => {
     )
     fit()
   }
-  ;['resize', 'kit-density', 'kit-panel'].forEach((name) =>
-    window.addEventListener(name, () => requestAnimationFrame(fit)))
-  requestAnimationFrame(fit)
-  // What stood in for the typeface until it came was another width.
-  document.fonts?.ready.then(fit)
-  document.fonts?.addEventListener?.('loadingdone', fit)
+  refits(fit)
   const edit = typeOver(out, handle, show)
   out.addEventListener('dblclick', (event) => {
     event.stopPropagation()
@@ -3700,6 +4127,17 @@ export const flag = (handle, opts = {}) => {
   return shell(handle, 'flag', opts, button)
 }
 
+// A choice that is a number with its unit, shown as a value's are, for
+// a menu's `says`.
+const withUnit = (text) => {
+  const [number, unit] = parts(text)
+  return [number, h('span.kit-unit', {}, ` ${unit}`)]
+}
+
+const AMONG_NUMBERS = '.kit-values:has(> .kit-setting) > .kit-menu > *'
+// Between a list's words and its mark, as the stylesheet has it.
+const LIST_GAP = 10
+
 // A list as a menu, its choice written as large as a number: for more
 // choices than fit side by side.
 export const menu = (handle, opts = {}) => {
@@ -3729,8 +4167,25 @@ export const menu = (handle, opts = {}) => {
   })
   // `opts.says` turns a choice into what is shown for it, where its
   // name alone would not do: a number with its unit, say.
-  const show = () => said.replaceChildren(
-    ...(opts.says?.(choices[at()]) ?? [choices[at()]]))
+  // Among numbers it stays on one line, its foot level with theirs,
+  // drawn smaller for that where it must be. What would be too small to
+  // read goes on two.
+  const fit = () => {
+    if (!button.isConnected || !button.matches(AMONG_NUMBERS)) return
+    button.dataset.oneLine = 'true'
+    const mark = button.querySelector('.kit-icon')
+    const fits = fitWords(button, said, () =>
+      button.clientWidth - widthOf(mark) - LIST_GAP)
+    if (fits) return
+    delete button.dataset.oneLine
+    button.style.setProperty('--fit', 1)
+  }
+  const show = () => {
+    said.replaceChildren(
+      ...(opts.says?.(choices[at()]) ?? [choices[at()]]))
+    fit()
+  }
+  refits(fit)
   handle.on(show)
   show()
   return shell(handle, 'menu', opts,
@@ -3762,8 +4217,10 @@ export const toggle = (handle, opts = {}) => {
 // lit until clicked, or put out by a key. The number takes its
 // segment's colour from yellow up, and keeps it for as long as a peak
 // is held; over full scale it says how far over. The level of what goes
-// out also says how many samples have clipped, beside its name, and the
-// press that puts the lamp out puts the count back with it.
+// out, and that of what comes in, also say how many samples have clipped,
+// beside the name, and the press that puts the lamp out puts the count
+// back with it. In the bars of those two a mark stands where the average
+// over a third of a second is, so how far the peaks stand over it is seen.
 const samplesSaid = (count) =>
   (count ? `, ${count} ${count === 1 ? 'sample' : 'samples'}` : '')
 export const meter = (handle, opts = {}) => {
@@ -3778,6 +4235,12 @@ export const meter = (handle, opts = {}) => {
     : h(`i.kit-segment.kit-zone-${name}`)))
   const counted = handle.clipped === null ? '' : h('span.kit-clipped')
   const lamp = segments.at(-1)
+  helped(lamp, 'Clipped', () =>
+    'Lit once this has gone over the top, and it stays lit until you ' +
+    'press it.' + (handle.clippedShut
+      ? ` Before this window opened${samplesSaid(handle.clippedShut)} ` +
+        'had clipped.'
+      : ''))
   lamp.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
     event.preventDefault()
@@ -3797,7 +4260,14 @@ export const meter = (handle, opts = {}) => {
   h('span.kit-title', {}, opts.title ?? handle.row.short),
   counted,
   out,
-  h('div.kit-segments', {}, segments))
+  handle.mean === undefined
+    ? h('div.kit-segments', {}, segments)
+    : helped(h('div.kit-segments', {}, segments), title, () =>
+      'The bar is the peak, and the number the highest of it lately.' +
+      (handle.mean === null
+        ? ''
+        : ' The mark in the bar is the average over a third of a second: ' +
+          'the further the bar runs past it, the more it moves.')))
   let hold = { level: 0, at: 0 }
   let said = handle.text
   let named = handle.named !== null
@@ -3807,9 +4277,16 @@ export const meter = (handle, opts = {}) => {
   let shown = 0
   let last = 0
   let falling = null
-  const bar = () => zoneFills(shown).forEach((fill, i) => {
-    segments[i].style.setProperty('--fill', String(Number(fill.toFixed(3))))
-  })
+  const bar = () => {
+    zoneFills(shown).forEach((fill, i) => {
+      segments[i].style.setProperty('--fill', String(Number(fill.toFixed(3))))
+    })
+    const [on, by] = zoneAt(handle.mean) ?? []
+    segments.forEach((segment, i) => {
+      segment.toggleAttribute('data-mean', i === on)
+      if (i === on) segment.style.setProperty('--mean', by.toFixed(3))
+    })
+  }
   const fall = (now) => {
     falling = null
     const seconds = last ? (now - last) / 1000 : 0
@@ -3933,7 +4410,7 @@ export const picture = (ui, draw, opts = {}) => {
     const width = canvas.clientWidth
     const height = canvas.clientHeight
     if (!width || !height) return
-    const app = document.getElementById('app')
+    const app = homeEl()
     const zoom = Number(app?.style.zoom) || 1
     const density = (window.devicePixelRatio || 1) * zoom
     canvas.width = Math.round(width * density)
@@ -4111,6 +4588,11 @@ const screenSwitch = (ui) => {
   return button
 }
 
+// A strip of the glass for the kit's tools on a page that has none. It
+// folds as the header does where the page gives it less room.
+export const bar = (...children) => folding(
+  h('div.kit-bar', { role: 'toolbar', 'aria-label': 'Tools' }, children))
+
 // Step back and forward through the page's own changes, and flip
 // between two sets of settings to hear which is better.
 export const tools = (ui) => {
@@ -4209,7 +4691,7 @@ export const header = (ui, opts = {}) => {
       note)
   return folding(h('header.kit-header', {},
     heading,
-    presetPill(ui),
+    presets(ui),
     opts.extra,
     h('div.kit-tools', {}, tools(ui))))
 }
@@ -4282,7 +4764,7 @@ const giveBack = (el, inside) => {
 const taskFrom = { el: null }
 
 export const closeTask = () => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   const mine = [...(app?.querySelectorAll(':scope > [data-task]') ?? [])]
   if (!mine.length) return false
   closePanel()
@@ -4298,7 +4780,7 @@ export const closeTask = () => {
 }
 
 export const openTask = (name, parts) => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   if (!app) return
   const from = document.activeElement
   closeTask()
@@ -4343,7 +4825,8 @@ export const openTasks = (tabs, opts = {}) => {
       tabindex: i === at ? 0 : -1,
       onclick: () => { if (i !== at) show(i) }
     }, name))
-    const list = h('div.kit-task-tabs', { role: 'tablist' }, heads)
+    const list = helpedTabs(
+      h('div.kit-task-tabs', { role: 'tablist' }, heads))
     list.addEventListener('keydown', (event) => {
       const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
       if (!by) return
@@ -4365,7 +4848,7 @@ export const openTasks = (tabs, opts = {}) => {
     closePanel()
     from.parts.forEach((part) => part.remove())
     parts.forEach((part) => { part.dataset.task = tabs[at].name })
-    document.getElementById('app').prepend(...parts)
+    homeEl().prepend(...parts)
     window.dispatchEvent(new Event('kit-task'))
     tab.focus()
   }
@@ -4445,6 +4928,10 @@ export const clock = (ui, { tempo, follow, own = () => null } = {}) => {
       onclick: () => follow.set(hosts() ? 0 : 1)
     })
     : h('small.kit-clock-word', {}, 'BPM')
+  if (follow) {
+    helped(word, 'Tempo', 'Lit, the host\'s tempo. Press it for one of your ' +
+      'own, typed over the number.')
+  }
   const place = h('output.kit-clock-place')
   const el = h('div.kit-clock', { role: 'group', 'aria-label': 'Song' },
     number, word, place)
@@ -4503,11 +4990,12 @@ export const clock = (ui, { tempo, follow, own = () => null } = {}) => {
 // element's own `refresh()` reads `on()` again when the product's
 // state changes by some other hand (a key). With `opts.song`, which is
 // `ui.song`, it is also lit while the host plays, or records.
-const round = (kind, label) => (opts = {}) => {
+const round = (kind, label, about) => (opts = {}) => {
   const el = h(`button.kit-round.kit-${kind}`, {
     type: 'button', 'aria-label': opts.label ?? label
   }, h('i', { 'aria-hidden': 'true' }))
   const host = { play: 'playing', record: 'recording' }[kind]
+  helped(el, opts.label ?? label, opts.about ?? about)
   el.refresh = () => el.setAttribute('aria-pressed',
     String(Boolean(opts.on?.() || opts.song?.now()?.[host])))
   opts.song?.on(el.refresh)
@@ -4547,11 +5035,14 @@ export const picker = (label, opts) => {
     ? shorter(opts.said(), opts.short())
     : [opts.said()])
   button.refresh()
-  return button
+  return helped(button, label, opts.about ??
+    'Says what is chosen. Press it for the list of what else there is.')
 }
 
-export const play = round('play', 'Play')
-export const record = round('record', 'Record')
+export const play = round('play', 'Play',
+  'Starts it, and stops it when pressed again.')
+export const record = round('record', 'Record',
+  'Records from here, and stops when pressed again.')
 
 // The foot of the sheet: whatever the page puts there, then what the
 // control under the pointer is and does, or how the controls work
@@ -4562,6 +5053,7 @@ const HOW = 'Drag a number to change it. Shift for fine. Double-click it ' +
 // that the whole of it will not go in two lines at any size.
 const HOW_SHORT = 'Drag a number to change it. Shift for fine. ' +
   'Double-click to type one.'
+const HOW_LEAST = 'Drag a number. Double-click to type one.'
 
 export const foot = (ui, ...children) => {
   const what = h('b.kit-hint-what')
@@ -4570,14 +5062,14 @@ export const foot = (ui, ...children) => {
   // Its box is two lines and stays two lines: a longer text is drawn
   // smaller, so pointing at a control never moves anything.
   // At rest it says how the controls work: in full where that fits
-  // at the smallest size, and in fewer words where it does not, so
+  // at the smallest size, and in fewer and fewer words where not, so
   // it never ends in an ellipsis.
   const rest = () => {
-    about.textContent = HOW
-    fitText(line)
-    if (line.scrollHeight <= line.clientHeight + 1) return
-    about.textContent = HOW_SHORT
-    fitText(line)
+    [HOW, HOW_SHORT, HOW_LEAST].some((how) => {
+      about.textContent = how
+      fitText(line)
+      return line.scrollHeight <= line.clientHeight + 1
+    })
   }
   ui.hint = (title, text) => {
     what.textContent = title ?? ''
@@ -4656,7 +5148,7 @@ const pasteValue = (handle) => {
 // `closed` is called as it goes, whichever way it went. More may be
 // put under what is there with `more`, below a line.
 const popup = (items, [x, y], first = 0, closed = () => {}) => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   const close = () => {
     menu.remove()
     window.removeEventListener('pointerdown', away, true)
@@ -4916,7 +5408,6 @@ const makePresets = (store, session, plugin, factory) => {
   // its side has not answered yet, in order.
   let carried = null
   let bringer = null
-  let filer = null
   let mark = null
   const waiting = []
   let before = null
@@ -5096,8 +5587,6 @@ const makePresets = (store, session, plugin, factory) => {
     brings: (fn) => { bringer = fn },
     // Where a file goes that is let go of on the editor and is no
     // preset: `fn(file)`, for a page that takes files of its own.
-    files: (fn) => { filer = fn },
-    get filer () { return filer },
     // What the last preset asked for carries is ready: `change` is as
     // `session.record` is given one, and `put` is not called yet.
     given: (change) => {
@@ -5377,6 +5866,11 @@ const linkItem = (ui, title, handles, back) => ui.store.get().links && [
 ]
 
 // The two kinds of link, and what each does.
+const LINK_HELP = [
+  'Move one and all that are linked stand where it stands.',
+  'Move one and each goes as far as it did, from where it is. Hold Alt to ' +
+    'move one alone.'
+]
 const LINK_WAYS = [
   ['Same value', 'What is linked stands at one value'],
   ['Same distance', 'Each keeps its own distance. Alt drag moves one alone']
@@ -5408,13 +5902,13 @@ const linkPanel = (ui, title, handles, back) => () => {
   const all = pill('All', false, () => {
     const links = linksNow()
     links.peers.forEach((peer) => tie(peer, linkState(links, rows, peer).can))
-  }, '.kit-link-all')
+  }, '.kit-link-all', 'Links with every instance that has it.')
   const none = pill('None', false, () => {
     const links = linksNow()
     links.peers.forEach((peer) =>
       untie(peer, linkState(links, rows, peer).tied))
     rows.forEach((row) => post({ type: 'untie', id: row.id }))
-  }, '.kit-link-none')
+  }, '.kit-link-none', 'Lets go of every one. Each stays where it is.')
   // Only the numbers are told: a choice is linked one way in both.
   const choose = (to) => {
     if (to === keeps) return
@@ -5425,7 +5919,7 @@ const linkPanel = (ui, title, handles, back) => () => {
     draw()
   }
   const ways = LINK_WAYS.map(([name], i) =>
-    pill(name, false, () => choose(i === 1)))
+    pill(name, false, () => choose(i === 1), '', LINK_HELP[i]))
   const way = h('span.kit-about', { role: 'status' })
   // The kind of the links there are, once there are any.
   const learnKind = () => {
@@ -5462,7 +5956,9 @@ const linkPanel = (ui, title, handles, back) => () => {
       }, h('span.kit-check', {}, icon('chosen')), peer.label)
       return cannot
         ? tipped(button, () => ({ title: peer.label, text: cannot }))
-        : button
+        : helped(button, peer.label, state === 'all'
+          ? 'Linked: what you move in either moves in both. Press to let go.'
+          : 'Press, and what you move in either moves in both.')
     }))
   }
   const off = ui.store.on((state, prev) => {
@@ -5478,7 +5974,8 @@ const linkPanel = (ui, title, handles, back) => () => {
       h('b.kit-panel-title', {}, `Link ${title}`),
       count,
       h('span.kit-space'),
-      pill('See them', false, () => openOthers(ui), '.kit-see-others'),
+      pill('See them', false, () => openOthers(ui), '.kit-see-others',
+        'Every plugin of ours that is open, to see and to set from here.'),
       all,
       none,
       pill('Done', false, back ?? closePanel, '.kit-done')),
@@ -5527,12 +6024,139 @@ export const groupsOf = ({ rows, own }, name) => {
   return [...by].map(([title, ats]) => ({ title, ats }))
 }
 
+// Every band of the equalisers in one, as they stand: `at(key)` is where
+// a setting of its is, in its own units, and null for one it has not.
+// What it does to a pitch is all of them together, wherever each is.
+export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
+  Array.from({ length: 24 }, (_, n) => `${set}${n + 1}_`)
+    .filter((key) => at(`${key}on`) === 1 && at(`${key}bypass`) !== 1)
+    .map((key) => ({
+      on: true,
+      shape: at(`${key}shape`),
+      hz: at(`${key}hz`),
+      gain: at(`${key}gain`),
+      q: at(`${key}q`),
+      slope: (at(`${key}slope`) + 1) * 6,
+      place: at(`${key}place`) ?? 0
+    })))
+
+// The pitch each step of what is heard of another is at: 25 Hz and up
+// by thirds of an octave, as the kit reads it (`kit::glance`).
+export const glanceHz = (step) => 25 * 2 ** (step / 3)
+const GLANCE_STEPS = 30
+const GLANCE_LOW = -78
+
+// The picture of one in its row: what comes out of it, filled, what
+// went in, dashed, and over them the curve of its equaliser where it
+// has one. `show(one)` draws it from what has been told of it.
+const glanced = (label) => {
+  const canvas = h('canvas')
+  const el = h('div.kit-glance', {
+    role: 'img', 'aria-label': `How ${label} sounds`
+  }, canvas)
+  const show = ({ rows, values, heard = [] }) => {
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight]
+    if (!width || !height) return
+    const zoom = Number(homeEl()?.style.zoom) || 1
+    const density = (window.devicePixelRatio || 1) * zoom
+    canvas.width = Math.round(width * density)
+    canvas.height = Math.round(height * density)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(density, 0, 0, density, 0, 0)
+    const { ink, soft, line } = inkOf(el)
+    const across = (step) => width * step / (GLANCE_STEPS - 1)
+    const down = (db) => height * (1 - clamp(1 - db / GLANCE_LOW))
+    const [came = [], went = []] = heard
+    const trace = (levels) => levels.forEach((db, i) =>
+      ctx.lineTo(across(i), down(db)))
+    ctx.fillStyle = soft
+    ctx.globalAlpha = 0.5
+    ctx.beginPath()
+    ctx.moveTo(0, height)
+    trace(went)
+    ctx.lineTo(width, height)
+    ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.lineWidth = 1
+    ctx.strokeStyle = soft
+    ctx.setLineDash([2, 2])
+    ctx.beginPath()
+    trace(came)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.strokeStyle = line
+    ctx.beginPath()
+    ctx.moveTo(0, height - 0.5)
+    ctx.lineTo(width, height - 0.5)
+    ctx.stroke()
+    const by = new Map(rows.map((row, at) => [row.key, at]))
+    const bands = bandsIn((key) => by.has(key)
+      ? plainOf(rows[by.get(key)], values[by.get(key)] ?? 0)
+      : null)
+    el.toggleAttribute('data-curve', bands.length > 0)
+    if (!bands.length) return
+    // Fifteen dB either way, past which it runs along the edge.
+    const curve = followedDb(bands)
+    const steps = Math.max(2, Math.round(width / 2))
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    for (let i = 0; i <= steps; i++) {
+      const db = curve(glanceHz((GLANCE_STEPS - 1) * i / steps))
+      ctx.lineTo(width * i / steps, 1 +
+        (height - 2) * (1 - clamp(db / 30 + 0.5)))
+    }
+    ctx.stroke()
+  }
+  return Object.assign(helped(el, 'How it sounds',
+    'What comes out of it, filled, over what goes in, dashed, low notes on ' +
+    'the left. The line is its equaliser, where it has one.'), { show })
+}
+
+// Those a person has pinned, by the names they go by, and the sets of
+// them they have kept. Kept for every plugin and every song: a name is
+// a track's and a plugin's, so a set of drums is found in the next song
+// that calls them the same.
+const PINS_KEY = 'kit-pins'
+export const pinsFrom = (text) => {
+  const names = (list) => Array.isArray(list)
+    ? [...new Set(list.filter((name) => typeof name === 'string'))]
+    : []
+  try {
+    const { pins, only, sets } = JSON.parse(text) ?? {}
+    return {
+      pins: names(pins),
+      only: only === true,
+      sets: Object.fromEntries(Object.entries(sets ?? {})
+        .map(([name, list]) => [name, names(list)]))
+    }
+  } catch { return { pins: [], only: false, sets: {} } }
+}
+const samePins = (a, b) =>
+  a.length === b.length && a.every((name) => b.includes(name))
+// What is pinned once `label` has been pressed: with Shift all there
+// are from the last one pressed to it, with Alt it alone.
+export const pinned = (pins, shown, label, { from, range, alone } = {}) => {
+  if (alone) return samePins(pins, [label]) ? [] : [label]
+  const [a, b] = [shown.indexOf(from), shown.indexOf(label)]
+  if (range && a >= 0) {
+    const run = shown.slice(Math.min(a, b), Math.max(a, b) + 1)
+    return [...new Set([...pins, ...run])]
+  }
+  return pins.includes(label)
+    ? pins.filter((name) => name !== label)
+    : [...pins, label]
+}
+
 // How often the host is told that they are still being looked at, how
 // long one moved here is where it was put whatever is still told of it,
 // and how long one may take to answer before it is said not to.
 const WATCHES_MS = 1000
 const PUT_MS = 500
 const ANSWERS_MS = 3000
+// Under how wide a page a row has room for two of its settings and not
+// four.
+const OTHERS_NARROW = 700
 
 // A setting as small as a name and its number, with the line under
 // them, for a row that holds several. Worked as a value is.
@@ -5576,6 +6200,13 @@ const openOthers = (ui) => {
   let typed = ''
   let chosen = null
   let tab = 0
+  let pins = pinsFrom(readKept(PINS_KEY))
+  let lastPinned = null
+  const keepPins = (news) => {
+    pins = { ...pins, ...news }
+    writeKept(PINS_KEY, JSON.stringify(pins))
+    draw()
+  }
 
   const of = (uid) => store.get().others[uid]
   const onOther = (uid) => (fn) => {
@@ -5623,6 +6254,8 @@ const openOthers = (ui) => {
       button.closest('.kit-other')?.toggleAttribute('data-bypassed', !on)
     }
     handle.on(show)
+    helped(button, 'Bypass', 'Turns that one off where it is, so its sound ' +
+      'passes as it came. Press again for it back.')
     return Object.assign(button, { show })
   }
 
@@ -5638,30 +6271,136 @@ const openOthers = (ui) => {
     return h('div.kit-segments', { 'aria-hidden': 'true' }, lit)
   }
 
+  const colourOf = ({ colour }) => /^#[0-9a-f]{6}$/i.test(colour ?? '')
+    ? colour
+    : null
+  const pinOf = (peer) => {
+    const { uid, label } = peer
+    const on = pins.pins.includes(label)
+    const shown = () => linkNames(store.get().links?.peers ?? [])
+    const press = (how) => {
+      const names = othersIn(shown(), typed).map((one) => one.label)
+      const news = pinned(pins.pins, names, label,
+        { from: lastPinned, ...how })
+      lastPinned = label
+      keepPins({ pins: news })
+      list.querySelector(`[data-uid="${uid}"] .kit-other-pin`)?.focus()
+    }
+    const button = h('button.kit-tool.kit-other-pin', {
+      type: 'button',
+      'aria-pressed': String(on),
+      'aria-label': `${on ? 'Unpin' : 'Pin'} ${label}`,
+      onclick: (event) => press({ range: event.shiftKey, alone: event.altKey })
+    }, icon('pin'))
+    button.addEventListener('contextmenu', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const alike = shown().filter((one) =>
+        colourOf(one) && colourOf(one) === colourOf(peer))
+      popup([
+        [on ? 'Unpin' : 'Pin', 'pin', '', () => press({})],
+        ['Pin this alone', 'none', 'Alt', () => press({ alone: true })],
+        ['Pin all to here', 'none', 'Shift', () => press({ range: true })],
+        alike.length > 1 && ['Pin all of its colour', 'none', '', () =>
+          keepPins({
+            pins: [...new Set([...pins.pins, ...alike.map((o) => o.label)])]
+          })]
+      ], [event.clientX, event.clientY])
+    })
+    return helped(button, 'Pin', 'Keeps it among those you have pinned, ' +
+      'which Pinned shows alone. With Shift, all from the last one pinned ' +
+      'to this. With Alt, this and no other.')
+  }
+
+  // Those pinned alone, or all there are; and the sets that are kept.
+  const only = pill('Pinned', String(pins.only), () =>
+    keepPins({ only: !pins.only }), '.kit-pins-only',
+  'Shows those you have pinned and no others. Press again for all of them.')
+  const sets = h('button.kit-tool.kit-pins-sets', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    'aria-label': 'Sets of pinned ones',
+    onclick: () => {
+      const { left, bottom } = sets.getBoundingClientRect()
+      const names = Object.keys(pins.sets).sort((a, b) => a.localeCompare(b))
+      const now = names.find((name) => samePins(pins.sets[name], pins.pins))
+      const without = (name) => Object.fromEntries(
+        Object.entries(pins.sets).filter(([one]) => one !== name))
+      popup([
+        ...names.map((name) => [name, name === now ? 'tick' : 'none',
+          String(pins.sets[name].length),
+          () => keepPins({ pins: pins.sets[name], only: true })]),
+        pins.pins.length > 0 && !now &&
+          ['Keep these as a set', 'plus', '', () => {
+            naming = true
+            draw()
+            count.querySelector('input')?.focus()
+          }],
+        now && [`Let ${now} go`, 'bin', '', () =>
+          keepPins({ sets: without(now) })],
+        pins.pins.length > 0 && ['Unpin all', 'none', '', () =>
+          keepPins({ pins: [], only: false })],
+        !names.length && !pins.pins.length &&
+          ['Pin some, then keep them here', 'none', '', () => {}]
+      ], [left, bottom + 6])
+    }
+  }, icon('chevron'))
+  helped(sets, 'Sets', 'Keeps those that are pinned under a name, and has ' +
+    'them again in a press. They go by the names of the tracks, so a set ' +
+    'made in one song finds the same tracks in the next.')
+  let naming = false
+  const namer = () => {
+    const field = h('input.kit-find', {
+      type: 'text', placeholder: 'Name it, then Enter', 'aria-label': 'Name'
+    })
+    field.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      const name = field.value.trim()
+      if (event.key !== 'Enter' && event.key !== 'Escape') return
+      naming = false
+      if (event.key === 'Enter' && name) {
+        return keepPins({ sets: { ...pins.sets, [name]: pins.pins } })
+      }
+      draw()
+    })
+    return field
+  }
+
   const rowOf = (peer) => {
     const { uid, label, name } = peer
     const whole = of(uid)?.rows
     const late = performance.now() - since > ANSWERS_MS
     const where = peer.called || peer.track
     const power = whole ? switchOf(uid, label) : null
+    const colour = colourOf(peer)
+    const glance = whole ? glanced(label) : null
+    if (glance) {
+      const show = () => { if (of(uid)?.rows) glance.show(of(uid)) }
+      onOther(uid)(show)
+      window.requestAnimationFrame(show)
+    }
     const el = h('div.kit-other', {
       'data-uid': uid, 'data-chosen': String(uid === chosen)
     },
     power ?? h('span.kit-other-power'),
-    h('button.kit-other-name', {
+    helped(h('button.kit-other-name', {
       type: 'button',
       'aria-pressed': String(uid === chosen),
       'aria-label': `${label}. All of its settings`,
       disabled: !whole,
       onclick: () => choose(uid)
-    }, h('b', {}, where || label), h('small', {}, where ? name : '')),
-    h('div.kit-other-level', {}, whole ? levelOf(uid) : null),
+    }, h('b', {}, colour
+      ? h('i.kit-other-colour', { style: `background: ${colour}` })
+      : null, where || label), h('small', {}, where ? name : '')),
+    where || label, 'Press to have all of its settings on the sheet.'),
+    h('div.kit-other-level', {}, glance, whole ? levelOf(uid) : null),
     whole
       ? h('div.kit-other-main', {}, mainOf(of(uid)).map(({ at }) =>
         small(handleOf(uid, at), ui)))
       : h('p.kit-other-none', {}, late
         ? 'It does not answer: it may be from before this could be asked'
-        : 'Asking it'))
+        : 'Asking it'),
+    pinOf(peer))
     power?.show()
     return el
   }
@@ -5687,7 +6426,7 @@ const openOthers = (ui) => {
     }
     const tabs = groupsOf(one, peer.name)
     tab = Math.min(tab, tabs.length - 1)
-    const strip = h('div.kit-drawer-tabs', { role: 'tablist' },
+    const strip = helpedTabs(h('div.kit-drawer-tabs', { role: 'tablist' },
       tabs.map(({ title }, i) => h('button.kit-drawer-tab', {
         type: 'button',
         role: 'tab',
@@ -5696,7 +6435,7 @@ const openOthers = (ui) => {
           tab = i
           draw()
         }
-      }, title)))
+      }, title))))
     const slid = all.querySelector('.kit-drawer-tabs')?.scrollLeft ?? 0
     all.replaceChildren(
       h('div.kit-others-bar', {}, strip,
@@ -5712,8 +6451,9 @@ const openOthers = (ui) => {
   const shape = () => {
     const { links, others } = store.get()
     return JSON.stringify([
-      (links?.peers ?? []).map(({ uid, name, track, called, order }) =>
-        [uid, name, track, called, order, Boolean(others[uid]?.rows)]),
+      (links?.peers ?? []).map(({ uid, name, track, called, order, colour }) =>
+        [uid, name, track, called, order, colour,
+          Boolean(others[uid]?.rows)]),
       performance.now() - since > ANSWERS_MS
     ])
   }
@@ -5723,19 +6463,26 @@ const openOthers = (ui) => {
     const { links, others } = store.get()
     const peers = links?.peers ?? []
     const shown = othersIn(peers, typed)
+      .filter(({ label }) => !pins.only || pins.pins.includes(label))
+    only.setAttribute('aria-pressed', String(pins.only))
     // The first there is to show is chosen, until another is.
     if (!peers.some(({ uid }) => uid === chosen)) {
       chosen = shown.find(({ uid }) => others[uid]?.rows)?.uid ?? null
     }
     count.textContent = !peers.length
       ? ''
-      : typed ? `${shown.length} of ${peers.length}` : `${peers.length} open`
+      : typed || pins.only
+        ? `${shown.length} of ${peers.length}`
+        : `${peers.length} open`
+    if (naming) count.replaceChildren(namer())
     const top = list.scrollTop
     list.replaceChildren(...shown.map(rowOf))
     if (!shown.length) {
-      list.append(h('p.kit-other-none', {}, peers.length
-        ? `None goes by "${typed.trim()}"`
-        : 'No other DAP instance is open'))
+      list.append(h('p.kit-other-none', {}, !peers.length
+        ? 'No other DAP instance is open'
+        : pins.only && !typed.trim()
+          ? 'None that is open is pinned: the pin is at the end of each row'
+          : `None goes by "${typed.trim()}"`))
     }
     list.scrollTop = top
     drawAll()
@@ -5763,10 +6510,14 @@ const openOthers = (ui) => {
   })
   openTask('others', [
     glass(
-      taskHeader('Every instance', { extra: [count, find] }),
+      taskHeader('Every instance', {
+        extra: [count, h('div.kit-pins', {}, only, sets), find]
+      }),
       list),
     sheet(all)
   ])
+  const narrow = homeEl().clientWidth < OTHERS_NARROW
+  ;[list, all].forEach((el) => el.toggleAttribute('data-narrow', narrow))
   draw()
   watch()
   const off = store.on((state, prev) => {
@@ -5814,10 +6565,18 @@ const hearWide = (told) => Object.entries(told)
     ['on', 'off'].includes(value))
   .forEach(([key, value]) => writeKept(`kit-${key}`, value))
 
+// A page a product brings has no sheet for a panel to lie over, so one
+// is lent to it for as long as the panel is open, along the foot of the
+// page and as wide as it is.
+const lentSheet = () => (homeEl()
+  ? h('section.kit-sheet', { 'data-lent': '' })
+  : null)
+const isLent = (sheetEl) => 'lent' in sheetEl.dataset
+
 // Lifts the sheet to where it already is, laid over the page, or puts
 // it back in it.
 const liftSheet = (sheetEl) => {
-  const around = sheetEl.offsetParent ?? document.getElementById('app')
+  const around = sheetEl.offsetParent ?? homeEl()
   const [left, top] = [sheetEl.offsetLeft, sheetEl.offsetTop]
   const { offsetWidth: wide, offsetHeight: high } = sheetEl
   sheetEl.before(h('div.kit-sheet-hold', { style: `height: ${high}px` }))
@@ -5867,10 +6626,19 @@ const closeDrawer = () => {
   window.dispatchEvent(new Event('kit-panel'))
 }
 
+// How far down the page the drawer begins: under the header, or under
+// what a page a product brings says is its own.
+const drawerTop = (app) => {
+  const head = home.under ?? document.querySelector('.kit-header')
+  if (!head) return 18
+  const zoom = Number(app.style.zoom) || 1
+  const { bottom } = head.getBoundingClientRect()
+  return (bottom - app.getBoundingClientRect().top) / zoom + 10
+}
+
 const toggleDrawer = (name, build) => {
-  const app = document.getElementById('app')
-  const header = document.querySelector('.kit-header')
-  if (!app || !header) return
+  const app = homeEl()
+  if (!app) return
   const same = document.querySelector('.kit-drawer')?.dataset.panel === name
   const from = document.activeElement
   closePanel()
@@ -5884,7 +6652,7 @@ const toggleDrawer = (name, build) => {
     event.stopPropagation()
     closePanel()
   })
-  drawer.style.top = `${header.offsetTop + header.offsetHeight + 10}px`
+  drawer.style.top = `${drawerTop(app)}px`
   app.append(drawer)
   window.dispatchEvent(new Event('kit-panel'))
   drawer.querySelector('input, button:not([hidden])')?.focus()
@@ -5898,7 +6666,8 @@ const closePanel = () => {
   const panel = sheetEl.querySelector('.kit-panel')
   const inside = Boolean(panel) && heldBy(panel)
   panel?.remove()
-  lowerSheet(sheetEl)
+  if (isLent(sheetEl)) sheetEl.remove()
+  else lowerSheet(sheetEl)
   delete sheetEl.dataset.panel
   giveBack(panelFrom.el, inside)
   window.dispatchEvent(new Event('kit-panel'))
@@ -5908,6 +6677,8 @@ const closePanel = () => {
 // that would leave less is laid over it all instead.
 const LEFT_IN_SIGHT = 0.5
 const buried = (sheetEl) => {
+  // One that is lent keeps under the head of the page it is lent to.
+  if (isLent(sheetEl)) return sheetEl.offsetTop < drawerTop(homeEl())
   const stage = document.querySelector('.kit-stage')?.getBoundingClientRect()
   if (!stage?.height) return false
   const top = sheetEl.getBoundingClientRect().top
@@ -5919,14 +6690,15 @@ const buried = (sheetEl) => {
 // a panel that needs more: nothing in one is cut off or made to scroll
 // while it sits in the sheet.
 const togglePanel = (name, build) => {
-  const sheetEl = document.querySelector('.kit-sheet')
+  const sheetEl = document.querySelector('.kit-sheet') ?? lentSheet()
   if (!sheetEl) return
   const same = sheetEl.dataset.panel === name
   const from = document.activeElement
   closePanel()
   if (same) return
   openedFrom(from)
-  liftSheet(sheetEl)
+  if (isLent(sheetEl)) homeEl().append(sheetEl)
+  else liftSheet(sheetEl)
   sheetEl.dataset.panel = name
   const panel = h('div.kit-panel', { 'data-panel': name }, build())
   panel.addEventListener('keydown', (event) => {
@@ -5954,9 +6726,31 @@ const togglePanel = (name, build) => {
   panel.querySelector('input, button:not([hidden])')?.focus()
 }
 
-const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
-  type: 'button', 'aria-pressed': on, onclick
-}, name)
+// `about` is what help says of it, where nothing round it says so.
+const pill = (name, on, onclick, kind = '', about = '') => {
+  const button = h(`button.kit-option${kind}`, {
+    type: 'button', 'aria-pressed': on, onclick
+  }, name)
+  return about ? helped(button, name, about) : button
+}
+
+// What help says of a row of tabs, on whichever of them the pointer is.
+const helpedTabs = (strip) => helped(strip, 'Tabs',
+  'Each shows its own part here. The arrow keys go from one to the next.')
+
+const titled = (el, title, about) =>
+  tipped(el, (help) => ({ title, text: help ? about : '' }))
+const OUT_HELP = 'Out of this list alone: no song is touched. Put back, ' +
+  'under Tidy, has it again.'
+const SHOWS = {
+  All: 'Every preset, yours and the ones it comes with.',
+  Mine: 'The ones you saved, and those of your own folders.',
+  Starred: 'The ones you starred.',
+  Songs: 'What each of your songs used, by song and channel.'
+}
+const SETS = 'What is lit is how it is. Press another to change it.'
+const putBackPill = (run) => pill('Put back', false, run, '.kit-put-back',
+  'Has back what was taken out last.')
 
 // How many presets a list has before the tags they came with are put
 // over it. A person's own always are.
@@ -5982,7 +6776,8 @@ const presetBrowser = (ui) => () => {
     type: 'text', placeholder: 'Find a preset', 'aria-label': 'Find a preset'
   })
   const bar = h('div.kit-panel-bar')
-  const rows = h('div.kit-preset-list')
+  const rows = helped(h('div.kit-preset-list'), 'Presets', 'Press one to ' +
+    'load it, or only point at it to hear it. One step to undo.')
   // Under its name: what it holds beside its settings, and its tags.
   const under = (preset) => {
     const said = [preset.holds, presets.kinds(preset).join(', ')]
@@ -6053,34 +6848,35 @@ const presetBrowser = (ui) => () => {
   h('span.kit-preset-name', {}, preset.name,
     under(preset)),
   h('span.kit-preset-by', {}, preset.by)),
-  h('button.kit-preset-star.kit-preset-tag', {
+  titled(h('button.kit-preset-star.kit-preset-tag', {
     type: 'button',
     'aria-label': `Tag ${preset.name}`,
-    title: preset.by === 'Mine' ? 'Name it or tag it' : 'Tag it',
     onclick: () => { tagging = preset.name; draw() }
-  }, icon('tag')),
+  }, icon('tag')), preset.by === 'Mine' ? 'Name it or tag it' : 'Tag it',
+  'Tags narrow this list: press one over it to see only what has it.'),
   // One that holds more than settings is loaded by hand alone.
   presets.opens === null || preset.by === 'Host' || preset.holds
     ? null
-    : h('button.kit-preset-star.kit-preset-opens', {
+    : titled(h('button.kit-preset-star.kit-preset-opens', {
       type: 'button',
       'aria-pressed': String(preset.name === presets.opens),
       'aria-label': `Open new ones with ${preset.name}`,
-      title: 'What a new one opens with',
       onclick: () => presets.open(preset)
-    }, icon('home')),
-  h('button.kit-preset-star', {
+    }, icon('home')), 'What a new one opens with',
+    'Every new instance of this plugin starts at it. Press again for none.'),
+  titled(h('button.kit-preset-star', {
     type: 'button',
     'aria-pressed': String(presets.isStarred(preset.name)),
     'aria-label': `Star ${preset.name}`,
     onclick: () => presets.star(preset.name, !presets.isStarred(preset.name))
-  }, icon('star')),
+  }, icon('star')), 'Star it', 'Keeps it under the star over this list.'),
   preset.by === 'Mine'
-    ? h('button.kit-preset-drop', {
+    ? titled(h('button.kit-preset-drop', {
       type: 'button',
       'aria-label': `Delete ${preset.name}`,
       onclick: () => presets.remove(preset.name)
-    }, icon('close'))
+    }, icon('close')), 'Delete it',
+    'Takes it off the disk. Put back, over the list, has it again.')
     : null)
   const save = () => {
     const name = h('input.kit-find', {
@@ -6117,7 +6913,7 @@ const presetBrowser = (ui) => () => {
       : [name, '']
     const button = pill(said, filter === name, () => show(name), kind)
     button.setAttribute('aria-label', name)
-    return button
+    return helped(button, name, SHOWS[name])
   }
   const now = () => Date.now() / 1000
   const songs = () => ui.store.get().songs
@@ -6143,11 +6939,11 @@ const presetBrowser = (ui) => () => {
       h('span.kit-song-moved', {}, one.moved ||
         (one.more ? 'With more than its settings' : 'As it starts'))
     ]
-    const drop = h('button.kit-preset-drop', {
+    const drop = titled(h('button.kit-preset-drop', {
       type: 'button',
       'aria-label': `Take out ${called} on ${one.channel}, ${one.song}`,
       onclick: () => takeOut([one.id])
-    }, icon('close'))
+    }, icon('close')), 'Take it out', OUT_HELP)
     return h('div.kit-song-row', {
       'data-on': String(Boolean(mine) && preset.name === presets.name)
     }, ...(mine
@@ -6163,7 +6959,7 @@ const presetBrowser = (ui) => () => {
           presets.adopt(one)
           filter = 'Mine'
           draw()
-        }, '.kit-song-keep')]
+        }, '.kit-song-keep', 'Keeps it as a preset of your own.')]
       : [h('div.kit-song-pick', {}, ...said)]), drop)
   }
   const songList = (typed) => {
@@ -6182,12 +6978,12 @@ const presetBrowser = (ui) => () => {
       h('div.kit-song-head', {},
         h('b', {}, song),
         h('span', {}, `Saved ${ago(at, now())}`),
-        h('button.kit-preset-drop', {
+        titled(h('button.kit-preset-drop', {
           type: 'button',
           'aria-label': `Take out all shown of ${song}`,
           onclick: () => takeOut(channels.flatMap(({ items }) =>
             items.map((one) => one.id)))
-        }, icon('close'))),
+        }, icon('close')), 'Take out all shown', OUT_HELP)),
       ...channels.map(({ channel, items }) => h('div.kit-song-channel', {},
         h('span.kit-song-on', {}, channel),
         h('div', {}, items.map(usedRow))))
@@ -6197,7 +6993,7 @@ const presetBrowser = (ui) => () => {
   const tidyList = () => {
     const line = (what, count, whose, go) => h('div.kit-song-head', {},
       h('b', {}, what), h('span', {}, `${count} ${whose}`),
-      pill('Take out', false, go, '.kit-song-out'))
+      pill('Take out', false, go, '.kit-song-out', OUT_HELP))
     const twice = presets.twice
     const lines = [
       ...tidyOf(songs()?.list ?? [], now()).map(({ what, ids }) =>
@@ -6230,13 +7026,15 @@ const presetBrowser = (ui) => () => {
         find,
         ...['All', 'Mine', 'Starred', 'Songs'].map(showing),
         h('span.kit-space'),
-        ...(tidying && back ? [pill('Put back', false, back, '.kit-put-back')] : []),
+        ...(tidying && back ? [putBackPill(back)] : []),
         ...(tidying
           ? []
           : [pill('Every plugin', every, () => { every = !every; draw() },
-              '.kit-every')]),
+              '.kit-every', 'What songs used of every plugin of ours, and ' +
+              'not of this one alone.')]),
         pill('Tidy', tidying, () => { tidying = !tidying; draw() },
-          '.kit-tidy'),
+          '.kit-tidy', 'What could go, a line each: from songs long left, ' +
+          'or the same as another. Nothing goes until you say.'),
         ...widening(),
         pill('Done', false, closePanel, '.kit-done'))
       rows.replaceChildren(...(tidying ? tidyList() : songList(typed)))
@@ -6259,7 +7057,8 @@ const presetBrowser = (ui) => () => {
       ...['All', 'Mine', 'Starred', ...(hosted ? ['Songs'] : [])].map(showing),
       h('span.kit-space'),
       entry ?? pill('Save as new', false, () => { naming = true; draw() },
-        '.kit-save'),
+        '.kit-save', 'Keeps the settings as they stand as a preset of ' +
+        'your own, under a name you give it.'),
       ...widening(),
       pill('Done', false, closePanel, '.kit-done'))
     entry?.focus()
@@ -6271,7 +7070,7 @@ const presetBrowser = (ui) => () => {
     rows.replaceChildren(
       ...(presets.lost
         ? [h('p.kit-preset-lost', { role: 'status' }, presets.lost,
-            pill('Put back', false, presets.putBack, '.kit-put-back'))]
+            putBackPill(presets.putBack))]
         : []),
       ...(said ? [h('p.kit-song-none', { role: 'status' }, said)] : []),
       // A list seen whole at a glance is not worth narrowing.
@@ -6283,7 +7082,8 @@ const presetBrowser = (ui) => () => {
                 ? wanted.filter((other) => other !== one)
                 : [...wanted, one]
               draw()
-            })))]
+            }, '', 'Shows only what is tagged with it. Two at once show ' +
+              'what has both.')))]
         : []),
       ...shown.map((p) => p.name === tagging ? tagLine(p) : row(p)))
     rows.scrollTop = top
@@ -6343,9 +7143,36 @@ const pastePreset = async (ui) => {
   takePreset(ui, text || clip)
 }
 
+// What a theme's file says, or null for one of anything else.
+export const themeIn = (text) => {
+  try {
+    const theme = JSON.parse(text)
+    const has = theme?.colours && typeof theme.colours === 'object' &&
+      typeof theme.name === 'string'
+    return has ? theme : null
+  } catch { return null }
+}
+
+// One let go of on the editor is kept with a person's own and put on, or
+// the host says why it is not one. It goes over nothing: one of its name
+// there already is said.
+const takeTheme = (ui, theme) => {
+  if (document.querySelector('.kit-theme-keep')) {
+    return ui.hint('Not taken', 'Keep or cancel the theme being made first.')
+  }
+  making.hear = (msg) => {
+    making.hear = () => {}
+    if (!msg.saved) return ui.hint('Not taken', stopped(msg.why ?? ''))
+    setTheme(msg.saved)
+    window.dispatchEvent(new Event('kit-choices'))
+    ui.hint(msg.saved, 'Added to your themes, for every plugin of ours.')
+  }
+  post({ type: 'theme-save', theme, over: null })
+}
+
 // A preset's file let go of anywhere on the editor is loaded and not
-// saved. What is no preset goes to the page, where it takes files of
-// its own. No file is ever opened in the page's place.
+// saved, and a theme's is kept and put on. No file is ever opened in the
+// page's place.
 const takesFiles = (ui) => {
   const files = (event) => event.dataTransfer?.types.includes('Files')
   window.addEventListener('dragover', (event) => {
@@ -6357,18 +7184,18 @@ const takesFiles = (ui) => {
     if (!files(event)) return
     event.preventDefault()
     const [file] = event.dataTransfer.files
-    // A preset is a few thousand letters. What is far longer is not one.
+    // Either is a few thousand letters. What is far longer is neither.
     const text = file && file.size < 1e6 ? await file.text() : null
-    const { filer } = ui.presets
-    if (file && filer && !text?.trimStart().startsWith('{')) return filer(file)
-    takePreset(ui, text)
+    const theme = themeIn(text)
+    if (theme) takeTheme(ui, theme)
+    else takePreset(ui, text)
   })
 }
 
 // The name of what is loaded, beside the plugin's own: it opens the
 // browser, and wears a dot once the settings are no longer the preset's.
 // Beside it are the ways to the one before and the next.
-const presetPill = (ui) => {
+export const presets = (ui) => {
   const name = h('span.kit-preset-at')
   const button = h('button.kit-preset', {
     type: 'button',
@@ -6399,9 +7226,12 @@ const presetPill = (ui) => {
     run(ui)
   })
   takesFiles(ui)
-  const stepping = (glyph, label, by) => h('button.kit-preset-step', {
+  helped(button, 'Presets', 'Every preset there is, yours and the ones it ' +
+    'comes with. A dot says the settings are no longer the preset\'s. ' +
+    'Right-click to copy the settings or paste them.')
+  const stepping = (glyph, label, by) => titled(h('button.kit-preset-step', {
     type: 'button', 'aria-label': label, onclick: () => ui.presets.step(by)
-  }, icon(glyph))
+  }, icon(glyph)), label, 'Loads it. One step to undo.')
   // Ahead of the name, so that a longer one never moves them from under
   // the pointer.
   return h('div.kit-preset-box', {},
@@ -6412,14 +7242,16 @@ const presetPill = (ui) => {
 
 // Quality (`docs/quality.md`): how many times the rate a plugin that
 // bends the sound runs at, while playing and when a host renders to a
-// file, and for a plugin whose full path is not a rate, whether that
-// path is played. These are the plugin's own settings, saved with the
+// file, whether its filters are the soonest there are while playing,
+// and for a plugin whose full path is not a rate, whether that path is
+// played. These are the plugin's own settings, saved with the
 // project like any other. The row under them keeps where they stand
 // as where every new instance starts, and sets every instance open
 // now to match: for this plugin, or for every plugin of ours.
-const QUALITY = ['oversampling', 'played', 'render']
+const QUALITY = ['oversampling', 'filters', 'played', 'render']
 const QUALITY_NOTES = {
   oversampling: 'While playing',
+  filters: 'For playing it live',
   played: 'As rendered is what a file gets',
   render: 'To a file'
 }
@@ -6433,7 +7265,10 @@ const RULES = [
     'Every DAP plugin, over what each is set to', 'Best', ['render']],
   ['plays-light', 'While playing, everywhere',
     'The least the processor can do. Never a render', 'Lightest',
-    ['oversampling', 'played']]
+    ['oversampling', 'played']],
+  ['plays-soon', 'Delay, everywhere',
+    'While playing, for playing live', 'Least delay',
+    ['filters', 'played']]
 ]
 const AS_SET = 'As each is set'
 
@@ -6466,8 +7301,13 @@ const qualityRows = (ui, kept) => {
     kept.reach = reach
     kept.at = stands()
   }
+  // Played as rendered, the rate and the filters are the render's own.
+  const isWhole = ui.p.played?.plain === 1 && !ruledBy(ui, 'played')
+  const over = (key) => isWhole && ['oversampling', 'filters'].includes(key)
+    ? 'As rendered holds now'
+    : ruledBy(ui, key)
   const choose = (handle) => [
-    handle.row.title, ruledBy(ui, handle.row.key) ??
+    handle.row.title, over(handle.row.key) ??
       QUALITY_NOTES[handle.row.key], handle.row.choices,
     handle.row.choices[handle.plain],
     (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick))),
@@ -6484,6 +7324,38 @@ const qualityRows = (ui, kept) => {
       (pick) => keep(pick === reaches.all ? 'all' : 'plugin')],
     ...ruleRows(ui)
   ]
+}
+
+// What a new instance of this plugin starts with, beside what this one
+// follows: `starts` is { id: [controller, whether it is pressed] }.
+// Nothing is said while neither has any.
+export const startsWith = (learn) => {
+  if (!learn?.starts) return null
+  const kept = Object.entries(learn.starts)
+  const mine = Object.entries(learn.map)
+  const same = kept.length === mine.length && kept.every(([id, [cc, press]]) =>
+    learn.map[id] === cc && press === !!learn.presses?.includes(Number(id)))
+  if (same) {
+    return kept.length
+      ? { says: 'Starts with these', ways: ['None'] }
+      : null
+  }
+  const keep = mine.length ? ['Keep these'] : []
+  return kept.length
+    ? { says: 'Starts with others', ways: [...keep, 'Use those', 'None'] }
+    : { says: 'Starts with none', ways: keep }
+}
+
+const MAPS = {
+  'Keep these': 'keep', 'Use those': 'use', 'None': 'drop'
+}
+
+const startRows = (ui) => {
+  const starts = startsWith(ui.store.get().learn)
+  return starts
+    ? [[`A new ${ui.name}`, starts.says, starts.ways, null,
+        (pick) => post({ type: 'map', to: MAPS[pick] })]]
+    : []
 }
 
 // The controllers this instance follows, where it can hear any, each
@@ -6514,10 +7386,11 @@ const boundRows = (ui) => {
         ...(bound.length > 1
           ? [['Every one of them', 'Let go of all at once', ['Forget all'], null,
               () => bound.forEach(forget)]]
-          : [])
+          : []),
+        ...startRows(ui)
       ]
     : [['None yet', 'Right-click any setting and choose Learn a controller',
-        [], null]]
+        [], null], ...startRows(ui)]
 }
 
 // The theme that is on, where it is one of a person's own to change:
@@ -6587,7 +7460,8 @@ const makeTheme = (ui, from = null) => {
     well.addEventListener('change', () => again())
     return ownRow(title, about,
       own
-        ? pill('Ours', false, () => colour(job, null))
+        ? pill('Ours', false, () => colour(job, null), '',
+            'Gives this colour back to the theme as it came.')
         : null,
       ownValue(now, {
         label: title,
@@ -6616,7 +7490,8 @@ const makeTheme = (ui, from = null) => {
     ? post({ type: 'theme-save', theme: theme(), over: draft.over })
     : (say('give it a name first'), named.focus()))
   const top = () => [
-    h('div.kit-theme-keep', {}, named, pill('Keep it', false, keepIt)),
+    h('div.kit-theme-keep', {}, named, pill('Keep it', false, keepIt, '',
+      'Saves the theme under its name, for every plugin of ours.')),
     says
   ]
   const FINER = Object.keys(THEME_JOBS).slice(-4)
@@ -6709,11 +7584,30 @@ const settingsPanel = (ui) => () => {
           ]),
       ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
         (pick) => setPref('motion', pick)],
+      ...(ui.stereo.read
+        ? [['Stereo readings', 'How far back Alike and Leans look',
+            PREFS.back, prefs.back, (pick) => setPref('back', pick)]]
+        : []),
       // Only where there is an equaliser to draw it on.
       ...(['eq', 'pre', 'post'].some((set) => ui.p[`${set}1_on`])
         ? [['Before the equaliser', 'A dash where each pitch stood going in',
             PREFS.before, prefs.before, (pick) => {
               setPref('before', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
+          ['Detail of the sound', 'How narrow its columns are',
+            PREFS.grain, prefs.grain, (pick) => {
+              setPref('grain', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
+          ['Pace of the sound', 'How quickly they go to where it is',
+            PREFS.pace, prefs.pace, (pick) => {
+              setPref('pace', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
+          ['Piano', 'The keys along the bottom of it', PREFS.piano,
+            prefs.piano, (pick) => {
+              setPref('piano', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }]]
         : []),
@@ -6721,6 +7615,18 @@ const settingsPanel = (ui) => () => {
         ? [['Levels drawn', 'What a picture of a limiter is of', PREFS.shown,
             prefs.shown, (pick) => {
               setPref('shown', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }],
+          ['What was taken', 'What hangs from the ceiling there',
+            PREFS.taken, prefs.taken, (pick) => {
+              setPref('taken', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }]]
+        : []),
+      ...(ui.shown.hasLoud
+        ? [['Loudness', 'The lane for it under the ceiling', PREFS.loud,
+            prefs.loud, (pick) => {
+              setPref('loud', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }]]
         : [])
@@ -6752,10 +7658,13 @@ const settingsPanel = (ui) => () => {
           h('span', {}, `Your own themes go in ${themesLeft.folder}`),
           h('span.kit-themes-do', {},
             pill(changes() ? `Change ${changes().name}` : 'Make a theme',
-              false, () => makeTheme(ui, changes())),
+              false, () => makeTheme(ui, changes()), '',
+              'A theme of your own, colour by colour, seen as you choose.'),
             pill('Open the folder', false,
-              () => post({ type: 'themes-open' })))))])
-  const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
+              () => post({ type: 'themes-open' }), '',
+              'Where theme files go. One put there is offered here at once.'
+            ))))])
+  const strip = helpedTabs(h('div.kit-drawer-tabs', { role: 'tablist' }))
   const draw = () => {
     at = Math.min(at, tabs().length - 1)
     strip.replaceChildren(...tabs().map(([name], i) =>
@@ -6775,7 +7684,7 @@ const settingsPanel = (ui) => () => {
       ].filter(Boolean)), ...left())
   }
   const row = (name, note, options, now, pick, handle) =>
-    h('div.kit-prefs-row', {
+    helped(h('div.kit-prefs-row', {
       'data-setting': name.toLowerCase().replaceAll(' ', '-'),
       // One that is a setting has a setting's menu.
       oncontextmenu: (event) => {
@@ -6789,7 +7698,7 @@ const settingsPanel = (ui) => () => {
       options.map((option) => pill(option, option === now, () => {
         pick(option)
         draw()
-      }))))
+      })))), name, () => handle?.row.about || note || SETS)
   draw()
   // So does one changed from its menu, by the host, or by an undo.
   const stands = () => qualityRows(ui, kept).map((row) => row[3]).join()
@@ -6896,7 +7805,8 @@ const helpSwitch = () => {
     hideTip()
     root.dataset.help = String(root.dataset.help !== 'true')
     show()
-  })
+  }, 'Says what each thing does as you point at it. It stays on ' +
+    'until you press this again.')
   const show = () => {
     const on = root.dataset.help === 'true'
     button.setAttribute('aria-pressed', on)
@@ -6918,12 +7828,15 @@ export const helpFor = (row) => {
 // ---- settings in groups: a tab each, with a small chart of its values
 
 // `list` is [{ name, handles }]. Every group's values show in its tab
-// as bars, so nothing is hidden by being on another tab.
+// as bars, so nothing is hidden by being on another tab. `render` may
+// give several controls for one handle, in a row. `shown` is told the
+// name of the one that is shown, the first one too.
 export const groups = (ui, list, opts = {}) => {
   const render = opts.render ?? ((handle) => control(handle, { ui }))
   let at = opts.start ?? 0
   const body = h('div.kit-values', { role: 'tabpanel' })
-  const panels = list.map((group) => group.handles.map(render))
+  const panels = list.map((group) =>
+    group.handles.flatMap((handle) => render(handle)))
   const tabs = list.map((group, i) => {
     const charted = group.handles.slice(0, 6)
     const bars = charted.map(() => h('i'))
@@ -6939,9 +7852,12 @@ export const groups = (ui, list, opts = {}) => {
   const show = () => {
     tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === at))
     body.replaceChildren(...panels[at])
+    opts.shown?.(list[at].name)
+    // What was not on the page could not be measured, so it is now.
+    window.dispatchEvent(new Event('kit-panel'))
   }
   show()
-  return [h('div.kit-tabs', { role: 'tablist' }, tabs), body]
+  return [helpedTabs(h('div.kit-tabs', { role: 'tablist' }, tabs)), body]
 }
 
 // ---- the fader: used sparingly, where a level is ridden
@@ -7140,18 +8056,20 @@ export const rows = (ui, handles) => {
 // `typed`, if given, is told what a person types over them, by a
 // double click, Enter or the first digit; the words are then what the
 // product makes of it, `said()`.
-export const ownRow = (title, about, ...controls) =>
-  h('div.kit-prefs-row', { 'data-own': title },
+export const ownRow = (title, about, ...controls) => {
+  const row = h('div.kit-prefs-row', { 'data-own': title },
     h('span.kit-prefs-name', {}, title, about ? h('small', {}, about) : null),
     ...controls)
+  return about ? helped(row, title, about) : row
+}
 
 // Rows of a product's own where there is no drawer round them, as on
 // a task's sheet: they look there as they do in a drawer.
 export const ownRows = (...rows) =>
   h('div.kit-prefs.kit-rows.kit-own.kit-own-rows', {}, rows)
 
-export const ownOptions = (items) => items.map(([name, on, press]) =>
-  pill(name, on, press))
+export const ownOptions = (items) => items.map(([name, on, press, about]) =>
+  pill(name, on, press, '', about))
 
 export const ownValue = (words, { typed, said = () => words, label } = {}) => {
   const out = h('output.kit-row-value', {}, words)
@@ -7229,6 +8147,8 @@ export const ownList = (given, opts = {}) => {
     'aria-label': label,
     'aria-multiselectable': several ? 'true' : null
   })
+  helped(list, label, opts.about ?? 'Press one to choose it. The arrow ' +
+    'keys go through them.')
   const long = () => items.length > LONG
 
   // ---- what is done to rows
@@ -7302,9 +8222,9 @@ export const ownList = (given, opts = {}) => {
         : `Put ${title} in your favourites`)
     }
     say()
-    return el
+    return titled(el, 'Favourite', 'Keeps it where your favourites are.')
   }
-  const offered = (title, more) => h('button.kit-own-more', {
+  const offered = (title, more) => titled(h('button.kit-own-more', {
     type: 'button',
     tabindex: -1,
     'aria-haspopup': 'menu',
@@ -7314,7 +8234,7 @@ export const ownList = (given, opts = {}) => {
       popup(more.map(([name, run, key]) => [name, 'blank', key ?? '', run]),
         [box.left, box.bottom + 4])
     }
-  }, icon('more'))
+  }, icon('more')), 'More', 'What else can be done with it.')
   const field = ({ title, kind }) => {
     const tags = kind === 'tags'
     const el = h('input.kit-find.kit-own-typing', {
@@ -7494,15 +8414,17 @@ export const ownList = (given, opts = {}) => {
     // Only the tags that would leave something, and those narrowed to.
     const left = new Set(items.flatMap(([title]) => tagsOf(title)))
     tagsLine?.replaceChildren(...known.filter((one) => left.has(one))
-      .map((one) => pill(one, kept.wanted.includes(one), () => narrow(one))))
+      .map((one) => pill(one, kept.wanted.includes(one), () => narrow(one), '',
+        'Shows only what is tagged with it.')))
     if (!bar) return
     const many = kept.picked.size
     bar.toggleAttribute('hidden', !many)
     bar.replaceChildren(...many
       ? [h('span', { role: 'status' }, `${many} picked`),
           h('span.kit-space'),
-          ...several.map(([name, run]) => pill(name, false, () => doToAll(run))),
-          pill('None', false, unpick)]
+          ...several.map(([name, run]) => pill(name, false, () => doToAll(run),
+            '', 'Does it to every one that is picked.')),
+          pill('None', false, unpick, '', 'Picks none of them.')]
       : [])
   }
 
@@ -7641,7 +8563,7 @@ export const ownFind = (label, { said = () => '', heard }) => {
 export const drawer = (ui, title, tabs, { shut = 'Done' } = {}) => () => toggleDrawer(
   title.toLowerCase(), () => {
     let at = 0
-    const strip = h('div.kit-drawer-tabs', { role: 'tablist' })
+    const strip = helpedTabs(h('div.kit-drawer-tabs', { role: 'tablist' }))
     const body = h('div.kit-drawer-rows')
     // With more tabs than fit the strip slides, and says which way
     // there are more: `before`, `after` or `both`.
@@ -7683,8 +8605,11 @@ export const drawer = (ui, title, tabs, { shut = 'Done' } = {}) => () => toggleD
       mine().forEach(([index, was]) => { to[index] = was })
       ui.session.apply(to)
     }, '.kit-drawer-back')
-    tipped(all, () => ({
-      title: `Back to what ${ui.presets.name} has, in one step to undo`
+    tipped(all, (help) => ({
+      title: `Back to what ${ui.presets.name} has, in one step to undo`,
+      text: help
+        ? 'Every setting in here that is no longer where the preset has it.'
+        : ''
     }))
     const count = () => {
       const many = mine().length
@@ -7813,6 +8738,9 @@ export const linked = (a, b, opts = {}) => {
       : `Link ${a.row.title} and ${b.row.title}`)
   }
   show()
+  helped(button, 'Link', opts.mirror
+    ? 'Held together, drag either and both go, apart from a middle.'
+    : 'Held together, drag either and both go, keeping what is between them.')
   return h(`div.kit-pair${opts.mirror ? '.kit-mirrored' : '.kit-linked'}`, {},
     value(tied(a, b, tie, () => on), opts),
     button,
@@ -8021,6 +8949,8 @@ export const pad = (x, y, opts = {}) => {
     role: 'slider',
     'aria-label': `${x.row.title} across, ${y.row.title} up`
   })
+  helped(dot, `${x.row.title} and ${y.row.title}`, 'Drag it anywhere, or use ' +
+    `the arrow keys: ${x.row.title} goes across and ${y.row.title} up.`)
   const el = h('div.kit-pad', {
     'data-key': `${x.row.key}-${y.row.key}`
   }, h('i.kit-pad-x'), h('i.kit-pad-y'), dot)
@@ -8058,7 +8988,8 @@ export const notice = (opts) => h('div.kit-notice', { role: 'status' },
   opts.text ? h('p', {}, opts.text) : null,
   opts.actions?.length
     ? h('div.kit-options', {}, opts.actions.map((action) =>
-      pill(action.name, Boolean(action.main), action.run)))
+      pill(action.name, Boolean(action.main), action.run, '',
+        action.about ?? opts.text ?? opts.title)))
     : null)
 
 // Paired controls three across on a sheet, and faders side by side.
@@ -8120,6 +9051,12 @@ export const levels = (ui, opts = {}) => {
     type: 'button',
     onclick: () => link.set(linked() ? 0 : 1)
   }, icon('link'))
+  helped(button, 'Link', 'Linked, input goes one way and output the other by ' +
+    'as much, so what it does changes and how loud it is does not. Parted, ' +
+    'each ring is its own.')
+  Object.entries(sliders).forEach(([name, el]) => helped(el,
+    sides[name].row.title,
+    () => `${stopped(sides[name].row.about)}${helpFor(sides[name].row)}`))
   const said = h('span.kit-rings-name')
   const rings = h('div.kit-rings', {}, svg,
     h('div.kit-rings-read', {}, said, texts.input, texts.output), button)
@@ -8480,9 +9417,10 @@ const mixStrip = (ui, hears = false) => {
   const one = pill('One band', false, () => {
     const bands = bandsNow(ui)
     bandsSet(ui, { count: 1, borders: [], mixes: [bands.mixes[0]] })
-  }, '.kit-one-band')
+  }, '.kit-one-band', 'One Mix for the whole sound again.')
   const only = h('button.kit-option.kit-hear-change', { type: 'button' },
     icon('ears'), 'Changes')
+  helped(only, 'Changes', HEAR_CHANGE)
   clickOrHold(only, () => change, (on) => heard(alone, on))
   let was = null
   let news = 0
@@ -8494,6 +9432,7 @@ const mixStrip = (ui, hears = false) => {
     el.addEventListener('focus', () => hint(title(), text))
     el.addEventListener('pointerleave', () => hint())
     el.addEventListener('blur', () => hint())
+    tipped(el, (help) => (help ? { title: title(), text } : null))
   }
   // A drag on `el`: `start` gives what it began from, `move` is told
   // how far it has gone in the strip's own widths and heights.
@@ -8841,6 +9780,13 @@ const sendSaid = (ui) => {
   return said
 }
 
+const FOLLOWS = [
+  'What it follows is the sound it works on.',
+  'What it follows is what the host sends to its sidechain.',
+  'What it follows is what a plugin of ours sends, a pulse at the ' +
+    'tempo or the notes played to it, chosen from a list.'
+]
+
 // The parts of a send, for a plugin that is one (Kit Send) to lay out
 // in its own page: `on`, the switch; `said`, who takes it; `name`,
 // the field it is named in; and `strip`, how much of each band is
@@ -8851,7 +9797,7 @@ export const sendParts = (ui) => {
   const mix = sendMix(ui)
   const { cost, one, room } = mixStrip(mix)
   const on = pill('Send', false, () => send.set(send.value > 0.5 ? 0 : 1),
-    '.kit-send-on')
+    '.kit-send-on', send.row.about)
   const show = () => on.setAttribute('aria-pressed', String(send.value > 0.5))
   send.on(show)
   show()
@@ -8920,13 +9866,13 @@ const sendersOf = (ui, k) => {
   const at = all.find(({ uid }) => uid === from.uid) ??
     all.find(({ id }) => id !== '0' && id === from.id)
   const label = at?.label ??
-    (from.name ? linkNames([from])[0].label : '')
+    (from.called || from.name ? linkNames([from])[0].label : '')
   return { all, from, at, label }
 }
 
 // How the taking stands, in words, or nothing while all is well.
 const TAKEN = {
-  unset: () => 'Choose a plugin to take its sound',
+  unset: () => 'Choose what it takes',
   away: (label) => (label
     ? `${label} is not here, so it hears silence`
     : 'Waiting for it to send'),
@@ -8934,8 +9880,11 @@ const TAKEN = {
   apart: (label) => `${label} is at a sample rate too far from this one`,
   taking: (_, late) => (late ? `${late} ms late` : 'On time')
 }
-export const takenSays = ({ stands, late }, label) =>
-  (TAKEN[stands] ?? TAKEN.unset)(label, late)
+export const takenSays = ({ stands, late, made }, label) => made
+  ? stands === 'quiet'
+      ? 'It beats while the song plays'
+      : 'Made here, with nothing routed'
+  : (TAKEN[stands] ?? TAKEN.unset)(label, late)
 
 // A step to undo, one with whatever has been done since `began`. The
 // one it took from until now can only be gone back to while it is here.
@@ -8953,6 +9902,19 @@ const takeFrom = (ui, k, uid, began) => {
   }
 }
 const SENT_KEYS = ['key_sent', 'key_sent_2', 'key_sent_3', 'key_sent_4']
+const LEVEL_KEYS =
+  ['key_taken', 'key_taken_2', 'key_taken_3', 'key_taken_4']
+
+// How loud a sidechain is taken, at the foot of the same list, for a
+// number that opens under the pill.
+const levelRow = (ui, k, el) => {
+  const level = ui.p[LEVEL_KEYS[k]]
+  if (!level) return []
+  return [['How loud it is taken', level.plain !== 0, () => floated(
+    h('div.kit-pop.kit-key-level', {
+      role: 'dialog', 'aria-label': level.row.title
+    }, value(level, { ui })), el()), level.text]]
+}
 
 // Whether what is sent is waited for, at the foot of the list of who
 // sends it: in a render, or always.
@@ -8965,6 +9927,37 @@ const waitRows = (ui) => {
     }, i ? 'later, on time' : ''])
 }
 
+// What can be taken that no plugin sends: the notes that are played to
+// this one, and a pulse at the tempo, which opens a list of its own for
+// how far apart, and another for how long once it is chosen.
+const madeRows = (ui, k, take, el) => {
+  const { made } = ui.store.get().sends ?? {}
+  if (!made) return []
+  const { from } = sendersOf(ui, k)
+  const using = ui.p[SENT_KEYS[k]].value > 0.5
+  const step = made.pulses.findIndex(({ ids }) => ids.includes(from.id))
+  const length = step < 0 ? 1 : made.pulses[step].ids.indexOf(from.id)
+  const mark = (on) => on && using ? 'chosen' : 'blank'
+  const list = (rows, first) => () => {
+    const box = el().getBoundingClientRect()
+    popup(rows, [box.left, box.bottom + 6], Math.max(0, first))
+  }
+  const rates = made.pulses.map(({ name, ids }, i) =>
+    [name, mark(i === step), '', () => take(ids[length])])
+  const lengths = made.lengths.map((name, i) =>
+    [name, mark(i === length), '', () => take(made.pulses[step].ids[i])])
+  return [
+    ['A pulse at the tempo', step >= 0 && using, list(rates, step),
+      step < 0 ? '' : made.pulses[step].name],
+    ...(step >= 0 && using
+      ? [['How long each pulse is', false, list(lengths, length),
+          made.lengths[length]]]
+      : []),
+    ['Notes played to it', from.id === made.notes && using,
+      () => take(made.notes)]
+  ]
+}
+
 // The pill that says whose sound a sidechain takes and opens the list
 // of them. `opts.routed` puts the host's own routing at the head of
 // the list, for a page with no other way to choose between the two.
@@ -8975,17 +9968,19 @@ export const senderPick = (ui, k = 0, opts = {}) => {
   const el = picker(title, {
     said: () => {
       if (opts.routed && sent.value <= 0.5) return 'Routed by the host'
-      return sendersOf(ui, k).label || 'Choose a plugin'
+      return sendersOf(ui, k).label || 'Choose one'
     },
     items: () => {
       const { all, at } = sendersOf(ui, k)
       const using = sent.value > 0.5
+      const take = (uid) => {
+        const began = ui.session.begun()
+        if (!using) sent.set(1)
+        takeFrom(ui, k, uid, began)
+      }
       const rows = all.map((one) => [
-        one.label, one === at && (using || !opts.routed), () => {
-          const began = ui.session.begun()
-          if (!using) sent.set(1)
-          takeFrom(ui, k, one.uid, began)
-        }, one.id === '0' ? 'will send' : ''
+        one.label, one === at && (using || !opts.routed),
+        () => take(one.uid), one.id === '0' ? 'will send' : ''
       ])
       return [
         ...(opts.routed
@@ -8995,7 +9990,9 @@ export const senderPick = (ui, k = 0, opts = {}) => {
         ...(rows.length
           ? []
           : [['No other DAP plugin is open', false, () => {}]]),
-        ...(using ? waitRows(ui) : [])
+        ...madeRows(ui, k, take, () => el),
+        ...(using || opts.routed ? levelRow(ui, k, () => el) : []),
+        ...(using && !sendersOf(ui, k).from.made ? waitRows(ui) : [])
       ]
     }
   })
@@ -9013,7 +10010,8 @@ export const senderPick = (ui, k = 0, opts = {}) => {
     return {
       title,
       text: opts.routed && sent.value <= 0.5
-        ? 'The track the host routes here, or another of our plugins.'
+        ? 'The track the host routes here, another of our plugins, a ' +
+          'pulse at the tempo or the notes played to it.'
         : `${takenSays(from, label)}.`
     }
   })
@@ -9109,12 +10107,24 @@ const alike = (ui) => {
     const open = document.querySelector('.kit-sheet')?.dataset.panel
     button.setAttribute('aria-pressed', String(open === 'stereo'))
   })
+  // The plugin's side does the sum, so it is told how far back to look:
+  // as it comes, there is nothing to say.
+  ui.stereo.read = true
+  let back = PREF_DEFAULTS.back
+  const tellBack = () => {
+    if (!el.isConnected || prefs.back === back) return
+    back = prefs.back
+    post({ type: 'look-back', seconds: parseFloat(back) })
+  }
+  window.addEventListener('kit-prefs', tellBack)
+  requestAnimationFrame(tellBack)
   stereoFeed(ui, el, (now) => {
     const at = now?.alike ?? null
     if (now) {
       const { stereo } = ui
       stereo.at = soundAt(now.signal, stereo.at)
-      stereo.trace = alikeTrace(stereo.trace, stereo.at, now.alike)
+      stereo.trace = alikeTrace(
+        stereo.trace, stereo.at, now.alike, now.leans)
     }
     dot.hidden = at === null
     dot.style.setProperty('--at', String(((at ?? 0) + 1) / 2))
@@ -9162,7 +10172,7 @@ const drawn = (el, canvas, draw) => {
   const paint = () => {
     const [w, high] = [canvas.clientWidth, canvas.clientHeight]
     if (!w || !high) return
-    const app = document.getElementById('app')
+    const app = homeEl()
     const density = (window.devicePixelRatio || 1) *
       (Number(app?.style.zoom) || 1)
     canvas.width = Math.round(w * density)
@@ -9206,6 +10216,17 @@ const stereoPicture = (ui, view) => {
   }, canvas)
   let trail = []
   let gain = null
+  // The furthest it has reached each way since the sheet was opened, as
+  // a faint line round all of it.
+  let ever = null
+  const round = (ctx, ink, x, y, r) => {
+    ctx.strokeStyle = ink('--ink')
+    ctx.lineWidth = 1
+    ctx.lineJoin = 'round'
+    ctx.globalAlpha = 0.35
+    stroke(ctx, roundOf(ever).map(([a, up]) => [x + a * r, y - up * r]), true)
+    ctx.globalAlpha = 1
+  }
   // Up is the middle and across the sides, the left to the left: full
   // scale on one side alone reaches the edge. It shows a shape, not a
   // level, which the figures beside it give: the loudest point is
@@ -9229,6 +10250,7 @@ const stereoPicture = (ui, view) => {
     ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
     const newest = trail[trail.length - 1]
     if (!newest) return
+    if (ever) round(ctx, ink, c, c, r)
     const clipped = []
     ctx.fillStyle = ink('--ink')
     trail.forEach((moment) => {
@@ -9310,6 +10332,14 @@ const stereoPicture = (ui, view) => {
         stroke(ctx, [[cx, cy], out(ray, Math.min(1, far * by), reach.length)])
       })
     }
+    if (ever) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(0, 0, size, cy)
+      ctx.clip()
+      round(ctx, ink, cx, cy, r)
+      ctx.restore()
+    }
     rays(been, 0.22)
     rays(fans[fans.length - 1].reach, 0.8, marked)
     ctx.globalAlpha = 1
@@ -9326,7 +10356,13 @@ const stereoPicture = (ui, view) => {
       // remembers is not redrawn at a new size every time.
       const far = newest.output.reduce((top, m, i) =>
         Math.max(top, Math.abs(m) + Math.abs(newest.side[i] ?? 0)), 0)
-      gain = eased(gain, Math.min(40, 0.85 / Math.max(far, 1e-6)), 0.25)
+      const fits = Math.min(40, 0.85 / Math.max(far, 1e-6))
+      gain = eased(gain, fits, 0.25)
+      // By what fits it and not what it is eased to, so it never lies
+      // outside the picture's edge.
+      if (far > 0) {
+        ever = furthest(ever, fanOf(newest.output, newest.side), fits)
+      }
     } else {
       gain = null
     }
@@ -9336,6 +10372,9 @@ const stereoPicture = (ui, view) => {
       : 'Left against right: nothing is playing')
     ask()
   })
+  helped(el, 'Left against right', 'Straight up is the middle, across is ' +
+    'the sides alone, and the dashed lines are the left and the right. The ' +
+    'faint line is round all the sound has done since you opened this.')
   return [el, ask]
 }
 
@@ -9390,6 +10429,49 @@ const stereoTrace = (ui) => {
   return el
 }
 
+// Which side has been the louder over the same ten seconds: the line on
+// the glass turned upright, the left over the middle and the right under
+// it, twelve dB to each edge.
+const leansTrace = (ui) => {
+  const canvas = h('canvas')
+  const el = h('div.kit-stereo-strip.kit-stereo-trace.kit-leans-trace', {},
+    h('div.kit-strip-name', {},
+      h('span', {}, 'Leans, the last ten seconds'), h('span', {}, 'now')),
+    h('div.kit-strip-room', { role: 'img' }, canvas))
+  const room = el.lastChild
+  const seen = () => ui.stereo.trace
+    .filter(({ leans }) => leans !== undefined && leans !== null)
+  const ask = drawn(el, canvas, (ctx, w, high, ink) => {
+    const y = (db) =>
+      high / 2 + clamp(db / LEANS_SHOWN, -1, 1) * (high / 2 - 3)
+    ctx.lineWidth = 1
+    ctx.strokeStyle = ink('--track')
+    stroke(ctx, [[0, y(0)], [w, y(0)]])
+    ctx.fillStyle = ink('--soft')
+    ctx.font = '10px ' + ink('--font')
+    ctx.fillText('L', 0, 10)
+    ctx.fillText('R', 0, high - 3)
+    const trace = seen()
+    const newest = trace[trace.length - 1]
+    if (!newest) return
+    ctx.strokeStyle = ink('--ink')
+    ctx.lineWidth = 1.5
+    ctx.lineJoin = 'round'
+    stroke(ctx, trace.map(({ at, leans }) =>
+      [w - (newest.at - at) / ALIKE_REMEMBERS * w, y(leans)]))
+  })
+  ui.store.on((state, prev) => {
+    if (state.signal === prev.signal || !el.isConnected) return
+    const all = seen().map(({ leans }) => leans)
+    room.setAttribute('aria-label', all.length
+      ? 'Which side has been the louder over the last ten seconds: from ' +
+        `${leansSays(Math.min(...all))} to ${leansSays(Math.max(...all))} dB`
+      : 'Which side has been the louder: nothing has played')
+    ask()
+  })
+  return el
+}
+
 // How much of the sound is on the sides at each pitch, from 20 Hz to
 // 20 kHz: nothing at the bottom, all of it at the top. Where the
 // plugin has the guard for bass on the sides, its corner is a line on
@@ -9397,45 +10479,165 @@ const stereoTrace = (ui) => {
 // on the sides is seen where it is, and the guard is put under it.
 // Under it, in five bands of the same pitches (`spread::WIDE`), is how
 // alike the two sides are and which of them is the louder.
-const SPREAD_BANDS = ['20 to 80 hertz', '80 to 320 hertz',
-  '320 hertz to 1.3 kilohertz', '1.3 to 5 kilohertz', '5 to 20 kilohertz']
+//
+// Where the five part is a person's to move. It is how the sound is
+// looked at and no setting of it, so it is kept as the density is, for
+// every editor, and told to the plugin's side, which does the sum.
+const BORDERS = [1, 2, 3, 4].map((k) => 1000 ** (k / 5) * 20)
+const BORDERS_KEY = 'kit-stereo-borders'
+// The least of the strip a band has, so that what it says fits in it: an
+// octave.
+const NARROWEST = Math.log(2) / Math.log(1000)
+export const bordersFrom = (text) => {
+  try {
+    const kept = JSON.parse(text)
+    const edges = [20, ...kept, 20000].map(spreadT)
+    const fits = kept.length === 4 && edges.every((t, k) =>
+      !k || t - edges[k - 1] >= NARROWEST - 1e-6)
+    return fits ? kept : BORDERS
+  } catch { return BORDERS }
+}
+// One of them put at `t` along the strip, and no nearer the next than a
+// band is wide.
+export const borderAt = (borders, k, t) => {
+  const edges = [20, ...borders, 20000].map(spreadT)
+  const at = clamp(t, edges[k] + NARROWEST, edges[k + 2] - NARROWEST)
+  return borders.map((hz, i) => (i === k ? Math.round(spreadHz(at)) : hz))
+}
+// A band in words, to two figures.
+export const bandSaid = (lo, hi) => {
+  const [a, b] = [lo, hi].map((hz) => Number(hz.toPrecision(2)))
+  const unit = (hz) => (hz < 1000 ? 'hertz' : 'kilohertz')
+  const n = (hz) => (hz < 1000 ? hz : hz / 1000)
+  return unit(a) === unit(b)
+    ? `${n(a)} to ${n(b)} ${unit(b)}`
+    : `${n(a)} ${unit(a)} to ${n(b)} ${unit(b)}`
+}
 const spreadBands = (ui, el) => {
-  const cells = SPREAD_BANDS.map((band) => [
-    h('span.kit-band-alike'), h('span.kit-band-leans')])
+  let borders = bordersFrom(readKept(BORDERS_KEY))
+  const named = (i) =>
+    bandSaid(borders[i - 1] ?? 20, borders[i] ?? 20000)
+  const cells = [0, 1, 2, 3, 4].map(() => [
+    h('span.kit-band-alike'), h('span.kit-band-leans'),
+    h('small.kit-band-alike'), h('small.kit-band-leans')])
   const row = h('div.kit-spread-bands', { role: 'list' },
     cells.map((both) => h('span', { role: 'listitem' }, both)))
-  let eases = SPREAD_BANDS.map(() => null)
+  let eases = cells.map(() => null)
   let last
-  const show = (bands) => {
+  // What they said over the last ten seconds of sound.
+  let past = []
+  const show = (bands, signal) => {
+    if (bands && signal) {
+      const at = soundAt(signal, past[past.length - 1]?.at ?? null)
+      if (at < past[past.length - 1]?.at) past = []
+      past = [...past.filter((was) => at - was.at < ALIKE_REMEMBERS),
+        { at, bands }]
+    }
+    const most = furthestBands(past)
+    const under = (el) => el.toggleAttribute('data-under',
+      el.textContent.startsWith('-') && el.textContent !== '-0.0')
     // Eased as the strip is, and a band gone silent says nothing.
-    eases = SPREAD_BANDS.map((_, i) => bands?.[i]
+    eases = cells.map((_, i) => bands?.[i]
       ? bands[i].map((v, k) => eased(eases[i]?.[k] ?? null, v, 0.4))
       : null)
-    cells.forEach(([alike, leans], i) => {
+    cells.forEach(([alike, leans, least, furthest], i) => {
       const [far, by] = eases[i] ?? [null, null]
+      const [low, wide] = most[i] ?? [null, null]
       alike.textContent = far === null ? '' : signed(far)
-      alike.toggleAttribute('data-under', alike.textContent.startsWith('-') &&
-        alike.textContent !== '-0.0')
       leans.textContent = leansSays(by)
+      least.textContent = low === null ? '' : signed(low)
+      furthest.textContent = leansSays(wide)
+      under(alike)
+      under(least)
       alike.parentNode.setAttribute('aria-label', far === null
-        ? `${SPREAD_BANDS[i]}: silent`
-        : `${SPREAD_BANDS[i]}: ${signed(far)} alike. ${leansAloud(by)}`)
+        ? `${named(i)}: silent`
+        : `${named(i)}: ${signed(far)} alike. ${leansAloud(by)}. ` +
+          `Over ten seconds, ${signed(low)} at the least`)
     })
   }
   ui.store.on((state) => {
     const bands = state.signal?.bands ?? null
     if (bands === last || !el.isConnected) return
     last = bands
-    show(bands)
+    show(bands, state.signal)
   })
-  show(null)
-  return tipped(row, (help) => ({
+  const grips = borders.map((_, k) => {
+    const grip = h('div.kit-spread-border', {
+      tabindex: 0,
+      role: 'slider',
+      'aria-label': `Border ${k + 1} of the bands`,
+      'aria-valuemin': 20,
+      'aria-valuemax': 20000
+    }, h('span'))
+    const to = (t) => put(borderAt(borders, k, t))
+    let held = null
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return
+      grip.setPointerCapture(event.pointerId)
+      // From where on it was taken hold of, so it does not jump.
+      held = event.clientX - grip.getBoundingClientRect().left -
+        grip.getBoundingClientRect().width / 2
+      grip.dataset.held = 'true'
+    })
+    grip.addEventListener('pointermove', (event) => {
+      if (held === null) return
+      const box = row.getBoundingClientRect()
+      to((event.clientX - held - box.left) / box.width)
+    })
+    ;['pointerup', 'pointercancel'].forEach((name) =>
+      grip.addEventListener(name, () => {
+        held = null
+        delete grip.dataset.held
+      }))
+    grip.addEventListener('dblclick', () => put(BORDERS))
+    grip.addEventListener('keydown', (event) => {
+      const by = {
+        ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1
+      }[event.key]
+      if (!by) return
+      event.preventDefault()
+      // A semitone a press, an octave with Shift, as the Mix's borders.
+      to(spreadT(borders[k] * 2 ** (by * (event.shiftKey ? 1 : 1 / 12))))
+    })
+    return tipped(grip, (help) => ({
+      title: `Border, ${hzText(borders[k])}`,
+      text: help
+        ? 'Drag it, or use the arrow keys, to move where two bands part. ' +
+          'Double-click to put all four back. Every editor has them where ' +
+          'you leave them, and nothing you hear changes.'
+        : ''
+    }))
+  })
+  const lay = () => {
+    const edges = [20, ...borders, 20000].map(spreadT)
+    row.style.gridTemplateColumns = edges.slice(1)
+      .map((t, k) => `minmax(0, ${(t - edges[k]).toFixed(4)}fr)`).join(' ')
+    grips.forEach((grip, k) => {
+      grip.style.left = `${edges[k + 1] * 100}%`
+      grip.firstChild.textContent = hzText(borders[k])
+      grip.setAttribute('aria-valuenow', Math.round(borders[k]))
+      grip.setAttribute('aria-valuetext', hzText(borders[k]))
+    })
+    if (borders !== BORDERS || moved) post({ type: 'borders', hz: borders })
+    show(last)
+  }
+  let moved = false
+  const put = (next) => {
+    moved = true
+    borders = next
+    writeKept(BORDERS_KEY, next === BORDERS ? null : JSON.stringify(next))
+    lay()
+  }
+  lay()
+  return h('div.kit-spread-by', {}, tipped(row, (help) => ({
     title: 'Alike and leans, by band',
     text: help
       ? 'How alike the two sides are in each band, from +1 for the same ' +
-        'to -1 for upside down, and which is louder by how many dB.'
+        'to -1 for upside down, and which is louder by how many dB. ' +
+        'Under them, the furthest each went in the last ten seconds. ' +
+        'Drag a line between two of them to move where they part.'
       : ''
-  }))
+  })), grips)
 }
 const stereoSpread = (ui, guard, slope) => {
   const canvas = h('canvas')
@@ -9443,12 +10645,18 @@ const stereoSpread = (ui, guard, slope) => {
   const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
     h('div.kit-strip-name', {},
       h('span', {}, 'On the sides, by pitch; alike and leans, by band'),
-      guard ? h('span', {}, 'Drag for Sides from') : null),
+      guard
+        ? h('span', {},
+          h('span.kit-spread-drag', {}, 'Drag for Sides from'),
+          h('span.kit-spread-before', {}, h('i'), 'Before the guard'))
+        : null),
     room,
     h('div.kit-strip-ends', { 'aria-hidden': 'true' },
       ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
   el.append(spreadBands(ui, el))
   let shown = null
+  // The same as it goes into the guard, while that is at work.
+  let before = null
   let from = null
   let held = false
   const ask = drawn(el, canvas, (ctx, w, high, ink) => {
@@ -9458,12 +10666,20 @@ const stereoSpread = (ui, guard, slope) => {
     stroke(ctx, [[0, high - 1], [w, high - 1]])
     // Each run of steps with sound in them is its own shape: nothing
     // is drawn across a gap where there is none.
-    const runs = (shown ?? []).reduce((all, v, i) => {
+    const runsOf = (shares) => (shares ?? []).reduce((all, v, i) => {
       if (v === null) return [...all, []]
-      const point = [(i + 0.5) / shown.length * w, y(v)]
+      const point = [(i + 0.5) / shares.length * w, y(v)]
       return [...all.slice(0, -1), [...all[all.length - 1], point]]
     }, [[]]).filter((run) => run.length)
-    runs.forEach((run) => {
+    // What was there before the guard, dashed and behind: between the
+    // two lines is what it takes.
+    ctx.strokeStyle = ink('--soft')
+    ctx.lineWidth = 1.5
+    ctx.setLineDash([3, 3])
+    runsOf(before).filter((run) => run.length > 1)
+      .forEach((run) => stroke(ctx, run))
+    ctx.setLineDash([])
+    runsOf(shown).forEach((run) => {
       ctx.fillStyle = ink('--ink')
       ctx.globalAlpha = 0.18
       ctx.beginPath()
@@ -9501,11 +10717,15 @@ const stereoSpread = (ui, guard, slope) => {
     const has = (shown ?? []).some((v) => v !== null)
     const low = (shown ?? []).slice(0, 12).filter((v) => v !== null)
     const bass = low.length ? Math.max(...low) : 0
+    const was = (before ?? []).slice(0, 12).filter((v) => v !== null)
     room.setAttribute('aria-label', !has
       ? 'How much of the sound is on the sides at each pitch: ' +
         'nothing has played long enough to say'
       : `How much of the sound is on the sides at each pitch. Below 110 hertz, ` +
-        `at most ${Math.round(bass * 100)} percent.` +
+        `at most ${Math.round(bass * 100)} percent` +
+        (was.length
+          ? `, and ${Math.round(Math.max(...was) * 100)} before the guard.`
+          : '.') +
         (guard
           ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}` +
             (slope && guard.plain > 0
@@ -9523,6 +10743,10 @@ const stereoSpread = (ui, guard, slope) => {
     // nothing at once.
     shown = spread && spread.map((v, i) =>
       (v === null ? null : eased(shown?.[i] ?? null, v, 0.4)))
+    const came = state.signal?.before ?? null
+    before = came && came.map((v, i) =>
+      (v === null ? null : eased(before?.[i] ?? null, v, 0.4)))
+    el.toggleAttribute('data-before', Boolean(before))
     says()
     ask()
   })
@@ -9574,24 +10798,55 @@ const stereoFigure = (name, key) => {
   }]
 }
 
-// The guard for bass on the sides as a value, with a pill under it for
-// the steeper of its two slopes (`kit::sides_slope`).
-const guardValue = (ui, guard, slope) => {
-  const at = value(guard, { ui })
-  if (!slope) return at
-  const steep = pill('Steep', false,
-    () => slope.set(slope.value > 0.5 ? 0 : 1), '.kit-steep')
-  const show = () =>
-    steep.setAttribute('aria-pressed', String(slope.value > 0.5))
-  slope.on(show)
+// The guard for bass on the sides, in a row of its own under the
+// figures: where it is, how fast it falls (`kit::sides_slope`), how much
+// of what it takes the middle gets (`kit::sides_makeup`), and the
+// headphones, for only what it takes. What is heard is never a setting:
+// it ends with the sheet, with Escape, and with the guard.
+const guardRow = (ui, guard, slope, makeup) => {
+  if (!slope && !makeup) return value(guard, { ui })
+  let heard = false
+  let saying = null
+  const hear = (on) => {
+    if (on === heard || (on && guard.plain <= 0)) return
+    heard = on
+    clearInterval(saying)
+    hearBand('guard', on ? 0 : -1)
+    if (on) {
+      saying = setInterval(() => hearBand('guard', 0), 1000)
+      window.dispatchEvent(new CustomEvent('kit-hear', { detail: 'guard' }))
+    }
+    show()
+  }
+  const ears = roundButton('ears', 'Hear what is taken', undefined,
+    HEAR_HELP)
+  ears.classList.add('kit-eq-hear')
+  clickOrHold(ears, () => heard, hear)
+  const show = () => {
+    ears.disabled = guard.plain <= 0
+    ears.setAttribute('aria-pressed', String(heard))
+  }
+  guard.on(() => {
+    if (guard.plain <= 0) hear(false)
+    show()
+  })
+  window.addEventListener('kit-hear', (event) => {
+    if (event.detail === 'guard' || !heard) return
+    // Another has asked for its own already: nothing is sent.
+    heard = false
+    clearInterval(saying)
+    show()
+  })
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hear(false)
+  })
+  window.addEventListener('kit-panel', () => hear(false))
   show()
-  return h('div.kit-stereo-guard', {}, at, tipped(steep, (help) => ({
-    title: 'Steep',
-    text: help
-      ? 'The sides fall away below Sides from twice as fast: 24 dB an ' +
-        'octave in place of 12.'
-      : ''
-  })))
+  return h('div.kit-values.kit-stereo-guard', {},
+    value(guard, { ui }),
+    slope && menu(slope, { ui, title: 'Slope', says: withUnit }),
+    makeup && value(makeup, { ui, title: 'Makeup' }),
+    ears)
 }
 
 // The Stereo sheet: the picture of left against right, how alike the
@@ -9600,7 +10855,10 @@ const guardValue = (ui, guard, slope) => {
 // (`kit::sides_from`), and Mono, which is the listen pills' Mid by
 // another name: the middle alone is exactly what a mono speaker plays.
 const stereoPanel = (ui) => () => {
-  const { listen: heard, sides_from: guard, sides_slope: slope } = ui.p
+  const {
+    listen: heard, sides_from: guard, sides_slope: slope,
+    sides_makeup: makeup
+  } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
     stereoFigure('Leans', 'leans'),
@@ -9651,10 +10909,10 @@ const stereoPanel = (ui) => () => {
               'has just been.'
       }))))),
     h('div.kit-stereo-read', {},
-      h('div.kit-values', { style: `--count: ${guard ? 5 : 4}` },
-        figures.map(([el]) => el),
-        guard ? guardValue(ui, guard, slope) : null),
-      h('div.kit-stereo-more', {}, stereoTrace(ui)),
+      h('div.kit-values', {}, figures.map(([el]) => el)),
+      guard ? guardRow(ui, guard, slope, makeup) : null,
+      h('div.kit-stereo-more.kit-stereo-traces', {},
+        stereoTrace(ui), leansTrace(ui)),
       h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope))))
   const level = (says, db) => (db === null
     ? says('silent')
@@ -9731,9 +10989,7 @@ const hearPill = (ui, hear, name) => {
 // edges of what the effect listens to. Either is dragged; outside
 // them the strip is dimmed, since the effect does not hear it.
 // The bands in front of what is followed (`kit::KEY_BANDS`), and what
-// they do together to the part the effect listens to. One on another
-// part than that is not in it: with all of it followed the picture is
-// of the middle.
+// they do together to the part the effect listens to.
 const KEY_EQ = 'key'
 const followBands = (ui) => Array.from({ length: eqCount(ui, KEY_EQ) },
   (_, n) => eqRead(ui, KEY_EQ, n))
@@ -9746,10 +11002,27 @@ const followPart = (ui) => {
     ? side.row.choices[side.plain]
     : part.row.choices[part.plain]
 }
-const FOLLOW_PLACES = { Stereo: 3, Left: 1, Right: 2, Middle: 3, Sides: 4 }
-const followBandsDb = (ui, hz) => eqCurve(followBands(ui)
-  .filter(({ place }) => place === 0 ||
-    place === FOLLOW_PLACES[followPart(ui)]), hz)
+// What `bands` do to `part` of the sound at each pitch, in dB. A band
+// on both sides, or on that part, does all it does. One on a part that
+// is half of it (the left, where the middle is followed or all of it)
+// is counted for half its power, the two halves taken to be as loud
+// and unlike: the page knows how loud what is followed is and not how
+// it is spread. One on the other half of a pair does nothing.
+export const followedDb = (bands, part) => {
+  const sets = [0, 1, 2, 3, 4]
+    .map((place) => bands.filter((band) => band.place === place))
+  const half = (a, b) => a === b
+    ? a
+    : 10 * Math.log10((10 ** (a / 10) + 10 ** (b / 10)) / 2)
+  return (hz) => {
+    const [both, left, right, middle, sides] = sets
+      .map((set) => set.length ? eqCurve(set, hz) : 0)
+    const across = { Left: left, Right: right }[part] ?? half(left, right)
+    const over = { Middle: middle, Sides: sides }[part] ?? half(middle, sides)
+    return both + across + over
+  }
+}
+const followCurve = (ui) => followedDb(followBands(ui), followPart(ui))
 const partPills = (ui) => {
   const { key_of: part, key_side: side } = ui.p
   const names = side
@@ -9772,9 +11045,9 @@ const partPills = (ui) => {
     String(el.textContent === followPart(ui))))
   ;[part, side].forEach((handle) => handle?.on(show))
   show()
-  return h('div.kit-options', {
+  return helped(h('div.kit-options', {
     role: 'group', 'aria-label': part.row.title
-  }, pills)
+  }, pills), part.row.title, part.row.about)
 }
 
 const followStrip = (ui, from, to) => {
@@ -9793,7 +11066,7 @@ const followStrip = (ui, from, to) => {
   const bandsOn = () => followBands(ui).some(({ on }) => on)
   const ask = drawn(el, canvas, (ctx, w, high, ink) => {
     const y = (v) => high - 2 - v * (high - 8)
-    const banded = bandsOn()
+    const curve = bandsOn() && followCurve(ui)
     const [lo, hi] = [spreadT(from.plain) * w, spreadT(to.plain) * w]
     ctx.lineWidth = 1
     ctx.strokeStyle = ink('--track')
@@ -9830,8 +11103,8 @@ const followStrip = (ui, from, to) => {
     ctx.beginPath()
     ctx.rect(lo, 0, hi - lo, high)
     ctx.clip()
-    shape(0.2, 1, banded
-      ? (across) => followBandsDb(ui, spreadHz(across)) / FOLLOW_DB
+    shape(0.2, 1, curve
+      ? (across) => curve(spreadHz(across)) / FOLLOW_DB
       : undefined)
     ctx.restore()
     // An edge that is off is not drawn: there is nothing at the end
@@ -9916,8 +11189,9 @@ const SOURCES = [
   ['Its own input', 'Worked by the sound it is put on.'],
   ['The sidechain', 'Worked by the track the host routes to the ' +
     'sidechain. With nothing routed there it hears silence.'],
-  ['Sent by a plugin', 'Worked by the sound another of our plugins ' +
-    'sends. Nothing is routed in the host.']
+  ['Sent', 'Worked by the sound another of our plugins sends, by a ' +
+    'pulse at the tempo or by the notes played to it. No track is ' +
+    'routed in the host.']
 ]
 // The same sheet given to the bands: the kit's equaliser over what is
 // followed, made once and kept.
@@ -9934,17 +11208,20 @@ const followBandsPanel = (ui, back) => () => {
       set: KEY_EQ,
       sound: (signal) => {
         const before = signal?.followed
+        const curve = followCurve(ui)
         return before && {
           before,
           after: before.map((v, i) => (v === null
             ? null
-            : v + followBandsDb(ui, spreadHz((i + 0.5) / before.length))))
+            : v + curve(spreadHz((i + 0.5) / before.length))))
         }
       },
       label: 'Bands in front of what is followed: how loud it is at each ' +
         'pitch, the curve over it, and a dot for each band. Drag a dot to ' +
         'move its band, double-click the glass to add one there'
     }))
+    // Its bands are heard from here alone, so they are let go with it.
+    window.addEventListener('kit-panel', () => keyEqs.get(ui).hear(-1))
   }
   const eq = keyEqs.get(ui)
   return [
@@ -9974,8 +11251,9 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     .map((name, i) => pill(name, false, () => {
       pick(i)
       if (i === 2 && sendersOf(ui, 0).from.stands === 'unset') sender.click()
-    }))
+    }, '', FOLLOWS[i]))
   const sender = senderPick(ui)
+  const level = ui.p.key_taken && value(ui.p.key_taken, { ui })
   const said = h('span.kit-follow-said')
   const parts = partPills(ui)
   const ownNote = h('p.kit-follow-own', {}, own)
@@ -9999,6 +11277,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     sources.forEach((el, i) =>
       el.setAttribute('aria-pressed', String(i === now())))
     if (sender) sender.hidden = now() !== 2
+    if (level) level.hidden = !keyed
     const { from: taken, label } = sendersOf(ui, 0)
     said.textContent = now() === 2
       ? takenSays(taken, label)
@@ -10025,8 +11304,8 @@ const followPanel = (ui, { own = '' } = {}) => () => {
           }))),
           sender)),
       of,
-      h('div.kit-values.kit-follow-more', { style: '--count: 2' },
-        value(from, { ui }), value(to, { ui }))),
+      h('div.kit-values.kit-follow-more', {},
+        value(from, { ui }), value(to, { ui }), level)),
     followStrip(ui, from, to))
   return [
     h('div.kit-panel-bar', {},
@@ -10038,6 +11317,41 @@ const followPanel = (ui, { own = '' } = {}) => () => {
       pill('Done', false, closePanel, '.kit-done')),
     body
   ]
+}
+
+// What counts as standing still, for an effect steered by it
+// (`kit_dsp::StillPitch`, `kit::hears` and `kit::struck`): the pills of
+// its In rests, and beside them one that says what it listens for and
+// opens the two choices.
+export const stands = (ui) => {
+  const { rests, hears, struck } = ui.p
+  const said = h('span')
+  const panel = h('div.kit-pop.kit-stands-panel', {
+    role: 'dialog', 'aria-label': 'What it listens for'
+  }, choice(hears, { ui, title: hears.row.title }),
+  choice(struck, { ui, title: struck.row.title }))
+  let close = null
+  const pill = h('button.kit-option.kit-stands', {
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-expanded': 'false',
+    'aria-label': 'What it listens for',
+    onclick: () => {
+      if (close) return close()
+      close = floated(panel, pill, { closed: () => { close = null } })
+      panel.querySelector('[aria-pressed="true"]')?.focus()
+    }
+  }, said, icon('chevron'))
+  const show = () => {
+    said.textContent = hears.row.choices[Math.round(hears.plain)]
+    pill.dataset.on = String(struck.plain > 0)
+  }
+  hears.on(show)
+  struck.on(show)
+  show()
+  return [choice(rests, { ui }), helped(pill, 'What it listens for',
+    'One note, or chords, and whether a note struck again on the same ' +
+    'pitch starts again. A dot says that one does.')]
 }
 
 // The Sidechain switch of a foot, and set inside it the round button
@@ -10407,7 +11721,7 @@ const tonePicture = (ui, kind, handles) => {
   const paint = () => {
     const [width, height] = [canvas.clientWidth, canvas.clientHeight]
     if (!width || !height) return
-    const app = document.getElementById('app')
+    const app = homeEl()
     const density = (window.devicePixelRatio || 1) *
       (Number(app?.style.zoom) || 1)
     canvas.width = Math.round(width * density)
@@ -10547,7 +11861,8 @@ const toneWindow = (ui, kind) => () => {
       h('span.kit-space'),
       linkButton(ui, tone.name, handles,
         () => togglePanel(kind, toneWindow(ui, kind))),
-      pill('At rest', false, () => ui.session.apply(as({})), '.kit-rest'),
+      pill('At rest', false, () => ui.session.apply(as({})), '.kit-rest',
+        'All of this as it is when it does nothing. One step to undo.'),
       pill('Done', false, closePanel, '.kit-done')),
     h('div.kit-tone', { style: `--count: ${ranges.length}` },
       tonePicture(ui, kind, handles),
@@ -10629,7 +11944,7 @@ const shapeIcon = (shape) =>
 // where there is room, else under. A press elsewhere or Escape puts
 // it away. Returns how to put it away.
 const floated = (el, anchor, opts = {}) => {
-  const app = document.getElementById('app')
+  const app = homeEl()
   const close = () => {
     el.remove()
     window.removeEventListener('pointerdown', away, true)
@@ -10727,6 +12042,8 @@ const hearBand = (set, n, how = 'round') => post({
 
 const HEAR_HELP = 'Click and it stays; hold and it lasts as long as it ' +
   'is held. Press again, or Escape, to stop'
+const HEAR_CHANGE = 'Only what the effect adds or takes away, without the ' +
+  'sound it is on. ' + HEAR_HELP
 const HEAR_HOLD_MS = 350
 
 // A click on the headphones stays; held, it lasts as long as it is
@@ -10760,40 +12077,307 @@ const clickOrHold = (button, isOn, turn) => {
 // How wide a column of the sound is with the gap beside it, in pixels:
 // narrow enough that two bass notes a few Hz apart are two.
 const COLUMN = 7
+const GRAINS = { Fine: 1, Medium: 2, Broad: 4 }
+// How tall the piano under it is, and the least a note of it may take:
+// closer than that its keys are not to be told apart.
+const PIANO = 14
+const PIANO_LEAST = 3
+// A picture shorter than this, one of two either side of an effect at
+// its smallest, has no room to give a piano.
+const PIANO_ROOM = 140
+// How near a peak a press takes it, and how wide the band put there is.
+const PEAK_REACH = 24
+const PEAK_Q = 4
 const COLUMN_GAP = 2
 
 // How many of a plugin's settings are bands of the equaliser `set`.
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
   .filter((n) => ui.p[`${set}${n + 1}_on`]).length
 
+// ---- one sound's tone made like another's (tone.js)
+
+// The last sound that was heard to be matched, as every equaliser finds
+// it: heard in one, it can be matched in another.
+const TONE_KEPT = 'Equaliser: the sound to match'
+// How long each is heard before there is anything to go by, in seconds,
+// and how often the bands are worked out again while one is.
+const TONE_LEAST = 1
+const TONE_EVERY = 400
+const TONE_MOST = 12
+
+// What an equaliser's sheet shows while a tone is being matched, and
+// what has been heard for it. `sound(signal)` is what goes in and comes
+// out, `free()` how many bands are, `keyed` whether there is a
+// sidechain, `place(bands)` puts them there, `leave()` goes back, and
+// `tell()` has the page look again. Nothing of it is a setting until
+// the bands are placed, so nothing of it is a step to undo.
+const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
+  let open = false
+  let like = unheard()
+  let now = unheard()
+  // What is being heard: 'key', the sidechain and this sound with it,
+  // 'input', what comes in as what to match, 'now', or nothing.
+  let hears = null
+  let at = null
+  let [most, amount] = [6, 100]
+  let found = null
+  let worked = 0
+  const moved = new Set()
+  const heard = ({ seconds }) => seconds >= TONE_LEAST
+  const work = () => {
+    worked = performance.now()
+    const target = heard(like) && heard(now) ? toneTarget(like, now) : null
+    if (!target) {
+      found = null
+      return
+    }
+    found = toneBands(target, {
+      most: Math.min(most, free()), amount: amount / 100
+    })
+    // Drawn where the bands put it: how loud it all is is no part of it.
+    found.target = target.db.map((db, i) =>
+      (target.heed[i] > 0.05 ? db * amount / 100 + found.even : null))
+    found.line = toneLine(found.bands)
+  }
+  const hear = (what) => {
+    // What was being heard is kept once it is enough to go by.
+    if ((hears === 'key' || hears === 'input') && heard(like)) {
+      keep(TONE_KEPT, heardKept(like))
+    }
+    hears = what === hears ? null : what
+    at = null
+    if (hears === 'key' || hears === 'input') like = unheard()
+    if (hears === 'key' || hears === 'now') now = unheard()
+    work()
+    show()
+    tell()
+  }
+  ui.store.on((state, prev) => {
+    if (!open) return
+    // With a band moved, what comes out is another sound.
+    if (state.values !== prev.values && now.seconds) {
+      const other = state.params.some(({ key }, i) =>
+        /^eq\d+_/.test(key) && state.values[i] !== prev.values[i])
+      if (other) {
+        now = unheard()
+        work()
+        show()
+      }
+    }
+    if (!hears || state.signal === prev.signal) return
+    const { signal } = state
+    const ways = sound(signal)
+    if (!ways) return
+    const since = at === null || signal?.at === undefined
+      ? 1 / 30
+      : (signal.at - at) / signal.rate
+    at = signal?.at ?? null
+    const seconds = clamp(since, 0, 0.25)
+    if (hears === 'key') like = heardOn(like, ways.key, seconds)
+    if (hears === 'input') like = heardOn(like, ways.before, seconds)
+    if (hears !== 'input') now = heardOn(now, ways.after, seconds)
+    if (performance.now() - worked >= TONE_EVERY) work()
+    show()
+  })
+
+  // ---- what the sheet shows
+  const quiet = {
+    begun: () => 0,
+    record: () => {},
+    turn: (handle, norm) => handle.set(norm),
+    press: (handle, move) => move()
+  }
+  const own = (row, now, put) => ownHandle(quiet, row, {
+    now,
+    put: (to) => {
+      put(to)
+      work()
+      moved.forEach((fn) => fn())
+      show()
+      tell()
+    },
+    on: (fn) => { moved.add(fn); return () => moved.delete(fn) }
+  })
+  const pill = (title, what, about) => {
+    const button = helped(h('button.kit-option', {
+      type: 'button', 'aria-pressed': 'false', onclick: () => hear(what)
+    }, title), title, about)
+    return [what, button]
+  }
+  const tile = (title, pills) => {
+    const [number, unit] = [h('span.kit-number'), h('span.kit-unit')]
+    const el = h('div.kit-setting.kit-eq-heard', {},
+      h('span.kit-title', {}, title),
+      h('span.kit-value', {}, number, unit),
+      h('div.kit-options', { role: 'group', 'aria-label': title },
+        pills.map(([, button]) => button)))
+    return {
+      el,
+      says: ({ seconds }) => {
+        number.textContent = String(Math.floor(seconds))
+        unit.textContent = seconds >= TONE_LEAST ? ' s heard' : ' s'
+      }
+    }
+  }
+  const likes = [
+    ...(keyed
+      ? [pill('Sidechain', 'key', 'Hears what is sent to the sidechain as ' +
+        'what to sound like, and this sound with it, both at once. Press ' +
+        'again when enough of the song has gone by.')]
+      : []),
+    pill('This input', 'input', 'Hears what comes in here, before the ' +
+      'bands, as what to sound like: play the other sound through this ' +
+      'track, and press again when enough has gone by. It is kept, for ' +
+      'this equaliser and for any other.')
+  ]
+  const nows = [pill('Hear', 'now', 'Hears the sound that is to be ' +
+    'changed, as it comes out of the bands there are now. Press again when ' +
+    'enough has gone by.')]
+  const [likeTile, nowTile] = [tile('Sound like', likes),
+    tile('This sound', nows)]
+  const said = h('span.kit-eq-tone-said', { 'aria-live': 'polite' })
+  const placer = helped(h('button.kit-eq-select.kit-eq-place', {
+    type: 'button',
+    onclick: () => { if (found?.bands.length) place(found.bands) }
+  }), 'Place the bands', 'Puts them in the equaliser as bands like any ' +
+    'other, beside those there are, to hear and to change. One undo takes ' +
+    'them all away.')
+  const leaver = helped(h('button.kit-eq-select', {
+    type: 'button', onclick: () => leave()
+  }, 'Leave'), 'Leave', 'Back to the bands with nothing placed. Escape ' +
+    'does it too.')
+  const row = [h('span.kit-eq-tone-name', {}, 'Match tone'), said,
+    h('span.kit-eq-gap'), leaver, placer]
+  const values = [likeTile.el, nowTile.el]
+  const words = () => {
+    if (hears === 'key' && !like.seconds) return 'The sidechain is silent'
+    if (hears === 'input' && !like.seconds) {
+      return 'Play the sound to match through here'
+    }
+    if (hears && hears !== 'input' && !now.seconds) return 'Play this sound'
+    if (!heard(like)) return 'Hear what it is to sound like'
+    if (!heard(now)) return 'Then hear this sound'
+    if (!found) return 'The two have too little in common'
+    if (!found.bands.length) return 'No band is worth placing'
+    return `Within ${found.out.toFixed(1)} dB of what is asked, on average`
+  }
+  const show = () => {
+    if (!open) return
+    likeTile.says(like)
+    nowTile.says(now)
+    ;[...likes, ...nows].forEach(([what, button]) =>
+      button.setAttribute('aria-pressed', String(what === hears)))
+    const says = words()
+    if (said.textContent !== says) said.textContent = says
+    const count = found?.bands.length ?? 0
+    const places = count === 1 ? 'Place 1 band' : `Place ${count || ''} bands`
+    if (placer.textContent !== places) {
+      placer.textContent = places.replace('  ', ' ')
+    }
+    placer.disabled = !count
+  }
+  return {
+    get open () { return open },
+    get found () { return found },
+    row,
+    values,
+    start: () => {
+      open = true
+      hears = null
+      like = heardFrom(kept(TONE_KEPT)) ?? like
+      now = unheard()
+      const room = Math.min(TONE_MOST, free())
+      most = Math.min(most, room)
+      // Made each time, as how many bands are free is an end of one.
+      moved.clear()
+      values.splice(2, 2,
+        value(own({
+          key: 'tone-most',
+          title: 'Bands',
+          about: 'The most bands it may use. It uses fewer where more ' +
+            'would bring it no nearer.',
+          kind: 'range',
+          lo: 1,
+          hi: Math.max(2, room),
+          step: 1,
+          default: Math.min(6, room)
+        }, () => most, (to) => { most = to }), { ui }),
+        value(own({
+          key: 'tone-amount',
+          title: 'How much',
+          about: 'How much of the difference is made up: all of it at 100%.',
+          kind: 'range',
+          lo: 0,
+          hi: 100,
+          step: 1,
+          unit: '%',
+          default: 100
+        }, () => amount, (to) => { amount = to }), { ui }))
+      work()
+      show()
+    },
+    stop: () => {
+      if (hears) hear(hears)
+      open = false
+      found = null
+    }
+  }
+}
+
 // The equaliser of a plugin: `opts.set` is which (`eq`, `pre` or
 // `post`), `opts.key` whether the plugin has a sidechain for a band
 // to listen to, and `opts.label` what the picture is called. Returns
 // its parts, for the page to place: `picture` for the glass, `row`,
 // `values` and `foot` for the sheet (the last inside the kit's
-// `foot`), and `phase`, the pill for the header, where the plugin has
-// the settings for it. `pick(n)` chooses a band and `picked()` says
+// `foot`), `phase`, the pill for the header, and `gain`, the pill of the
+// gain worked out from the bands, each where the plugin has the settings
+// for it. `pick(n)` chooses a band and `picked()` says
 // which is chosen.
 // Band `n` of the equaliser `set` as its settings have it. The kit's
 // own, in front of what is followed, follows no level itself.
 const eqRead = (ui, set, n) => {
   const at = (field) => ui.p[`${set}${n + 1}_${field}`]
   const plain = (field) => at(field).plain
+  const shape = plain('shape')
+  const sixes = (plain('slope') + 1) * 6
+  const [wall, straight] = ['wall', 'straight']
+    .map((field) => at(field)?.plain === 1)
+  // At 0.71 a shelf's bend is the one it always had, to the last digit.
+  const bend = at('shelf')?.plain ?? EQ_FLAT
+  const slope = wall && isCut(shape)
+    ? EQ_WALL
+    : straight && shape === TILT ? EQ_STRAIGHT : sixes
+  const follows = at('follows')?.plain === 1
+  // One that goes by what stands out in it hears itself, and no key.
+  const stands = follows && at('stands')?.plain === 1 &&
+    eqCanFollow({ shape, slope })
   return {
     on: plain('on') === 1,
     shape: plain('shape'),
     hz: plain('hz'),
     gain: plain('gain'),
     q: plain('q'),
-    slope: at('wall')?.plain === 1 && isCut(plain('shape'))
-      ? EQ_WALL
-      : (plain('slope') + 1) * 6,
+    slope,
+    ...(Math.abs(bend - EQ_FLAT) > 0.005 ? { bend } : {}),
     place: plain('place'),
-    follows: at('follows')?.plain === 1,
+    follows,
+    stands,
     range: at('range')?.plain ?? 0,
-    bypass: at('bypass')?.plain === 1
+    bypass: at('bypass')?.plain === 1,
+    keyed: at('keyed')?.plain === 1 && !stands
   }
 }
+
+// The settings of how a band follows the level.
+const LEVELS = [
+  'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
+  'keyed', 'linear', 'stands'
+]
+const awaySays = (count) => (count > 1
+  ? `Take these ${count} bands away`
+  : 'Take this band away')
+
+const PIANO_KEYS = eqKeys()
 
 export const equaliser = (ui, opts = {}) => {
   const set = opts.set ?? 'eq'
@@ -10803,6 +12387,10 @@ export const equaliser = (ui, opts = {}) => {
   const canMove = Boolean(at(0, 'follows'))
   const all = () => Array.from({ length: count }, (_, n) => read(n))
   let picked = eqOrder(all())[0] ?? -1
+  // The bands chosen beside it, if any: the sheet shows `picked`, and
+  // what is done to it is done to all of them.
+  const also = new Set()
+  const members = () => [picked, ...also].filter((n) => n >= 0)
   let view = 'band'
   const watchers = new Set()
   const tell = () => {
@@ -10817,10 +12405,12 @@ export const equaliser = (ui, opts = {}) => {
   let saying = null
   // What is heard while listening: the sound round the band, or only
   // what the band changes. In linear phase a band is not apart from
-  // the rest, and it is the sound round it.
+  // the rest, nor is one that goes by what stands out, and it is the sound
+  // round it.
   let how = 'round'
   const linearNow = () => ui.p.eq_phase?.plain === 1
-  const heardHow = () => (how === 'change' && !linearNow() ? 'change' : 'round')
+  const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
+  const heardHow = () => (how === 'change' && !wholeOnly() ? 'change' : 'round')
   const hear = (n, again = false) => {
     if (n === alone && !again) return
     alone = n
@@ -10839,41 +12429,113 @@ export const equaliser = (ui, opts = {}) => {
     tell()
   })
   window.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || alone < 0) return
-    hear(-1)
+    const none = alone < 0 && !also.size && !grab && !tone?.open
+    if (event.key !== 'Escape' || none) return
+    // One press puts one thing away.
+    if (event.defaultPrevented || !pic.checkVisibility()) return
+    event.preventDefault()
+    if (grab) reach(false)
+    else if (tone?.open) match(false)
+    else if (alone >= 0) hear(-1)
+    else choose([picked])
   })
-  const pick = (n) => {
-    if (n === picked) return
+  // Chooses bands, the first of them the one the sheet shows.
+  const choose = ([n = -1, ...rest]) => {
+    // A run of the wheel or a key was on those chosen before.
+    if (n !== picked || rest.length || also.size) session.rest()
+    const same = n === picked
     picked = n
-    if (n < 0 || !read(n).follows) view = 'band'
+    also.clear()
+    rest.forEach((one) => also.add(one))
+    if (!same && (n < 0 || !read(n).follows)) view = 'band'
     // Listening goes with the choice: the next band is heard.
-    if (alone >= 0) hear(n)
+    if (alone >= 0 && !same) hear(n)
     else tell()
   }
-  // Switches a band off and on, keeping it.
-  const bypass = (n = picked) => {
-    if (n < 0 || !at(n, 'bypass')) return
-    putAll(n, { bypass: read(n).bypass ? 0 : 1 })
+  const pick = (n) => { if (n !== picked || also.size) choose([n]) }
+  // One more chosen, which the sheet then shows, or one let go.
+  const toggle = (n) => {
+    const now = members()
+    if (!now.includes(n)) choose([n, ...now])
+    else if (now.length > 1) choose(now.filter((one) => one !== n))
+  }
+  // Switches bands off and on, keeping them: as the first is, so all.
+  const bypass = (ns = members()) => {
+    if (!ns.length || !at(ns[0], 'bypass')) return
+    const to = read(ns[0]).bypass ? 0 : 1
+    putAll(ns.map((n) => [n, { bypass: to }]))
     tell()
   }
 
   // One setting of whichever band is chosen: what a control reads and
   // moves, so the sheet's numbers are built once and follow the
   // choice.
+  // With several chosen it moves the same one of each it is a setting
+  // of, their distances kept, as one gesture and one step to undo.
+  const takes = (field, n) => {
+    const band = read(n)
+    if (LEVELS.includes(field)) return band.follows && eqCanFollow(band)
+    if (field === 'follows') return eqCanFollow(band)
+    if (field === 'gain') return eqHasGain(band.shape)
+    if (field === 'straight') return band.shape === TILT
+    if (field === 'shelf') return isShelf(band.shape) && band.shape !== TILT
+    const shown = eqShows(band.shape, band.slope === EQ_WALL)
+    if (field === 'q') return shown.includes('q') || shown.includes('ring')
+    return field !== 'wall' || isCut(band.shape)
+  }
+  const together = (field) => {
+    const handles = members().filter((n) => takes(field, n))
+      .map((n) => at(n, field))
+    const lead = at(picked, field)
+    const plains = handles.map((handle) => handle.plain)
+    const from = lead.plain
+    const befores = handles.map((handle) => handle.value)
+    let began = null
+    return {
+      begin: () => {
+        began = session.begun()
+        handles.forEach(({ row }) => post({ type: 'begin', id: row.id }))
+      },
+      move: (value) => {
+        if (!handles.length) return
+        const to = plainOf(lead.row, value)
+        const goes = lead.row.kind === 'list'
+          ? handles.map(() => to)
+          : eqShifted(lead.row, plains, from, to)
+        handles.forEach((handle, i) =>
+          handle.move(normOf(handle.row, goes[i])))
+      },
+      end: () => {
+        handles.forEach(({ row }) => post({ type: 'end', id: row.id }))
+        session.record({
+          batch: handles.map((handle, i) => ({
+            index: handle.index, before: befores[i], after: handle.value
+          })).filter((move) => move.before !== move.after)
+        }, began)
+      }
+    }
+  }
   const chosen = (field) => {
     const real = () => at(Math.max(picked, 0), field)
-    return {
+    let act = null
+    const self = {
       get index () { return real().index },
       get row () { return real().row },
       get value () { return real().value },
       get text () { return real().text },
       get plain () { return real().plain },
-      begin: () => real().begin(),
-      move: (value) => real().move(value),
-      end: () => real().end(),
-      set: (value) => real().set(value),
-      turn: (value) => real().turn(value),
-      press: (value) => real().press(value),
+      begin: () => {
+        act = also.size ? together(field) : real()
+        act.begin()
+      },
+      move: (value) => act?.move(value),
+      end: () => {
+        act?.end()
+        act = null
+      },
+      set: (value) => { self.begin(); self.move(value); self.end() },
+      turn: (value) => session.turn(self, value),
+      press: (value) => session.press(self, () => self.move(value)),
       on: (fn) => {
         watchers.add(fn)
         return store.on((s, prev) => {
@@ -10884,50 +12546,122 @@ export const equaliser = (ui, opts = {}) => {
         })
       }
     }
+    return self
   }
 
-  // Several settings moved as one step to undo.
-  const putAll = (n, moves) => {
-    const batch = Object.entries(moves).map(([field, plain]) => {
-      const handle = at(n, field)
+  // Several settings moved, each band with its own, as one step to
+  // undo.
+  const putAll = (each) => session.record({ batch: moveAll(each) })
+  // The same with no step made of it: what to make one of.
+  const moveAll = (each) => {
+    const moves = each.flatMap(([n, fields]) =>
+      Object.entries(fields).map(([field, plain]) => [at(n, field), plain]))
+    return moves.map(([handle, plain]) => {
       const after = normOf(handle.row, plain)
       const before = handle.value
       session.put(handle.index, after)
       return { index: handle.index, before, after }
     }).filter((move) => move.before !== move.after)
-    session.record({ batch })
   }
+  // All of what a band just put there is set to.
+  const fresh = (n, fields) => ({
+    q: 0.71,
+    slope: 1,
+    place: 0,
+    on: 1,
+    ...(canMove ? { follows: 0 } : {}),
+    ...(at(n, 'bypass') ? { bypass: 0 } : {}),
+    ...(at(n, 'wall') ? { wall: 0 } : {}),
+    ...(at(n, 'straight') ? { straight: 0, shelf: 0.71 } : {}),
+    ...fields
+  })
   const add = (hz = 1000, db = 0) => {
     const n = eqFree(all())
     if (n < 0) return
-    putAll(n, {
-      ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, on: 1,
-      ...(canMove ? { follows: 0 } : {}),
-      ...(at(n, 'bypass') ? { bypass: 0 } : {}),
-      ...(at(n, 'wall') ? { wall: 0 } : {})
-    })
+    putAll([[n, fresh(n, eqNew(hz, db))]])
     pick(n)
   }
-  const remove = (n = picked) => {
-    if (n < 0) return
+  const remove = (ns = members()) => {
+    if (!ns.length) return
+    session.rest()
     const order = eqOrder(all())
-    const where = order.indexOf(n)
-    putAll(n, { on: 0 })
-    picked = order[where + 1] ?? order[where - 1] ?? -1
+    const where = Math.max(...ns.map((n) => order.indexOf(n)))
+    const left = order.filter((n) => !ns.includes(n))
+    // The next one up is chosen, or where there is none the one below.
+    const next = left.find((n) => order.indexOf(n) > where)
+    putAll(ns.map((n) => [n, { on: 0 }]))
+    picked = next ?? left.at(-1) ?? -1
+    also.clear()
     view = 'band'
     if (alone >= 0) hear(-1)
     else tell()
   }
-  const step = (by) => {
+  // The next band up or down in pitch, in place of those chosen or as
+  // one more of them.
+  const step = (by, more = false) => {
     const order = eqOrder(all())
     if (!order.length) return
     const to = order.indexOf(picked) + by
-    pick(order[(to + order.length) % order.length])
+    const n = order[(to + order.length) % order.length]
+    if (more) choose([n, ...members().filter((one) => one !== n)])
+    else pick(n)
+  }
+
+  // Matching the tone of another sound, which the plugin's one equaliser
+  // can: its sheet is then what that needs.
+  const tone = set === 'eq' && !opts.sound
+    ? makeTone(ui, {
+      sound: (signal) => signal?.around?.[set],
+      free: () => all().filter((band) => !band.on).length,
+      keyed: Boolean(opts.key),
+      tell,
+      leave: () => match(false),
+      place: (bands) => {
+        const free = all().flatMap((band, n) => (band.on ? [] : [n]))
+        const each = bands.slice(0, free.length)
+          .map((band, i) => [free[i], fresh(free[i], band)])
+        match(false)
+        session.rest()
+        putAll(each)
+        choose(each.map(([n]) => n))
+      }
+    })
+    : null
+  const match = (on) => {
+    if (on === tone.open) return
+    if (on) {
+      if (grab) reach(false)
+      if (alone >= 0) hear(-1)
+      tone.start()
+      row.replaceChildren(...tone.row)
+      values.dataset.view = 'tone'
+      values.dataset.off = 'false'
+      values.replaceChildren(...tone.values)
+    } else {
+      tone.stop()
+      row.replaceChildren(...rowParts)
+    }
+    foot.hidden = on
+    tell()
   }
 
   // ---- the picture
-  // How tall each column stands, of what goes in and what comes out.
-  const columns = { before: [], after: [] }
+  // How tall each column stands, of what goes in and what comes out,
+  // and when they were last moved.
+  const columns = { before: [], after: [], at: 0 }
+  // The sound as it was when it was held still, or null while it goes
+  // on; and while one of its peaks is being chosen, which they are and
+  // which of them is pointed at.
+  let still = null
+  let grab = null
+  const soundOf = (signal) => (opts.sound
+    ? opts.sound(signal)
+    : signal?.around?.[set])
+  const hold = (on) => {
+    const { signal } = store.get()
+    const sound = soundOf(signal)
+    still = on ? { sound, key: sound?.key ?? signal?.followed } : null
+  }
   const heldBand = (touched) => {
     const found = touched?.match(new RegExp(`^${set}(\\d+)_`))
     return found ? Number(found[1]) - 1 : -1
@@ -10935,25 +12669,34 @@ export const equaliser = (ui, opts = {}) => {
   const draw = (pen) => {
     const { ctx, width, height } = pen
     const bands = all()
-    const span = eqSpan(bands)
+    const made = tone?.open ? tone.found : null
+    const span = eqSpan([...bands,
+      ...(made?.bands ?? []).map((band) => ({ ...band, on: true }))])
     const moved = bands.map((band, n) => (band.on && band.follows &&
       !band.bypass
       ? eqMoved(ui.m[`${set}${n + 1}_moved`]?.value)
       : 0))
     // As they are heard: a bypassed band is not in the curve.
+    // One that goes by what stands out is moved at a few pitches and not
+    // as a whole: its curve stays as it is set, and the sound over it
+    // shows what is turned.
     const now = eqLive(bands).map((band, n) =>
-      ({ ...band, gain: band.gain + moved[n] }))
+      ({ ...band, gain: band.gain + (band.stands ? 0 : moved[n]) }))
     const listening = alone >= 0 && alone === picked && bands[alone]?.on
     const x = (hz) => eqAcross(hz) * width
     const y = (db) => clamp((1 - eqUp(db, span)) * height, -6, height + 6)
     const font = window.getComputedStyle(document.body).fontFamily
     const style = window.getComputedStyle(pic)
     const token = (name) => style.getPropertyValue(name).trim()
+    // Every curve is of these: each band's own, a point every 3 pixels.
+    const xs = Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
+    const hzs = xs.map((px) => eqHz(px / width))
+    const lines = eqLines(now, hzs)
+    const curves = eqParts(now, lines)
     const line = (db, opts2 = {}) => {
       ctx.beginPath()
-      Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
-        .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
-          .call(ctx, px, y(db(eqHz(px / width)))))
+      xs.forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+        .call(ctx, px, y(db[i])))
       if (opts2.fill) {
         ctx.lineTo(width, y(0))
         ctx.lineTo(0, y(0))
@@ -10966,25 +12709,42 @@ export const equaliser = (ui, opts = {}) => {
     // Everything drawn that a button over the picture must keep off:
     // what is written, the dots and the pill.
     const drawn = []
+    // The words stand at the top left, or past the dB written there
+    // where the picture is so short that the two would meet.
+    const topDb = y(span > 21 ? 24 : 12) - 18
+    const wordsAt = words && topDb < words.offsetHeight ? 40 : 0
+    if (words) {
+      words.style.left = `${wordsAt}px`
+      drawn.push([wordsAt, 0, wordsAt + words.offsetWidth, words.offsetHeight])
+    }
 
     // The sound itself, as dim columns with gaps: what comes out. How
     // tall each stood going in is a dash across it, so all of what
     // went in is a dashed line behind the curve. Over a column the
     // bands took from, the dash stands clear with a paler column up to
     // it; in one they added to, it is under the top.
-    const n = Math.floor(width / COLUMN)
-    const sound = opts.sound
-      ? opts.sound(pen.signal)
-      : pen.signal?.around?.[set]
+    const wide = COLUMN * GRAINS[prefs.grain]
+    const n = Math.floor(width / wide)
+    const sound = still ? still.sound : soundOf(pen.signal)
+    const time = performance.now() / 1000
+    const since = time - columns.at
+    columns.at = time
+    const tall = (level) => level * height * 0.8
     const stand = (way) => {
-      columns[way] = eqColumns(sound?.[way], n).map((level, i) =>
-        Math.max(level, (columns[way][i] ?? 0) - 0.03))
-      return columns[way].map((level) => level * height * 0.8)
+      const was = columns[way]
+      const kept = was.length === n
+      // Held still they stand, and are measured again only when there
+      // are more or fewer of them.
+      if (!still || !kept) {
+        columns[way] = eqColumns(sound?.[way], n).map((level, i) =>
+          eqGoes(prefs.pace, kept ? was[i] : undefined, level, since))
+      }
+      return columns[way].map(tall)
     }
     const [came, goes] = [stand('before'), stand('after')]
     const bar = (i, from, to) => {
       if (to - from >= 1) {
-        ctx.fillRect(i * COLUMN + 1, height - to, COLUMN - COLUMN_GAP,
+        ctx.fillRect(i * wide + 1, height - to, wide - COLUMN_GAP,
           to - from)
       }
     }
@@ -10998,6 +12758,49 @@ export const equaliser = (ui, opts = {}) => {
       came.forEach((top, i) => { if (top > 2) bar(i, top - 1.5, top) })
     }
     ctx.globalAlpha = 1
+
+    // What a chosen band listens to, where that is not this sound: in
+    // steps, so it is not taken for one of the curves.
+    const heardKey = keyNow()
+    if (listensToKey() && heardKey.some((db) => db !== null)) {
+      const key = eqColumns(heardKey, heardKey.length).map(tall)
+      ctx.strokeStyle = pen.soft
+      ctx.lineWidth = 1.5
+      ctx.beginPath()
+      key.forEach((up, i) => [i, i + 1].forEach((edge) =>
+        ctx.lineTo(edge / key.length * width, height - up)))
+      ctx.stroke()
+    }
+    showWords()
+
+    // The piano, over the feet of the columns. The key a chosen band is
+    // on is lit, and is what is touched while the band is.
+    const foot = pianoTall(width, height)
+    if (foot) {
+      const at = picked >= 0 && bands[picked].on
+        ? Math.round(midiOf(bands[picked].hz))
+        : -1
+      const lit = heldBand(pen.touched) === picked ? pen.accent : pen.ink
+      const top = height - foot
+      ctx.fillStyle = token('--glass')
+      ctx.fillRect(0, top - 1, width, foot + 1)
+      const keys = PIANO_KEYS.map((key) => ({
+        ...key, left: key.from * width, right: key.to * width
+      }))
+      keys.filter(({ black }) => !black).forEach(({ midi, left, right }) => {
+        ctx.fillStyle = midi === at ? lit : pen.soft
+        ctx.globalAlpha = midi === at ? 1 : 0.5
+        ctx.fillRect(left + 0.5, top, right - left - 1, foot)
+      })
+      ctx.globalAlpha = 1
+      keys.filter(({ black }) => black).forEach(({ midi, left, right }) => {
+        ctx.fillStyle = token('--glass')
+        ctx.fillRect(left - 0.5, top - 1, right - left + 1, foot * 0.62 + 1)
+        if (midi !== at) return
+        ctx.fillStyle = lit
+        ctx.fillRect(left + 0.5, top, right - left - 1, foot * 0.62 - 1)
+      })
+    }
 
     // The lines: nothing, and a step either side; three pitches.
     const stepDb = span > 21 ? 24 : 12
@@ -11018,30 +12821,45 @@ export const equaliser = (ui, opts = {}) => {
       const px = Math.round(x(hz)) + 0.5
       ctx.strokeStyle = token('--g-track')
       ctx.beginPath()
-      ctx.moveTo(px, height - 8)
-      ctx.lineTo(px, height)
+      ctx.moveTo(px, height - foot - 8)
+      ctx.lineTo(px, height - foot)
       ctx.stroke()
       ctx.fillStyle = pen.soft
-      ctx.fillText(eqSaysHz(hz), px + 5, height - 3)
-      drawn.push([px, height - 16, px + 50, height])
+      ctx.fillText(eqSaysHz(hz), px + 5, height - foot - 3)
+      drawn.push([px, height - foot - 16, px + 50, height])
     })
 
     const held = heldBand(pen.touched)
     const band = bands[picked]
     const shown = picked >= 0 && band?.on
-    const others = (hz) => eqCurve(now, hz) - eqDb(now[picked], hz)
-    if (listening && heardHow() === 'change') {
+    // What is chosen does by itself, as it is set: of several, all of
+    // them together.
+    const chosenShape = () => {
+      const those = members().map((n) => bands[n])
+        .filter((one) => one.on && (!one.bypass || one === band))
+      return hzs.map((hz) => eqCurve(those, hz))
+    }
+    // A curve with the chosen band as `other` in place of as it is now.
+    const instead = ({ of, db }, other) => {
+      const own = eqLines([other], hzs)[0]
+      return of.includes(band.place)
+        ? db.map((all, i) => all - lines[picked][i] + own[i])
+        : null
+    }
+    if (tone?.open) {
+      // What is there now stands back for what is being chosen.
+    } else if (listening && heardHow() === 'change') {
       // Dark but for what the band does, which is its own shape.
       ctx.fillStyle = token('--glass')
       ctx.globalAlpha = 0.72
       ctx.fillRect(0, 0, width, height)
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.3
-      line((hz) => eqDb(now[picked], hz), { fill: true })
+      line(lines[picked], { fill: true })
       ctx.globalAlpha = 1
       ctx.strokeStyle = pen.accent
       ctx.lineWidth = 2
-      line((hz) => eqDb(now[picked], hz))
+      line(lines[picked])
     } else if (listening) {
       // Everything goes dark but what is heard, which is lit in the
       // colour of a thing being held.
@@ -11052,9 +12870,8 @@ export const equaliser = (ui, opts = {}) => {
         height - height * 0.86 * Math.max(0, 1 + eqWindowDb(band, hz) / 30)
       const trace = () => {
         ctx.beginPath()
-        Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
-          .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
-            .call(ctx, px, lit(eqHz(px / width))))
+        xs.forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+          .call(ctx, px, lit(hzs[i])))
       }
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.24
@@ -11072,32 +12889,44 @@ export const equaliser = (ui, opts = {}) => {
       // Purple for what is being touched: the band's own shape.
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.22
-      line((hz) => eqDb(band, hz), { fill: true })
+      line(chosenShape(), { fill: true })
       ctx.globalAlpha = 1
-    } else if (shown && band.follows && eqHasGain(band.shape)) {
+    } else if (shown && band.follows && eqCanFollow(band)) {
       // A band that follows the level: faint where it was set, dotted
       // where it goes at most. The curve itself is where it is now.
+      // On each curve it has a part in.
       ctx.strokeStyle = pen.soft
       ctx.lineWidth = 1.5
-      line((hz) => others(hz) + eqDb(band, hz))
-      ctx.setLineDash([2, 6])
-      line((hz) => others(hz) +
-        eqDb({ ...band, gain: band.gain + band.range }, hz))
-      ctx.setLineDash([])
+      curves.filter(({ of }) => of.includes(band.place)).forEach((curve) => {
+        line(instead(curve, band))
+        ctx.setLineDash([2, 6])
+        line(instead(curve, { ...band, gain: band.gain + band.range }))
+        ctx.setLineDash([])
+      })
     } else if (shown) {
       ctx.strokeStyle = pen.soft
       ctx.lineWidth = 1.5
       ctx.setLineDash([2, 6])
-      line((hz) => eqDb(band, hz))
+      line(chosenShape())
       ctx.setLineDash([])
     }
 
-    // What every band does together, as it is now.
-    ctx.strokeStyle = listening ? pen.soft : pen.ink
-    ctx.lineWidth = listening ? 1.5 : 2
-    ctx.globalAlpha = listening ? 0.5 : 1
-    line((hz) => eqCurve(now, hz))
+    // What every band does together, as it is now: a curve for each
+    // part where they are not done the same to. The part the chosen
+    // band works on is the one in ink, and with a band on both, all.
+    const own = shown && curves.some(({ place }) => place === band.place)
+      ? band.place
+      : null
+    const faint = ({ place }) => listening || tone?.open ||
+      (own !== null && place !== own)
+    ;[...curves].sort((a, b) => faint(b) - faint(a)).forEach((curve) => {
+      ctx.strokeStyle = faint(curve) ? pen.soft : pen.ink
+      ctx.lineWidth = faint(curve) ? 1.5 : 2
+      ctx.globalAlpha = listening || tone?.open ? 0.5 : 1
+      line(curve.db)
+    })
     ctx.globalAlpha = 1
+    says(curves)
 
     // The bands: a dot each, the chosen one larger and ringed.
     bands.forEach((one, i) => {
@@ -11105,6 +12934,8 @@ export const equaliser = (ui, opts = {}) => {
       const [across, up] = eqSpot({ ...now[i], on: true }, span)
       const [px, py] = [across * width, (1 - up) * height]
       const on = i === picked
+      const among = on || also.has(i)
+      const lit = held === picked && among
       drawn.push([px - 14, py - 14, px + 14, py + 14])
       if (one.bypass && !(listening && on)) {
         // Off, it keeps its place: a ring where its dot was.
@@ -11115,15 +12946,15 @@ export const equaliser = (ui, opts = {}) => {
         ctx.arc(px, py, on ? 8 : 5.5, 0, Math.PI * 2)
         ctx.fill()
         ctx.stroke()
-        if (on) {
+        if (among) {
           ctx.lineWidth = 1.5
           ctx.beginPath()
-          ctx.arc(px, py, 13, 0, Math.PI * 2)
+          ctx.arc(px, py, on ? 13 : 11, 0, Math.PI * 2)
           ctx.stroke()
         }
         return
       }
-      if (listening && !on) {
+      if ((listening && !on) || tone?.open) {
         ctx.fillStyle = pen.soft
         ctx.globalAlpha = 0.45
         ctx.beginPath()
@@ -11132,7 +12963,7 @@ export const equaliser = (ui, opts = {}) => {
         ctx.globalAlpha = 1
         return
       }
-      if (on && moved[i]) {
+      if (on && moved[i] && !one.stands) {
         // How far it has moved, as a stem from where it was set.
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 3
@@ -11142,32 +12973,145 @@ export const equaliser = (ui, opts = {}) => {
         ctx.stroke()
       }
       eqDot(ctx, one.place, [px, py], on ? 9 : 7,
-        on && (held === i || listening) ? pen.accent : pen.ink,
+        lit || (on && listening) ? pen.accent : pen.ink,
         token('--glass'))
-      if (on && held !== i && !listening) {
+      if (among && !lit && !listening) {
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 1.5
         ctx.beginPath()
-        ctx.arc(px, py, 13, 0, Math.PI * 2)
+        ctx.arc(px, py, on ? 13 : 11, 0, Math.PI * 2)
         ctx.stroke()
       }
     })
+
+    // A tone being matched: what is asked at each pitch as a dotted line,
+    // nothing where there is nothing to go by, the curve of the bands that
+    // come nearest over it, and a ring for each of them.
+    if (made) {
+      ctx.strokeStyle = pen.ink
+      ctx.lineWidth = 2
+      const tallness = toneHz.map((hz, i) => [x(hz), made.target[i]])
+      ctx.setLineDash([1, 6])
+      ctx.beginPath()
+      tallness.forEach(([px, db], i) => {
+        if (db === null) return
+        const from = i && tallness[i - 1][1] !== null
+        ;(from ? ctx.lineTo : ctx.moveTo).call(ctx, px, y(db))
+      })
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.beginPath()
+      made.line.forEach((db, i) => (i ? ctx.lineTo : ctx.moveTo)
+        .call(ctx, x(toneHz[i]), y(db)))
+      ctx.stroke()
+      made.bands.forEach((band) => {
+        const [across, up] = eqSpot({ ...band, on: true, place: 0 }, span)
+        const [px, py] = [across * width, (1 - up) * height]
+        ctx.fillStyle = token('--glass')
+        ctx.beginPath()
+        ctx.arc(px, py, 6, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+        drawn.push([px - 10, py - 10, px + 10, py + 10])
+      })
+    }
+
+    // The peaks that can be taken: a ring on each, and by the one that
+    // is pointed at, its note.
+    grab?.peaks.forEach((peak, i) => {
+      const [px, py] = peakAt(peak, width, height)
+      const near = i === grab.at
+      ctx.strokeStyle = pen.ink
+      ctx.lineWidth = near ? 2 : 1.5
+      ctx.beginPath()
+      ctx.arc(px, py, near ? 9 : 6, 0, Math.PI * 2)
+      ctx.stroke()
+      drawn.push([px - 10, py - 10, px + 10, py + 10])
+    })
+
+    // The box being drawn round some of them, which is what is touched.
+    if (box?.open) {
+      const [[ax, ay], [bx, by]] = [box.from, box.to]
+      const sides = [Math.min(ax, bx), Math.min(ay, by),
+        Math.abs(bx - ax), Math.abs(by - ay)]
+      ctx.fillStyle = ctx.strokeStyle = pen.accent
+      ctx.lineWidth = 1
+      ctx.globalAlpha = 0.1
+      ctx.fillRect(...sides)
+      ctx.globalAlpha = 1
+      ctx.strokeRect(...sides)
+    }
+
+    // Which part each curve is of, in words by it, where the curves are
+    // furthest apart and nothing else is drawn.
+    const nameCurves = () => {
+      ctx.font = `500 11px ${font}`
+      const names = curves.map((curve) => EQ_PLACES[curve.place])
+      const wide = names.map((name) => ctx.measureText(name).width)
+      const at = curves.map(({ db }) => db.map(y))
+      const boxOf = (k, i, over) => {
+        const [left, foot] = [xs[i] - wide[k] / 2,
+          at[k][i] + (over > 0 ? -7 : 16)]
+        return [left, foot - 10, left + wide[k], foot + 2]
+      }
+      const free = (k, i, over) => {
+        const [l, t, r, b] = boxOf(k, i, over)
+        return l > 4 && t > 2 && r < width - 4 && b < height - foot - 18 &&
+          drawn.every(([dl, dt, dr, db]) =>
+            r < dl || l > dr || b < dt || t > db) &&
+          at.every((ys) => ys.every((py, j) =>
+            xs[j] < l - 3 || xs[j] > r + 3 || py < t || py > b))
+      }
+      // No further apart than the picture is tall: past its edge there
+      // is no telling, and nowhere to stand.
+      const seen = curves.map(({ db }) =>
+        db.map((v) => clamp(v, -span, span)))
+      eqNamesAt(seen, free).forEach((spot, k) => {
+        if (!spot) return
+        const box = boxOf(k, ...spot)
+        ctx.fillStyle = faint(curves[k]) ? pen.soft : pen.ink
+        ctx.fillText(names[k], box[0], box[3] - 2)
+        drawn.push(box)
+      })
+    }
 
     // The button over the picture goes where nothing is, the pill
     // counted before it is drawn: it is clamped to the picture, so
     // where it will be is known.
     const place = (pill) => {
+      if (pill) drawn.push(pill)
+      if (curves.length > 1) nameCurves()
       if (!grow) return
-      const [left, top] = eqClear(pill ? [...drawn, pill] : drawn,
-        [width, height], grow.offsetWidth || 36)
+      const [left, top] = eqClear(drawn,
+        [width, height - foot], grow.offsetWidth || 36)
       const at = `${Math.round(left)}px ${Math.round(top)}px`
       if (grow.dataset.at === at) return
       grow.dataset.at = at
       grow.style.left = `${Math.round(left)}px`
       grow.style.top = `${Math.round(top)}px`
     }
+    const pillOf = (said, [px, py], held) => {
+      ctx.font = `600 12px ${font}`
+      const wide = ctx.measureText(said).width + 26
+      const [left, top] = eqPillAt([px, py], wide, [width, height - foot],
+        drawn[0] && words ? drawn[0].slice(2) : [0, 0])
+      place([left, top, left + wide, top + PILL_TALL])
+      ctx.fillStyle = held ? pen.accent : token('--g-pill')
+      ctx.beginPath()
+      ctx.roundRect(left, top, wide, PILL_TALL, 12)
+      ctx.fill()
+      ctx.fillStyle = held ? token('--glass') : pen.ink
+      ctx.font = `600 12px ${font}`
+      ctx.fillText(said, left + 13, top + 16)
+    }
+    if (grab?.peaks.length) {
+      const peak = grab.peaks[grab.at]
+      pillOf(`${eqSaysHz(peak.hz)}  ${eqNote(peak.hz)}`,
+        peakAt(peak, width, height), false)
+      return
+    }
     // What the chosen band is, in a pill over it.
-    if (!shown) {
+    if (!shown || tone?.open) {
       place(null)
       return
     }
@@ -11175,45 +13119,64 @@ export const equaliser = (ui, opts = {}) => {
     const isHeld = listening || (held === picked && !band.bypass)
     const down = Math.abs(moved[picked]) >= 0.05
     const named = `Band ${order.indexOf(picked) + 1}`
+    const more = also.size ? `and ${also.size} more` : ''
     const said = listening
       ? (heardHow() === 'change'
           ? `Hearing what ${named.toLowerCase()} changes`
           : eqHearSays(band))
       : (isHeld
-          ? [eqSaysHz(band.hz),
-              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '']
+          ? [eqSaysHz(band.hz), eqNote(band.hz),
+              eqHasGain(band.shape) ? eqSaysDb(band.gain) : '', more]
               .filter(Boolean).join('  ')
           : (down
-              ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
+              ? `${band.stands ? 'Up to ' : ''}` +
+                `${Math.abs(moved[picked]).toFixed(1)} dB ` +
                 `${moved[picked] < 0 ? 'down' : 'up'} now`
-              : (band.bypass ? `${named}, off` : named)))
-    ctx.font = `600 12px ${font}`
-    const pill = ctx.measureText(said).width + 26
+              : [`${named}${band.bypass ? ', off' : ''}`, more]
+                  .filter(Boolean).join(' ')))
     // By its dot, so the two are read together.
     const [across, up] = eqSpot({ ...now[picked], on: true }, span)
-    const [left, top] = eqPillAt([across * width, (1 - up) * height], pill,
-      [width, height])
-    place([left, top, left + pill, top + PILL_TALL])
-    ctx.fillStyle = isHeld ? pen.accent : token('--g-pill')
-    ctx.beginPath()
-    ctx.roundRect(left, top, pill, PILL_TALL, 12)
-    ctx.fill()
-    ctx.fillStyle = isHeld ? token('--glass') : pen.ink
-    ctx.fillText(said, left + 13, top + 16)
+    pillOf(said, [across * width, (1 - up) * height], isHeld)
   }
-  const pic = picture(ui, draw, {
-    label: opts.label ?? 'The equaliser: the sound coming out as columns, ' +
-      'a dash where each stood going in, the curve over them, and a dot ' +
-      'for each band. Drag a dot to move its band, ' +
-      'double-click the glass to add one there'
-  })
+  // What is drawn, for who cannot see it: which parts have a curve.
+  const says = (curves) => {
+    const said = tone?.open
+      ? (tone.found
+          ? 'What would make the one sound stand like the other as a ' +
+            `dotted line, and over it what ${tone.found.bands.length} ` +
+            'bands would do'
+          : 'Nothing to match yet')
+      : curves.length > 1
+        ? `A curve each for ${curves.map(({ place }) =>
+          EQ_PLACES[place]).join(', ')}`
+        : 'One curve for all of the sound'
+    if (pic.getAttribute('aria-description') !== said) {
+      pic.setAttribute('aria-description', said)
+    }
+  }
+  const label = opts.label ?? 'The equaliser: the sound coming out as ' +
+    'columns, a dash where each stood going in, the curve over them, and ' +
+    'a dot for each band. Drag a dot to move its band, ' +
+    'double-click the glass to add one there'
+  const pic = picture(ui, draw, { label })
   pic.classList.add('kit-eq-picture')
   pic.dataset.drag = 'true'
+  // The keyboard works it too, so it is a place to stand.
+  pic.setAttribute('role', 'application')
+  pic.tabIndex = 0
+  // The foot says how it is worked while it is pointed at.
+  const worked = 'Drag a dot to move it. Double-click to add one. ' +
+    'Shift-click them, or draw a box, to choose several.'
+  pic.addEventListener('pointerenter', () => tone?.open
+    ? ui.hint?.('What is asked, and what the bands would do', 'Dotted, the ' +
+      'difference between the two sounds; the line is the bands.')
+    : ui.hint?.('The bands', worked))
+  pic.addEventListener('pointerleave', () => ui.hint?.())
   // With `opts.grow`, a button over the picture gives it the whole
   // window: the sheet keeps its row and puts its numbers away. It
   // has no ground of its own, so nothing is hidden behind it, and it
   // stands wherever nothing is drawn (`eqClear`).
-  const app = () => document.getElementById('app')
+  const app = () => homeEl()
   const full = () => app()?.dataset.full === 'true'
   const grown = (on) => {
     if (on) app().dataset.full = 'true'
@@ -11231,8 +13194,10 @@ export const equaliser = (ui, opts = {}) => {
       'aria-pressed': 'false',
       'aria-label': 'The picture, as large as the window',
       onclick: () => grown(!full())
-    }, icon('grow')), () =>
-      ({ title: grow.getAttribute('aria-label'), text: '' }))
+    }, icon('grow')), (help) => ({
+      title: grow.getAttribute('aria-label'),
+      text: help ? 'Press again, or Escape, for it as it was.' : ''
+    }))
     : null
   if (grow) {
     // A press on it is not a press on the picture under it.
@@ -11240,8 +13205,111 @@ export const equaliser = (ui, opts = {}) => {
       grow.addEventListener(name, (event) => event.stopPropagation()))
     pic.append(grow)
     window.addEventListener('keydown', (event) => {
-      if (event.key === 'Escape' && full() && alone < 0) grown(false)
+      if (event.key === 'Escape' && full() && !event.defaultPrevented) {
+        event.preventDefault()
+        grown(false)
+      }
     })
+  }
+
+  // Whether a band is chosen that goes by the sidechain. Where a
+  // plugin has equalisers round it, what it follows is its own affair.
+  const listensToKey = () => {
+    const band = picked >= 0 ? read(picked) : null
+    return Boolean(opts.key && set === 'eq' && band?.on && band.follows &&
+      band.keyed && !band.bypass && eqCanFollow(band))
+  }
+  const pianoTall = (width, height) => (prefs.piano === 'Shown' &&
+    height >= PIANO_ROOM &&
+    width / (midiOf(EQ_TO) - midiOf(EQ_FROM)) >= PIANO_LEAST
+    ? PIANO
+    : 0)
+  const peakAt = ({ hz, db }, width, height) => [
+    eqAcross(hz) * width, height * (1 - 0.8 * clamp(1 + db / SOUND_DB))
+  ]
+
+  // ---- the words over it: the sound held still, and one of its peaks
+  // taken for a band. Ways of looking, so none of it is saved.
+  const wordly = (name, about, onclick) => helped(h('button', {
+    type: 'button', 'aria-pressed': 'false', onclick
+  }, name), name, about)
+  const freezer = wordly('Freeze', 'Holds the sound in the picture as it is ' +
+    'now, to look at and to set bands by. What is heard goes on, and the ' +
+    'curve still moves. Press again to let it go.', () => {
+    const on = !still || Boolean(grab)
+    grab = null
+    hold(on)
+    tell()
+  })
+  const grabber = wordly('Grab a peak', 'Marks where the sound stands out. ' +
+    'Press one of them to put a narrow band there, and drag as you press to ' +
+    'turn it up or down. From the keyboard, the arrows go from one to the ' +
+    'next and Enter takes it. Escape leaves it.', () => reach(!grab))
+  const matcher = wordly('Match tone', 'Sets bands so that this sound ' +
+    'stands like another at every pitch: one on the sidechain, or one that ' +
+    'came in here a moment ago. How loud the two are makes no difference. ' +
+    'The bands are shown before they are placed.', () => match(!tone.open))
+  const wordSaid = h('span.kit-eq-said', { 'aria-live': 'polite' })
+  const words = opts.sound
+    ? null
+    : h('div.kit-eq-words', {
+      role: 'group', 'aria-label': 'The sound in the picture'
+    }, freezer, grabber, ...(tone ? [matcher] : []), wordSaid)
+  // While a peak is looked for the sound stands still under the hand,
+  // and goes on after if it did before.
+  const reach = (on) => {
+    if (on === Boolean(grab)) return
+    if (on && tone?.open) match(false)
+    if (on) {
+      const was = Boolean(still)
+      if (!was) hold(true)
+      const peaks = eqPeaks(still.sound?.after)
+      const most = Math.max(...peaks.map(({ over }) => over))
+      grab = { peaks, was, at: peaks.findIndex(({ over }) => over === most) }
+      if (peaks.length) pic.focus({ preventScroll: true })
+    } else {
+      if (!grab.was) hold(false)
+      grab = null
+    }
+    tell()
+  }
+  // The sidechain at every pitch, or for a plugin that says no more of
+  // it, what is followed in coarser steps.
+  const keyNow = () => {
+    const { signal } = store.get()
+    return (still ? still.key : soundOf(signal)?.key ?? signal?.followed) ?? []
+  }
+  const showWords = () => {
+    if (!words) return
+    const listens = listensToKey()
+    const says = tone?.open
+      ? ''
+      : grab
+        ? (grab.peaks.length ? '' : 'No peak stands out')
+        : (!listens
+            ? ''
+            : (keyNow().some((db) => db !== null)
+                ? 'The stepped line is the sidechain'
+                : 'The sidechain is silent'))
+    if (tone) {
+      matcher.setAttribute('aria-pressed', String(tone.open))
+      matcher.disabled = !tone.open && eqFree(all()) < 0
+    }
+    freezer.setAttribute('aria-pressed', String(Boolean(still && !grab)))
+    grabber.setAttribute('aria-pressed', String(Boolean(grab)))
+    grabber.disabled = !grab && eqFree(all()) < 0
+    if (wordSaid.textContent !== says) wordSaid.textContent = says
+    wordSaid.hidden = !says
+  }
+  watchers.add(showWords)
+  if (words) {
+    // A press on them is not one on the picture, unless a dot is there.
+    words.addEventListener('pointerdown', (event) => {
+      if (under(event) < 0) event.stopPropagation()
+    })
+    ;['dblclick', 'contextmenu'].forEach((name) =>
+      words.addEventListener(name, (event) => event.stopPropagation()))
+    pic.append(words)
   }
 
   // Where the pointer is on the picture, in its own pixels whatever
@@ -11259,56 +13327,168 @@ export const equaliser = (ui, opts = {}) => {
     return eqNearest(bands, eqSpan(bands), ...where(event))
   }
   let drag = null
-  pic.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return
-    const n = under(event)
+  // A box being drawn from an empty place: `keep` is what was chosen
+  // and stays so, with Shift, and `open` whether it is a box yet and
+  // not a press.
+  let box = null
+  // The peak within reach of the pointer, or -1.
+  const peakUnder = (event) => {
+    const [[px, py], [width, height]] = where(event)
+    const [far, i] = (grab?.peaks ?? []).map((peak, i) => {
+      const [x, y] = peakAt(peak, width, height)
+      return [Math.hypot(px - x, py - y), i]
+    }).sort(([a], [b]) => a - b)[0] ?? [Infinity, -1]
+    return far <= PEAK_REACH ? i : -1
+  }
+  // Puts a band on a peak. It is one step with the drag that follows,
+  // which starts at once: `drag.made` is how all of it was before.
+  const takePeak = (i, from = null) => {
+    const n = eqFree(all())
     if (n < 0) return
+    const { hz } = grab.peaks[i]
+    session.rest()
+    const began = session.begun()
+    const fields = fresh(n, { shape: BELL, hz, gain: 0, q: PEAK_Q })
+    const befores = Object.keys(fields).map((field) => at(n, field))
+      .map(({ index, value }) => ({ index, before: value }))
+    const batch = moveAll([[n, fields]])
     pick(n)
-    // Alt and a click is the band's power button.
-    if (event.altKey) {
-      bypass(n)
+    if (!from) {
+      session.record({ batch }, began)
+      reach(false)
       return
     }
-    const band = read(n)
-    // Listened to, a dot moves across only: its gain is not what is
-    // being looked for.
-    const handles = [at(n, 'hz'),
-      eqHasGain(band.shape) && alone !== n ? at(n, 'gain') : null]
-    const moving = handles.filter(Boolean)
-    const [[px, py], [width, height]] = where(event)
-    drag = {
-      n, handles, moving, px, py, width, height, band,
-      span: eqSpan(all()),
-      before: moving.map((handle) => handle.value)
+    drag = { n, ...from, clicked: null, going: null, made: { befores, began } }
+    takeUp()
+    // What is touched stays under the hand until it is let go.
+    grab.peaks = []
+  }
+  pic.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || tone?.open) return
+    if (grab) {
+      const i = peakUnder(event)
+      if (i >= 0) {
+        const [[px, py], [width, height]] = where(event)
+        pic.setPointerCapture(event.pointerId)
+        takePeak(i, { px, py, width, height })
+        return
+      }
+      reach(false)
     }
+    const n = under(event)
+    const [[px, py], [width, height]] = where(event)
+    if (n < 0) {
+      const keep = event.shiftKey ? members() : []
+      box = { from: [px, py], to: [px, py], keep, open: false }
+      pic.setPointerCapture(event.pointerId)
+      return
+    }
+    // Alt and a click is the band's power button.
+    if (event.altKey) {
+      if (!members().includes(n)) pick(n)
+      bypass()
+      return
+    }
+    // With Shift a click chooses one more or lets one go, and a drag is
+    // a fine one: which it is, is known when it moves or is let go.
+    const chosenNow = members()
+    const among = chosenNow.includes(n)
+    const clicked = event.shiftKey
+      ? () => toggle(n)
+      : (chosenNow.length > 1 ? () => pick(n) : null)
+    drag = { n, px, py, width, height, clicked, going: null }
     pic.setPointerCapture(event.pointerId)
     session.rest()
-    moving.forEach((handle) => post({ type: 'begin', id: handle.row.id }))
+    if (event.shiftKey && !among) return
+    // Pressed among several it leads them, and all of them go.
+    if (among) choose([n, ...chosenNow.filter((one) => one !== n)])
+    else pick(n)
     ui.touch(at(n, 'hz').row.key)
   })
+  // Listened to, dots move across only: their gain is not what is being
+  // looked for.
+  // A setting of a band just made is let go of with no step of its own.
+  const apart = (handle) => ({
+    begin: () => post({ type: 'begin', id: handle.row.id }),
+    move: (value) => handle.move(value),
+    end: () => post({ type: 'end', id: handle.row.id })
+  })
+  const takeUp = () => {
+    const { n } = drag
+    if (!members().includes(n)) pick(n)
+    const fields = alone >= 0 || !members().some((one) => takes('gain', one))
+      ? ['hz']
+      : ['hz', 'gain']
+    const going = fields.map((field) => [field, drag.made
+      ? apart(at(n, field))
+      : together(field)])
+    going.forEach(([, one]) => one.begin())
+    drag.going = Object.fromEntries(going)
+    drag.band = read(n)
+    drag.span = eqSpan(all())
+    ui.touch(at(n, 'hz').row.key)
+  }
+  // How far a press goes before it is a drag, in pixels.
+  const DRAGS = 3
   pic.addEventListener('pointermove', (event) => {
-    if (!drag) return
-    const [[px, py]] = where(event)
+    const [[px, py], [width, height]] = where(event)
+    if (box) {
+      box.to = [clamp(px, 0, width), clamp(py, 0, height)]
+      const [ax, ay] = box.from
+      box.open = box.open || Math.hypot(px - ax, py - ay) > DRAGS
+      if (!box.open) return
+      const bands = all()
+      const inside = eqInBox(bands, eqSpan(bands), box.from, box.to,
+        [width, height])
+      const those = [...new Set([...box.keep, ...inside])]
+      choose(those.length ? those : [picked])
+      return
+    }
+    if (!drag) {
+      const i = grab ? peakUnder(event) : -1
+      if (i < 0 || i === grab.at) return
+      grab.at = i
+      tell()
+      return
+    }
+    if (!drag.going) {
+      if (Math.hypot(px - drag.px, py - drag.py) <= DRAGS) return
+      takeUp()
+    }
     // Shift is a tenth of the speed; Ctrl keeps the pitch.
     const by = isFine(event) ? 0.1 : 1
-    const [hz, gain] = drag.handles
+    const [hz, gain] = [at(drag.n, 'hz'), at(drag.n, 'gain')]
     const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
-      hz.move(normOf(hz.row, eqHz(across)))
+      drag.going.hz.move(normOf(hz.row, eqHz(across)))
     }
-    gain?.move(normOf(gain.row, clamp(drag.band.gain +
+    drag.going.gain?.move(normOf(gain.row, clamp(drag.band.gain +
       (drag.py - py) / drag.height * 2 * drag.span * by, -30, 30)))
   })
-  const drop = () => {
+  const drop = (event) => {
+    if (box) {
+      // A press on nothing lets several go and leaves the one shown.
+      if (!box.open && !box.keep.length && also.size) choose([picked])
+      box = null
+      tell()
+      return
+    }
     if (!drag) return
-    const { moving, before } = drag
+    const { going, clicked, made } = drag
     drag = null
-    moving.forEach((handle) => post({ type: 'end', id: handle.row.id }))
-    session.record({
-      batch: moving.map((handle, i) => ({
-        index: handle.index, before: before[i], after: handle.value
-      })).filter((move) => move.before !== move.after)
-    })
+    if (going) {
+      Object.values(going).forEach((one) => one.end())
+      if (made) {
+        // One step, from before it was there to where it was left.
+        const { values } = store.get()
+        session.record({
+          batch: made.befores
+            .map((move) => ({ ...move, after: values[move.index] }))
+            .filter((move) => move.before !== move.after)
+        }, made.began)
+        reach(false)
+      }
+    } else if (event.type === 'pointerup') clicked?.()
     ui.touch(null)
   }
   pic.addEventListener('pointerup', drop)
@@ -11316,6 +13496,7 @@ export const equaliser = (ui, opts = {}) => {
   // A double-click on a dot puts its gain back to nothing; on the
   // glass it adds a band there.
   pic.addEventListener('dblclick', (event) => {
+    if (tone?.open) return
     const n = under(event)
     const [[px, py], [width, height]] = where(event)
     if (n >= 0) {
@@ -11325,37 +13506,71 @@ export const equaliser = (ui, opts = {}) => {
     add(eqHz(px / width), eqGain(1 - py / height, eqSpan(all())))
   })
   pic.addEventListener('wheel', (event) => {
-    const n = under(event)
+    const n = tone?.open ? -1 : under(event)
     if (n < 0) return
     event.preventDefault()
-    const q = at(n, 'q')
+    // Over one of several it is the width of them all.
+    const q = members().includes(n) ? chosen('q') : at(n, 'q')
     const by = notchOf(event)
     if (by && !drag) {
       q.turn(normOf(q.row, clamp(q.plain * 1.12 ** by, 0.1, 40)))
     }
   }, { passive: false })
   pic.addEventListener('contextmenu', (event) => {
-    const n = under(event)
+    const n = tone?.open ? -1 : under(event)
     if (n < 0) return
     event.preventDefault()
-    pick(n)
-    const shape = at(n, 'shape')
+    if (!members().includes(n)) pick(n)
+    const shape = chosen('shape')
+    const count = members().length
     popup([
       ...EQ_SHAPES.map((name, i) => [
         name, i === shape.plain ? 'chosen' : 'blank', '',
         () => shape.set(i / (EQ_SHAPES.length - 1))
       ]),
-      ['Take this band away', 'close', '', () => remove(n)]
+      [awaySays(count), 'close', '', () => remove()]
     ], [event.clientX, event.clientY])
+  })
+  // The keys, with the picture the place they are on: the arrows move
+  // what is chosen as they move a number, and with Ctrl go from band to
+  // band, or with Shift too choose one more.
+  const [moveHz, moveGain] = ['hz', 'gain'].map((field) => chosen(field))
+  pic.addEventListener('keydown', (event) => {
+    if (event.target !== pic || tone?.open) return
+    const mod = event.ctrlKey || event.metaKey
+    const by = ARROWS[event.key]
+    if (grab?.peaks.length && (by || event.key === 'Enter')) {
+      event.preventDefault()
+      if (!by) return takePeak(grab.at)
+      const { length } = grab.peaks
+      grab.at = (grab.at + by + length) % length
+      return tell()
+    }
+    const does = {
+      a: mod && (() => choose([
+        ...new Set([...members(), ...eqOrder(all())])])),
+      Enter: () => bypass(),
+      Delete: () => remove(),
+      Backspace: () => remove()
+    }[event.key]
+    const upright = event.key === 'ArrowUp' || event.key === 'ArrowDown'
+    if (!does && !by) return
+    event.preventDefault()
+    if (does) return does()
+    if (mod) return step(by, event.shiftKey)
+    if (picked < 0) return
+    const handle = upright ? moveGain : moveHz
+    if (upright && !members().some((n) => takes('gain', n))) return
+    handle.press(nudged(handle.row, handle.value, by, isFine(event)))
   })
 
   // ---- the row: which band, and the part it works on
   const bandSaid = h('span')
-  const bandPill = opener('', 'Choose a band', () => {
+  const bandPill = opener('.kit-eq-which', 'Choose a band', () => {
     const bands = all()
     chooseFrom(bandPill, 'The bands', [
       ...eqOrder(bands).map((n, i) => ({
-        chosen: n === picked,
+        chosen: members().includes(n),
         run: () => pick(n),
         faint: bands[n].bypass,
         aside: at(n, 'bypass')
@@ -11367,7 +13582,7 @@ export const equaliser = (ui, opts = {}) => {
                 'aria-label': says(),
                 'aria-pressed': String(!bands[n].bypass),
                 onclick: () => {
-                  bypass(n)
+                  bypass([n])
                   const off = read(n).bypass
                   power.setAttribute('aria-pressed', String(!off))
                   power.setAttribute('aria-label', says())
@@ -11394,6 +13609,8 @@ export const equaliser = (ui, opts = {}) => {
     ])
   })
   bandPill.append(bandSaid, icon('chevron'))
+  helped(bandPill, 'The bands', 'Every band there is, to choose one or to ' +
+    'turn it off, and a place to add one.')
   const place = chosen('place')
   const partSaid = h('span.kit-eq-part')
   const partPill = opener('', 'The part of the sound this band works on', () =>
@@ -11407,18 +13624,26 @@ export const equaliser = (ui, opts = {}) => {
         ]
       })), { right: true }))
   partPill.append(partSaid, icon('chevron'))
+  helped(partPill, 'Part of the sound', 'Both sides, one of them, the middle ' +
+    'or the sides: this band works on that alone.')
   hinted(partPill, ui, place, false)
   const tabs = ['Band', 'Level'].map((name) => h('button.kit-option', {
     type: 'button',
     onclick: () => { view = name.toLowerCase(); tell() }
   }, name))
-  const tabGroup = h('div.kit-options', {
+  const tabGroup = helped(h('div.kit-options', {
     role: 'group', 'aria-label': 'What is shown for this band'
-  }, tabs)
-  const adder = roundButton('plus', 'Add a band', () => add())
-  const remover = roundButton('bin', 'Take this band away', () => remove())
-  const before = roundButton('prev', 'The band before', () => step(-1))
-  const after = roundButton('next', 'The band after', () => step(1))
+  }, tabs), 'What is shown', 'Band is its pitch, gain and width. Level is ' +
+    'how it follows how loud it is there.')
+  const adder = roundButton('plus', 'Add a band', () => add(),
+    'Puts one at 1 kHz with no gain. Double-click the picture to put one ' +
+    'where you point.')
+  const remover = roundButton('bin', 'Take this band away', () => remove(),
+    'Its settings go with it. Undo has it back.')
+  const before = roundButton('prev', 'The band before', () => step(-1),
+    'The next one down in pitch.')
+  const after = roundButton('next', 'The band after', () => step(1),
+    'The next one up in pitch.')
   const listener = roundButton('ears', 'Listen to this band alone',
     undefined, HEAR_HELP)
   listener.classList.add('kit-eq-hear')
@@ -11435,8 +13660,12 @@ export const equaliser = (ui, opts = {}) => {
     }
   }, title)
   const waysOf = { round: 'Round the band', change: 'What it changes' }
-  const wayButtons = Object.entries(waysOf)
-    .map(([name, title]) => [name, wayButton(name, title)])
+  const wayHelp = {
+    round: 'What sounds within the band, and nothing outside it.',
+    change: 'Only what the band adds or takes away.'
+  }
+  const wayButtons = Object.entries(waysOf).map(([name, title]) =>
+    [name, helped(wayButton(name, title), title, wayHelp[name])])
   const ways = h('span.kit-options.kit-eq-ways', {
     role: 'group', 'aria-label': 'What is heard while listening'
   }, wayButtons.map(([, button]) => button))
@@ -11445,10 +13674,12 @@ export const equaliser = (ui, opts = {}) => {
     'Alt and a click on its dot is the same')
   switcher.classList.add('kit-eq-switch')
   const hasSwitches = Boolean(at(0, 'bypass'))
-  const row = h('div.kit-eq-row', {},
+  const rowParts = [
     before, bandPill, after, adder, remover,
     h('span.kit-eq-gap'), tabGroup,
-    ...(hasSwitches ? [listener, switcher] : []), partPill)
+    ...(hasSwitches || set === KEY_EQ ? [listener] : []),
+    ...(hasSwitches ? [switcher] : []), partPill]
+  const row = h('div.kit-eq-row', {}, rowParts)
 
   // ---- the numbers: the band's own, and how it follows the level
   const made = {
@@ -11458,21 +13689,27 @@ export const equaliser = (ui, opts = {}) => {
     ring: value(chosen('q'), { ui, title: 'Ring' }),
     slope: menu(chosen('slope'), {
       ui,
-      says: (text) => {
-        const [number, unit] = parts(text)
-        return [number, h('span.kit-unit', {}, ` ${unit}`)]
-      }
+      says: withUnit
     }),
     shape: menu(chosen('shape'), { ui }),
-    // Only the bands in front of what is followed can be one.
-    ...(at(0, 'wall') ? { wall: menu(chosen('wall'), { ui }) } : {})
+    // One of a plugin's own says so in the foot.
+    ...(at(0, 'wall') && set === KEY_EQ
+      ? { wall: menu(chosen('wall'), { ui }) }
+      : {}),
+    ...(at(0, 'shelf') ? { bend: value(chosen('shelf'), { ui }) } : {})
   }
+  // The pitch as a note as well, drawn beside the name of the number
+  // (kit.css) and no part of that name.
+  const pitched = made.hz.querySelector('.kit-title')
   // Over or under the threshold sits among the numbers, written as
   // large as they are, so the foot has room for what it says.
+  const over = canMove
+    ? menu(chosen('below'), { ui, title: 'Moves when' })
+    : null
   const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
-    menu(chosen('below'), { ui, title: 'Moves when' })
+    over
   ]
   const empty = h('p.kit-eq-empty', {},
     'No bands yet. Double-click the glass to add one where you click, ' +
@@ -11491,15 +13728,55 @@ export const equaliser = (ui, opts = {}) => {
   // Where the sidechain a band listens to comes from: one for them
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
+  const keyFlag = opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null
+  // Whether it goes by each pitch in it and turns those that stand out.
+  const standsFlag = at(0, 'stands')
+    ? flag(chosen('stands'), { ui, title: 'Stands out' })
+    : null
   const footLevel = h('span.kit-eq-foot-level', {},
+    standsFlag,
     canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
-    linearFlag,
-    opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null,
-    keyFrom)
+    linearFlag, keyFlag, keyFrom)
   const follow = canMove
     ? flag(chosen('follows'), { ui, title: 'Follows level' })
     : h('span')
-  const foot = h('span.kit-eq-foot', {}, ways, footLevel, follow)
+  // A cut's wall and a tilt's straight line, and what each comes to.
+  const walled = at(0, 'wall') && set !== KEY_EQ
+    ? flag(chosen('wall'), { ui, title: 'Wall' })
+    : h('span')
+  const straightened = at(0, 'straight')
+    ? flag(chosen('straight'), { ui, title: 'Straight line' })
+    : h('span')
+  const comesTo = h('span.kit-eq-comes')
+  const foot = h('span.kit-eq-foot', {}, ways, footLevel, comesTo, walled,
+    straightened, follow)
+  // The gain worked out from the bands, with how much it is.
+  const gained = ui.p.auto_gain
+    ? flag(ui.p.auto_gain, { ui, title: 'Auto gain' })
+    : null
+  const gainSaid = h('span.kit-eq-gain')
+  gained?.querySelector('button').append(gainSaid)
+  const showGain = () => {
+    if (!gained) return
+    const db = eqMakeUp(eqLive(all()))
+    const says = ui.p.auto_gain.plain === 1 ? ` ${eqSaysDb(db)}` : ''
+    if (gainSaid.textContent !== says) gainSaid.textContent = says
+  }
+  const showShape = () => {
+    const band = picked >= 0 ? read(picked) : null
+    const says = band?.slope === EQ_WALL
+      ? eqWallSays(band.hz, linearNow())
+      : band?.slope === EQ_STRAIGHT
+        ? `${eqSaysDb(band.gain / 5)} an octave`
+        : ''
+    if (comesTo.textContent !== says) comesTo.textContent = says
+    comesTo.hidden = !says || view === 'level'
+  }
+  store.on((state, prev) => {
+    if (state.values === prev.values) return
+    showGain()
+    showShape()
+  })
 
   const show = () => {
     const bands = all()
@@ -11508,11 +13785,12 @@ export const equaliser = (ui, opts = {}) => {
     if (!bands[picked]?.on) picked = order[0] ?? -1
     const none = picked < 0
     const band = none ? null : bands[picked]
-    const canFollow = canMove && !none && eqHasGain(band.shape)
+    const canFollow = canMove && !none && eqCanFollow(band)
     if (!canFollow || !band.follows) view = 'band'
     bandSaid.textContent = none
       ? 'No bands'
       : `Band ${order.indexOf(picked) + 1} of ${order.length}`
+    pitched.dataset.note = none ? '' : eqNote(band.hz)
     partSaid.replaceChildren(...(none
       ? []
       : [partIcon(band.place), EQ_PLACES[band.place]]))
@@ -11522,13 +13800,26 @@ export const equaliser = (ui, opts = {}) => {
     adder.disabled = eqFree(bands) < 0
     // A band taken away from anywhere is no longer listened to.
     if (alone >= 0 && alone !== picked) hear(picked)
+    // Bands taken away from anywhere are no longer among those chosen.
+    ;[...also].filter((n) => !bands[n].on || n === picked)
+      .forEach((n) => also.delete(n))
+    const count = also.size + 1
+    if (!none && also.size) {
+      bandSaid.textContent = `${count} of ${order.length} bands`
+    }
+    remover.setAttribute('aria-label', awaySays(count))
+    const chosenSays = also.size
+      ? `${eqNamed(order.flatMap((n, i) =>
+          (members().includes(n) ? [i + 1] : [])))} are chosen. ${label}`
+      : label
+    pic.setAttribute('aria-label', chosenSays)
     const off = !none && band.bypass
     ;[listener, switcher].forEach((b) => { b.hidden = none })
     listener.setAttribute('aria-pressed', String(!none && alone === picked))
     switcher.setAttribute('aria-pressed', String(!off))
-    switcher.setAttribute('aria-label',
-      off ? 'This band is off' : 'This band is on')
-    values.dataset.off = String(off)
+    const these = also.size ? 'These bands are' : 'This band is'
+    switcher.setAttribute('aria-label', `${these} ${off ? 'off' : 'on'}`)
+    if (!tone?.open) values.dataset.off = String(off)
     // What listening goes by wears the colour of a thing held.
     const lit = !none && alone === picked
     ;[made.hz, made.q].forEach((el) => {
@@ -11539,25 +13830,46 @@ export const equaliser = (ui, opts = {}) => {
     tabGroup.hidden = !(canFollow && band.follows)
     tabs.forEach((tab) => tab.setAttribute('aria-pressed',
       String(tab.textContent.toLowerCase() === view)))
-    values.dataset.view = none ? 'none' : view
-    values.replaceChildren(...(none
-      ? [empty]
-      : (view === 'level'
-          ? level
-          : [...eqShows(band.shape, made.wall && band.slope === EQ_WALL)
-              .map((field) => made[field]), made.shape])))
+    if (!tone?.open) {
+      values.dataset.view = none ? 'none' : view
+      values.replaceChildren(...(none
+        ? [empty]
+        : (view === 'level'
+            ? level.filter((el) => el !== over || !band.stands)
+            : [...eqShows(band.shape,
+                at(0, 'wall') && band.slope === EQ_WALL, {
+                  straight: band.slope === EQ_STRAIGHT,
+                  bend: Boolean(made.bend) && band.slope === 12
+                }).flatMap((field) => made[field] ?? []), made.shape])))
+      values.dataset.many = String(view !== 'level' &&
+        values.children.length > 4)
+    }
+    walled.hidden = none || !isCut(band.shape)
+    straightened.hidden = none || band.shape !== TILT
+    showShape()
+    showGain()
     // Which way is heard shows while listening, where there are two.
-    ways.hidden = alone < 0 || linearNow()
+    ways.hidden = alone < 0 || wholeOnly()
     wayButtons.forEach(([name, button]) =>
       button.setAttribute('aria-pressed', String(name === how)))
     footLevel.hidden = view !== 'level'
-    if (linearFlag) linearFlag.hidden = ui.p.eq_phase.plain !== 1
+    // What stands out is heard in the band itself, and is done in frames
+    // that are linear already.
+    const stands = Boolean(band?.stands)
+    if (linearFlag) {
+      linearFlag.hidden = stands || ui.p.eq_phase.plain !== 1
+    }
+    if (keyFlag) keyFlag.dataset.away = String(stands)
+    if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow
   }
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere
   // (the host, undo, a preset) is shown too.
-  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall']
+  const WATCHED = [
+    'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
+    'slope', 'stands', 'keyed'
+  ]
   store.on((state, prev) => {
     if (state.values === prev.values) return
     const moved = Array.from({ length: count }, (_, n) => n).some((n) =>
@@ -11584,6 +13896,7 @@ export const equaliser = (ui, opts = {}) => {
     values,
     foot,
     phase: ui.p.eq_phase ? eqPhase(ui) : null,
+    gain: gained,
     pick,
     picked: () => picked,
     hear,
@@ -11639,10 +13952,16 @@ const eqPhase = (ui) => {
   })
   pill.setAttribute('aria-haspopup', 'dialog')
   pill.append(icon('wave'), said, icon('chevron'))
+  const standing = Array.from({ length: 24 }, (_, n) => n)
+    .filter((n) => ui.p[`eq${n + 1}_stands`])
   const show = () => {
     const linear = phase.plain === 1
     const ms = parseInt(length?.text ?? '0', 10)
-    said.textContent = eqPhaseSays(linear, ms)
+    const stands = standing.some((n) => {
+      const band = eqRead(ui, 'eq', n)
+      return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
+    })
+    said.textContent = eqPhaseSays(linear, ms, stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
       ui.p[`eq${n}_on`].plain === 1 && ui.p[`eq${n}_follows`].plain === 1)
@@ -11652,6 +13971,8 @@ const eqPhase = (ui) => {
   rows.forEach((handle) => handle.on(show))
   linears.forEach((n) => ['on', 'follows', 'linear'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
+  standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight']
+    .forEach((field) => ui.p[`eq${n + 1}_${field}`]?.on(show)))
   show()
   return tipped(pill, (help) => ({
     title: 'Phase and latency',
@@ -11693,6 +14014,7 @@ export const eitherSide = (ui, opts = {}) => {
     const button = h('button.kit-option.kit-eq-side', {
       type: 'button', onclick: () => show(open === set ? null : set)
     }, svg('0 0 28 20', h('path', { d: SIDE_LINES[set] })), name)
+    helped(button, name, `An equaliser on ${what}. Press again to put it away.`)
     return {
       set, what, eq, button, parts: [eq.picture, eq.row, eq.values, eq.foot]
     }

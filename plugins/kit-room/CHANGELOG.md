@@ -1,5 +1,43 @@
 # Kit Room: what changed
 
+## 0.10.0 (2026-12-27)
+
+- Set the room from a recorded one: drop an impulse response on the window, or press Match a room. Kit Room listens to it for a second or two, then sets how long each pitch rings, the size, the distance, the predelay, the walls and the tone to come as near as it can. It is one step to undo, and every setting is yours to move afterwards.
+- What was heard of the recording is drawn on the glass as a dotted line behind your own, with how far off yours is.
+- WAV, AIFF, FLAC, MP3, Ogg and M4A files are read. A sweep that has not been made into an impulse response is turned down, and the glass says so.
+- Times are set to a hundredth of a second, where they were set to a tenth, so a small room can be drawn as it is. A song you saved opens with the times it had.
+
+## 0.9.0 (2026-12-27)
+
+- The five times can stand at any pitch: drag a dot across as well as up and down, or type its pitch under Pitch. They keep a third of an octave apart.
+- Each of the five can reach as far as you like, from a narrow dip or ring at one pitch to a broad one: turn the wheel over its dot, or set it under Width. On Auto it runs straight to the ones beside it, as before.
+- Style, under Room: Clean, as before; Plate, a sheet of steel that is dense at once; Seventies, an early digital box, dark and grainy; and Eighties, a later one that is wide and turns slowly. Each rings for the times you set.
+- Your room can have walls: pick a Shape under Place (Box, Long, Fan, Round or Passage) and its first reflections come as they would in a room of that shape and size, as loud as you like. The glass shows the room from above while Place is open, and the sound and the walls can be dragged.
+- Distance, under Place: near, the sound's first echoes are clear and the room after them low; at 100% it is the room alone, as before.
+- Duck, under Ducking, turns the room down while the sound is there and lets it back up in the gaps. Gate shuts it a set time after the sound stops. Both follow the sound itself, so a quiet take is treated as a loud one is.
+- The room rings nearer to its line between the dots, within about a twentieth, which an ear can hardly tell. A song you saved will ring a very little differently between them.
+- The settings stand under six tabs, with Mix and Output always beside them, and the picture's line is what the room really does.
+- Fixed: once Size had been moved, the room cost up to three times what it should to run, until the plugin was started again.
+- Eleven more presets, plates, old boxes and rooms with walls among them.
+
+## 0.8.0 (2026-12-27)
+
+- Match catches up a second and a half after a big drop in level.
+- The presets Kit Room comes with are tagged by what they are for, and your own can be sorted into folders on disk. Rename a preset of your own where you tag it, and its tags go with its file when you send it to someone. Copy all the settings from the menu on the preset's name and paste them into another Kit Room, or drop a preset's file on the editor.
+- Fixed: with about thirty or more DAP plugins open at once on a busy Windows machine, one could bring the host down.
+- Every instance, in Settings and in the header where there is room, has all the DAP plugins that are open, up to 256, in the order of your tracks. Each has a small live picture of what goes in and what comes out, its level and its main settings: bypass one, or choose one to have all it has in front of you. Pin the ones you are working on, show them alone, and keep a set of them under a name.
+- A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. One of A and B can be copied to the other: right-click it, or press the button beside them where there is room.
+- Settings can have every DAP plugin render at Best, play at its lightest, or play with the least delay, whatever each one is set to, and each has its own choice back when you stop.
+- Teach your hardware once: in Settings, under Controllers, Keep these has every new instance start with the controllers this one follows. A button on your controller can turn a switch over, or go to the next in a list, with each press.
+- F11, or Full screen in Settings, gives the editor the whole screen. Escape brings it back.
+- Kit Room can have a theme of its own while every other plugin keeps theirs: Theme is for, in Settings. You can make a theme there too, with each colour seen as you pick it, or drop a theme's file on the editor to keep it and wear it.
+- Move one end of a link without the others: drag it with Alt held, or choose Move this one alone from its menu. It keeps the distance you leave it at, and still follows the rest.
+- The menu of a setting you have moved since its preset offers to put it back to what the preset has. What your host offers in groups opens there under each group's name, and the arrow keys walk the menu.
+- The bars of In and Out carry a small mark where the average over a third of a second is, beside the peak. The input counts clipped samples as the output does.
+- With help on, every button says what it does. The presets, their stars and tags, links and a Mix by bands said nothing before.
+- A panel taller than the sheet opens over the foot of the picture and no longer moves it, and one you widen opens wide the next time. Shut it and the keyboard is back on what opened it. An arrow key held down is one step to undo.
+- The VST3 no longer lets an old tail ring on when your host stops and starts it again.
+
 ## 0.7.0 (2026-12-26)
 
 - The window opens as large as you last left it, in any host.

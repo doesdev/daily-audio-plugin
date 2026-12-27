@@ -411,7 +411,7 @@ pub const fn eq_bands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
 
 /// How many bands the kit puts in front of what a plugin follows, for
 /// one that can narrow it (`KEY_FROM`).
-pub const KEY_BANDS: usize = 6;
+pub const KEY_BANDS: usize = kit_dsp::FOLLOW_BANDS;
 /// How many settings each is: the first of a band's, down to the part
 /// it works on. None of them follows a level: what they shape is
 /// itself what is followed.
@@ -535,6 +535,133 @@ pub const fn eq_linears<const N: usize>(set: EqSet, first_id: u32) -> [Param; N]
     let mut i = 0;
     while i < N {
         out[i] = eq_linear(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
+macro_rules! more_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$([
+            (concat!($set, $n, "_wall"), concat!($said, $n, " wall")),
+            (concat!($set, $n, "_straight"), concat!($said, $n, " straight line")),
+            (concat!($set, $n, "_shelf"), concat!($said, $n, " shelf width")),
+        ]),*]
+    };
+}
+const MORE: [[[(&str, &str); EQ_MORE]; EQ_BANDS]; 3] = [
+    more_names!(
+        "eq",
+        "Band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    more_names!(
+        "pre",
+        "Before, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    more_names!(
+        "post",
+        "After, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+];
+
+/// How many settings a band has in `eq_mores`: whether a cut is a wall,
+/// whether a tilt is a straight line, and how wide the bend of a shelf is,
+/// in that order, which is the order `kit_dsp::EqBand::with` takes them.
+pub const EQ_MORE: usize = 3;
+
+/// What bands could not do when the first of them shipped, as settings
+/// beside each band's own: each is nothing where it starts, and nothing
+/// to a band of another shape. They are not choices in the lists that
+/// shipped, since a list is saved as how far along it is. `N` is
+/// `EQ_MORE` for each band, from the first, ids counting up from
+/// `first_id`.
+pub const fn eq_mores<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N.is_multiple_of(EQ_MORE) && N <= EQ_MORE * EQ_BANDS);
+    let mut out = [eq_more(set, first_id, 1, 0); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_more(set, first_id + i as u32, i / EQ_MORE + 1, i % EQ_MORE);
+        i += 1;
+    }
+    out
+}
+
+const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
+    let (key, title) = MORE[of_a_plugin(set)][n - 1][k];
+    match k {
+        0 => toggle(id, key, title, group(set), false)
+            .short("Wall")
+            .about("A cut falls as steeply as can be: all that is three semitones past it is gone, whatever its slope says. It rings at its pitch for about 57 turns of it"),
+        1 => toggle(id, key, title, group(set), false)
+            .short("Straight")
+            .about("A tilt is one straight line across the whole range, a fifth of its gain for every octave. It does not follow the level"),
+        _ => range(id, key, title, group(set), (0.2, 2.0, 0.71), "Q")
+            .skew(2.0)
+            .step(0.01)
+            .decimals(2)
+            .short("Width")
+            .about("How narrow the bend of a 12 dB an octave shelf is: higher is sharper, with a dip on one side of it and a rise on the other"),
+    }
+}
+
+macro_rules! stands_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$((concat!($set, $n, "_stands"), concat!($said, $n, " stands out"))),*]
+    };
+}
+const STANDS: [[(&str, &str); EQ_BANDS]; 3] = [
+    stands_names!(
+        "eq",
+        "Band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    stands_names!(
+        "pre",
+        "Before, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    stands_names!(
+        "post",
+        "After, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+];
+
+/// Whether band `n` (from 1), when it follows the level, turns only what
+/// stands out in it. What it says goes in `kit_dsp::EqDynamic::stands`,
+/// for a plugin that has a `kit_dsp::EqStands` after its equaliser. That
+/// is late, so a plugin that offers this tells the host so while a band
+/// asks for it, and starts again when one first does or the last stops.
+pub const fn eq_stand(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1];
+    toggle(id, key, title, group(set), false)
+        .short("Stands out")
+        .about("This band follows each pitch in it by itself, and turns only those that stand out from what is round them. About 100 ms late, for as long as any band is set so")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_stands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_stand(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_stand(set, first_id + i as u32, i + 1);
         i += 1;
     }
     out
@@ -714,6 +841,48 @@ mod tests {
         assert!(
             matches!(render.kind, crate::param::Kind::List(names) if names == ["Best", "As playing"])
         );
+    }
+
+    #[test]
+    fn what_bands_gained_later_is_beside_them_and_nothing_until_it_is_set() {
+        let two: [Param; 2 * EQ_MORE] = eq_mores(EqSet::Main, 840);
+        let said: Vec<_> = two.iter().map(|p| (p.key, p.id)).collect();
+        assert_eq!(
+            said,
+            [
+                ("eq1_wall", 840),
+                ("eq1_straight", 841),
+                ("eq1_shelf", 842),
+                ("eq2_wall", 843),
+                ("eq2_straight", 844),
+                ("eq2_shelf", 845),
+            ]
+        );
+        assert_eq!(two[5].title, "Band 2 shelf width");
+        let at = |i: usize| two[i].default as f32;
+        for shape in [
+            kit_dsp::EqShape::LowCut,
+            kit_dsp::EqShape::Tilt,
+            kit_dsp::EqShape::HighShelf,
+        ] {
+            let band = kit_dsp::EqBand {
+                shape,
+                ..kit_dsp::EqBand::default()
+            };
+            assert_eq!(band.with(at(0) > 0.5, at(1) > 0.5, at(2)), band);
+        }
+        let last: [Param; EQ_MORE * EQ_BANDS] = eq_mores(EqSet::After, 0);
+        assert_eq!(last[EQ_MORE * EQ_BANDS - 1].key, "post24_shelf");
+    }
+
+    #[test]
+    fn each_band_can_go_by_what_stands_out_and_none_does_to_begin_with() {
+        let four: [Param; 4] = eq_stands(EqSet::Main, 920);
+        assert_eq!((four[0].key, four[0].id), ("eq1_stands", 920));
+        assert_eq!((four[3].key, four[3].id), ("eq4_stands", 923));
+        assert_eq!(four[1].title, "Band 2 stands out");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        assert_eq!(eq_stand(EqSet::After, 0, 24).key, "post24_stands");
     }
 
     #[test]

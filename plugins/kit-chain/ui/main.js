@@ -7,7 +7,7 @@
 import {
   mount, glass, header, stage, picture, sheet, value, flag, levelled, foot,
   h, starts, picker, meter, ownHandle, plainOf, choice, senderPick, tellSide,
-  onSide
+  onSide, helped
 } from './kit/kit.js'
 import {
   EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, broughtSaid,
@@ -15,17 +15,24 @@ import {
   placeOf, since, splitName, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
-  NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid,
-  missedSaid, nearest
+  LEAST, NAMES, WHOLE, alongTo, at, bars, between, flow, flowed, inWords, laid,
+  louder, louderSaid, missedSaid, muchOf, nearest, wideFor
 } from './river.js'
 import { adder, inner } from './panels.js'
+import { wholeOf } from './whole.js'
 
 // How long the page's own word on the chain stands before the side's.
 const MINE_MS = 700
 // How far a stretch is dragged before it moves, and pulled down before
 // it rests.
 const [ACROSS, DOWN] = [8, 46]
+// How near the end of the glass one in hand has the road go by, and how
+// fast.
+const [NEAR, GOES] = [40, 9]
 const NUMBERS_MS = 250
+// How wide a step in a lane of many is for its number to be beside its
+// name.
+const WITH_NUMBER = 160
 
 const fontOf = () => window.getComputedStyle(document.body).fontFamily
 
@@ -73,6 +80,36 @@ const chainOf = (session) => {
   }
 }
 
+// What help says of each thing that can be pressed.
+const HELP = {
+  step: 'Press to pick it, drag it along to move it, pull it down to rest ' +
+    'it. Double-click to open it.',
+  add: 'Any CLAP or VST3 effect or instrument on this computer, or all ' +
+    'that a channel of one of your songs had. It goes after the last step.',
+  gap: 'The plugin you choose goes in at this place in the chain.',
+  split: 'The sound parts here, and each lane has steps of its own. Press ' +
+    'to change how it parts, or how many lanes there are.',
+  hears: 'What it listens to beside its own sound: the track\'s sidechain, ' +
+    'what comes into the chain, or what comes out of a step before it.',
+  more: 'Part the sound here, keep a second copy of it from running or ' +
+    'the notes from it, or take it out.',
+  added: 'How much of what it plays is added to the sound that comes to it.',
+  solo: 'Hears this step alone, with every other one resting. Press again ' +
+    'for them all.',
+  again: 'It could not be opened. Press once what is said beside it has ' +
+    'been put right.',
+  editor: 'Opens its own window.',
+  settings: 'Every setting it has as rows, whether or not it has a window ' +
+    'of its own.',
+  whole: 'Picks no step, and has what is of the whole chain here again.',
+  joined: 'The sound is one again, through every step of the first lane and then ' +
+    'those of the next. Undo has the lanes back.',
+  missed: 'Plays the last two seconds again without each step in turn, and ' +
+    'says how far that is from the whole once both are as loud',
+  hands: 'Sixteen knobs of the chain\'s own that your host can move. Each ' +
+    'moves any settings of any steps, as far as you say.'
+}
+
 mount((ui) => {
   const chain = chainOf(ui.session)
   ui.presets.carries(() => wordsOf(chain.now()))
@@ -82,6 +119,9 @@ mount((ui) => {
     not: {},
     keyed: [],
     edited: [],
+    // Which make a sound of what is played, and which can be played to.
+    instruments: [],
+    noted: [],
     // What went wrong with opening a step's own editor, if it did.
     shut: '',
     // What came of bringing a channel in, until the chain changes.
@@ -96,9 +136,12 @@ mount((ui) => {
     // What is in hand: which, how far it has gone, and where it would
     // be put.
     held: null,
-    to: null
+    to: null,
+    // How far along the road the glass begins, where it is the longer.
+    along: 0
   }
   const pickedItem = () => itemOf(chain.now(), seen.picked)
+  const isPlayed = (key) => seen.instruments.includes(key)
   const isOff = (key) => itemOf(chain.now(), key)?.on === false ||
     Boolean(seen.not[key])
 
@@ -122,23 +165,56 @@ mount((ui) => {
 
   // ---- the glass
 
-  const over = h('div.chain-over')
-  const box = () => [over.clientWidth, over.clientHeight]
+  const road = h('div.chain-road')
+  const over = h('div.chain-over', {}, road)
+  const wide = () => wideFor(chain.now(), over.clientWidth)
+  const box = () => [wide(), over.clientHeight]
+  const isLong = () => wide() > over.clientWidth + 1
 
   const draw = (pen) => {
-    const lay = laid(chain.now(), pen.width, pen.height)
-    flow(pen, lay, seen.shown, { rests: isOff, held: seen.held?.key })
+    const lay = laid(chain.now(), wide(),
+      pen.height - (isLong() ? WHOLE : 0))
     const { ctx } = pen
+    ctx.translate(-seen.along, 0)
+    flow(pen, lay, seen.shown,
+      { rests: isOff, held: seen.held?.key, along: seen.along })
     ctx.font = `12px ${fontOf()}`
     ctx.fillStyle = pen.soft
-    lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, name }) =>
-      ctx.fillText(name, x + 2, y - 7))
+    lay.splits.flatMap(({ lanes }) => lanes).forEach(({ x, y, under, name }) =>
+      ctx.fillText(name, x + 2, y - (under ? 7 : 5)))
     if (!seen.to) return
     ctx.fillStyle = pen.accent
     ctx.fillRect(seen.to.x - 1.5, seen.to.y, 3, seen.to.h)
   }
   const river = picture(ui, draw, { label: 'The river' })
-  river.append(over)
+  const whole = wholeOf(ui,
+    (part) => goTo(part * wide() - over.clientWidth / 2),
+    (by) => goTo(seen.along + by * LEAST))
+  river.append(over, whole.el)
+
+  // Has the glass begin `along` the road, as near as that can be.
+  const goTo = (along) => {
+    const most = wide() - over.clientWidth
+    seen.along = Math.min(most, Math.max(0, along))
+    road.style.translate = `${-seen.along}px`
+    whole.at(seen.along / wide(), over.clientWidth / wide())
+    river.refresh()
+  }
+  const reveal = (box) =>
+    goTo(alongTo(seen.along, box, over.clientWidth, wide()))
+  const show = (key) => {
+    const one = laid(chain.now(), ...box()).steps.find((one) => one.key === key)
+    if (one) reveal(one)
+  }
+  over.addEventListener('focusin', ({ target }) => {
+    if (!target.matches(':focus-visible')) return
+    reveal({ x: target.offsetLeft, w: target.offsetWidth })
+  })
+  river.addEventListener('wheel', (event) => {
+    if (!isLong()) return
+    event.preventDefault()
+    goTo(seen.along + (event.deltaX || event.deltaY))
+  }, { passive: false })
 
   // A step's own editor, in a window of its own, or its settings here
   // where it has none.
@@ -148,24 +224,40 @@ mount((ui) => {
   const pick = (key) => {
     seen.picked = key
     refresh()
+    show(key)
   }
 
   const holds = (el, key) => {
     let from = null
     el.addEventListener('pointerdown', (event) => {
       if (event.button !== 0) return
-      from = { x: event.clientX, y: event.clientY }
+      from = { x: event.clientX, y: event.clientY, along: seen.along }
       el.setPointerCapture(event.pointerId)
     })
-    el.addEventListener('pointermove', (event) => {
+    // One held near an end of the glass has the road go by under it.
+    const goesBy = () => {
+      if (!from || !seen.held || seen.held.pulled) return
+      const view = over.getBoundingClientRect()
+      const by = from.last.clientX > view.right - NEAR
+        ? GOES
+        : from.last.clientX < view.left + NEAR ? -GOES : 0
+      const was = seen.along
+      if (by) goTo(was + by)
+      if (seen.along !== was) moves(from.last)
+      window.requestAnimationFrame(goesBy)
+    }
+    const moves = (event) => {
       if (!from) return
+      from.last = event
       const zoom = over.getBoundingClientRect().width / over.clientWidth || 1
-      const [dx, dy] = [event.clientX - from.x, event.clientY - from.y]
-        .map((by) => by / zoom)
+      const dx = (event.clientX - from.x) / zoom + seen.along - from.along
+      const dy = (event.clientY - from.y) / zoom
       if (!seen.held && Math.hypot(dx, dy) < ACROSS) return
       const pulled = dy > DOWN && dy > Math.abs(dx) * 1.5
+      const isNew = !seen.held || seen.held.pulled
       seen.held = { key, dx, dy, pulled }
-      const frame = over.getBoundingClientRect()
+      if (isNew && isLong()) window.requestAnimationFrame(goesBy)
+      const frame = road.getBoundingClientRect()
       const lay = laid(chain.now(), ...box())
       seen.to = pulled || Math.abs(dx) < Math.abs(dy) / 1.5
         ? null
@@ -177,7 +269,8 @@ mount((ui) => {
         ? isOff(key) ? 'Let go to have it play' : 'Let go to rest it'
         : seen.to ? 'Let go to put it here' : 'Along to move it, down to rest it')
       river.refresh()
-    })
+    }
+    el.addEventListener('pointermove', moves)
     const stop = (event) => {
       if (!from) return
       const { held, to } = seen
@@ -221,6 +314,7 @@ mount((ui) => {
         event.preventDefault()
         chain.change(KEYS[event.key](key))
         over.querySelector(`[data-step="${key}"]`)?.focus()
+        show(key)
       },
       ondblclick: () => {
         seen.picked = key
@@ -228,12 +322,17 @@ mount((ui) => {
         edit(key)
       }
     }, h('span.chain-name', {}, name, by))
-    const say = () => ui.hint(name.textContent,
+    // One with no room for its number says it here.
+    const saidOf = () => el.hasAttribute('data-narrow') && by.textContent
+      ? `${name.textContent}, ${by.textContent}`
+      : name.textContent
+    const say = () => ui.hint(saidOf(),
       'Press to pick it, drag it along to move it, pull it down to rest it. ' +
       'Double-click to open it.')
     el.addEventListener('pointerenter', say)
     el.addEventListener('focus', say)
     el.addEventListener('pointerleave', () => { if (!seen.held) ui.hint() })
+    helped(el, 'A step', HELP.step)
     holds(el, key)
     return { el, name, by }
   }
@@ -244,13 +343,13 @@ mount((ui) => {
   })
   const none = h('div.chain-none', {},
     h('b', {}, 'Nothing is in the chain yet'),
-    h('span', {}, 'Put in any CLAP or VST3 effect you have. Each is matched ' +
-      'to what goes into it, and can be moved, rested or taken out as it ' +
-      'plays.'),
-    starts('Add a plugin', () => addAt(null)))
+    h('span', {}, 'Put in any CLAP or VST3 effect or instrument you have. ' +
+      'Each can be moved, rested or taken out as it plays.'),
+    starts('Add a plugin', () => addAt(null), HELP.add))
   // The boxes over the river are kept from one drawing to the next, so
   // that one in hand stays in hand and the keyboard keeps its place.
   const refreshOver = () => {
+    river.toggleAttribute('data-long', isLong())
     const [width, height] = box()
     if (!width || !height) return
     const now = chain.now()
@@ -261,8 +360,12 @@ mount((ui) => {
       stretches.set(one.key, made)
       const { el, name } = made
       const step = itemOf(now, one.key)
-      lies(el, one, one.under)
+      const isTight = !one.under
+      lies(el, isTight ? { ...one, y: one.y - one.over } : one,
+        isTight ? one.over : one.under)
       el.toggleAttribute('data-short', one.under < NAMES)
+      el.toggleAttribute('data-tight', isTight)
+      el.toggleAttribute('data-narrow', isTight && one.w < WITH_NUMBER)
       name.textContent = nameOf(step)
       el.setAttribute('aria-pressed', String(seen.picked === one.key))
       const solo = now.solo !== null && now.solo !== one.key
@@ -272,14 +375,19 @@ mount((ui) => {
     })
     const gaps = full || !now.steps.length
       ? []
-      : lay.gaps.map(({ x, y, h: tall, under, place }) => {
+      : lay.gaps.map(({ x, y, h: tall, over, under, place }) => {
         const el = h('button.chain-gap', {
           type: 'button',
           'aria-label': 'Put a plugin here',
           onclick: () => addAt(place)
         }, h('i'))
+        helped(el, 'Put a plugin here', HELP.gap)
         el.style.left = `${Math.min(width - 12, Math.max(12, x))}px`
-        el.style.top = `${y + tall + (under < NAMES ? 0 : 4)}px`
+        el.toggleAttribute('data-tight', !under)
+        el.toggleAttribute('data-short', under > 0 && under < NAMES)
+        el.style.top = under
+          ? `${y + tall + (under < NAMES ? 0 : 4)}px`
+          : `${y - over}px`
         return el
       })
     const splits = lay.splits.map((one) => {
@@ -288,12 +396,18 @@ mount((ui) => {
         'aria-pressed': String(seen.picked === one.key),
         onclick: () => pick(seen.picked === one.key ? null : one.key)
       }, one.name)
+      helped(el, one.name, HELP.split)
       Object.assign(el.style, { left: `${one.x}px`, width: `${one.w}px` })
       return el
     })
     const focused = document.activeElement
-    over.replaceChildren(...splits, ...boxes, ...gaps,
+    road.style.width = `${width}px`
+    road.replaceChildren(...splits, ...boxes, ...gaps,
       ...(now.steps.length ? [] : [none]))
+    whole.of(lay, width, height, (key) => ({
+      picked: seen.picked === key, rests: isOff(key), news: seen.not[key]
+    }))
+    goTo(seen.along)
     if (stretches.get(Number(focused?.dataset?.step))?.el === focused) {
       focused?.focus()
     }
@@ -340,6 +454,7 @@ mount((ui) => {
   const numbers = () => eachStep((step, from, to) => {
     const { by: said } = stretches.get(step.key) ?? {}
     const by = isOff(step.key) ? null : louder(step, from, to)
+    whole.does(step.key, muchOf(from, to))
     if (said) {
       const worth = seen.missed?.[step.key]
       said.textContent = seen.not[step.key]
@@ -385,12 +500,12 @@ mount((ui) => {
   const on = (row, now, put) => ownHandle(ui.session, row, {
     now, put, on: (fn) => chain.on(fn)
   })
-  const own = (key, field, row, to = (x) => x, from = (x) => x) => on(row,
-    () => to(itemOf(chain.now(), key)?.[field] ?? 0),
+  const own = (key, field, row, to = (x) => x ?? 0, from = (x) => x) => on(row,
+    () => to(itemOf(chain.now(), key)?.[field]),
     (plain) => chain.put(changed(chain.now(), key, { [field]: from(plain) })))
   const onOff = (key, field, title, about) => own(key, field, {
     key: `step_${field}`, title, about, kind: 'list', choices: ['Off', 'On'], default: 1
-  }, Number, Boolean)
+  }, (is) => Number(is ?? true), Boolean)
 
   // The kit's Mix by band, standing on a step's own mix.
   const BORDERS = [1, 2, 3, 4, 5]
@@ -405,7 +520,8 @@ mount((ui) => {
     }))
     const of = (name, now, to) => {
       const { row } = ui.p[name]
-      return [name, on({ ...row, default: plainOf(row, row.default) }, now,
+      const about = name === 'mix' && isPlayed(key) ? HELP.added : row.about
+      return [name, on({ ...row, about, default: plainOf(row, row.default) }, now,
         (plain) => put(to(plain)))]
     }
     const one = (list, k, x) => list.map((was, i) => i === k ? x : was)
@@ -434,6 +550,7 @@ mount((ui) => {
       return other ? `Hears ${nameOf(other)}` : 'Hears the track'
     }
     return picker('What its sidechain hears', {
+      about: HELP.hears,
       said,
       items: () => [
         ['The track\'s sidechain', !step().hears, hear(0)],
@@ -447,6 +564,7 @@ mount((ui) => {
   }
 
   const more = (key) => picker('What else can be done to it', {
+    about: HELP.more,
     said: () => 'More',
     items: () => {
       const now = chain.now()
@@ -464,6 +582,11 @@ mount((ui) => {
         ['Never run a copy of it', step.alone === true, () =>
           chain.change(changed(now, key, { alone: !step.alone })),
         'It fades when it is moved'],
+        ...(seen.noted.includes(key) && !isPlayed(key)
+          ? [['Keep the notes from it', step.notes === false, () =>
+              chain.change(changed(now, key, { notes: step.notes === false })),
+            'No key or controller moves it']]
+          : []),
         ['Take it out', false, () => {
           chain.change(taken(now, key))
           pick(null)
@@ -475,11 +598,11 @@ mount((ui) => {
   const stepSheet = (key) => {
     const step = pickedItem()
     const why = seen.not[key]
-    const under = [step.maker, step.version, step.vst3 && 'VST3']
+    const under = [isPlayed(key) && 'Instrument', step.maker, step.version, step.vst3 && 'VST3']
       .filter(Boolean).join(', ')
     const solo = starts('Solo', () => chain.change({
       ...chain.now(), solo: chain.now().solo === key ? null : key
-    }))
+    }), HELP.solo)
     solo.setAttribute('aria-pressed', String(chain.now().solo === key))
     return [
       h('div.chain-head', {},
@@ -487,14 +610,18 @@ mount((ui) => {
         h('span', { 'data-news': why ? 'true' : null }, why ?? under),
         h('div.chain-flags', {},
           why
-            ? starts('Try it again', () => tellSide({ again: key }))
+            ? starts('Try it again', () => tellSide({ again: key }), HELP.again)
             : flag(onOff(key, 'on', 'Plays',
               'Off, the sound goes by it as it came'), { ui }),
           why
             ? null
-            : flag(onOff(key, 'match', 'Matched',
-              'Brought to as loud as what went into it, so that it is judged ' +
-              'by what it does'), { ui }))),
+            : isPlayed(key)
+              ? flag(onOff(key, 'notes', 'Hears the notes',
+                'Off, what is played to the chain is not played to it, and ' +
+                'what it holds is let go'), { ui })
+              : flag(onOff(key, 'match', 'Matched',
+                'Brought to as loud as what went into it, so that it is ' +
+                'judged by what it does'), { ui }))),
       h('div.kit-values.chain-numbers', {},
         value(mixUi(key).p.mix, { ui: mixUi(key) }),
         value(own(key, 'trim', {
@@ -512,16 +639,17 @@ mount((ui) => {
           ? []
           : [
               seen.edited.includes(key)
-                ? starts('Its editor', () => edit(key))
+                ? starts('Its editor', () => edit(key), HELP.editor)
                 : null,
-              starts('Its settings', () => inside.settings(key)), solo
+              starts('Its settings', () => inside.settings(key), HELP.settings),
+              solo
             ]),
         seen.keyed.includes(key) ? hearsPick(key) : null,
         // The chain has one sidechain, for every step that hears it.
         seen.keyed.includes(key) && !step.hears
           ? senderPick(ui, 0, { routed: true, title: 'The track\'s sidechain' })
           : null,
-        more(key), starts('Whole chain', () => pick(null))
+        more(key), starts('Whole chain', () => pick(null), HELP.whole)
       ]
     ]
   }
@@ -562,19 +690,20 @@ mount((ui) => {
     (hz) => chain.put(changed(chain.now(), key, {
       at: itemOf(chain.now(), key).at.map((was, i) => i === k ? hz : was)
     })))
+    const isMany = now.at.length > 1 ? 'true' : null
     return [
       h('div.chain-head.chain-wide', {},
         h('b', {}, `The sound parts here: ${splitName(now).toLowerCase()}`),
         choice(kind, { ui })),
-      h('div.kit-values.chain-numbers', {},
+      h('div.kit-values.chain-numbers', { 'data-many': isMany },
         wide ? value(count, { ui }) : null,
         ...now.at.map(border).map((one) => value(one, { ui }))),
       [
         starts('One road again', () => {
           chain.change(joined(chain.now(), key))
           pick(null)
-        }),
-        starts('Whole chain', () => pick(null))
+        }, HELP.joined),
+        starts('Whole chain', () => pick(null), HELP.whole)
       ]
     ]
   }
@@ -582,10 +711,8 @@ mount((ui) => {
   const knob = levelled(ui, meter(ui.m.input), meter(ui.m.level))
   const mix = value(ui.p.mix, { ui })
   const match = flag(ui.p.match, { ui })
-  const worths = starts('What would be missed', findMissed)
-  const sayWorths = () => ui.hint('What would be missed',
-    'Plays the last two seconds again without each step in turn, and says ' +
-    'how far that is from the whole once both are as loud')
+  const worths = starts('What would be missed', findMissed, HELP.missed)
+  const sayWorths = () => ui.hint('What would be missed', HELP.missed)
   worths.addEventListener('pointerenter', sayWorths)
   worths.addEventListener('focus', sayWorths)
   worths.addEventListener('pointerleave', () => ui.hint())
@@ -606,9 +733,9 @@ mount((ui) => {
         ...used.map((hand) =>
           value(ui.p[`hand_${hand + 1}`], { ui, title: title(hand) }))),
       [
-        starts('Add a plugin', () => addAt(null)),
+        starts('Add a plugin', () => addAt(null), HELP.add),
         chain.now().steps.length ? worths : null,
-        match, starts('Hands', inside.hands)
+        match, starts('Hands', inside.hands, HELP.hands)
       ]
     ]
   }
@@ -624,7 +751,8 @@ mount((ui) => {
     const what = JSON.stringify(item
       ? [item.key, item.split, item.lanes?.length, seen.not[item.key],
           now.solo, seen.keyed.includes(item.key), item.hears,
-          seen.edited.includes(item.key), placeOf(now, item.key)]
+          seen.edited.includes(item.key), isPlayed(item.key),
+          placeOf(now, item.key)]
       : ['chain', Boolean(now.steps.length), chain.titles(),
           hands.map(({ hand, step, id }) => [hand, step, id])])
     if (what === drawn) return
@@ -670,8 +798,13 @@ mount((ui) => {
         not: told.not,
         keyed: told.keyed,
         edited: told.edited ?? [],
+        instruments: told.instruments ?? [],
+        noted: told.noted ?? [],
         waits: told.waits
       })
+      add.marks(stepsOf(told.chain)
+        .filter(({ key }) => seen.instruments.includes(key))
+        .map(({ file }) => file))
       chain.hear(told)
     },
     // A preset's chain, ready to take the place of this one.
@@ -682,7 +815,11 @@ mount((ui) => {
       if (told.past < chain.now().last) return bring(told.id)
       const { chain: next, over } = followed(chain.now(), told.chain)
       const count = stepsOf(next).length - stepsOf(chain.now()).length
-      if (count) chain.change(next)
+      if (count) {
+        const first = stepsOf(next)[stepsOf(chain.now()).length]
+        chain.change(next)
+        show(first.key)
+      }
       const words = broughtSaid({ ...told, count, over })
       seen.brought = { words, of: wordsOf(chain.now()) }
       add.came(words)

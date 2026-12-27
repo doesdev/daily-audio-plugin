@@ -12,8 +12,8 @@ import {
   control, menu, foot
 } from './kit/kit.js'
 import {
-  RIDDEN, footWords, laneRead, limitPicture, rideLane, takenHang, tookOf,
-  wordsAt
+  RIDDEN, footWords, laneRead, limitPicture, rideLane, takenHang,
+  takingSaid, tookOf, wordsAt
 } from './kit/limit.js'
 
 // The most over the ceiling that is told, in dB (`OVER_DB`).
@@ -101,10 +101,9 @@ const draw = (ui) => (pen) => {
   strip(ui, pen, { left: 0, right: width, top, bottom: top + stripTall },
     playing)
   footWords(pen, playing
-    ? (pen.touched === 'ride'
-        ? 'Purple: what Ride takes off each band.'
-        : 'Dim: each band as it comes in. Solid: as it goes on. ' +
-          'Dashed: its mark.')
+    ? (takingSaid(pen.touched) ??
+        ('Dim: each band as it comes in. Solid: as it goes on. ' +
+          'Dashed: its mark.'))
     : 'Play something: each band and what is caught are drawn here.')
 }
 
@@ -134,6 +133,11 @@ const PRESETS = [
     values: { ...LOUD, hold: 100 }
   },
   {
+    name: 'The bands as one',
+    tags: ['Mix', 'Clean'],
+    values: { ...LOUD, together: 100 }
+  },
+  {
     name: 'The low end kept down',
     tags: ['Mix', 'Bass'],
     values: { ...LOUD, push_low: 6, fall: 200 }
@@ -158,7 +162,12 @@ mount((ui) => {
       name: 'Bands',
       handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,
         p.hold]
-    }
+    },
+    {
+      name: 'Timing',
+      handles: [p.pace_low, p.pace_middle, p.pace_top, p.together]
+    },
+    { name: 'Ceiling', handles: [p.link_sides, p.auto_release] }
   ], {
     render: (handle) => handle === p.catch
       ? menu(handle, { ui })

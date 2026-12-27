@@ -4,7 +4,7 @@
 //! them, a block of a thirtieth of a second at a time, playing the
 //! made mix the demos play.
 
-use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PLAYING, PUSH, RIDE, ROUND};
+use brimful::{Brimful, DITHER, GAIN_IN, HOLD, MIX, OUTPUT, PLAYING, PUSH, RIDE, ROUND, TOGETHER};
 use kit_test::{scenes, signals};
 use std::fmt::Write;
 
@@ -38,6 +38,7 @@ fn main() -> std::fmt::Result {
     let rest = tells(10.0, -6.0, &[(GAIN_IN, 9.0)]);
     let ride = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 90.0)]);
     let hold = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (HOLD, 100.0)]);
+    let together = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (TOGETHER, 100.0)]);
     let plain = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (RIDE, 0.0), (ROUND, 100.0)]);
     let mixed = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (MIX, 60.0)]);
     let dithered = tells(10.0, -6.0, &[(GAIN_IN, 9.0), (DITHER, 5.0)]);
@@ -63,33 +64,42 @@ fn main() -> std::fmt::Result {
             press("hold")
         ),
         format!(
-            r#"{{"name":"ceiling","values":{{{LOUD},"gain_in":9}},"steps":[{rest},{},{}]}}"#,
+            r#"{{"name":"timing","values":{{{LOUD},"gain_in":9,"together":100}},"steps":[{together},{},{}]}}"#,
             tab(3),
+            press("together")
+        ),
+        format!(
+            r#"{{"name":"timing-light","theme":"light","values":{{{LOUD},"gain_in":9,"together":100}},"steps":[{together},{}]}}"#,
+            tab(3)
+        ),
+        format!(
+            r#"{{"name":"ceiling","values":{{{LOUD},"gain_in":9}},"steps":[{rest},{},{}]}}"#,
+            tab(4),
             press("output")
         ),
         format!(
             r#"{{"name":"held","values":{{{LOUD},"gain_in":9,"playing":2}},"steps":[{fine},{}]}}"#,
-            tab(3)
+            tab(4)
         ),
         format!(
             r#"{{"name":"apart","values":{{{LOUD},"gain_in":9,"playing":1,"follow":0,"file":3}},"steps":[{fair},{}]}}"#,
-            tab(3)
+            tab(4)
         ),
         format!(
             r#"{{"name":"apart-light","theme":"light","values":{{{LOUD},"gain_in":9,"follow":0,"file":3}},"steps":[{rest},{}]}}"#,
-            tab(3)
+            tab(4)
         ),
         format!(
             r#"{{"name":"plain","values":{{{LOUD},"gain_in":9,"ride":0,"round":100}},"steps":[{plain}]}}"#
         ),
         format!(
             r#"{{"name":"finish","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{},{}]}}"#,
-            tab(4),
+            tab(5),
             press("target")
         ),
         format!(
             r#"{{"name":"finish-light","theme":"light","values":{{{LOUD},"gain_in":9,"dither":5}},"steps":[{dithered},{}]}}"#,
-            tab(4)
+            tab(5)
         ),
         format!(
             r#"{{"name":"mix","values":{{{LOUD},"gain_in":9,"mix":60}},"steps":[{mixed},{}]}}"#,
@@ -99,7 +109,7 @@ fn main() -> std::fmt::Result {
         r#"{"name":"resting-light","theme":"light","values":{}}"#.to_string(),
         r#"{"name":"controls","theme":"light","values":{},"steps":[["hover","[data-key=\"ride\"] .kit-scrub"]],"crop":[".kit-sheet"]}"#.to_string(),
         r#"{"name":"dense","theme":"light","values":{},"steps":[["click",".kit-density"],["click",".kit-density"],["away"]]}"#.to_string(),
-        r#"{"name":"held-dense","values":{"playing":1,"follow":0,"file":0},"steps":[["click",".kit-density"],["click",".kit-density"],["click",".kit-tab:nth-child(3)"],["away"]]}"#.to_string(),
+        r#"{"name":"held-dense","values":{"playing":1,"follow":0,"file":0},"steps":[["click",".kit-density"],["click",".kit-density"],["click",".kit-tab:nth-child(4)"],["away"]]}"#.to_string(),
     ];
     writeln!(out, "[")?;
     for (i, scene) in scenes.iter().enumerate() {

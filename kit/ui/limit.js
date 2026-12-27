@@ -7,7 +7,7 @@
 
 import {
   ALL_PAST, CLOSER, LENGTHS, TRAIL, WHOLE, choice, clamp, columnsOf, control,
-  h, pastShape, pastTo, picture, toggle, wholeOf
+  h, helped, pastShape, pastTo, picture, toggle, wholeOf
 } from './kit.js'
 
 // ---- how a ceiling is held
@@ -326,6 +326,20 @@ export const levelLane = (pen, box, opts) => {
   ctx.setLineDash([])
 }
 
+// Whether what a band takes is what a person holding `touched` is after:
+// every band's for how far they are ridden, and one's for its own time.
+const isTaking = (touched, key) =>
+  ['ride', 'together', `pace_${key}`].includes(touched)
+
+// What the purple is while one of those is held, or nothing.
+export const takingSaid = (touched) => {
+  if (['ride', 'together'].includes(touched)) {
+    return 'Purple: what is taken off each band.'
+  }
+  const own = RIDDEN.find(({ key }) => touched === `pace_${key}`)
+  return own ? `Purple: what is taken off ${own.name}.` : null
+}
+
 // One ridden band's lane (`kit_dsp::BandRide`): its name, where it
 // reaches and how hard it is pushed, where it now sits in the balance,
 // and its level against its mark.
@@ -352,7 +366,7 @@ export const rideLane = (ui, pen, band, box, playing) => {
     came: playing ? pastOf(pen, ui.m[`${key}_in`]) : [],
     went: playing ? pastOf(pen, ui.m[`${key}_out`]) : [],
     mark: ui.p.output.plain - ui.p[push].plain,
-    taking: touched === 'ride',
+    taking: isTaking(touched, key),
     marking: touched === push || touched === 'output'
   })
 }
@@ -361,7 +375,8 @@ export const rideLane = (ui, pen, band, box, playing) => {
 // `taken` is the meter's columns, `span` how many dB the box is tall.
 // The most a `limitPicture` has kept is a thin line across it, at its
 // foot where it is more than fits. With a `name` it can be read at a
-// moment, `came` and `went` being the levels to say with it.
+// moment, `came` and `went` being the levels to say with it. Put away in
+// Settings the line and the reading stay, and nothing hangs.
 export const takenHang = (pen, box, taken, opts) => {
   const { held, span = TAKEN_DB, name, came = [], went = [] } = opts
   const { ctx } = pen
@@ -378,6 +393,7 @@ export const takenHang = (pen, box, taken, opts) => {
   ctx.moveTo(box.left, box.top)
   ctx.lineTo(box.right, box.top)
   ctx.stroke()
+  if (pen.taken === false) return
   const step = (box.right - box.left) / columnsIn(pen)
   const wide = Math.max(1.5, step * 0.66)
   ctx.fillStyle = pen.ink
@@ -417,7 +433,7 @@ const pressed = (ui, kind, run, hint) => {
     el.addEventListener(name, () => ui.hint(...hint)))
   ;['pointerleave', 'blur'].forEach((name) =>
     el.addEventListener(name, () => ui.hint()))
-  return el
+  return helped(el, ...hint)
 }
 
 // How long the picture is, as three words on the glass.
@@ -540,7 +556,9 @@ const momentLine = (pen, lanes, back) => {
 // to that moment, down to a second, or further from it, up to two
 // minutes, and with Shift along. The arrow keys and plus and minus do
 // the same from the keyboard. `pen.shown` is which of the levels are
-// drawn, as was chosen in Settings.
+// drawn, as was chosen in Settings, and `pen.taken` and `pen.loud`
+// whether what hangs from the ceiling is, and the loudness of a picture
+// that has it (`opts.loud`), whose room the rest takes when it is away.
 export const limitPicture = (ui, draw, opts) => {
   // The moment being read: the past as it stood when it was first
   // pointed at, how many columns back, and which lane, by where the
@@ -548,6 +566,7 @@ export const limitPicture = (ui, draw, opts) => {
   let read = null
   let lanes = []
   ui.shown.used = true
+  ui.shown.hasLoud = Boolean(opts.loud)
   ui.past.scored((levels) => opts.taken((meter) => levels[meter.index] ?? 0))
   const most = mostKept(ui, opts.taken, () => pic.refresh())
   const lengths = lengthPick(ui)
@@ -585,6 +604,8 @@ export const limitPicture = (ui, draw, opts) => {
       columns: shape.columns,
       zoom: parseFloat(ui.zoom.now()),
       shown: ui.shown.now(),
+      taken: ui.shown.taken(),
+      loud: ui.shown.loud(),
       lanes,
       most: most.now(),
       footRoom: pen.width - lengths.offsetWidth - 14,
@@ -648,6 +669,9 @@ export const limitPicture = (ui, draw, opts) => {
     'aria-label': 'A moment of the picture, in seconds back from its end',
     'aria-valuemin': 0
   })
+  helped(moment, 'A moment', 'Point at the picture to read it there. The ' +
+    'arrow keys go through the moments and the lanes, and the wheel goes ' +
+    'closer.')
   moment.addEventListener('keydown', (event) => {
     const shape = shapeNow()
     const { columns } = shape

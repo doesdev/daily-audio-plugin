@@ -90,19 +90,21 @@
     {
       "id": "midi-learn",
       "what": "Binding a hardware control to a setting from inside the plugin",
-      "covers": [],
+      "covers": [
+        "startsWith"
+      ],
       "leaders": [
         {
           "who": "FabFilter Pro-Q 4",
-          "does": "MIDI Learn associates any MIDI controller with any parameter, shows every binding at once over the controls, and lists them to clear one or all",
+          "does": "MIDI Learn associates any MIDI controller with any parameter, shows every binding at once over the controls, and lists them to clear one or all; the mapping is saved as the plugin closes, and can be saved and gone back to",
           "source": "https://www.fabfilter.com/help/pro-q/using/midilearn"
         }
       ],
-      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. A switch or a list can go on to its next with each press instead of following, for a button that sends its number only while it is held; it is chosen in the menu or in Settings, stays when another button is learned, and is saved, and an older version of the plugin opens such a song and follows. Settings lists what is bound, each with the way to let it go, and all at once. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host.",
+      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. A switch or a list can go on to its next with each press instead of following, for a button that sends its number only while it is held; it is chosen in the menu or in Settings, stays when another button is learned, and is saved, and an older version of the plugin opens such a song and follows. Settings lists what is bound, each with the way to let it go, and all at once. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host. What an instance follows can be kept as what a new one of the same plugin starts with (kit::defaults::keep_map), beside the Controllers in Settings: kept, gone back to, or none again. A project keeps its own whatever is kept. What an instance follows can be kept as what a new one of the same plugin starts with (kit::defaults::keep_map), beside the Controllers in Settings: kept, gone back to, or none again. A project keeps its own whatever is kept.",
       "verdict": "meets",
-      "gap": "Not tried with hardware in a real host. One map to a song: no map that new instances start from.",
+      "gap": "Not tried with hardware in a real host.",
       "next": "Tried with hardware in a real host.",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a setting learns a controller from its menu, and says so",
         "a setting says what it has learned, is waiting for, or is locked against",
@@ -119,7 +121,11 @@
         "a_press_of_a_controller_turns_a_choice_on_to_its_next",
         "a_number_follows_its_controller_whatever_is_asked_of_a_press",
         "a_press_is_kept_for_the_next_controller_and_goes_with_the_last",
-        "a_press_is_the_moment_it_goes_down"
+        "a_press_is_the_moment_it_goes_down",
+        "what is learned can be what a new one starts with",
+        "what a new one starts with is told beside what this one follows",
+        "a_new_one_starts_with_the_controllers_that_were_kept",
+        "the_page_has_a_new_one_start_with_what_this_one_follows"
       ]
     },
     {
@@ -141,9 +147,8 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step, and so is a gesture that moves two settings; A and B, where B starts as a copy of A and each has its own steps to undo. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). A button copies the side that is on to the other, and so does a right-click on A and B where a header has no room for it; the copy is a step on the side it was made to, so undo there brings back what it was. The steps and both sides are kept by the instance while its editor is shut (Scope::steps) and are there when it is opened again, a product's own among them where it gives session.also a key.",
+      "ours": "Undo and redo by button and by Ctrl+Z, each step a proper gesture for the host; a preset loaded is one step, and so is a gesture that moves two settings; A and B, where B starts as a copy of A and each has its own steps to undo. What is a product's own and no setting of the host's (a step of a chain) is worked by the same controls (ownHandle), is a step in the same history (session.record with a put) and is kept by A and B too (session.also). A button copies the side that is on to the other, and so does a right-click on A and B where a header has no room for it; the copy is a step on the side it was made to, so undo there brings back what it was. The steps and both sides are kept by the instance while its editor is shut (Scope::steps) and are there when it is opened again, a product's own among them where it gives session.also a key. A project saves them too, by each setting's id and the newest steps first where there are more than 30,000 characters of them, so a song opened next week has its B and can be undone (state::save); a preset has neither.",
       "verdict": "meets",
-      "gap": "They last as long as the instance does and are not saved with the project.",
       "looked": "2026-12-26",
       "proof": [
         "undo and redo step through the page's own changes",
@@ -155,10 +160,13 @@
         "a drag that moves two settings is one step to undo",
         "A and B each undo only what was done to them",
         "one side is copied to the other, and undo there brings back what it was",
-        "undo, redo and both sides are there for the next page of the same instance",
+        "undo, redo and both sides are there for the next page of the same instance, and in its project",
         "steps are kept as plain data, a product's own by its name",
         "an_editor_opened_again_can_undo_what_was_done_before_it_closed",
-        "what_one_page_leaves_is_told_to_the_next_and_too_much_is_not_taken"
+        "what_one_page_leaves_is_told_to_the_next_and_too_much_is_not_taken",
+        "a page that nothing was done on leaves a project as it was",
+        "what_a_page_could_undo_is_in_a_project_and_in_no_preset",
+        "what_a_page_would_have_saved_is_the_project_s_and_the_first_page_s"
       ]
     },
     {
@@ -282,9 +290,9 @@
           "source": "https://www.fabfilter.com/help/pro-q/"
         }
       ],
-      "ours": "The foot of the sheet names and explains whatever is under the pointer or has the keyboard, in a box that never changes size: a longer text is drawn smaller. Pointing at anything moves nothing. Every tooltip is the house's own, never the browser's: a tool says its name after a moment. Help only adds: with it on, tips come sooner and say more, and a setting gets a card with its range and where it rests.",
+      "ours": "The foot of the sheet names and explains whatever is under the pointer or has the keyboard, in a box that never changes size: a longer text is drawn smaller. Pointing at anything moves nothing. Every tooltip is the house's own, never the browser's: a tool says its name after a moment. Help only adds: with it on, tips come sooner and say more, and a setting gets a card with its range and where it rests. Every button there is has its words, one of a list and one of a single plugin's too: no picture of an editor is taken, and so no plugin passes the check, while one is without.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "the foot of the sheet says what the pointer is over",
         "help only adds: the foot says the same, and a card says the rest",
@@ -292,7 +300,10 @@
         "pointing at anything moves nothing, at any density, help on or off",
         "a hint too long for its two lines is drawn smaller, in the same box",
         "a hint drawn at its smallest shows two whole lines and no part of a third",
-        "every tooltip is the house's own, and a press puts it away"
+        "every tooltip is the house's own, and a press puts it away",
+        "nothing there is to press goes without a word of help",
+        "with help on, a button says what it does, and without it only its name",
+        "every pill says what it does while help is on"
       ]
     },
     {
@@ -350,18 +361,23 @@
       "leaders": [
         {
           "who": "FabFilter Pro-Q 4",
-          "does": "An output level meter that warns of clipping",
+          "does": "An output level meter that warns of clipping. Its page says nothing of how many samples clipped, of how far over, or of what clipped while its window was closed, and tells of no meter of what comes in",
           "source": "https://www.fabfilter.com/help/pro-q/using/output"
         },
         {
           "who": "Ableton Live",
-          "does": "Mixer meters with a decibel scale and peak level indicators that are put back by a click",
+          "does": "Mixer meters with a decibel scale that show peak and average level together, and peak level indicators that are put back by a click",
           "source": "https://www.ableton.com/en/live-manual/12/mixing/"
+        },
+        {
+          "who": "TDR VOS SlickEQ",
+          "does": "An overload light that stays lit until it is put out, and the highest peak so far",
+          "source": "https://docs.tokyodawn.net/slickeq-manual/"
         }
       ],
-      "ours": "The number is the peak, and over full scale it says how far over, to a tenth of a dB. Six segments break at -24, -12, -6, -3 and 0 dB with the top of the scale stretched; colour by zone; a clip lamp that stays lit until clicked, or put out by Enter or Space, and that tells a screen reader whether it clipped; the hold is the person's to choose. The bar rises at once and falls at a steady pace the person chooses, and the number is the held peak, so a level that jumps every reading can still be read. The lamp remembers a clip; the number's colour says only where the level is now. What is read is the loudest since the last reading, so a clip a block long is told whatever the buffer (tested from 16 samples to 1,024).",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "The number is the peak, and over full scale it says how far over, to a tenth of a dB. Six segments break at -24, -12, -6, -3 and 0 dB with the top of the scale stretched; colour by zone; a clip lamp that stays lit until clicked, or put out by Enter or Space, and that tells a screen reader whether it clipped; the hold is the person's to choose. The bar rises at once and falls at a steady pace the person chooses, and the number is the held peak, so a level that jumps every reading can still be read. The lamp remembers a clip; the number's colour says only where the level is now. What is read is the loudest since the last reading, so a clip a block long is told whatever the buffer (tested from 16 samples to 1,024). The average over a third of a second stands in the same bar as a mark, coming in and going out, so how far the peaks stand over it is seen, as Live has it.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a level fills six segments, breaking at -24, -12, -6, -3 and 0 dB",
         "a level is named for the segment it has reached",
@@ -375,7 +391,20 @@
         "a peak over full scale says how far over, with the bar as full as at it",
         "the clip lamp is put out by a key, and says by name whether it clipped",
         "a_level_is_shown_as_loud_as_it_has_been_since_the_last_look",
-        "a_clip_a_block_long_is_told_to_the_host_and_the_editor_whatever_the_buffer"
+        "a_clip_a_block_long_is_told_to_the_host_and_the_editor_whatever_the_buffer",
+        "how_loud_it_is_on_average_is_measured_both_ways_from_every_sample",
+        "the average stands in the bar as a mark, and what clipped with no window open is told",
+        "a mark stands in the segment its level is in, and nowhere for silence"
+      ],
+      "past": [
+        {
+          "what": "How many samples clipped is counted, for what comes in and for what goes out each by itself. All three light a lamp, and none says how many",
+          "proof": "clipped samples are counted beside the lamp, and one press puts both back"
+        },
+        {
+          "what": "What clipped while no window was open is told by the lamp when one is. None of the three says what became of a clip nobody was looking at",
+          "proof": "the average stands in the bar as a mark, and what clipped with no window open is told"
+        }
       ]
     },
     {
@@ -512,11 +541,12 @@
           "source": "https://www.edmprod.com/serum-2-guide/"
         }
       ],
-      "ours": "A tab a group, each tab a small live chart of its first six values, so what is on another tab is still in view.",
+      "ours": "A tab a group, each tab a small live chart of its first six values, so what is on another tab is still in view. The page is told which is open, so its picture can go with it.",
       "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [
-        "groups show one at a time, and every group's values in its tab"
+        "groups show one at a time, and every group's values in its tab",
+        "a page is told which group is shown, the first one too"
       ]
     },
     {
@@ -774,37 +804,60 @@
     },
     {
       "id": "sidechain",
-      "what": "Letting another track drive what an effect follows",
+      "what": "Letting something else than its own sound drive what an effect follows: another track, a pulse at the tempo, or notes",
       "covers": [
         "flag"
       ],
       "leaders": [
         {
           "who": "FabFilter Pro-C 3",
-          "does": "A side chain from inside or from another track, or triggered by a pulse at the tempo or a note of MIDI, with filters on it and a way to hear it",
+          "does": "A side chain from inside, from a track or bus the host routes to it, from a pulse at the tempo with a rate, a stretch of it and a length, or from MIDI, where a held note counts as full scale; a level and a meter for it, filters on it, and Audition, which its manual says works on the inside and the routed one only",
           "source": "https://www.fabfilter.com/help/pro-c/using/sidechainsection"
         },
         {
           "who": "oeksound soothe3",
-          "does": "An external sidechain input chosen in the plugin, so one track's spectrum sets what is taken from another",
-          "source": "https://oeksound.com/manuals/soothe3"
+          "does": "An external sidechain input chosen in the plugin, so one track's spectrum sets what is taken from another, routed as each host has it, with a way to listen to it",
+          "source": "https://oeksound.com/manuals/soothe3/"
         }
       ],
-      "ours": "A plugin sets Plugin::KEY_IN and both formats give it a second input: an Aux bus in VST3 and a second, non-main port in CLAP, off until the host routes a track to it, mono or stereo. Block::key reads it, silent when nothing is routed. kit::key(id) is the one Sidechain switch, off by default, the same in every plugin that has one. It can be heard alone from the plugin: see sidechain-filter. flag() draws any other switch as one pill among a foot's others. A plugin that needs more than one sets Plugin::KEYS: each is a bus of its own in both formats, read with Block::key_of, and a host that gives only the first leaves the rest silent. No real host has been tried with two.",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "A plugin sets Plugin::KEY_IN and both formats give it a second input: an Aux bus in VST3 and a second, non-main port in CLAP, off until the host routes a track to it, mono or stereo. Block::key reads it, silent when nothing is routed. kit::key(id) is the one Sidechain switch, off by default, the same in every plugin that has one. It can be heard alone from the plugin: see sidechain-filter. flag() draws any other switch as one pill among a foot's others. A plugin that needs more than one sets Plugin::KEYS: each is a bus of its own in both formats, read with Block::key_of, and a host that gives only the first leaves the rest silent. No real host has been tried with two. The Sidechain sheet's third source, Sent, is the sound of any other plugin of ours that is open, with nothing routed (sent-sidechain), and since 27 December 2026 two that no plugin sends (kit/core/src/made.rs): a pulse at the song's tempo, eleven distances from a bar to a sixteenth triplet, on the beat or off it, each lasting a tenth to nine tenths of the way to the next, worked out from the song's place so it falls on the same sample in a loop, after a jump and in a render; and the notes played to the plugin, sounding while one is held and as loud as it was struck, in either format, for an effect that never asked for notes. What is made is a sweep with as much in every octave as in any other, so a filter in front of what is followed always finds something, and it goes where the host's sidechain would: every plugin with a sidechain is worked by it, and lets it be heard, to the last bit as by a routed one, and allocates nothing (the suite holds each to it). How loud a sidechain is taken is a setting for each, 24 dB either way, wherever it comes from, a straight line over a block when it is moved and to the bit nothing at 0 dB. Said plainly: the leader's pulse can be stretched to any share of its rate between half and twice, where ours has the dotted ones, the triplets and the off beat and nothing between; and nobody has tried notes into an effect in a real host.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a_sidechain_arrives_on_its_own_input_and_is_silent_when_not_fed",
         "test_channels_past_the_input_are_the_sidechain",
         "conforms_as_a_vst3",
-        "a_second_sidechain_arrives_on_its_own_input_and_is_not_taken_for_the_first"
+        "a_second_sidechain_arrives_on_its_own_input_and_is_not_taken_for_the_first",
+        "a_pulse_falls_on_its_note_of_the_tempo_to_the_sample",
+        "a_pulse_lasts_as_much_of_its_step_as_was_asked",
+        "a_pulse_at_the_tempo_is_a_sidechain_with_no_track_behind_it",
+        "a_pulse_at_the_tempo_works_it_as_a_routed_one",
+        "what_one_sends_is_the_others_sidechain_at_the_same_moment",
+        "a_note_is_heard_while_it_is_held_and_as_hard_as_it_was_struck",
+        "notes_played_to_an_effect_that_takes_none_can_be_its_sidechain",
+        "it_is_as_loud_from_moment_to_moment_and_has_as_much_in_every_octave",
+        "a_sidechain_is_taken_as_loud_as_it_is_set_to_be_wherever_it_comes_from",
+        "a_project_keeps_what_is_made_here_and_an_older_release_hears_nobody",
+        "a sidechain can be a pulse at the tempo or the notes it is played",
+        "how loud a sidechain is taken is set beside where it comes from"
+      ],
+      "past": [
+        {
+          "what": "Any plugin of ours that is open can be the sidechain, picked by name, with nothing routed in the host, where both leaders' manuals have a person route a track in theirs",
+          "proof": "what_one_sends_is_the_others_sidechain_at_the_same_moment"
+        },
+        {
+          "what": "The pulse can be listened to as what is followed, through the filters, where the leader's Audition works on the inside and the routed sidechain only",
+          "proof": "a_pulse_at_the_tempo_works_it_as_a_routed_one"
+        }
       ]
     },
     {
       "id": "sidechain-filter",
       "what": "Choosing what of a sidechain or an input an effect follows: which part, between which pitches, and hearing it",
       "covers": [
-        "follows"
+        "follows",
+        "followedDb"
       ],
       "leaders": [
         {
@@ -818,11 +871,11 @@
           "source": "https://www.kvraudio.com/product/impress3-by-tbproaudio"
         }
       ],
-      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its left, its right, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave or a wall (96 dB down 2.6 semitones past its corner, about 440 dB an octave, and no later than the 96 dB cut from four semitones in), each on both sides, the left, the right, the middle or the sides. One side alone and the walls are settings of the kit's own after all that had shipped, so no list a song was saved by has grown. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, with what goes into them and what comes out drawn behind the curve, and the strip then draws what is followed as the effect hears it, over what came in. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
-      "verdict": "under",
-      "gap": "The bands have no way to be heard one at a time: Hear plays all of what is followed. Pro-C 3's stereo link is a dial, from each side following its own through both following both to the middle or the sides alone; ours is a choice of parts with nothing between them. The strip in the sheet draws the bands that are on the part followed, or on both: with all of it followed it is of the middle, so a band on the left, the right or the sides alone is not drawn in it.",
-      "next": "Hearing one band of what is followed by itself, as the equaliser's own bands can be.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its left, its right, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave or a wall (96 dB down 2.6 semitones past its corner, about 440 dB an octave, and no later than the 96 dB cut from four semitones in), each on both sides, the left, the right, the middle or the sides. One side alone and the walls are settings of the kit's own after all that had shipped, so no list a song was saved by has grown. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, with what goes into them and what comes out drawn behind the curve, and the strip then draws what is followed as the effect hears it, over what came in. One band is heard alone by the headphones beside it, click or hold, as the equaliser's own bands are: what is followed after all of them, through a window at that band's pitch and on the part it works on, for as long as it is asked for and never in a render or a preset. The strip counts a band on a part that is half of what is followed for half its power, so none that works on it is left out. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
+      "verdict": "meets",
+      "gap": "Pro-C 3's stereo link is a dial, from each side worked by its own through both by both to the middle or the sides alone. It is how far two gains go together and not what is filtered, so it is judged with the effect that has two gains: here the ends of it are parts to choose from and nothing between them. The strip is an estimate where a band is on half of what is followed: the page is not told how that sound is spread.",
+      "next": null,
+      "looked": "2026-12-27",
       "proof": [
         "each_edge_falls_24_db_an_octave_and_is_flat_up_to_its_corner",
         "at_rest_what_is_followed_is_what_went_in_to_the_bit",
@@ -844,7 +897,12 @@
         "the Sidechain switch has the way into its sheet set inside it",
         "either edge of what is followed is dragged on its strip",
         "what is followed is heard while its pill is held, or until it is pressed again",
-        "bands go in front of what is followed, from the Sidechain sheet"
+        "bands go in front of what is followed, from the Sidechain sheet",
+        "one_band_heard_alone_is_what_is_at_its_pitch_and_no_more",
+        "a_band_on_one_part_is_heard_as_that_part_whatever_is_followed",
+        "a_band_let_go_again_leaves_what_went_in_to_the_bit_and_no_step",
+        "a_sidechain_whose_bands_cannot_be_heard_alone_is_caught",
+        "a band in front of what is followed counts for as much of the part followed as it works on"
       ]
     },
     {
@@ -857,7 +915,11 @@
         "canGoAlone",
         "othersIn",
         "mainOf",
-        "groupsOf"
+        "groupsOf",
+        "bandsIn",
+        "glanceHz",
+        "pinned",
+        "pinsFrom"
       ],
       "leaders": [
         {
@@ -867,14 +929,12 @@
         },
         {
           "who": "FabFilter Pro-Q 4",
-          "does": "An instance list that shows and edits every Pro-Q 4, Pro-C 3, Pro-DS and Pro-G in the project, by the name of its track, in the host's order",
+          "does": "An instance list that shows and edits every Pro-Q 4, Pro-C 3, Pro-DS and Pro-G in the project, by the name and the colour of its track, in the host's order. Each is drawn as large as is wanted, an equaliser as its curve over its spectrum. Tracks are pinned, alone, in a run or by colour, those pinned shown alone, and sets of them saved and brought back. Found by typing, bypassed, given a preset or a level from there",
           "source": "https://www.fabfilter.com/help/pro-q/using/instance-list"
         }
       ],
-      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. One end is moved alone, and keeps the distance it is left at, by a drag with Alt or from its menu until it is told to move with the others again; it follows them all the while, and a link at one value becomes one that keeps its distance for it. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number. Every other instance there is can be seen and set from any one of them (Every instance, in the header, in Settings and where a link is made): a row each, in the order of the host's tracks where it says, with bypass, how loud it goes out and the four settings that matter most of it, found by typing any word of it, and all of its settings by group for the one that is chosen. That is every plugin of ours and every setting each has, where Pro-Q 4's list is of four of its maker's. What is moved from there is told to that one's own host, moves whatever it is linked with, and is a step to undo here. Up to 256 can be open and know one another. None of it costs anything until somebody looks: then each says where it stands when that changes, and its meters some twenty times a second, off the audio thread.",
-      "verdict": "meets",
-      "gap": "Pro-Q 4 draws each instance in its list as the thing it is, its curve over its spectrum, and can pin tracks and keep sets of them; ours shows each by its level and its numbers. Seen through the test hosts only: whether a real host says where its tracks stand is not known for each.",
-      "next": "An instance's own small picture in its row, from what its page already draws. A row pinned.",
+      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. One end is moved alone, and keeps the distance it is left at, by a drag with Alt or from its menu until it is told to move with the others again; it follows them all the while, and a link at one value becomes one that keeps its distance for it. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number. Every other instance there is can be seen and set from any one of them (Every instance, in the header, in Settings and where a link is made): a row each, in the order of the host's tracks where it says and beside the colour it has them in, with bypass, a small live picture of it (what goes in, dashed, over what comes out, and its equaliser's curve where it has one), how loud it goes out and the four settings that matter most of it, found by typing any word of it, and all of its settings by group for the one that is chosen. That is every plugin of ours and every setting each has, where Pro-Q 4's list is of four of its maker's. What is moved from there is told to that one's own host, moves whatever it is linked with, and is a step to undo here. Up to 256 can be open and know one another. Any can be pinned, alone, in a run or all of a colour, the pinned shown alone, and a set of them kept under a name; they go by the names of the tracks, so a set made in one song finds the same tracks in the next, and one whose track is renamed is pinned no longer. None of it costs anything until somebody looks: then each says where it stands when that changes, its meters some twenty times a second and how it sounds some ten, off the audio thread. Said plainly: a curve is seen in its row and moved by its numbers in the sheet, where Pro-Q 4's can be dragged in the list; every row is one height; one is not made louder from there to be found; and all of it has been seen through the test hosts only, so which real hosts say where a track stands and in what colour is not known for each.",
+      "verdict": "exceeds",
       "looked": "2026-12-27",
       "proof": [
         "two_instances_find_each_other_and_a_linked_setting_moves_both",
@@ -906,7 +966,30 @@
         "where_the_host_puts_a_track_is_what_other_instances_hear",
         "the_page_sees_every_other_instance_and_sets_one",
         "every other instance is seen and set from one",
-        "one that goes leaves the list, and nothing moves under a hand"
+        "one that goes leaves the list, and nothing moves under a hand",
+        "how_another_sounds_is_told_while_it_is_looked_at",
+        "a_tone_is_seen_at_its_pitch_and_level_going_in_and_coming_out",
+        "one_that_plays_no_more_dies_away_to_nothing",
+        "the_colour_a_host_has_a_track_in_is_told",
+        "the_colour_a_host_has_the_track_in_is_what_other_instances_hear",
+        "how each instance sounds is drawn in its row, with its equaliser over it",
+        "the curve of another's equaliser is of the bands it has on",
+        "one is pinned, or a run of them, or it alone",
+        "those that are pinned are shown alone, and a set of them is kept"
+      ],
+      "past": [
+        {
+          "what": "One setting is linked across different plugins, each end in its own units and within its own range, and can keep the distance it stood at. Slate's groups join channels of its own consoles, and Pro-Q 4's list moves one instance at a time",
+          "proof": "a_value_crosses_in_its_own_units_and_stops_at_the_others_range"
+        },
+        {
+          "what": "What is moved from the list is a step to undo in the plugin it was moved from, whatever it was moved in. Neither manual says what undoes it",
+          "proof": "every other instance is seen and set from one"
+        },
+        {
+          "what": "What goes into each is drawn with what comes out of it, for any plugin and not an equaliser alone, so what one does to the sound is seen in its row. Pro-Q 4's list has one spectrum for each and Slate's groups have needles",
+          "proof": "how each instance sounds is drawn in its row, with its equaliser over it"
+        }
       ]
     },
     {
@@ -974,10 +1057,10 @@
           "source": "https://github.com/jatinchowdhury18/AnalogTapeModel/blob/master/CHANGELOG.md"
         }
       ],
-      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz. Steel's lag, which lets go at a corner each time the flux turns, is worked between the samples in the transformer and in the coils, so a steel core folds less at 4x than it did at 16x (108 dB down for 95, on a tone near full level) and a coil on steel in a band at 5 kHz less at 8x (116 dB down for 100), and both tell Auto what corners they make, so that the rate chosen is the one steel needs and no more.",
-      "verdict": "under",
-      "gap": "No rate has next to no delay, which three leaders offer: even Off is 39 samples late.",
-      "next": "A minimum-phase set of filters for playing.",
+      "ours": "Off and 2 to 16 times while playing, and a setting of its own for rendering that starts at Best: 16 times, filters 130 dB down, and a valve's feedback solved in 8 turns for 3. Filters is a choice of two sets for playing: In step, with no turn of phase and 39 samples late, or Least delay, 5 samples late at every rate. With either only what the bend adds goes through them and the sound itself goes round, so with the least delay a bend that does nothing still gives back the very samples, a sound that is hardly bent has no dip at the top of a Mix, where the leaders' whole wet sound is turned against the dry, and what is added is within 2.5 degrees of the sound to 5 kHz, 20 at 10 kHz and further round above. The delay is one whole number at every rate, told to the host for playing and for rendering, and a change of rate is crossed over, a bend that remembers going on from the very moment of the sound it stood at: on the kit's transformer no change of any rate for any other is off by more than 72 dB under full scale. Twice takes a pair of sounds to twice the rate together, for an equaliser whose bands may be on the middle or the sides: Kit EQ runs its bands so in a render. Halved goes the other way, down to half the rate and back, for work that costs by the sample and has nothing to say over 20 kHz in a plugin run at 88.2 kHz or more: only what the work reads and what it adds go through it, a tone to 20 kHz at 96 kHz comes back 71 dB or better under itself and 62 samples late, and what would fold is held 80 dB down. Hindsight finds its two buses that way over 64 kHz. Steel's lag, which lets go at a corner each time the flux turns, is worked between the samples in the transformer and in the coils, so a steel core folds less at 4x than it did at 16x (108 dB down for 95, on a tone near full level) and a coil on steel in a band at 5 kHz less at 8x (116 dB down for 100), and both tell Auto what corners they make, so that the rate chosen is the one steel needs and no more.",
+      "verdict": "meets",
+      "gap": "The least delay is 5 samples and not none, even at Off, and the highest rate is 16 times where Pro-C 3 and Pro-L 2 go to 32. Nobody has played through it live yet.",
+      "next": null,
       "looked": "2026-12-26",
       "proof": [
         "a_bend_that_does_nothing_gives_back_the_very_samples_late",
@@ -999,7 +1082,14 @@
         "a_coil_on_steel_folds_little_at_eight_times_the_rate",
         "at_sixteen_times_a_coil_on_steel_sounds_as_it_did",
         "at_sixteen_times_a_steel_core_sounds_as_it_did",
-        "nickel_is_given_the_rate_its_curve_wants_and_no_more"
+        "nickel_is_given_the_rate_its_curve_wants_and_no_more",
+        "the_soonest_filters_have_next_to_no_delay_at_any_rate",
+        "with_the_soonest_filters_what_is_added_is_level_and_turned_only_at_the_top",
+        "mixed_with_the_dry_the_soonest_filters_leave_no_dips",
+        "a_plugin_that_can_be_sooner_passes",
+        "a_least_delay_that_is_no_less_is_caught",
+        "a_least_delay_the_host_never_hears_of_is_caught",
+        "a_least_delay_the_dry_sound_does_not_keep_to_is_caught"
       ]
     },
     {
@@ -1040,9 +1130,14 @@
       "covers": [],
       "leaders": [
         {
-          "who": "oeksound Soothe 2",
-          "does": "A different oversampling rate for real-time work and for offline rendering, as its users describe it",
+          "who": "oeksound soothe2",
+          "does": "Its oversampling and its resolution can each be set apart for a render, which takes them when the host says it is rendering; as it comes a render is what is heard",
           "source": "https://oeksound.com/manuals/soothe2/"
+        },
+        {
+          "who": "oeksound soothe3",
+          "does": "A switch to render always at its finest, for every instance of it",
+          "source": "https://oeksound.com/manuals/soothe3/"
         },
         {
           "who": "Voxengo",
@@ -1050,9 +1145,9 @@
           "source": "https://www.kvraudio.com/forum/viewtopic.php?p=8398813"
         }
       ],
-      "ours": "The owner's standing rule: a plugin that makes anything cheaper while playing, at any cost to the sound, ships a When rendering setting that starts at Best and takes the full path in a render, and says why not where it makes nothing cheaper (benchmark.json, tools.render; the check fails otherwise). The setting is the oversampling plugins' own choice of Best or As playing, so the Settings panel shows it with them and a default kept for one reaches the other. Not only oversampling, as the leaders' is: a room runs at the host's own rate, the transient split works whole where playing halves it, and a ceiling keeps the design of the plain rates. Not verified in a real host's render.",
+      "ours": "The owner's standing rule: a plugin that makes anything cheaper while playing, at any cost to the sound, ships a When rendering setting that starts at Best and takes the full path in a render, and says why not where it makes nothing cheaper (benchmark.json, tools.render; the check fails otherwise). The setting is the oversampling plugins' own choice of Best or As playing, so the Settings panel shows it with them and a default kept for one reaches the other. Not only oversampling: a room runs at the host's own rate, the transient split works whole where playing halves it, and a ceiling keeps the design of the plain rates. Not verified in a real host's render.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a_render_at_best_takes_the_full_path_and_as_playing_takes_what_is_heard",
         "a_render_kept_with_more_choices_than_this_has_lands_on_the_nearest",
@@ -1082,8 +1177,8 @@
           "source": "https://docs.tokyodawn.net/kotelnikov-manual/"
         }
       ],
-      "ours": "One press keeps both quality settings as where new instances start and sets every open instance to match, for this plugin or for every DAP plugin; a project saved before keeps what it was saved with.And a person's standing word, over what each instance is set to and leaving that where it is: every render at Best, or playing at the lightest, for every DAP plugin open and yet to be made, given and taken back in Settings, where each setting it is over says so. Lightest never touches a render. It is the least work and not the least delay: a plugin that oversamples is 39 samples late at every rate, Off too. Next is filters for playing with next to no delay, for it to choose.",
-      "verdict": "meets",
+      "ours": "One press keeps both quality settings as where new instances start and sets every open instance to match, for this plugin or for every DAP plugin; a project saved before keeps what it was saved with.And a person's standing word, over what each instance is set to and leaving that where it is: every render at Best, or playing at the lightest, for every DAP plugin open and yet to be made, given and taken back in Settings, where each setting it is over says so. Lightest never touches a render. Lightest is the least work; Least delay, a word of its own, has every plugin that oversamples play 5 samples late in place of 39, for playing a part live through a finished song, and the host is asked to start each again for it.",
+      "verdict": "exceeds",
       "looked": "2026-12-27",
       "proof": [
         "a_new_instance_starts_from_what_was_kept_and_the_last_said_holds",
@@ -1094,7 +1189,18 @@
         "a_rule_is_over_what_an_instance_chose_and_gives_it_back",
         "a_rule_holds_for_an_instance_made_after_it",
         "a_render_is_at_best_everywhere_while_a_person_says_so_and_as_set_again_after",
-        "a rule over every plugin's quality is given and taken back, and each says it holds"
+        "a rule over every plugin's quality is given and taken back, and each says it holds",
+        "least_delay_everywhere_is_asked_of_the_host_and_never_of_a_render"
+      ],
+      "past": [
+        {
+          "what": "A person's word on renders, on work and on delay holds for every plugin of ours at once, open or not yet made. Soothe 3's two switches and Kotelnikov's are each for every instance of that one product",
+          "proof": "a_rule_reaches_every_plugin_open_and_leaves_what_each_chose"
+        },
+        {
+          "what": "A default can be kept for one plugin or for all of them, and reaches the open instances it is for and no others. Soothe 2 copies to every instance of it, and Kotelnikov keeps a default for its own",
+          "proof": "a_default_set_reaches_the_instances_it_is_for_and_no_others"
+        }
       ]
     },
     {
@@ -1253,7 +1359,11 @@
     {
       "id": "stereo-meter",
       "what": "Seeing the stereo picture: how alike the two sides are, and left against right",
-      "covers": [],
+      "covers": [
+        "bordersFrom",
+        "borderAt",
+        "bandSaid"
+      ],
       "leaders": [
         {
           "who": "iZotope Ozone Imager",
@@ -1267,15 +1377,13 @@
         },
         {
           "who": "Tone Projects Basslane Pro",
-          "does": "Balance and correlation in five bands with borders that move",
-          "source": "https://www.toneprojects.com/basslane-pro.html"
+          "does": "Balance and correlation in five bands with borders that move, each showing its peak and its average, fed by what is monitored, so the sound before the processing can be read in place of the sound after it",
+          "source": "https://www.toneprojects.com/download/Tone_Projects_Basslane_Pro_Manual.pdf"
         }
       ],
-      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought, and under it a line that leans to the louder side, 12 dB to each end, with the side and by how many dB; a button before them opens the Stereo sheet with a picture of left against right that remembers a second of sound, both numbers, the peaks of the middle and the sides, and Mono. Samples that clipped are red in the picture, and how many have since the editor opened is counted beside the output meter of every plugin, put back by a press with the lamp. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen. Under that strip, in five bands with borders near 80, 320, 1,260 and 5,020 Hz, is how alike the sides are, red under nought, and which is louder and by how many dB. The two numbers are measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words.",
-      "verdict": "under",
-      "gap": "The borders of the five bands do not move, where Basslane Pro's do, and which side is louder is not drawn over time. Clipped samples are counted on the way out only, and only while the editor is open. The sides by pitch is of what goes out, so under the guard it shows what is left and not what was taken.",
-      "next": "The sides by pitch before the guard as well as after it, so what the guard takes is seen.",
-      "looked": "2026-12-26",
+      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought, and under it a line that leans to the louder side, 12 dB to each end, with the side and by how many dB; a button before them opens the Stereo sheet with a picture of left against right that remembers a second of sound, both numbers, the peaks of the middle and the sides, and Mono. Samples that clipped are red in the picture, and how many have since the editor opened is counted beside the output meter of every plugin and beside the input's, each put back by a press with its lamp; the lamp's help says how many of what went out had clipped before that. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and beside it which side was the louder over the same ten, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen, and, while it is at work, how much was there before it, dashed over what is left, so what it takes is seen as it takes it: both are measured, the one where the sound goes into the guard. Under that strip, in five bands with borders near 80, 320, 1,260 and 5,020 Hz until they are dragged elsewhere, no nearer each other than an octave and kept for every editor, is how alike the sides are, red under nought, and which is louder and by how many dB. The two numbers are measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words. Under what each band says now is the furthest it went in the last ten seconds, the least alike its sides were and the most either was the louder by, as Basslane Pro marks its peaks. How far back the two numbers look is a setting, from a tenth of a second to three. A faint line stays round all the sound has done since the sheet was opened, as Insight keeps a faint record. It is of two channels, as every plugin of ours is: Insight has a picture for surround as well, which there is nothing here to feed.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "how_alike_the_two_sides_are_is_measured_from_every_sample",
         "how_alike_looks_back_a_third_of_a_second",
@@ -1292,7 +1400,32 @@
         "the guard is put where the bass on the sides is seen to be",
         "which side is louder is on the glass under how alike they are",
         "clipped samples are counted beside the lamp, and one press puts both back",
-        "clipped samples are red in the picture of left against right, drawn either way"
+        "clipped samples are red in the picture of left against right, drawn either way",
+        "what_goes_into_the_guard_is_seen_as_it_would_have_gone_out",
+        "what_was_on_the_sides_before_the_guard_is_told_while_it_works",
+        "what_the_guard_takes_can_be_seen",
+        "the_bands_part_where_they_are_told_to_and_nowhere_senseless",
+        "where two bands part is dragged, told to the plugin and kept",
+        "which side was louder over ten seconds is drawn, the left over the middle",
+        "what the guard takes is seen: the sides before it, dashed over what is left",
+        "the bands of the Stereo sheet part where they were left, or as they come",
+        "a border of the Stereo sheet stops an octave from the next",
+        "a band is said in words to two figures",
+        "how_far_back_the_readings_look_is_a_persons_to_say",
+        "how far back the stereo readings look is chosen in Settings and told to the plugin",
+        "a faint line is round all the sound has done since the sheet was opened",
+        "the line round all the sound has done holds every bit of it",
+        "the furthest a band went is its least alike and its most to one side"
+      ],
+      "past": [
+        {
+          "what": "What is on the sides at each pitch is drawn before the guard and after it at once, so what it takes is seen as it takes it. Basslane Pro reads the one in place of the other, and neither of the others changes the sound it draws",
+          "proof": "what the guard takes is seen: the sides before it, dashed over what is left"
+        },
+        {
+          "what": "Which side was the louder is drawn over the last ten seconds. All three show the balance now, or how alike the sides were over time, and none the balance over time",
+          "proof": "which side was louder over ten seconds is drawn, the left over the middle"
+        }
       ]
     },
     {
@@ -1321,10 +1454,10 @@
           "source": "https://www.toneprojects.com/basslane-pro.html"
         }
       ],
-      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave, or at 24 with Steep under it pressed, and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. In a render at its best it is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host.",
-      "verdict": "under",
-      "gap": "Two slopes, 12 and 24 dB an octave, where Pro-Q cuts as steeply as is asked. The bass the sides lose is not made up in the middle, as Midside and Basslane Pro do, and what is taken off cannot be heard alone.",
-      "next": "A makeup for what the middle does not get, and a way to hear what is taken.",
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12, 24 or 48 dB an octave (Sides slope), and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Sides makeup puts what is taken into the middle, from none to twice, a quarter of a turn from what is there, so that the two add as powers do: at 100% a bass on one side, leaning, or opposite on the two is as strong over both speakers as it was, within a quarter of a dB of what the slope allows, with no gain that follows the sound, and a bass that would cancel in mono is kept. Headphones beside it play only what is taken. Off at its lowest, and then the very samples pass. In a render at its best the guard is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host; the makeup keeps its own turn there.",
+      "verdict": "meets",
+      "gap": "The bass on the sides is taken away and not only turned down, where Midside has a strength, and the corner goes to 300 Hz where Midside's and Pro-Q's go anywhere. Round the corner itself all of it made up is up to 3 dB short for a bass that was wholly opposite, 1.2 dB for one on one side. Nobody has heard the makeup.",
+      "next": null,
       "looked": "2026-12-26",
       "proof": [
         "a_guard_that_guards_nothing_is_caught",
@@ -1333,10 +1466,17 @@
         "straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing",
         "a_render_at_its_best_that_turns_the_middle_is_caught",
         "the_sides_lose_their_low_end_and_the_picture_does_not_turn",
-        "the_steeper_guard_falls_24_db_an_octave_and_the_picture_does_not_turn",
+        "the_steeper_guards_fall_24_and_48_db_an_octave_and_the_picture_does_not_turn",
         "changing_the_slope_while_it_plays_makes_no_step",
         "a_steeper_slope_that_is_no_steeper_is_caught",
-        "a_steeper_slope_that_turns_one_half_alone_is_caught"
+        "a_steeper_slope_that_turns_one_half_alone_is_caught",
+        "made_up_the_bass_is_as_strong_as_it_was_wherever_it_stood",
+        "made_up_none_of_it_leaves_the_very_samples",
+        "what_the_guard_takes_can_be_heard_by_itself",
+        "making_up_and_hearing_what_is_taken_come_and_go_without_a_step",
+        "a_makeup_that_adds_nothing_is_caught",
+        "a_makeup_that_falls_in_with_the_middle_is_caught",
+        "a_guard_whose_taking_cannot_be_heard_is_caught"
       ]
     },
     {
@@ -1466,40 +1606,55 @@
           "source": "https://arxiv.org/pdf/1802.06182"
         }
       ],
-      "ours": "kit_dsp::Pitch brings the sound down to about 24 kHz and reads it by plain YIN about every 5 ms: the pitch in hertz and how sure the reading is, or nothing for silence and noise. Within five cents on a note at every rate, never an octave off on a held voice, a glide followed as it moves, nothing allocated after it is made, well under 1% of a core at 48 kHz (docs/performance.md).",
-      "verdict": "under",
-      "gap": "The plain method with one fixed set of choices. A note is read only once two of the longest period have sounded (29 ms for a lowest note of 70 Hz), where a leader hears a note's start sooner; a string whose octave outweighs its fundamental can read an octave high; one reading is not weighed against the last; there is one voice, not several; and nothing turns readings into notes.",
-      "next": "A plugin that needs more builds it on top of the reading, where it is that plugin's own. The kit's part is to stay a steady base: weighing a reading against its neighbours is the first thing it would take, if two plugins come to need it.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Pitch brings the sound down to about 24 kHz and reads it by plain YIN about every 5 ms: the pitch in hertz and how sure the reading is, or nothing for silence and noise. Within five cents on a note at every rate, never an octave off on a held voice, a glide followed as it moves, nothing allocated after it is made, well under 1% of a core at 48 kHz (docs/performance.md). Asked to be `soon`, it reads three stretches and not one: with a lowest note of 70 Hz, a note over 280 Hz is known in about 10 ms and one over 140 in about 17, within five cents once it holds and at no moment on another note, from its first reading on. Every period the sound might have is weighed against what the last readings were (the forward half of what pYIN does), so with breath nearly as loud as the voice the note is read right 98% of the time, where the plain reading has it from none of the time to a seventh; a leap either way is followed within 30 ms; and a string whose octave is 12 dB the louder is read as its own note. 0.6% of a core at 48 kHz against 0.2%. Said plainly: it was measured on made voices with made breath and never on the recordings the published methods are scored on, so it is not known where it stands beside pYIN or CREPE on those; and nobody has sung into it.",
+      "verdict": "meets",
+      "gap": "One voice, not several at once, which Melodyne reads after the fact. A note at 70 Hz still takes 29 ms. Never scored on the recordings pYIN and CREPE are. The five plugins that follow a pitch ship with the plain reading and keep it, since another would change songs already made.",
+      "next": "The published recordings, if the owner says they may be fetched; and turning readings into notes, where a plugin needs it.",
+      "looked": "2026-12-27",
       "proof": [
         "a_note_is_read_within_five_cents_at_every_rate",
         "a_voice_is_never_read_an_octave_off_while_it_holds",
         "silence_noise_and_a_whisper_of_a_note_are_no_note",
-        "a_glide_is_followed_as_it_moves"
+        "a_glide_is_followed_as_it_moves",
+        "asked_to_be_soon_a_high_note_is_read_in_a_few_milliseconds",
+        "asked_to_be_soon_it_is_as_near_and_never_an_octave_off_from_the_first",
+        "a_breathy_voice_is_followed_where_one_reading_by_itself_loses_it",
+        "a_string_whose_octave_is_the_louder_is_read_as_its_note",
+        "a_note_that_leaps_is_followed_at_once_either_way",
+        "asked_to_be_soon_silence_and_noise_are_still_no_note"
       ]
     },
     {
       "id": "pitch-stillness",
       "what": "Telling a held note from a moving one as it plays, to steer an effect by it",
-      "covers": [],
+      "covers": [
+        "stands"
+      ],
       "leaders": [
         {
           "who": "Blue Cat Audio AcouFiend",
-          "does": "Brings in its simulated feedback as soon as it detects that a sustained note or chord is played, with a Pitch sensitivity that makes the feedback disappear when a note is bent (higher) or follow the notes through slides (lower), an Attack sensitivity for plucks, a Threshold of level under which it goes, and Fade In and Fade Out times",
+          "does": "Brings in its feedback as soon as a sustained note or chord is played, and takes it away by a Pitch sensitivity (vibrato, bends), an Attack sensitivity (plucks) and a Threshold in dB, over a Fade In and a Fade Out; the two sensitivities have no unit, and it lights when the feedback is on",
           "source": "https://www.bluecataudio.com/Doc/Product_AcouFiend/"
         }
       ],
-      "ours": "kit_dsp::Stillness reads kit_dsp::Pitch's readings into a stillness from 0 to 1: it grows along a straight line over Settle while the pitch stays within Steady cents of a middle that drifts slower than any vibrato, falls over Let go when it moves, with no step, and does as In rests says through a rest (keep, count as held, count as moving). Settle, Let go and Steady are times and cents a person sets, where AcouFiend's sensitivities are unitless.",
-      "verdict": "under",
-      "gap": "It hears pitch alone: a note struck again at the same pitch counts as held, where AcouFiend has an Attack sensitivity for plucks; and it hears one voice, so a chord is read by whichever note YIN finds.",
-      "next": "An onset reading that lets a new hit at the same pitch start the count again, when a plugin on it is played on a plucked or struck instrument and a person says the held count is wrong there.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Stillness reads kit_dsp::Pitch's readings into a stillness from 0 to 1: it grows along a straight line over Settle while the pitch stays within Steady cents of a middle that drifts slower than any vibrato, falls over Let go when it moves, with no step, and does as In rests says through a rest (keep, count as held, count as moving). Settle, Let go and Steady are times and cents a person sets, where AcouFiend's sensitivities are unitless. kit_dsp::StillPitch puts the two together with what neither hears. A note struck again on the pitch it had can start again, where it comes up by as many dB as a person says over the most it had been in the last tenth of a second, so the beating of a chord and a tremolo are no strikes. A chord can be listened for in place of a note: it is held while most of what sounds stays where it was, a note put on top of it leaves it held, and another chord lets it go though the two share a note. Every one of its settings is in ms, cents or dB. A chord is told about a tenth of a second behind, since a frame of it has to have sounded, and what a page draws of a phrase at rest is of one note.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a_held_note_grows_still_over_settle_and_a_new_note_lets_go",
         "letting_go_falls_with_no_step",
         "a_rest_keeps_counts_as_held_or_counts_as_moving_as_asked",
         "vibrato_inside_steady_is_held_and_wider_vibrato_is_moving",
-        "an_unsure_reading_is_no_note"
+        "an_unsure_reading_is_no_note",
+        "a_note_struck_again_on_its_pitch_starts_the_count_again_when_asked",
+        "the_beating_of_a_chord_and_a_tremolo_are_no_strikes",
+        "a_chord_that_rings_is_held_and_another_lets_it_go",
+        "a_note_put_on_top_of_a_chord_leaves_it_held",
+        "a_chord_that_slides_is_moving_and_one_that_wavers_is_held",
+        "when_a_chord_stops_in_rests_says_what_follows",
+        "as_it_comes_it_is_the_pitch_and_the_stillness_to_the_bit",
+        "a_note_struck_again_and_a_chord_are_told_as_asked",
+        "what a held note is listened for by is said on its pill and chosen in its panel"
       ]
     },
     {
@@ -1523,12 +1678,40 @@
           "source": "https://acris.aalto.fi/ws/portalfiles/portal/52251303/DAFx2020_paper_23.pdf"
         }
       ],
-      "ours": "kit_dsp::Reverb: an eight channel diffuser with no feedback (five steps of unlike delays, a shuffle and a Hadamard mix) into a loop of eight delay lines through a mix that scatters (a Householder mix and one more such step inside the loop, the scattering feedback matrix of Schlecht and Habets), with all the decay in one filter a line, in proportion to the time once round. Room sets the size, the seconds to fall 60 dB by pitch at one to ten points (five, two octaves apart from 63 Hz, unless a plugin draws its own, anywhere half an octave or more apart, each bell with a width of its own if wanted, a quarter of an octave to four), how far two of the eight lines wander, and freeze. A predelay before it holds the room back by 0 to 250 ms, a whole number of the host's samples at any rate, and moved while something sounds it fades to its new place with no click and no bend of pitch; at nought the room is what it is with none, to the last bit. The time asked is met at every point within a fiftieth, ten an octave apart included, and runs smoothly between them; the room is smooth from a tenth of a second on; no third of an octave outlasts the rest by 3 dB; the sides are unlike; frozen it holds within 0.2 dB for half a minute, and within half a dB for a minute with the lines wandering, which are read through an allpass that loses nothing. Sixty narrow bands of a four second tail fall alike within 1.25 dB, as the sixteen-line loop it replaced did. About 0.9% of a core at 48 kHz on the daily run's machine with five points and 1.35% with ten, the lines kept as one in memory, and no more at 88.2, 96 or 192 kHz, where the room runs at a half or a quarter of the host's rate between the oversampler's half-band filters and sounds the same (the time at each pitch, the level, and under a millisecond and a half later). A reset marks the lines empty and takes microseconds. docs/reverb.md has the reasons and the reading, and a demo renders it to be heard.",
+      "ours": "kit_dsp::Reverb: an eight channel diffuser with no feedback (five steps of unlike delays, a shuffle and a Hadamard mix) into a loop of eight delay lines through a mix that scatters (a Householder mix and one more such step inside the loop, the scattering feedback matrix of Schlecht and Habets), with all the decay in one filter a line, in proportion to the time once round. Room sets the size, the seconds to fall 60 dB by pitch at one to ten points (five, two octaves apart from 63 Hz, unless a plugin draws its own, anywhere a third of an octave or more apart, any of them with a width of its own if wanted, a quarter of an octave to four), how far two of the eight lines wander, and freeze. A predelay before it holds the room back by 0 to 250 ms, a whole number of the host's samples at any rate, and moved while something sounds it fades to its new place with no click and no bend of pitch; at nought the room is what it is with none, to the last bit. The time asked is met at every point within a fiftieth, ten an octave apart included, and between them it keeps within 5% of a straight line (half of a hundred rooms drawn by chance with their points uneven stray further somewhere, by a tenth at the worst); how far off the sound is brings its first echoes over a lower room; MakeWay ducks a room under its sound by up to 24 dB, whatever the sound's level, and shuts it a set time after the sound stops; the room is smooth from a tenth of a second on; no third of an octave outlasts the rest by 3 dB; the sides are unlike; frozen it holds within 0.2 dB for half a minute, and within half a dB for a minute with the lines wandering, which are read through an allpass that loses nothing. Sixty narrow bands of a four second tail fall alike within 1.25 dB, as the sixteen-line loop it replaced did. About 0.9% of a core at 48 kHz on the daily run's machine with five points and 1.35% with ten, the lines kept as one in memory, and no more at 88.2, 96 or 192 kHz, where the room runs at a half or a quarter of the host's rate between the oversampler's half-band filters and sounds the same (the time at each pitch, the level, and under a millisecond and a half later). A reset marks the lines empty and takes microseconds. Room.style is what it is made of, each falling in the times drawn: Clean; Plate, two metres by one of steel, where every pitch is as much later than 1 kHz as it would be across that steel, within a tenth, and dense from 15 ms; Seventies, nothing over about 10 kHz, twelve bit converters with a gain that steps and every line moving; Eighties, up to 15 kHz with every line swinging wide. Room.shape gives it walls: five plans whose first reflections are worked out by mirrors up to three walls deep, for the size and the distance, with what a wall takes read from the decay. With neither, the room is as it was to the last bit. likeness sets a room from a recorded impulse response: its time read at every third of an octave down to its own noise, the points put where they help most, its size, distance, predelay and walls found by ringing rooms of ours against its first moments, and what each pitch lacks given to the equaliser after it; a sweep or music is turned down. On rooms made to known times it comes within 8% of them on average. Kit Room takes one dropped on it, as one step to undo. A plate with walls, the most there is, costs 1.6% of a core at 48 kHz and 1.8% at 96. docs/reverb.md has the reasons and the reading, and a demo renders it to be heard.",
       "verdict": "under",
-      "gap": "Decay points cannot be closer than half an octave, the two end points are always shelves and the middle one has no width, where Pro-R 2's six bands go anywhere in any shape; and between points the fall strays up to 12% from a straight line (6.5% for points half an octave apart), where the accurate designs aim under 5% everywhere. A fall much shorter than the room's lines are long, beside a long one, cannot be met. The loop is 1.0 s long in all where the sixteen lines were 1.8, so by the sums it has half the pitches of its own, though no measure tried shows it. Nothing tuned by ear or training, no filter in or out, no shaped early reflections, distance, styles, ducking or gate. The owner heard the sixteen-line loop and had no notes; the eight-line loop has not been heard.",
-      "next": "A person listens to the demos again on the new loop. Then shapes in the middle and closer points if a plugin wants them.",
-      "looked": "2026-12-26",
+      "gap": "A room set from an impulse response has been tried on made ones and our own and on no recording of a real one; it reads no width, is always Clean, and can begin later than the recording does. Decay points stop a third of an octave apart and none is a notch or a shelf in the middle, where its bands go anywhere in those shapes. The plate and the two old boxes are made from what is written and from a plate's sums, and none was measured against a real one. The walls are flat, take the same at every angle, and come in five plans. With points set far and unevenly apart the fall strays from a straight line by up to a tenth. A fall much shorter than the room's lines are long, beside a long one, cannot be met. The loop is 1.0 s long in all where the sixteen lines were 1.8, so by the sums it has half the pitches of its own, though no measure tried shows it. Nothing tuned by ear or training. The owner heard the sixteen-line loop and had no notes; the eight-line loop, the styles and the walls have not been heard.",
+      "next": "A person listens to the demos: the new loop, the three styles and the five plans. Then rooms set from recordings of real ones, and what comes out wrong mended.",
+      "looked": "2026-12-27",
       "proof": [
+        "how_long_a_recorded_room_rings_is_read_at_every_pitch",
+        "our_room_is_set_to_ring_for_as_long_as_theirs",
+        "a_room_of_our_own_is_found_again",
+        "a_later_room_is_later_and_no_other_way_unlike",
+        "how_loud_each_pitch_is_comes_with_it",
+        "what_is_no_room_is_not_taken_for_one",
+        "an AIFF is read, either way round, and one packed is left",
+        "in_every_style_the_room_falls_in_the_times_asked",
+        "across_a_plate_the_top_comes_first_and_the_bottom_last",
+        "a_wave_takes_as_long_across_steel_as_it_should",
+        "a_plate_is_dense_from_the_first_moment",
+        "an_old_box_has_no_more_top_than_it_had",
+        "the_seventies_have_the_grain_of_their_converters_and_are_silent_in_silence",
+        "the_old_boxes_bend_far_more_than_a_clean_room_and_not_at_all_when_told_not_to",
+        "a_change_of_style_or_shape_does_not_click_whatever_the_rate",
+        "through_every_style_and_back_a_room_is_what_it_was",
+        "walls_fill_the_time_before_the_room_and_leave_the_rest_alone",
+        "frozen_in_every_style_the_room_holds",
+        "a_room_of_another_size_gets_there_and_is_then_as_one_that_began_so",
+        "in_a_plain_box_every_reflection_is_where_arithmetic_puts_it",
+        "in_every_shape_a_reflection_leaves_a_wall_as_it_met_it",
+        "each_shape_sounds_like_no_other",
+        "left_and_right_are_mirrors_of_each_other_to_the_bit",
+        "however_unevenly_points_stand_the_fall_between_keeps_near_the_line",
+        "narrow_points_drawn_by_chance_are_each_met",
+        "any_point_can_be_narrow_the_middle_and_the_ends_too",
+        "a_near_sound_has_its_first_echoes_over_a_lower_room",
+        "a_gate_holds_a_room_open_and_then_shuts_it",
         "every_line_falls_at_the_rate_asked_at_the_five_pitches",
         "between_the_five_the_time_runs_smoothly_from_one_to_the_next",
         "between_the_five_every_line_still_falls_at_one_rate",
@@ -1583,16 +1766,22 @@
           "source": "https://www.soundtoys.com/product/little-alterboy/"
         }
       ],
-      "ours": "kit_dsp::Shift follows the note with the kit's own follower and lays grains two periods long, each cut on its pulse, closer together or further apart: a ratio from an octave down to an octave up. Within ten cents of the ratio asked at every rate; the throat's bump stays where it was; asked for no change, or with no note to follow, it is the sound again to 60 dB, a fixed delay on; a gliding ratio makes no click.",
-      "verdict": "under",
-      "gap": "The plain method. It takes a ratio and has no formant control of its own, no choice of grain or texture, and one voice only. The delay is two of the longest period (29 ms for a lowest note of 70 Hz), where a leader corrects in a few. A sound read between samples is drawn straight between them, which dulls the very top a little. The pulse is the strongest moment of each period, which a breathy voice may not have. No person has listened to it. No plugin of ours uses it yet, so nobody can hear it.",
-      "next": "A person listens. What a plugin needs past this (a shorter delay, a formant control, notes and scales to pull to) it builds on top, where it is that plugin's own.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Shift follows the note with the kit's own follower and lays grains two periods long, each cut on its pulse, closer together or further apart: a ratio from an octave down to an octave up. Within ten cents of the ratio asked at every rate; the throat's bump stays where it was; asked for no change, or with no note to follow, it is the sound again to 60 dB, a fixed delay on; a gliding ratio makes no click. The throat moves by a ratio of its own, an octave either way, with the note where it was within ten cents. Asked to be `soon` it is late by three quarters of the longest period and not two of them, 11 ms for a voice down to 70 Hz and 5 for one down to 165, and as true: within ten cents at every ratio and rate, nothing between the harmonics over 40 dB under them, and no change is still the sound again. What is read between samples is read along a curve, so a very bright sound loses 0.2 dB of its top and not 1.2. It gives the note it hears, so a plugin can pull to one (held to within ten cents on a voice held flat). 0.6% of a core.",
+      "verdict": "meets",
+      "gap": "One voice only, where Melodyne moves each of many. A low voice is still 11 ms late. The pulse is the strongest moment of each period, which a breathy voice may not have. No person has listened to it, and no plugin of ours uses it yet, so nobody can: what a leader ships as a product is here a part for one.",
+      "next": "A plugin that uses it, and a person listening to that.",
+      "looked": "2026-12-27",
       "proof": [
         "a_note_comes_out_at_the_ratio_asked_at_every_rate",
         "asked_for_no_change_it_is_the_sound_again_a_little_later",
         "the_throat_stays_where_it_was_while_the_note_moves",
-        "a_ratio_that_glides_is_followed_without_a_click"
+        "a_ratio_that_glides_is_followed_without_a_click",
+        "the_throat_moves_by_itself_and_the_note_stays",
+        "for_playing_through_it_is_a_few_milliseconds_late_and_as_true",
+        "for_playing_through_no_change_is_still_the_sound_again",
+        "for_playing_through_it_keeps_the_throat_and_adds_no_roughness",
+        "a_very_high_sound_keeps_its_top_when_the_note_is_moved",
+        "the_note_it_hears_is_given_for_a_ratio_to_be_chosen_by"
       ]
     },
     {
@@ -1713,10 +1902,10 @@
           "source": "https://docs.tokyodawn.net/nova-manual/"
         }
       ],
-      "ours": "kit_dsp::Eq: up to 24 bands, each a bell, a low or high shelf (6 or 12 dB an octave), a low or high cut (6 to 96 in sixes, Butterworth, its Q the ring at the corner), a notch, a band pass, a tilt or an all pass, on both sides or the left, right, middle or sides. Every section is fitted to its analog curve (after Vicanek's matched designs: sampled poles and a solved numerator) and run as the kit's state variable filter in doubles, so it can be set every sample; a move is eased through two 3 ms smoothers, and a band thrown over an octave or changed in kind, slope or side is eased out and in. What all the bands on a part are still out by toward half the rate is put right by one more second order section after them, found by least squares at twelve pitches. A cut is the lift turned over and undoes it exactly. At 44.1 kHz, over 18 dB either way and Q 0.3 to 10, a bell is within 0.06 dB of analog to 20 kHz put anywhere to 10 kHz and 0.24 put to 16 kHz, where the usual bell at 10 kHz is 3.82 off; a 12 dB shelf within 0.24, a low cut within 0.30, and eight bands together within 0.10. At 96 kHz a bell is within 0.01. A 20 Hz bell at 192 kHz is exact to 140 dB. Four bands thrown anywhere every 50 ms leave the top of the spectrum about 60 dB down (measured; the test asks for 45) where uneased throws put it at full scale. A bell, shelf or tilt can follow the level where it listens (its own part of the spectrum through two filters in a row, another pitch, or a key): threshold, range, reach, attack and release, over or under the threshold, absolute or against the whole sound's level; made at seventeen gains across its range and run between two, it is within 0.06 dB of the band set outright at whatever gain it has moved to, with no latency, at 0.36% of a core. Eq::linear runs it in linear phase at any length: the bands worked out as analog levels into long filters the same both ways (within 0.001 dB of analog from 150 Hz up at 85 ms when measured; the test asks for 0.05), bands on the left, right, middle and sides in any mixture at the one latency through four long filters of which only those wanted run, and a change worked out a little a sample and crossed to; 0.71% of a core at 40 ms, within the small-buffer budget to 680 ms at 48 kHz now that the long filter's largest pieces are summed a little every block. Eq::linear_dynamic gives bands that follow the level a long filter each for what they add as they move, so they are linear too and can hear the sound ahead at no more latency (0.14 dB from the band set outright at a range of 6, 0.59 at 12). A high cut put high has a section more for its corner: half a dB at worst in its first 20 dB from 8 to 18 kHz at 96 dB an octave. The curve from response() is the sound to a hundredth of a dB. 0.10% of a core a bell at 48 kHz, 0.98% for twenty-four. docs/eq.md has the table and the reasons. On the page, equaliser(ui) is its face, built from the boards in design/canvas/eq: the sound coming out as dim columns with a dash across each where it stood going in, the curve over it as the analog curve the filters are fitted to (the same figures tested on both sides), a dot for each band dragged for pitch and gain as one step to undo, a double-click to add a band where it lands (a cut at either end, a bell between), the wheel for width, a right-click for shape; a row to step through the bands or choose one from a list of them, lowest first, and the part a band works on as one selector with a picture; four numbers that follow the shape; a second view for a band that follows the level, with the curve drawn where it was set, where it goes at most and where it is now; and a pill on the header that says what linear phase costs and opens where it is chosen. kit::eq_bands lists a band's seventeen settings for a plugin and kit_dsp::EqBand::read reads them back. eitherSide(ui) is two of them either side of what a plugin does, opened from a row on the glass in the page's own place. A band has a bypass, which keeps it and its numbers and takes it out of the sound, and can be listened to alone: Eq::hear plays the sound after every band through a window at that band's pitch and as wide as it, the side of its pitch a shelf or a cut works on, and the part of the sound it works on alone, eased in and out with no step. Listening is asked for by the editor and is never a setting: it is not saved, stops three seconds after an editor is shut, and is never in a render. On the face both are buttons on the row, a bypassed band is a ring that can still be dragged, and what is heard is lit on a dark glass. The picture can be given the whole window by a mark over it that has no ground and stands where nothing is drawn. A band that follows the level says for itself whether it is linear, and a render can ask for every one; a band's dot is drawn as the part of the sound it works on. The pill that names the chosen band stands by its dot, and with the picture at the whole window the band's numbers stay under its row. Listening stays on a click and lasts as long as a hold, and can be to only what the band adds or takes away: the whole sound less the sound without it. In a render the bands can run at twice the rate (Twice), where a band near the top is true to 19 kHz at 44.1 kHz and to 20 kHz at 48 kHz. The sound drawn is what goes into that equaliser and what comes out of it, at the same moment, also where it stands before or after what a plugin does (Block::around); the dashes can be put away in Settings for every editor, and are no setting of a plugin's. Each pitch is read from as long a stretch as it needs, 341 ms from 200 Hz down to 43 ms from 1.6 kHz up at 48 kHz, joined with no step: 40 and 50 Hz are two notes, a tone at any pitch reads its own level within half a dB, and what is only between the two sides is seen. It is worked out off the audio thread, about 1.2% of a core at 48 kHz while an editor is up.",
+      "ours": "kit_dsp::Eq: up to 24 bands, each a bell, a low or high shelf (6 or 12 dB an octave), a low or high cut (6 to 96 in sixes, Butterworth, its Q the ring at the corner), a notch, a band pass, a tilt or an all pass, on both sides or the left, right, middle or sides. Every section is fitted to its analog curve (after Vicanek's matched designs: sampled poles and a solved numerator) and run as the kit's state variable filter in doubles, so it can be set every sample; a move is eased through two 3 ms smoothers, and a band thrown over an octave or changed in kind, slope or side is eased out and in. What all the bands on a part are still out by toward half the rate is put right by one more second order section after them, found by least squares at twelve pitches. A cut is the lift turned over and undoes it exactly. At 44.1 kHz, over 18 dB either way and Q 0.3 to 10, a bell is within 0.06 dB of analog to 20 kHz put anywhere to 10 kHz and 0.24 put to 16 kHz, where the usual bell at 10 kHz is 3.82 off; a 12 dB shelf within 0.24, a low cut within 0.30, and eight bands together within 0.10. At 96 kHz a bell is within 0.01. A 20 Hz bell at 192 kHz is exact to 140 dB. Four bands thrown anywhere every 50 ms leave the top of the spectrum about 60 dB down (measured; the test asks for 45) where uneased throws put it at full scale. A bell, shelf or tilt can follow the level where it listens (its own part of the spectrum through two filters in a row, another pitch, or a key): threshold, range, reach, attack and release, over or under the threshold, absolute or against the whole sound's level; made at seventeen gains across its range and run between two, it is within 0.06 dB of the band set outright at whatever gain it has moved to, with no latency, at 0.36% of a core. Eq::linear runs it in linear phase at any length: the bands worked out as analog levels into long filters the same both ways (within 0.001 dB of analog from 150 Hz up at 85 ms when measured; the test asks for 0.05), bands on the left, right, middle and sides in any mixture at the one latency through four long filters of which only those wanted run, and a change worked out a little a sample and crossed to; 0.71% of a core at 40 ms, within the small-buffer budget to 680 ms at 48 kHz now that the long filter's largest pieces are summed a little every block. Eq::linear_dynamic gives bands that follow the level a long filter each for what they add as they move, so they are linear too and can hear the sound ahead at no more latency (0.14 dB from the band set outright at a range of 6, 0.59 at 12). A high cut put high has a section more for its corner: half a dB at worst in its first 20 dB from 8 to 18 kHz at 96 dB an octave. The curve from response() is the sound to a hundredth of a dB. 0.10% of a core a bell at 48 kHz, 0.98% for twenty-four. docs/eq.md has the table and the reasons. On the page, equaliser(ui) is its face, built from the boards in design/canvas/eq: the sound coming out as dim columns with a dash across each where it stood going in, the curve over it as the analog curve the filters are fitted to (the same figures tested on both sides), a dot for each band dragged for pitch and gain as one step to undo, a double-click to add a band where it lands (a cut at either end, a bell between), the wheel for width, a right-click for shape; a row to step through the bands or choose one from a list of them, lowest first, and the part a band works on as one selector with a picture; four numbers that follow the shape; a second view for a band that follows the level, with the curve drawn where it was set, where it goes at most and where it is now; and a pill on the header that says what linear phase costs and opens where it is chosen. kit::eq_bands lists a band's seventeen settings for a plugin and kit_dsp::EqBand::read reads them back. eitherSide(ui) is two of them either side of what a plugin does, opened from a row on the glass in the page's own place. A band has a bypass, which keeps it and its numbers and takes it out of the sound, and can be listened to alone: Eq::hear plays the sound after every band through a window at that band's pitch and as wide as it, the side of its pitch a shelf or a cut works on, and the part of the sound it works on alone, eased in and out with no step. Listening is asked for by the editor and is never a setting: it is not saved, stops three seconds after an editor is shut, and is never in a render. On the face both are buttons on the row, a bypassed band is a ring that can still be dragged, and what is heard is lit on a dark glass. The picture can be given the whole window by a mark over it that has no ground and stands where nothing is drawn. A band that follows the level says for itself whether it is linear, and a render can ask for every one; a band's dot is drawn as the part of the sound it works on. The pill that names the chosen band stands by its dot, and with the picture at the whole window the band's numbers stay under its row. Listening stays on a click and lasts as long as a hold, and can be to only what the band adds or takes away: the whole sound less the sound without it. In a render the bands can run at twice the rate (Twice), where a band near the top is true to 19 kHz at 44.1 kHz and to 20 kHz at 48 kHz. The sound drawn is what goes into that equaliser and what comes out of it, at the same moment, also where it stands before or after what a plugin does (Block::around); the dashes can be put away in Settings for every editor, and are no setting of a plugin's. Each pitch is read from as long a stretch as it needs, 341 ms from 200 Hz down to 43 ms from 1.6 kHz up at 48 kHz, joined with no step: 40 and 50 Hz are two notes, a tone at any pitch reads its own level within half a dB, and what is only between the two sides is seen. It is worked out off the audio thread, about 1.2% of a core at 48 kHz while an editor is up. Where bands work on different parts there is a curve for each, named, the chosen band's part in ink and the rest dim. Several bands are chosen with a box or with Shift and moved, turned, reshaped, switched off or taken away together as one step to undo, their distances kept; the picture takes the keyboard for all of it. The sound can be frozen, its columns are of three widths and three speeds, a piano stands along the bottom and a pitch is said as a note, and the peaks that stand out can be ringed and one taken for a band. While a band that goes by the sidechain is chosen, the sidechain is drawn as a stepped line, in the same 160 steps as the sound and with what is only between its sides seen. Match tone makes one sound stand as another does: it hears the other from the sidechain, with this one at the same moment, or from what comes in, which is kept for any other equaliser, then this one; takes out how loud each is; draws what is asked and the bands that come nearest; and places them as bands like any other in one step to undo, with the most bands and how much of the difference chosen. Six bands are 0.07 dB out on average over twenty made-up differences and 0.12 at worst, and what neither sound has is not asked for. A cut can be a wall: over 90 dB down three semitones past its corner as filters, with how long it rings said beside its switch, and in linear phase 85 dB down there from 250 Hz up at 85 ms and from 60 Hz at 340. A tilt can be a straight line, a fifth of its gain for every octave from 20 Hz to 20 kHz, within 0.12 dB at a gain of 10. A 12 dB an octave shelf has a width of its own, from 0.2 to 2, within 0.36 dB of analog at 44.1 kHz and 0.17 at 96. Each is a setting beside the band's others (kit::eq_mores), so nothing saved changes. Auto gain takes back at once what the bands add, worked out from their curves for a sound with music's average share at each pitch: within 0.13 LU for that sound over eight kinds of band, and up to 2.9 out on pink noise; Match, which measures, can be on with it. A band that follows the level can turn only what stands out in it (EqStands, on frames of 85 ms under 1 kHz and 21 over): a note 12 dB down where asked for 12, steady, sliding or wobbling, two a third apart at 200 Hz each by 11.5 at least, and loud noise with nothing standing out of it left within a tenth of a dB; 96 ms late at 48 kHz and only while a band asks for it, 1.8% of a core for one and 4.7% for twenty-four.",
       "verdict": "under",
-      "gap": "A 96 dB an octave high cut is half a dB out in its first 20 dB put up to 18 kHz at 44.1 kHz and a dB at 19.5 kHz, and every cut and band pass a dB or two far down its slope; neither leader publishes a figure, and Pro-Q 4 says only that its zero latency mode has a small deviation above 18 kHz. Linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 reaches 1.5 s. No phase matched to analog and none mixed. Dynamic bands are bells, shelves and tilts, linear phase only with a long filter each and where the parts allow, and then half a dB out on their sides at a range of 12; they hear ahead only in linear phase; one threshold worked over or under and none learned from the sound, where Kirchhoff-EQ has two thresholds at once; and no spectral dynamics. Slopes in steps of 6 dB with no brick wall, shelves with no width of their own, no flat tilt, flat topped bell or gain-following width, no models of old units. On the page: one curve for every part together, where Pro-Q 4 and Kirchhoff-EQ draw the middle and the sides apart; the sound drawn before and after the equaliser but not from the sidechain, with no freeze and no choice of how fine or how quick it is (a bass note takes about a third of a second to stand at its height, and 40 and 45 Hz are one lump), where Pro-Q 4's analyser has those choices, shows another track, and grabs a peak to make a band, and ZL Equalizer 2 shows the sidechain and freezes; no piano along the bottom, no several bands chosen and moved at once, no guess at the gain from the bands alone (Match measures it) and no EQ match, which the free ZL Equalizer 2 has; a pitch reads in Hz alone; a band is numbered by pitch on the page and by its slot in a host; a band's listening pitch has no control. Stereo only. Listening to a band is heard after every band, where Pro-Q 4's is heard before them; in linear phase only the sound round a band can be heard, not what it changes; bands that follow the level and come after the one listened to hear what it changes and not the whole sound while that lasts; and Match is set aside meanwhile.",
-      "next": "A curve for each part a band can work on. Then the sidechain in the picture, for a band that follows it, and the picture held still. A second long filter half way along a dynamic band's range, if a quarter of the error is wanted for twice the cost.",
+      "gap": "A 96 dB an octave high cut is half a dB out in its first 20 dB put up to 18 kHz at 44.1 kHz and a dB at 19.5 kHz, and every cut and band pass a dB or two far down its slope; neither leader publishes a figure, and Pro-Q 4 says only that its zero latency mode has a small deviation above 18 kHz. Linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 reaches 1.5 s. No phase matched to analog and none mixed. Dynamic bands are bells, shelves and tilts, linear phase only with a long filter each and where the parts allow, and then half a dB out on their sides at a range of 12; they hear ahead only in linear phase; one threshold worked over or under and none learned from the sound, where Kirchhoff-EQ has two thresholds at once. A band that turns only what stands out is a tenth of a second late, takes no key, and has no choice of how narrow what it turns is, where Pro-Q 4 has a density; neither has been set beside the other by ear. Slopes in steps of 6 dB up to 96 and then a wall, with nothing between, shelves at 6 or 12 only, no flat topped bell or gain-following width, no models of old units. A wall in linear phase is only as steep as the length has room for, and a straight tilt does not follow the level. On the page: the choices of how fine and how quick the sound is are of how it is drawn and not of how it is measured (a bass note still takes about a third of a second to stand at its height, and 40 and 45 Hz are one lump), where Pro-Q 4's analyser measures finer on request and shows another track; the sidechain is drawn only in an equaliser that is the whole plugin; the sound is one spectrum for both sides, not one for each part; a peak is looked for once, in the moment it was frozen, and not over time; auto gain is worked out for one average sound, where ZL Equalizer 2 has three ways to choose from (one of them, measuring, is our Match); Match tone hears a reference only as it plays, with no file dropped on it, and sets both sides alike; a band is numbered by pitch on the page and by its slot in a host; a band's listening pitch has no control. Stereo only. Listening to a band is heard after every band, where Pro-Q 4's is heard before them; in linear phase only the sound round a band can be heard, not what it changes; bands that follow the level and come after the one listened to hear what it changes and not the whole sound while that lasts; and Match is set aside meanwhile.",
+      "next": "Another track's sound in the picture, and a finer reading of the bottom two octaves for who will wait for it. A second long filter half way along a dynamic band's range, if a quarter of the error is wanted for twice the cost.",
       "looked": "2026-12-26",
       "proof": [
         "with_no_band_on_the_sound_is_untouched",
@@ -1788,7 +1977,48 @@
         "what went into an equaliser is a dash over or under the top of what comes out",
         "what went into an equaliser can be put away, for every editor",
         "a plugin is asked for the sound round an equaliser only while it is open",
-        "two bass notes ten Hz apart are two columns on a picture of any size we ship"
+        "two bass notes ten Hz apart are two columns on a picture of any size we ship",
+        "where bands work on different parts each part has its own whole curve",
+        "the name of a curve stands where it is furthest from the others",
+        "the picture draws a curve for each part that bands work on apart",
+        "bands moved together keep how far apart they are",
+        "a box drawn on the picture holds the bands whose dots are in it",
+        "several bands are chosen with Shift or a box, and one press lets them go",
+        "bands chosen together move together, their distances kept, as one step to undo",
+        "bands chosen together are switched off and taken away as one",
+        "the keyboard chooses, moves, switches off and takes away bands on the picture",
+        "the sound in an equaliser goes as quickly as a person chose",
+        "the sound behind an equaliser is held still by a word on the glass",
+        "how fine and how quick the sound behind an equaliser is can be chosen",
+        "a pitch is said as a note, which can be typed as it is said",
+        "the keys of the piano stand at their own pitches",
+        "the piano under an equaliser says the note of the band and can be put away",
+        "the sidechain is drawn while a band that listens to it is chosen",
+        "the peaks of a sound are where it stands clear of what is round it",
+        "a peak of the sound is grabbed to put a band there, as one step to undo",
+        "a peak is chosen and taken from the keyboard, and the sound goes on after",
+        "a tone is matched to the sidechain with bands placed as one step",
+        "what came in here a moment ago can be what a tone is matched to",
+        "how many bands a tone is matched with, and how much of it, can be said",
+        "a sound that is only louder asks for nothing",
+        "a sound with more top asks for more top, and not for less of the rest",
+        "the ends of hearing are heeded less, down to not at all",
+        "a sound put through bands is matched to within a third of a dB",
+        "it uses no more bands than it may, and comes nearer with more",
+        "where either sound has nothing, nothing is asked",
+        "the_sidechain_of_an_equaliser_is_kept_both_sides_of_it",
+        "the_page_is_told_how_loud_each_pitch_is_on_an_equalisers_sidechain",
+        "a_wall_leaves_what_is_short_of_it_and_takes_all_that_is_past_it",
+        "in_linear_phase_a_wall_is_as_steep_as_the_length_has_room_for",
+        "a_straight_tilt_is_a_straight_line",
+        "a_shelf_of_any_width_keeps_near_its_analog_self",
+        "a_shelf_with_the_usual_width_is_the_usual_shelf_to_the_bit",
+        "the gain that makes up for bands is the one the engine turns by",
+        "a cut can be a wall, which says how it rings",
+        "a tilt can be a straight line, which says how steep it is",
+        "a 12 dB an octave shelf has a width of its own",
+        "auto gain says how much the bands are made up for, as they move",
+        "a band can go by what stands out in it, and says how late"
       ]
     },
     {
@@ -1903,11 +2133,9 @@
           "source": "https://www.audiothing.net/docs/AudioThing_GongAmp.pdf"
         }
       ],
-      "ours": "kit_dsp::ValveLoop: a tank tuned to a pitch with a ring of its own, kept going by the kit's valve, whose grid, once the swing drives it past where it conducts, charges a capacitor that pushes the valve's resting point down while a leak lets it back up. Under the edge it is a tuned tank that rings out; held gently over it, a steady oscillator; pushed, it squegs, the swing dying to under a hundredth of its most and building again out of the valve's hiss a few times a second, at a pace no clock sets. A sound let into its tank is what each build starts from, as in Armstrong's superregenerative receiver: a little of it at the tank's pitch makes the swing build sooner, a tone as loud two octaves away leaves it building as it would, and a loud one at its pitch keeps the tank swinging through every quench. It trims its own tank so the swing stays on its pitch, runs through the kit's oversampler and quenches at the same pace at any rate. A cathode not yet at its heat can be told how much current it emits (`set_emission`), and the plate then follows its curve nearly to it and stops (`held_under`): the swing is lower and the plate's current flatter at the top, while a cathode at its heat is the loop as it was to the bit; `plate()` is that current, the valve's own voice before the tank takes most of its harmonics out. Quench was built on it; Tickler lets a sound into it; Kindling starves it while each key's cathode warms.",
-      "verdict": "under",
-      "gap": "Neither leader quenches, so there is nothing to meet there, and the loop is a sketch of a valve oscillator rather than a circuit modelled: the grid draws current past one fixed point of the kit's curve, the tank is a filter tuned a little high to make up the loop's one sample, and the hiss is a seeded noise. How much sooner a sound makes it build is a part of the pace and not the whole: from the hiss alone to a tone at its pitch 30 dB under full scale the builds come about half again as often, where a receiver's quench is a separate oscillator and its gain to the sound is the point. Nobody has listened to it against a real squegging valve.",
-      "next": "A grid whose current follows the valve's curve rather than one point, and a separate quench, when a plugin needs a pace the sound sets more strongly than its own.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::ValveLoop: a tank tuned to a pitch with a ring of its own, kept going by the kit's valve, whose grid, once the swing drives it past where it conducts, charges a capacitor that pushes the valve's resting point down while a leak lets it back up. The grid can be quenched from outside as well (`set_quench`, with `quench_at` for the round), as in a receiver whose quench is a separate oscillator: the clock says when each build is cut off, and how far it gets before that is the sound's. Just over the edge, eight rounds a second, a tone at the tank's pitch 60 dB under full scale brings the swing over three hundred times as far as the hiss alone does, one ten times as loud more than twice as far again, and a tone as loud two octaves off a fiftieth as far or less; on its own quench the same change of sound changes only how often it builds, by about half. Under the edge it is a tuned tank that rings out; held gently over it, a steady oscillator; pushed, it squegs, the swing dying to under a hundredth of its most and building again out of the valve's hiss a few times a second, at a pace no clock sets. A sound let into its tank is what each build starts from, as in Armstrong's superregenerative receiver: a little of it at the tank's pitch makes the swing build sooner, a tone as loud two octaves away leaves it building as it would, and a loud one at its pitch keeps the tank swinging through every quench. It trims its own tank so the swing stays on its pitch, runs through the kit's oversampler and quenches at the same pace at any rate. A cathode not yet at its heat can be told how much current it emits (`set_emission`), and the plate then follows its curve nearly to it and stops (`held_under`): the swing is lower and the plate's current flatter at the top, while a cathode at its heat is the loop as it was to the bit; `plate()` is that current, the valve's own voice before the tank takes most of its harmonics out. Quench was built on it; Tickler lets a sound into it, and quenches it at a pace set by hand or by a note of the song's tempo, a pulse beginning on each note wherever the song is played from; Kindling starves it while each key's cathode warms. Neither leader quenches, so what is met is a loop that sustains and answers what is let into it, and the quench is past both. Said plainly: it is a sketch of a valve oscillator and not a circuit modelled. The grid draws current past one fixed point of the kit's curve, the tank is a filter tuned a little high to make up the loop's one sample, the hiss is a seeded noise, and nobody has listened to it against a real squegging valve.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "under_the_edge_it_is_a_tuned_tank_that_rings_out",
         "pushed_it_quenches_and_builds_again_on_its_own",
@@ -1917,7 +2145,9 @@
         "told_another_rate_it_quenches_at_the_same_pace",
         "the_tank_is_tuned_by_its_ring_and_never_less_than_twice",
         "a_starved_cathode_holds_the_swing_lower_and_flatter",
-        "a_starved_plate_follows_its_curve_nearly_to_the_most_and_stops"
+        "a_starved_plate_follows_its_curve_nearly_to_the_most_and_stops",
+        "quenched_from_outside_it_builds_once_a_round_as_far_as_what_it_hears",
+        "a_quench_that_is_not_there_is_the_loop_as_it_was_to_the_bit"
       ]
     },
     {
@@ -2101,11 +2331,11 @@
           "source": "https://www.toneprojects.com/download/Tone_Projects_Uni-L_Manual.pdf"
         }
       ],
-      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it.",
-      "verdict": "under",
-      "gap": "The release does not follow the sound and no pair of times is tuned, where the leaders ship both. Both sides always take one gain, where the leaders let them part by a knob.",
-      "next": "A release that follows the sound, by ear and by docs/limiter.md's measure, then how far the sides may part.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Ceiling: for each sample the gain it wants, the least of those over the lookahead, then two running means as long together as the lookahead and two over (Hamalainen, 2002), so the gain never stands over what any sample wants and nothing overshoots, by construction and not by a clamp. Both sides take the one gain, or part by an amount (`set_link`), each never over what it wants for itself, so the ceiling holds on both at any amount. By true peak, what lies above 92% of the way to the top of the rate is taken off, 100 dB down from 96% (above 22 kHz at double rates and over), since nothing that near the top can be read by a filter of a length worth having; the rest is read eight times between the samples with 128 taps a point and a parabola, and also as our own standard meter reads it and by the filter the standard prints, and held 0.01 dB under what was set. On tones whose samples and peaks disagree, signs built to add up between the samples, a square wave, noise clipped to its sign, a sweep to the top of the rate and a mix driven 24 dB, at 44.1, 48 and 96 kHz, a meter that reads 32 points a sample with no limit on its length reads 0.008 to 0.013 dB under the ceiling or further, our standard meter never over it, and the last clamp never acts. Under the ceiling the samples come back as they went by the sample, and 100 dB alike below 92% of the way up by true peak. 0.1% of a core by the sample and about 2% by true peak, at 48 kHz and at 96. kit_dsp::Held is it as a plugin offers it, held by the gain or by the least change before it, to the last bit the two in a row, and Brimful and Kit Ceiling are both made of it. A release of its own can be set (`set_release`: a gain that comes back fast riding one that sinks and comes back slowly, never over the gain without it at any sample, so the ceiling and the delay are the same), and Kit Ceiling offers one speed of it. Or the release follows the sound (`Release::FOLLOWS`): one gain that comes back in 3 ms after a lone peak and in up to 200 where the sound has kept it down over the last 800, so strikes are treated as with no release and a held bass nearly as with a slow one. Auto release and Link sides are switches in Kit Ceiling and Kit Limiter, both at what they were as they open.",
+      "verdict": "meets",
+      "gap": "One amount of link for every peak, where Pro-L 2 has one for its fast stage and one for its slow. The release that follows was tuned by docs/limiter.md's measures on made sounds and nobody has heard it.",
+      "next": null,
+      "looked": "2026-12-27",
       "proof": [
         "nothing_between_the_samples_passes_the_ceiling_on_a_meter_far_finer_than_the_standard",
         "no_sample_passes_the_ceiling_and_the_last_clamp_never_acts",
@@ -2125,7 +2355,12 @@
         "made_for_a_host_that_waits_it_is_the_same_sound_half_a_frame_later",
         "what_goes_in_comes_out_that_many_samples_later",
         "a_ceiling_is_held_as_played_but_in_a_file_with_a_way_of_its_own",
-        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter"
+        "nothing_passes_the_ceiling_on_a_meter_built_on_the_standards_printed_filter",
+        "a_release_that_follows_lets_a_lone_peak_go_and_holds_on_after_a_loud_stretch",
+        "a_release_that_follows_leaves_a_held_bass_as_clean_as_a_slow_one",
+        "however_far_the_sides_part_nothing_passes_the_ceiling_on_either",
+        "the_sides_part_by_the_amount_they_are_let",
+        "let_part_and_held_together_again_it_is_the_ceiling_it_was_and_makes_no_step"
       ]
     },
     {
@@ -2154,11 +2389,9 @@
           "source": "https://www.soundtheory.com/static/Kraftur%20Operation%20Manual.pdf"
         }
       ],
-      "ours": "kit_dsp::BandRide: three bands cut with no turn of phase, the low at the first border, the middle between, the top the rest, so the three sum to the sound to the sample; each border 3 dB down and 24 dB an octave past it, within 0.05 dB of that shape for borders from 120 Hz. Each band has a follower and a gain that brings it back towards a mark of its own, by how far of the way in dB; both sides take each band's one gain; a dry share goes round; a moved border's filter is worked out a part a block, so no block pays for the whole of it, and crossed to over 20 ms. Hold gives each band back its place in the balance over three seconds, from none to all (Vickers's spectral balance compensation, AES 2010, whose patent has lapsed), and each band's lean against the whole is read for a picture. 20 ms late, 1.1% of a core at 48 kHz. Ridden into kit_dsp::Ceiling on the owner's loudest minute to the same peak over mean as his chain of Kraftur and Limiter 6, it carries 1.8 to 4.3 dB of distortion from the loud bands into the rest against his chain's 5.2 and a plain limiter's 11.1, and he heard all three strengths as technically superior to his chain, the gentlest nearest his master's timbre.",
-      "verdict": "under",
-      "gap": "Seven mixes measured and one listener. No leader has been measured on the same sounds, and the leaders' own figures are their makers' words. Three bands, where Limitless has six and Ozone four; the timing is the same in each band, where Ozone's differs; and how far the bands may part has no control of its own. On that mix it leans the low end down by up to 0.6 dB and lifts the top up to 3 dB, which he heard as a shift of timbre, not a fault; Hold gives each band its level back and holds the balance to 0.1 dB, and gives up most of what the riding bought.",
-      "next": "A rise and a fall for each band, the low one slower to start with, and one control for how far the bands may part; the leaders measured on the same sounds.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::BandRide: three bands cut with no turn of phase, the low at the first border, the middle between, the top the rest, so the three sum to the sound to the sample; each border 3 dB down and 24 dB an octave past it, within 0.05 dB of that shape for borders from 120 Hz. Each band has a follower and a gain that brings it back towards a mark of its own, by how far of the way in dB; both sides take each band's one gain; a dry share goes round; a moved border's filter is worked out a part a block, so no block pays for the whole of it, and crossed to over 20 ms. Each band takes its own time over its rise and its fall, from a quarter of the two that are set to four times, and one control keeps the bands together, from each by itself to all down alike with the one ridden hardest. Hold gives each band back its place in the balance over three seconds, from none to all (Vickers's spectral balance compensation, AES 2010, whose patent has lapsed), and each band's lean against the whole is read for a picture. 20 ms late, 1.1% of a core at 48 kHz. Ridden into kit_dsp::Ceiling on the owner's loudest minute to the same peak over mean as his chain of Kraftur and Limiter 6, it carries 1.8 to 4.3 dB of distortion from the loud bands into the rest against his chain's 5.2 and a plain limiter's 11.1, and he heard all three strengths as technically superior to his chain, the gentlest nearest his master's timbre. Three bands, as Limiter 6 GE and Kraftur have; Limitless has six and Ozone four. Where a limiter is asked to be gentler than bands are, the ceiling after them has the least change that will hold it. Not measured beside a leader on the same sounds: none of theirs has been run here. On the owner's mix, as it opens, it leans the low end down by up to 0.6 dB and lifts the top by up to 3, which he heard as a shift of timbre and not a fault.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "with_nothing_over_its_mark_the_bands_give_back_the_sound_late_to_the_sample",
         "each_band_holds_what_its_borders_say",
@@ -2171,7 +2404,9 @@
         "new_speeds_keep_the_level_it_has_reached",
         "held_a_band_is_given_back_its_place_in_the_balance_over_a_few_seconds",
         "the_lean_of_each_band_is_read_against_the_whole",
-        "each_band_is_told_as_it_came_in_and_as_it_went_on"
+        "each_band_is_told_as_it_came_in_and_as_it_went_on",
+        "a_band_has_a_pace_of_its_own_and_the_others_keep_theirs",
+        "kept_together_the_bands_go_down_with_the_one_furthest_down"
       ]
     },
     {
@@ -2261,7 +2496,8 @@
         "waySaidAt",
         "heldWays",
         "laneRead",
-        "limitPicture"
+        "limitPicture",
+        "takingSaid"
       ],
       "leaders": [
         {
@@ -2275,8 +2511,8 @@
           "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
         }
       ],
-      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, or all there has been, closer together each time it fills, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. While it stands the wheel, or plus and minus, goes closer to the moment that is pointed at, down to a second a thirtieth at a time, or further from it, up to two minutes, and with Shift along. An editor opens on what was heard in the two minutes before it, which the plugin keeps while it is shut (kit::past), a render left out; neither leader's manual says theirs does, and Pro-L 2's longest picture starts when its window is opened. Settings says which levels are drawn in every such picture: both, the one that came in, the one that went on, or only what was taken; what hangs from the ceiling and the loudness stay, where Pro-L 2 can put each away. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
-      "verdict": "meets",
+      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, or all there has been, closer together each time it fills, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. While it stands the wheel, or plus and minus, goes closer to the moment that is pointed at, down to a second a thirtieth at a time, or further from it, up to two minutes, and with Shift along. An editor opens on what was heard in the two minutes before it, which the plugin keeps while it is shut (kit::past), a render left out; neither leader's manual says theirs does, and Pro-L 2's longest picture starts when its window is opened. Settings says which levels are drawn in every such picture: both, the one that came in, the one that went on, or only what was taken; what hangs from the ceiling and the loudness can each be put away as well, as Pro-L 2 has it, and the loudness gives its room to the bands. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
+      "verdict": "exceeds",
       "looked": "2026-12-27",
       "proof": [
         "a file that follows is held as what is played",
@@ -2312,12 +2548,27 @@
         "past its edge the picture goes along, as far as there is any",
         "a_slot_is_kept_thirty_times_a_second_whatever_the_block",
         "what_the_meters_were_is_kept_for_an_editor_and_a_render_is_not",
-        "a_page_is_told_what_the_meters_were_before_it_and_when"
+        "a_page_is_told_what_the_meters_were_before_it_and_when",
+        "what was taken, and the loudness, can each be put away in Settings"
+      ],
+      "past": [
+        {
+          "what": "It opens on what was heard while its window was shut, two minutes of it. Pro-L 2 draws from when it is opened, and neither manual says its picture goes back further",
+          "proof": "an editor opens on what was heard while it was shut"
+        },
+        {
+          "what": "Each band says in words where it now sits in the balance against where it came in. Limitless shades what each band takes, and neither says what that did to the balance",
+          "proof": "a band says where it now sits in the balance"
+        },
+        {
+          "what": "It says when the file will not be what is heard, and one press makes it so",
+          "proof": "it is news only where the file is not what is heard"
+        }
       ]
     },
     {
       "id": "played-as-rendered",
-      "what": "The full path a render takes, played, for a plugin whose full path is not a rate",
+      "what": "The full path a render takes, played",
       "covers": [],
       "leaders": [
         {
@@ -2331,11 +2582,11 @@
           "source": "https://www.kvraudio.com/forum/viewtopic.php?p=8398813"
         }
       ],
-      "ours": "kit::play_best is a When playing setting beside When rendering in Settings: Light, where it starts, or As rendered. kit::takes_best says when the full path is taken: in a render at Best, and playing or rendering alike once As rendered is chosen, so that a render is then what was played (tested in every combination). It is for a full path that is something other than a rate, since a plugin that oversamples can be played at any rate its render takes. Brimful was the first with it, and from its 0.1.8 has the same choice on its own face in place of the kit's setting, as four depths for playing and for a file with a link between them (docs/limiter.md, On the face), which is that plugin's own way. Hindsight, Stillroom, Second Wind, Kit Room, Kit EQ and Kit Limiter ship the kit's setting, and the suite holds any plugin with it to three things: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played whichever way When rendering is set, and the host is asked to start it again when it is moved (each tested on a plugin that gets it wrong). On a current Windows machine those five cost 1% to 11% of one core at 96 kHz played as rendered and are about a millisecond sooner or later at most (docs/performance.md, The full paths, played). Brimful's Pristine is what As rendered was: it plays the least-change ceiling a file gets, the work of each frame spread a few transforms a sample over the half frame after it (kit_dsp::LeastChange::spread, the same sound to the last bit, tested), 32 ms later at 48 kHz than playing light and told to the host. Under in one respect. Brimful's is heavy: on a sound over the ceiling all the time, which is the most it can cost, about 57% of one core of the daily machine at 48 kHz and half as much again over one core at 96 kHz, with the worst block about twice the mean, so at 96 kHz it will not play on a slow machine; the daily machine is a 2.1 GHz server core and a current desktop core is several times that, which is not measured.",
-      "verdict": "under",
-      "gap": "A plugin that oversamples cannot be heard quite as it will render: at the same 16 times, playing has the 80 dB filters and the shorter solve, and the 130 dB ones come only in a render. As rendered on Wound Bells costs a third of a core at 48 kHz and more than one at 192 kHz. And Brimful's is heavy: most of a slow core at 48 kHz and more than one at 96 kHz at its worst, not measured on a current desktop",
-      "next": "Best among the rates for playing. The late turns kept in the spectrum, which takes a quarter off; Brimful's cost on the owner's machine",
-      "looked": "2026-12-26",
+      "ours": "kit::play_best is a When playing setting beside When rendering in Settings: Light, where it starts, or As rendered. kit::takes_best says when the full path is taken: in a render at Best, and playing or rendering alike once As rendered is chosen, so that a render is then what was played (tested in every combination). Every plugin that oversamples has it too since 27 December 2026: at the same 16 times the rate, a render at Best has filters of 130 dB and the whole solve of a valve, and As rendered plays those, whatever Oversampling and Filters say. Brimful was the first with it, and from its 0.1.8 has the same choice on its own face in place of the kit's setting, as four depths for playing and for a file with a link between them (docs/limiter.md, On the face), which is that plugin's own way. Hindsight, Stillroom, Second Wind, Kit Room, Kit EQ and Kit Limiter ship the kit's setting, and the suite holds any plugin with it to three things: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played whichever way When rendering is set, and the host is asked to start it again when it is moved (each tested on a plugin that gets it wrong). On a current Windows machine those five cost 1% to 11% of one core at 96 kHz played as rendered and are about a millisecond sooner or later at most (docs/performance.md, The full paths, played). Brimful's Pristine is what As rendered was: it plays the least-change ceiling a file gets, the work of each frame spread a few transforms a sample over the half frame after it (kit_dsp::LeastChange::spread, the same sound to the last bit, tested), 32 ms later at 48 kHz than playing light and told to the host. Under in one respect. Brimful's is heavy: on a sound over the ceiling all the time, which is the most it can cost, about 57% of one core of the daily machine at 48 kHz and half as much again over one core at 96 kHz, with the worst block about twice the mean, so at 96 kHz it will not play on a slow machine; the daily machine is a 2.1 GHz server core and a current desktop core is several times that, which is not measured. On a current Windows machine the oversampling plugins played as rendered cost 5% to 39% of one core at 48 kHz and are 26 samples later than playing light.",
+      "verdict": "meets",
+      "gap": "Heavy where the leaders' best is too, and said so in each manual: at 192 kHz three of the oversampling plugins need more than a core and three more can miss a block, and at 96 kHz Wound Bells' worst blocks do. Brimful's is most of a slow core at 48 kHz and more than one at 96 kHz at its worst, not measured on a current desktop.",
+      "next": "Brimful's cost on the owner's machine. The late turns kept in the spectrum, which takes a quarter off.",
+      "looked": "2026-12-27",
       "proof": [
         "playing_is_light_until_asked_and_as_rendered_takes_the_full_path_playing_or_rendering",
         "a_render_that_can_be_played_first_passes",
@@ -2362,17 +2613,21 @@
           "source": "https://downloads.eventideaudio.com/manuals/plug-ins/SplitEQ+2+User+Guide.pdf"
         }
       ],
-      "ours": "kit_dsp::Frames takes two sounds apart in one transform, hands a plugin both spectra to change where they stand, and puts them back: left alone each comes back to nine decimal places, and what is done to one is not in the other. Frames overlap four deep under the root of a Hann window both ways, so a gain that jumps between frames is heard as a fade. The transform is done in pieces over the sixteenth of a frame that follows, so a small buffer never pays for a whole one, and a long frame's pieces are sliced again, so neither does one at 192 kHz. At the 43 ms a plugin would start from it is 2,176 samples late at 48 kHz.",
-      "verdict": "under",
-      "gap": "One length of frame for every pitch: 43 ms tells two bass notes apart poorly and blurs a hi-hat, where spiff lets a person trade one for the other",
-      "next": "Two lengths at once, the long one for the bass and the short one for the top, when a plugin on it is heard to need it",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Frames takes two sounds apart in one transform, hands a plugin both spectra to change where they stand, and puts them back: left alone each comes back to nine decimal places, and what is done to one is not in the other. Frames overlap four deep under the root of a Hann window both ways, so a gain that jumps between frames is heard as a fade. The transform is done in pieces over the sixteenth of a frame that follows, so a small buffer never pays for a whole one, and a long frame's pieces are sliced again, so neither does one at 192 kHz. At the 43 ms a plugin would start from it is 2,176 samples late at 48 kHz. TwoLengths runs two at once, long ones under a border and short ones over it, parted by a filter with no turn of phase whose two halves add up to what came in, so left alone they join to the last bits of a single, and one gain across the border has no seam. At 170 and 10 ms, parted at 500 Hz, a G taken out from beside a low E goes 47 dB down and the E is as it was, where frames of 43 ms take 6 dB of the E and leave the G 12 dB down; and a hi-hat combed in pitch has 66 dB less ahead of its hit than in it, where frames of 43 ms have 27. It costs 1.6% of a core for two sounds where one length costs 0.5%, and is 9,184 samples late at 48 kHz, all but 480 of them the long frames' own. A person has the trade of time against pitch in hand where it matters: Seating Plan, which parts a chord into its notes, reads in frames of 43, 85 or 170 ms, and at each length tells two notes apart an octave lower than at the one before (a major third down to 196, 92 and 46 Hz) and is twice as late, told to the host. At 43 ms it is sooner than either leader and at 85 about as late as spiff. Kit EQ runs on two lengths at once where a band turns only what stands out in it. The three others on frames run on one: they read how a part of the sound moves from one frame to the next, or find its partials in one, and that waits for one that is heard to need it.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "left_alone_both_sounds_come_back_as_they_were_as_late_as_it_says",
         "what_is_done_to_one_sound_is_not_heard_in_the_other",
         "a_bin_is_the_pitch_it_says_and_taking_it_out_takes_the_tone_out",
         "a_frames_work_is_done_in_pieces_before_the_next_is_due",
-        "a_long_frames_pieces_are_themselves_done_a_part_at_a_time"
+        "a_long_frames_pieces_are_themselves_done_a_part_at_a_time",
+        "left_alone_the_two_lengths_join_into_what_came_in",
+        "two_bass_notes_a_few_hz_apart_are_told_apart_where_short_frames_run_them_together",
+        "a_hi_hat_is_not_smeared_ahead_of_its_hit_where_long_frames_smear_it",
+        "a_gain_that_changes_with_pitch_has_no_seam_at_the_border",
+        "a_longer_frame_parts_notes_an_octave_lower_and_a_shorter_one_is_sooner",
+        "it_opens_reading_as_it_always_did_and_the_host_hears_of_another_frame"
       ]
     },
     {
@@ -2419,11 +2674,11 @@
           "source": "https://www.ableton.com/en/live-manual/12/using-grooves/"
         }
       ],
-      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. Force of Habit and Off Script are built on it. That twice is learned from and once is not, how Memory works and what Slack allows are held by the tests of Force of Habit.",
-      "verdict": "under",
-      "gap": "It knows one level for the whole sound: a snare that strays is measured with the hat over it, where Drum Leveler listens through a filter to one drum in a kit and needs no tempo. It takes in how early or late a hit is and never tells it, where a groove in Live carries timing as well as level. Every test is of made hits at a steady tempo, and nobody has listened. Learning a level for each place in the bar from the part itself was found in no other product.",
-      "next": "Tell how early or late as well as how loud, and listen through a filter. Then a played part, and the owner's ear.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Habit cuts a round (a beat, a bar or a few, placed by kit::round from the host's transport, or a beat of its own where the host gives none) into 2,048 cells and keeps the level usual in each, learned as the part plays over as many rounds as Memory asks, and says of every moment how far it is outside all that is usual within Slack of it, a hit where none usually starts told apart from the usual hit played louder. A stray once is not learned from; twice the same way is the part having changed. What is learned is written and read back to half a decibel, so it can be kept with a project. The leaders take a target from a person or a pattern from one clip; here each place is its own target and it is learned from the part itself. It also says how far under all that is usual a moment falls, whatever is asked of the gain, so that a hit left out is told from the usual hit played, and whether a hit usually begins near a moment, so that what is played in a hit's place begins where the hit would have: Understudy plays something in its place by them. Force of Habit, Off Script and Understudy are built on it. That twice is learned from and once is not, how Memory works and what Slack allows are held by the tests of Force of Habit. It also keeps when each hit of the round usually lands, up to 64 of them, each by itself and finer than a cell, and says how early or late one came to a millisecond, whatever its level, at any tempo and while the tempo moves: a hit is a rise over the 14 ms that ended 8 before it, so a low note's own wave is not taken for one and a bowed note is told as well as a struck one. One slip teaches it nothing, and one that has not come for as long as Memory looks back is no longer usual. Force of Habit draws it under every hit and says it in words. What it reads can go through the kit's own filter first (bands, a part of the sound, two cuts), so a hit is read with nothing over it: with a loud hat that keeps no time in the way, a hit 6 dB over its place is brought back by those 6 once the hat is filtered out of what is followed, and is not without (held by a test of Force of Habit's, as is what its page is told).",
+      "verdict": "meets",
+      "gap": "It needs a tempo, from the host or its own, where Drum Leveler needs none, and it tells how a hit slipped and moves nothing in time, where a groove in Live can move the notes. Tried on made hits alone, some of them wandering as a player's do and at a tempo that moves: no recording of a person playing has been read, and nobody has listened.",
+      "next": "A played part with its hits marked by hand, read beside the marks, and the owner's ear.",
+      "looked": "2026-12-27",
       "proof": [
         "a_place_heard_for_the_first_time_is_not_moved",
         "a_part_played_as_it_always_is_is_left_alone",
@@ -2432,8 +2687,16 @@
         "a_hit_where_there_usually_is_none_gets_only_its_share",
         "what_is_learned_is_written_and_read_back_to_half_a_decibel",
         "a_round_of_another_length_starts_again",
+        "a_hit_left_out_is_told_how_far_under_its_place_it_is",
+        "a_hit_played_softer_is_told_by_how_much",
+        "nothing_is_under_where_nothing_has_been_heard_or_the_song_is_stopped",
         "a_bar_starts_a_round_where_the_host_says_it_began",
-        "with_no_place_from_the_host_its_own_beat_runs_on"
+        "with_no_place_from_the_host_its_own_beat_runs_on",
+        "a_hit_is_told_to_be_early_or_late_to_a_millisecond_whatever_its_level",
+        "a_note_that_takes_a_while_to_be_there_is_told_as_well",
+        "nothing_is_said_of_a_hit_that_came_once_or_did_not_come",
+        "where_a_hit_usually_lands_is_learned_and_one_slip_teaches_nothing",
+        "a_hit_is_as_late_at_any_tempo_and_as_the_tempo_moves"
       ]
     },
     {
@@ -2482,7 +2745,7 @@
       "leaders": [
         {
           "who": "FabFilter (Pro-Q and the rest of the line)",
-          "does": "Interface settings such as size are kept in a preference file, not in a preset or a project: a new instance in any host starts from them. Instances already open are left as they are",
+          "does": "The size and scaling chosen in one are remembered and are where a new instance starts. Its page says nothing of those already open",
           "source": "https://www.fabfilter.com/help/pro-q/using/fullscreenandresize"
         },
         {
@@ -2493,7 +2756,7 @@
       ],
       "ours": "The page says each choice as it is made and the host side keeps it in one small file of plain words on the machine, each under its own name; an editor is told what the file holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. A person can read the file and change it by hand, and an open editor follows that too. It is written whole beside and then named, so a reader never finds half of one, and held while it is changed, so two editors that choose in the same instant both have their say; a file that is not ours to read holds nothing and the next choice mends it. The page keeps its own copy as before, so nothing flickers and a plugin with nowhere to keep a file behaves as it did. The first editor to open brings what the person had chosen. The size a window was left at is among them (fits-the-window), and a theme can be one plugin's alone (theme-jobs). None of the file's work is on the host's thread or the audio's: it is an editor's own thread, and the songs' thread as a project is saved (docs/decisions/0015). What joins the thread, the file and the page has been run in the test hosts and in a WebView2, not yet by a person with two real hosts open.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a_choice_made_in_one_editor_reaches_the_others_and_is_not_said_back",
         "an_editor_that_opens_is_told_what_is_kept_even_when_that_is_nothing",
@@ -2509,22 +2772,24 @@
     {
       "id": "theme-jobs",
       "what": "A look a person or a product can change: colours and glow are named jobs a theme sets, and a person's own themes are plain files they can write, share and choose",
-      "covers": [],
+      "covers": [
+        "themeIn"
+      ],
       "leaders": [
         {
           "who": "Vital Audio (the Vital synthesiser)",
-          "does": "A skin is a JSON file of hex colours that people write, share and load from the synth's Advanced panel, with an editor for it built in; hundreds are passed round its forum",
+          "does": "A skin is a JSON file of hex colours that people write, share and put in a folder of the synth's, with colours picked in the synth too; hundreds are passed round its forum",
           "source": "https://forum.vital.audio/t/how-to-make-your-own-skin-in-vital-a-free-skin/5602"
         },
         {
           "who": "Surge XT",
-          "does": "A skin is dropped on the window to install it; the menu reloads it, opens its folder and opens an inspector; there is a public library",
+          "does": "A skin is dropped on the window to install it; the menu reloads the one worn, looks through its folder again, opens the folder and opens an inspector; there is a public library",
           "source": "https://surge-synth-team.org/surge-xt/manual/main-menu/"
         }
       ],
-      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, for every plugin or for the one that is open alone, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md). A product may ship themes as its own (Plugin::THEMES), checked the same way and first in the list; it opens in the first of them until a person chooses. A theme is made on the page too: every job with its colour, picked or typed, drawn on the editor beside it at once, told in words when it could not be read, and kept as a file (Make a theme, in Settings). A button opens the folder. A level's zones stay the same in every theme, since they mean something, and the job called live has nothing that draws it yet.",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "Every colour the kit's page draws with has a name, none is written where it is used, and what is chosen, what warns and what glows are jobs of their own. In our two themes chosen is ink and glow is nothing, so every picture of the kit is as it was to the pixel. A person's own theme is a JSON file of hex colours by job in a folder on their machine, with a base of ours for whatever it does not name; it is offered in Settings beside ours, for every plugin or for the one that is open alone, holds in every host, and one added or mended while an editor is open is taken within a couple of seconds. The folder is read with care: only plain colours reach the page (checked on both sides), a theme whose ink could not be read on its sheet or its glass is refused with how far apart they are, and files are held to a size and a number. What is written on the chosen colour is worked out, not asked for (docs/themes.md). A product may ship themes as its own (Plugin::THEMES), checked the same way and first in the list; it opens in the first of them until a person chooses. A theme is made on the page too: every job with its colour, picked or typed, drawn on the editor beside it at once, told in words when it could not be read, and kept as a file (Make a theme, in Settings). A button opens the folder. A level's zones stay the same in every theme, since they mean something, and the job called live has nothing that draws it yet. A theme's file let go of anywhere on an editor is kept and put on, as Surge takes a skin. Theirs can move and redraw every control where ours are colours and glow alone, and each has a library people have filled, which ours has not.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "in our own themes what is chosen is ink and nothing glows",
         "a theme sets what is chosen and its glow, and ink stays ink",
@@ -2548,7 +2813,23 @@
         "a_page_may_ask_for_the_themes_folder_and_names_no_other",
         "a theme is made on the page, seen as it is, and kept",
         "a_theme_being_made_is_shown_as_it_would_be_or_says_why_not",
-        "a_theme_made_on_the_page_is_kept_as_a_file_and_can_be_changed"
+        "a_theme_made_on_the_page_is_kept_as_a_file_and_can_be_changed",
+        "a theme let go of on an editor is kept and put on, or said not to be one",
+        "a theme is told from a preset by what its file says"
+      ],
+      "past": [
+        {
+          "what": "One whose words could not be read on its own ground is refused, with how far apart the two are. Neither says it looks",
+          "proof": "a_theme_whose_words_could_not_be_read_is_refused_with_how_far_apart_they_are"
+        },
+        {
+          "what": "A theme added or mended in the folder is worn by every open editor within a couple of seconds. Surge has a command to reload the one worn and another to look through the folder again",
+          "proof": "an_editor_is_told_the_themes_in_the_folder_beside_and_again_when_they_change"
+        },
+        {
+          "what": "One theme is worn by every plugin of ours, or one by a single plugin while the rest keep theirs. Each of theirs is one instrument, and neither has a line of others to dress",
+          "proof": "a plugin can have a theme of its own, and the others keep theirs"
+        }
       ]
     },
     {
@@ -2907,7 +3188,10 @@
     {
       "id": "a-page-a-product-brings",
       "what": "A product whose editor is a page of its own, made for what that product does, on the same editor, formats and state as every other plugin",
-      "covers": [],
+      "covers": [
+        "bar",
+        "presets"
+      ],
       "leaders": [
         {
           "who": "JUCE, which most plugins are built on",
@@ -2915,18 +3199,22 @@
           "source": "https://docs.juce.com/master/classWebBrowserComponent.html"
         }
       ],
-      "ours": "A plugin gives the kit its own files in place of the kit's page (Plugin::ASSETS) and the page joins the editor with attach where a page of the kit's calls mount. It says it is ready, wears the theme and density a person chose for every editor, and talks with the plugin's own side in the product's own words. Nothing of the kit's page is built (docs/decisions/0016). The kit's look is a stylesheet of its own (look.css: the type, both themes' colours, a level's zones, what density changes), apart from the rules for the kit's elements, so such a page links it with the fonts and draws with the same names a person's theme sets. The theme is handed to such a page as a choice (what there is to pick, which is picked, picking one, and being told when it changes), so it can offer it in a control of its own; it is the same choice Settings makes, said to every other editor. Told the size the page was laid out for, attach asks the editor to zoom the whole view to the window, so the page, its pointer and all it measures are scaled as one with none of its own sums changed, and it lays out in whatever room is left over, as the kit's own page does.",
-      "verdict": "under",
-      "gap": "The join and the names of the look. A page a product brings still has to draw with those names itself, and has none of the kit's tools (undo, the two states, presets, level matching, help), and of Settings only the theme. Of what such a page does better, a line drawn against the clock and a bar that folds are now in the kit; lists the page draws are not. The scaling is asked for and answered in tests on each side, and the editor's part (a line that zooms the view) is only compiled by CI: it has not been seen to scale a page. Run in a headless page; not in a host.",
-      "next": "The first product's page drawn with the look's names, so a theme colours it. Then the window, then what such a page does better taken into the kit, then the kit's tools as pieces such a page can place (docs/decisions/0016).",
-      "looked": "2026-12-26",
+      "ours": "A plugin gives the kit its own files in place of the kit's page (Plugin::ASSETS) and the page joins the editor with attach where a page of the kit's calls mount. It says it is ready, wears the theme and density a person chose for every editor, and talks with the plugin's own side in the product's own words. Nothing of the kit's page is built (docs/decisions/0016). The kit's look is a stylesheet of its own (look.css: the type, both themes' colours, a level's zones, what density changes), apart from the rules for the kit's elements, so such a page links it with the fonts and draws with the same names a person's theme sets. The theme is handed to such a page as a choice (what there is to pick, which is picked, picking one, and being told when it changes), so it can offer it in a control of its own; it is the same choice Settings makes, said to every other editor. Told the size the page was laid out for, attach asks the editor to zoom the whole view to the window, so the page, its pointer and all it measures are scaled as one with none of its own sums changed, and it lays out in whatever room is left over, as the kit's own page does (seen in a WebView2, not in a real host). Past what the leader gives, the kit's tools are pieces such a page places where it likes: attach({ pieces }) hands it the same ui a page of the kit's is built from, joined by the same code, and undo, the two states, presets, level matching, sending, Settings, every instance, help and the power button go in a strip of the glass in its own head, which folds where there is little room; any control of the kit's goes anywhere, with its menu, its help and its place in the history. What they open is laid over the page and under its head. The kit's rules reach nothing of the page's own, and a key the page has used is left to it. Said plainly: a rule the page has for every button reaches the kit's buttons too, and no product has been released with a page of its own yet.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a page a product brings says it is ready and wears what a person chose",
         "a page a product brings talks with its side through the kit",
         "what the kit says to its own page does not trouble one a product brings",
         "the look is apart from the elements that wear it",
         "a page a product brings can offer the theme as its own control",
-        "a page a product brings asks the editor to scale it to its window"
+        "a page a product brings asks the editor to scale it to its window",
+        "a page a product brings places the kit's tools where it likes",
+        "what the kit opens on a page a product brings lies over it, under its head",
+        "what is a page of its own is left as it has it beside the pieces",
+        "a key a page a product brings has used is not taken for undo",
+        "the tools fold on a page a product brings where it has little room",
+        "a_page_a_product_brings_is_scaled_to_its_window_and_has_the_kits_tools"
       ]
     },
     {
@@ -3036,10 +3324,10 @@
           "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
         }
       ],
-      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
-      "verdict": "under",
-      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. There is no two dimensional sweep, no waveshape, no picture of intermodulation, and no test with a file of the person's own. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. Its pictures cannot be zoomed. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
-      "next": "A waveshape and a two dimensional sweep, both from the tests a copy is already put through; then pictures that zoom.",
+      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Tests draw a waveshape, a bend as its powers to the seventh, a low note and a high one together, each harmonic by pitch and by level, and every pitch that comes out for every one that goes in, with what folded back worked out and marked. A sound file of the person's own is read by the page and put through the copy, never played and never sent. Every picture but the cost and the changes is seen closer, by a box, the wheel or the keys. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
+      "verdict": "meets",
+      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. The notes of a test cannot be set, only its level. One chain cannot be taken from another and the rest drawn, and there is no hardware loop. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
+      "next": "What a chain that starts at a Kit Send changes, heard as a whole; then one chain taken from another.",
       "looked": "2026-12-27",
       "proof": [
         "looked_at_it_is_what_it_was",
@@ -3054,7 +3342,19 @@
         "a_step_that_is_not_ours_is_tried_on_a_copy_at_any_setting",
         "one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is",
         "only_what_it_changes_is_heard_by_whoever_looks_as_it_is_or_as_loud",
-        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it"
+        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it",
+        "the_shape_a_wave_is_bent_into_is_read_as_it_is_on_paper",
+        "a_bend_is_told_apart_into_the_powers_that_make_it",
+        "a_low_note_that_moves_a_high_one_is_measured",
+        "a_harmonic_stands_where_it_belongs_and_a_fold_is_marked_as_one",
+        "a_bend_is_shown_as_a_shape_as_powers_by_level_and_note_by_note",
+        "how_much_a_low_note_moves_a_high_one_is_told_with_every_pitch_it_moves_it_to",
+        "a_sound_of_ones_own_is_tried_on_a_copy_read_as_the_music_is_and_never_heard",
+        "a_sound_of_ones_own_is_never_played_for_all_to_hear",
+        "a sound of ones own is read in the page and handed to the plugin",
+        "any picture is seen closer by a box, by the wheel and by the keys",
+        "a bend is drawn five ways and each is marked as what it is",
+        "the shape of a wave is read off a steady note of any pitch"
       ]
     },
     {
@@ -3078,12 +3378,19 @@
           "source": "https://github.com/Kushview/element"
         }
       ],
-      "ours": "A crate that opens an installed CLAP or VST3, ours or another maker's, and runs it in this process, one shape with either format behind it: its settings in its own units and words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file, as either, what it plays when run directly, to the last bit. What is installed is listed without opening any of it, and one there in both formats is one row in Kit Chain, which takes the CLAP unless the VST3 is asked for. Kit Chain holds up to twelve, of either kind in one chain, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
+      "ours": "A crate that opens an installed CLAP or VST3, ours or another maker's, and runs it in this process, one shape with either format behind it: its settings in its own units and words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file, as either, what it plays when run directly, to the last bit. Twenty-four VST3s by two other makers, instruments, effects and an equaliser among them, open, play in blocks of every size, take every setting moved, save and come back, start again at another rate, show their editors and are let go of, and chains of them play and come back from a preset (docs/decisions/0024). One of them writes half a block past the end of its sound, and spoils nothing: every channel has room to spare round it. Each file is told when it is done with. What is installed is listed without opening any of it, and one there in both formats is one row in Kit Chain, which takes the CLAP unless the VST3 is asked for. Kit Chain holds up to 64, of either kind in one chain, in a row or in as many as eight lanes side by side, with their latency made up for, moves them while they play, shows the whole of a chain longer than its picture in little underneath, and opens the editor of each in a window apart from its own. An instrument is held as an effect is, and what it plays is added to what reached it. Notes, pedals, bends and controllers go to every plugin in the chain that takes them, at the sample they would have had with nothing before it, with none left hanging when a step is moved, rested, taken out or told to hear none. How Kit Chain uses it, latency and editors included, is held by its own tests.",
       "verdict": "under",
-      "gap": "No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. Audio Units and the older VST are not held, and on macOS no VST3 is. No other maker's plugin has been tried: the VST3s it was built against are ours and a strict one written for the tests from the format's own rules.",
-      "next": "Five plugins by other makers, some of each format, tried in it.",
-      "looked": "2026-12-26",
+      "gap": "Twenty-four VST3s by two other makers have been tried, most of them by one, and no CLAP of another maker's, since none was to hand. They were tried in the tests' own programs, which open no sound device and show no window to anybody, and not in a chain in a host. Notes that a held plugin makes go to none of the others. Only the first output of an instrument is heard. Kit Chain is an effect and not an instrument itself. One core, where the leader can use several for lanes side by side: with no more latency that has the audio thread wait for another, which was measured at 26 to 101 ms at its longest against 3 ms on one core, so it is not done (docs/decisions/0025). An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. Audio Units and the older VST are not held, and on macOS no VST3 is.",
+      "next": "The notes a held plugin makes, handed to those after it. Then a CLAP or two by another maker, and plugins by more makers than two.",
+      "looked": "2026-12-27",
       "proof": [
+        "as_many_as_a_chain_holds_play_one_after_another_and_make_nothing",
+        "an_instrument_adds_what_is_played_to_the_sound_that_reaches_it",
+        "no_note_is_left_hanging_whatever_is_done_to_the_chain_it_plays_in",
+        "each_lane_has_its_own_part_of_the_sound",
+        "eight lanes fit, with every name read whole, in the smallest window",
+        "a_chain_as_long_as_there_may_be_plays_every_plugin_in_it",
+        "a chain longer than the glass is gone along by hand",
         "held_from_its_own_file_it_is_what_it_is_run_directly",
         "a_plugin_is_told_which_thread_it_is_on",
         "what_one_saves_another_opens_with",
@@ -3091,6 +3398,8 @@
         "both_formats_are_listed_and_a_bundle_is_one_file",
         "its_halves_are_begun_introduced_and_ended_in_order",
         "what_it_saves_is_a_preset_and_another_plugins_is_refused",
+        "one_that_writes_past_its_block_spoils_no_other_channel",
+        "a_library_is_told_it_is_done_with_once_nothing_of_it_lives",
         "a_block_allocates_nothing"
       ]
     },

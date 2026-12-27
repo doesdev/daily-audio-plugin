@@ -325,6 +325,11 @@ fn a_plugin_says_what_kind_it_is_in_steinbergs_own_words() {
 // Another instance on the machine, listening: what it hears of this
 // one's track is what a person linking would be shown.
 fn heard_track(of: &str) -> impl Fn() -> Option<String> {
+    let heard = heard_peer(of);
+    move || heard().map(|p| p.track)
+}
+
+fn heard_peer(of: &str) -> impl Fn() -> Option<kit::link::Peer> {
     use std::sync::Arc;
     let spec = kit::Spec::of::<Gain>();
     let shared = Arc::new(kit::Shared::new(&spec));
@@ -336,7 +341,7 @@ fn heard_track(of: &str) -> impl Fn() -> Option<String> {
         (0..600).find_map(|_| {
             std::thread::sleep(std::time::Duration::from_millis(5));
             let peers = shared.scope().links.peers();
-            peers.into_iter().find(|p| p.track == of).map(|p| p.track)
+            peers.into_iter().find(|p| p.track == of)
         })
     }
 }
@@ -352,6 +357,15 @@ fn the_track_a_host_names_is_what_other_instances_hear() {
     // And when the track is renamed.
     assert!(host.name_track("Kit"));
     assert_eq!(renamed().as_deref(), Some("Kit"));
+}
+
+#[test]
+fn the_colour_a_host_has_the_track_in_is_what_other_instances_hear() {
+    let host = Host::load::<Gain>(48_000.0, 64);
+    // A name no other test here gives a track: each hears them all.
+    let heard = heard_peer("Painted");
+    assert!(host.colour_track("Painted", 0xFF_E0_40_7F));
+    assert_eq!(heard().and_then(|p| p.colour), Some(0xE0_40_7F));
 }
 
 #[test]
@@ -859,4 +873,54 @@ fn what_waits_for_the_hosts_thread_is_done_when_the_host_saves() {
     std::thread::sleep(std::time::Duration::from_millis(100));
     host.save();
     assert_eq!(host.restart(), 30);
+}
+
+// Takes no notes of its own, and puts out its sidechain.
+struct Deaf;
+
+impl Plugin for Deaf {
+    const INFO: &'static Info = &Info {
+        name: "Deaf",
+        clap_id: "dev.kit.deaf",
+        vst3_processor: [0x1111_0021, 0x2222_0022, 0x3333_0023, 0x4444_0024],
+        vst3_controller: [0x5555_0025, 0x6666_0026, 0x7777_0027, 0x8888_0028],
+        midi_in: false,
+        midi_out: false,
+        ..*Gain::INFO
+    };
+    const PARAMS: &'static [Param] = &[];
+    const KEY_IN: u32 = 2;
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        assert!(block.events.is_empty(), "it never asked for notes");
+        for ch in 0..2 {
+            let (_, key, output) = block.keyed_io(ch);
+            output.copy_from_slice(key);
+        }
+    }
+}
+
+#[test]
+fn notes_played_to_an_effect_that_takes_none_can_be_its_sidechain() {
+    let mut host = Host::load::<Deaf>(48_000.0, 64);
+    host.set(kit::send::SEND_IDS + 0x80, 1.0);
+    let scope = host.scope();
+    scope.sends.choose(0, kit::made::NOTES, &scope.links);
+    host.block(64);
+    assert!(host.output(0).iter().all(|x| *x == 0.0));
+    host.send(Event {
+        offset: 9,
+        data: [0x90, 60, 100],
+    });
+    host.block(64);
+    assert!(host.output(0)[..9].iter().all(|x| *x == 0.0));
+    assert!(host.output(0)[9] != 0.0, "on its own sample");
+    host.block(64);
+    assert!(host.output(0).iter().any(|x| *x != 0.0), "while it is held");
 }

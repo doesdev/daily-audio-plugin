@@ -15,7 +15,7 @@ pub use side::{Desk, PICTURE_BYTES, picture_json, write_picture};
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, Side, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
+    BandMix, Bands, Delay, Filters, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
     RENDERING_TURNS, Smooth, Tube, TubeShape, pole,
 };
 
@@ -47,6 +47,8 @@ pub const KEY_OF: usize = 34;
 pub const KEY_FROM: usize = 35;
 pub const KEY_TO: usize = 36;
 pub const KEY_HEAR: usize = 37;
+pub const FILTERS: usize = 38;
+pub const PLAYED: usize = 39;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -91,6 +93,12 @@ const PICTURE_S: f32 = 0.08;
 pub struct RoughPatch {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     valves: [Oversampled<Tube>; 2],
     needs: [Need; 2],
     // The sound waits half a frame, so that the reading is of the
@@ -117,15 +125,23 @@ pub struct RoughPatch {
     picture: Box<[u8; PICTURE_BYTES]>,
 }
 
-fn fresh(rate: f32, rendering: bool) -> RoughPatch {
+fn fresh(rate: f32, rendering: bool, soon: bool, played: bool) -> RoughPatch {
     let at = |index: usize| RoughPatch::PARAMS[index].default as f32;
-    let valves = std::array::from_fn(|_| Oversampled::new(rate, rendering, Tube::new(rate)));
+    let valves = std::array::from_fn(|_| {
+        Oversampled::new(
+            rate,
+            Filters::of(rendering || played, soon),
+            Tube::new(rate),
+        )
+    });
     let ear = Box::new(Ear::new(rate));
     let late = ear.late();
     let bent = valves_delay(&valves);
     RoughPatch {
         rate,
         rendering,
+        soon,
+        played,
         valves,
         needs: [Need::new(rate); 2],
         ear,
@@ -227,6 +243,8 @@ impl Plugin for RoughPatch {
         kit::key_from(35),
         kit::key_to(36),
         kit::key_hear(37),
+        kit::filters(42),
+        kit::play_best(43),
     ];
 
     // A sidechain: another track's harmony can be what is read.
@@ -247,7 +265,7 @@ impl Plugin for RoughPatch {
     ];
 
     fn new() -> Self {
-        fresh(48_000.0, false)
+        fresh(48_000.0, false, false, false)
     }
 
     fn rendering(&mut self, on: bool) {
@@ -266,18 +284,22 @@ impl Plugin for RoughPatch {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let start = self.band_start;
-        *self = fresh(rate, self.rendering);
+        *self = fresh(rate, self.rendering, self.soon, self.played);
         self.band_start = start;
         self.bands = Bands::new(rate, start.latency_ms());
         self.bands.start(start);
@@ -313,7 +335,8 @@ impl Plugin for RoughPatch {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,

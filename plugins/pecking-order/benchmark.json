@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo, A/B and Match from the kit; Looperator has unlimited undo and redo. Forgotten when the editor closes, as everywhere in the kit. The same phrase is answered the same way each time, so two settings can be compared on one take, which what is left to probability cannot be."
+      "note": "Undo, redo, A/B and Match from the kit; Looperator has unlimited undo and redo. A and B and undo are saved with the project. The same phrase is answered the same way each time, so two settings can be compared on one take, which what is left to probability cannot be."
     },
     "explains": {
       "verdict": "meets",

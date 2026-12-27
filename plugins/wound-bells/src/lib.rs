@@ -20,7 +20,7 @@ use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Rate, Role, Side};
 use kit::{list, meter, quality, range, toggle};
 use kit_dsp::{
-    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Inductor, Need, Oversampled, Ringing, Smooth,
+    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Filters, Inductor, Need, Oversampled, Ringing, Smooth,
     coil_fill, coil_push,
 };
 use kit_sound::{Sound, Sounds};
@@ -40,7 +40,8 @@ pub const BYPASS: usize = 9;
 pub const OVERSAMPLING: usize = 10;
 pub const RENDER: usize = 11;
 pub const PLAYED: usize = 12;
-pub const OWN: usize = 13;
+pub const FILTERS: usize = 13;
+pub const OWN: usize = 14;
 // Indexes into METERS: the level, how full the core is, then each
 // voice's bend off its key, how loud it rings, how many coils are
 // ringing, and each voice's key.
@@ -446,6 +447,9 @@ struct Settings {
 pub struct WoundBells {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     // Where When rendering and When playing stood when the plugin was
     // last started: what the filters were made for.
     render: usize,
@@ -752,7 +756,8 @@ impl Plugin for WoundBells {
         kit::render_quality(11),
         // 12 to 38 are the meters'.
         kit::play_best(39),
-        toggle(40, "own", "Own", "Strike", false)
+        kit::filters(40),
+        toggle(41, "own", "Own", "Strike", false)
             .about("Strikes the sound you bring in, in place of the body: every overtone of it, as loud and as long as it was, bent by the core as a body is"),
     ];
 
@@ -812,6 +817,7 @@ impl Plugin for WoundBells {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
             render: 0,
             played: 0,
             bank: Oversampled::new(48_000.0, false, Bank::new(48_000.0)),
@@ -834,20 +840,26 @@ impl Plugin for WoundBells {
     // The steeper filters are later, so where When rendering and When
     // playing stand decides how late it is.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |index: usize| Self::PARAMS[index].plain(settings[index]).round() as usize;
         (self.render, self.played) = (at(RENDER), at(PLAYED));
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |index: usize| Self::PARAMS[index].plain(settings[index]).round() as u32;
-        (at(RENDER) == 0) as u32 + 2 * at(PLAYED)
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * ((at(RENDER) == 0) as u32 + 2 * at(PLAYED)) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         let steep = kit::takes_best(self.render, self.rendering, self.played);
-        self.bank = Oversampled::new(rate, steep, Bank::new(rate));
+        self.bank = Oversampled::new(
+            rate,
+            Filters::of(steep, self.soon && !self.rendering),
+            Bank::new(rate),
+        );
         self.auto_for = None;
         self.voices = [Voice::default(); VOICES];
         self.winds = [None; VOICES];

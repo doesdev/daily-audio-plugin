@@ -7,7 +7,7 @@
 
 import {
   mount, h, glass, header, stage, column, listen, readouts, meter, picture,
-  sheet, groups, value, control, foot
+  sheet, groups, value, control, menu, foot
 } from './kit/kit.js'
 import {
   MOST_SEATS, exampleSeats, heardSeats, nameOf, pitchFraction
@@ -217,16 +217,19 @@ mount((ui) => [
       },
       {
         name: 'Notes',
-        handles: [ui.p.fit]
+        handles: [ui.p.fit, ui.p.frame]
       },
       {
         name: 'Output',
         handles: [ui.p.balance, ui.p.sides_from, ui.p.output]
       }
     ], {
-      render: (handle) => FROM_REST(ui).includes(handle)
-        ? value(handle, { ui, bipolar: true })
-        : control(handle, { ui })
+      render: (handle) => {
+        if (handle === ui.p.frame) return menu(handle, { ui })
+        return FROM_REST(ui).includes(handle)
+          ? value(handle, { ui, bipolar: true })
+          : control(handle, { ui })
+      }
     }),
     foot(ui, control(ui.p.order, { ui })))
 ], { presets: PRESETS })

@@ -1,0 +1,35 @@
+[package]
+name = "understudy"
+version = "0.2.0"
+description = "Plays in a hit's place, when one that usually lands there is left out, what was played there last time"
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Named after the plugin: cargo puts every package's examples in one
+# folder, so a second plugin's `spec` would overwrite this one's.
+[[example]]
+name = "understudy-spec"
+path = "examples/spec.rs"
+
+[[example]]
+name = "understudy-demo"
+path = "examples/demo.rs"
+
+[[example]]
+name = "understudy-scenes"
+path = "examples/scenes.rs"
+
+[dependencies]
+kit = { workspace = true }
+kit-dsp = { workspace = true }
+kit-vst3 = { workspace = true }
+kit-clap = { workspace = true }
+kit-webui = { workspace = true }
+
+[dev-dependencies]
+kit-test = { workspace = true }

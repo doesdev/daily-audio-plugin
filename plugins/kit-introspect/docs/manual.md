@@ -22,7 +22,7 @@ Everything on the glass comes from one of two places, and the line above the pic
 
 **The music** is what is playing now. It is what the plugin really does to your sound, and it can only tell about the pitches and the levels your sound has in it. Where it cannot be sure it draws dots in place of a line, or nothing.
 
-**Tests** are sounds made to measure with: a glide through every pitch, steady notes, steps of level, a loud stretch between two quiet ones, and silence. A silent copy of the plugin, at the settings it has now, is given them. The music goes on as it was and nobody hears a thing. So the tests are there with nothing playing, and they reach every pitch and every level.
+**Tests** are sounds made to measure with: a glide through every pitch, steady notes, a low and a high note together, steps of level, a loud stretch between two quiet ones, and silence. A silent copy of the plugin, at the settings it has now, is given them. The music goes on as it was and nobody hears a thing. So the tests are there with nothing playing, and they reach every pitch and every level.
 
 ### The four figures
 
@@ -74,11 +74,35 @@ A row for each harmonic from the 2nd to the 7th, drawn over the pitch that made 
 
 ![Distortion](images/distortion.png)
 
+That is **Each harmonic**. The list at the right above the picture has four more ways to draw the same bend.
+
+**Each power** tells the bend apart into the powers that make it: squared, cubed and on up to the 7th, drawn over the pitch that comes out. A bend that treats up and down alike has only the odd ones. It is what you would type in to make the same bend yourself.
+
+![Each power of a bend](images/powers.png)
+
+**Two notes together** plays a low note and a high one at once, about 60 Hz and 7 kHz. A plugin that bends the sound has the low one shake the high one, which is what makes a full mix go rough. The dim bar in the middle is the high note, each bar beside it is a pitch it was moved to, and the line at the top says how far under it they all are together. Along the foot is everything that came out.
+
+![What a low note does to a high one](images/pair.png)
+
+**By pitch and level** is how strong what is added is, for each pitch at each level from -60 to 0 dB. Brighter is stronger. Read it across to see which pitches the plugin works hardest, and up to see where it starts to. Pick **All harmonics** or one of them beside it.
+
+![How bent each pitch is at each level](images/map.png)
+
+**All that comes out** has the pitch that goes in along the foot and every pitch that comes out up the side. The bright line from corner to corner is the note itself and each line over it is a harmonic. What folded back runs the other way, down from the top, in red.
+
+![Every pitch that comes out](images/scan.png)
+
+The last two take a few seconds and are only read while they are on the glass. They need tests that nobody hears.
+
 ### Wave
 
 The wave as it went in, dashed, and as it came out, solid, lined up to the sample. Below it is the difference between the two. On the right the one is drawn against the other: a straight line is only louder or softer, a bent one is a drive, and one that opens into a loop is a filter.
 
 ![Wave](images/wave.png)
+
+With Tests on it is the shape itself: how high the wave comes out for how high it goes in, from a steady note. On the thin line from corner to corner nothing is changed. A line that lies flatter is softer, one that bends over at the ends rounds the peaks, one that stops dead cuts them off, and one that bends at one end only treats up and down differently. The note is chosen at the right above the picture. How far the plugin turns the note is taken out first and said underneath, so that a filter does not open the line into a loop.
+
+![What each height of the wave comes out as](images/shape.png)
 
 ### Cost
 
@@ -91,6 +115,20 @@ What the plugin takes now, the worst single block of late, and what the copy tak
 Each setting that was moved while you watched, from what to what, and what that did, by tests before and after. Moves made close together are told together. Leave **Test as it changes** on for this one.
 
 ![Changes](images/changes.png)
+
+## Looking closer
+
+Drag a box on any picture but Cost and Changes to see that part of it as large as the whole. The mouse wheel goes closer and further about the pointer. Over the numbers at the side it does that up and down only, and over the ones along the foot only across. Shift and the wheel go along. From the keyboard, `+` and `-` go closer and further, the arrows go along and `0` is all of it. **Whole picture** above the glass, or a double-click on it, puts it back. The numbers beside the picture get finer as you go.
+
+![A box drawn to look closer](images/closer.png)
+
+## Reading a sound of your own
+
+You need not play the song to see what a plugin does to a part of it. Drop a sound file on the picture, or press **A sound of mine** beside Tests and choose one. The silent copy of the plugin plays it, and Tone, Level, Wave and the four figures are read from that in place of what is playing. Nobody hears it, and the song can be stopped or going.
+
+![A verse, read from its file](images/mine.png)
+
+Any file your computer's browser can read will do: WAV, FLAC, MP3, M4A, OGG. Of a long one the loudest ten seconds are taken, and the line above the picture says from where. The same button goes back to **What is playing**, takes **Another file** or has you **Let it go**. The file is read on your computer, goes nowhere, and is not saved with the project or in a capture. It needs a copy that nobody hears, so the button is not there for a chain that can only be tested out loud.
 
 ## Hearing what it changes
 
@@ -124,7 +162,7 @@ In a Kit Chain the tests are silent. Of a chain that starts at a Kit Send they a
 
 **Show** is which of the six pictures is on the glass.
 
-**Read from** is The music or Tests. Distortion and Cost are always from tests, and Wave always from the music.
+**Read from** is The music or Tests. Distortion and Cost are always from tests.
 
 **Two halves** is how the music is parted to be read: Left and right, or Middle and sides.
 
@@ -165,6 +203,20 @@ What you hear is not changed. **Send level** is how loud it is sent, from -24 to
 What is sent lines up with the song by itself. It can arrive a little late, by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Kit Introspect start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Kit Introspect alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Kit Introspect's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

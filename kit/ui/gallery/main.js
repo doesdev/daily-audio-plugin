@@ -8,7 +8,8 @@ import {
   slider, play, record, clock, openTask, openTasks, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows, equaliser, eitherSide, attach, sweep
+  follows, stands, equaliser, eitherSide, attach, sweep, bar, presets, tools,
+  helped
 } from './kit/kit.js'
 import {
   dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
@@ -57,7 +58,8 @@ const curve = (ui) => (pen) => {
 
 // A ceiling at -6 dB: what comes to it, what goes on, and what is taken.
 const HELD_DB = -6
-const limited = (ui) => {
+// With `loud` there is a lane under it for how loud that is.
+const limited = (ui, loud = false) => {
   const took = (at) => at(ui.m.input) > 0 && at(ui.m.level) > 0
     ? dbOf(at(ui.m.input)) - dbOf(at(ui.m.level))
     : 0
@@ -66,7 +68,8 @@ const limited = (ui) => {
     const came = pen.past(ui.m.input)
     const went = pen.past(ui.m.level)
     const playing = came.some((level) => level > 0)
-    const base = height - 88
+    const lane = loud && pen.loud ? 40 : 0
+    const base = height - 88 - lane
     const line = base + 12
     pen.ctx.textBaseline = 'alphabetic'
     wordsAt(pen, 'Ceiling', 0, 12, { weight: 500, color: pen.ink })
@@ -86,12 +89,17 @@ const limited = (ui) => {
     }, playing ? pen.past((at) => 1 - took(at) / 60, { least: true }) : [], {
       name: 'Taken', came, went
     })
+    if (lane) {
+      wordsAt(pen, 'Loudness', 0, line + 58 + 16,
+        { weight: 500, color: pen.ink })
+    }
     footWords(pen, playing
       ? 'Dim: as it comes in. Solid: as it goes on. Dashed: the ceiling.'
       : 'Play something: what the ceiling takes is drawn here.')
   }
   return limitPicture(ui, draw, {
     label: 'What comes to the ceiling and what goes on. Drag for Drive',
+    loud,
     taken: took,
     drag: { y: ui.p.drive }
   })
@@ -119,6 +127,17 @@ const PAGES = {
         header(ui, { note: 'The kit\'s equaliser', extra: eq.phase }),
         stage(eq.picture)),
       sheet(eq.row, eq.values, foot(ui, eq.foot))
+    ]
+  },
+  // The same with the gain worked out from its bands, in a foot that no
+  // sidechain takes room in.
+  gained: (ui) => {
+    const eq = equaliser(ui, { grow: true })
+    return [
+      glass(
+        header(ui, { note: 'With Auto gain', extra: eq.phase }),
+        stage(eq.picture)),
+      sheet(eq.row, eq.values, foot(ui, eq.gain, eq.foot))
     ]
   },
   main: (ui) => [
@@ -165,6 +184,16 @@ const PAGES = {
       values(value(ui.p.drive, { ui }), value(ui.p.output, { ui })),
       foot(ui))
   ],
+  'limit-loud': (ui) => [
+    glass(
+      header(ui, { note: 'A limiter\'s picture' }),
+      stage(
+        readouts(meter(ui.m.input, { title: 'In' }), meter(ui.m.level)),
+        limited(ui, true))),
+    sheet(
+      values(value(ui.p.drive, { ui }), value(ui.p.output, { ui })),
+      foot(ui))
+  ],
   levels: (ui) => [
     glass(
       header(ui, { note: 'Input and output in one knob' }),
@@ -189,7 +218,10 @@ const PAGES = {
         { name: 'Shape', handles: pick(ui, 'drive tone mix output') },
         { name: 'Filter', handles: pick(ui, 'cutoff resonance low high') },
         { name: 'Stereo', handles: pick(ui, 'mid side left right') }
-      ], { start: 1 }),
+      ], {
+        start: 1,
+        shown: (name) => { document.body.dataset.shown = name }
+      }),
       foot(ui))
   ],
   pairs: (ui) => [
@@ -293,7 +325,7 @@ const PAGES = {
       sheet(values(value(ui.p.drive, { ui }), value(ui.p.mix, { ui })),
         foot(ui, starts('Loops', drawer(ui, 'Loops', [
           { name: 'Loops', own: (again) => [list(again)] }
-        ]))))
+        ]), 'The loops you have, to hear and to choose from.')))
     ]
   },
   // A product of its own: its wordmark and who made it, and a
@@ -388,7 +420,7 @@ const PAGES = {
           { name: 'Instrument', handles: pick(ui, 'low high') },
           { name: 'Shape', handles: pick(ui, 'drive tone mix output') },
           { name: 'Stereo', handles: pick(ui, 'mid side left right') }
-        ])), starts('Edit notes', () => openTask('Notes', [
+        ]), 'The settings that are not on the sheet.'), starts('Edit notes', () => openTask('Notes', [
           glass(
             taskHeader('Notes', { extra: button(play, 'play') }),
             stage(picture(ui, (pen) => {
@@ -404,7 +436,7 @@ const PAGES = {
               value(ui.p.tone, { ui })),
             ownRows(snap()),
             foot(ui))
-        ])), starts('Go through it', () => openTasks([
+        ]), 'Moves the notes by hand.'), starts('Go through it', () => openTasks([
           {
             name: 'Notes',
             parts: (head) => [
@@ -419,7 +451,8 @@ const PAGES = {
               }))),
               sheet(values(value(ui.p.output, { ui, bipolar: true })), foot(ui))]
           }
-        ], { extra: button(play, 'play') }))))
+        ], { extra: button(play, 'play') }), 'Every part of it in one window, a ' +
+          'tab each.')))
     ]
   },
   tone: (ui) => [
@@ -437,6 +470,14 @@ const PAGES = {
         value(ui.p.balance, { ui, bipolar: true }),
         value(ui.p.output, { ui, bipolar: true })),
       foot(ui, follows(ui)))
+  ],
+  stands: (ui) => [
+    glass(
+      header(ui, { note: 'Steered by a note that is held' }),
+      stage(picture(ui, curve(ui)))),
+    sheet(
+      values(value(ui.p.drive, { ui }), value(ui.p.mix, { ui })),
+      foot(ui, ...stands(ui)))
   ],
   live: (ui) => [
     glass(
@@ -512,7 +553,53 @@ const own = () => {
   app.dataset.ready = 'true'
 }
 
+// The same with the kit's tools placed on it: a page with a layout, a
+// ground and ways with its elements of its own, none of the kit's glass
+// or sheet, and the pieces it wants put where it wants them.
+const PLACED = `
+  html, body { margin: 0; height: 100%; background: var(--ground);
+    color: var(--ink); font-family: var(--font); overflow: hidden }
+  #app { display: grid; grid-template-rows: auto 1fr auto; height: 100% }
+  .own-head { display: flex; justify-content: space-between;
+    align-items: center; padding: 12px 20px }
+  .own-head h1 { margin: 0; font-size: 22px; font-weight: 500 }
+  .own-lanes { display: flex; gap: 14px; padding: 0 20px }
+  .own-lane { flex: 1; padding: 20px; border: 10px solid var(--track);
+    width: 100px }
+  .own-foot { display: flex; align-items: end; gap: 34px; padding: 18px 20px }
+`
+const el = (tag, name, ...children) => {
+  const made = document.createElement(tag)
+  made.className = name
+  made.append(...children)
+  return made
+}
+const placed = () => {
+  document.querySelector('link[href="kit/page.css"]').remove()
+  document.head.append(el('style', '', PLACED))
+  const app = document.getElementById('app')
+  const head = el('header', 'own-head', el('h1', '', 'Three lanes'))
+  const lanes = el('section', 'own-lanes',
+    ...['Low', 'Middle', 'High'].map((name) => el('div', 'own-lane', name)))
+  const foot = el('footer', 'own-foot')
+  app.append(head, lanes, foot)
+  window.heard = []
+  window.own = attach({
+    under: head,
+    presets: PRESETS,
+    hear: (msg) => window.heard.push(msg.type),
+    pieces: (ui) => {
+      head.append(bar(presets(ui), ...tools(ui)))
+      foot.append(value(ui.p.drive, { ui }), value(ui.p.tone, { ui }),
+        choice(ui.p.shape, { ui }),
+        helped(el('button', 'own-say', 'Say'), 'Say', 'Says it.'))
+      app.dataset.ready = 'true'
+    }
+  })
+}
+
 if (page === 'own') own()
+else if (page === 'placed') placed()
 else {
   mount(PAGES[page] ?? PAGES.main, {
     presets: { sound: [...PRESETS, GLASSY], tagged: TAGGED }[page] ?? PRESETS,

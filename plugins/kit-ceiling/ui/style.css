@@ -1,9 +1,10 @@
 /* Kit Ceiling's own look, over the kit's: how the ceiling is held,
    playing and in a file, each a line of four notches with a link
-   between them, then the ceiling, its release and true peak. */
-.kit-values {
+   between them, then the ceiling and true peak. How the gain comes
+   back is a tab of its own, laid as the kit lays one. */
+.kit-values:has(.kit-way) {
   grid-template-columns: minmax(0, 185fr) 34px minmax(0, 185fr)
-    minmax(0, 100fr) minmax(0, 100fr) 190px;
+    minmax(0, 130fr) 190px;
   column-gap: 16px;
   align-items: start;
 }

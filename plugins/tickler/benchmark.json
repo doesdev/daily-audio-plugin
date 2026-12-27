@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo, A/B and Match from the kit; Mix to hear the tone beside the track. Forgotten when the editor closes, as everywhere in the kit."
+      "note": "Undo, redo, A/B and Match from the kit; Mix to hear the tone beside the track. A and B and undo are saved with the project."
     },
     "explains": {
       "verdict": "meets",
@@ -41,11 +41,11 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and a sound none of the three make: a tone that chokes itself and builds again, hurried by one note of the track. But the hurry is modest, the builds coming about half again as often from the hiss alone to the note 30 dB down, and nobody has listened to it. Tremolator has tempo sync and Tickler has none: its pace is its own."
+      "note": "The house look and a sound none of the three make: a tone that chokes itself and builds again, hurried by one note of the track. But the hurry is modest, the builds coming about half again as often from the hiss alone to the note 30 dB down, and nobody has listened to it. By a clock, Quench, the pulses keep the song's time as Tremolator's do and how loud each gets is what the track has at its pitch, which a tremolo's never is; it has notes from a quarter to a thirty-second and triplets, and none of Tremolator's grooves, accents or drawn rhythms."
     },
     "presets": {
       "verdict": "under",
-      "note": "Five of its own and the valve window's characters. Tremolator ships a cornucopia, by its manual's word."
+      "note": "Seven of its own and the valve window's characters. Tremolator ships a cornucopia, by its manual's word."
     }
   },
   "tools": {
@@ -63,7 +63,7 @@
     "coil": "Its tank is tuned by a ring, not wound on a core that fills",
     "render": true,
     "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
-    "played": "Its full path is a rate, and the Oversampling setting already plays at any rate a render takes",
+    "played": true,
     "send": true,
     "sent": "The track goes into the tank and is what the tone is made from, not something that steers it: another track in its place would be a second instrument, not a key",
     "brought": "It is tuned to one note, which a track finds or misses: the many pitches of a sound would be found by nearly everything"

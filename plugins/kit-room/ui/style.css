@@ -1,16 +1,41 @@
-/* Kit Room's own look, over the kit's. Ten settings sit in one row
-   rather than the kit's four: the five times in order of pitch, then
-   how long the room waits, its size and its wander, then the way out.
-   The gap between them is narrower than the kit's, and each column is
-   as wide as what it has to say: "250 ms" and "-24.0 dB" are longer
-   than any time. */
-.room-values {
-  grid-template-columns:
-    repeat(5, minmax(0, 0.95fr)) minmax(0, 1.2fr)
-    repeat(3, minmax(0, 1fr)) minmax(0, 1.3fr);
-  column-gap: 6px;
+/* Kit Room's own look, over the kit's. The five of a kind stand in one
+   row under their tabs, and the way out stands at the end of it whatever
+   tab is open. */
+.room-own {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 2.2fr);
+  gap: var(--gap) 22px;
 }
 
-/* Where the numbers are largest, ten in a row would each be fitted by a
-   different amount. A little smaller, and the times are all one size. */
-:root[data-density='roomy'] .room-values { --num: 38px; }
+.room-own > .kit-tabs { grid-column: 1 / -1; }
+.room-own > .kit-values { column-gap: 10px; }
+
+.room-own > .kit-values[role='tabpanel'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+/* Five side by side to a hundredth: all of a size, whatever they say. */
+.room-own > .kit-values[role='tabpanel'] .kit-number {
+  font-size: calc(var(--num) * min(0.82, var(--fit, 1)));
+}
+
+/* A list's words are longer than a number: it has the place of two. */
+.room-own > .kit-values[role='tabpanel'] > .kit-menu {
+  grid-column: span 2;
+}
+
+.room-own > .kit-values:last-child {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+/* A picker is made for the glass. On the sheet it is drawn as the
+   buttons there are. */
+.room-match {
+  border: 1px solid var(--edge);
+  background: transparent;
+  color: var(--ink);
+}
+
+.room-match:hover { border-color: var(--ink); }
+
+.room-match > span { overflow: hidden; text-overflow: ellipsis; }

@@ -10,7 +10,7 @@ pub mod seats;
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Role, list, meter, range};
 use kit_dsp::{BandMix, Bands, Match, MidSide, Smooth, decode, encode};
-use seats::{Asked, MOST_SEATS, Seats};
+use seats::{Asked, EVEN, MOST_SEATS, Seats};
 pub use seats::{FROM_THE_MIDDLE, HIGH_TO_LOW, LOW_TO_HIGH};
 
 // Indexes into PARAMS, for `Block`.
@@ -28,6 +28,8 @@ pub const BALANCE: usize = 10;
 pub const GUARD: usize = 11;
 pub const BANDS: usize = 12;
 pub const SLOPE: usize = 24;
+pub const SIDES_MAKEUP: usize = 25;
+pub const FRAME: usize = 26;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -67,6 +69,8 @@ impl Wait {
 }
 
 pub struct SeatingPlan {
+    // The choice of Frame, as it stood when the plugin was last started.
+    frame: usize,
     seats: Box<Seats>,
     wait: Wait,
     // The Mix, plain or by band, and what it was last settled to.
@@ -174,6 +178,9 @@ impl Plugin for SeatingPlan {
         kit::band_mix(22, 5),
         kit::band_mix(23, 6),
         kit::sides_slope(24),
+        kit::sides_makeup(25),
+        list(26, "frame", "Frame", "Notes", &["43 ms", "85 ms", "170 ms"], EVEN)
+            .about("How long a stretch of the sound the notes are read from. Longer tells low notes that lie close together apart; shorter is sooner, and keeps up with a quick part"),
         // Ids 60 and up are the meters'.
     ];
 
@@ -198,8 +205,9 @@ impl Plugin for SeatingPlan {
         // A rate so low that little is kept until the host says what
         // its rate is.
         let rate = 1_000.0;
-        let seats = Box::new(Seats::new(rate));
+        let seats = Box::new(Seats::new(rate, EVEN));
         Self {
+            frame: EVEN,
             wait: Wait::new(seats.delay()),
             seats,
             bands: Bands::new(rate, 0),
@@ -219,20 +227,21 @@ impl Plugin for SeatingPlan {
         self.latency()
     }
 
-    // The Mix by band is late by what its bands need, and only as
-    // they stood when the plugin was last started.
+    // The Mix by band is late by what its bands need and the seats by
+    // the frame they are read in, and only as they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
+        self.frame = at(FRAME).round() as usize;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        4 * BandMix::read(at, MIX, BANDS).latency_ms() + at(FRAME).round() as u32
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
-        *self.seats = Seats::new(rate);
+        *self.seats = Seats::new(rate, self.frame);
         self.wait = Wait::new(self.seats.delay());
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
@@ -255,7 +264,10 @@ impl Plugin for SeatingPlan {
         let matching = block.choice(MATCH) == 1;
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        self.halves.guard(block.value(GUARD), block.on(SLOPE));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         // The seats are worked a frame at a time, so a moved setting
         // is faded to by the frames themselves.
         let asked = Asked {

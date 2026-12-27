@@ -836,3 +836,152 @@ fn a_state_without_what_it_sent_is_the_same_otherwise() {
     }
     assert_eq!(state::without_sending(b"not one"), b"not one");
 }
+
+// The number of a short pulse this far apart.
+fn pulse(apart: &str) -> u64 {
+    let all = kit::made::all().pulses;
+    let one = all.iter().find(|(name, _)| *name == apart);
+    one.unwrap_or_else(|| panic!("no {apart}")).1[0]
+}
+
+impl<P: Plugin> Instance<P> {
+    // One block at `beats` of a song at 120, with `played` in it.
+    fn beat(&mut self, beats: Option<f64>, played: &[Event]) -> [Vec<f32>; 2] {
+        played.iter().for_each(|e| self.runner.push(*e));
+        let mut out = [vec![0.0; BLOCK], vec![0.0; BLOCK]];
+        self.notes.clear();
+        self.runner.run(
+            BLOCK,
+            Transport {
+                playing: beats.is_some(),
+                beats,
+                tempo: Some(120.0),
+                sample: beats.map(|b| (b * 24_000.0).round() as i64),
+                ..Transport::default()
+            },
+            |_, s, into| {
+                for (i, x) in into.iter_mut().enumerate() {
+                    *x = ramp(self.count + s + i);
+                }
+            },
+            |ch, s, from| out[ch][s..s + from.len()].copy_from_slice(from),
+            |note| self.notes.push(note),
+        );
+        self.count += BLOCK;
+        out
+    }
+
+    fn choose(&self, id: u64) {
+        let scope = self.shared.scope();
+        scope.sends.choose(0, id, &scope.links);
+        self.tend();
+    }
+}
+
+#[test]
+fn a_pulse_at_the_tempo_is_a_sidechain_with_no_track_behind_it() {
+    let board = Arc::new(Board::own(4));
+    let mut taker = Instance::<Follows>::on(&board, &[("key", 1.0), ("key_sent", 1.0)]);
+    taker.choose(pulse("1/4"));
+    // A block that begins ten samples before the second beat.
+    let from = 1.0 - 10.0 / 24_000.0;
+    let [left, right] = taker.beat(Some(from), &[]);
+    assert!(left[..10].iter().all(|x| *x == 0.0));
+    assert!(left[10] != 0.0, "it falls on the beat");
+    assert_eq!(left, right);
+    let told = taker.told();
+    assert_eq!(told.taken[0].stands, Stands::Taking);
+    assert_eq!(told.taken[0].named.name, "Pulse, 1/4");
+    assert_eq!(told.taken[0].late, 0);
+    // Stopped, there is no beat to fall on, and it says so.
+    for _ in 0..20 {
+        taker.beat(None, &[]);
+    }
+    let [left, _] = taker.beat(None, &[]);
+    assert_eq!(left, vec![0.0; BLOCK]);
+    assert_eq!(taker.told().taken[0].stands, Stands::Quiet);
+    // With the host's own routing chosen it is gone.
+    taker.set("key_sent", 0.0);
+    let [left, _] = taker.beat(Some(from), &[]);
+    assert_ne!(left[10], 0.0, "the host's own sidechain");
+}
+
+#[test]
+fn notes_played_to_an_effect_are_its_sidechain_and_nothing_else_of_its() {
+    let board = Arc::new(Board::own(4));
+    let note = |offset, data| Event { offset, data };
+    let mut taker = Instance::<Beside>::on(&board, &[("key", 1.0), ("key_sent", 1.0)]);
+    taker.choose(kit::made::NOTES);
+    let [_, key] = taker.beat(None, &[note(20, [0x90, 48, 100])]);
+    assert!(key[..20].iter().all(|x| *x == 0.0));
+    assert!(key[20] != 0.0, "on its own sample, with no song playing");
+    // One that plays notes still has them.
+    assert_eq!(taker.notes.len(), 1);
+}
+
+#[test]
+fn waited_for_what_is_made_here_falls_with_the_sound_it_is_for() {
+    // The sound is held back for a sidechain that is sent. One made
+    // here is held back with it, and so is what is played.
+    let board = Arc::new(Board::own(4));
+    let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", 2.0)];
+    let mut taker = Instance::<Beside>::on(&board, &set);
+    taker.choose(pulse("1/4"));
+    taker.runner.settle();
+    let mut heard = Vec::new();
+    for b in 0..40 {
+        let beats = 1.0 + (b as f64 * BLOCK as f64 - 1000.0) / 24_000.0;
+        let [main, key] = taker.beat(Some(beats), &[]);
+        heard.extend(main.into_iter().zip(key));
+    }
+    // What was in the song at the beat, and where the pulse starts.
+    let first = heard.iter().position(|(_, key)| *key != 0.0).expect("one");
+    assert!(first >= 1000 + BLOCK, "{first}: held back");
+    assert_eq!(heard[first].0, ramp(1000));
+}
+
+#[test]
+fn a_project_keeps_what_is_made_here_and_an_older_release_hears_nobody() {
+    let board = Arc::new(Board::own(4));
+    let set = [("key", 1.0), ("key_sent", 1.0)];
+    let taker = Instance::<Follows>::on(&board, &set);
+    taker.choose(pulse("1/8T"));
+    let kept = taker.shared.scope().sends.save(&taker.shared);
+    let text = String::from_utf8(kept.clone().expect("something")).unwrap();
+    assert!(text.contains("Pulse, 1/8T"), "{text}");
+    let mut other = Instance::<Follows>::on(&board, &set);
+    other.shared.scope().sends.load(kept.as_deref());
+    other.tend();
+    let [left, _] = other.beat(Some(1.0), &[]);
+    assert!(left.iter().any(|x| *x != 0.0));
+    assert_eq!(other.told().taken[0].named.name, "Pulse, 1/8T");
+}
+
+#[test]
+fn a_sidechain_is_taken_as_loud_as_it_is_set_to_be_wherever_it_comes_from() {
+    let board = Arc::new(Board::own(4));
+    // The host's: 0.7 throughout, and no other setting touches it.
+    let mut routed = Instance::<Follows>::on(&board, &[("key", 1.0)]);
+    assert_eq!(routed.block(None, ramp), vec![0.7; BLOCK], "to the bit");
+    // A change is a line over the block, and then it is there.
+    routed.set("key_taken", 12.0);
+    let moving = routed.block(None, ramp);
+    assert!(moving.windows(2).all(|w| w[0] < w[1]), "no step");
+    let want = 0.7 * 10f32.powf(12.0 / 20.0);
+    let there = routed.block(None, ramp);
+    assert!(there.iter().all(|x| (x - want).abs() < 1e-5));
+    // One set before it is first heard is there from the first sample.
+    let set = [("key", 1.0), ("key_sent", 1.0), ("key_taken", -6.0)];
+    let mut half = Instance::<Follows>::on(&board, &set);
+    let mut whole = Instance::<Follows>::on(&board, &set[..2]);
+    for taker in [&half, &whole] {
+        taker.choose(pulse("1/4"));
+    }
+    let [quieter, _] = half.beat(Some(1.0), &[]);
+    let [as_made, _] = whole.beat(Some(1.0), &[]);
+    let by = 10f32.powf(-6.0 / 20.0);
+    assert!(as_made.iter().any(|x| *x != 0.0));
+    for (a, b) in quieter.iter().zip(&as_made) {
+        assert!((a - b * by).abs() < 1e-6);
+    }
+}

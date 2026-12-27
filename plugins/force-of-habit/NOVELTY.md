@@ -34,7 +34,7 @@ The kind is a compressor or leveller for rhythmic parts. Drum Leveler is the one
 
 - **The picture**: exceeds. The bar itself, with how loud each place in it usually is, how loud it was this time, and what was done about the difference. The leaders scroll the sound past a line; none shows a bar.
 - **Precision**: meets, with every setting a kit value.
-- **Compare and recover**: meets, with undo, redo and A/B; under where the kit is, as both are forgotten when the editor closes.
+- **Compare and recover**: meets, with undo, redo and A/B, and both are saved with the project.
 - **Explains itself**: meets: every setting has a line in the foot, and the glass says in words what it has learned and what it is waiting for.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look.

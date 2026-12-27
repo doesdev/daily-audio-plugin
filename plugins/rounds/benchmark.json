@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo, A/B and Match from the kit, and Held as a method: the same echo with nothing swapped, to hear the changes against. Forgotten when the editor closes, as everywhere in the kit."
+      "note": "Undo, redo, A/B and Match from the kit, and Held as a method: the same echo with nothing swapped, to hear the changes against. A and B and undo are saved with the project."
     },
     "explains": {
       "verdict": "meets",

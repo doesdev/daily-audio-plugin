@@ -6,25 +6,19 @@
 // without either holding any of it.
 
 import {
-  choice, clamp, drawer, flag, h, isFine, normOf, onSide, ownOptions, ownRow,
-  ownValue, tellSide
+  choice, clamp, drawer, flag, h, helped, isFine, normOf, onSide, ownOptions,
+  ownRow, ownValue, tellSide
 } from './kit.js'
+import {
+  packed, readSound, soundField, takesSounds
+} from './sound-file.js'
 
-// What the kit keeps, the least of a sound that is played, and the most
-// of a file that is held beside it to take another part of
-// (`kit_sound::RATE`, `LONGEST_S`, `LEAST_S`, `FILE_S`).
-export const RATE = 48000
+// The most and the least of a sound that is played, and the most of a
+// file that is held beside it to take another part of
+// (`kit_sound::LONGEST_S`, `LEAST_S`, `FILE_S`).
 export const LONGEST_S = 1.5
 export const LEAST_S = 0.05
 export const FILE_S = 60
-// Past this a file is a recording of something else, and would be
-// unpacked whole to have a second and a half of it played.
-const MOST_BYTES = 200e6
-// How loud a sound is where it starts, against its loudest.
-const STARTS = 0.05
-
-const TOO_LARGE = 'That file is too large: a short sound is what it takes'
-const NOT_ONE = 'That file is not a sound this can read'
 
 // ---- the numbers
 
@@ -38,17 +32,6 @@ export const mixed = (channels) => {
   const all = first.map((v, i) =>
     others.reduce((sum, x) => sum + x[i], v) / channels.length)
   return energyOf(all) < 0.25 * energyOf(first) ? first : all
-}
-
-// As much of a file as is held: all of it, or a minute of one that is
-// longer, from where it starts.
-export const wholeOf = (x) => {
-  const most = FILE_S * RATE
-  if (x.length <= most) return x
-  const peak = x.reduce((most, v) => Math.max(most, Math.abs(v)), 0)
-  const at = x.findIndex((v) => Math.abs(v) > STARTS * peak)
-  const from = Math.max(0, at - Math.round(0.002 * RATE))
-  return x.slice(from, from + most)
 }
 
 // A part of a file of `seconds` with `end` of it moved to `at`: `from`
@@ -76,79 +59,6 @@ export const partTyped = (text) => {
   return (minutes * 60 + Number(number)) / (/^ms$/i.test(unit) ? 1000 : 1)
 }
 
-// As the side reads it: 16 bits a sample, as tall as they go, in
-// base64.
-export const packed = (x) => {
-  const peak = x.reduce((most, v) => Math.max(most, Math.abs(v)), 1e-9)
-  const bytes = new Uint8Array(2 * x.length)
-  const view = new DataView(bytes.buffer)
-  x.forEach((v, i) => view.setInt16(2 * i, Math.round(v / peak * 32767), true))
-  const run = 0x8000
-  const runs = Math.ceil(bytes.length / run)
-  return btoa(Array.from({ length: runs }, (_, k) =>
-    String.fromCharCode(...bytes.subarray(k * run, (k + 1) * run))).join(''))
-}
-
-// Ten bytes of a number as AIFF has its rate.
-const longFloat = (view, at) => {
-  const power = (view.getUint16(at) & 0x7fff) - 16383
-  return view.getUint32(at + 2) * 2 ** (power - 31)
-}
-
-const SAMPLES = {
-  8: (view, at) => view.getInt8(at) / 128,
-  16: (view, at) => view.getInt16(at) / 32768,
-  24: (view, at) => (view.getInt16(at) * 256 + view.getUint8(at + 2)) / 8388608,
-  32: (view, at) => view.getInt32(at) / 2147483648
-}
-
-// An AIFF, which a webview does not read and half of all sample packs
-// are: { rate, channels }, or null for what is not one or is packed.
-export const readAiff = (buffer) => {
-  const view = new DataView(buffer)
-  const word = (at) => String.fromCharCode(...[0, 1, 2, 3].map((k) =>
-    view.getUint8(at + k)))
-  if (buffer.byteLength < 12 || word(0) !== 'FORM') return null
-  const kind = word(8)
-  if (kind !== 'AIFF' && kind !== 'AIFC') return null
-  const found = {}
-  for (let at = 12; at + 8 <= buffer.byteLength;) {
-    const long = view.getUint32(at + 4)
-    found[word(at)] = { at: at + 8, long }
-    at += 8 + long + long % 2
-  }
-  const { COMM: form, SSND: data } = found
-  if (!form || !data || form.at + 18 > buffer.byteLength) return null
-  // The other way round, as Logic writes them, is the one packing that
-  // is no packing.
-  const packing = kind === 'AIFC' ? word(form.at + 18) : 'NONE'
-  const little = packing === 'sowt'
-  const many = view.getUint16(form.at)
-  const bits = view.getUint16(form.at + 6)
-  const read = SAMPLES[bits]
-  if (!many || !read || !(little || packing === 'NONE')) return null
-  const size = bits / 8
-  const from = data.at + 8 + view.getUint32(data.at)
-  const frames = Math.min(view.getUint32(form.at + 2),
-    Math.floor((buffer.byteLength - from) / size / many))
-  if (frames < 1) return null
-  const one = little
-    ? (at) => {
-        const turned = new DataView(new ArrayBuffer(size))
-        for (let k = 0; k < size; k++) {
-          turned.setUint8(size - 1 - k, view.getUint8(at + k))
-        }
-        return read(turned, 0)
-      }
-    : (at) => read(view, at)
-  return {
-    rate: longFloat(view, form.at + 8),
-    channels: Array.from({ length: many }, (_, ch) =>
-      Float32Array.from({ length: frames }, (_, i) =>
-        one(from + (i * many + ch) * size)))
-  }
-}
-
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 
 export const noteOf = (hz) => {
@@ -163,9 +73,6 @@ export const soundSaid = ({ pitched, root, seconds, modes }) => [
   `${seconds.toFixed(2)} s`
 ].join(', ')
 
-// A file's name with its ending off, which says nothing of the sound.
-export const nameOf = (file) => file.replace(/\.[a-z0-9]{2,5}$/i, '')
-
 // Where a mode stands in a picture of them, across from 60 Hz to 12
 // kHz and up over 50 dB from the loudest: both 0 to 1.
 export const modePlace = ([ratio, gain], root, loudest) => ({
@@ -174,29 +81,6 @@ export const modePlace = ([ratio, gain], root, loudest) => ({
 })
 
 // ---- the DOM
-
-const decoded = async (buffer) => {
-  const own = readAiff(buffer)
-  if (!own) {
-    const heard = await new window.OfflineAudioContext(1, 1, RATE)
-      .decodeAudioData(buffer)
-    return Array.from({ length: heard.numberOfChannels }, (_, ch) =>
-      heard.getChannelData(ch))
-  }
-  if (own.rate === RATE) return own.channels
-  // Played through once at the kit's rate, which is the webview's own
-  // way from one rate to another.
-  const one = mixed(own.channels)
-  const long = Math.ceil(one.length / own.rate * RATE)
-  const line = new window.OfflineAudioContext(1, long, RATE)
-  const sound = line.createBuffer(1, one.length, own.rate)
-  sound.copyToChannel(one, 0)
-  const player = line.createBufferSource()
-  player.buffer = sound
-  player.connect(line.destination)
-  player.start()
-  return [(await line.startRendering()).getChannelData(0)]
-}
 
 // The sound an instrument plays with. `opts.takes()` gives settings to
 // move with one a person brings in, each [handle, value in its own
@@ -261,11 +145,9 @@ export const soundOf = (ui, opts = {}) => {
     asked = null
     tell()
     try {
-      if (file.size > MOST_BYTES) throw new Error(TOO_LARGE)
-      const channels = await decoded(await file.arrayBuffer())
-        .catch(() => { throw new Error(NOT_ONE) })
-      const data = packed(wholeOf(mixed(channels)))
-      tellSide({ sound: { take: { name: nameOf(file.name), data } } })
+      const { name, channels } = await readSound(file, FILE_S)
+      const data = packed([mixed(channels)])
+      tellSide({ sound: { take: { name, data } } })
     } catch (ex) {
       busy = false
       trouble = ex.message
@@ -287,8 +169,7 @@ export const soundOf = (ui, opts = {}) => {
     { before: ref, after: { id, name: nameFor(id) }, put }
   ])
   onSide((said) => { if (said?.sound) hear(said.sound) })
-  ui.presets.files(take)
-  drops()
+  takesSounds('Let go to play it', take)
   tellSide({ sound: {} })
   return {
     card: () => card,
@@ -306,31 +187,6 @@ export const soundOf = (ui, opts = {}) => {
       return () => listeners.delete(fn)
     }
   }
-}
-
-const isFile = (event) =>
-  [...event.dataTransfer?.types ?? []].includes('Files')
-
-// A file over any part of the editor is over the whole of it: where to
-// let go is not something to aim at.
-const drops = () => {
-  const over = h('div.kit-drop', { hidden: '' },
-    h('b', {}, 'Let go to play it'))
-  document.body.append(over)
-  // Moving from one part to another is a leave and an enter, so what
-  // is over is what has come and not gone.
-  let within = 0
-  const show = (now) => {
-    within = Math.max(0, now)
-    over.hidden = within === 0
-  }
-  window.addEventListener('dragenter', (event) => {
-    if (isFile(event)) show(within + 1)
-  })
-  window.addEventListener('dragleave', (event) => {
-    if (isFile(event)) show(within - 1)
-  })
-  window.addEventListener('drop', () => show(0))
 }
 
 const WIDE = 320
@@ -543,7 +399,11 @@ export const soundFile = (sound, done = () => {}) => {
       resting = setTimeout(send, RESTS_MS)
     })
   })
-  const el = h('div.kit-sound-from', {}, strip, where)
+  const el = helped(h('div.kit-sound-from', {}, strip, where),
+    'The part that is played', 'The file from end to end, or the first ' +
+    'minute of it. Drag the part along it, or either end, or press where it ' +
+    'is to begin: Shift goes finely. The arrow keys move it, and a double ' +
+    'click on a number has it typed. Each part is one step to undo.')
   return { el, again, holding, engaged }
 }
 
@@ -576,17 +436,7 @@ export const soundOr = (ui, sound, list, own) => {
 export const soundPick = (ui, sound) => {
   let again = () => {}
   const whole = soundFile(sound, () => show())
-  const file = h('input', {
-    type: 'file',
-    accept: 'audio/*,.wav,.aif,.aiff,.aifc,.flac,.mp3,.ogg,.opus,.m4a',
-    hidden: '',
-    'aria-hidden': 'true',
-    tabindex: -1,
-    onchange: () => {
-      sound.take(file.files[0])
-      file.value = ''
-    }
-  })
+  const file = soundField(sound.take)
   const about = () => {
     if (sound.trouble()) return sound.trouble()
     if (sound.busy()) return 'Listening to it'
@@ -602,13 +452,20 @@ export const soundPick = (ui, sound) => {
       card?.file ? whole.el : null,
       card ? soundCard(card) : null,
       ownRow(now ?? 'No sound', about(), h('div.kit-options', {}, ownOptions([
-        ['Choose a file', false, () => file.click()],
-        ...(now ? [['Take it out', false, () => sound.use(null)]] : [])
+        ['Choose a file', false, () => file.open(),
+          'Plays a sound of your own, from where it starts. Letting go of a ' +
+          'file anywhere on the window does the same.'],
+        ...(now
+          ? [['Take it out', false, () => sound.use(null),
+              'Leaves it with no sound of yours, as it was before one. Undo ' +
+              'has it back.']]
+          : [])
       ]))),
       h('div.kit-sound-own', { role: 'group', 'aria-label': 'Sounds it has' },
         h('small', {}, 'Or one it has'),
         ...ownOptions(sound.starters().map(({ id, name }) =>
-          [name, name === now, () => sound.use({ id, name })])))
+          [name, name === now, () => sound.use({ id, name }),
+            'One it has already, played as one of your own would be.'])))
     ].filter(Boolean)
   }
   const open = drawer(ui, 'Sound', [{
@@ -619,9 +476,10 @@ export const soundPick = (ui, sound) => {
     }
   }])
   const said = h('span')
-  const button = h('button.kit-option.kit-open-sound', {
+  const button = helped(h('button.kit-option.kit-open-sound', {
     type: 'button', 'aria-haspopup': 'dialog', onclick: open
-  }, 'Sound', said)
+  }, 'Sound', said), 'Sound', 'Which sound of yours it plays. Opens what is ' +
+    'in it, which part of the file is played, and the sounds it has already.')
   const show = () => {
     said.textContent = sound.busy()
       ? 'Listening'
@@ -638,5 +496,5 @@ export const soundPick = (ui, sound) => {
   }
   sound.on(show)
   show()
-  return h('span.kit-sound-pick', {}, button, file)
+  return h('span.kit-sound-pick', {}, button, file.el)
 }

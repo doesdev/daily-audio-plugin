@@ -9,9 +9,9 @@ What it has that the nearest free ones do not is small and worth saying plainly:
 ## Nearest existing things
 
 - [Valhalla Supermassive](https://valhalladsp.com/shop/reverb/valhalla-supermassive/): free, and the free reverb most lists put first. Many modes of feedback delay network for huge reverbs and delays, with Warp, Feedback, Density, modulation and high and low cut. Far wider in what it can be than Kit Room, which is one room; it does not set the time by pitch.
-- [TAL-Reverb-4](https://tal-software.com/products/tal-reverb-4): free, a plate with an eighties cast, a handful of controls. Faster to set than Kit Room and with a character of its own, which Kit Room does not claim.
-- [Dragonfly Reverb](https://michaelwillis.github.io/dragonfly-reverb/): free and open, four reverbs (hall, room, plate, early reflections) with many settings and a spectrogram of the tail. The nearest in aim: natural rooms, set in detail. It has early reflections apart from the tail, which Kit Room has not.
-- FabFilter Pro-R 2: paid, and what setting decay by pitch is judged by. Its Decay Rate EQ is six bands drawn anywhere, each with a width. Kit Room's five stand where they are put.
+- [TAL-Reverb-4](https://tal-software.com/products/tal-reverb-4): free, a plate with an eighties cast, a handful of controls. Faster to set than Kit Room and with a character of its own. Kit Room has a plate and an eighties box too, made from what is written of such things, and has not been set beside it.
+- [Dragonfly Reverb](https://michaelwillis.github.io/dragonfly-reverb/): free and open, four reverbs (hall, room, plate, early reflections) with many settings and a spectrogram of the tail. The nearest in aim: natural rooms, set in detail. It has early reflections apart from the tail, and Kit Room has five plans of its own, drawn from above and dragged.
+- FabFilter Pro-R 2: paid, and what setting decay by pitch is judged by. Its Decay Rate EQ is six bands drawn anywhere, each with a width. Kit Room's five go anywhere and have a width each, but there are always five.
 
 ## Where I looked
 
@@ -25,12 +25,12 @@ Nothing would make it new. What would change whether it is worth giving away is 
 
 Against Supermassive, TAL-Reverb-4, Dragonfly and Pro-R 2, by `docs/design.md`'s seven:
 
-- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. Under Pro-R 2, whose bands can be added, moved across and widened, with a live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
+- The picture: ahead of the free ones for what it is about: the time by pitch, drawn and dragged, and the predelay under it. The five can be moved across and widened. Under Pro-R 2, whose bands can be added and taken away too, with a live spectrum behind them that falls as the room does. Here the sound under the line is a drawing lit by one meter, not a measurement.
 - Precision: every setting is a kit value: typed, stepped, fine with Shift. The times are in seconds and the room meets them.
 - Compare and recover: undo, redo, A/B and Match from the kit.
 - Explaining itself: every setting says what it does at the foot.
 - Fitting the screen: scales whole, three densities.
-- Character: the house look. One room, where Supermassive is more than twenty and TAL has a sound people know by ear.
-- Presets: six of its own. Far fewer than any of the four ship.
+- Character: the house look. Four styles, where Supermassive is more than twenty and TAL has a sound people know by ear.
+- Presets: seventeen of its own. Far fewer than any of the four ship.
 
-It is also under in having no early reflections of its own to set. Those belong in the kit's reverb first. The predelay it lacked, which Pro-R 2 and Dragonfly have, it has now, from there: 0 to 250 ms, drawn as the gap the room stands off the ground by, and dragged there. Where it is over them is what stands either side of the room: the kit's equaliser, eight bands before and eight after, each of any shape, on any part of the stereo sound, and able to follow the level, where the free ones have a cut or two and Pro-R 2 six bands after the room. That is the kit's piece too (`docs/eq.md`), and nothing of this plugin's own.
+The styles and the walls it lacked it has now from the kit's reverb: a plate, two old digital boxes, and first reflections worked out for five shapes of room. Nobody has heard them beside the others'. A recorded room can be let go of on it and it is set to ring like it, which Pro-R 2 does and none of the free three is known to: what was read is drawn behind the line that was set, and how far off it is is said. It is under Pro-R 2 there in what can be drawn, five points against six bands of any shape, and in having been tried on no recording of a real room, only on rooms made for the purpose. Distance, ducking and a gate, which Pro-R 2 has, it has now from there. The predelay it lacked, which Pro-R 2 and Dragonfly have, it has now, from there: 0 to 250 ms, drawn as the gap the room stands off the ground by, and dragged there. Where it is over them is what stands either side of the room: the kit's equaliser, eight bands before and eight after, each of any shape, on any part of the stereo sound, and able to follow the level, where the free ones have a cut or two and Pro-R 2 six bands after the room. That is the kit's piece too (`docs/eq.md`), and nothing of this plugin's own.

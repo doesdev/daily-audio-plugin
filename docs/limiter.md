@@ -461,7 +461,7 @@ As planned below, and built (`kit_dsp::Ceiling`), with what building it found:
 - Near the top of the rate no reading of a length worth having can say what the wave does: noise clipped to its sign was read 0.85 dB short with 128 taps to a point and 0.57 with 256, and a mix hard clipped 24 dB with no oversampling 0.11 and 0.07. So with true peak on, the top is taken off first: everything passes to 92% of the way to the top of the rate and nothing from 96% (20.3 and 21.2 kHz at 44.1 kHz), 100 dB down. At double rates and over, everything to 20 kHz passes and nothing from 24 kHz: nobody hears it, and a sound that narrow is read whole by a filter an eighth as long, which is what keeps the ceiling as cheap at 96 kHz as at 48. What is left is read eight times between each two samples through a filter that passes it whole, with a parabola through the highest three points, and held 0.01 dB under the ceiling for what the reading can still miss. On every sound built to defeat it, at 44.1, 48 and 96 kHz, a meter 32 times finer with no limit on its length reads it 0.008 to 0.013 dB under the ceiling, or further under where most of the sound was above what is taken off.
 - The standard meter's short reading puts sound near the top higher than it is: a sweep to the top of the rate read 0.08 dB over a ceiling that the fine meter found held. A ceiling a meter shows passed is passed for whoever reads it, so the ceiling reads the stretch as the standard meter does as well, and holds to the higher of the two. Since 26 December 2026 it reads it by the filter the standard itself prints too, which reads higher still: before that a meter built on the printed numbers read up to 0.27 dB over. On a mix pushed hard into it, holding to that costs less than 0.01 dB of level.
 - Step 3, a second pass on what comes out, found nothing to do on any of those sounds: a gain that falls over the whole lookahead moves too slowly to make peaks of its own that the margin does not hold. It is not built. Step 4 does not arise: nothing is worked at a higher rate and brought back down. The last clamp is counted, and has never acted.
-- The release is the lookahead: the gain rises as fast as it fell. That is what was heard after the ridden bands, and the bands are the slow stage; a release of its own is for a ceiling used alone.
+- The release is the lookahead: the gain rises as fast as it fell. That is what was heard after the ridden bands, and the bands are the slow stage; a release of its own is for a ceiling used alone ("Release", below).
 
 1. Find the peaks between the samples on an oversampled copy: eight times while playing, sixteen or thirty-two when rendering. For each sample, the gain wanted is the least that any peak it touches needs.
 2. Smooth that gain so it can never be over what is wanted (Hämäläinen, 2002): the least over the lookahead, by a queue that costs the same however long the window, then a few running means whose lengths add up to the lookahead. A mean of numbers that are each at or under the mark is at or under it. The attack is as long as the lookahead and overshoots nothing.
@@ -475,7 +475,36 @@ The bands' gains, when there are bands, are the whole's gain raised to one less 
 
 ## Release
 
-What the leaders agree on, and what is built (`Ceiling::set_release`, of which Kit Ceiling offers one speed as a setting since 25 December 2026, and no plugin a tuned pair): two speeds, fast after a lone peak and slow when the reduction is sustained; a hold before letting go; and a pace that follows the sound, quicker when the peaks are far over the average. A release shorter than a few turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the slow stage stays at 50 ms and up when the low end is heavy, until Stage 4 can treat the low band apart. DMG's manual says plainly that there is no theory of release. It is tuned by ear, and that is one of the questions a listening test is for. A release of one speed, 5 to 10 ms, after Brimful's bands, is the one change tried that reads better than the ceiling Brimful ships, on the owner's minute by little and on five of six other mixes by more; two speeds read no better and no worse than one ("What is left to win on the owner's mix", above). The hold before letting go and the pace that follows the sound are not built.
+What the leaders agree on, and what is built (`Ceiling::set_release`, of which Kit Ceiling offers one speed as a setting since 25 December 2026): two speeds, fast after a lone peak and slow when the reduction is sustained; a hold before letting go; and a pace that follows the sound, quicker when the peaks are far over the average. A release shorter than a few turns of the bass distorts it (one turn of 40 Hz is 25 ms), so the slow stage stays at 50 ms and up when the low end is heavy, until Stage 4 can treat the low band apart. DMG's manual says plainly that there is no theory of release. It is tuned by ear, and that is one of the questions a listening test is for. A release of one speed, 5 to 10 ms, after Brimful's bands, is the one change tried that reads better than the ceiling Brimful ships, on the owner's minute by little and on five of six other mixes by more; two speeds read no better and no worse than one ("What is left to win on the owner's mix", above). The hold before letting go is not built. The pace that follows the sound is, since 27 December 2026:
+
+### A release that follows the sound
+
+`Release::FOLLOWS`, a switch in Kit Ceiling and Kit Limiter called Auto release, off as they open. One gain, whose pace lies anywhere from 3 ms to 200, and is worked out from one share: how much of what the gain takes now it has been taking on the whole over the last 800 ms. A lone peak is nearly all new, so it is let go at 3 ms. A peak on top of a loud stretch is let go at once as far as the stretch, and slowly from there. A bass that takes the gain down twice a turn is soon held between its turns. What is averaged is the gain as it was let go and not as it was wanted, so holding on makes it hold longer. The gain still falls to what the lookahead gives at once and never stands over it, so the ceiling is held by the same construction, with the same delay: every sound the ceiling is tested on, at 44.1, 48 and 96 kHz, reads at or under the mark on the fine meter and on both standard ones, and the last clamp never acts.
+
+A lone peak 6 dB over is within a decibel of home in under 20 ms, a second at 6 dB over takes a quarter to six tenths of one, and a peak 6 dB over such a second is back to it in under 25 ms. A steady 50 Hz bass 3 dB over in Kit Ceiling has what is added to it 45 dB down, where no release leaves 23, 100 ms leaves 42 and 500 ms leaves 54.
+
+It was chosen by the two measures (`kit_test::heard`, `kit_test::words`) out of twelve pairs of times and averages, on two made sounds each driven to one loudness: a mix whose strikes alone go over, and strikes with a held chord that comes and goes under them. In each: how far what is new stands over what hides it, how much is new, what the strikes lost, how far the loud stretches sag, and how much the middle moves, all in dB.
+
+| | Over the mask | New | Edge | Sag | Moves |
+|---|---|---|---|---|---|
+| Strikes alone, no release | -11.0 | -25.7 | -2.89 | +0.15 | 0.19 |
+| 10 ms | -11.2 | -24.9 | -2.92 | +0.19 | 0.28 |
+| 60 ms | -10.3 | -22.2 | -3.08 | -0.35 | 0.53 |
+| 200 ms | -9.1 | -19.3 | -3.26 | -1.50 | 0.88 |
+| Follows | -11.2 | -25.5 | -2.90 | +0.11 | 0.22 |
+| With a held chord, no release | -1.8 | -15.7 | -4.17 | -0.20 | 0.98 |
+| 10 ms | -2.7 | -15.2 | -4.63 | -0.48 | 1.92 |
+| 60 ms | -2.2 | -13.2 | -5.64 | -1.03 | 3.34 |
+| 200 ms | -0.8 | -11.5 | -6.28 | -1.33 | 4.16 |
+| Follows | -1.9 | -13.6 | -5.40 | -0.43 | 3.01 |
+
+So on strikes it does what no release does, and on a bass nearly what a slow one does, which no one speed does both of. On the dense sound it is better than 60 ms in all but one figure and does not beat 10 ms, which is where a bass is bent. What it is not is heard: nobody has listened to it, and it is a tuned guess until somebody has. It is not in Brimful, whose ceiling comes after the ridden bands: there the owner heard a short release as no better than none ("What is left to win on the owner's mix", above).
+
+### How far the sides may part
+
+`Ceiling::set_link`, Link sides in the same two, wholly together as they open and then the ceiling it was to the bit. Below that each side has its own gain, and the side that wants less taken gives that much of what the other wants, in decibels. Neither is ever given more than it wants, so the ceiling holds on both whatever the amount. On a made mix with a hard strike on the left alone three times a second, driven 6 dB in with no release, the strikes lose 6.9 dB of their edge held together, 5.8 at half and 4.0 each on its own, and the sides stand 7.6 dB apart at the worst instant and 0.2 on the whole: that is the picture moving. At 100% it costs nothing. Under it the second gain costs 0.05 to 0.1% of a core at 48 kHz, where reading for true peaks costs about 2. One amount serves every peak; Pro-L 2 has one for its fast stage and one for its slow.
+
+Not in Brimful either: past Light its least change is each side's own already, and before its ceiling the bands turn both sides alike, which is what the owner approved.
 
 ## The proofs
 

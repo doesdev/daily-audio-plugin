@@ -182,6 +182,8 @@ pub struct Peer {
     /// Where its track stands among the host's, from the first, if the
     /// host has said.
     pub order: Option<u32>,
+    /// The colour its host has that track in, as 0xRRGGBB, if it says.
+    pub colour: Option<u32>,
     /// Each setting it has, by key, and the group that is in.
     pub keys: Vec<(String, u64)>,
 }
@@ -263,6 +265,12 @@ pub enum Said {
         uid: u64,
         levels: Vec<f64>,
     },
+    /// How loud it is at each pitch, going in and then coming out
+    /// (`crate::glance`).
+    Heard {
+        uid: u64,
+        heard: Vec<f64>,
+    },
     /// Put your `key` at `norm`, as your own editor would.
     Put {
         key: String,
@@ -298,7 +306,7 @@ pub fn encode(said: &Said) -> String {
             // What was added since comes last: an instance from before
             // it was told reads the rest and stops.
             format!(
-                "{magic}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{magic}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 peer.uid,
                 peer.port,
                 peer.name.replace(['\t', '\n'], " "),
@@ -307,7 +315,8 @@ pub fn encode(said: &Said) -> String {
                 peer.called.replace(['\t', '\n'], " "),
                 peer.id,
                 u8::from(peer.keeps),
-                peer.order.map_or(String::new(), |at| at.to_string())
+                peer.order.map_or(String::new(), |at| at.to_string()),
+                peer.colour.map_or(String::new(), |rgb| rgb.to_string())
             )
         }
         Said::Set {
@@ -352,6 +361,9 @@ pub fn encode(said: &Said) -> String {
         Said::Levels { uid, levels } => {
             format!("{magic}\tlevels\t{uid}\t{}", numbers(levels))
         }
+        Said::Heard { uid, heard } => {
+            format!("{magic}\theard\t{uid}\t{}", numbers(heard))
+        }
         Said::Put { key, norm } => format!("{magic}\tput\t{key}\t{norm}"),
     }
 }
@@ -384,6 +396,10 @@ pub fn decode(text: &str) -> Option<Said> {
             id: parts.next().and_then(|id| id.parse().ok()).unwrap_or(0),
             keeps: parts.next() == Some("1"),
             order: parts.next().and_then(|at| at.parse().ok()),
+            colour: parts
+                .next()
+                .and_then(|rgb| rgb.parse().ok())
+                .filter(|rgb| *rgb <= 0xFF_FF_FF),
         }),
         "set" => Said::Set {
             group: parts.next()?.parse().ok()?,
@@ -441,6 +457,10 @@ pub fn decode(text: &str) -> Option<Said> {
             uid: parts.next()?.parse().ok()?,
             levels: numbered(parts.next()?)?,
         },
+        "heard" => Said::Heard {
+            uid: parts.next()?.parse().ok()?,
+            heard: numbered(parts.next()?)?,
+        },
         "put" => Said::Put {
             key: parts.next()?.to_string(),
             norm: parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?,
@@ -468,6 +488,8 @@ pub struct Links {
     track: Mutex<String>,
     // Where that stands among the host's, plus one: nought until said.
     order: AtomicU64,
+    // And its colour, plus one in the same way.
+    colour: AtomicU64,
     asks: Mutex<Vec<(u64, Said)>>,
     // What is to be said to every instance, and where defaults are
     // kept on this machine, if the instance was told.
@@ -496,6 +518,7 @@ impl Default for Links {
             peers: Mutex::default(),
             track: Mutex::default(),
             order: AtomicU64::new(0),
+            colour: AtomicU64::new(0),
             asks: Mutex::default(),
             tells: Mutex::default(),
             kept: Mutex::default(),
@@ -659,6 +682,19 @@ impl Links {
         at.checked_sub(1).and_then(|at| u32::try_from(at).ok())
     }
 
+    /// The colour the host has that track in, as 0xRRGGBB.
+    pub fn set_colour(&self, colour: Option<u32>) {
+        let to = colour.map_or(0, |rgb| u64::from(rgb & 0xFF_FF_FF) + 1);
+        if self.colour.swap(to, Ordering::AcqRel) != to {
+            self.changed();
+        }
+    }
+
+    pub fn colour(&self) -> Option<u32> {
+        let at = self.colour.load(Ordering::Acquire);
+        at.checked_sub(1).and_then(|rgb| u32::try_from(rgb).ok())
+    }
+
     /// Every other instance heard from lately.
     pub fn peers(&self) -> Vec<Peer> {
         self.peers.lock().map(|p| p.clone()).unwrap_or_default()
@@ -714,6 +750,16 @@ impl Links {
         let group = self.group(index);
         if group == 0 || !linkable(&param.kind) || param.is_list() {
             return;
+        }
+        // Where it stands is as it is now, though the link's own thread
+        // has not come round to its last move yet; but at a limit it
+        // stands where the group does, which is further than it can go.
+        if keeps_distance(group) {
+            let tied = self.tied(index);
+            let there = tied.stands.map(|at| placed(param, at, tied.apart));
+            if there.is_none_or(|there| (there - norm).abs() > 1e-6) {
+                self.set_stands(index, stands(param, param.plain(norm), tied.apart));
+            }
         }
         // Before the group changes: what is moved from here on is no
         // news to it.
@@ -798,6 +844,11 @@ impl Links {
         kept
     }
 
+    /// Where `keep_in` said they are, for what is kept beside them.
+    pub fn kept_in(&self) -> Option<PathBuf> {
+        self.kept.lock().ok()?.clone()
+    }
+
     fn ruled(&self, rule: Rule, on: bool) {
         self.everywhere.set(rule, on);
         self.changed();
@@ -875,6 +926,7 @@ impl Station {
             track: links.track(),
             keeps: true,
             order: links.order(),
+            colour: links.colour(),
             keys: self
                 .spec
                 .params
@@ -933,7 +985,8 @@ impl Station {
         let uid = links.uid();
         let values = due.values.map(|values| Said::Values { uid, values });
         let levels = due.levels.map(|levels| Said::Levels { uid, levels });
-        for said in values.iter().chain(&levels) {
+        let heard = due.heard.map(|heard| Said::Heard { uid, heard });
+        for said in values.iter().chain(&levels).chain(&heard) {
             due.ports.iter().for_each(|port| self.send(*port, said));
         }
     }
@@ -1144,6 +1197,7 @@ impl Station {
             } => links.others.listed(uid, from, of, own, &lines),
             Said::Values { uid, values } => links.others.valued(uid, values),
             Said::Levels { uid, levels } => links.others.levelled(uid, levels),
+            Said::Heard { uid, heard } => links.others.glanced(uid, heard),
             Said::Put { key, norm } => {
                 let Some(index) = self.index_of(&key) else {
                     return;
@@ -1435,13 +1489,20 @@ impl Drop for Running {
     }
 }
 
+// The first port nobody has. Never one that waits for so long and no
+// longer: Windows may still finish a read that was given up on, and
+// writes how long it was to where the thread's stack was then, over
+// whatever is there now. It took a host down with many of ours open.
+fn listens() -> Option<(UdpSocket, u16)> {
+    (FIRST_PORT..FIRST_PORT + PORTS)
+        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
+        .filter(|(socket, _)| socket.set_nonblocking(true).is_ok())
+}
+
 /// Starts linking for one instance, and tending to what it sends and
 /// takes. Nothing is linked if every port is taken.
 pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
-    let found = (FIRST_PORT..FIRST_PORT + PORTS)
-        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
-        .filter(|(socket, _)| socket.set_read_timeout(Some(TICK)).is_ok());
-    let Some((socket, port)) = found else {
+    let Some((socket, port)) = listens() else {
         // Nothing is linked, and it can send and take all the same.
         return tending(shared);
     };
@@ -1490,8 +1551,8 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                 station.tell_again(&shared, links);
                 station.broadcast(links, true);
             }
-            // Waits up to a tick for the first, then takes what is
-            // already there.
+            // Takes what is already there, and where that is nothing
+            // waits a tick for some.
             let mut waited = false;
             let mut refused = 0;
             loop {
@@ -1507,6 +1568,11 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                         refused += 1;
                         continue;
                     }
+                    Err(e) if e.kind() == ErrorKind::WouldBlock && !waited => {
+                        waited = true;
+                        std::thread::sleep(TICK);
+                        continue;
+                    }
                     Err(_) => break,
                 };
                 let ours = from.ip().is_loopback();
@@ -1514,13 +1580,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                 if let (true, Some(said)) = (ours, said) {
                     station.hear(said, &shared, links);
                 }
-                if !waited {
-                    waited = true;
-                    let _ = station.socket.set_nonblocking(true);
-                }
-            }
-            if waited {
-                let _ = station.socket.set_nonblocking(false);
+                waited = true;
             }
             station.ask(&shared, links);
             station.broadcast(links, false);
@@ -1743,6 +1803,7 @@ pub(crate) mod tests {
                 id: 0,
                 keeps: true,
                 order: Some(4),
+                colour: Some(0xE0_40_7F),
                 keys: vec![("drive".into(), 0), ("bypass".into(), 901)],
             }),
             Said::Here(Peer {
@@ -1754,6 +1815,7 @@ pub(crate) mod tests {
                 id: 0,
                 keeps: false,
                 order: None,
+                colour: None,
                 keys: vec![],
             }),
             Said::Set {
@@ -1798,6 +1860,10 @@ pub(crate) mod tests {
                 uid: 5,
                 levels: vec![],
             },
+            Said::Heard {
+                uid: 5,
+                heard: vec![-12.0, -96.0],
+            },
             Said::Put {
                 key: "drive".into(),
                 norm: 0.25,
@@ -1836,9 +1902,25 @@ pub(crate) mod tests {
                 id: 0,
                 keeps: false,
                 order: None,
+                colour: None,
                 keys: vec![("mix".into(), 0)],
             })
         );
+    }
+
+    #[test]
+    fn a_read_of_the_links_is_never_left_unfinished() {
+        let (socket, _) = listens().expect("a port is free");
+        // Every one of them has an answer at once: none is given up on.
+        for _ in 0..100 {
+            let began = Instant::now();
+            let got = socket.recv_from(&mut [0; 16]).map_err(|e| e.kind());
+            let nothing = matches!(got, Err(ErrorKind::WouldBlock));
+            if nothing && began.elapsed() < TICK / 4 {
+                return;
+            }
+        }
+        panic!("it waits for one");
     }
 
     #[test]
@@ -1969,6 +2051,37 @@ pub(crate) mod tests {
         put(&a, &WIDE, 0, 10.0);
         assert!(until(|| at(&b, &NARROW, 1) == 4.0));
         assert!(until(|| at(&c, &WIDE, 0) == 21.0));
+    }
+
+    #[test]
+    fn one_taken_alone_starts_from_where_it_is_though_no_thread_has_seen_it() {
+        let param = &WIDE[0];
+        let (low, high) = (param.plain(0.0), param.plain(1.0));
+        let group = KEEPS | 5;
+        // Where the group was last known to stand, how far from it this
+        // end is, where it is now, and where the group stands then.
+        let cases = [
+            (None, 2.0, low + 10.0, low + 8.0),
+            (Some(low + 1.0), 2.0, low + 10.0, low + 8.0),
+            (Some(low + 8.0), 2.0, low + 10.0, low + 8.0),
+            // At its limit the group is still where it was.
+            (Some(high), 3.0, high, high),
+        ];
+        for (stands, apart, now, want) in cases {
+            let scope = crate::scope::Scope::default();
+            scope.links.set_tied(
+                0,
+                Tied {
+                    group,
+                    apart,
+                    stands,
+                },
+            );
+            scope.links.go_alone(0, param, param.normalized(now));
+            let got = scope.links.tied(0).stands.unwrap();
+            assert!((got - want).abs() < 1e-3, "{got} from {stands:?}");
+            assert!(scope.links.is_alone(0));
+        }
     }
 
     #[test]
@@ -2212,6 +2325,7 @@ pub(crate) mod tests {
                 id: 0,
                 keeps: true,
                 order: Some(4),
+                colour: Some(0xE0_40_7F),
                 keys: vec![("drive".into(), group)],
             });
             assert!(until(|| {
@@ -2668,5 +2782,45 @@ pub(crate) mod tests {
         assert_eq!(heard(), None);
         b.scope().links.set_order(Some(0));
         assert!(until(|| heard() == Some(0)));
+    }
+
+    #[test]
+    fn the_colour_a_host_has_a_track_in_is_told() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        let heard = || {
+            let peers = a.scope().links.peers();
+            peers.into_iter().find(|p| p.uid == uid)?.colour
+        };
+        assert_eq!(heard(), None);
+        // Black is a colour, and is not none.
+        for rgb in [0xE0_40_7F, 0] {
+            b.scope().links.set_colour(Some(rgb));
+            assert!(until(|| heard() == Some(rgb)));
+        }
+    }
+
+    #[test]
+    fn how_another_sounds_is_told_while_it_is_looked_at() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        b.scope().set_rate(48_000.0);
+        assert!(seen(&a, uid, others::Other::is_whole));
+        let plays = |level: f32| {
+            for i in 0..crate::SCOPE {
+                let turn = std::f32::consts::TAU * 1000.0 / 48_000.0 * i as f32;
+                b.scope().push(level * turn.sin(), 0.0, 0.0);
+            }
+        };
+        let steps = crate::glance::STEPS;
+        let loudest = |heard: &[f64]| heard.iter().copied().fold(f64::MIN, f64::max);
+        plays(1.0);
+        assert!(seen(&a, uid, |one| one.heard.len() == 2 * steps
+            && loudest(&one.heard[..steps]).abs() <= 1.0
+            && loudest(&one.heard[steps..]) == crate::glance::NOTHING));
+        // And in what is new of it, for a page to draw.
+        let (_, news) = a.scope().links.others.since(0);
+        let one = news.iter().find(|one| one.uid == uid).expect("of it");
+        assert_eq!(one.heard.as_ref().map(Vec::len), Some(2 * steps));
     }
 }

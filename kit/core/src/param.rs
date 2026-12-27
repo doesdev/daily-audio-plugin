@@ -220,6 +220,17 @@ pub const fn level_match(id: u32) -> Param {
     )
 }
 
+/// A gain worked out from an equaliser's bands and not from the sound, Off
+/// or On, with this key: it takes back at once what they add to how loud a
+/// sound is on average. `kit_dsp::EqMakeUp` works it out, and the plugin
+/// turns what comes out of the bands by it before `Match` measures that, so
+/// the two can both be on.
+pub const fn auto_gain(id: u32) -> Param {
+    toggle(id, "auto_gain", "Auto gain", "Output", false).about(
+        "Turns the sound by as much as the bands make it louder or quieter, worked out from the bands as they are set. It is there at once and never moves with the sound; Match measures, and is nearer for the sound that is playing",
+    )
+}
+
 // ---- settings every plugin of a kind shares, so they mean the same
 // thing and sit in the same place everywhere
 
@@ -279,11 +290,11 @@ pub const fn sides_from(id: u32) -> Param {
 /// The key of the guard for bass on the sides.
 pub const SIDES_FROM: &str = "sides_from";
 
-/// How fast the guard falls: what it was before there was a choice, or
-/// twice as fast. The middle is turned to match either way
+/// How fast the guard falls: what it was before there was a choice,
+/// twice as fast, or four times. The middle is turned to match either way
 /// (`kit_dsp::MidSide::guard`). Every plugin with the guard has it, and
 /// the page's place for it is beside the guard in the Stereo sheet.
-/// Two choices for good: a list is saved as how far along it is, so one
+/// Three choices for good: a list is saved as how far along it is, so one
 /// more would move what songs hold.
 pub const fn sides_slope(id: u32) -> Param {
     list(
@@ -291,7 +302,7 @@ pub const fn sides_slope(id: u32) -> Param {
         SIDES_SLOPE,
         "Sides slope",
         "Output",
-        &["12 dB/oct", "24 dB/oct"],
+        &["12 dB/oct", "24 dB/oct", "48 dB/oct"],
         0,
     )
     .about("How fast the sides fall away below Sides from")
@@ -299,6 +310,64 @@ pub const fn sides_slope(id: u32) -> Param {
 
 /// The key of how fast that guard falls.
 pub const SIDES_SLOPE: &str = "sides_slope";
+
+/// How much of the bass the guard takes from the sides is put into the
+/// middle: at 100% the bass is as strong over both speakers as it was
+/// before the guard, wherever it stood, and a bass that is opposite on
+/// the two sides, which one speaker alone would lose, is kept
+/// (`kit_dsp::MidSide::make_up`). At none, where it starts, nothing is
+/// done. Every plugin with the guard has it, and the page's place for it
+/// is beside the guard in the Stereo sheet.
+pub const fn sides_makeup(id: u32) -> Param {
+    range(
+        id,
+        SIDES_MAKEUP,
+        "Sides makeup",
+        "Output",
+        (0.0, 200.0, 0.0),
+        "%",
+    )
+    .step(1.0)
+    .decimals(0)
+    .about("How much of the bass taken from the sides goes into the middle")
+}
+
+/// The key of how much of what that guard takes the middle gets.
+pub const SIDES_MAKEUP: &str = "sides_makeup";
+
+/// For an effect steered by how still what it hears is standing
+/// (`kit_dsp::StillPitch`): whether it listens for one note or for all
+/// that sound at once. The choices are `HEARS_ONE` and `HEARS_CHORDS`, in
+/// that order. The editor's place for it, and for `struck`, is its foot,
+/// beside In rests (`stands` in the page's kit).
+pub const fn hears(id: u32) -> Param {
+    list(id, HEARS, "Hears", "Stillness", &["One note", "Chords"], 0).about(
+        "One note is told by its pitch. Chords are held while most of what sounds stays where it is",
+    )
+}
+
+/// The key of that choice.
+pub const HEARS: &str = "hears";
+
+/// With it, whether a note struck again on the pitch it had is one held
+/// on or one that starts again, and how much louder it must come for that:
+/// `kit_dsp::STRIKES_DB`, in its order.
+pub const fn struck(id: u32) -> Param {
+    list(
+        id,
+        STRUCK,
+        "Struck again",
+        "Stillness",
+        &["Holds on", "12 dB", "6 dB", "3 dB"],
+        0,
+    )
+    .about(
+        "How much louder than it had been a note must come to count as a new one on the same pitch",
+    )
+}
+
+/// The key of that choice.
+pub const STRUCK: &str = "struck";
 
 /// For an effect with a sidechain (`Plugin::KEY_IN`): whether what it
 /// follows is its own input or the sidechain. Off by default, since a
@@ -426,6 +495,26 @@ pub const fn oversampling(id: u32) -> Param {
     )
     .about("How many times the rate the bend runs at while playing. Auto spends it only where it would be heard")
 }
+
+/// Which filters a bend runs between while playing
+/// (`kit_dsp::Filters`): those with no turn of phase, where it starts, or
+/// the soonest there are, for playing through it. A render has the time
+/// and never gets those. How late the plugin is hangs on it, so it is
+/// read in `settle` and is a part of `latency_key`.
+pub const fn filters(id: u32) -> Param {
+    list(
+        id,
+        FILTERS,
+        "Filters",
+        "Quality",
+        &["In step", "Least delay"],
+        0,
+    )
+    .about("Least delay is for playing through it live: 5 samples late while playing. The very top of what it adds is turned in phase for that. A render never needs it")
+}
+
+/// The key of which filters those are.
+pub const FILTERS: &str = "filters";
 
 pub const fn render_quality(id: u32) -> Param {
     list(
@@ -566,6 +655,22 @@ pub const fn ceiling_between(id: u32) -> Param {
         .about("Hold the ceiling between the samples too, as a meter 32 times finer reads them; the top 4% of the band is taken off first")
 }
 
+/// For a plugin whose ceiling is held by a gain: a release that follows
+/// the sound (`kit_dsp::Release::FOLLOWS`), off as it opens.
+pub const fn ceiling_auto(id: u32) -> Param {
+    toggle(id, "auto_release", "Auto release", "Ceiling", false)
+        .about("Let the gain come back by itself: at once after a lone peak, and slowly where the sound keeps it down")
+}
+
+/// And how far its two sides are held together
+/// (`kit_dsp::Ceiling::set_link`), wholly as it opens.
+pub const fn ceiling_sides(id: u32) -> Param {
+    range(id, "link_sides", "Link sides", "Ceiling", (0.0, 100.0, 100.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How far a peak on one side turns the other down with it. At 100% the picture holds still; at 0% each side is turned down for its own peaks alone, which keeps more level and lets the picture move")
+}
+
 /// The four settings of how a ceiling is held, on a plugin's face and
 /// not in its Settings, as the owner chose for a limiter
 /// (`docs/limiter.md`, "On the face"): the way while playing, whether a
@@ -681,6 +786,41 @@ pub const fn ride_middle_to(id: u32) -> Param {
     .about("Where the middle band meets the top")
 }
 
+/// How long band `band` of the three takes beside the other two, over
+/// both Rise and Fall: 100% as long as they are set.
+pub const fn ride_pace(id: u32, band: usize) -> Param {
+    let (key, title, about) = match band {
+        0 => (
+            "pace_low",
+            "Low time",
+            "How long the low band's Rise and Fall are beside the two that are set: at 200% twice as long",
+        ),
+        1 => (
+            "pace_middle",
+            "Middle time",
+            "How long the middle band's Rise and Fall are beside the two that are set: at 200% twice as long",
+        ),
+        _ => (
+            "pace_top",
+            "Top time",
+            "How long the top band's Rise and Fall are beside the two that are set: at 50% half as long",
+        ),
+    };
+    range(id, key, title, "Bands", (25.0, 400.0, 100.0), "%")
+        .skew(2.0)
+        .step(1.0)
+        .decimals(0)
+        .about(about)
+}
+
+/// How far the three keep together (`kit_dsp::RideShape::together`).
+pub const fn ride_together(id: u32) -> Param {
+    range(id, "together", "Together", "Bands", (0.0, 100.0, 0.0), "%")
+        .step(1.0)
+        .decimals(0)
+        .about("How far the bands go down with the one ridden hardest. At 0 each goes by itself; at 100 all go down alike, and no moment changes its tone")
+}
+
 pub const fn ride_hold(id: u32) -> Param {
     range(id, "hold", "Hold", "Bands", (0.0, 100.0, 0.0), "%")
         .step(1.0)
@@ -703,6 +843,18 @@ pub struct Quality {
     pub rate: Rate,
     /// Rendering at Best: the finest of everything else as well.
     pub best: bool,
+}
+
+impl Quality {
+    /// The whole of it when `on`, which is how `play_best` stood as the
+    /// plugin was last started: playing or rendering alike it is then
+    /// what a render at Best gets.
+    pub const fn as_rendered(self, on: bool) -> Self {
+        match on {
+            true => quality(0, 0, true),
+            false => self,
+        }
+    }
 }
 
 /// Reads `oversampling` and `render_quality`, as choices, for a host

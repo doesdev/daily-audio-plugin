@@ -13,7 +13,8 @@
 use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, TubeShape, ValveLoop, loop_gain,
+    Filters, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, TubeShape, ValveLoop,
+    loop_gain,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -36,6 +37,8 @@ pub const TUBE_SAG: usize = 15;
 pub const TUBE_GLOW: usize = 16;
 pub const OVERSAMPLING: usize = 17;
 pub const RENDER: usize = 18;
+pub const FILTERS: usize = 19;
+pub const PLAYED: usize = 20;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const EDGE: usize = 1;
@@ -149,7 +152,7 @@ struct Voice {
 }
 
 impl Voice {
-    fn new(rate: f32, rendering: bool, index: usize) -> Self {
+    fn new(rate: f32, filters: Filters, index: usize) -> Self {
         let seed = 0x9E37_79B9u32.wrapping_mul(index as u32 + 1);
         Self {
             key: 0,
@@ -159,7 +162,7 @@ impl Voice {
             velocity: 0.0,
             heat: 0.0,
             level: 0.0,
-            lane: Oversampled::new(rate, rendering, ValveLoop::new(rate, seed)),
+            lane: Oversampled::new(rate, filters, ValveLoop::new(rate, seed)),
             need: Need::new(rate),
         }
     }
@@ -203,6 +206,12 @@ fn hz_of(key: u8) -> f32 {
 pub struct Kindling {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     render_best: bool,
     voices: Vec<Voice>,
     sustain: bool,
@@ -215,8 +224,9 @@ pub struct Kindling {
 }
 
 impl Kindling {
-    fn settings(block: &Block, rendering: bool) -> Settings {
-        let quality = quality(block.choice(OVERSAMPLING), block.choice(RENDER), rendering);
+    fn settings(block: &Block, rendering: bool, played: bool) -> Settings {
+        let quality = quality(block.choice(OVERSAMPLING), block.choice(RENDER), rendering)
+            .as_rendered(played);
         Settings {
             shape: TubeShape {
                 stage: block.choice(TUBE_STAGE),
@@ -390,6 +400,8 @@ impl Plugin for Kindling {
         kit::tube_glow(16),
         kit::oversampling(17),
         kit::render_quality(18),
+        kit::filters(37),
+        kit::play_best(38),
     ];
 
     const METERS: &'static [Param] = &[
@@ -423,6 +435,8 @@ impl Plugin for Kindling {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
+            played: false,
             render_best: true,
             voices: Vec::new(),
             sustain: false,
@@ -441,21 +455,25 @@ impl Plugin for Kindling {
     // The steeper filters are later, so where When rendering stands
     // decides how late a render is.
     fn settle(&mut self, settings: &[f64]) {
-        self.render_best = Self::latency_key(settings) == 1;
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
+        let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
+        self.render_best = render.round() as usize == 0;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
-        (render.round() as usize == 0) as u32
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * ((render.round() as usize == 0) as u32) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let rendering = self.rendering && self.render_best;
-        self.voices = (0..VOICES)
-            .map(|i| Voice::new(rate, rendering, i))
-            .collect();
+        let steep = self.played || self.rendering && self.render_best;
+        let filters = Filters::of(steep, self.soon && !self.rendering);
+        self.voices = (0..VOICES).map(|i| Voice::new(rate, filters, i)).collect();
         self.sustain = false;
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.left = [(0.0, 0); 128];
@@ -483,13 +501,14 @@ impl Plugin for Kindling {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let s = Self::settings(block, self.rendering);
+        let s = Self::settings(block, self.rendering, self.played);
         let output = db_to_gain(block.value(OUTPUT));
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let rate = self.rate as f64;
         let warming = 1.0 - (-1.0 / (s.warm_s * rate)).exp();
         let cooling = 1.0 - (-1.0 / (s.cool_s * rate)).exp();

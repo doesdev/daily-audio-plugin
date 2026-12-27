@@ -11,7 +11,7 @@ use crate::crew::{Crew, Stands};
 use crate::layout::{HANDS, Layout};
 use crate::side::Shared;
 use crate::stage::{Ring, Song, back_for};
-use kit::{Main, Transport};
+use kit::{Event, Main, Transport};
 use kit_dsp::Fft;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -113,16 +113,19 @@ pub fn apart(whole: &Stereo, other: &Stereo, rate: f32) -> Option<Apart> {
     })
 }
 
-// The last few seconds of what went into the chain, and its sidechain.
+// The last few seconds of what went into the chain, and its sidechain,
+// and what was played to it, each by when after the first sample.
 struct Came {
     rate: f32,
     sound: Stereo,
     key: Stereo,
+    notes: Vec<Event>,
     hands: [f32; HANDS],
 }
 
 fn ready(shared: &Shared) -> Option<(Bare, Came, Layout, Vec<u32>)> {
     let (rate, [input, key]) = shared.crew.with(|crew| crew.lately())??;
+    let score = shared.crew.with(|crew| crew.score())??;
     let (shop, mut layout, states) = as_it_is(shared)?;
     let at = shared.post.at();
     let frames = (back_for(rate) - 4 * BLOCK).min(at);
@@ -136,6 +139,7 @@ fn ready(shared: &Shared) -> Option<(Bare, Came, Layout, Vec<u32>)> {
         rate,
         sound: read(&input),
         key: read(&key),
+        notes: score.between(at - frames, at),
         hands: shared.post.hands(),
     };
     layout.solo = None;
@@ -163,6 +167,7 @@ fn played(bare: &mut Bare, came: &Came, stop: &AtomicBool) -> Option<Stereo> {
     let mut out = came.sound.clone();
     let [l, r] = &mut out;
     let [kl, kr] = &came.key;
+    let mut notes = came.notes.as_slice();
     for start in (0..l.len()).step_by(BLOCK) {
         if stop.load(Ordering::Acquire) {
             return None;
@@ -181,6 +186,13 @@ fn played(bare: &mut Bare, came: &Came, stop: &AtomicBool) -> Option<Stereo> {
         };
         let sound = [&mut l[start..to], &mut r[start..to]];
         let key = [&kl[start..to], &kr[start..to]];
+        let (now, later) = notes.split_at(notes.partition_point(|e| (e.offset as usize) < to));
+        let now = now.iter().map(|e| Event {
+            offset: e.offset - start as u32,
+            data: e.data,
+        });
+        stage.hear(&now.collect::<Vec<_>>());
+        notes = later;
         stage.play(&bare.shared.post, sound, key, &song);
     }
     let skips = (stage.late() + (SETTLES_SECONDS * came.rate) as usize).min(l.len());

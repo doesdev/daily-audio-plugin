@@ -2,10 +2,10 @@
 
 use crate::found::Found;
 use crate::moves::Moved;
-use crate::trials::Readings;
+use crate::trials::{Level, Readings};
 use kit::look::{About, Look};
 use kit_probe::chain::{Chain, End, Ours, Step};
-use kit_probe::{Curve, Swept};
+use kit_probe::{Curve, Scanned, Swept};
 use serde_json::{Value, json};
 
 /// Numbers to so many places: a page needs no more, and a capture is
@@ -67,7 +67,23 @@ pub fn readings(test: &Readings) -> Value {
             "rest_db": to(1, tone.rest_db),
             "standing": tone.standing,
         })).collect::<Vec<_>>(),
-        "pair_db": test.pair_db.map(|db| to(1, db)),
+        "shapes": test.shapes.iter().map(|shape| json!({
+            "hz": to(1, shape.hz),
+            "amp": to(6, shape.amp),
+            "turned": to(1, shape.turned),
+            // As a share of how high the sine that went in was.
+            "out": all(4, shape.out.iter().map(|x| x / shape.amp as f32)),
+        })).collect::<Vec<_>>(),
+        "pair_db": test.pair.as_ref().map(|pair| to(1, pair.moved_db)),
+        "pair": test.pair.as_ref().map(|pair| json!({
+            "low_hz": to(1, pair.low_hz),
+            "high_hz": to(1, pair.high_hz),
+            "sides": line(1, &pair.sides_db),
+            "heard": line(0, &pair.heard_db),
+        })),
+        "powers": test.swept.as_ref().map(|[left, _]| {
+            left.powers_db.iter().map(|p| line(1, p)).collect::<Vec<_>>()
+        }),
         "steps": test.steps.iter()
             .map(|step| json!([to(1, step.in_db), to(2, step.out_db)]))
             .collect::<Vec<_>>(),
@@ -94,6 +110,33 @@ pub fn readings(test: &Readings) -> Value {
                 .collect::<Vec<_>>(),
         })),
     })
+}
+
+/// What only the longest tests tell.
+pub fn map(map: &[Level]) -> Value {
+    map.iter()
+        .map(|level| {
+            json!({
+                "level_db": level.level_db,
+                "harmonics": level.harmonics_db.iter().map(|h| line(0, h)).collect::<Vec<_>>(),
+            })
+        })
+        .collect()
+}
+
+pub fn scan(scan: &[Scanned]) -> Value {
+    scan.iter()
+        .map(|note| {
+            json!({
+                "hz": to(1, note.hz),
+                "out": line(0, &note.out_db),
+                "folded": note.folded.iter()
+                    .map(|(row, db)| json!([row, to(0, *db as f64)]))
+                    .collect::<Vec<_>>(),
+                "folded_heard_db": to(1, note.folded_heard_db),
+            })
+        })
+        .collect()
 }
 
 pub fn found(all: &[Found]) -> Value {

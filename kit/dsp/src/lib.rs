@@ -26,6 +26,7 @@ mod coupling;
 mod course;
 mod delay;
 mod dither;
+mod early;
 mod eq;
 mod follow;
 mod follower;
@@ -36,6 +37,7 @@ mod inductor;
 mod lag;
 mod least;
 mod level_match;
+mod likeness;
 mod loudness;
 mod mid_side;
 mod oversample;
@@ -45,8 +47,10 @@ mod reverb;
 mod ringing;
 mod shift;
 mod smooth;
+mod still_pitch;
 mod stillness;
 mod svf;
+mod tap;
 mod transformer;
 mod transient;
 mod transient_fit;
@@ -55,6 +59,7 @@ mod transient_ongoing;
 mod transient_reference;
 mod transient_split;
 mod tube;
+mod two_lengths;
 mod valve_loop;
 mod wait;
 
@@ -70,16 +75,21 @@ pub use coupling::Coupling;
 pub use course::{COURSE_RATE, Course, Stretch};
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
+pub use early::{Plan, Shape};
 pub use eq::{
-    EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_WALL, Eq, EqBand, EqDynamic, MOST_EQ_BANDS,
-    Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db,
+    EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_SHAPED, EQ_SHELF_Q, EQ_STRAIGHT, EQ_WALL, Eq,
+    EqBand, EqDynamic, EqMakeUp, EqStands, MOST_EQ_BANDS, Place as EqPlace, SLOPE_STEP, STEEPEST,
+    Shape as EqShape, eq_analog_db, eq_band_db,
 };
 pub use follow::{
-    FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_LEFT, OF_MIDDLE, OF_RIGHT, OF_SIDES, OF_STEREO,
+    FOLLOW_BANDS, FOLLOW_FROM, FOLLOW_TO, Follow, FollowBands, Followed, OF_LEFT, OF_MIDDLE,
+    OF_RIGHT, OF_SIDES, OF_STEREO,
 };
 pub use follower::Follower;
 pub use frames::{Frames, Spectra};
-pub use habit::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
+pub use habit::{
+    AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, HITS, Habit, MOST_LATE, MOST_SLACK, STRANGE, gain_db,
+};
 pub use held::Held;
 pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
@@ -88,17 +98,24 @@ pub use inductor::{
 pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
+pub use likeness::{
+    LONGEST_S as LIKENESS_LONGEST_S, Likeness, Loud, Rung, Unlike, likeness, likeness_while,
+};
 pub use loudness::{Loudness, SILENT, SPREAD};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
-pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
+pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
-pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};
+pub use reverb::{
+    DUCK_DB, Decay, MOST_WALLS, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Style, Way,
+};
 pub use ringing::{RINGS, Ringing};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
+pub use still_pitch::{HEARS_CHORDS, HEARS_ONE, STRIKES_DB, StillPitch};
 pub use stillness::{REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Stillness};
 pub use svf::{Svf, SvfOut};
+pub use tap::Tap;
 pub use transformer::{IronShape, MOST_LEAN, PUSH, Transformer, iron_curve, iron_slope};
 pub use transient::{TRANSIENT_BANDS, Transient, TransientShape, Transients};
 pub use transient_fit::TRANSIENT_KEYS;
@@ -106,9 +123,10 @@ pub use transient_split::{TransientKey, TransientParts, TransientSplit};
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
 };
+pub use two_lengths::{Length, TwoLengths};
 pub use valve_loop::{
     CONDUCTS, DEEPEST, EMISSION_KNEE, HISS, LEAST_Q, ValveLoop, follows_in, held_under, loop_gain,
-    tank_q,
+    quench_at, tank_q,
 };
 pub use wait::Wait;
 

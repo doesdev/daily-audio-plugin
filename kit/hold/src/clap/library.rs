@@ -9,7 +9,10 @@ use clap_sys::version::clap_version_is_compatible;
 use std::ffi::CString;
 use std::path::Path;
 
-pub struct Inside(*const clap_plugin_factory);
+pub struct Inside {
+    factory: *const clap_plugin_factory,
+    leave: Option<unsafe extern "C" fn()>,
+}
 
 impl Inside {
     /// Whether `library` is one of these at all: nothing of its own has
@@ -25,21 +28,33 @@ impl Inside {
         if !unsafe { init(path.as_ptr()) } {
             return Err(Refused::WouldNotStart);
         }
-        let get = entry.get_factory.ok_or(Refused::NotAPlugin)?;
-        let factory = unsafe { get(CLAP_PLUGIN_FACTORY_ID.as_ptr()) };
-        Ok(Self(factory as *const clap_plugin_factory))
+        let get = entry.get_factory;
+        let factory = get.map(|get| unsafe { get(CLAP_PLUGIN_FACTORY_ID.as_ptr()) });
+        Ok(Self {
+            factory: factory.unwrap_or(std::ptr::null()).cast(),
+            leave: entry.deinit,
+        })
+    }
+
+    /// Tells it that it is done with.
+    pub fn leave(&self) {
+        if let Some(leave) = self.leave {
+            unsafe { leave() };
+        }
     }
 
     pub fn listed(&self) -> Option<Vec<Listed>> {
-        unsafe { listed(self.0) }
+        unsafe { listed(self.factory) }
     }
 
     pub fn make(&self, id: &str, copy: bool) -> Result<Held, Refused> {
         let id = CString::new(id).map_err(|_| Refused::Unknown)?;
-        let create = unsafe { &*self.0 }
+        let create = unsafe { &*self.factory }
             .create_plugin
             .ok_or(Refused::NotAPlugin)?;
-        Held::new(copy, |host| unsafe { create(self.0, host, id.as_ptr()) })
+        Held::new(copy, |host| unsafe {
+            create(self.factory, host, id.as_ptr())
+        })
     }
 }
 
@@ -63,7 +78,8 @@ unsafe fn listed(factory: *const clap_plugin_factory) -> Option<Vec<Listed>> {
     (!all.is_empty()).then_some(all)
 }
 
-unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
+/// What a plugin says of itself.
+pub unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
     let mut features = Vec::new();
     let mut at = one.features;
     // A list that ends at the first null.

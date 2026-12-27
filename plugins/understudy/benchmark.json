@@ -1,0 +1,76 @@
+{
+  "plugin": "understudy",
+  "kind": "Fixing a played drum part: drum replacement and repair",
+  "leaders": [
+    {
+      "who": "Steven Slate Trigger",
+      "does": "Finds each hit over a Detail threshold, with Sensitivity, a retrigger hold and leakage suppression fed from the other drums, and plays samples on them, blended with the track by Mix; the display draws the waveform, a flag on each hit found and the threshold as a line",
+      "source": "https://www.soundonsound.com/reviews/steven-slate-trigger"
+    },
+    {
+      "who": "XLN Addictive Trigger",
+      "does": "Finds hits by an audio fingerprint said to catch ghost notes and reject bleed, sets itself up by listening a few seconds, and replaces them from a library of drum presets, or sends them out as MIDI",
+      "source": "https://www.xlnaudio.com/addictivetrigger"
+    },
+    {
+      "who": "MeldaProduction MDrumReplacer",
+      "does": "Finds the hits to replace, with a little help, and replaces them with a sound or blends it with the original; a leveller mode sets each hit's level",
+      "source": "https://www.meldaproduction.com/MDrumReplacer"
+    },
+    {
+      "who": "Acoustica Audio Fill",
+      "does": "Fills a section chosen by hand, offline, with new audio like the audio round it, in a mode for music or for speech",
+      "source": "https://www.production-expert.com/production-expert-1/acoustica-8-audio-fill-how-to-repair-audio-dropouts-gaps-and-damage"
+    }
+  ],
+  "points": {
+    "picture": {
+      "verdict": "exceeds",
+      "note": "One time round the part: what is usual at each place drawn as a ground, the part this time over it, and each place it was stood in for lit with how loud it played. Trigger flags each hit it found on the waveform; a hit left out has no flag there, and no leader shows where one is missing."
+    },
+    "precision": {
+      "verdict": "meets",
+      "note": "Every setting is a kit value with its unit; Missing and Stand-in to a tenth of a dB, Slack to a millisecond, as Trigger's thresholds and hold are set."
+    },
+    "compare": {
+      "verdict": "meets",
+      "note": "Undo, redo and A/B from the kit, and saved with the project. Neither replacer's page names either."
+    },
+    "explains": {
+      "verdict": "meets",
+      "note": "Every setting has an about, and the glass says in words what has been learned, how many times round, and that it is waiting while the song is stopped."
+    },
+    "fits": {
+      "verdict": "meets",
+      "note": "Scales whole; three densities."
+    },
+    "character": {
+      "verdict": "meets",
+      "note": "The house look; only the places stood in for are lit."
+    },
+    "presets": {
+      "verdict": "under",
+      "note": "Five of its own, each a use; the replacers ship libraries of drum samples, which have no place here since what stands in is the part's own sound. More once a person has said which uses they reach for."
+    }
+  },
+  "tools": {
+    "mix": true,
+    "match": true,
+    "mid_side": "It stands in for both sides alike, by one share, so what is played keeps its place in the field; standing in for the middle and the sides apart would split a hit's front from its width",
+    "tube": "There is no valve in it: what it plays is the part's own sound as it was",
+    "transformer": "There is no transformer in it: what it plays is the part's own sound as it was",
+    "quality": "It bends nothing: what it plays is a kept sample at a gain, crossed over two milliseconds, which makes no harmonics for an oversampler to keep from folding",
+    "levels": "How hard the sound goes in changes nothing, since each place is measured against itself; Missing, Stand-in, Output and Match are the levels it needs",
+    "stereo": "It never splits the sound into mid and side, so there is no side to keep bass off",
+    "bands": true,
+    "follow": true,
+    "eq": "What stands in is the hit as it was played; an equaliser on it would make it sound unlike the hits round it, which is the one thing a stand-in must not do, and the kit's is a plugin of its own",
+    "coil": "It has no band made by a coil: nothing in it is an equaliser of coils and capacitors",
+    "render": "It makes nothing cheaper while playing: the habit is learned and the take kept the same way in a render",
+    "dither": "Dither is done once, last of all, by whatever writes the file, a limiter at the end of the chain; this works before that, and its rounding would only be rounded again",
+    "played": "It makes nothing cheaper while playing, so there is no fuller path to play",
+    "send": true,
+    "sent": true,
+    "brought": "It is an effect, and what stands in is the part's own last take: a sound from anywhere else is what it exists not to need"
+  }
+}

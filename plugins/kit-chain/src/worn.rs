@@ -3,11 +3,17 @@
 //! trim. What came into the step waits as long as the plugin is late,
 //! so each of these is against the same moment of the song.
 //!
+//! What an instrument makes is added to what came in, so that nothing
+//! before it is lost. Its Mix is how much of it is, its trim turns only
+//! what it adds, and it is matched to nothing: how loud it is has
+//! nothing to do with what happened to come before it.
+//!
 //! It also looks at what the plugin makes. One that gives something
 //! that is not a number, or is far too loud to be meant, is left out
 //! from that sample on, and says so.
 
 use crate::stage::{Plays, Song};
+use kit::Event;
 use kit::level::db_to_gain;
 use kit_dsp::{BandMix, Bands, Match, Smooth};
 use std::sync::Arc;
@@ -27,6 +33,8 @@ pub struct Wear {
     /// In dB, after the matching.
     pub trim: f32,
     pub mix: BandMix,
+    /// Whether it is told what is played to the chain.
+    pub notes: bool,
 }
 
 impl Default for Wear {
@@ -36,6 +44,7 @@ impl Default for Wear {
             matched: true,
             trim: 0.0,
             mix: BandMix::plain(1.0),
+            notes: true,
         }
     }
 }
@@ -44,6 +53,7 @@ impl Default for Wear {
 pub struct Levers {
     on: AtomicBool,
     matched: AtomicBool,
+    notes: AtomicBool,
     trim: AtomicU32,
     count: AtomicU32,
     borders: [AtomicU32; BORDERS],
@@ -58,6 +68,7 @@ impl Levers {
         let levers = Self {
             on: AtomicBool::new(true),
             matched: AtomicBool::new(true),
+            notes: AtomicBool::new(true),
             trim: AtomicU32::new(0),
             count: AtomicU32::new(1),
             borders: Default::default(),
@@ -73,6 +84,7 @@ impl Levers {
         let put = |slot: &AtomicU32, x: f32| slot.store(x.to_bits(), Ordering::Relaxed);
         self.on.store(wear.on, Ordering::Relaxed);
         self.matched.store(wear.matched, Ordering::Relaxed);
+        self.notes.store(wear.notes, Ordering::Relaxed);
         put(&self.trim, wear.trim);
         let borders = self.borders.iter().zip(wear.mix.borders);
         borders.for_each(|(slot, x)| put(slot, x));
@@ -86,6 +98,7 @@ impl Levers {
         Wear {
             on: self.on.load(Ordering::Relaxed),
             matched: self.matched.load(Ordering::Relaxed),
+            notes: self.notes.load(Ordering::Relaxed),
             trim: get(&self.trim),
             mix: BandMix {
                 count: self.count.load(Ordering::Relaxed) as usize,
@@ -123,6 +136,9 @@ pub struct Worn {
     matcher: Match,
     trim: Smooth,
     on: Smooth,
+    // Whether it was told what was played in the last block.
+    told: bool,
+    adds: bool,
 }
 
 impl Worn {
@@ -149,7 +165,14 @@ impl Worn {
             matcher: Match::new(rate),
             trim: Smooth::new(db_to_gain(wear.trim), EASE_MS, rate),
             on: Smooth::new(if wear.on { 1.0 } else { 0.0 }, EASE_MS, rate),
+            told: wear.notes,
+            adds: false,
         }
+    }
+
+    /// The same round an instrument.
+    pub fn adding(self) -> Self {
+        Self { adds: true, ..self }
     }
 
     pub fn late(&self) -> usize {
@@ -168,6 +191,15 @@ impl Worn {
 }
 
 impl Plays for Worn {
+    // One that is off hears on, as it plays on: what it is brought back
+    // to is what it would have been.
+    fn hear(&mut self, notes: &[Event], hush: bool) {
+        let told = self.levers.notes.load(Ordering::Relaxed);
+        let ends = std::mem::replace(&mut self.told, told) && !told;
+        self.plays
+            .hear(if told { notes } else { &[] }, hush || ends);
+    }
+
     fn play(&mut self, [l, r]: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song) {
         let n = l.len();
         let wear = self.levers.wear();
@@ -188,14 +220,22 @@ impl Plays for Worn {
                 out = true;
                 self.levers.out.store(true, Ordering::Relaxed);
             }
-            let wet = if out { dry } else { made };
+            let trim = self.trim.next(trim);
+            let wet = match (out, self.adds) {
+                (true, _) => dry,
+                (false, true) => [0, 1].map(|ch| dry[ch] + made[ch] * trim),
+                (false, false) => made,
+            };
             let mixed = [0, 1].map(|ch| self.bands.next(ch, dry[ch], wet[ch]));
             let dry = [0, 1].map(|ch| self.bands.wait(ch, dry[ch]));
             let came = self.matcher.came(0, dry[0]) + self.matcher.came(1, dry[1]);
             let went = self.matcher.made(0, mixed[0]) + self.matcher.made(1, mixed[1]);
-            let gain = self.matcher.next(came, went, wear.matched);
+            let gain = match self.adds {
+                true => 1.0,
+                false => self.matcher.next(came, went, wear.matched),
+            };
             last = gain;
-            let gain = gain * self.trim.next(trim);
+            let gain = if self.adds { gain } else { gain * trim };
             let on = self.on.next(if out { 0.0 } else { on });
             let given = |ch: usize| match on == 1.0 {
                 true => mixed[ch] * gain,

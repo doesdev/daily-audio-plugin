@@ -50,7 +50,7 @@ export const OTHERS = [
   'EMT', 'Marshall', 'Fender', 'Vox', 'Moog', 'Leslie', 'Hammond',
   'Sonnox', 'Weiss', 'Plugin Alliance', 'Native Instruments', 'JUCE',
   'Vital Audio', 'Surge XT', 'OD Examer', 'Kushview', 'Toontrack',
-  'Ravine DSP', 'Inter::State', 'PatchWork',
+  'Ravine DSP', 'Inter::State', 'PatchWork', 'NIH-plug',
   'Applied Acoustics', 'Multiphonics',
   'Metaplugin', 'StudioRack', 'Chainix', 'Remi Blaze', 'dime',
   'time off audio',
@@ -83,7 +83,9 @@ export const OTHERS = [
   'MSpectralPan', 'AudioSourceRE', 'RePAN', 'BLEASS', 'Adaptiverb',
   'Unfiltered Audio', 'iFeature', 'Midipolyphony', "Hit'n'Mix", 'RipX',
   'Yamaha', 'Initial Audio', 'SaschArt', 'dynamicEcho', 'Audiobrain',
-  'Lyric Aware Delay', 'DDLY', 'EchoBoy'
+  'Lyric Aware Delay', 'DDLY', 'EchoBoy', 'Steven Slate',
+  'Addictive Trigger', 'MDrumReplacer', 'Drumagog', 'InTrigger',
+  'Acoustica', 'Audio Fill'
 ]
 
 // Who a register may name that is not a product measured against: a

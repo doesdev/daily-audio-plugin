@@ -2,7 +2,7 @@
 
 Kit Room is a reverb on its own. It is the room every Daily Audio Plugin that puts a sound in a room is built on (Stillroom's), with nothing put in front of it and nothing after: the same room, set by the room's own settings. It is free, and it stays free.
 
-What it lets you set that most free reverbs do not is how long the room rings at each of five pitches, in seconds. A real room does not ring as long at the top as in the bass, and what makes one room dark and another bright is mostly that. Here it is five numbers, and a picture of them.
+What it lets you set that most free reverbs do not is how long the room rings at each of five pitches, in seconds, and where those pitches are. A real room does not ring as long at the top as in the bass, and what makes one room dark and another bright is mostly that. Here it is five numbers, and a picture of them.
 
 ![The editor at its defaults](images/editor.png)
 
@@ -10,21 +10,29 @@ What it lets you set that most free reverbs do not is how long the room rings at
 
 Put Kit Room on a track and bring **Mix** down until the sound sits in the room rather than behind it, about 30%. On a send, leave Mix at 100%, where it opens, so that only the room comes back.
 
-Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. Drag one, or drag its dot on the glass.
+Then set how long it rings. The five numbers at the left of the sheet are the time, in seconds, for the room to fall 60 dB at the pitch over each: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz to begin with. Drag one, or drag its dot on the glass.
+
+The settings stand under six tabs: **Time**, **Pitch** and **Width** for the five, **Room** for what the room is made of, **Place** for its walls and where you are in it, and **Ducking** for a room that makes way for the sound. Mix and Output are beside them whichever is open.
 
 ### The picture
 
-The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. The five dots on it are the five times. Between two dots the room's time runs smoothly from one to the other; the line drawn there is close to the room's own and is not measured from it.
+The dark glass shows how long each pitch rings. Pitch runs along the bottom, from 20 Hz to 20 kHz, and seconds up the side, to 30. The line is where the room has fallen 60 dB: high where a pitch rings long, low where it dies soon. The five dots on it are the five times. Between two dots the room's time runs smoothly from one to the other. The line is worked out from the settings and not measured as you play; it is within a tenth of what the room does, and mostly within a twentieth.
 
 Under the line the sound is drawn dying away: bright at the bottom, where it has only just been made, and fading up to the line. It is brighter the more the room is ringing now, so a room with nothing in it is dim.
 
-Drag a dot up or down to set that time. Double-click near a dot to put it back to its default.
+Drag a dot up or down to set that time, and across to move it to another pitch. Turn the wheel over a dot for how far it reaches: one with a width of its own has a bar through it that long. Double-click near a dot to put its time, its pitch and its width back to their defaults.
+
+![The dots moved, with a narrow dip in the middle, and the second pitch being dragged](images/moved.png)
 
 While there is a **Predelay** the room stands off the ground. The dashed line at the bottom is the sound going in, the room begins over it, and the empty gap between them is the wait, higher the longer it is. Drag anywhere under the room, up or down, to set it; a double-click there puts it back to none. The seconds up the side are counted from where the room begins.
 
 ![A predelay of 70 ms: the room begins off the ground, over the sound going in](images/predelay.png)
 
 ![A long, dark room: the bass rings five seconds and the top half of one](images/dark.png)
+
+While **Place** is the tab that is open, the glass is the room seen from above instead: its walls, the sound as two dots, one for each side of it, and you as a ring. The dashed lines are the sound coming straight to you, and the others are the way each wall sends it on, brighter the louder it comes. Drag the sound for how far off it is, drag a wall for the size of the room, and turn the wheel for how loud the walls are. A double-click puts what is under it back to its default. Along the foot are the room's length and width, how long after the sound the first wall is heard, and a scale. Only walls the sound meets once are drawn; you hear the floor, the ceiling, and ways by two and three walls as well.
+
+![The room from above: a fan, the sound at its narrow end](images/place.png)
 
 ### Setting things
 
@@ -36,7 +44,7 @@ Hold Shift for fine moves, use the mouse wheel or the arrow keys for single step
 
 Right-click a number for its menu: type a value, return to the default, copy, paste, lock it so a preset leaves it alone, or learn a controller for it. With a number selected you can also start typing digits, and Delete puts it back to its default.
 
-At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with six: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, and Only the top rings. Long and dark waits 25 ms before it begins and A stone church 45, as rooms their size do; the rest begin at once.
+At the far right of the top row is **On**, the plugin's bypass (**Bypass** in a host's list). Beside the name is the preset that is loaded. Press it to open the presets: point at one to hear it, press it to keep it, and **Save as new** keeps your own, as a file under `%APPDATA%\doesdev\Kit Room\Presets`. Kit Room comes with seventeen. Nine are clean rooms with no walls: A hall, A small bright room, A plate, more or less, Long and dark, A stone church, Only the top rings, A hall behind the voice, A big room that stops dead, and Close, in a small room. Four are of another style: A sheet of steel, A short plate for a snare, An old box, dark and grainy, and A wide box that turns slowly. And four have walls: A long, tall hall from the middle, A fan with you at the back, Under a round roof, and Down a passage.
 
 At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B** flips between two sets of settings. The stacked bars step through three densities, the split disc switches theme, the two sliders open the settings, and the question mark turns help on.
 
@@ -44,31 +52,94 @@ At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B*
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are saved with it too.
 
 ## The settings
 
 ### The five times
 
-**63 Hz**, **250 Hz**, **1 kHz**, **4 kHz** and **16 kHz** are each how long the room rings at that pitch: the seconds it takes to fall 60 dB there, from 0.1 to 30.0. They open at 2.6, 2.2, 2.0, 1.6 and 0.8 s, which is a hall: the bass rings longest and the top dies first, as it does in air.
+**Bass time**, **Low mid time**, **Middle time**, **High mid time** and **Top time** are each how long the room rings at one pitch: the seconds it takes to fall 60 dB there, from 0.10 to 30.00, in hundredths. Under the Time tab each is named by the pitch it stands at. They open at 2.60, 2.20, 2.00, 1.60 and 0.80 s, which is a hall: the bass rings longest and the top dies first, as it does in air.
 
-All five alike is a room that rings the same at every pitch, which no real room does and which sounds bright and a little metallic. The top two shorter than the rest is a dark room. The top two longer is a plate, or nothing that was ever built.
+All five alike is a room that rings the same at every pitch, which no real room does and which sounds bright and a little metallic. The top two shorter than the rest is a dark room. The top two longer is nothing that was ever built.
 
 ![A small bright room: every pitch about half a second](images/small.png)
+
+**Bass pitch**, **Low mid pitch**, **Middle pitch**, **High mid pitch** and **Top pitch**, under Pitch, are where the five stand, from 20 Hz to 20 kHz. They open two octaves apart, at 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz. They keep their order and at least a third of an octave between them: set two closer and the room moves them apart. Below the lowest and above the highest the room rings as long as it does there.
+
+**Bass width**, **Low mid width**, **Middle width**, **High mid width** and **Top width**, under Width, are how far each one reaches, from a quarter of an octave to four. On **Auto**, where they open, the time runs straight from one dot to the next. With a width of its own a dot is a dip or a ring round its pitch, and the line goes straight from the dot before it to the one after. Narrow takes out one boom that a room makes too much of; wide is a gentle hill. One that stands close to another reaches less far than you ask, so that both can be met.
+
+![A dip most of an octave wide at 1 kHz, under Width](images/width.png)
 
 The room meets the time you ask at each of the five pitches. Two times far apart side by side (a tenth of a second beside thirty) are more than its filters can do, and it then gives the nearest it can: the long one shorter than asked.
 
 ### The room
 
-**Predelay**, from 0 to 250 ms, is how long after the sound the room begins. A short gap, 20 to 60 ms, lets a word or a hit be heard clear of its own room, which then sounds further behind it; past about 100 ms it is heard as an echo that turns into a room. It moves only the room: the sound itself, in the Mix, is never late, and the times still count from where the room begins. It can be moved while something plays, with no click and no slide in pitch. While Freeze is on nothing waits in it to come in afterwards. It opens at 0, where the room begins at once.
+These are under Room, but for Freeze.
 
-**Size**, from 25 to 200%, is how big the room is. Bigger, and its echoes are further apart and slower to gather into a tail: the sound takes longer to arrive and longer to become smooth. Size does not change how long the room rings; the five times do that.
+**Style** is what the room is made of. Whichever it is, it rings for the times you set. A change of style lets the old room go and brings the new one in, in a twentieth of a second.
+
+- **Clean**, where it opens, is a room with nothing of its own but its times.
+- **Plate** is a sheet of steel, two metres by one, hung up and driven by the sound. It is dense from the first moment, with no echoes to be told apart, and the top of a sound gets across it before the bottom does, so a hit has a soft chirp at its front. It suits a voice or a snare that is to be thick and near rather than in a place.
+- **Seventies** is an early digital box: nothing over about 10 kHz, a grain under the sound that comes and goes with it, few echoes to begin with, and everything in it on the move. The picture has no sound drawn over 10 kHz, and a dot up there does nothing.
+- **Eighties** is a later one: up to 15 kHz, no grain, and swinging wide and slowly, so a held chord turns as it rings.
+
+How far the last two move is set by Wander: at 0% they are still.
+
+![Seventies: nothing over 10 kHz](images/seventies.png)
+
+**Predelay**, from 0 to 250 ms, is how long after the sound the room begins. A short gap, 20 to 60 ms, lets a word or a hit be heard clear of its own room, which then sounds further behind it; past about 100 ms it is heard as an echo that turns into a room. It moves only the room: the sound itself, in the Mix, is never late, and the times still count from where the room begins. It can be moved while something plays, with no click and no slide in pitch. While Freeze is on nothing waits in it to come in afterwards. It opens at 0, where the room begins at once.
 
 **Wander**, from 0 to 100%, is how far some of the room's lines drift in length, slowly. It keeps a long tail from settling on any one pitch and ringing there. At 0% nothing moves, which is cleanest on a piano or anything else whose pitch must not waver. It opens at 50%.
 
 **Freeze**, at the foot, holds what is in the room for as long as it is on. Nothing dies away and nothing new goes in. The line on the glass turns dashed and the sound under it stops fading, since nothing in it is dying. Turn it off and the room rings out from where it was.
 
 ![Frozen: the room holds what it had](images/frozen.png)
+
+### The place
+
+These are under Place, and the glass shows them from above.
+
+**Shape** is the plan of the room its first reflections come from. Those are what tell you where you are, before the rest has run together: how soon each wall answers, how loud, and from which side. **None**, where it opens, has no walls, and is the room as it always was. **Box** is a plain room. **Long** is long, narrow and tall, as an old concert hall is, with its strongest answers from the sides. **Fan** is narrow where the sound is and wide behind you. **Round** is ten walls in a ring, which send the sound back together. **Passage** is hardly wider than you are, and very long. What the walls take of the sound follows the five times, so a room that rings short at the top has walls that are dull.
+
+**Walls**, from -24 to +12 dB, is how loud those reflections are. At 0 dB, where it opens, they are as loud against the sound as they would be there. It does nothing while Shape is None.
+
+**Size**, from 25 to 200%, is how big the room is. Bigger, and its echoes are further apart and slower to gather into a tail: the sound takes longer to arrive and longer to become smooth. Its walls stand further off by as much. Size does not change how long the room rings; the five times do that.
+
+**Distance**, from 0 to 100%, is how far off the sound is. Near, its first echoes are heard clearly and the room after them is low, as it is when someone stands close to you in a big room. At 100%, where it opens, there is the room alone, with its walls if it has a Shape. The sound itself is still set by Mix.
+
+![Distance being dragged in a long, tall room: the sound and its way to you turn purple](images/place-held.png)
+
+![A passage](images/passage.png)
+
+### A recorded room
+
+An **impulse response** is a recording of a room answering a click: a balloon, a clap board, or a slow sweep made into a click afterwards. Drop one on the window, or press **Match a room** at the foot of the sheet and choose it, and Kit Room is set to ring like it. It listens for a second or two, off to one side, while the sound goes on playing.
+
+![Set from a recorded room: the five dots where its times turn, and what was heard of it dotted behind them](images/captured.png)
+
+What it sets is how long the room rings and at which five pitches, **Size**, **Distance**, **Predelay**, a **Shape** and its **Walls** if they bring it nearer, and up to eight bands in the equaliser after the room for its tone. Style goes to Clean, the widths to Auto, and any bands you had after the room are taken away. Everything else, Mix and the equaliser before the room among it, stays as you left it, and so does a setting you have locked. It is all one step: undo takes it all back.
+
+![The tone of that room, as bands after it](images/captured-tone.png)
+
+The dotted line on the glass is how long each pitch of the recording rang. It has a gap where the recording's own noise hid it. Over it is how far off your room's times are from those, as an average over every pitch, and how much later it begins if it could not begin as soon.
+
+It is a room like that one, and not that one. A recording has more turns in it than five dots can follow, its first echoes are its own where yours are those of the nearest of five plans, and how wide it is is not read. Take it as a place to start from, and move what you like. To have the recording itself, a convolution reverb is the thing.
+
+Once one has been read the button has its name, and offers another, **Set the room from it again** after you have moved things, and **Let it go**, which takes the dotted line away and leaves the settings. The line is there for as long as the plugin is; a project keeps the settings and not the recording, which never leaves your computer.
+
+The first thirty seconds of a file are listened to. WAV, AIFF, FLAC, MP3, Ogg and M4A are read. Music, hiss, and a sweep nobody has made into an impulse response do not die away as a room does: they are turned down, the glass says why, and nothing moves.
+
+### Ducking
+
+A room that makes way for the sound that made it. All of it goes by how the sound itself rises and falls and not by a level you have to set, so a quiet take is treated as a loud one is.
+
+**Duck**, from 0 to 24 dB, is how far the room is turned down while the sound is there. A voice stands clear in front of a long room, and the room comes up in the gaps between the words. At 0, where it opens, the room is left alone.
+
+**Back in**, from 20 to 2000 ms, is how long the room takes to come back up once the sound stops. Short and it swells in every gap; long and it comes up only at the end of a line. It does nothing while Duck is at 0.
+
+**Gate**, up to 2000 ms, shuts the room that long after the sound stops, however long it would have rung. Short, on a drum, is a big room that stops dead. It opens at **Off**. While Freeze is on the room is held open whatever the gate says.
+
+![Ducking: the room 9 dB down under the sound, and shut 300 ms after it](images/ducking.png)
 
 ### The equalisers
 
@@ -195,6 +266,20 @@ What you hear from Kit Room is not changed. **Send level** is how loud it is sen
 What is sent lines up with the song by itself. It can arrive a little late, by Kit Room's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Kit Room start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Kit Room alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Kit Room's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

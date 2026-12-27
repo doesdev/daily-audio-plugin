@@ -23,12 +23,12 @@ An analyser that finds the plugins already in a session and measures them there,
 
 Against Plugindoctor, by `docs/design.md`'s seven:
 
-- The picture: ahead on what is playing, and on the settings beside the sound. Under on breadth: no two dimensional sweep, no Hammerstein model and no intermodulation picture (two notes are measured, and only written into a capture).
-- Precision: every setting is a kit value, and pointing at the picture reads it there.
+- The picture: ahead on what is playing, and on the settings beside the sound. Level on breadth: a waveshape, the powers of a bend to the seventh, two notes together, harmonics by pitch and by level, and every pitch out for every pitch in, with what folded back marked as that and not left to be spotted.
+- Precision: every setting is a kit value, and pointing at the picture reads it there. Every picture but the cost and the changes is seen closer by a box, the wheel or the keys.
 - Compare and recover: lines held, dashed, under the ones there are now, and one setting drawn five ways. It cannot run two whole chains side by side, only hold one against the other.
 - Explaining itself: ahead. It says in words what is wrong, and why there is nothing to see.
 - Fitting the screen: scales whole, three densities.
 - Character: the house look; a meter wants no more.
 - Presets: four, one for each thing it is likely to be opened for.
 
-Where it is under: another maker's plugin that is not in a Kit Chain can only be tested out loud, where Plugindoctor loads it and measures it in silence, and what such a plugin costs cannot be seen; what a whole chain that starts at a Kit Send changes cannot be heard alone; no picture that can be zoomed; and no hardware loop.
+Where it is under: another maker's plugin that is not in a Kit Chain can only be tested out loud, where Plugindoctor loads it and measures it in silence, and what such a plugin costs cannot be seen; what a whole chain that starts at a Kit Send changes cannot be heard alone; one chain cannot be taken from another and the rest drawn; and there is no hardware loop.

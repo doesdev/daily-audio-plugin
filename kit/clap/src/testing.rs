@@ -7,6 +7,7 @@ use crate::instance::Core;
 use crate::place::{PLACE, Placed, Step};
 use crate::{Descriptor, create};
 use clap_sys::audio_buffer::clap_audio_buffer;
+use clap_sys::color::clap_color;
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_plugin_latency};
@@ -127,6 +128,14 @@ unsafe extern "C" fn callback_asked(host: *const clap_host) {
     }
 }
 
+/// The colour it has every track in.
+const TRACK_COLOUR: clap_color = clap_color {
+    alpha: 255,
+    red: 0xE0,
+    green: 0x40,
+    blue: 0x7F,
+};
+
 // A host that names the plugin's track: `host_data` is the name.
 static TRACKS: clap_host_track_info = clap_host_track_info {
     get: Some(track_of),
@@ -141,7 +150,8 @@ unsafe extern "C" fn track_of(host: *const clap_host, info: *mut clap_track_info
     if name.is_empty() {
         return false;
     }
-    info.flags = CLAP_TRACK_INFO_HAS_TRACK_NAME;
+    info.flags = CLAP_TRACK_INFO_HAS_TRACK_NAME | CLAP_TRACK_INFO_HAS_TRACK_COLOR;
+    info.color = TRACK_COLOUR;
     let room = info.name.len() - 1;
     for (slot, byte) in info.name.iter_mut().zip(name.bytes().take(room)) {
         *slot = byte as c_char;

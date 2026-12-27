@@ -93,6 +93,13 @@ impl Held {
         self.ceiling.set_release(release);
     }
 
+    /// How far the sides are held together (`Ceiling::set_link`). Past
+    /// Light the least change is each side's own already, and this is of
+    /// what little is left for the ceiling.
+    pub fn set_link(&mut self, amount: f32) {
+        self.ceiling.set_link(amount);
+    }
+
     /// How late what comes out is, in samples.
     pub fn delay(&self) -> usize {
         self.least.as_ref().map_or(0, LeastChange::delay) + self.ceiling.delay()

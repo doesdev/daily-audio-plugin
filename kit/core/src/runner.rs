@@ -9,8 +9,10 @@ use crate::level;
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{Around, BANDS, EqSet, Less, Param, Plugin, Scope, Spec, Wants};
-use kit_dsp::{Alone, BandMix, EQ_WALL, EqBand, EqShape, OF_LEFT, OF_RIGHT, Part};
+use crate::{Around, BANDS, EqSet, KEY_HEAR, Less, Param, Plugin, Scope, Spec, Wants};
+use kit_dsp::{
+    Alone, BandMix, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part, Tap,
+};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -191,6 +193,7 @@ pub struct Block<'a> {
     around: [Option<&'a Around>; 2],
     written: u64,
     hearing: u32,
+    guarded: Option<&'a Arc<Tap>>,
     // Where the bands in front of what is followed start, if it has
     // them.
     bands: Option<usize>,
@@ -267,7 +270,25 @@ impl Block<'_> {
     /// whole sound. Never a setting (`Scope::hear`).
     pub fn hearing(&self, set: EqSet) -> Option<usize> {
         let (which, band) = ((self.hearing >> 8) & 0xff, (self.hearing & 0xff) as usize);
-        (which == set as u32 + 1 && band >= 1).then(|| band - 1)
+        let own = match set {
+            EqSet::Key => HEARS_KEY,
+            other => other as u32 + 1,
+        };
+        (which == own && band >= 1).then(|| band - 1)
+    }
+
+    /// Whether the editor wants to hear only what the guard for bass on
+    /// the sides takes from them, for `kit_dsp::MidSide::make_up`.
+    /// Never a setting (`Scope::hear`).
+    pub fn hearing_guard(&self) -> bool {
+        (self.hearing >> 8) & 0xff == HEARS_GUARD
+    }
+
+    /// Where an editor sees the two halves as they go into the guard for
+    /// bass on the sides, for `kit_dsp::MidSide::watch`: nothing in a
+    /// render, which nobody is looking at.
+    pub fn guarded(&self) -> Option<&Arc<Tap>> {
+        self.guarded
     }
 
     /// Whether what the editor wants heard is not the sound round
@@ -278,10 +299,11 @@ impl Block<'_> {
     }
 
     /// The bands the person has put in front of what the plugin
-    /// follows, for `kit_dsp::Follow::shape`. They are the kit's own
-    /// settings, there for any plugin with `kit::key_from`.
-    pub fn followed_bands(&self) -> [EqBand; KEY_BANDS] {
-        std::array::from_fn(|n| {
+    /// follows, for `kit_dsp::Follow::shape`, and the one of them their
+    /// editor wants heard alone. They are the kit's own settings, there
+    /// for any plugin with `kit::key_from`.
+    pub fn followed_bands(&self) -> FollowBands {
+        let bands: [EqBand; KEY_BANDS] = std::array::from_fn(|n| {
             let first = self.bands.map(|bands| bands + n * KEY_BAND_SETTINGS);
             let at = |k: usize| match (first, k < KEY_BAND_SETTINGS) {
                 (Some(first), true) => self.value(first + k),
@@ -296,7 +318,11 @@ impl Block<'_> {
                 slope: if walled { EQ_WALL } else { band.slope },
                 ..band
             }
-        })
+        });
+        FollowBands {
+            bands,
+            alone: self.hearing(EqSet::Key),
+        }
     }
 
     /// The part of what it follows that the plugin is to listen to, for
@@ -413,8 +439,11 @@ impl Block<'_> {
             .map_or(0, |p| p.index(self.norm(index)))
     }
 
+    /// Whether a switch is on. Hear (`kit::key_hear`) is for as long as
+    /// one of the bands in front of what is followed is heard alone.
     pub fn on(&self, index: usize) -> bool {
-        self.choice(index) > 0
+        let hears = |p: &Param| p.key == KEY_HEAR && self.hearing(EqSet::Key).is_some();
+        self.choice(index) > 0 || self.spec.get(index).is_some_and(hears)
     }
 
     /// Sends a MIDI message out at `offset`. Past `EVENTS` in a block
@@ -502,7 +531,13 @@ pub struct Runner<P: Plugin> {
 /// What stands for the bands of the Mix in what an editor asks to hear
 /// alone (`Scope::hear`), after the three equalisers.
 pub const HEARS_MIX: u32 = 4;
-/// Put with it, only what is changed is wanted: of the band, or of the
+/// And for the bands in front of what a plugin follows. One of them
+/// asked for turns Hear on for as long, since it is played by it.
+pub const HEARS_KEY: u32 = 5;
+/// And for what the guard for bass on the sides takes from them, which
+/// has no bands: any band asked for is all of it.
+pub const HEARS_GUARD: u32 = 6;
+/// Put with the Mix's, only what is changed is wanted: of the band, or of the
 /// whole sound where no band is asked for.
 pub const HEARS_CHANGE: u32 = 0x1_0000;
 
@@ -838,6 +873,14 @@ impl<P: Plugin> Runner<P> {
                 around.write(at + k as u64, pair(&self.ins, k), pair(&self.outs, k));
             });
         }
+        // And its sidechain, where it has one: the first of them.
+        if let Some(rings) = scope.key() {
+            let width = Spec::of::<P>().key_in as usize;
+            let key = &self.keys[..width.min(self.keys.len())];
+            let of = |ch: usize, k: usize| key.get(ch).or(key.last()).map_or(0.0, |buf| buf[k]);
+            let at = scope.written();
+            (0..n).for_each(|k| rings.write(at + k as u64, [of(0, k), of(1, k)]));
+        }
         let follows = !self.followed.is_empty();
         (0..n).for_each(|k| {
             if follows {
@@ -845,8 +888,16 @@ impl<P: Plugin> Runner<P> {
             }
             scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k))
         });
-        let clipped = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
-        scope.clip(self.outs.iter().map(clipped).sum::<usize>() as u64);
+        let clipped = |bufs: &[Vec<f32>]| {
+            let of = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
+            bufs.iter().map(of).sum::<usize>() as u64
+        };
+        scope.clip(clipped(&self.ins), clipped(&self.outs));
+        let square = |bufs: &[Vec<f32>], k: usize| {
+            let sum: f32 = bufs.iter().map(|buf| buf[k] * buf[k]).sum();
+            sum / bufs.len().max(1) as f32
+        };
+        scope.average((0..n).map(|k| [square(&self.ins, k), square(&self.outs, k)]));
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
@@ -1034,12 +1085,17 @@ impl<P: Plugin> Runner<P> {
             self.kept_is_new = true;
         }
         let at = send::where_it_stands(&transport);
+        let waits = self.waits();
+        // What it hears was played that long ago.
+        let place = match waits {
+            0 => transport,
+            _ => transport.before(waits, self.rate),
+        };
         if let Some(scope) = &self.scope {
             scope.song.note(&transport);
         }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let width = Spec::of::<P>().key_in as usize;
-            let waits = self.held.first().map_or(0, Vec::len);
             post.take(
                 n,
                 at,
@@ -1048,15 +1104,16 @@ impl<P: Plugin> Runner<P> {
                 width,
                 waits,
                 &scope.sends,
+                &place,
+                &self.piece,
             );
+            post.level(n, &self.params, &mut self.keys, width);
+        }
+        // Notes played to an effect are for its sidechain alone.
+        if !Spec::of::<P>().info.midi_in {
+            self.piece.clear();
         }
         self.wait_for_the_key(n, fine);
-        let waits = self.waits();
-        // What it hears was played that long ago.
-        let place = match waits {
-            0 => transport,
-            _ => transport.before(waits, self.rate),
-        };
         // Timed only while someone is looking.
         let began = self.scope.as_ref().and_then(|s| s.looks.clock());
         self.plugin.process(&mut Block {
@@ -1076,6 +1133,10 @@ impl<P: Plugin> Runner<P> {
             written: self.scope.as_ref().map_or(0, |scope| scope.written()),
             // A render to a file is the whole sound, whatever an
             // editor left open is listening to.
+            guarded: match (&self.scope, self.rendering) {
+                (Some(scope), false) => Some(&scope.guarded),
+                _ => None,
+            },
             hearing: match (&self.scope, self.rendering) {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,
@@ -1780,6 +1841,26 @@ mod tests {
     }
 
     #[test]
+    fn least_delay_everywhere_is_asked_of_the_host_and_never_of_a_render() {
+        // `Follows` is as many samples late as its one setting says.
+        const LIST: &[Param] = &[crate::filters(0)];
+        let shared = crate::Shared::new(&crate::link::tests::spec(LIST));
+        let scope = shared.scope();
+        for rendering in [false, true] {
+            let mut runner = Runner::<Follows>::new(48_000.0, 64);
+            runner.watch(scope.clone());
+            runner.set_rendering(rendering);
+            for on in [true, false] {
+                scope.links.everywhere.set(crate::Rule::PlaysSoon, on);
+                runner.hear(&shared);
+                assert_eq!(runner.unsettled(), on && !rendering, "{on} {rendering}");
+            }
+        }
+        // The instance's own is where it was.
+        assert_eq!(shared.value(0), Some(0.0));
+    }
+
+    #[test]
     fn the_two_quality_settings_come_to_a_rate() {
         use crate::{Quality, Rate, quality};
         let cases = [
@@ -1798,6 +1879,17 @@ mod tests {
                 quality(playing, render, rendering),
                 Quality { rate, best },
                 "{playing} {render} {rendering}"
+            );
+            // Played as rendered, it is the whole of it whatever is
+            // chosen, and playing or rendering alike.
+            let whole = Quality {
+                rate: Rate::Fixed(4),
+                best: true,
+            };
+            assert_eq!(quality(playing, render, rendering).as_rendered(true), whole);
+            assert_eq!(
+                quality(playing, render, rendering).as_rendered(false),
+                Quality { rate, best }
             );
         }
     }
@@ -1897,6 +1989,53 @@ mod tests {
             }
         }
         assert!(around(&scope, EqSet::Before, 4).is_none());
+    }
+
+    // One equaliser with a sidechain it does nothing with.
+    struct Listens;
+
+    impl Plugin for Listens {
+        const INFO: &'static Info = Equalises::INFO;
+        const PARAMS: &'static [Param] = &MAIN;
+        const KEY_IN: u32 = 2;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, _block: &mut Block) {}
+    }
+
+    #[test]
+    fn the_sidechain_of_an_equaliser_is_kept_both_sides_of_it() {
+        let shared = crate::Shared::new(&Spec::of::<Listens>());
+        let scope = shared.scope();
+        let mut key = <[Vec<f32>; 2]>::default();
+        assert!(!scope.heard_key(4, &mut key), "no rate is known");
+        for rate in [48_000.0, 192_000.0] {
+            let mut runner = Runner::<Listens>::new(rate, 64);
+            runner.watch(scope.clone());
+            let quiet = vec![0.0; 1000];
+            let input = [vec![0.5; 1000], vec![0.5; 1000], quiet.clone(), quiet];
+            runner.render(&input, 1000, 64);
+            assert!(!scope.heard_key(100, &mut key), "nothing is on it");
+            let input: Vec<Vec<f32>> = [0.0, 0.0, 1.0, -3.0]
+                .map(|by| (1..=1000).map(|i| i as f32 * by).collect())
+                .into();
+            runner.render(&input, 1000, 64);
+            assert!(scope.heard_key(100, &mut key), "{rate}");
+            assert_eq!(key[0], input[2][900..], "{rate}");
+            assert_eq!(key[1], input[3][900..], "{rate}");
+        }
+        // One with no sidechain keeps none.
+        let shared = crate::Shared::new(&Spec::of::<Equalises>());
+        let scope = shared.scope();
+        let mut runner = Runner::<Equalises>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        runner.render(&[vec![1.0; 100], vec![1.0; 100]], 100, 64);
+        assert!(!scope.heard_key(4, &mut key));
     }
 
     #[test]
@@ -2139,9 +2278,34 @@ mod tests {
             assert_eq!(scope.clipped(), 0);
             runner.render(&[left.clone(), right.clone()], 1000, block);
             assert_eq!(scope.clipped(), 4, "in blocks of {block}");
+            // One of them was over as it came in.
+            assert_eq!(scope.clipped_in(), 1, "in blocks of {block}");
             // And on from there.
             runner.render(&[left.clone(), right.clone()], 1000, block);
             assert_eq!(scope.clipped(), 8, "in blocks of {block}");
+            assert_eq!(scope.clipped_in(), 2, "in blocks of {block}");
+        }
+    }
+
+    #[test]
+    fn how_loud_it_is_on_average_is_measured_both_ways_from_every_sample() {
+        // A tone at half of full scale is 9 dB under a square wave at
+        // it, and one side alone 3 less. `Double` puts 6 on.
+        let tone: Vec<f32> = (0..96_000).map(|i| 0.5 * (i as f32 * 0.05).sin()).collect();
+        let quiet = vec![0.0; 96_000];
+        for (right, want) in [(&tone, -9.03), (&quiet, -12.04)] {
+            for block in [16, 64] {
+                let scope = Arc::new(Scope::default());
+                let mut runner = Runner::<Double>::new(48_000.0, 64);
+                runner.watch(scope.clone());
+                runner.render(&[tone.clone(), right.clone()], 96_000, block);
+                let [came, went] = scope.averages();
+                assert!((came - want).abs() < 0.1, "{came} coming in");
+                assert!((went - want - 6.02).abs() < 0.1, "{went} going out");
+                // And silence is as far down as is told.
+                runner.render(&[quiet.clone(), quiet.clone()], 96_000, block);
+                assert!(scope.averages().iter().all(|db| *db < -30.0));
+            }
         }
     }
 

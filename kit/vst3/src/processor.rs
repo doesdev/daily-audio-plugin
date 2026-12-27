@@ -113,9 +113,11 @@ impl<P: Plugin> Processor<P> {
         if self.spec.info.midi_in {
             unsafe { self.read_played(data.inputParameterChanges, runner) };
         }
-        // Notes are only for a plugin that asked for them.
+        // Notes are only for a plugin that asked for them, or one whose
+        // sidechain can be made of them.
+        let hears = self.spec.info.midi_in || self.spec.keys > 0;
         let notes = unsafe { ComRef::from_raw(data.inputEvents) };
-        if let Some(events) = notes.filter(|_| self.spec.info.midi_in) {
+        if let Some(events) = notes.filter(|_| hears) {
             for i in 0..unsafe { events.getEventCount() } {
                 let mut ev: Event = unsafe { std::mem::zeroed() };
                 if unsafe { events.getEvent(i, &mut ev) } != kResultOk {
@@ -623,11 +625,17 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         };
 
         let mut bytes = state::save(&self.spec, &self.shared, &self.keep);
+        let saved = context::of(&stream);
+        // A preset is one set of settings, and what a song used is too.
+        let alone = state::without_steps(&bytes);
+        if saved == Saved::Other {
+            bytes.clone_from(&alone);
+        }
         let rc = unsafe { write_all(&stream, &mut bytes) };
         if rc == kResultOk
-            && let Saved::Project(song) = context::of(&stream)
+            && let Saved::Project(song) = saved
         {
-            self.songs.saved(&self.shared, song, &bytes);
+            self.songs.saved(&self.shared, song, &alone);
         }
         rc
     }

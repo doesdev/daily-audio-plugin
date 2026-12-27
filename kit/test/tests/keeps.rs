@@ -936,9 +936,18 @@ fn a_render_is_at_best_everywhere_while_a_person_says_so_and_as_set_again_after(
         other.links.everywhere.set(rule, false);
     }
     assert_eq!(render(&mut vst3, &mut clap), [false, false]);
-    for scope in [&one, &other] {
-        scope.links.rule(kit::Rule::RendersBest, true);
-    }
+    // Said in one, as from its window, and heard by the other. Said in
+    // both at once, the older word of each could reach the other after
+    // its own newer one, and stand until the newer came.
+    let said = |on: bool| {
+        one.links.rule(kit::Rule::RendersBest, on);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while other.links.everywhere.is_on(kit::Rule::RendersBest) != on {
+            assert!(std::time::Instant::now() < until, "never heard: {on}");
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    };
+    said(true);
     assert_eq!(render(&mut vst3, &mut clap), [true, true]);
     // What each is set to is what is saved and what its host has.
     for bytes in [Stand::save(&mut vst3, WHOLE), Stand::save(&mut clap, WHOLE)] {
@@ -949,9 +958,7 @@ fn a_render_is_at_best_everywhere_while_a_person_says_so_and_as_set_again_after(
     }
     assert_eq!((vst3.value(33), clap.value(33)), (1.0, Some(1.0)));
 
-    for scope in [&one, &other] {
-        scope.links.rule(kit::Rule::RendersBest, false);
-    }
+    said(false);
     assert_eq!(render(&mut vst3, &mut clap), [false, false]);
 }
 

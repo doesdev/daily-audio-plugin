@@ -1,38 +1,111 @@
 // Where Kit Room's picture puts things, with nothing of the page in
 // it, so it can be tested without one.
 
-// The five times, lowest pitch first, and the pitch each is set at.
-export const TIMES = [
-  ['decay_63', 63], ['decay_250', 250], ['decay_1k', 1000],
-  ['decay_4k', 4000], ['decay_16k', 16000]
+// The five points, lowest first: the settings of each one's time, its
+// pitch and how far it reaches.
+export const POINTS = [
+  ['decay_63', 'hz_1', 'wide_1'], ['decay_250', 'hz_2', 'wide_2'],
+  ['decay_1k', 'hz_3', 'wide_3'], ['decay_4k', 'hz_4', 'wide_4'],
+  ['decay_16k', 'hz_5', 'wide_5']
 ]
+export const TIMES = POINTS.map(([time]) => time)
 // The pitches the picture runs between.
 const HZ = [20, 20000]
+// How near two points may stand, as the room keeps them: a third of an
+// octave.
+export const APART = 2 ** (1 / 3)
+// A width at the lowest it goes is as its neighbours make it.
+export const AUTO = 0.2
+const NARROWEST = 0.25
+// The furthest one reaches, in ways to the nearest other.
+const WAYS = 1.6
 // How much of the picture's height the longest predelay takes.
 const LIFT = 0.22
 
-// Where a pitch stands across the picture, 0 to 1.
+const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+
+// Where a pitch stands across the picture, 0 to 1, and back.
 export const acrossOf = (hz) =>
   Math.log(hz / HZ[0]) / Math.log(HZ[1] / HZ[0])
+export const pitchAt = (share) => HZ[0] * (HZ[1] / HZ[0]) ** share
 
-// The room's time at any place across, for the five as they are set:
-// each time at its own pitch, the outer two held to the edges, and
-// between two an eased run from one to the other, on the scale the
-// picture is drawn in. The room's own run between two is close to
-// this and not exactly it.
-export const timeAt = (heights) => (share) => {
-  const at = TIMES.map(([, hz]) => acrossOf(hz))
-  const next = at.findIndex((x) => x > share)
-  if (next === 0) return heights[0]
-  if (next < 0) return heights[heights.length - 1]
-  const along = (share - at[next - 1]) / (at[next] - at[next - 1])
-  const eased = (1 - Math.cos(Math.PI * along)) / 2
-  return heights[next - 1] + (heights[next] - heights[next - 1]) * eased
+// The points as the room places them, however they are asked for: in
+// order, a third of an octave apart or more, each given room for those
+// over it.
+export const placed = (points) => points.reduce((done, point, k) => {
+  const floor = k ? done[k - 1].hz * APART : HZ[0]
+  const over = points.length - 1 - k
+  const ceiling = Math.max(floor, 19200 / APART ** over)
+  return [...done, { ...point, hz: clamp(point.hz, floor, ceiling) }]
+}, [])
+
+// How far one point may be moved with the others where they are.
+export const roomFor = (points, k) => [
+  k ? points[k - 1].hz * APART : HZ[0],
+  k < points.length - 1 ? points[k + 1].hz / APART : HZ[1]
+]
+
+// How much of each point's own a pitch has: of those on the line, a
+// straight one over pitch from each to the next and level past the two
+// ends; of a narrow one, its bell.
+const sharesAt = (at, line, spans) => (hz) => {
+  const next = line.findIndex((k) => at[k].hz > hz)
+  const [a, b] = next < 0
+    ? [line[line.length - 1]]
+    : next ? [line[next - 1], line[next]] : [line[0]]
+  const along = b === undefined
+    ? 0
+    : Math.log(hz / at[a].hz) / Math.log(at[b].hz / at[a].hz)
+  return at.map(({ hz: middle }, k) => {
+    if (k === a) return 1 - along
+    if (k === b) return along
+    if (!spans[k]) return 0
+    const off = (hz / middle - middle / hz) * Math.sqrt(spans[k]) /
+      (spans[k] - 1)
+    return 1 / (1 + off * off)
+  })
 }
 
-// Which of the five is nearest a place across.
-export const nearest = (share) => TIMES
-  .map(([, hz], i) => [Math.abs(acrossOf(hz) - share), i])
+// What each unknown is where every row of `rows` times them comes to
+// its `want`, by elimination.
+const solved = (rows, want) => rows.reduce((left, _, col) => {
+  const lead = left[col].map((x) => x / left[col][col])
+  return left.map((row, i) => i === col
+    ? lead
+    : row.map((x, k) => x - row[col] * lead[k]))
+}, rows.map((row, i) => [...row, want[i]])).map((row) => row.at(-1))
+
+// The seconds the room takes to fall 60 dB at a pitch. What is drawn
+// through the points is how fast the room falls, which is one over the
+// time. A point with a width of its own stands off the line the others
+// make (the middle one makes it if all have one), as a bell that goes
+// little further than the nearest point. How high the line and each bell
+// stand is solved for, since a bell reaches the points beside it and
+// every one is to be met. `tests/figures.txt` is what the room really
+// does, and both are held to it.
+export const secondsAt = (points) => {
+  const at = placed(points)
+  const all = at.every(({ wide }) => wide > AUTO)
+  const middle = Math.floor(at.length / 2)
+  const spans = at.map(({ hz, wide }, k) => {
+    if (wide <= AUTO || (all && k === middle)) return 0
+    const near = [at[k - 1], at[k + 1]].filter(Boolean)
+      .map((other) => Math.abs(Math.log2(hz / other.hz)) * WAYS)
+    return 2 ** Math.min(Math.max(NARROWEST, wide), ...near)
+  })
+  const line = at.map((_, k) => k).filter((k) => !spans[k])
+  const shares = sharesAt(at, line, spans)
+  const falls = at.map(({ secs }) => 1 / secs)
+  const heights = solved(at.map(({ hz }) => shares(hz)), falls)
+  // The room never falls slower than half as fast as its slowest.
+  const least = Math.min(...falls) / 2
+  return (hz) => 1 / Math.max(least, shares(hz)
+    .reduce((fall, share, k) => fall + share * heights[k], 0))
+}
+
+// Which of the points is nearest a place across.
+export const nearest = (points, share) => points
+  .map(({ hz }, i) => [Math.abs(acrossOf(hz) - share), i])
   .reduce((a, b) => (b[0] < a[0] ? b : a))[1]
 
 // The part of the picture the room is drawn in. The sound is made at
@@ -51,8 +124,130 @@ export const frameOf = (width, height, wait) => {
 // How far off the ground the longest predelay lifts the room.
 export const liftOf = ({ top, ground }) => LIFT * (ground - top)
 
-// The setting a press takes hold of: the nearest time in the room, and
-// anywhere under its foot the predelay.
-export const heldAt = ({ left, right, bottom }, x, y) => y > bottom
+// What a press takes hold of: the nearest point in the room, by its
+// place in the list, and anywhere under its foot the predelay.
+export const heldAt = ({ left, right, bottom }, points, x, y) => y > bottom
   ? 'predelay'
-  : TIMES[nearest((x - left) / (right - left))][0]
+  : nearest(points, (x - left) / (right - left))
+
+// A pitch as it is said under its dot.
+export const pitchSaid = (hz) => hz < 1000
+  ? `${Math.round(hz)} Hz`
+  : `${Number((hz / 1000).toFixed(hz < 10000 ? 1 : 0))} kHz`
+
+// The highest pitch there is in a room of each style.
+const TOPS = { Seventies: 10000, Eighties: 15000 }
+export const topOf = (style) => TOPS[style] ?? HZ[1]
+
+// ---- the floor plan
+
+// The plans a room can have, in metres at a size of one: how long, and
+// half of how wide at the end the sound is at and at the other. They
+// are the kit's own (`kit_dsp::Plan`), and `tests/plans.txt` holds both
+// to one another. The round one is a ring of walls.
+const PLANS = {
+  Box: { long: 18, half: [7, 7] },
+  Long: { long: 30, half: [5.5, 5.5] },
+  Fan: { long: 22, half: [4.5, 12] },
+  Round: { long: 18 },
+  Passage: { long: 32, half: [1.5, 1.5] }
+}
+export const SHAPES = Object.keys(PLANS)
+const RING = 10
+
+const cornersOf = ({ long, half }) => half
+  ? [[half[0], 0], [half[1], long], [-half[1], long], [-half[0], 0]]
+  : Array.from({ length: RING }, (_, k) => {
+    const turn = 2 * Math.PI * (k + 0.5) / RING
+    return [long / 2 * Math.sin(turn), long / 2 * (1 - Math.cos(turn))]
+  })
+
+const wallsOf = (corners) =>
+  corners.map((corner, k) => [corner, corners[(k + 1) % corners.length]])
+
+// Where everything stands: across from the middle, and along from the
+// wall behind the sound. `from` is the left of the sound, the right is
+// as far the other way, and `to` is where it is heard.
+export const planOf = (shape, size, distance) => {
+  const corners = cornersOf(PLANS[shape]).map(([x, y]) => [x * size, y * size])
+  const long = PLANS[shape].long * size
+  const to = 0.75 * long
+  const apart = long * (0.08 + 0.54 * distance)
+  const along = to - apart
+  const halves = wallsOf(corners).flatMap(([[ax, ay], [bx, by]]) => {
+    const share = (along - ay) / (by - ay)
+    return share >= 0 && share <= 1 ? [Math.abs(ax + (bx - ax) * share)] : []
+  })
+  const across = Math.min(0.35 * apart, 0.6 * Math.min(...halves))
+  return { corners, long, size, from: [-across, along], to: [0, to] }
+}
+
+// The way from each side of the sound to where it is heard by each wall
+// that sends it there: where it meets the wall, and how long the way
+// is. The wall is a mirror, and the way is straight to the sound in it.
+export const bouncesOf = ({ corners, from, to }) =>
+  [from, [-from[0], from[1]]].flatMap((one) =>
+    wallsOf(corners).flatMap((wall) => {
+      const [[ax, ay], [bx, by]] = wall
+      const [dx, dy] = [bx - ax, by - ay]
+      const off = 2 * ((one[0] - ax) * dy - (one[1] - ay) * dx) /
+        (dx * dx + dy * dy)
+      const image = [one[0] - off * dy, one[1] + off * dx]
+      const [ux, uy] = [image[0] - to[0], image[1] - to[1]]
+      const cross = ux * dy - uy * dx
+      if (Math.abs(cross) < 1e-9) return []
+      const along = ((ax - to[0]) * dy - (ay - to[1]) * dx) / cross
+      const on = ((ax - to[0]) * uy - (ay - to[1]) * ux) / cross
+      if (along <= 0 || along > 1 || on < 0 || on > 1) return []
+      const hit = [to[0] + ux * along, to[1] + uy * along]
+      return [{ from: one, hit, wall, way: Math.hypot(ux, uy) }]
+    }))
+
+// The largest a room gets.
+const LARGEST = 2
+
+// Where a plan is drawn: on its side, the sound at the left, in the
+// middle of the picture. The largest of a shape fills it, and a smaller
+// is as much smaller as the root of its size, so that the smallest is
+// still large enough to take hold of.
+export const floorOf = (width, height, { corners, long, size }) => {
+  const [left, right, top, bottom] = [14, width - 14, 14, height - 30]
+  const wide = Math.max(...corners.map(([x]) => x)) * 2
+  const scale = Math.min((right - left) / long, (bottom - top) / wide) *
+    Math.sqrt(size / LARGEST)
+  const middle = [(left + right) / 2, (top + bottom) / 2]
+  return {
+    left,
+    right,
+    top,
+    bottom,
+    scale,
+    middle,
+    at: ([across, along]) =>
+      [middle[0] + (along - long / 2) * scale, middle[1] + across * scale]
+  }
+}
+
+const apartOf = ([ax, ay], [bx, by]) => Math.hypot(ax - bx, ay - by)
+
+// The size a room comes to where a wall of it is dragged from one place
+// to another, by how much further that is from its middle.
+export const sizeFrom = ({ middle }, size, from, to) => {
+  const least = 12
+  const by = Math.max(least, apartOf(to, middle)) /
+    Math.max(least, apartOf(from, middle))
+  return size * by * by
+}
+
+// What a press on the plan takes hold of: the sound, or else the walls.
+export const takenAt = (floor, { corners, from }, x, y) => {
+  const sound = Math.min(...[from, [-from[0], from[1]]].map((one) =>
+    apartOf(floor.at(one), [x, y])))
+  const wall = Math.min(...wallsOf(corners.map(floor.at)).map(([a, b]) => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+    const share = clamp(((x - a[0]) * dx + (y - a[1]) * dy) /
+      (dx * dx + dy * dy), 0, 1)
+    return apartOf([a[0] + share * dx, a[1] + share * dy], [x, y])
+  }))
+  return sound <= wall ? 'distance' : 'size'
+}

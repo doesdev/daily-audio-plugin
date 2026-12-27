@@ -4,14 +4,14 @@
 
 import test from 'mvt'
 import {
-  FILE_S, RATE, mixed, modePlace, nameOf, noteOf, packed, partMoved, partTyped,
-  readAiff, soundSaid, wholeOf
+  mixed, modePlace, noteOf, partMoved, partTyped, soundSaid
 } from './sound.js'
+import { nameOf } from './sound-file.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
   FILED, GLASS, openGallery, soundTold, withGallery
 } from '../../scripts/gallery.js'
-import { STEPS } from '../../scripts/shots.js'
+import { STEPS, unhelped } from '../../scripts/shots.js'
 
 const { withBrowser, close } = keptBrowser()
 test.after(close)
@@ -26,21 +26,6 @@ test('two channels are one, and two upside down are not nothing', (assert) => {
   assert.deepEqual([...mixed([x, flat])], [0.25, -0.125, 0.5])
   assert.deepEqual([...mixed([x, down])], [...x])
 })
-
-test('a file is sent whole, and a minute of one that is longer',
-  (assert) => {
-    const short = new Float32Array(20 * RATE)
-    short.fill(0.4, 5 * RATE)
-    assert.is(wholeOf(short), short)
-
-    // From where it starts, so that a minute of silence is not it.
-    const long = new Float32Array(150 * RATE)
-    long.fill(0.4, 70 * RATE)
-    const sent = wholeOf(long)
-    assert.is(sent.length, FILE_S * RATE)
-    const at = sent.findIndex((v) => v > 0)
-    assert.true(at > 0 && at < 0.003 * RATE, `it starts at ${at}`)
-  })
 
 test('a part moves along its file, and either end by itself', (assert) => {
   const part = { from: 2, long: 1 }
@@ -72,65 +57,6 @@ test('a place in a file is typed in seconds or as a clock has it', (assert) => {
     ['250 ms', 0.25], ['12,5', 12.5], ['', null], ['soon', null], ['-1', null]
   ]
   cases.forEach(([text, want]) => assert.is(partTyped(text), want, text))
-})
-
-test('what is sent is 16 bits a sample, as tall as they go', (assert) => {
-  const few = Float32Array.from([0, 0.25, -0.5])
-  const bytes = Buffer.from(packed(few), 'base64')
-
-  assert.deepEqual([0, 2, 4].map((at) => bytes.readInt16LE(at)),
-    [0, 16384, -32767])
-  const long = Float32Array.from({ length: 72000 }, (_, i) => Math.sin(i))
-  assert.is(Buffer.from(packed(long), 'base64').length, 144000)
-})
-
-// An AIFF of two channels, 16 bits a sample, at `rate` in whole hertz.
-const aiff = (rows, { kind = 'AIFF', packing, rate = 44100 } = {}) => {
-  const data = Buffer.alloc(8 + rows.length * 4)
-  const put = packing === 'sowt' ? 'writeInt16LE' : 'writeInt16BE'
-  rows.forEach(([l, r], i) => {
-    data[put](l, 8 + 4 * i)
-    data[put](r, 10 + 4 * i)
-  })
-  const form = Buffer.alloc(packing ? 24 : 18)
-  form.writeUInt16BE(2, 0)
-  form.writeUInt32BE(rows.length, 2)
-  form.writeUInt16BE(16, 6)
-  const power = Math.floor(Math.log2(rate))
-  form.writeUInt16BE(16383 + power, 8)
-  form.writeUInt32BE(rate * 2 ** (31 - power), 10)
-  if (packing) form.write(packing, 18, 'latin1')
-  const chunk = (name, body) => {
-    const head = Buffer.alloc(8)
-    head.write(name, 0, 'latin1')
-    head.writeUInt32BE(body.length, 4)
-    return Buffer.concat([head, body])
-  }
-  const whole = Buffer.concat([
-    Buffer.from(kind, 'latin1'), chunk('COMM', form), chunk('SSND', data)
-  ])
-  return new Uint8Array(chunk('FORM', whole)).buffer
-}
-
-test('an AIFF is read, either way round, and one packed is left', (assert) => {
-  const rows = [[16384, -16384], [8192, 0]]
-  const want = [[0.5, 0.25], [-0.5, 0]]
-  const cases = [
-    ['as it is', {}], ['as Logic writes it', { kind: 'AIFC', packing: 'sowt' }],
-    ['at 96 kHz', { rate: 96000 }]
-  ]
-
-  cases.forEach(([name, how]) => {
-    const { rate, channels } = readAiff(aiff(rows, how))
-    assert.is(rate, how.rate ?? 44100, name)
-    assert.deepEqual(channels.map((x) => [...x]), want, name)
-  })
-  assert.is(readAiff(aiff(rows, { kind: 'AIFC', packing: 'ima4' })), null)
-  assert.is(readAiff(new ArrayBuffer(4)), null)
-  assert.is(readAiff(new Uint8Array(200).buffer), null)
-  // Cut short, it is what there is of it.
-  const cut = aiff(rows).slice(0, -4)
-  assert.is(readAiff(cut).channels[0].length, 1)
 })
 
 test('what was found is said in a line', (assert) => {
@@ -452,6 +378,17 @@ test('a sound whose file is not here is shown with nothing to drag',
     })
   })
 
+test('all there is to press says what it does with help on', async (assert) => {
+  const steps = [soundTold({ now: FILED }), ['click', '.kit-open-sound']]
+  await onSound(steps, async (tab) => {
+    const mute = await tab.evaluate(unhelped)
+    assert.deepEqual(mute.filter((one) => /sound|option/.test(one)), [])
+    const said = (sel) => tab.evaluate(`import('./kit/kit.js').then(
+      ({ tipFor }) => tipFor(document.querySelector('${sel}')))`)
+    assert.true((await said('.kit-sound-lo')).includes('Shift'))
+  })
+})
+
 test('A and B each have a sound of their own', async (assert) => {
   await onSound([soundTold()], async (tab) => {
     await STEPS.click(tab, ['.kit-compare'])
@@ -508,7 +445,7 @@ test('a sound stands in for a list, and pressing one of those goes back',
 test('what is no sound is said in words, for nothing', async (assert) => {
   const steps = [soundTold({ now: GLASS }), ['click', '.kit-open-sound']]
   await onSound(steps, async (tab) => {
-    await letGo(tab, 'notes.txt', "'not a sound'")
+    await letGo(tab, 'notes.wav', "'not a sound'")
     const said = "document.querySelector('.kit-drawer small').textContent"
     await until(tab, `${said}.startsWith('That file is not')`)
     assert.is(await text(tab, '.kit-open-sound span'), 'Glass')

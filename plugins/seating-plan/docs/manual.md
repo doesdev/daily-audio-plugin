@@ -8,7 +8,7 @@ Seating Plan gives every note of a chord a seat of its own across the stereo fie
 
 Put Seating Plan on something that plays chords and holds them: an organ, a pad, a choir, strummed or picked guitar, a piano, a string section. It works on mono as well as stereo. Listen on headphones or two speakers and play a chord: each note goes to its seat. Turn **Spread** up for more. Try the three **Order** buttons at the foot of the sheet.
 
-It does nothing to a single note, which has nowhere to go but the middle, and little to a sound with no clear notes in it, such as drums. It is about 91 ms late at 48 kHz, which your host makes up for in a mix but which you will notice if you play through it.
+It does nothing to a single note, which has nowhere to go but the middle, and little to a sound with no clear notes in it, such as drums. It is about 91 ms late at 48 kHz as it opens, and 45 or 181 by **Frame**, which your host makes up for in a mix but which you will notice if you play through it.
 
 ### The picture
 
@@ -42,7 +42,7 @@ At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B*
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are saved with it too.
 
 ## The settings
 
@@ -70,15 +70,25 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 **Fit** is how far an overtone may be from a whole multiple of its note, in cents, and still go with it: 30 to begin with. Raise it for a piano, whose upper overtones are stretched sharp, or a voice with vibrato. Lower it to keep two notes that lie close together apart. An overtone that fits no note stays in the middle.
 
+**Frame** is how long a stretch of the sound the notes are read from. The longer it is, the closer two low notes may lie and still be told apart, and the later everything is:
+
+| Frame | Late at 48 kHz | A tone apart, down to | A major third, down to |
+| --- | --- | --- | --- |
+| 43 ms | 45 ms | 392 Hz | 196 Hz |
+| 85 ms, where it starts | 91 ms | 196 Hz | 92 Hz |
+| 170 ms | 181 ms | 98 Hz | 46 Hz |
+
+Take the long one for a chord low on a piano or a pad, and the short one for a quick part up high. Moving it tells your host the new delay, so expect a short gap in the sound.
+
 ![The Notes tab](images/notes.png)
 
 ### How notes are found
 
-Seating Plan looks at the sound about a twelfth of a second at a time. In each look it finds the peaks of the spectrum and gathers them into notes from the lowest up: a peak that no note has yet claimed starts a note, and claims every peak above it that is within **Fit** of a whole multiple of it. A note must have at least one overtone, and must be heard for about a fifteenth of a second, before it is given a seat, so the chance peaks of noise or a drum never sit down anywhere. Each note's peaks are then moved to its seat; what lies between them, and everything that belongs to no note, is left where it was.
+Seating Plan looks at the sound about a twelfth of a second at a time, or half or twice as long by **Frame**. In each look it finds the peaks of the spectrum and gathers them into notes from the lowest up: a peak that no note has yet claimed starts a note, and claims every peak above it that is within **Fit** of a whole multiple of it. A note must have at least one overtone, and must be heard for about a fifteenth of a second, before it is given a seat, so the chance peaks of noise or a drum never sit down anywhere. Each note's peaks are then moved to its seat; what lies between them, and everything that belongs to no note, is left where it was.
 
 Some things follow from that:
 
-- Two notes closer together than the look can tell apart, a semitone below about 120 Hz, are heard as one.
+- Two notes closer together than the look can tell apart are heard as one: as it opens, a semitone under about 390 Hz and a tone under about 196. **Frame** moves that an octave either way.
 - A note an octave above another shares all its overtones, so it sits in the lower note's seat.
 - An overtone two notes share goes with the lower of them.
 - A note sits down about a fifteenth of a second after it starts, so a hit's first moment stays in the middle.
@@ -93,11 +103,11 @@ Some things follow from that:
 
 Under the Listen buttons a line shows how alike the left and the right are, from -1 at its left end to +1 at its right, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound. Near 0 they have little in common, which is a wide sound. Below 0 the two sides are working against each other: the dot and the number turn red, and what you hear will thin out or vanish on a single speaker. The line shows nothing while nothing plays, and it is only read. Under it **Leans** says which side is louder and by how much, over the same third of a second: L 2.0 is the left by 2 dB. The ends of its line are 12 dB, and the number goes on past them.
 
-The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. It is drawn to fill the square however quiet the sound is, so it shows a shape and not a level. It remembers the last second: what is playing now is bright, and behind it, fainter the older, is where the sound has just been. A sample that clipped is drawn in red. Beside it are **Alike** and **Leans**, the same numbers as on the glass, and the peak levels of the **Middle** and the **Sides**. **Mono** plays the middle alone, which is exactly what one speaker would play. It is the Mid button on the glass by another name, and like it is saved with the project.
+The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. It is drawn to fill the square however quiet the sound is, so it shows a shape and not a level. It remembers the last second: what is playing now is bright, and behind it, fainter the older, is where the sound has just been. A faint line is round all it has done since you opened the sheet. A sample that clipped is drawn in red. Beside it are **Alike** and **Leans**, the same numbers as on the glass, and the peak levels of the **Middle** and the **Sides**. **Mono** plays the middle alone, which is exactly what one speaker would play. It is the Mid button on the glass by another name, and like it is saved with the project.
 
-The small button beside Done gives the sheet the whole window, and with the room it shows three more things. Under the picture, **Dots** and **Fan** choose how it is drawn: every sample a dot, which shows the shape of the sound, or a ray for each direction, as long as the sound reaches that way, which is quicker to read. **Alike, the last ten seconds** draws the number against time, newest at the right, and fills in red wherever it went under 0, so a moment out of phase is still there to see after it has passed. **On the sides, by pitch** shows how much of the sound is on the sides from 20 Hz to 20 kHz: nothing at the bottom, all of it at the top. The line on it is **Sides from**. Press or drag anywhere along the strip to put it there, under the bass you can see on the sides. Under the strip, in five bands from low to high, is how alike the two sides are, red under nought, and which of them is the louder and by how many dB.
+The small button beside Done gives the sheet the whole window, and with the room it shows more. Under the picture, **Dots** and **Fan** choose how it is drawn: every sample a dot, which shows the shape of the sound, or a ray for each direction, as long as the sound reaches that way, which is quicker to read. **Alike, the last ten seconds** draws the number against time, newest at the right, and fills in red wherever it went under 0, so a moment out of phase is still there to see after it has passed. **Leans** beside it is which side was the louder over the same ten seconds, the left over the middle and the right under it. **On the sides, by pitch** shows how much of the sound is on the sides from 20 Hz to 20 kHz: nothing at the bottom, all of it at the top. The line on it is **Sides from**. Press or drag anywhere along the strip to put it there, under the bass you can see on the sides. While it is at work, a dashed line shows how much was there before it, so what lies between the two lines is what it takes. Under the strip, in five bands from low to high, is how alike the two sides are, red under nought, and which of them is the louder and by how many dB. The fainter pair under those is the furthest that band went in the last ten seconds. Drag a line between two bands to move where they part, and double-click it to put them back.
 
-**Sides from**, on the Output tab and in the Stereo sheet, keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level, so a bass note's low end stays in the centre wherever its seat is, as a club system or a cutting lathe needs. At its lowest it reads Off and does nothing at all. **Steep**, under it in the Stereo sheet, which a host lists as **Sides slope**, has the sides fall away twice as fast, 24 dB an octave in place of 12: less of the bass is left on them below that pitch, and less is taken from what is just above it. It works on what comes out, after everything else. With it on, Mix at 0% no longer gives back the dry sound sample for sample: the middle is turned in phase to stay in step with the filtered sides, which is not heard on its own.
+**Sides from**, on the Output tab and in the Stereo sheet, keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level, so a bass note's low end stays in the centre wherever its seat is, as a club system or a cutting lathe needs. At its lowest it reads Off and does nothing at all. Three more things are beside it in the Stereo sheet. **Sides slope** is how fast the sides fall away: 12 dB an octave, 24, or 48, and the steeper it is the less bass is left on them below that pitch and the less is taken from what is just above it. **Sides makeup**, Makeup in the sheet, puts what the sides lose into the middle: at 100% the bass is as strong over both speakers as it was, wherever it stood, and a bass that is opposite on the two sides, which one speaker alone would lose, is kept. At 0% what is taken is gone. The headphones beside it play only what is taken from the sides: a click and it stays, or hold them for a quick listen. It is never part of the sound you save or render. It works on what comes out, after everything else. With it on, Mix at 0% no longer gives back the dry sound sample for sample: the middle is turned in phase to stay in step with the filtered sides, which is not heard on its own.
 
 ![The Output tab](images/output.png)
 
@@ -111,7 +121,7 @@ The line across the bands is the mix as you will hear it. It does not step at a 
 
 Only what Seating Plan changed is divided into bands. The sound that came in is never filtered, so with every band at 0% you get it back exactly, and with every band at the same mix you get exactly the plain Mix.
 
-**A mix by band adds latency** to the 91 ms there already is, and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. For no more than there is, keep to one band.
+**A mix by band adds latency** to what there already is (91 ms as it opens), and the sheet says how much beside its name: 5, 10, 20 or 40 ms. It follows the bands you have drawn. Your host is told the new figure when you let go, and keeps the track in time; expect a short gap in the sound as it does. For no more than there is, keep to one band.
 
 In a host's automation list these are **Bands**, the count of bands; **Border 1**, **Border 2**, **Border 3**, **Border 4** and **Border 5**, counted from the bottom; and **Band 1 mix**, **Band 2 mix**, **Band 3 mix**, **Band 4 mix**, **Band 5 mix** and **Band 6 mix**. Borders and mixes past the count of bands are kept but not heard.
 
@@ -150,6 +160,20 @@ What you hear from Seating Plan is not changed. **Send level** is how loud it is
 What is sent lines up with the song by itself. It can arrive a little late, by Seating Plan's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Seating Plan start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Seating Plan alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Seating Plan's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

@@ -3,6 +3,7 @@
 //! that knob is that setting. The editor asks, the audio thread hears
 //! the controller and binds it, and neither waits for the other.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI16, AtomicI32, AtomicU64, Ordering};
 
 /// How many settings can each have a controller.
@@ -14,6 +15,10 @@ pub const PRESSES: u8 = 0x80;
 
 const NONE: i16 = -1;
 
+/// Which settings have a controller: each one's index, and what
+/// `Learn::bound` says of it.
+pub type Map = Vec<(usize, u8)>;
+
 pub struct Learn {
     // The controller of each setting, by the setting's index.
     ccs: Box<[AtomicI16]>,
@@ -23,6 +28,9 @@ pub struct Learn {
     held: [AtomicBool; 128],
     // The setting waiting for a controller to be moved.
     waiting: AtomicI32,
+    // What a new instance starts with, as last read or kept here: for
+    // an editor to say, and never the audio thread's.
+    starts: Mutex<Map>,
     // Moves whenever anything above does, for an editor to notice.
     version: AtomicU64,
 }
@@ -34,6 +42,7 @@ impl Default for Learn {
             presses: (0..LEARNABLE).map(|_| AtomicBool::new(false)).collect(),
             held: [const { AtomicBool::new(false) }; 128],
             waiting: AtomicI32::new(-1),
+            starts: Mutex::default(),
             version: AtomicU64::new(0),
         }
     }
@@ -86,6 +95,36 @@ impl Learn {
             slot.store(on, Ordering::Relaxed);
             self.changed();
         }
+    }
+
+    /// Every setting that has a controller, with it.
+    pub fn map(&self) -> Map {
+        let bound = |at| Some((at, self.bound(at)?));
+        (0..self.ccs.len()).filter_map(bound).collect()
+    }
+
+    /// Has these settings follow these controllers, and no other
+    /// setting any.
+    pub fn take(&self, map: &[(usize, u8)]) {
+        (0..self.ccs.len())
+            .filter(|&at| self.cc(at).is_some())
+            .for_each(|at| self.bind(at, None));
+        for &(at, cc) in map {
+            self.bind(at, Some(cc & !PRESSES));
+            self.press(at, cc & PRESSES != 0);
+        }
+    }
+
+    /// What a new instance starts with.
+    pub fn starts(&self) -> Map {
+        self.starts.lock().map_or(Map::new(), |map| map.clone())
+    }
+
+    pub fn start_with(&self, map: Map) {
+        if let Ok(mut starts) = self.starts.lock() {
+            *starts = map;
+        }
+        self.changed();
     }
 
     /// From the audio thread, before `heard`: whether `value` is the

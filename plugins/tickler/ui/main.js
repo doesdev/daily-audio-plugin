@@ -8,7 +8,7 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, groups,
-  value, foot, choice, spectrum
+  value, menu, foot, choice, spectrum
 } from './kit/kit.js'
 import {
   acrossOf, buildsOf, hzAt, passes, said, saidShort, tankQ
@@ -17,7 +17,9 @@ import {
 // What tunes the tank, and what sets its pace: holding one turns that
 // part of the picture purple.
 const TUNING = ['tuned', 'ring']
-const PACE = ['regen', 'leak', 'charge', 'spread', 'tie', 'gain_in']
+const PACE = [
+  'regen', 'leak', 'charge', 'quench', 'rounds', 'spread', 'tie', 'gain_in'
+]
 // The spectrum's floor and top, in dB.
 const LOW_DB = -84
 const HIGH_DB = -6
@@ -146,7 +148,7 @@ const draw = (ui) => (pen) => {
   // What it comes to, in words, between the two.
   const builds = buildsOf(swings)
   ctx.font = `500 12px ${font}`
-  const whole = said(builds)
+  const whole = said(builds, ui.p.quench.plain > 0)
   const text = ctx.measureText(whole).width <= (right - left) / 2
     ? whole
     : saidShort(builds)
@@ -183,6 +185,16 @@ const PRESETS = [
     name: 'Walking sides',
     tags: ['Wide'],
     values: { tie: 0, spread: 100, leak: 250 }
+  },
+  {
+    name: 'Eighths, when it is played',
+    tags: ['Rhythm', 'Keys'],
+    values: { quench: '1/8', regen: 150, leak: 10, tuned: 110, mix: 60 }
+  },
+  {
+    name: 'Sixteenths across the sides',
+    tags: ['Rhythm', 'Wide'],
+    values: { quench: '1/16', regen: 250, leak: 10, tie: 0, spread: 100 }
   }
 ]
 
@@ -207,10 +219,15 @@ mount((ui) => [
         name: 'Tank',
         handles: [ui.p.tuned, ui.p.regen, ui.p.ring, ui.p.mix]
       },
-      { name: 'Grid', handles: [ui.p.leak, ui.p.charge] },
+      {
+        name: 'Grid',
+        handles: [ui.p.leak, ui.p.charge, ui.p.quench, ui.p.rounds]
+      },
       { name: 'Sides', handles: [ui.p.spread, ui.p.tie] }
     ], {
-      render: (handle) => value(handle, { ui })
+      render: (handle) => (handle.row.kind === 'list'
+        ? menu(handle, { ui })
+        : value(handle, { ui }))
     }),
     foot(ui, choice(ui.p.tube_stage, { ui })))
 ], { presets: PRESETS })

@@ -3,7 +3,9 @@
 
 use crate::budget::{self, allocations, cost};
 use crate::signals;
-use kit::{Board, Event, Keep, Named, Plugin, Role, Runner, Shared, Spec, Transport};
+use kit::{
+    Block, Board, Event, Info, Keep, Named, Param, Plugin, Role, Runner, Shared, Spec, Transport,
+};
 use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
@@ -330,8 +332,13 @@ fn started<P: Plugin>(
 /// gets, to the last bit and only as much later as it says, and then a
 /// render is what was played, whatever When rendering is at. The host
 /// is asked to start it again when the setting is moved, or nothing
-/// would change until something else did.
+/// would change until something else did. A plugin that oversamples has
+/// it: at any rate it plays by filters a render at Best goes past.
 pub fn played_as_rendered_is_what_a_render_gets<P: Plugin>() {
+    assert!(
+        setting::<P>("oversampling").is_none() || setting::<P>("played").is_some(),
+        "it oversamples and has no way to play what a render at Best gets"
+    );
     let Some((played, render)) = played_and_render::<P>() else {
         return;
     };
@@ -626,6 +633,21 @@ pub fn a_reset_fits_in_a_small_buffer<P: Plugin>() {
     );
 }
 
+// What silence after a sound may cost. Three times the sound, and a
+// floor under it, leave room for a machine that is busy; denormals cost
+// eight times and more. An instrument costs far more played than left
+// to ring, so eight times its tail could hide under its notes: it is
+// held to those, and to six times what it costs with nothing ever
+// played. An effect that also takes notes is fed the sound like any
+// other, so it is held as one.
+fn most_of_a_tail(info: &Info, loud: f64, idle: impl FnOnce() -> f64) -> f64 {
+    match info.audio_in {
+        0 => loud.min(idle() * 6.0),
+        _ => loud * 3.0,
+    }
+    .max(0.002)
+}
+
 /// Silence after a sound costs no more than the sound did. What is
 /// left ringing shrinks toward zero without reaching it, and a
 /// processor left to work on numbers that small slows many times
@@ -667,19 +689,9 @@ pub fn a_tail_costs_no_more_than_the_sound<P: Plugin>() {
     };
     let loud = cost_of_the_sound::<P>(rate, block).mean;
     let after = cost(rate, block, &silence, played, run).mean;
-    // Three times over, and a floor under it, leave room for a machine
-    // that is busy; denormals cost eight times and more. An instrument
-    // costs far more played than left to ring, so eight times its tail
-    // could hide under its notes: it is held to those, and to six
-    // times what it costs with nothing ever played.
-    let most = match P::INFO.midi_in {
-        true => {
-            let idle = cost(rate, block, &sound, || Runner::<P>::new(rate, block), run).mean;
-            loud.min(idle * 6.0)
-        }
-        false => loud * 3.0,
-    }
-    .max(0.002);
+    let most = most_of_a_tail(P::INFO, loud, || {
+        cost(rate, block, &sound, || Runner::<P>::new(rate, block), run).mean
+    });
     assert!(
         after < most,
         "silence after a sound costs {:.2}% of a core, over {:.2}%, where the sound cost {:.2}%",
@@ -949,8 +961,8 @@ pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
         (runner.latency() as usize, input, out)
     };
     let (unguarded, _, _) = render(0.0, 0.0);
-    // The guard is as straight at the one slope as at the other.
-    for steep in [0.0, 1.0] {
+    // The guard is as straight at any one slope as at the others.
+    for steep in [0.0, 0.5, 1.0] {
         let (late, input, out) = render(200.0, steep);
         assert!(
             late > unguarded,
@@ -1267,7 +1279,21 @@ fn bursts(rate: f32, n: usize, hz: f32) -> Vec<f32> {
 // `wide` through the plugin with `settings` and `key` routed to its
 // sidechain, twice, and what came out the second time.
 fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>> {
+    keyed_hearing::<P>(settings, key, 0)
+}
+
+// The same with an editor that asks to hear something alone
+// (`kit::Scope::hear`), nought for nothing.
+fn keyed_hearing<P: Plugin>(
+    settings: &[(usize, f64)],
+    key: [&[f32]; 2],
+    hears: u32,
+) -> Vec<Vec<f32>> {
     let mut runner = Runner::<P>::new(RATE, 256);
+    let scope = std::sync::Arc::new(kit::Scope::default());
+    if hears > 0 {
+        runner.watch(scope.clone());
+    }
     for &(index, plain) in settings {
         runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
     }
@@ -1275,8 +1301,13 @@ fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>
     let mut input = wide(RATE);
     let n = input[0].len();
     input.extend(key.iter().map(|k| k[..n].to_vec()));
-    runner.render(&input, n, 256);
-    runner.render(&input, n, 256)
+    // An editor asks again every second, and is believed for three.
+    let mut once = || {
+        scope.hear(hears);
+        runner.render(&input, n, 256)
+    };
+    once();
+    once()
 }
 
 /// A plugin with a sidechain plays what it follows when asked to
@@ -1348,7 +1379,8 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
         };
         let mut follow = kit_dsp::Follow::new(RATE);
         follow.set(part, edge(from, 300.0), edge(to, 3000.0));
-        follow.shape(&[kit_dsp::EqBand {
+        let mut shaped = kit_dsp::FollowBands::default();
+        shaped.bands[0] = kit_dsp::EqBand {
             on: true,
             hz: edge(band(kit::EQ_HZ), 900.0),
             gain_db: 9.0,
@@ -1360,7 +1392,8 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             },
             slope: if walled { kit_dsp::EQ_WALL } else { 12 },
             ..Default::default()
-        }]);
+        };
+        follow.shape(&shaped);
         let want: Vec<kit_dsp::Followed> = (0..2 * n)
             .map(|i| follow.next(routed[0][i % n], routed[1][i % n]))
             .collect();
@@ -1378,6 +1411,49 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             loudest(&out[0]) > 1e-3,
             "{name}: nothing is played of what is followed"
         );
+    }
+}
+
+/// One of the bands in front of what is followed can be heard alone
+/// from the editor, with Hear off: the plugin then plays what is
+/// followed at that band's pitch, both sides alike where it works on
+/// both, and with nothing more asked it plays its own sound again.
+pub fn hearing_one_band_of_what_is_followed_plays_it_alone<P: Plugin>() {
+    let Some([key, _, _, _, _]) = sidechain::<P>() else {
+        return;
+    };
+    if P::INFO.audio_out < 2 {
+        return;
+    }
+    let n = wide(RATE)[0].len();
+    let first = setting::<P>("key1_on").expect("the kit's own");
+    let settings = [
+        (key, 1.0),
+        (first, 1.0),
+        (first + kit::EQ_HZ, 1000.0),
+        (first + kit::EQ_Q, 4.0),
+    ];
+    let note = |hz: f64| -> Vec<f32> {
+        (0..n)
+            .map(|i| (0.25 * (std::f64::consts::TAU * hz * i as f64 / RATE as f64).sin()) as f32)
+            .collect()
+    };
+    let level = |out: &[f32]| {
+        let tail = &out[n / 2..];
+        (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt()
+    };
+    let whole = level(&note(1000.0));
+    let first_band = kit::HEARS_KEY << 8 | 1;
+    for (hz, low, high) in [(1000.0, 0.9, 1.1), (100.0, 0.0, 0.1), (9000.0, 0.0, 0.1)] {
+        let note = note(hz);
+        let out = keyed_hearing::<P>(&settings, [&note, &note], first_band);
+        for (side, out) in out.iter().take(2).enumerate() {
+            let heard = level(out) / whole;
+            assert!(
+                (low..=high).contains(&heard),
+                "a band at 1 kHz heard alone: {heard:.2} of a note at {hz} Hz on side {side}"
+            );
+        }
     }
 }
 
@@ -1517,6 +1593,8 @@ fn song_at<P: Plugin>(
     let playing = Transport {
         playing: true,
         sample: Some(place),
+        tempo: Some(120.0),
+        beats: Some(place as f64 * 2.0 / f64::from(RATE)),
         ..Transport::default()
     };
     runner.run(
@@ -1771,6 +1849,96 @@ pub fn a_sent_sidechain_works_it_as_a_routed_one<P: Plugin>() {
     assert!(want == out, "a sent sidechain is not what a routed one is");
 }
 
+// Puts out its sidechain and nothing else.
+struct Keyed;
+
+impl Plugin for Keyed {
+    const INFO: &'static Info = &Info {
+        name: "Keyed",
+        vendor: "kit",
+        url: "",
+        description: "",
+        version: "0.0.0",
+        clap_id: "dev.kit.keyed",
+        vst3_processor: [1, 2, 3, 5],
+        vst3_controller: [5, 6, 7, 9],
+        role: Role::Effect,
+        audio_in: 2,
+        audio_out: 2,
+        midi_in: false,
+        midi_out: false,
+        size: (400, 300),
+        min_size: (200, 100),
+    };
+    const PARAMS: &'static [Param] = &[];
+    const KEY_IN: u32 = 2;
+    fn new() -> Self {
+        Self
+    }
+    fn prepare(&mut self, _: f32, _: usize) {}
+    fn process(&mut self, block: &mut Block) {
+        for ch in 0..2 {
+            let (_, key, to) = block.keyed_io(ch);
+            to.copy_from_slice(key);
+        }
+    }
+}
+
+/// A plugin with a sidechain is worked by a pulse made for it
+/// (`kit::made`) exactly as by the same sound routed by the host, and
+/// Hear lets either be heard alike.
+pub fn a_pulse_at_the_tempo_works_it_as_a_routed_one<P: Plugin>() {
+    const BLOCK: usize = 256;
+    let spec = Spec::of::<P>();
+    let Some(sent) = setting::<P>(kit::send::SENT_KEYS[0]) else {
+        return;
+    };
+    let pulse = kit::made::all().pulses[3].1[4];
+    let input: Vec<Vec<f32>> = wide(RATE).into_iter().collect();
+    let n = input[0].len() / BLOCK * BLOCK;
+    let board = Arc::new(Board::own(4));
+    let choose = |taker: &Shared, k: usize| {
+        taker.scope().sends.choose(k, pulse, &taker.scope().links);
+    };
+    let own = setting::<Keyed>(kit::send::SENT_KEYS[0]).expect("a sidechain");
+    let (shared, mut keyed) = seated::<Keyed>(&board, &[(own, 1.0)], BLOCK);
+    choose(&shared, 0);
+    let mut key = [vec![0.0; n], vec![0.0; n]];
+    for start in (0..n).step_by(BLOCK) {
+        song(&mut keyed, &input, start, BLOCK, &[], &mut key);
+    }
+    assert!(key[0].iter().any(|x| *x != 0.0), "no pulse in it");
+    let input = &input[..P::INFO.audio_in as usize];
+    let keys = (0..spec.keys * spec.key_in).map(|ch| key[ch as usize % 2].clone());
+    let routed: Vec<Vec<f32>> = input.iter().cloned().chain(keys).collect();
+    let hear = setting::<P>(kit::KEY_HEAR);
+    for heard in [None, hear]
+        .into_iter()
+        .take(1 + usize::from(hear.is_some()))
+    {
+        let on: Vec<(usize, f64)> = setting::<P>("key")
+            .into_iter()
+            .chain(heard)
+            .map(|index| (index, 1.0))
+            .collect();
+        let (_a, mut by_host) = seated::<P>(&board, &on, BLOCK);
+        let sends = (0..spec.keys as usize).map(|k| (sent + k, 1.0));
+        let set = [on.clone(), sends.collect()].concat();
+        let (taker, mut by_pulse) = seated::<P>(&board, &set, BLOCK);
+        (0..spec.keys as usize).for_each(|k| choose(&taker, k));
+        let mut want = [vec![0.0; n], vec![0.0; n]];
+        let mut out = [vec![0.0; n], vec![0.0; n]];
+        let mut made = 0;
+        for start in (0..n).step_by(BLOCK) {
+            song(&mut by_host, &routed, start, BLOCK, &[], &mut want);
+            made += allocations(|| song(&mut by_pulse, input, start, BLOCK, &[], &mut out));
+        }
+        assert_eq!(made, 0, "allocations or frees while it is made");
+        let what = if heard.is_some() { "heard" } else { "followed" };
+        assert!(want == out, "{what}, a pulse is not what a routed one is");
+    }
+}
+
 /// A plugin with a sidechain told to wait for one that is sent
 /// (`kit::send::WAIT_KEY`) says how long, and is worked by it exactly
 /// as by a routed one though the host runs the sender second. One at
@@ -1916,9 +2084,10 @@ pub fn the_guard_keeps_the_bass_in_the_middle<P: Plugin>() {
     );
 }
 
-/// A plugin with that guard has both its slopes (`kit::sides_slope`)
+/// A plugin with that guard has all its slopes (`kit::sides_slope`)
 /// and each falls as fast as it says: an octave under the corner the
-/// sides are 14 dB down at the first and 24.6 at the second, the middle
+/// sides are 14 dB down at the first, 24.6 at the second and 48.2 at the
+/// third, the middle
 /// is as loud as it went in, and the two halves are turned alike, so
 /// nothing leaks from one side to the other but by level. Which slope
 /// it starts at is the first: a song from before there were two sounds
@@ -1946,7 +2115,7 @@ pub fn the_guard_falls_as_fast_as_it_says<P: Plugin>() {
         (0..n).map(|i| 0.4 * turn(i).sin() as f32).collect(),
         vec![0.0; n],
     ];
-    for (at, want) in [(0.0, -13.98), (1.0, -24.61)] {
+    for (at, want) in [(0.0, -13.98), (1.0, -24.61), (2.0, -48.19)] {
         let mut runner = Runner::<P>::new(RATE, 256);
         for &index in &rest {
             runner.params[index] = params[index].normalized(0.0);
@@ -1979,6 +2148,219 @@ pub fn the_guard_falls_as_fast_as_it_says<P: Plugin>() {
             "at {said} the halves are turned {apart:.1} degrees apart"
         );
     }
+}
+
+/// A plugin with that guard puts what it takes into the middle where it
+/// is asked to (`kit::sides_makeup`), and lets it be heard by itself. A
+/// bass on the left alone, and one that is opposite on the two sides,
+/// are at all of it as strong over both sides as they came in, with
+/// next to nothing left on the sides; at none of it, where it starts,
+/// the second is gone. Asked for alone, what is taken is what was on
+/// the sides, and nothing of the middle. The plugin's own work is taken
+/// out with Mix at nought; an instrument, which has none, is held to
+/// having the setting.
+pub fn the_guard_gives_back_what_it_takes<P: Plugin>() {
+    let Some(guard) = setting::<P>(kit::SIDES_FROM) else {
+        return;
+    };
+    let makeup = setting::<P>(kit::SIDES_MAKEUP)
+        .expect("it has the guard for bass on the sides and no makeup for what it takes");
+    let params = Spec::of::<P>().params;
+    assert_eq!(params[makeup].default, 0.0, "the makeup starts at some");
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let rest: Vec<usize> = std::iter::once(mix).chain(levels).collect();
+    let n = RATE as usize;
+    // The power of the middle and of the sides over the second half.
+    let powers = |x: &[Vec<f32>]| {
+        [1.0, -1.0].map(|sign| {
+            let half = |i: usize| ((x[0][i] + sign * x[1][i]) * 0.5) as f64;
+            (n / 2..n).map(|i| half(i).powi(2)).sum::<f64>()
+        })
+    };
+    let run = |(left, right): (f32, f32), amount: f64, alone: bool| {
+        let low = |i: usize| 0.4 * (std::f32::consts::TAU * 40.0 * i as f32 / RATE).sin();
+        let input = [left, right].map(|by| (0..n).map(|i| by * low(i)).collect::<Vec<f32>>());
+        let mut runner = Runner::<P>::new(RATE, 256);
+        let scope = std::sync::Arc::new(kit::Scope::default());
+        runner.watch(scope.clone());
+        for &index in &rest {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        runner.params[guard] = params[guard].normalized(200.0);
+        runner.params[makeup] = params[makeup].normalized(amount);
+        let mut once = || {
+            // An editor asks again every second.
+            scope.hear(if alone { kit::HEARS_GUARD << 8 | 1 } else { 0 });
+            runner.render(&input, n, 256)
+        };
+        once();
+        let ([mid_in, side_in], [mid, side]) = (powers(&input), powers(&once()));
+        let db = |x: f64| 10.0 * (x / (mid_in + side_in)).max(1e-12).log10();
+        [db(mid + side), db(mid), db(side)]
+    };
+    for (stand, named) in [((1.0, 0.0), "on the left"), ((0.7, -0.7), "opposite")] {
+        let [both, _, side] = run(stand, 100.0, false);
+        assert!(
+            both.abs() < 0.5,
+            "a bass {named} is {both:.1} dB from what it was with all of it made up"
+        );
+        assert!(
+            side < -20.0,
+            "a bass {named} is still at {side:.1} dB on the sides"
+        );
+    }
+    let [both, ..] = run((0.7, -0.7), 0.0, false);
+    assert!(
+        both < -20.0,
+        "with none made up what was taken is there: {both:.1} dB"
+    );
+    let [_, mid, side] = run((1.0, 0.0), 0.0, true);
+    assert!(
+        (side + 3.01).abs() < 0.5 && mid < -60.0,
+        "what is taken, heard alone: the sides at {side:.1} dB and the middle at {mid:.1}"
+    );
+}
+
+/// A plugin with that guard lets an editor see what goes into it
+/// (`Block::guarded`), so that what it takes can be drawn: a bass on the
+/// left alone is half on the sides there, whatever is left of it going
+/// out. With the guard off, and in a render, nothing is kept.
+pub fn what_the_guard_takes_can_be_seen<P: Plugin>() {
+    let Some(guard) = setting::<P>(kit::SIDES_FROM) else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let params = Spec::of::<P>().params;
+    let n = RATE as usize;
+    let low = |i: usize| 0.4 * (std::f32::consts::TAU * 40.0 * i as f32 / RATE).sin();
+    let input = [(0..n).map(low).collect::<Vec<f32>>(), vec![0.0; n]];
+    let seen = |hz: f64| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        let scope = std::sync::Arc::new(kit::Scope::default());
+        runner.watch(scope.clone());
+        for index in ["mix", "output", "gain_in"]
+            .into_iter()
+            .filter_map(setting::<P>)
+        {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        runner.params[guard] = params[guard].normalized(hz);
+        runner.render(&input, n, 256);
+        let (mut mid, mut side) = (Vec::new(), Vec::new());
+        scope.guarded.read(&mut mid, &mut side);
+        let power = |x: &[f32]| x.iter().map(|v| (*v as f64).powi(2)).sum::<f64>();
+        (scope.guarded.written(), power(&mid), power(&side))
+    };
+    let (written, mid, side) = seen(200.0);
+    assert!(
+        written >= n as u64 / 2,
+        "what goes into the guard is not seen: MidSide::watch is given nothing"
+    );
+    let share = side / (mid + side).max(1e-12);
+    assert!(
+        (share - 0.5).abs() < 0.05,
+        "a bass on the left is seen going into the guard with {share:.2} of it on the sides"
+    );
+    assert_eq!(seen(0.0).0, 0, "something is kept with the guard off");
+}
+
+/// A plugin that bends the sound between filters (`kit::oversampling`)
+/// has the soonest ones as well (`kit::filters`), off as it opens. With
+/// them it tells the host it is 30 samples sooner or more, asks to be
+/// started again when they are chosen, and is no sooner in a render,
+/// which has the time. And it is as late as it says: with nothing of it
+/// in the Mix what comes out is what went in, late by that, sample for
+/// sample, and as it opens it is as loud as with the others.
+pub fn the_least_delay_is_told_and_the_sound_stays_in_line<P: Plugin>() {
+    if setting::<P>("oversampling").is_none() {
+        return;
+    }
+    let filters = setting::<P>(kit::FILTERS)
+        .expect("it bends the sound and has no way to do it with the least delay");
+    let params = Spec::of::<P>().params;
+    assert_eq!(
+        params[filters].default, 0.0,
+        "it opens with the least delay"
+    );
+    let start = |soon: f64, rendering: bool| {
+        let mut runner = Runner::<P>::new(RATE, 256);
+        runner.set_rendering(rendering);
+        runner.params[filters] = params[filters].normalized(soon);
+        runner.settle();
+        runner
+    };
+    let late = |soon: f64, rendering: bool| start(soon, rendering).latency();
+    assert!(
+        late(1.0, false) + 30 <= late(0.0, false),
+        "with the least delay it is {} samples late for {}",
+        late(1.0, false),
+        late(0.0, false)
+    );
+    assert_eq!(late(1.0, true), late(0.0, true), "a render is not as late");
+    let mut settings: Vec<f64> = params.iter().map(|p| p.default_norm()).collect();
+    let before = P::latency_key(&settings);
+    settings[filters] = params[filters].normalized(1.0);
+    assert_ne!(
+        before,
+        P::latency_key(&settings),
+        "the host never hears of it"
+    );
+
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let input = wide(RATE);
+    let n = input[0].len();
+    let dry = {
+        let mut runner = start(1.0, false);
+        let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+        for index in std::iter::once(mix).chain(levels) {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        for (index, plain) in past_the_mix::<P>() {
+            runner.params[index] = params[index].normalized(plain);
+        }
+        runner.settle();
+        let late = runner.latency() as usize;
+        let out = runner.render(&input, n, 256);
+        (0..2)
+            .flat_map(|ch| (n / 2..n).map(move |i| (ch, i)))
+            .fold(0.0f32, |off, (ch, i)| {
+                off.max((out[ch][i] - input[ch][i - late]).abs())
+            })
+    };
+    assert!(
+        dry < 1e-6,
+        "with no Mix it is not as late as it says: off by {dry}"
+    );
+    let loud = |soon: f64| {
+        let mut runner = start(soon, false);
+        runner.render(&input, n, 256);
+        let out = runner.render(&input, n, 256);
+        let power: f64 = out
+            .iter()
+            .take(2)
+            .flatten()
+            .map(|x| (*x as f64).powi(2))
+            .sum();
+        10.0 * power.max(1e-12).log10()
+    };
+    let off = loud(1.0) - loud(0.0);
+    assert!(
+        off.abs() < 0.2,
+        "with the least delay it is {off:.2} dB louder"
+    );
 }
 
 /// Loaded through each format's own front door, it describes itself as
@@ -2188,4 +2570,47 @@ fn held_as_it_is<P: Plugin, D: Direct>(
     let another = library.make(id).expect("another");
     another.open(&saved).expect("it opens with what was saved");
     assert_eq!(another.save().expect("and saves it"), saved);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tail_is_held_to_the_sound_or_the_notes_whichever_it_is_fed() {
+        let said = |audio_in, midi_in| Info {
+            audio_in,
+            midi_in,
+            ..*Keyed::INFO
+        };
+        // What the sound costs, what it costs idle, and the most.
+        for (what, info, loud, idle, most) in [
+            ("an effect", said(2, false), 0.01, 0.001, 0.03),
+            (
+                "an effect that takes notes",
+                said(2, true),
+                0.01,
+                0.001,
+                0.03,
+            ),
+            (
+                "an instrument by its idling",
+                said(0, true),
+                0.01,
+                0.001,
+                0.006,
+            ),
+            (
+                "an instrument by its notes",
+                said(0, true),
+                0.01,
+                0.009,
+                0.01,
+            ),
+            ("next to nothing", said(2, false), 0.0001, 0.0001, 0.002),
+        ] {
+            let got = most_of_a_tail(&info, loud, || idle);
+            assert!((got - most).abs() < 1e-12, "{what}: {got}");
+        }
+    }
 }

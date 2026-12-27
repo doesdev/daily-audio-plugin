@@ -12,8 +12,8 @@ use clap_sys::ext::render::{
     CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, clap_plugin_render, clap_plugin_render_mode,
 };
 use clap_sys::ext::track_info::{
-    CLAP_EXT_TRACK_INFO, CLAP_EXT_TRACK_INFO_COMPAT, CLAP_TRACK_INFO_HAS_TRACK_NAME,
-    clap_host_track_info, clap_plugin_track_info, clap_track_info,
+    CLAP_EXT_TRACK_INFO, CLAP_EXT_TRACK_INFO_COMPAT, CLAP_TRACK_INFO_HAS_TRACK_COLOR,
+    CLAP_TRACK_INFO_HAS_TRACK_NAME, clap_host_track_info, clap_plugin_track_info, clap_track_info,
 };
 use clap_sys::host::clap_host;
 use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
@@ -90,7 +90,16 @@ impl Core {
             return;
         };
         let mut info: clap_track_info = unsafe { std::mem::zeroed() };
-        if !unsafe { get(host, &mut info) } || info.flags & CLAP_TRACK_INFO_HAS_TRACK_NAME == 0 {
+        if !unsafe { get(host, &mut info) } {
+            return;
+        }
+        if info.flags & CLAP_TRACK_INFO_HAS_TRACK_COLOR != 0 {
+            let [red, green, blue] =
+                [info.color.red, info.color.green, info.color.blue].map(u32::from);
+            let links = &self.shared.scope().links;
+            links.set_colour(Some(red << 16 | green << 8 | blue));
+        }
+        if info.flags & CLAP_TRACK_INFO_HAS_TRACK_NAME == 0 {
             return;
         }
         // Whatever the host wrote, it ends inside the buffer.
@@ -680,8 +689,10 @@ unsafe extern "C" fn process<P: Plugin>(
     }
     exchange(core, process.in_events, process.out_events);
     runner.hear(&core.shared);
-    // Notes are only for a plugin that asked for them.
-    for midi in keys(process.in_events).filter(|_| core.spec.info.midi_in) {
+    // Notes are only for a plugin that asked for them, or one whose
+    // sidechain can be made of them.
+    let hears = core.spec.info.midi_in || core.spec.keys > 0;
+    for midi in keys(process.in_events).filter(|_| hears) {
         runner.push(midi);
     }
 

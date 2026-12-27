@@ -32,13 +32,13 @@ An instrument or module that runs a dripping faucet's mass and spring, or any mo
 
 - **The picture**: exceeds. The whole tree of the faucet's rhythms by Unrest, worked out by the sound's own sums, with the pattern of the setting now laid on the Rate and the drop at the tap. Droplets draws its drops and bars, which says where a note falls next and not what a setting does to the rhythm.
 - **Precision**: meets. Every value can be typed, dragged finely and set back with one gesture.
-- **Compare and recover**: meets, as Pendulate does, and forgotten when the editor closes, as the kit is.
+- **Compare and recover**: meets, as Pendulate does, and both are saved with the project.
 - **Explains itself**: meets, and the picture names the pattern.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look, purple for what is held.
 - **Presets**: under. Fourteen, where Pendulate has over two hundred.
 
-Under the bar, as the kit is: A and B and the undo history are forgotten when the editor is closed, and there is no modulation.
+Under the bar, as the kit is: there is no modulation.
 
 Under the bar in itself:
 

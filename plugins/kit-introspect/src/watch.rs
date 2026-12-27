@@ -11,9 +11,10 @@ use crate::capture::{self, Capture, State};
 use crate::ends::{Ends, Tap};
 use crate::found::{Found, Heard, found};
 use crate::live::Live;
+use crate::mine::{self, Coming, Mine};
 use crate::moves::{Listened, Moves, Stand};
 use crate::said;
-use crate::trials::{ALOUD, Copied, How, Trials, all};
+use crate::trials::{ALOUD, Copied, Deep, How, Job, Trials, all};
 use crate::{FOLLOW, HALVES, KitIntrospect, LEVELS, LOOK_BACK, TEST_LEVEL, TONE};
 use crate::{VIEW, WAVE};
 use kit::look::{About, Cost, Look};
@@ -92,6 +93,13 @@ struct Wishes {
     /// Only what it changes is to be heard of what is looked at. The
     /// page says so for as long as it is wanted.
     differs: Option<Wants>,
+    /// Which of the longest tests the page shows.
+    deep: Option<Deep>,
+    /// A sound of the person's own, one on its way, and whether what is
+    /// read is read of it and not of the music.
+    coming: Option<Coming>,
+    mine: Option<Arc<Mine>>,
+    reads_mine: bool,
 }
 
 #[derive(Default)]
@@ -183,6 +191,27 @@ impl Side for Watch {
                     Wants::AsItIs
                 };
                 wishes.differs = on.then_some(how);
+            }
+            if let Some(deep) = said.get("deep") {
+                wishes.deep = match deep.as_str() {
+                    Some("map") => Some(Deep::Map),
+                    Some("scan") => Some(Deep::Scan),
+                    _ => None,
+                };
+            }
+            if let Some(mine) = said.get("mine") {
+                wishes.coming = Coming::of(mine);
+                if mine.is_null() {
+                    wishes.mine = None;
+                }
+            }
+            if let Some(part) = said["mine_part"].as_str()
+                && let Some(mine) = wishes.coming.as_mut().and_then(|all| all.more(part))
+            {
+                (wishes.mine, wishes.coming) = (Some(Arc::new(mine)), None);
+            }
+            if let Some(on) = said["reads_mine"].as_bool() {
+                wishes.reads_mine = on;
             }
             if let Some(it) = said.get("look") {
                 wishes.pick = Some((uid(it).unwrap_or(0), uid(&said["of"]).unwrap_or(0)));
@@ -279,6 +308,8 @@ struct Target {
     was_late: Option<f64>,
     // Whether it was last asked to play only what it changes.
     differs: bool,
+    // What became of the person's own sound.
+    mine: Option<mine::Heard>,
 }
 
 impl Target {
@@ -302,6 +333,7 @@ impl Target {
             moves: Moves::default(),
             was_late: None,
             differs: false,
+            mine: None,
         })
     }
 }
@@ -339,6 +371,8 @@ struct Eye {
     home: Option<PathBuf>,
     picked: Option<Picked>,
     held: Option<Value>,
+    mine: Option<Arc<Mine>>,
+    reads_mine: bool,
     target: Option<Target>,
     strip: Option<Strip>,
     // What was last said of each thing, so as not to say it again.
@@ -356,6 +390,8 @@ impl Eye {
             home,
             picked: None,
             held: None,
+            mine: None,
+            reads_mine: false,
             target: None,
             strip: None,
             told: HashMap::new(),
@@ -376,7 +412,7 @@ impl Eye {
 
     /// One turn. Gives back how long to rest before the next.
     fn turn(&mut self) -> Duration {
-        let (settings, pick, due, differs) = {
+        let (settings, pick, due, differs, deep) = {
             let mut wishes = held(&self.common.wishes);
             let open = wishes.page.is_some_and(|at| at.elapsed() < SHUT);
             if !open {
@@ -392,6 +428,8 @@ impl Eye {
             }
             self.picked.clone_from(&wishes.picked);
             self.held.clone_from(&wishes.held);
+            self.mine.clone_from(&wishes.mine);
+            self.reads_mine = wishes.reads_mine;
             let settings = match wishes.settings.is_empty() {
                 true => KitIntrospect::PARAMS
                     .iter()
@@ -404,6 +442,7 @@ impl Eye {
                 wishes.pick.take(),
                 std::mem::take(&mut wishes.due),
                 wishes.differs,
+                wishes.deep,
             )
         };
         let mut here: Vec<Ours> = self.others.here().iter().map(ours).collect();
@@ -428,7 +467,8 @@ impl Eye {
         for one in due {
             self.act(one, &set);
         }
-        self.test(&set);
+        self.keep_mine(set(HALVES) > 0.5);
+        self.test(&set, deep);
         self.tell_who(&here[..open], it.as_ref());
         if self.last_strip.elapsed() >= TELLS * 3 {
             self.last_strip = Instant::now();
@@ -521,7 +561,7 @@ impl Eye {
                 target.trials.stop();
             }
             self.target = (uid != 0).then(|| Target::new(uid)).flatten();
-            for kind in ["live", "test", "moves", "found"] {
+            for kind in ["live", "test", "deep", "moves", "found", "mine"] {
                 self.told.remove(kind);
             }
         }
@@ -720,6 +760,44 @@ impl Eye {
         }
     }
 
+    // The person's own sound: tried when there is a new one, read once
+    // it has been, and told of.
+    fn keep_mine(&mut self, halves: bool) {
+        let mine = self.mine.clone();
+        let mut said = json!({ "mine": mine.as_ref().map(|mine| mine.said()) });
+        if let Some(target) = &mut self.target {
+            // A copy runs at the rate the host does.
+            let rate = target.look.rate() as f64;
+            let other = mine.as_ref().is_some_and(|mine| mine.rate != rate);
+            let mine = mine.filter(|_| !other);
+            let is = |a: &Option<Arc<Mine>>, b: &Option<Arc<Mine>>| match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            };
+            if !is(&target.trials.mine, &mine) {
+                target.trials.try_mine(mine.clone());
+                target.mine = None;
+            }
+            if let Some((of, back, late)) = target.trials.came.take() {
+                target.mine = Some(mine::Heard::new(of, &back, late, halves));
+            }
+            if let Some(heard) = &mut target.mine {
+                heard.halves(halves);
+            }
+            said["read"] = json!(target.mine.is_some());
+            said["rate"] = json!(rate);
+            said["other_rate"] = json!(other);
+        }
+        self.tell("mine", said);
+    }
+
+    // What is read of: the music, or the person's own sound.
+    fn reads(&self) -> Option<&Live> {
+        let target = self.target.as_ref()?;
+        let mine = target.mine.as_ref().filter(|_| self.reads_mine);
+        mine.map(|heard| &heard.live).or(target.live.as_ref())
+    }
+
     // What the tests can be put through: a copy of the one, of each of
     // a chain that is all ours, or nothing without being heard.
     fn copies(&self) -> Option<Vec<Copied>> {
@@ -767,8 +845,9 @@ impl Eye {
             }
             _ => None,
         };
+        let mine = target.trials.mine.as_ref().map(|_| Job::Mine);
         let jobs = match &how {
-            How::Copies(_) => all(),
+            How::Copies(_) => mine.into_iter().chain(all()).collect(),
             How::Aloud(_) => ALOUD.to_vec(),
         };
         target.trials.start(how, &jobs, rate, set(TEST_LEVEL));
@@ -778,8 +857,9 @@ impl Eye {
         (target.began, target.stood, target.moved) = (Instant::now(), false, None);
     }
 
-    fn test(&mut self, set: &impl Fn(usize) -> f64) {
+    fn test(&mut self, set: &impl Fn(usize) -> f64, deep: Option<Deep>) {
         let copies = self.copies();
+        let whole = copies.clone();
         let Some(target) = &mut self.target else {
             return;
         };
@@ -805,6 +885,9 @@ impl Eye {
             if stale && rested && !aloud {
                 due = Some(copies);
             }
+        } else if target.trials.mine.is_some() && !target.trials.began() {
+            // Nothing tests by itself, but a sound was given to be.
+            due = whole;
         }
         if let Some(copies) = due {
             self.start(How::Copies(copies), set);
@@ -815,6 +898,9 @@ impl Eye {
         let Some(live) = &mut target.live else {
             return;
         };
+        if let Some(deep) = deep {
+            target.trials.want(deep);
+        }
         let news = target.trials.tend(live);
         let mut moves = false;
         if !target.stood
@@ -896,7 +982,7 @@ impl Eye {
     // Keeps the lines as they are now, to hold others against.
     fn hold(&mut self, on: bool) {
         let now = self.target.as_ref().filter(|_| on).map(|target| {
-            let live = target.live.as_ref().filter(|live| live.told());
+            let live = self.reads().filter(|live| live.told());
             json!({
                 "label": self.label(),
                 "gain": live.map(|live| said::all(2, live.gain())),
@@ -1048,11 +1134,13 @@ impl Eye {
         let Some(target) = &self.target else {
             return;
         };
-        let Some(live) = &target.live else {
+        let Some(live) = self.reads() else {
             return;
         };
+        let mine = self.reads_mine && target.mine.is_some();
         let (ends, cost) = (target.ends.as_ref(), self.cost());
         let mut said = json!({
+            "mine": mine,
             "loudness": live.loudness().map(|db| said::to(1, db as f64)),
             "true_peaks": live.true_peaks().map(|db| said::to(1, db as f64)),
             "said_late_ms": said::to(3, target.look.late() as f64 * 1000.0 / live.rate),
@@ -1086,7 +1174,7 @@ impl Eye {
         let Some(target) = &self.target else {
             return Vec::new();
         };
-        let heard = target.live.as_ref().map(|live| Heard {
+        let heard = self.reads().map(|live| Heard {
             loudness: live.loudness(),
             true_peaks: live.true_peaks(),
             no_number: live.no_number,
@@ -1107,6 +1195,9 @@ impl Eye {
         said["now"] = json!(now);
         said["trouble"] = json!(target.trials.trouble);
         self.tell("test", said);
+        let test = &self.target.as_ref().expect("as above").trials.readings;
+        let deep = json!({ "map": said::map(&test.map), "scan": said::scan(&test.scan) });
+        self.tell("deep", deep);
     }
 
     fn tell_moves(&mut self) {
@@ -1246,7 +1337,12 @@ impl Eye {
                 "curves": live.told()
                     .then(|| live.curves().iter().map(said::curve).collect::<Vec<_>>()),
             })),
-            "test": test.swept.as_ref().map(|_| said::readings(test)),
+            "test": test.swept.as_ref().map(|_| {
+                let mut said = said::readings(test);
+                said["map"] = said::map(&test.map);
+                said["scan"] = said::scan(&test.scan);
+                said
+            }),
             "held": self.held,
             "moves": moves,
             "found": said::found(&self.found()),

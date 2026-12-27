@@ -2,7 +2,8 @@
 
 use super::editor;
 use super::host::{Host, WHO, Who};
-use super::runs::{Events, Runs};
+use super::library::said;
+use super::runs::{Events, Runs, Tongue};
 use crate::held::{Asked, Holds, Owned, Setting};
 use crate::runs::{Moved, Plays, Shape};
 use crate::{Refused, marks, words};
@@ -19,6 +20,7 @@ use clap_sys::plugin::clap_plugin;
 use clap_sys::stream::{clap_istream, clap_ostream};
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::rc::Rc;
+use std::sync::Arc;
 
 // The plugin and its host, which both halves have.
 pub struct Made {
@@ -63,6 +65,7 @@ impl crate::held::Made for Made {
 pub struct Held {
     owned: Owned<Made>,
     shape: Shape,
+    tongue: Tongue,
 }
 
 impl Held {
@@ -80,14 +83,22 @@ impl Held {
         let mut held = Self {
             owned: Owned::new(Made { plugin, host }),
             shape: Shape::default(),
+            tongue: Tongue::Bytes,
         };
         let init = held.raw().init.ok_or(Refused::WouldNotStart)?;
         // One that says no is let go as `held` is.
         if !unsafe { init(plugin) } {
             return Err(Refused::WouldNotStart);
         }
-        held.shape = held.asked_shape();
+        let tongue = held.asked_tongue();
+        held.shape = held.asked_shape(tongue.is_some());
+        held.tongue = tongue.unwrap_or(Tongue::Bytes);
         Ok(held)
+    }
+
+    pub fn is_listed_an_instrument(&self) -> bool {
+        let words = unsafe { self.raw().desc.as_ref() };
+        words.is_some_and(|words| unsafe { said(words) }.is_instrument())
     }
 
     fn made(&self) -> &Made {
@@ -107,8 +118,8 @@ impl Held {
     }
 
     // How many channels each of its ports has, the main ones first.
-    fn asked_shape(&self) -> Shape {
-        let ports = |is_input: bool| -> Vec<usize> {
+    fn asked_shape(&self, midi: bool) -> Shape {
+        let ports = |is_input: bool| -> Vec<(usize, bool)> {
             let Some(ext) = self.extension::<clap_plugin_audio_ports>(CLAP_EXT_AUDIO_PORTS) else {
                 return Vec::new();
             };
@@ -119,25 +130,41 @@ impl Held {
                 .map(|k| {
                     let mut info: clap_audio_port_info = unsafe { std::mem::zeroed() };
                     match unsafe { get(self.at(), k, is_input, &mut info) } {
-                        true => info.channel_count as usize,
-                        false => 0,
+                        true => (
+                            info.channel_count as usize,
+                            info.flags & CLAP_AUDIO_PORT_IS_MAIN != 0,
+                        ),
+                        false => (0, false),
                     }
                 })
                 .collect()
         };
+        let ins = ports(true);
+        // An effect whose maker forgot to say which is the main one has
+        // it first all the same.
+        let no_main = ins.first().is_some_and(|(_, main)| !main) && self.is_listed_an_instrument();
+        let channels = |ports: Vec<(usize, bool)>| ports.into_iter().map(|(n, _)| n).collect();
         Shape {
-            ins: ports(true),
-            outs: ports(false),
-            midi: self.takes_midi().unwrap_or(false),
+            ins: channels(ins),
+            outs: channels(ports(false)),
+            midi,
+            no_main,
         }
     }
 
-    fn takes_midi(&self) -> Option<bool> {
+    // How it is told of notes, if it can be. Three bytes say more than
+    // the format's own do, which are notes and no controllers.
+    fn asked_tongue(&self) -> Option<Tongue> {
         let ext = self.extension::<clap_plugin_note_ports>(CLAP_EXT_NOTE_PORTS)?;
         let mut info: clap_note_port_info = unsafe { std::mem::zeroed() };
         let has = unsafe { ext.count?(self.at(), true) } > 0
             && unsafe { ext.get?(self.at(), 0, true, &mut info) };
-        Some(has && info.supported_dialects & CLAP_NOTE_DIALECT_MIDI != 0)
+        let knows = |dialect| has && info.supported_dialects & dialect != 0;
+        match () {
+            () if knows(CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE) => Some(Tongue::Bytes),
+            () if knows(CLAP_NOTE_DIALECT_CLAP) => Some(Tongue::Own),
+            () => None,
+        }
     }
 
     fn flush(&self) -> Vec<Moved> {
@@ -154,13 +181,17 @@ impl Held {
 }
 
 impl Holds for Held {
+    fn of_library(&mut self, lives: Arc<()>) {
+        self.owned.of_library(lives);
+    }
+
     fn shape(&self) -> Shape {
         self.shape.clone()
     }
 
     fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused> {
         self.owned.start(rate, block)?;
-        let runs = Runs::new(self.owned.made().clone(), &self.shape, rate);
+        let runs = Runs::new(self.owned.made().clone(), &self.shape, self.tongue, rate);
         Ok(Box::new(runs))
     }
 
