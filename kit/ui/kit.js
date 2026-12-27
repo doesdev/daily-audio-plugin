@@ -808,12 +808,13 @@ export const spectrum = (samples) => {
 
 // What a setting says of itself beside its name: the controller it has
 // learned, that it is waiting for one, that presets leave it alone.
-export const tagFor = (id, learn, locked) => {
+export const tagFor = (id, learn, locked, alone = false) => {
   const cc = learn?.map[id]
   const said = [
     learn?.waiting === id ? 'move a controller' : null,
     cc == null ? null : `CC ${cc}`,
-    locked ? 'locked' : null
+    locked ? 'locked' : null,
+    alone ? 'alone' : null
   ].filter(Boolean)
   return said.length ? ` (${said.join(', ')})` : ''
 }
@@ -1651,8 +1652,8 @@ export const reduce = (state, msg) => {
     return { ...state, learn: { waiting: msg.waiting, map: msg.map ?? {} } }
   }
   if (msg.type === 'links') {
-    const { me, groups = {}, keeps = [], peers = [] } = msg
-    return { ...state, links: { me, groups, keeps, peers } }
+    const { me, groups = {}, keeps = [], alone = [], peers = [] } = msg
+    return { ...state, links: { me, groups, keeps, alone, peers } }
   }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
@@ -2746,6 +2747,8 @@ export const ICONS = {
   // A dot with sound going out from it one way.
   send: 'M4.96 10a.9.9 0 1 0 1.8 0a.9.9 0 1 0-1.8 0M9.36 6.500a5 5 0 0 1 0 7' +
     'M12.560 4a8.500 8.500 0 0 1 0 12',
+  alone: 'M9 6.5l1.2-1.2a3 3 0 0 1 4.3 4.3L13.3 11M11 ' +
+    '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9M4 4l12 12',
   link: 'M8.5 11.5l3-3M9 6.5l1.2-1.2a3 3 0 0 1 4.3 4.3L13.3 11M11 ' +
     '13.5l-1.2 1.2a3 3 0 0 1-4.3-4.3L6.7 9'
 }
@@ -2943,7 +2946,8 @@ const marked = (el, handle, ui, tag) => {
   const show = () => {
     const { learn, links } = store.get()
     const locked = session.isLocked(handle.index)
-    const said = tagFor(handle.row.id, learn, locked)
+    const alone = isAlone(ui, handle)
+    const said = tagFor(handle.row.id, learn, locked, alone)
     el.toggleAttribute('data-linked',
       linkedTo(links, [handle.row]).length > 0)
     const flag = (name, on) => {
@@ -2951,6 +2955,7 @@ const marked = (el, handle, ui, tag) => {
       else delete el.dataset[name]
     }
     flag('locked', locked)
+    flag('alone', alone)
     flag('learning', learn?.waiting === handle.row.id)
     if (tag) tag.textContent = said
     else if (said) el.setAttribute('aria-description', said.trim())
@@ -3045,6 +3050,9 @@ const keyed = (el, handle, type) => {
 const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
   const along = (event) => (upright ? -event.clientY : event.clientX)
   let from = null
+  // Whether Alt was down as this drag began, on a linked setting: it
+  // moves without the others for as long as it is held.
+  let alone = false
   const hold = (on) => {
     if (on) mark.dataset.held = 'true'
     else delete mark.dataset.held
@@ -3055,6 +3063,9 @@ const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
     from = dragFrom(handle.value, along(event))
     el.setPointerCapture(event.pointerId)
     hold(true)
+    alone = Boolean(event.altKey && ui && !handle.own &&
+      canGoAlone(ui.store.get().links, handle.row) && !isAlone(ui, handle))
+    if (alone) goAlone(handle, true)
     handle.begin()
   })
   el.addEventListener('pointermove', (event) => {
@@ -3069,6 +3080,8 @@ const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
     from = null
     hold(false)
     handle.end()
+    if (alone) goAlone(handle, false)
+    alone = false
   }
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
@@ -3959,7 +3972,8 @@ const settingMenu = (handle, type, ui, at) => {
       'learn', '', () => post({ type: 'learn', id: waiting ? null : row.id })],
     learn && cc != null && [`Forget controller ${cc}`, 'close', '',
       () => post({ type: 'forget', id: row.id })],
-    hosts && linkItem(ui, row.title, [handle])
+    hosts && linkItem(ui, row.title, [handle]),
+    hosts && aloneItem(ui, handle)
   ], at, 0, () => {
     stop?.()
     if (offered) post({ type: 'host-menu', id: null })
@@ -4344,6 +4358,31 @@ export const linkState = (links, rows, peer) => {
 export const linkedTo = (links, rows) => (links?.peers ?? [])
   .filter((peer) => linkState(links, rows, peer).tied.length)
 
+// Whether a linked setting can be moved without the others: each then
+// has a distance to keep, which a choice has none of and an instance
+// from before such links knows nothing of.
+export const canGoAlone = (links, row) => {
+  const others = linkedTo(links, [row])
+  return row.kind !== 'list' && others.length > 0 &&
+    (links.keeps.includes(row.id) || others.every((peer) => peer.keeps))
+}
+
+const isAlone = (ui, { row }) =>
+  Boolean(ui.store.get().links?.alone.includes(row.id))
+
+// Has a linked setting move without the others, or with them again
+// from where it is now.
+const goAlone = ({ row, value }, on) =>
+  post({ type: 'alone', id: row.id, on, at: value })
+
+const aloneItem = (ui, handle) => {
+  if (!canGoAlone(ui.store.get().links, handle.row)) return null
+  const alone = isAlone(ui, handle)
+  return [alone ? 'Move with the others again' : 'Move this one alone',
+    alone ? 'link' : 'alone', alone ? '' : 'Alt drag',
+    () => goAlone(handle, !alone)]
+}
+
 // The menu's way in, where the host side can link at all.
 const linkItem = (ui, title, handles, back) => ui.store.get().links && [
   `Link ${title} with other instances`, 'link', '',
@@ -4353,7 +4392,7 @@ const linkItem = (ui, title, handles, back) => ui.store.get().links && [
 // The two kinds of link, and what each does.
 const LINK_WAYS = [
   ['Same value', 'What is linked stands at one value'],
-  ['Same distance', 'Each keeps its own distance from the others']
+  ['Same distance', 'Each keeps its own distance. Alt drag moves one alone']
 ]
 
 // The sheet turned over to who these settings are linked with: every

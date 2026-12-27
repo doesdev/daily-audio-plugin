@@ -1945,6 +1945,16 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   --link-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8.6 11.4a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9M11.4 8.6a2.8 2.8 0 0 0-4 0l-2.2 2.2a2.8 2.8 0 0 0 4 4l.9-.9'/%3E%3C/svg%3E");
 }
 
+/* While it moves without the others, its mark is struck through. */
+.kit-control[data-alone] .kit-title::after {
+  -webkit-mask-image: var(--alone-mark);
+  mask-image: var(--alone-mark);
+}
+
+:root {
+  --alone-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M13.4 10.6l1.4-1.4a2.8 2.8 0 0 0-4-4l-1.4 1.4M6.6 9.4l-1.4 1.4a2.8 2.8 0 0 0 4 4l1.4-1.4M4 4l12 12'/%3E%3C/svg%3E");
+}
+
 /* A tool or a window's button that is: a dot, as for a moved window. */
 .kit-tool[data-linked] { position: relative; }
 

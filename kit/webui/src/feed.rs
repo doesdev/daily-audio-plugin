@@ -118,7 +118,9 @@ pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
 /// controller. `tie` links a setting with the same one of the
 /// instance `peer`, and with `keeps` the two keep the distance between
 /// them where they would else be the same; `untie` takes that peer's out of the group, or
-/// with no peer this instance's own. `default` makes `plain` where a
+/// with no peer this instance's own. `alone` has a linked setting, which
+/// is `at` so much, move without the others while it is `on`, and off
+/// again it keeps the distance it was left at. `default` makes `plain` where a
 /// setting starts from now on, for this plugin or, with `reach` as
 /// `all`, for every DAP plugin. `hear` with an equaliser's `set`
 /// (`eq`, `pre` or `post`) and a `band` from one has that band heard
@@ -192,6 +194,15 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     scope.links.untie(index, key.unwrap_or(""), peer);
                 }
             }
+            (Some("alone"), Some(scope), Some(index)) => {
+                let at = msg.get("at").and_then(|at| at.as_f64());
+                let at = at.filter(|at| at.is_finite()).map(|at| at.clamp(0.0, 1.0));
+                match (msg.get("on").and_then(|on| on.as_bool()), at) {
+                    (Some(true), Some(at)) => scope.links.go_alone(index, &spec.params[index], at),
+                    (Some(false), Some(at)) => scope.links.go_with(index, at),
+                    _ => {}
+                }
+            }
             (Some("default"), Some(scope), Some(_)) => {
                 let plain = msg.get("plain").and_then(|p| p.as_f64());
                 let all = msg.get("reach").and_then(|r| r.as_str()) == Some("all");
@@ -232,8 +243,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             }
             (
                 Some(
-                    "learn" | "forget" | "tie" | "untie" | "default" | "hear" | "around" | "call"
-                    | "takes",
+                    "learn" | "forget" | "tie" | "untie" | "alone" | "default" | "hear" | "around"
+                    | "call" | "takes",
                 ),
                 _,
                 _,
@@ -821,6 +832,14 @@ mod tests {
         let msg = told().expect("told");
         assert_eq!(msg["keeps"], serde_json::json!([4]));
         assert_eq!(msg["groups"].as_object().unwrap().len(), 2);
+        // Moved alone, it is said to be until it is not.
+        assert!(hear(r#"{"type":"alone","id":4,"on":true,"at":0.5}"#));
+        assert!(hear(r#"{"type":"alone","id":9,"on":true,"at":0.5}"#));
+        assert_eq!(told().expect("told")["alone"], serde_json::json!([4]));
+        assert!(hear(r#"{"type":"alone","id":4,"on":false}"#));
+        assert!(scope.links.is_alone(0));
+        assert!(hear(r#"{"type":"alone","id":4,"on":false,"at":0.6}"#));
+        assert_eq!(told().expect("told")["alone"], serde_json::json!([]));
         assert!(hear(r#"{"type":"untie","id":4}"#));
         assert!(hear(r#"{"type":"untie","id":9}"#));
         // A default is taken as said; with nowhere to keep it, as here,

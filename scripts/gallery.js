@@ -948,6 +948,23 @@ export const SCENES = [
       ['away']
     ]
   },
+  // A linked setting that is moved without the others.
+  {
+    name: 'link-alone',
+    page: 'tone',
+    steps: [
+      ['tell', {
+        type: 'links',
+        me: '9',
+        groups: { 0: '700' },
+        keeps: [0],
+        alone: [0],
+        peers: [
+          { uid: '1', name: 'Undertow', keeps: true, keys: { drive: '700' } }
+        ]
+      }]
+    ]
+  },
   // A limiter's picture: as it opens, ten seconds long, and read at a
   // moment by pointing at it.
   { name: 'limit', page: 'limit', steps: LIMITED },

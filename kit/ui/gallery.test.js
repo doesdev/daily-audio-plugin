@@ -3296,6 +3296,70 @@ test('a link that keeps the distance is chosen where links are made, and said', 
   })
 })
 
+test('a linked setting moves alone from its menu, or for a drag with Alt', async (assert) => {
+  const told = structuredClone(LINKS)
+  told.peers.forEach((peer) => { peer.keeps = true })
+  const drive = `${key('drive')} .kit-scrub`
+  const item = (text) => ({ sel: '.kit-pop button', text })
+  const items = `[...document.querySelectorAll('.kit-pop button span')]
+    .map((el) => el.textContent)`
+  const alone = async (tab) => (await posted(tab))
+    .filter(({ type }) => type === 'alone')
+  await onGallery('tone', [['tell', told]], async (tab) => {
+    const value = () => tab.evaluate('window.kit.store.get().values[0]')
+    const start = await value()
+    await STEPS.menu(tab, [drive])
+    await click(tab, item('Move this one alone'))
+    assert.deepEqual(await alone(tab),
+      [{ type: 'alone', id: 0, on: true, at: start }])
+    await STEPS.tell(tab, [{ ...told, keeps: [0], alone: [0] }])
+    assert.is(await tab.evaluate(
+      `document.querySelector('${key('drive')}').dataset.alone`), 'true')
+    // Alone already, a drag with Alt leaves it so.
+    const at = await tab.evaluate(middle(drive))
+    const to = { ...at, x: at.x + 20 }
+    const drag = async (held) => {
+      await pointer(tab, 'mousePressed', at, held)
+      await pointer(tab, 'mouseMoved', to, held)
+      await pointer(tab, 'mouseReleased', to, held)
+    }
+    const ALT = 1
+    await drag(ALT)
+    assert.is((await alone(tab)).length, 1)
+    await STEPS.menu(tab, [drive])
+    await click(tab, item('Move with the others again'))
+    assert.deepEqual((await alone(tab)).at(-1),
+      { type: 'alone', id: 0, on: false, at: await value() })
+
+    // With it, the drag is told as alone from before it starts until
+    // after it ends, and says where it was left.
+    await STEPS.tell(tab, [{ ...told, keeps: [0] }])
+    const before = await value()
+    const from = (await posted(tab)).length
+    await drag(ALT)
+    const sent = (await posted(tab)).slice(from)
+    assert.is(types(sent), 'alone begin set end alone')
+    assert.is(sent[0].at, before)
+    assert.is(sent.at(-1).at, await value())
+    assert.false(sent.at(-1).on)
+    // And a plain drag is nothing of the kind.
+    await drag(0)
+    assert.is((await alone(tab)).length, 4)
+
+    // Not offered where one it is linked with could not keep its
+    // distance, nor for one that is linked to nothing.
+    const old = structuredClone(told)
+    old.peers[0].keeps = false
+    await STEPS.tell(tab, [old])
+    await STEPS.menu(tab, [drive])
+    assert.false((await tab.evaluate(items)).includes('Move this one alone'))
+    await STEPS.key(tab, ['Escape'])
+    await STEPS.tell(tab, [{ ...told, groups: {} }])
+    await STEPS.menu(tab, [drive])
+    assert.false((await tab.evaluate(items)).includes('Move this one alone'))
+  })
+})
+
 test('bypass and a whole window link as one, and the window says who with', async (assert) => {
   const told = structuredClone(LINKS)
   told.groups = { 20: '5', 21: '5' }

@@ -205,7 +205,8 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
 /// of each of its linked settings by id, and every other instance
 /// with the group of each of its settings by key. `keeps` is the ids of
 /// those whose link keeps its distance, and of a peer whether it knows
-/// of such links. Numbers this large go as text, since a page's numbers
+/// of such links; `alone` is those being moved without the others.
+/// Numbers this large go as text, since a page's numbers
 /// cannot hold them all.
 pub fn links(spec: &Spec, links: &kit::Links) -> String {
     let groups: serde_json::Map<String, Value> = spec
@@ -222,6 +223,13 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         .iter()
         .enumerate()
         .filter(|(i, _)| kit::link::keeps_distance(links.group(*i)))
+        .map(|(_, p)| p.id)
+        .collect();
+    let alone: Vec<u32> = spec
+        .params
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| links.is_alone(*i))
         .map(|(_, p)| p.id)
         .collect();
     let peers: Vec<Value> = links
@@ -247,6 +255,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         "me": links.uid().to_string(),
         "groups": groups,
         "keeps": keeps,
+        "alone": alone,
         "peers": peers,
     })
     .to_string()

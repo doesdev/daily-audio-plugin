@@ -23,13 +23,16 @@
 //! end's own value. So an end that has met the end of its range knows
 //! still how far off it belongs, and goes back there when there is
 //! room.
+//!
+//! An end can be moved alone (`Links::alone`): the others stay, and
+//! where it is put is its distance from then on.
 
 use crate::{BEGIN, END, SET, Shared};
 use crate::{Kind, Param, Spec};
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -120,6 +123,17 @@ const ASKED_FOR: Duration = Duration::from_secs(5);
 // How long a move is told again for, each time this instance says it
 // is here: twice more, in case the first telling was lost.
 const TOLD_FOR: Duration = Duration::from_millis(2500);
+
+// How long an end that was moved alone is waited for to be where it
+// was left, before it moves with the others again all the same. A host
+// brings a move round by way of its own, a block or more later.
+const COMES_ROUND: Duration = Duration::from_millis(1000);
+
+// How an end stands to its group: with it, moved alone, or moved alone
+// until it is where it was left.
+const WITH: u8 = 0;
+const ALONE: u8 = 1;
+const LEFT: u8 = 2;
 
 // Whether a move is told again: it was put at `put` this long ago, and
 // the setting is at `now` and in `group`. Only while it is fresh,
@@ -308,6 +322,9 @@ pub struct Links {
     // Both as the bits of a float.
     apart: Box<[AtomicU64]>,
     stands: Box<[AtomicU64]>,
+    // Whether it is being moved alone, and the value it was left at.
+    alone: Box<[AtomicU8]>,
+    left: Box<[AtomicU64]>,
     uid: AtomicU64,
     version: AtomicU64,
     peers: Mutex<Vec<Peer>>,
@@ -328,6 +345,8 @@ impl Default for Links {
             groups: all(0),
             apart: all(0),
             stands: all(f64::NAN.to_bits()),
+            alone: (0..LINKABLE).map(|_| AtomicU8::new(WITH)).collect(),
+            left: all(0),
             uid: AtomicU64::new(0),
             version: AtomicU64::new(0),
             peers: Mutex::default(),
@@ -442,6 +461,9 @@ impl Links {
         // The group last: whoever sees it sees the rest as it is.
         self.apart[index].store(tied.apart.to_bits(), Ordering::Relaxed);
         self.set_stands(index, tied.stands.unwrap_or(f64::NAN));
+        if tied.group == 0 {
+            self.alone[index].store(WITH, Ordering::Release);
+        }
         slot.store(tied.group, Ordering::Release);
         self.changed();
     }
@@ -518,6 +540,66 @@ impl Links {
         }
     }
 
+    /// From the editor: setting `index`, whose row is `param` and
+    /// which is at `norm`, is to be moved alone from now on. The
+    /// others stay where they are, and where it goes is its distance
+    /// from them. A group that stands at one value becomes one that
+    /// keeps its distance, so the others can.
+    pub fn go_alone(&self, index: usize, param: &Param, norm: f64) {
+        let group = self.group(index);
+        if group == 0 || !linkable(&param.kind) || param.is_list() {
+            return;
+        }
+        // Before the group changes: what is moved from here on is no
+        // news to it.
+        self.alone[index].store(ALONE, Ordering::Release);
+        if !keeps_distance(group) {
+            let new = fresh(self as *const Self as usize + index) | KEEPS;
+            self.set_tied(
+                index,
+                Tied {
+                    group: new,
+                    apart: 0.0,
+                    stands: Some(param.plain(norm)),
+                },
+            );
+            let held = |peer: &Peer| peer.keys.iter().any(|(k, g)| k == param.key && *g == group);
+            for peer in self.peers().iter().filter(|peer| held(peer)) {
+                let key = param.key.to_string();
+                self.ask(
+                    peer.uid,
+                    Said::Join {
+                        key,
+                        group: new,
+                        stands: None,
+                    },
+                );
+            }
+        }
+        self.changed();
+    }
+
+    /// From the editor: it was left at `norm`, and moves with the
+    /// others again once it is there.
+    pub fn go_with(&self, index: usize, norm: f64) {
+        if self.is_alone(index) {
+            self.left[index].store(norm.to_bits(), Ordering::Relaxed);
+            self.alone[index].store(LEFT, Ordering::Release);
+            self.changed();
+        }
+    }
+
+    /// Whether setting `index` is linked and being moved alone.
+    pub fn is_alone(&self, index: usize) -> bool {
+        self.lone(index) == ALONE
+    }
+
+    fn lone(&self, index: usize) -> u8 {
+        self.alone
+            .get(index)
+            .map_or(WITH, |alone| alone.load(Ordering::Acquire))
+    }
+
     fn ask(&self, peer: u64, said: Said) {
         if let Ok(mut asks) = self.asks.lock() {
             asks.push((peer, said));
@@ -564,6 +646,8 @@ struct Station {
     // Each linked setting this instance moved a moment ago, where it
     // was put and when: told again until `TOLD_FOR` is up.
     moved: Vec<Option<(f64, Instant)>>,
+    // Since when each that was moved alone has been waited for.
+    left: Vec<Option<Instant>>,
     seen: Vec<(u64, Instant)>,
     // What the editor asked of a peer and has not yet seen done.
     asked: Vec<(u64, Said, Instant)>,
@@ -628,6 +712,10 @@ impl Station {
     fn stands(&self, links: &Links, index: usize, norm: f64) -> f64 {
         let param = &self.spec.params[index];
         let tied = links.tied(index);
+        // One moved alone says nothing of where its group stands.
+        if let (true, Some(at)) = (links.lone(index) != WITH, tied.stands) {
+            return at;
+        }
         tied.stands
             .filter(|at| (placed(param, *at, tied.apart) - norm).abs() < 1e-9)
             .unwrap_or_else(|| stands(param, self.plain(index, norm), tied.apart))
@@ -809,12 +897,19 @@ impl Station {
     fn tell(&mut self, shared: &Shared, links: &Links) {
         let peers = links.peers();
         for index in 0..self.spec.params.len().min(LINKABLE) {
+            // Asked before the value is read: one left alone at a value
+            // is there or not yet, and never past it.
+            let lone = links.lone(index);
             let Some(norm) = shared.value(index) else {
                 continue;
             };
-            let moved = (norm - self.last[index]).abs() > 1e-9;
-            self.last[index] = norm;
+            let was = std::mem::replace(&mut self.last[index], norm);
+            let moved = (norm - was).abs() > 1e-9;
             let group = links.group(index);
+            if lone != WITH && group != 0 {
+                self.keep_apart(links, index, lone, was, norm);
+                continue;
+            }
             if !moved || group == 0 {
                 continue;
             }
@@ -823,6 +918,43 @@ impl Station {
             }
             self.send_value(&peers, links, index, group, norm, 0);
             self.moved[index] = Some((norm, Instant::now()));
+        }
+    }
+
+    // Setting `index` is being moved alone, from `was` to `norm`: where
+    // it is now is how far it is from its group.
+    fn keep_apart(&mut self, links: &Links, index: usize, lone: u8, was: f64, norm: f64) {
+        let param = &self.spec.params[index];
+        if (norm - was).abs() > 1e-9 {
+            let tied = links.tied(index);
+            let from = tied
+                .stands
+                .unwrap_or_else(|| stands(param, param.plain(was), tied.apart));
+            links.set_tied(
+                index,
+                Tied {
+                    apart: apart(param, param.plain(norm), from),
+                    stands: Some(from),
+                    ..tied
+                },
+            );
+            self.moved[index] = None;
+        }
+        if lone != LEFT {
+            self.left[index] = None;
+            return;
+        }
+        let since = *self.left[index].get_or_insert_with(Instant::now);
+        let left = f64::from_bits(links.left[index].load(Ordering::Relaxed));
+        if (norm - left).abs() < 1e-6 || since.elapsed() > COMES_ROUND {
+            self.left[index] = None;
+            // Not if it has been taken alone again since.
+            let _ = links.alone[index].compare_exchange(
+                LEFT,
+                WITH,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
         }
     }
 
@@ -1038,6 +1170,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
     let mut station = Station {
         last: shared.values(),
         moved: vec![None; shared.values().len()],
+        left: vec![None; shared.values().len()],
         spec,
         shared: weak,
         socket,
@@ -1491,6 +1624,89 @@ mod tests {
         put(&a, &WIDE, 0, 10.0);
         assert!(until(|| at(&b, &NARROW, 1) == 4.0));
         assert!(until(|| at(&c, &WIDE, 0) == 21.0));
+    }
+
+    #[test]
+    fn one_end_is_moved_alone_and_keeps_its_new_distance() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let (la, lb) = (a.scope(), b.scope());
+        let b_uid = met(&a, &b);
+        put(&a, &WIDE, 0, 10.0);
+        put(&b, &NARROW, 1, 4.0);
+        la.links.tie(0, "drive", b_uid, true);
+        assert!(until(|| lb.links.group(1) == la.links.group(0)));
+        let group = la.links.group(0);
+        let norm = |plain| WIDE[0].normalized(plain);
+
+        la.links.go_alone(0, &WIDE[0], norm(10.0));
+        put(&a, &WIDE, 0, 12.0);
+        assert!(until(|| la.links.tied(0).apart == 2.0));
+        // Taken alone, it follows the others all the same.
+        put(&b, &NARROW, 1, 5.0);
+        assert!(until(|| at(&a, &WIDE, 0) == 13.0));
+        // The host brings the last of it round after it is let go.
+        la.links.go_with(0, norm(14.0));
+        std::thread::sleep(Duration::from_millis(60));
+        put(&a, &WIDE, 0, 14.0);
+        assert!(until(|| la.links.lone(0) == WITH));
+        assert_eq!((la.links.group(0), at(&b, &NARROW, 1)), (group, 5.0));
+
+        // Nine apart now, either way.
+        put(&a, &WIDE, 0, 15.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 6.0));
+        put(&b, &NARROW, 1, 4.0);
+        assert!(until(|| at(&a, &WIDE, 0) == 13.0));
+
+        // One that is linked to nothing, or is a choice, has no others.
+        let (alone, one) = (Links::default(), &WIDE[0]);
+        alone.go_alone(0, one, 0.5);
+        assert!(!alone.is_alone(0));
+        // One let go at a value it never comes to is not left out.
+        la.links.go_alone(0, &WIDE[0], norm(13.0));
+        la.links.go_with(0, norm(20.0));
+        assert!(until(|| la.links.lone(0) == WITH));
+        // Unlinked while it is alone, it is not so when linked again.
+        la.links.go_alone(0, &WIDE[0], norm(13.0));
+        la.links.untie(0, "drive", None);
+        assert!(!la.links.is_alone(0));
+    }
+
+    #[test]
+    fn an_end_of_a_link_at_one_value_moved_alone_makes_it_one_that_keeps_distance() {
+        let (a, b, c) = (instance(&WIDE), instance(&NARROW), instance(&WIDE));
+        let (la, lb, lc) = (a.scope(), b.scope(), c.scope());
+        let (b_uid, c_uid) = (met(&a, &b), met(&a, &c));
+        put(&a, &WIDE, 0, 6.0);
+        la.links.tie(0, "drive", b_uid, false);
+        la.links.tie(0, "drive", c_uid, false);
+        assert!(until(
+            || at(&b, &NARROW, 1) == 6.0 && at(&c, &WIDE, 0) == 6.0
+        ));
+        // Each has to be known to be in it before it can be asked over.
+        let group = la.links.group(0);
+        let known = || {
+            let peers = la.links.peers();
+            let held = |peer: &&Peer| peer.keys.contains(&("drive".into(), group));
+            peers.iter().filter(held).count() == 2
+        };
+        assert!(until(known));
+
+        la.links.go_alone(0, &WIDE[0], WIDE[0].normalized(6.0));
+        put(&a, &WIDE, 0, 9.0);
+        la.links.go_with(0, WIDE[0].normalized(9.0));
+        let new = la.links.group(0);
+        assert!(keeps_distance(new));
+        assert!(until(
+            || lb.links.group(1) == new && lc.links.group(0) == new
+        ));
+        assert!(until(|| la.links.lone(0) == WITH));
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!((at(&b, &NARROW, 1), at(&c, &WIDE, 0)), (6.0, 6.0));
+
+        put(&c, &WIDE, 0, 4.0);
+        assert!(until(
+            || at(&a, &WIDE, 0) == 7.0 && at(&b, &NARROW, 1) == 4.0
+        ));
     }
 
     #[test]
