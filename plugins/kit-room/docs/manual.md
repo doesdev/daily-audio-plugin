@@ -58,7 +58,7 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 ### The five times
 
-**Bass time**, **Low mid time**, **Middle time**, **High mid time** and **Top time** are each how long the room rings at one pitch: the seconds it takes to fall 60 dB there, from 0.1 to 30.0. Under the Time tab each is named by the pitch it stands at. They open at 2.6, 2.2, 2.0, 1.6 and 0.8 s, which is a hall: the bass rings longest and the top dies first, as it does in air.
+**Bass time**, **Low mid time**, **Middle time**, **High mid time** and **Top time** are each how long the room rings at one pitch: the seconds it takes to fall 60 dB there, from 0.10 to 30.00, in hundredths. Under the Time tab each is named by the pitch it stands at. They open at 2.60, 2.20, 2.00, 1.60 and 0.80 s, which is a hall: the bass rings longest and the top dies first, as it does in air.
 
 All five alike is a room that rings the same at every pitch, which no real room does and which sounds bright and a little metallic. The top two shorter than the rest is a dark room. The top two longer is nothing that was ever built.
 
@@ -110,6 +110,24 @@ These are under Place, and the glass shows them from above.
 ![Distance being dragged in a long, tall room: the sound and its way to you turn purple](images/place-held.png)
 
 ![A passage](images/passage.png)
+
+### A recorded room
+
+An **impulse response** is a recording of a room answering a click: a balloon, a clap board, or a slow sweep made into a click afterwards. Drop one on the window, or press **Match a room** at the foot of the sheet and choose it, and Kit Room is set to ring like it. It listens for a second or two, off to one side, while the sound goes on playing.
+
+![Set from a recorded room: the five dots where its times turn, and what was heard of it dotted behind them](images/captured.png)
+
+What it sets is how long the room rings and at which five pitches, **Size**, **Distance**, **Predelay**, a **Shape** and its **Walls** if they bring it nearer, and up to eight bands in the equaliser after the room for its tone. Style goes to Clean, the widths to Auto, and any bands you had after the room are taken away. Everything else, Mix and the equaliser before the room among it, stays as you left it, and so does a setting you have locked. It is all one step: undo takes it all back.
+
+![The tone of that room, as bands after it](images/captured-tone.png)
+
+The dotted line on the glass is how long each pitch of the recording rang. It has a gap where the recording's own noise hid it. Over it is how far off your room's times are from those, as an average over every pitch, and how much later it begins if it could not begin as soon.
+
+It is a room like that one, and not that one. A recording has more turns in it than five dots can follow, its first echoes are its own where yours are those of the nearest of five plans, and how wide it is is not read. Take it as a place to start from, and move what you like. To have the recording itself, a convolution reverb is the thing.
+
+Once one has been read the button has its name, and offers another, **Set the room from it again** after you have moved things, and **Let it go**, which takes the dotted line away and leaves the settings. The line is there for as long as the plugin is; a project keeps the settings and not the recording, which never leaves your computer.
+
+The first thirty seconds of a file are listened to. WAV, AIFF, FLAC, MP3, Ogg and M4A are read. Music, hiss, and a sweep nobody has made into an impulse response do not die away as a room does: they are turned down, the glass says why, and nothing moves.
 
 ### Ducking
 

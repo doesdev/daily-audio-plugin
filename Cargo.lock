@@ -1301,14 +1301,16 @@ dependencies = [
 
 [[package]]
 name = "kit-room"
-version = "0.9.0"
+version = "0.10.0"
 dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
+ "kit-probe",
  "kit-test",
  "kit-vst3",
  "kit-webui",
+ "serde_json",
 ]
 
 [[package]]

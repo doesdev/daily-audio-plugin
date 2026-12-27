@@ -17,8 +17,14 @@
 
 import {
   mount, glass, h, header, stage, column, readouts, meter, picture, sheet,
-  values, value, menu, toggle, foot, eitherSide, groups, normOf
+  values, value, menu, toggle, foot, eitherSide, groups, normOf, picker,
+  tellSide, onSide
 } from './kit/kit.js'
+import {
+  packed, readSound, soundField, takesSounds
+} from './kit/sound-file.js'
+import { heardAt, toneBands, toneTarget } from './kit/tone.js'
+import { BANDS, LONGEST, nearSaid, settingsFor } from './capture.js'
 import {
   POINTS, TIMES, acrossOf, bouncesOf, floorOf, frameOf, heldAt, liftOf,
   pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom, takenAt,
@@ -44,7 +50,7 @@ const pointsOf = (ui) => POINTS.map(([time, pitch, wide]) => ({
   secs: ui.p[time].plain, hz: ui.p[pitch].plain, wide: ui.p[wide].plain
 }))
 
-const draw = (ui) => (pen) => {
+const draw = (ui, capture) => (pen) => {
   const { ctx, width, height } = pen
   const wait = ui.p.predelay
   const { left, right, top, bottom, ground } =
@@ -124,6 +130,28 @@ const draw = (ui) => (pen) => {
     ctx.font = `${waiting ? '500 ' : ''}11px ${font}`
     ctx.fillStyle = waiting ? pen.accent : pen.soft
     ctx.fillText(wait.text, left + 6, (ground + bottom) / 2 + 4)
+  }
+
+  // The room it was set from, where one was let go of here: dotted, with
+  // a gap where its own noise hid how long it rang.
+  const { now, words } = capture
+  ctx.strokeStyle = pen.soft
+  ctx.lineWidth = 3
+  ctx.setLineDash([0.1, 6])
+  ctx.beginPath()
+  now?.rung.reduce((drawn, [hz, secs]) => {
+    if (secs === null) return false
+    ;(drawn ? ctx.lineTo : ctx.moveTo).call(ctx, x(acrossOf(hz)),
+      y(heightOf(secs)))
+    return true
+  }, false)
+  ctx.stroke()
+  ctx.setLineDash([])
+  const about = words()
+  if (about) {
+    ctx.font = `11px ${font}`
+    ctx.fillStyle = pen.soft
+    ctx.fillText(about, left + 6, top + 14)
   }
 
   // The line itself: where each pitch has fallen 60 dB.
@@ -613,11 +641,91 @@ const LABELS = {
     'walls are'
 }
 
+const SWEEP = 'An impulse response: a click in a room, or a sweep made into one'
+
+// The bands that give what comes out of our room the tone of theirs.
+const bandsFor = ({ loud }) => {
+  const [theirs, ours] = [1, 2].map((which) =>
+    heardAt(loud.map((row) => [row[0], row[which]])))
+  const target = toneTarget(theirs, ours)
+  return target ? toneBands(target, { most: BANDS }).bands : []
+}
+
+// A recorded room, let go of on the editor or chosen from a dialog: the
+// side listens to it, and what it says is set as one step to undo.
+// `now` is what was last read, for the glass to draw.
+const captured = (ui, changed) => {
+  const state = { now: null, busy: null, trouble: '' }
+  const say = (more) => {
+    Object.assign(state, more)
+    button.refresh()
+    changed()
+  }
+  const wear = () => {
+    const values = [...ui.store.get().values]
+    const plain = settingsFor(state.now, bandsFor(state.now),
+      Object.values(ui.p).map(({ row }) => row))
+    Object.entries(plain).forEach(([key, to]) => {
+      const { index, row } = ui.p[key]
+      values[index] = normOf(row, to)
+    })
+    ui.session.apply(values)
+  }
+  const take = async (file) => {
+    say({ busy: file.name, trouble: '' })
+    try {
+      const { name, channels } = await readSound(file, LONGEST)
+      const two = channels.slice(0, 2)
+      tellSide({
+        capture: { take: { name, channels: two.length, data: packed(two) } }
+      })
+    } catch (ex) {
+      say({ busy: null, trouble: ex.message })
+    }
+  }
+  const field = soundField(take)
+  const button = picker('A recorded room', {
+    about: 'Sets this room to ring like one that was recorded: its times, ' +
+      `size, walls and tone. ${SWEEP}. Or drop the file on the window`,
+    said: () => state.busy
+      ? 'Listening'
+      : state.now?.name ?? 'Match a room',
+    items: () => [
+      [state.now ? 'Another recording' : 'Choose a recording', false,
+        field.open],
+      ...(state.now
+        ? [
+            ['Set the room from it again', false, wear],
+            ['Let it go', false, () => tellSide({ capture: { drop: true } })]
+          ]
+        : [])
+    ]
+  })
+  button.classList.add('room-match')
+  onSide((said) => {
+    if (!said?.capture) return
+    const { now, busy, trouble, took } = said.capture
+    say({ now, busy, trouble: trouble ?? '' })
+    if (took) wear()
+  })
+  takesSounds('Let go to match this room to it', take)
+  tellSide({ capture: {} })
+  return {
+    button,
+    field: field.el,
+    get now () { return state.now },
+    words: () => state.busy
+      ? `Listening to ${state.busy}`
+      : state.trouble || (state.now ? nearSaid(state.now) : '')
+  }
+}
+
 mount((ui) => {
+  const capture = captured(ui, () => room?.refresh())
   // Which of the two the glass shows: the tab that is open says.
   let shown = 'times'
   const isShown = (which) => () => shown === which
-  const drawings = { times: draw(ui), place: drawPlace(ui) }
+  const drawings = { times: draw(ui, capture), place: drawPlace(ui) }
   const room = placeDragged(ui, isShown('place'))(
     dragged(ui, isShown('times'))(
       picture(ui, (pen) => drawings[shown](pen), { label: LABELS.times })))
@@ -654,7 +762,7 @@ mount((ui) => {
   const freeze = toggle(ui.p.freeze, { ui })
   // The kit's two equalisers, either side of the room: one open takes
   // the room's picture and settings' place.
-  const eqs = eitherSide(ui, { around: 'the room', own: [room, own, freeze] })
+  const eqs = eitherSide(ui, { around: 'the room', own: [room, own, freeze, capture.button] })
   return [
     glass(
       header(ui, { note: 'The kit\'s reverb, alone' }),
@@ -666,6 +774,6 @@ mount((ui) => {
             meter(ui.m.level, { title: 'Out' }))),
         room,
         eqs.pictures)),
-    sheet(eqs.rows, own, eqs.values, foot(ui, freeze, eqs.foots, eqs.done))
+    sheet(eqs.rows, own, eqs.values, foot(ui, freeze, capture.button, capture.field, eqs.foots, eqs.done))
   ]
 }, { presets: PRESETS })

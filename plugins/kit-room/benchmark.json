@@ -19,14 +19,14 @@
     },
     {
       "who": "FabFilter Pro-R 2",
-      "does": "Paid, and what setting decay by pitch is judged by: the Decay Rate EQ, up to six bands drawn over pitch, with a spectrum behind it that falls as the room does, predelay, ducking, freeze",
+      "does": "Paid, and what setting decay by pitch is judged by: the Decay Rate EQ, up to six bands drawn over pitch, with a spectrum behind it that falls as the room does, predelay, ducking, freeze, and settings matched to an impulse response",
       "source": "https://www.fabfilter.com/downloads/pdf/help/ffpror2-manual.pdf"
     }
   ],
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "How long each pitch rings, as a line with five dots dragged up and down for the time and across for the pitch, with the wheel for how far each reaches, which no free leader lets be dragged (Dragonfly's hall draws its tail as it falls by pitch). The line is held by a test to what the room really does, within a tenth. The predelay is the gap the room stands off the ground by, and is dragged there. Under Place it is the room from above: walls, sound, listener and the way each wall sends the one to the other, with the sound and the walls dragged, and a test holds the plan to the one the room has. Under Pro-R 2: its bands can be added and taken away, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points, and the picture should let them be added. The two equalisers have the kit's picture each: the curve, a dot a band, the sound behind as columns, with the gaps `kit/benchmarks.json` gives for it."
+      "note": "How long each pitch rings, as a line with five dots dragged up and down for the time and across for the pitch, with the wheel for how far each reaches, which no free leader lets be dragged (Dragonfly's hall draws its tail as it falls by pitch). The line is held by a test to what the room really does, within a tenth. The predelay is the gap the room stands off the ground by, and is dragged there. Under Place it is the room from above: walls, sound, listener and the way each wall sends the one to the other, with the sound and the walls dragged, and a test holds the plan to the one the room has. A room set from a recording has what was read of it dotted behind the line, and how far off the line is, in words. Under Pro-R 2: its bands can be added and taken away, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points, and the picture should let them be added. The two equalisers have the kit's picture each: the curve, a dot a band, the sound behind as columns, with the gaps `kit/benchmarks.json` gives for it."
     },
     "precision": {
       "verdict": "meets",
@@ -46,7 +46,7 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and four styles: clean, a plate, and two old digital boxes, made from what is written about them and not from measuring one. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has a predelay of 0 to 250 ms, which two of the four are known to have, and distance, ducking and a gate, which of the four Pro-R 2 has; and first reflections for five shapes of room, which of the four Dragonfly is known to have as a plugin of its own. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. Nobody has set it beside the free leaders by ear."
+      "note": "The house look and four styles: clean, a plate, and two old digital boxes, made from what is written about them and not from measuring one. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has a predelay of 0 to 250 ms, which two of the four are known to have, and distance, ducking and a gate, which of the four Pro-R 2 has; and first reflections for five shapes of room, which of the four Dragonfly is known to have as a plugin of its own. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. It can be set from an impulse response, as Pro-R 2 can and none of the free three is known to: times, size, distance, predelay, walls and tone, as one step to undo. That has been tried on made rooms and on no real one. Nobody has set it beside the free leaders by ear."
     },
     "presets": {
       "verdict": "under",

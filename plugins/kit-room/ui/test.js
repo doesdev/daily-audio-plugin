@@ -4,6 +4,11 @@
 
 import { readFileSync } from 'node:fs'
 import test from 'mvt'
+import { keptBrowser } from '../../../scripts/lib/browser.js'
+import {
+  STEPS, openScene, readScenes, withSite, writeScene
+} from '../../../scripts/shots.js'
+import { nearSaid, settingsFor } from './capture.js'
 import {
   APART, POINTS, SHAPES, acrossOf, bouncesOf, floorOf, frameOf, heldAt,
   nearest, pitchAt, pitchSaid, placed, planOf, roomFor, secondsAt, sizeFrom,
@@ -211,3 +216,183 @@ test('what a style leaves out is known by its name', (assert) => {
   assert.deepEqual(['Clean', 'Plate', 'Seventies', 'Eighties'].map(topOf),
     [20000, 20000, 10000, 15000])
 })
+
+// ---- a recorded room
+
+// What the side says of one (src/side.rs), dull at the top.
+const NOW = {
+  name: 'Hall',
+  size: 80,
+  distance: 70,
+  predelay: 12,
+  shape: 2,
+  walls: 3,
+  points: [[80, 2.41], [300, 2.2], [1100, 1.83], [3900, 1.3], [12000, 0.35]],
+  late: 0,
+  out: 0.024,
+  rung: [[31.5, null], [63, 2.5], [250, 2.2], [1000, 1.9], [4000, 1.2],
+    [16000, 0.3]],
+  loud: [[31.5, -20, -9], [63, -6, -6], [250, 0, 0], [1000, 0, 0],
+    [4000, -6, 0], [16000, -24, -6]]
+}
+
+test('a recorded room is every setting that makes this one ring like it',
+  (assert) => {
+    const rows = [
+      { key: 'post1_on', kind: 'list', choices: ['Off', 'On'], default: 0 },
+      { key: 'post2_on', kind: 'list', choices: ['Off', 'On'], default: 0 },
+      { key: 'post2_hz', kind: 'range', lo: 10, hi: 110, skew: 2, default: 0.5 },
+      { key: 'pre1_on', kind: 'list', choices: ['Off', 'On'], default: 0 }
+    ]
+    const bands = [{ shape: 2, hz: 5000, gain: -6, q: 0.71 }]
+    const set = settingsFor(NOW, bands, rows)
+
+    assert.deepEqual([set.post1_on, set.post1_hz, set.post1_gain], [1, 5000, -6])
+    assert.deepEqual([set.post2_on, set.post2_hz], [0, 35])
+    assert.deepEqual([set.hz_1, set.decay_63, set.wide_1], [80, 2.41, 0.2])
+    assert.deepEqual([set.hz_5, set.decay_16k], [12000, 0.35])
+    assert.deepEqual([set.size, set.distance, set.predelay], [80, 70, 12])
+    assert.deepEqual([set.style, set.shape, set.walls], [0, 2, 3])
+    // What is let in, the Mix and the rest are the person's own.
+    const own = ['pre1_on', 'mix', 'wander', 'duck', 'freeze', 'output']
+    assert.deepEqual(own.filter((key) => key in set), [])
+    // With no walls, how loud they are is nothing to change.
+    assert.false('walls' in settingsFor({ ...NOW, shape: 0 }, [], rows))
+  })
+
+test('how near it came is said, and when it could not begin in time', (assert) => {
+  assert.is(nearSaid(NOW), 'Hall: times 2% off on average')
+  assert.is(nearSaid({ ...NOW, out: 0.001 }), 'Hall: times 1% off on average')
+  assert.is(nearSaid({ ...NOW, late: 14 }),
+    'Hall: times 2% off on average, begins 14 ms later')
+})
+
+const { withBrowser, close } = keptBrowser()
+test.after(close)
+
+const onPage = (fn) => {
+  const scene = readScenes('kit-room').find(({ name }) => name === 'editor')
+  return withSite('kit-room', [scene], ({ site, dumped }) =>
+    withBrowser(async (browser) => {
+      const url = writeScene(site, scene.name, dumped.scenes[scene.name])
+      const tab = await openScene(browser, url, scene, dumped.size)
+      const says = async (capture) => {
+        await STEPS.tell(tab, [{ type: 'side', data: { capture } }])
+        await STEPS.wait(tab, [90])
+      }
+      const does = async (verb, ...args) => {
+        await STEPS[verb](tab, args)
+        await STEPS.wait(tab, [90])
+      }
+      // The last the host was told of each setting named.
+      const { params } = dumped.scenes[scene.name]
+      const set = (...keys) => tab.evaluate(`${JSON.stringify(keys.map((key) =>
+        params.find((row) => row.key === key).id))}.map((id) => window.posted
+          .filter((msg) => msg.type === 'set' && msg.id === id).at(-1)?.value)`)
+      const button = () => tab.evaluate(
+        "document.querySelector('.room-match').textContent.trim()")
+      await fn({ tab, says, does, set, button })
+      if (tab.errors.length) throw new Error(tab.errors.join('; '))
+      await tab.close()
+    }))
+}
+
+// Lets a file go on the glass, and waits for what the side is told of it.
+const lets = (tab, name, bytes) => tab.evaluate(`(async () => {
+  const dataTransfer = new DataTransfer()
+  dataTransfer.items.add(new File([${bytes}], ${JSON.stringify(name)},
+    { type: ${JSON.stringify(name.endsWith('.wav') ? 'audio/wav' : '')} }))
+  const go = (type) => document.querySelector('.kit-glass').dispatchEvent(
+    new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer }))
+  go('dragenter')
+  const over = !document.querySelector('.kit-drop').hidden
+  go('drop')
+  const taken = () => window.posted
+    .filter(({ type, data }) => type === 'side' && data.capture?.take)
+    .at(-1)?.data.capture.take ?? null
+  for (let i = 0; i < 40 && !taken(); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  const take = taken()
+  return {
+    over,
+    after: !document.querySelector('.kit-drop').hidden,
+    take: take && { ...take, data: atob(take.data).length }
+  }
+})()`)
+
+// A WAV of half a second at 44.1 kHz, a click on the left and one half as
+// tall on the right.
+const WAV = `(() => {
+  const frames = 22050
+  const view = new DataView(new ArrayBuffer(44 + frames * 4))
+  const word = (at, text) => [...text].forEach((c, i) =>
+    view.setUint8(at + i, c.charCodeAt(0)))
+  word(0, 'RIFF'); view.setUint32(4, 36 + frames * 4, true)
+  word(8, 'WAVEfmt '); view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true); view.setUint16(22, 2, true)
+  view.setUint32(24, 44100, true); view.setUint32(28, 44100 * 4, true)
+  view.setUint16(32, 4, true); view.setUint16(34, 16, true)
+  word(36, 'data'); view.setUint32(40, frames * 4, true)
+  view.setInt16(44, 20000, true); view.setInt16(46, 10000, true)
+  return view.buffer
+})()`
+
+test('a recording let go of on the glass is handed over, both its sides',
+  async (assert) => {
+    await onPage(async ({ tab, button }) => {
+      const { over, after, take } = await lets(tab, 'Stone hall.wav', WAV)
+      assert.true(over)
+      assert.false(after)
+      assert.deepEqual([take.name, take.channels], ['Stone hall', 2])
+      assert.is(take.data, 24000 * 4)
+      assert.is(await button(), 'Listening')
+    })
+  })
+
+test('what was read sets the room as one step, and undo takes it all back',
+  async (assert) => {
+    await onPage(async ({ tab, says, does, set, button }) => {
+      const keys = ['decay_16k', 'size', 'shape', 'post1_on', 'hz_1']
+      const near = (values, want) => values.every((v, i) =>
+        Math.abs(v - want[i]) < 1e-6)
+      await says({ busy: 'Hall', now: null, took: false, trouble: null })
+      assert.is(await button(), 'Listening')
+      await says({ busy: null, now: NOW, took: true, trouble: null })
+      assert.is(await button(), 'Hall')
+      const [top, size, shape, on, hz] = await set(...keys)
+      assert.true(near([top], [((0.35 - 0.1) / 29.9) ** (1 / 3)]), `${top}`)
+      assert.true(near([size, shape, on], [55 / 175, 2 / 5, 1]))
+      assert.true(hz > 0)
+
+      await does('key', 'z', { ctrl: true })
+      const back = await set(...keys)
+      assert.true(near(back.slice(1, 4), [75 / 175, 0, 0]), `${back}`)
+      // It is all one step: there is nothing more to undo.
+      const count = () => tab.evaluate(`window.posted
+        .filter(({ type }) => type === 'set').length`)
+      const before = await count()
+      await does('key', 'z', { ctrl: true })
+      assert.is(await count(), before)
+    })
+  })
+
+test('an editor opened again shows what was read and moves nothing',
+  async (assert) => {
+    await onPage(async ({ says, set, button }) => {
+      await says({ busy: null, now: NOW, took: false, trouble: null })
+      assert.is(await button(), 'Hall')
+      assert.deepEqual(await set('size'), [null])
+    })
+  })
+
+test('what is no recording is left to the kit or said in words',
+  async (assert) => {
+    await onPage(async ({ tab, button }) => {
+      const preset = await lets(tab, 'Mine.json', '"{}"')
+      assert.is(preset.take, null)
+      const broken = await lets(tab, 'Broken.wav', '"not a sound"')
+      assert.is(broken.take, null)
+      assert.is(await button(), 'Match a room')
+    })
+  })
