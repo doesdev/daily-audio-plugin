@@ -55,6 +55,22 @@ export const longSince = (entries, now) => entries
   .filter(({ looked }) => Date.parse(now) - Date.parse(looked) > LONG)
   .sort((a, b) => Date.parse(a.looked) - Date.parse(b.looked))
 
+// What a claim to exceed must have, past what one to meet must: nothing
+// missing, leaders who were looked up and not remembered, and each
+// thing none of them does with a test that shows it.
+const exceedingProblems = (at, { gap, leaders, past }, tests) => {
+  const extras = Array.isArray(past) ? past : []
+  const all = leaders ?? []
+  return [
+    [filled(gap), 'nothing its leaders do can be missing, and it has a gap'],
+    [all.length < 2, 'needs at least two leaders'],
+    [!all.every(({ source }) => filled(source)), 'needs a source for each leader'],
+    [!extras.length, 'needs `past`, what it does that none of them does'],
+    [!extras.every(({ what, proof }) => filled(what) && tests.includes(proof)),
+      'each thing in `past` needs a test of its own']
+  ].filter(([wrong]) => wrong).map(([, why]) => `${at}: to exceed, ${why}`)
+}
+
 // Everything wrong with the kit's register, in words.
 export const registerProblems = (register, built, tests) => {
   const entries = register.entries ?? []
@@ -81,6 +97,9 @@ export const registerProblems = (register, built, tests) => {
         : []),
       ...proof.filter((name) => !tests.includes(name))
         .map((name) => `${at}: no test is named "${name}"`),
+      ...(entry.verdict === 'exceeds'
+        ? exceedingProblems(at, entry, tests)
+        : []),
       ...(entry.verdict === 'under' && !(filled(entry.gap) && filled(entry.next))
         ? [`${at}: under the bar, so it must say the gap and what is next`]
         : [])

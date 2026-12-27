@@ -18,6 +18,7 @@ One thing a person does: set a value, find a preset, read a level, undo a mistak
 - **Ours.** What the kit or the plugin does, in the same terms.
 - **Verdict.** `exceeds`, `meets` or `under`.
 - **Proof.** For `meets` and `exceeds`, the names of the tests that show it. No test, no claim.
+- **Past.** For `exceeds`, each thing ours does that none of the leaders named does, as `"past": [{ "what": "...", "proof": "the test that shows it" }]`.
 - **Gap and next.** For `under`, what is missing and the change that would close it.
 
 ## Where they live
@@ -31,6 +32,7 @@ One thing a person does: set a value, find a preset, read a level, undo a mistak
 
 - something the kit's page builds has no benchmark covering it;
 - a benchmark claims `meets` or `exceeds` with no test, or names a test that does not exist;
+- a benchmark claims `exceeds` and has a gap, names fewer than two leaders, has a leader with no source, or has nothing in `past` or something there with no test of its own;
 - a benchmark is `under` without its gap and what is next;
 - a benchmark names no leader, or a leader without what they do;
 - a plugin does not ship a Mix and level matching and does not say, under `tools`, why one makes no sense for it;
@@ -51,4 +53,9 @@ It prints the tally and every gap on each run, so what is under the bar is read 
 
 ## What exceeding looks like
 
-Meeting is the floor. The entries to be proudest of are those where ours does something the leaders do not: the range and the default shown while a value is held, a preset told apart by its four bars and heard by pointing at it, a tab that still shows the values behind it. When an entry earns `exceeds`, its `ours` says what the extra is.
+Meeting is the floor. The entries to be proudest of are those where ours does something the leaders do not: the range and the default shown while a value is held, a preset told apart by its four bars and heard by pointing at it, a tab that still shows the values behind it. It is a claim about other people's work, so it is held harder than meeting is:
+
+- Everything the leaders named do is there. One thing missing is `meets` at best, however much more there is.
+- The leaders are the ones who do that thing best, two of them or more, and each was looked up at the maker's own page or manual on the day in `looked`.
+- What is past them is something a person would notice or be spared, and not a way of building it. A test of its own shows each.
+- That none of them does it was looked for where they would say so. What a manual does not say is told as that and no more.
