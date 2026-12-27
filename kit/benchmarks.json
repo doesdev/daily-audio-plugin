@@ -1162,20 +1162,26 @@
           "source": "https://www.toneprojects.com/basslane-pro.html"
         }
       ],
-      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought; a button before it opens the Stereo sheet with a picture of left against right that remembers a second of sound, the number, the peaks of the middle and the sides, and Mono. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen. The number is measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words.",
+      "ours": "On the glass of every plugin with the listen pills, a line from -1 to +1 with its number that turns red under nought, and under it a line that leans to the louder side, 12 dB to each end, with the side and by how many dB; a button before them opens the Stereo sheet with a picture of left against right that remembers a second of sound, both numbers, the peaks of the middle and the sides, and Mono. Samples that clipped are red in the picture, and how many have since the editor opened is counted beside the output meter of every plugin, put back by a press with the lamp. Given the whole window the sheet adds a second way to draw the picture (a fan of rays for dots), the number traced over the last ten seconds with its time under nought filled in red, and how much of each pitch is on the sides from 20 Hz to 20 kHz, with the guard for bass on the sides as a line on it that is dragged to where the bass is seen. The two numbers are measured in the plugin from every sample over a third of a second, and the pitches from the last third of a second it kept. Each drawing is read to a screen reader in words.",
       "verdict": "under",
-      "gap": "No balance meter: which way the whole sound leans is not told, where Insight 2 and Basslane Pro have one. Clipped samples are not marked. The sides by pitch is of what goes out, so under the guard it shows what is left and not what was taken.",
-      "next": "A balance line with its number beside how alike the sides are, then clipped samples marked.",
+      "gap": "Which side is louder is told of the whole sound only, where Basslane Pro tells it and how alike the sides are in five bands, and it is not drawn over time. Clipped samples are counted on the way out only, and only while the editor is open. The sides by pitch is of what goes out, so under the guard it shows what is left and not what was taken.",
+      "next": "How alike the sides are and which is louder by band, on the strip that shows the sides by pitch.",
       "looked": "2026-12-26",
       "proof": [
         "how_alike_the_two_sides_are_is_measured_from_every_sample",
         "how_alike_looks_back_a_third_of_a_second",
         "a_watched_runner_measures_how_alike_its_two_sides_are",
+        "which_side_is_louder_is_measured_from_every_sample",
+        "a_watched_runner_counts_every_sample_that_clips_on_each_side",
+        "what_has_clipped_is_counted_from_when_the_editor_opened",
         "each_pitch_is_shared_between_the_middle_and_the_sides",
         "low_notes_a_few_hertz_apart_are_told_apart",
         "the number is remembered for ten seconds of sound",
         "a fan is how far the sound reaches each way",
-        "the guard is put where the bass on the sides is seen to be"
+        "the guard is put where the bass on the sides is seen to be",
+        "which side is louder is on the glass under how alike they are",
+        "clipped samples are counted beside the lamp, and one press puts both back",
+        "clipped samples are red in the picture of left against right, drawn either way"
       ]
     },
     {
@@ -1495,16 +1501,22 @@
           "source": "https://www.voxengo.com/product/span/"
         }
       ],
-      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 within a tenth of a unit, case 16's true peak within its tolerance, and Tech 3342 cases 1 to 3 within one unit. Nothing allocates after it is made.",
+      "ours": "kit_dsp::Loudness measures a left and a right to ITU-R BS.1770: K weighting brought to any sample rate, momentary (400 ms), short term (3 s) and integrated loudness with both gates, loudness range to EBU Tech 3342 and true peak by filling the wave in four to one. It keeps the highest momentary and the highest short term, looked for every hundredth of a second, and says how far the true peak stands over the integrated loudness (PLR); all of them start again with the integrated figure. It reads the EBU's own test signals right: Tech 3341 cases 1 to 5 and 9 to 14 within a tenth of a unit, the true peaks of cases 15 to 23 within their tolerance, and Tech 3342 cases 1 to 4 within one unit. Kit Meters shows all of it, and Brimful all but the two highest. Nothing allocates after it is made.",
       "verdict": "under",
-      "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The highest momentary and short term are not kept, which an EBU meter must show, nor how far the peak stands over the loudness (PLR). The true peak's filter is as long as the one the standard prints, twelve taps for each of four points, with numbers of its own: on held tones it reads within 0.07 dB where the printed one reads up to 0.22 high, so a meter built on the printed one can differ from ours by that. Only the nine EBU cases above are tried, of twenty-three and six.",
-      "next": "The highest momentary and short term and PLR, with the EBU's cases 9 to 14 as their tests; then the rest of the cases, then 5.1 when a plugin wants it.",
+      "gap": "Stereo only: no 5.1 with its surround weights. The integrated figure and the range are counted in bins a tenth of a unit wide, which the EBU's tolerances allow and an exact count would better. The loudness is not drawn over the whole of a song, nor how it is spread, where Youlean has both. The true peak's filter is as long as the one the standard prints, twelve taps for each of four points, with numbers of its own: on held tones it reads within 0.07 dB where the printed one reads up to 0.22 high, so a meter built on the printed one can differ from ours by that. Of the EBU's twenty-three and six cases five are not tried: case 6, in five channels, and the four that are recorded programmes (7 and 8, and 5 and 6 of Tech 3342).",
+      "next": "The EBU's four recorded programmes, tried by hand from its own files; then the loudness over a whole song in Kit Meters, then 5.1 when a plugin wants it.",
       "looked": "2026-12-26",
       "proof": [
         "a_tone_on_both_sides_reads_its_own_level",
         "quiet_stretches_are_gated_out_of_the_integrated_figure",
         "the_range_is_how_far_the_loudness_moved",
         "the_true_peak_is_found_between_the_samples",
+        "the_true_peak_of_a_tone_is_its_own_wherever_its_samples_fall",
+        "the_true_peak_of_one_loud_turn_is_found_however_the_samples_fall_on_it",
+        "a_pattern_as_long_as_the_window_reads_the_same_wherever_the_window_is",
+        "a_tone_as_long_as_the_window_is_the_highest_wherever_it_starts",
+        "each_louder_tone_is_the_highest_from_then_on",
+        "plr_is_how_far_the_true_peak_stands_over_the_integrated_loudness",
         "silence_is_silent_and_a_reset_forgets",
         "one_side_alone_reads_three_under_both",
         "deep_bass_counts_for_less_and_the_top_for_more"

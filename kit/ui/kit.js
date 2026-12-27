@@ -288,6 +288,10 @@ export const ZONES = [
   { name: 'lamp', to: 0 }
 ]
 
+// Whether a level, or a sample, is at full scale or over it: the one
+// thing the kit calls a clip, as `level::clips` in Rust has it.
+export const clips = (level) => Math.abs(level) >= 1
+
 // How full each of the six segments is, 0 to 1, for a level.
 export const zoneFills = (level) => {
   const db = clamp(level) * 60 - 60
@@ -837,6 +841,31 @@ export const alikeOf = (left, right) => {
   return size > 1e-10 ? clamp(sum((l, r) => l * r) / size, -1, 1) : 0
 }
 
+// How much louder the right is than the left in dB, under nought where
+// the left is the louder, as `Scope::leans` has it: silence leans
+// neither way, and one side alone goes as far as is told.
+const LEANS_MOST = 60
+export const leansOf = (left, right) => {
+  const power = (side) => Math.max(1e-10,
+    side.reduce((sum, v) => sum + v * v, 0) / Math.max(1, side.length))
+  return clamp(10 * Math.log10(power(right) / power(left)),
+    -LEANS_MOST, LEANS_MOST)
+}
+
+// That in words: the louder side, and by how much. A tenth at a time
+// up to ten, where a tenth still says something.
+const leansBy = (db) => {
+  const far = Math.abs(db)
+  return far.toFixed(far < 9.95 ? 1 : 0)
+}
+export const leansSays = (db) => {
+  if (db === null) return ''
+  const by = leansBy(db)
+  if (by === '0.0') return by
+  const side = db < 0 ? 'L' : 'R'
+  return Math.abs(db) >= LEANS_MOST ? `${side} only` : `${side} ${by}`
+}
+
 // The loudest of some samples in decibels, or null for silence.
 export const peakDb = (samples) => {
   const peak = samples.reduce((top, v) => Math.max(top, Math.abs(v)), 0)
@@ -943,13 +972,28 @@ export const fanOf = (output, side, rays = 61) => {
   const reach = new Array(rays).fill(0)
   output.forEach((m, i) => {
     const s = side[i] ?? 0
-    const [x, y] = m >= 0 ? [-s, m] : [s, -m]
-    const far = Math.hypot(x, y)
+    const far = Math.hypot(m, s)
     if (!far) return
-    const ray = Math.round((Math.atan2(x, y) / Math.PI + 0.5) * (rays - 1))
+    const ray = rayOf(m, s, rays)
     reach[ray] = Math.max(reach[ray], far)
   })
   return reach
+}
+const rayOf = (m, s, rays) => {
+  const [x, y] = m >= 0 ? [-s, m] : [s, -m]
+  return Math.round((Math.atan2(x, y) / Math.PI + 0.5) * (rays - 1))
+}
+
+// Whether the left or the right clipped at a sample told as their
+// middle and side, and which rays of the fan have one that did.
+const clippedAt = (m, s) => clips(m + s) || clips(m - s)
+export const fanClips = (output, side, rays = 61) => {
+  const marked = new Array(rays).fill(false)
+  output.forEach((m, i) => {
+    const s = side[i] ?? 0
+    if (clippedAt(m, s)) marked[rayOf(m, s, rays)] = true
+  })
+  return marked
 }
 
 // Where a pitch is along the strip of the sides by pitch, from 20 Hz
@@ -1396,6 +1440,9 @@ export const EMPTY = {
   // The sound itself, while audio runs: { rate, input, output }, the
   // latest samples each way, oldest first. Null until the host sends.
   signal: null,
+  // How many samples had clipped when the count was last put back: the
+  // host counts them all from when the editor opened.
+  clippedFrom: 0,
   // MIDI learn, where the host side has it: { waiting, map }, the id
   // of the setting waiting for a controller and each setting's
   // controller by its id. Null until the host says.
@@ -1422,6 +1469,22 @@ const aroundOf = (told) => Object.fromEntries(Object.entries(told)
     return [set, { before, after }]
   }))
 
+// How many samples of what goes out have clipped since the count was
+// last put back.
+export const clippedSince = ({ signal, clippedFrom }) =>
+  (signal?.clipped ?? 0) - clippedFrom
+
+// A count of them, in few letters however long it is.
+export const clippedSays = (count) => {
+  const [by, unit] = count < 1e4
+    ? [1, '']
+    : count < 1e6 ? [1e3, 'k'] : [1e6, 'M']
+  const n = count / by
+  // Never rounded up to one that has not been reached.
+  const said = unit === 'M' && n < 10 ? Math.floor(n * 10) / 10 : Math.floor(n)
+  return count ? `${said}${unit} clipped` : ''
+}
+
 export const reduce = (state, msg) => {
   if (msg.type === 'hello') {
     const { type, version, ...rest } = msg
@@ -1432,8 +1495,11 @@ export const reduce = (state, msg) => {
   }
   if (msg.type === 'signal') {
     const real = (samples) => samples.map((v) => v / msg.scale)
+    const clipped = msg.clipped ?? 0
     return {
       ...state,
+      // A count that has gone back is another run of sound.
+      clippedFrom: clipped < state.clippedFrom ? 0 : state.clippedFrom,
       signal: {
         rate: msg.rate,
         input: real(msg.input),
@@ -1442,6 +1508,9 @@ export const reduce = (state, msg) => {
         // How alike the plugin measured the two sides to be, and how
         // many samples of sound have gone by, where the host says.
         ...(msg.alike === undefined ? {} : { alike: msg.alike }),
+        // Which way they lean, and how many samples have clipped.
+        ...(msg.leans === undefined ? {} : { leans: msg.leans }),
+        ...(msg.clipped === undefined ? {} : { clipped }),
         ...(msg.at === undefined ? {} : { at: msg.at }),
         // How much of each step of pitch is on the sides, which comes
         // with some of the sound and stands until it comes again.
@@ -1458,6 +1527,9 @@ export const reduce = (state, msg) => {
         ...(msg.around ? { around: aroundOf(msg.around) } : {})
       }
     }
+  }
+  if (msg.type === 'unclip') {
+    return { ...state, clippedFrom: state.signal?.clipped ?? 0 }
   }
   if (msg.type === 'learn') {
     return { ...state, learn: { waiting: msg.waiting, map: msg.map ?? {} } }
@@ -1748,10 +1820,18 @@ const meterHandle = (store, index) => ({
     return says[meters[index]?.key] ?? null
   },
   get text () { return this.named ?? store.get().levelTexts[index] ?? '' },
+  // For the level of what goes out, which is what is counted: how many
+  // samples have clipped since that was put back. Null for any other.
+  get clipped () {
+    const { meters } = store.get()
+    return meters[index]?.key === 'level' ? clippedSince(store.get()) : null
+  },
+  putBack: () => store.receive({ type: 'unclip' }),
   on: (fn) => store.on((s, prev) => {
     const key = s.meters[index]?.key
     const renamed = s.says[key] !== prev.says[key]
-    if (s.peaks[index] !== prev.peaks[index] || renamed) fn()
+    const counted = key === 'level' && clippedSince(s) !== clippedSince(prev)
+    if (s.peaks[index] !== prev.peaks[index] || renamed || counted) fn()
   })
 })
 
@@ -2848,7 +2928,11 @@ export const toggle = (handle, opts = {}) => {
 // yellow, orange, red, and a last one that is the clip lamp: it stays
 // lit until clicked, or put out by a key. The number takes its
 // segment's colour from yellow up, and keeps it for as long as a peak
-// is held; over full scale it says how far over.
+// is held; over full scale it says how far over. The level of what goes
+// out also says how many samples have clipped, beside its name, and the
+// press that puts the lamp out puts the count back with it.
+const samplesSaid = (count) =>
+  (count ? `, ${count} ${count === 1 ? 'sample' : 'samples'}` : '')
 export const meter = (handle, opts = {}) => {
   const title = handle.row.title
   // The number is the meter to a screen reader. The lamp is a button,
@@ -2859,6 +2943,7 @@ export const meter = (handle, opts = {}) => {
   const segments = ZONES.map(({ name }) => (name === 'lamp'
     ? h('button.kit-segment.kit-zone-lamp', { type: 'button' })
     : h(`i.kit-segment.kit-zone-${name}`)))
+  const counted = handle.clipped === null ? '' : h('span.kit-clipped')
   const lamp = segments.at(-1)
   lamp.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return
@@ -2872,10 +2957,12 @@ export const meter = (handle, opts = {}) => {
     onclick: () => {
       delete el.dataset.clipped
       hold = { level: 0, at: 0 }
+      if (handle.clipped) handle.putBack()
       show(false)
     }
   },
   h('span.kit-title', {}, opts.title ?? handle.row.short),
+  counted,
   out,
   h('div.kit-segments', {}, segments))
   let hold = { level: 0, at: 0 }
@@ -2919,11 +3006,15 @@ export const meter = (handle, opts = {}) => {
       unit ? h('span.kit-unit', {}, ` ${unit}`) : ''
     )
     el.dataset.zone = zoneOf(hold.level)
-    if (handle.value >= 0.999) el.dataset.clipped = 'true'
+    // The lamp and the count are one thing told twice: a clip that no
+    // reading of the level had in it lights the lamp all the same.
+    const count = handle.clipped ?? 0
+    if (clips(handle.peak) || count) el.dataset.clipped = 'true'
+    if (counted) counted.textContent = clippedSays(count)
     out.setAttribute('aria-valuenow', clamp(hold.level))
     out.setAttribute('aria-valuetext', said)
     lamp.setAttribute('aria-label', el.dataset.clipped
-      ? `${title} clipped. Put the lamp out`
+      ? `${title} clipped${samplesSaid(count)}. Put the lamp out`
       : `${title} has not clipped`)
     clearTimeout(release)
     // Let go of the held peak even if no new reading comes.
@@ -6311,6 +6402,7 @@ const stereoNow = (ui) => {
     // As the plugin measured it from every sample, where it says; if
     // not, from what was sent, which is a glance at the last of it.
     alike: signal.alike ?? alikeOf(left, right),
+    leans: signal.leans ?? leansOf(left, right),
     mid: peakDb(signal.output),
     side: peakDb(signal.side ?? []),
     signal
@@ -6318,7 +6410,7 @@ const stereoNow = (ui) => {
 }
 
 // Readings that follow the sound, each eased: `on(fn)` calls `fn`
-// with `{ alike, mid, side, signal }`, or with null while nothing
+// with `{ alike, leans, mid, side, signal }`, or with null while nothing
 // plays, for as long as `el` is on the page.
 const stereoFeed = (ui, el, fn) => {
   let shown = null
@@ -6333,6 +6425,7 @@ const stereoFeed = (ui, el, fn) => {
     const measured = now?.signal.alike !== undefined
     shown = now && {
       alike: measured ? now.alike : ease('alike'),
+      leans: measured ? now.leans : ease('leans'),
       mid: ease('mid'),
       side: ease('side'),
       signal: now.signal
@@ -6345,15 +6438,26 @@ const stereoFeed = (ui, el, fn) => {
 // As the meters beside it write a level: a plain sign, one place.
 const signed = (v) => `${v < 0 ? '-' : '+'}${Math.abs(v).toFixed(1)}`
 
-// The line under the listen pills: where between opposite and the
-// same the two sides are now, its number, and before it the button
-// that opens the Stereo sheet. The line is only read; the button is
-// the way in.
+// How far the line of which way the sound leans runs either side, in
+// dB: past twelve a side is all but alone, and its number still tells.
+const LEANS_SHOWN = 12
+
+// The two lines under the listen pills, each with its number: where
+// between opposite and the same the two sides are now, and which of
+// them is the louder; and before them the button that opens the Stereo
+// sheet. The lines are only read; the button is the way in.
 const alike = (ui) => {
-  const dot = h('i.kit-alike-dot')
-  const said = h('output.kit-alike-said')
-  const line = h('div.kit-alike-line', { role: 'img' },
-    h('i.kit-alike-track'), h('i.kit-alike-middle'), dot)
+  const reading = (name, as) => {
+    const dot = h(`i.${as}-dot`)
+    const said = h(`output.${as}-said`)
+    const line = h(`div.${as}-line`, { role: 'img' },
+      h(`i.${as}-track`), h(`i.${as}-middle`), dot)
+    const row = h(`div.${as}-row`, {},
+      h(`span.${as}-name`, {}, name), line, said)
+    return { row, dot, said, line }
+  }
+  const { row, dot, said, line } = reading('Alike', 'kit-alike')
+  const leaning = reading('Leans', 'kit-leans')
   const button = h('button.kit-stereo-open', {
     type: 'button',
     'aria-haspopup': 'dialog',
@@ -6365,11 +6469,12 @@ const alike = (ui) => {
     tipped(button, (help) => ({
       title: 'Stereo',
       text: help
-        ? 'Left against right as a picture, the middle and the sides ' +
-          'as levels, and a guard that keeps bass off the sides.'
+        ? 'Left against right as a picture, which of them is louder, the ' +
+          'middle and the sides as levels, and a guard that keeps bass ' +
+          'off the sides.'
         : ''
     })),
-    h('span.kit-alike-name', {}, 'Alike'), line, said)
+    h('div.kit-alike-rows', {}, row, leaning.row))
   window.addEventListener('kit-panel', () => {
     if (!el.isConnected) return
     const open = document.querySelector('.kit-sheet')?.dataset.panel
@@ -6391,8 +6496,26 @@ const alike = (ui) => {
         'from minus one, opposite, to one, the same')
     if (at !== null && at < 0) el.dataset.under = 'true'
     else delete el.dataset.under
+    const leans = now?.leans ?? null
+    leaning.dot.hidden = leans === null
+    leaning.dot.style.setProperty('--at',
+      String(clamp((leans ?? 0) / LEANS_SHOWN / 2 + 0.5)))
+    leaning.said.textContent = leansSays(leans)
+    leaning.line.setAttribute('aria-label', leansAloud(leans))
   })
   return el
+}
+
+// Which way it leans, for a reader who cannot see the line.
+const leansAloud = (db) => {
+  if (db === null) return 'Which side is louder: nothing is playing'
+  if (leansBy(db) === '0.0') {
+    return 'The left and the right are as loud as each other'
+  }
+  const [one, other] = db < 0 ? ['left', 'right'] : ['right', 'left']
+  return Math.abs(db) >= LEANS_MOST
+    ? `Only the ${one} is playing`
+    : `The ${one} is ${leansBy(db)} dB louder than the ${other}`
 }
 
 // How many seconds into the sound a lot of it is: by the host's count
@@ -6445,7 +6568,8 @@ const stroke = (ctx, points, close = false) => {
 // diagonals. It remembers a second of sound, the older the fainter,
 // so where the sound has been is seen beside where it is. `view()`
 // says which way it is drawn: every sample a dot, or a fan of rays,
-// how far the sound reaches in each direction.
+// how far the sound reaches in each direction. A sample that clipped on
+// either side is red, and so is a ray with one along it.
 const stereoPicture = (ui, view) => {
   const canvas = h('canvas')
   const el = h('div.kit-stereo-picture', {
@@ -6476,6 +6600,7 @@ const stereoPicture = (ui, view) => {
     ctx.fillText('R', c + r / 2 + 6, c - r / 2 - 2)
     const newest = trail[trail.length - 1]
     if (!newest) return
+    const clipped = []
     ctx.fillStyle = ink('--ink')
     trail.forEach((moment) => {
       const { at, output, side } = moment
@@ -6486,10 +6611,21 @@ const stereoPicture = (ui, view) => {
       const every = Math.max(1, Math.ceil(output.length / (now ? 512 : 96)))
       ctx.globalAlpha = now ? 0.7 : 0.3 * trailInk(newest.at - at)
       output.forEach((m, i) => {
-        if (i % every) return
-        const [x, y] = [-(side[i] ?? 0) * gain, m * gain]
-        ctx.fillRect(c + x * r - 0.75, c - y * r - 0.75, 1.5, 1.5)
+        const s = side[i] ?? 0
+        const [x, y] = [c - s * gain * r, c - m * gain * r]
+        // One that clipped is never one of those passed over, and goes
+        // on last, where nothing covers it.
+        if (clippedAt(m, s)) clipped.push([x, y, now ? 1 : ctx.globalAlpha * 2])
+        else if (i % every === 0) ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5)
       })
+    })
+    // Of very many, as many as still show where they are.
+    const some = Math.ceil(clipped.length / 400)
+    ctx.fillStyle = ink('--z-red')
+    clipped.forEach(([x, y, alpha], i) => {
+      if (i % some) return
+      ctx.globalAlpha = alpha
+      ctx.fillRect(x - 1.25, y - 1.25, 2.5, 2.5)
     })
     ctx.globalAlpha = 1
   }
@@ -6536,15 +6672,17 @@ const stereoPicture = (ui, view) => {
     // As with the dots it shows a shape and not a level: the longest
     // ray of the second gone is drawn most of the way to the edge.
     const by = Math.min(40, 0.85 / Math.max(...been, 1e-6))
-    const rays = (reach, alpha) => {
+    const marked = fanClips(newest.output, newest.side)
+    const rays = (reach, alpha, marks = []) => {
       ctx.globalAlpha = alpha
       reach.forEach((far, ray) => {
         if (!far) return
+        ctx.strokeStyle = ink(marks[ray] ? '--z-red' : '--ink')
         stroke(ctx, [[cx, cy], out(ray, Math.min(1, far * by), reach.length)])
       })
     }
     rays(been, 0.22)
-    rays(fans[fans.length - 1].reach, 0.8)
+    rays(fans[fans.length - 1].reach, 0.8, marked)
     ctx.globalAlpha = 1
   }
   const ask = drawn(el, canvas, (ctx, w, _high, ink) => {
@@ -6564,7 +6702,8 @@ const stereoPicture = (ui, view) => {
       gain = null
     }
     el.setAttribute('aria-label', now
-      ? `Left against right: ${signed(now.alike)} alike`
+      ? `Left against right: ${signed(now.alike)} alike. ` +
+        leansAloud(now.leans)
       : 'Left against right: nothing is playing')
     ask()
   })
@@ -6749,27 +6888,30 @@ const stereoSpread = (ui, guard) => {
 const stereoFigure = (name, key) => {
   const number = h('span.kit-number')
   const unit = h('span.kit-unit')
+  const title = h('span.kit-title', {}, name)
   const el = h('div.kit-control.kit-setting.kit-figure', { 'data-figure': key },
-    h('span.kit-title', {}, name), h('output.kit-value', {}, number, unit))
-  return [el, (text, units = '') => {
+    title, h('output.kit-value', {}, number, unit))
+  return [el, (text, units = '', more = '') => {
+    title.textContent = `${name}${more}`
     number.textContent = text
     unit.textContent = text && units ? ` ${units}` : ''
   }]
 }
 
 // The Stereo sheet: the picture of left against right, how alike the
-// two are, how loud the middle and the sides, the guard for bass on
-// the sides where the plugin has one (`kit::sides_from`), and Mono,
-// which is the listen pills' Mid by another name: the middle alone is
-// exactly what a mono speaker plays.
+// two are, which of them is the louder, how loud the middle and the
+// sides are, the guard for bass on the sides where the plugin has one
+// (`kit::sides_from`), and Mono, which is the listen pills' Mid by
+// another name: the middle alone is exactly what a mono speaker plays.
 const stereoPanel = (ui) => () => {
   const { listen: heard, sides_from: guard } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
+    stereoFigure('Leans', 'leans'),
     stereoFigure('Middle', 'mid'),
     stereoFigure('Sides', 'side')
   ]
-  const [[, saysAlike], [, saysMid], [, saysSide]] = figures
+  const [[, saysAlike], [, saysLeans], [, saysMid], [, saysSide]] = figures
   const mono = heard
     ? pill('Mono', false, () => {
       const last = heard.row.choices.length - 1
@@ -6813,7 +6955,7 @@ const stereoPanel = (ui) => () => {
               'has just been.'
       }))))),
     h('div.kit-stereo-read', {},
-      h('div.kit-values', { style: `--count: ${guard ? 4 : 3}` },
+      h('div.kit-values', { style: `--count: ${guard ? 5 : 4}` },
         figures.map(([el]) => el),
         guard ? value(guard, { ui }) : null),
       h('div.kit-stereo-more', {}, stereoTrace(ui)),
@@ -6824,6 +6966,11 @@ const stereoPanel = (ui) => () => {
   stereoFeed(ui, body, (now) => {
     if (!now) return figures.forEach(([, says]) => says(''))
     saysAlike(signed(now.alike))
+    // The side goes with the name: beside the number it would be more
+    // than the column is wide.
+    const by = leansBy(now.leans)
+    saysLeans(Math.abs(now.leans) >= LEANS_MOST ? `${by}+` : by, 'dB',
+      by === '0.0' ? '' : now.leans < 0 ? ' left' : ' right')
     level(saysMid, now.mid)
     level(saysSide, now.side)
   })

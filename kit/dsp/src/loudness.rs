@@ -11,6 +11,8 @@
 //! 3342: how far the short term figure moves, its quietest tenth and
 //! loudest twentieth left out) and the true peak (how high the wave
 //! reaches between the samples, found by filling it in four to one).
+//! The highest momentary and short term since the reset are kept, and
+//! how far the true peak stands over the integrated figure is told.
 //!
 //! All in LUFS, where 0 is a full-scale tone's worth and -23 is
 //! where European broadcast sits. Held to the EBU's own test signals
@@ -33,6 +35,12 @@ const STEPS_A_SECOND: f32 = 10.0;
 // Momentary is four steps, short term thirty.
 const MOMENT: usize = 4;
 const SHORT: usize = 30;
+// Each step in ten pieces, a hundredth of a second each, which is how
+// often momentary and short term are worked out. The gates want steps
+// of a tenth. A highest wants finer: a note as long as the window that
+// starts half way through a step is never whole in any window that
+// moves by steps, and would read half a unit low.
+const PIECES: usize = 10;
 // The standard's offset, which makes a full-scale 1 kHz tone on one
 // side read -3.01.
 const OFFSET: f64 = -0.691;
@@ -163,6 +171,20 @@ pub struct Loudness {
     steps: [f64; SHORT],
     at: usize,
     seen: usize,
+    // The last three seconds in pieces, each its sum: where the next
+    // goes, how many there are, how many of this step's have ended, and
+    // how much of the step's sum they had between them.
+    pieces: Box<[f64]>,
+    next_piece: usize,
+    kept: usize,
+    part: usize,
+    counted: f64,
+    // The mean squares over the last 400 ms and three seconds, and the
+    // highest each has been over a whole stretch since the reset.
+    moment: f64,
+    short: f64,
+    top_moment: f64,
+    top_short: f64,
     // Every 400 ms block since the reset, by its loudness: how many
     // fell in each bin and their energy together. And every three
     // second stretch, counted the same way, for the range.
@@ -188,12 +210,21 @@ impl Loudness {
         let points = points_at(rate);
         Self {
             weights: [weighting(rate as f64); 2],
-            step: ((rate / STEPS_A_SECOND).round() as usize).max(1),
+            step: ((rate / STEPS_A_SECOND).round() as usize).max(PIECES),
             into: 0,
             sum: 0.0,
             steps: [0.0; SHORT],
             at: 0,
             seen: 0,
+            pieces: vec![0.0; SHORT * PIECES].into_boxed_slice(),
+            next_piece: 0,
+            kept: 0,
+            part: 0,
+            counted: 0.0,
+            moment: 0.0,
+            short: 0.0,
+            top_moment: 0.0,
+            top_short: 0.0,
             blocks: vec![(0, 0.0); BINS].into_boxed_slice(),
             stretches: vec![0; BINS].into_boxed_slice(),
             fills: fills(points),
@@ -205,8 +236,8 @@ impl Loudness {
         }
     }
 
-    /// Forgets everything: the integrated figure, the range and the
-    /// true peak start again.
+    /// Forgets everything: the integrated figure, the range, the true
+    /// peak and the highest momentary and short term start again.
     pub fn reset(&mut self) {
         self.weights
             .iter_mut()
@@ -214,6 +245,10 @@ impl Loudness {
             .for_each(|stage| stage.z = [0.0; 2]);
         (self.into, self.sum, self.at, self.seen) = (0, 0.0, 0, 0);
         self.steps = [0.0; SHORT];
+        self.pieces.fill(0.0);
+        (self.next_piece, self.kept, self.part) = (0, 0, 0);
+        (self.counted, self.moment, self.short) = (0.0, 0.0, 0.0);
+        (self.top_moment, self.top_short) = (0.0, 0.0);
         self.blocks.iter_mut().for_each(|bin| *bin = (0, 0.0));
         self.stretches.iter_mut().for_each(|bin| *bin = 0);
         self.recent = [[0.0; 2 * TAPS]; 2];
@@ -221,16 +256,44 @@ impl Loudness {
         (self.integrated, self.range) = (SILENT, 0.0);
     }
 
-    // The mean square of the last `count` steps, or of as many as
-    // there have been.
-    fn mean(&self, count: usize) -> Option<f64> {
-        let have = self.seen.min(count);
-        (have > 0).then(|| {
-            (1..=have)
-                .map(|back| self.steps[(self.at + SHORT - back) % SHORT])
-                .sum::<f64>()
-                / have as f64
-        })
+    // The mean square of the last `count` steps, once there have been
+    // as many.
+    fn mean(&self, count: usize) -> f64 {
+        (1..=count)
+            .map(|back| self.steps[(self.at + SHORT - back) % SHORT])
+            .sum::<f64>()
+            / count as f64
+    }
+
+    // A piece has ended: momentary and short term are worked out again,
+    // each added up afresh so no error is left to grow. Ten pieces are
+    // a step to the sample, so any run of forty is 400 ms exactly, at a
+    // rate that does not divide by a hundred as well.
+    fn piece_ends(&mut self) {
+        self.pieces[self.next_piece] = self.sum - self.counted;
+        self.counted = self.sum;
+        self.next_piece = (self.next_piece + 1) % self.pieces.len();
+        self.kept = (self.kept + 1).min(self.pieces.len());
+        self.part += 1;
+        let heard = self.seen * self.step + self.into;
+        let over = |steps: usize| {
+            let count = self.kept.min(steps * PIECES);
+            let (all, newest) = (self.pieces.len(), self.next_piece);
+            let sum: f64 = (1..=count)
+                .map(|back| self.pieces[(newest + all - back) % all])
+                .sum();
+            sum / heard.min(steps * self.step) as f64
+        };
+        (self.moment, self.short) = (over(MOMENT), over(SHORT));
+        // One is a highest only once it is of a whole stretch: until
+        // then it is told of what there has been, and the first hit of
+        // a song would stand for good.
+        if self.kept >= MOMENT * PIECES {
+            self.top_moment = self.top_moment.max(self.moment);
+        }
+        if self.kept >= SHORT * PIECES {
+            self.top_short = self.top_short.max(self.short);
+        }
     }
 
     /// One sample of each side.
@@ -257,6 +320,10 @@ impl Loudness {
             self.sum += weighted * weighted;
         }
         self.into += 1;
+        if self.into < (self.part + 1) * self.step / PIECES {
+            return;
+        }
+        self.piece_ends();
         if self.into < self.step {
             return;
         }
@@ -264,17 +331,18 @@ impl Loudness {
         self.at = (self.at + 1) % SHORT;
         self.seen += 1;
         (self.into, self.sum) = (0, 0.0);
+        (self.part, self.counted) = (0, 0.0);
         // A 400 ms block ends every step once there have been four,
         // and a three second stretch once there have been thirty.
         if self.seen >= MOMENT {
-            let energy = self.mean(MOMENT).unwrap_or(0.0);
+            let energy = self.mean(MOMENT);
             if let Some(bin) = bin_of(lufs(energy)) {
                 self.blocks[bin].0 += 1;
                 self.blocks[bin].1 += energy;
             }
         }
         if self.seen >= SHORT
-            && let Some(bin) = bin_of(lufs(self.mean(SHORT).unwrap_or(0.0)))
+            && let Some(bin) = bin_of(lufs(self.mean(SHORT)))
         {
             self.stretches[bin] += 1;
         }
@@ -282,21 +350,43 @@ impl Loudness {
         self.range = self.range_now();
     }
 
-    fn said(energy: Option<f64>) -> f32 {
-        match energy {
-            Some(energy) if energy > 1e-12 => lufs(energy) as f32,
-            _ => SILENT,
+    fn said(energy: f64) -> f32 {
+        match energy > 1e-12 {
+            true => lufs(energy) as f32,
+            false => SILENT,
         }
     }
 
     /// Over the last 400 ms, in LUFS.
     pub fn momentary(&self) -> f32 {
-        Self::said(self.mean(MOMENT))
+        Self::said(self.moment)
     }
 
     /// Over the last three seconds, in LUFS.
     pub fn short_term(&self) -> f32 {
-        Self::said(self.mean(SHORT))
+        Self::said(self.short)
+    }
+
+    /// The highest the momentary has been since the reset, in LUFS.
+    /// Nothing until there has been a whole 400 ms.
+    pub fn highest_momentary(&self) -> f32 {
+        Self::said(self.top_moment)
+    }
+
+    /// The highest the short term has been since the reset, in LUFS.
+    /// Nothing until there have been a whole three seconds.
+    pub fn highest_short_term(&self) -> f32 {
+        Self::said(self.top_short)
+    }
+
+    /// How far the true peak stands over the integrated loudness, in
+    /// loudness units: the peak to loudness ratio, PLR. `SILENT` until
+    /// there is an integrated figure to stand over.
+    pub fn plr(&self) -> f32 {
+        match self.integrated > SILENT {
+            true => self.true_peak() - self.integrated,
+            false => SILENT,
+        }
     }
 
     /// Over everything since the reset, in LUFS, with what is quiet
@@ -321,11 +411,15 @@ impl Loudness {
                 .fold((0u64, 0.0), |(n, e), (count, energy)| {
                     (n + *count as u64, e + energy)
                 });
-            (count > 0).then(|| energy / count as f64)
+            match count {
+                0 => 0.0,
+                count => energy / count as f64,
+            }
         };
-        let Some(ungated) = over(0) else {
+        let ungated = over(0);
+        if ungated <= 0.0 {
             return SILENT;
-        };
+        }
         let gate = lufs(ungated) - GATE;
         let from = (0..BINS).find(|bin| at_bin(*bin) >= gate).unwrap_or(0);
         Self::said(over(from))
@@ -381,16 +475,33 @@ mod tests {
     // one another, at 1 kHz.
     fn fed(rate: f32, parts: &[(f32, f32)]) -> Loudness {
         let mut loudness = Loudness::new(rate);
+        feed(&mut loudness, rate, parts, |_, _| {});
+        loudness
+    }
+
+    // No level at all, for a part that is silence.
+    const NONE: f32 = f32::NEG_INFINITY;
+
+    // The same into a meter already going, with a look at it after
+    // every sample: `look(meter, seconds so far)`.
+    fn feed(
+        loudness: &mut Loudness,
+        rate: f32,
+        parts: &[(f32, f32)],
+        mut look: impl FnMut(&Loudness, f32),
+    ) {
         let mut i = 0usize;
         for (seconds, db) in parts {
             let gain = 10f32.powf(db / 20.0);
-            for _ in 0..(seconds * rate) as usize {
-                let x = gain * (std::f32::consts::TAU * 1000.0 * i as f32 / rate).sin();
+            for _ in 0..(seconds * rate).round() as usize {
+                // A second is a whole number of turns.
+                let turn = 1000.0 * (i % rate as usize) as f32 / rate;
+                let x = gain * (std::f32::consts::TAU * turn).sin();
                 loudness.next(x, x);
                 i += 1;
+                look(loudness, i as f32 / rate);
             }
         }
-        loudness
     }
 
     #[test]
@@ -442,6 +553,143 @@ mod tests {
     }
 
     #[test]
+    fn a_pattern_as_long_as_the_window_reads_the_same_wherever_the_window_is() {
+        // Tech 3341, cases 9 and 12: a loud stretch and a quiet one that
+        // together are as long as the window come to -23.0 all the time
+        // once the first window is full, three seconds for short term
+        // and 400 ms for momentary. Looked at after every sample.
+        type Read = fn(&Loudness) -> f32;
+        type Case = (&'static str, [(f32, f32); 2], usize, f32, Read);
+        let cases: [Case; 2] = [
+            (
+                "case 9",
+                [(1.34, -20.0), (1.66, -30.0)],
+                5,
+                3.0,
+                Loudness::short_term,
+            ),
+            (
+                "case 12",
+                [(0.18, -20.0), (0.22, -30.0)],
+                25,
+                1.0,
+                Loudness::momentary,
+            ),
+        ];
+        for rate in [44_100.0, 48_000.0] {
+            for (name, pattern, times, after, read) in cases {
+                let (mut least, mut most) = (f32::INFINITY, f32::NEG_INFINITY);
+                let mut loudness = Loudness::new(rate);
+                feed(
+                    &mut loudness,
+                    rate,
+                    &pattern.repeat(times),
+                    |meter, seconds| {
+                        if seconds > after {
+                            let got = read(meter);
+                            (least, most) = (least.min(got), most.max(got));
+                        }
+                    },
+                );
+                assert!(
+                    least > -23.1 && most < -22.9,
+                    "{name}, {rate} Hz: from {least} to {most}"
+                );
+            }
+        }
+    }
+
+    // The highest momentary or short term, by which the EBU's cases
+    // for it are told: its name, how long its window is, how much later
+    // each of the twenty tones starts than the one before, how long the
+    // silence after one is in a file of its own, and how to read it.
+    type Highest = (&'static str, f32, f32, f32, fn(&Loudness) -> f32);
+    const HIGHEST: [Highest; 2] = [
+        ("short term", 3.0, 0.15, 1.0, Loudness::highest_short_term),
+        ("momentary", 0.4, 0.02, 1.0, Loudness::highest_momentary),
+    ];
+
+    #[test]
+    fn a_tone_as_long_as_the_window_is_the_highest_wherever_it_starts() {
+        // Tech 3341, cases 10 and 13: one tone at -23 as long as the
+        // window, after more and more silence, twenty times over, each a
+        // measurement of its own. The highest is -23.0 every time.
+        for rate in [44_100.0, 48_000.0] {
+            for (name, window, later, rest, read) in HIGHEST {
+                for i in 0..20 {
+                    let parts = [(i as f32 * later, NONE), (window, -23.0), (rest, NONE)];
+                    let got = read(&fed(rate, &parts));
+                    assert!(
+                        (got + 23.0).abs() < 0.1,
+                        "{rate} Hz, highest {name}, tone {i}: {got}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_louder_tone_is_the_highest_from_then_on() {
+        // Tech 3341, cases 11 and 14: the same twenty in one piece with
+        // no reset, each a decibel louder than the last, and the highest
+        // is -38.0, -37.0 and so on up to -19.0.
+        for rate in [44_100.0, 48_000.0] {
+            for (name, window, later, _, read) in HIGHEST {
+                let mut loudness = Loudness::new(rate);
+                for i in 0..20 {
+                    let (level, late) = (i as f32 - 38.0, i as f32 * later);
+                    let parts = [(late, NONE), (window, level), (window - late, NONE)];
+                    feed(&mut loudness, rate, &parts, |_, _| {});
+                    let got = read(&loudness);
+                    assert!(
+                        (got - level).abs() < 0.1,
+                        "{rate} Hz, highest {name}, tone {i}: {got}, not {level}"
+                    );
+                }
+                loudness.reset();
+                assert_eq!(read(&loudness), SILENT, "a reset forgets it");
+            }
+        }
+    }
+
+    #[test]
+    fn a_highest_is_of_a_whole_stretch_and_not_of_a_songs_first_hit() {
+        // A tenth of a second loud and then quiet: over that tenth alone
+        // it is far over what any 400 ms of it is.
+        let hit = [(0.1, -6.0), (0.29, -40.0)];
+        let mut loudness = fed(48_000.0, &hit);
+        assert_eq!(loudness.highest_momentary(), SILENT);
+        assert!(loudness.momentary() > -13.0, "it is told all the same");
+        feed(&mut loudness, 48_000.0, &[(2.6, -40.0)], |_, _| {});
+        assert_eq!(loudness.highest_short_term(), SILENT);
+        feed(&mut loudness, 48_000.0, &[(0.1, -40.0)], |_, _| {});
+        // A quarter of 400 ms is 6 dB down, a thirtieth of 3 s 14.8.
+        let (moment, short) = (loudness.highest_momentary(), loudness.highest_short_term());
+        assert!((moment + 12.0).abs() < 0.3, "momentary {moment}");
+        assert!((short + 20.8).abs() < 0.3, "short term {short}");
+    }
+
+    #[test]
+    fn plr_is_how_far_the_true_peak_stands_over_the_integrated_loudness() {
+        // A tone on both sides peaks at its own loudness. On one side
+        // alone it is 3 quieter with the same peak.
+        for (right, want) in [(1.0, 0.0), (0.0, 3.01)] {
+            let mut loudness = Loudness::new(48_000.0);
+            assert_eq!(loudness.plr(), SILENT);
+            for i in 0..48_000 * 3 {
+                let x = 0.25 * (std::f32::consts::TAU * (i % 48) as f32 / 48.0).sin();
+                loudness.next(x, x * right);
+            }
+            let got = loudness.plr();
+            assert!((got - want).abs() < 0.1, "{got}, not {want}");
+            loudness.reset();
+            assert_eq!(loudness.plr(), SILENT);
+        }
+        // A peak with nothing yet to stand over says nothing.
+        assert_eq!(fed(48_000.0, &[(0.2, -6.0)]).plr(), SILENT);
+    }
+
+    #[test]
     fn the_range_is_how_far_the_loudness_moved() {
         // Tech 3342, cases 1 to 3: twenty seconds at one level and
         // twenty at another is a range of their difference, within one.
@@ -456,6 +704,11 @@ mod tests {
                 "{high} then {low}: a range of {got}"
             );
         }
+        // Case 4: up from -50 to -20 and down again is 15, the two
+        // quietest stretches being gated out.
+        let steps = [-50.0, -35.0, -20.0, -35.0, -50.0].map(|db| (20.0, db));
+        let got = fed(48_000.0, &steps).range();
+        assert!((got - 15.0).abs() < 1.0, "case 4: a range of {got}");
         // One level throughout is no range at all.
         assert!(fed(48_000.0, &[(20.0, -23.0)]).range() < 0.2);
     }
@@ -522,7 +775,7 @@ mod tests {
     fn the_true_peak_is_found_between_the_samples() {
         // A tone at a quarter of the rate, an eighth of a turn off the
         // samples, never has a sample at its top: they all fall 3 dB
-        // under it. The true peak finds the top (Tech 3341, case 15,
+        // under it. The true peak finds the top (Tech 3341, case 16,
         // within +0.2 and -0.4).
         for rate in [44_100.0f32, 48_000.0] {
             let mut loudness = Loudness::new(rate);
@@ -549,6 +802,92 @@ mod tests {
             loudness.next(x, 0.0);
         });
         assert!((loudness.true_peak() + 12.04).abs() < 0.05);
+    }
+
+    // What a meter reads of `wave` on both sides, let in and out over
+    // ten thousandths of a second as the EBU asks.
+    fn true_peak_of(rate: f32, wave: &[f64]) -> f32 {
+        let mut loudness = Loudness::new(rate);
+        let taper = rate as f64 * 0.01;
+        for (i, x) in wave.iter().enumerate() {
+            let edge = i.min(wave.len() - 1 - i) as f64;
+            let x = (x * (edge / taper).min(1.0)) as f32;
+            loudness.next(x, x);
+        }
+        loudness.true_peak()
+    }
+
+    #[test]
+    fn the_true_peak_of_a_tone_is_its_own_wherever_its_samples_fall() {
+        // Tech 3341, cases 15 to 19: tones whose samples all miss the
+        // top, by as much as 3 dB, and one that goes 3 dB over.
+        use std::f64::consts::TAU;
+        for rate in [44_100.0f32, 48_000.0] {
+            for (case, turn, degrees, high, want) in [
+                (15, 4.0, 0.0, 0.5, -6.0),
+                (16, 4.0, 45.0, 0.5, -6.0),
+                (17, 6.0, 60.0, 0.5, -6.0),
+                (18, 8.0, 67.5, 0.5, -6.0),
+                (19, 4.0, 45.0, 1.41, 3.0),
+            ] {
+                let wave: Vec<f64> = (0..rate as usize / 2)
+                    .map(|i| high * (TAU * (i as f64 / turn + degrees / 360.0)).sin())
+                    .collect();
+                let got = true_peak_of(rate, &wave);
+                assert!(
+                    (want - 0.4..=want + 0.2).contains(&got),
+                    "{rate} Hz, case {case}: {got}, not {want}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_true_peak_of_one_loud_turn_is_found_however_the_samples_fall_on_it() {
+        // Tech 3341, cases 20 to 23: a tone at half of full scale with
+        // one turn of a higher one at full scale in it, made at four
+        // times the rate, what is over the top of the rate taken off,
+        // and every fourth sample kept from each of the four there are
+        // to begin at.
+        use std::f64::consts::TAU;
+        let (fine, middle) = (4 * 9_600, 4 * 4_800);
+        // Whole turns before it, so the wave goes on where it was.
+        let wave: Vec<f64> = (0..fine)
+            .map(|i| match (i as f64 - middle as f64, i) {
+                (since, _) if since < 0.0 => 0.5 * (TAU * since / 24.0).sin(),
+                (since, _) if since < 16.0 => (TAU * since / 16.0).sin(),
+                (since, _) => 0.5 * (TAU * (since - 16.0) / 24.0).sin(),
+            })
+            .collect();
+        // A long windowed sinc that ends at the top of the lower rate.
+        let half = 256i64;
+        let taps: Vec<f64> = (-half..=half)
+            .map(|k| {
+                let t = k as f64 / 4.0;
+                let sinc = if k == 0 {
+                    1.0
+                } else {
+                    (PI * t).sin() / (PI * t)
+                };
+                sinc * (0.5 + 0.5 * (PI * k as f64 / half as f64).cos()) / 4.0
+            })
+            .collect();
+        let at = |i: i64| wave.get(i as usize).copied().unwrap_or(0.0);
+        for offset in 0..4 {
+            let kept: Vec<f64> = (offset..fine as i64)
+                .step_by(4)
+                .map(|i| {
+                    let reach = (-half..=half).zip(&taps);
+                    reach.map(|(k, tap)| tap * at(i - k)).sum()
+                })
+                .collect();
+            let got = true_peak_of(48_000.0, &kept);
+            assert!(
+                (-0.4..=0.2).contains(&got),
+                "case {}: {got}, not 0",
+                20 + offset
+            );
+        }
     }
 
     #[test]

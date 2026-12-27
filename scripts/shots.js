@@ -23,7 +23,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  alikeOf, eqCurve, eqLive, eqMoved, plainOf, sidesOf
+  alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf, plainOf, sidesOf
 } from '../kit/ui/kit.js'
 import { withBrowser } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
@@ -194,6 +194,16 @@ export const sound = (mid, side, n = 1024, start = 0) => {
   }
 }
 
+// That sound with its right `db` louder than its left, or its left the
+// louder for a `db` under nought, and as loud together as it was.
+const leaning = (msg, db) => {
+  const [l, r] = [Math.pow(10, -db / 40), Math.pow(10, db / 40)]
+  const { left, right } = sidesOf(msg)
+  const mixed = (by) => left.map((v, i) =>
+    Math.round((v * l + by * right[i] * r) / 2))
+  return db ? { ...msg, output: mixed(1), side: mixed(-1) } : msg
+}
+
 // A run of that sound as a host sends it while it plays: a message
 // every thirtieth of a second, each the latest 2048 samples with how
 // much sound has gone by and how alike the plugin has measured the
@@ -220,17 +230,26 @@ const drum = Array.from({ length: 48 }, (_, k) => {
     hump(3200, 0.8, 0.2) + hump(9000, 0.5, 0.12)
   return Math.max(-120, Math.round(20 * Math.log10(level + 1e-6) - 8))
 })
+//
+// `more.leans` is how much louder the right is than the left, in dB:
+// the made sound leans neither way by itself.
 const TICK = 1600
 const HEARD = 14400
 export const soundRun = (mid, side, from = side, more = {}) => {
-  const { seconds = 0.4, guard = 0, followed = false } = more
+  const { seconds = 0.4, guard = 0, followed = false, leans = 0 } = more
   const count = Math.round(seconds * 30)
   const all = count * TICK + 2048
   const over = (i) => seconds > 5 && i > all * 0.7 && i < all * 0.77
   const swell = (i) => (over(i)
     ? mid * 4
     : from + (side - from) * Math.min(1, i / (all - 2048)))
-  const whole = sound(mid, swell, all, 0)
+  const whole = leaning(sound(mid, swell, all, 0), leans)
+  // How many samples have clipped by each of them, as the plugin counts.
+  const ends = sidesOf(whole)
+  const counts = [0]
+  ends.left.forEach((l, i) => counts.push(counts[i] +
+    clips(l / whole.scale) + clips(ends.right[i] / whole.scale)))
+  const clippedBy = (end) => counts[end]
   const spread = (end) => {
     const now = swell(end - 1)
     const share = now * now / (mid * mid + now * now || 1)
@@ -253,14 +272,17 @@ export const soundRun = (mid, side, from = side, more = {}) => {
     const sides = sidesOf({
       output: heard(whole.output), side: heard(whole.side)
     })
-    const alike = Math.round(alikeOf(sides.left, sides.right) * 1000) / 1000
+    const told = (of) =>
+      Math.round(of(sides.left, sides.right) * 1000) / 1000
     return {
       ...whole,
       input: cut(whole.input),
       output: cut(whole.output),
       side: cut(whole.side),
       at: end,
-      alike,
+      alike: told(alikeOf),
+      leans: told(leansOf),
+      clipped: clippedBy(end),
       ...(k % 3 === 2 || k === count - 1
         ? { spread: spread(end), ...(followed ? { followed: drum } : {}) }
         : {})

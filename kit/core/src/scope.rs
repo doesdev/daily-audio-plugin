@@ -83,6 +83,9 @@ const HEAR_SECONDS: f32 = 3.0;
 // `kit_dsp::Correlation` has them.
 const ALIKE_SECONDS: f64 = 0.3;
 const ALIKE_FLOOR: f64 = 1e-10;
+/// The furthest the sound is said to lean, in dB: by then the other
+/// side is as good as silent.
+pub const MOST_LEANS: f32 = 60.0;
 
 pub struct Scope {
     /// Which controller moves which setting. It is here because this
@@ -148,6 +151,9 @@ pub struct Scope {
     left: AtomicU64,
     right: AtomicU64,
     compared: AtomicU32,
+    // How many samples going out have ever clipped (`level::clips`),
+    // each side's counted.
+    clipped: AtomicU64,
 }
 
 /// What an editor shows of each setting and meter: as the host has it,
@@ -247,6 +253,7 @@ impl Default for Scope {
             left: AtomicU64::new(0),
             right: AtomicU64::new(0),
             compared: AtomicU32::new(0),
+            clipped: AtomicU64::new(0),
         }
     }
 }
@@ -558,6 +565,35 @@ impl Scope {
         })
     }
 
+    /// Which way the sound going out leans: how much louder the right
+    /// is than the left over the same third of a second, in dB, under
+    /// nought where the left is the louder. Silence leans neither way,
+    /// and one side alone as far as is told (`MOST_LEANS`). None until
+    /// something has been compared, as `alike`.
+    pub fn leans(&self) -> Option<f32> {
+        self.alike()?;
+        let power = |sum: &AtomicU64| {
+            let sum = f64::from_bits(sum.load(Ordering::Relaxed));
+            sum.max(ALIKE_FLOOR)
+        };
+        let db = 10.0 * (power(&self.right) / power(&self.left)).log10();
+        Some((db as f32).clamp(-MOST_LEANS, MOST_LEANS))
+    }
+
+    /// From the audio thread, once a block: how many samples of it
+    /// clipped. Never allocates, locks or waits.
+    pub fn clip(&self, samples: u64) {
+        if samples > 0 {
+            self.clipped.fetch_add(samples, Ordering::Relaxed);
+        }
+    }
+
+    /// How many samples going out have ever clipped. An editor takes it
+    /// from what it was when it opened.
+    pub fn clipped(&self) -> u64 {
+        self.clipped.load(Ordering::Relaxed)
+    }
+
     /// How many samples have ever been written: it moves while audio
     /// runs, so a reader can tell there is something new.
     pub fn written(&self) -> u64 {
@@ -733,6 +769,33 @@ mod tests {
             }
             let got = scope.alike().expect("compared");
             assert!((got - want).abs() < 0.02, "{name}: {got}");
+        }
+    }
+
+    #[test]
+    fn which_side_is_louder_is_measured_from_every_sample() {
+        // The left's level and the right's, and how far that leans.
+        let cases = [
+            ("the same on both", 0.5, 0.5, 0.0),
+            ("the right twice as high", 0.25, 0.5, 6.02),
+            ("the left twice as high", 0.5, 0.25, -6.02),
+            ("the right alone", 0.0, 0.5, MOST_LEANS),
+            ("the left alone", 0.5, 0.0, -MOST_LEANS),
+            ("silence", 0.0, 0.0, 0.0),
+        ];
+        for (name, left, right, want) in cases {
+            let scope = Scope::default();
+            scope.set_rate(48_000.0);
+            assert_eq!(scope.leans(), None, "{name}");
+            // Two tones with nothing in common: it is of how loud each
+            // side is, not of what is on it.
+            scope.compare((0..48_000).map(|i| {
+                let l = left * (i as f32 * 0.05).sin();
+                let r = right * (i as f32 * 0.13).sin();
+                ((l + r) * 0.5, (l - r) * 0.5)
+            }));
+            let got = scope.leans().expect("compared");
+            assert!((got - want).abs() < 0.1, "{name}: {got}");
         }
     }
 

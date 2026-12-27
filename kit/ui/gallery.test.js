@@ -668,6 +668,132 @@ test('the number is the plugin\'s own measure where it sends one', async (assert
   })
 })
 
+test('which side is louder is on the glass under how alike they are', async (assert) => {
+  const said = 'document.querySelector(".kit-leans-said").textContent'
+  const dot = 'document.querySelector(".kit-leans-dot")'
+  const at = `Number(${dot}.style.getPropertyValue('--at'))`
+  const named = `document.querySelector('.kit-leans-line')
+    .getAttribute('aria-label')`
+  await onGallery('tone', [], async (tab) => {
+    const tall = 'document.querySelector(".kit-alike").offsetHeight'
+    const before = await tab.evaluate(tall)
+    assert.is(await tab.evaluate(said), '')
+    assert.true(await tab.evaluate(`${dot}.hidden`))
+    assert.is(await tab.evaluate(named),
+      'Which side is louder: nothing is playing')
+    const cases = [
+      // leans, said, where along the line, and to a screen reader
+      [0, '0.0', 0.5, 'The left and the right are as loud as each other'],
+      [3, 'R 3.0', 0.625, 'The right is 3.0 dB louder than the left'],
+      [-6, 'L 6.0', 0.25, 'The left is 6.0 dB louder than the right'],
+      // The line ends at twelve; the number goes on.
+      [-24, 'L 24', 0, 'The left is 24 dB louder than the right'],
+      [60, 'R only', 1, 'Only the right is playing']
+    ]
+    for (const [leans, want, along, aloud] of cases) {
+      await STEPS.tell(tab, [{ ...sound(0.3, 0.13), at: 4800, alike: 0.5, leans }])
+      assert.is(await tab.evaluate(said), want)
+      assert.is(await tab.evaluate(at), along)
+      assert.is(await tab.evaluate(named), aloud)
+    }
+    // It is never news, and nothing grew for it.
+    assert.is(await tab.evaluate(tall), before)
+    const row = `(() => {
+      const r = document.querySelector('.kit-leans-said')
+      return r.scrollWidth <= r.clientWidth + 1
+    })()`
+    assert.true(await tab.evaluate(row), 'its number fits')
+    // The sheet says it too.
+    await click(tab, '.kit-stereo-open')
+    await STEPS.tell(tab, [{ ...sound(0.3, 0.13), at: 6400, alike: 0.5, leans: -1.25 }])
+    const figure = '[data-figure="leans"]'
+    assert.is(await text(tab, `${figure} .kit-title`), 'Leans left')
+    assert.is(await text(tab, `${figure} .kit-value`), '1.3 dB')
+  })
+})
+
+test('clipped samples are counted beside the lamp, and one press puts both back', async (assert) => {
+  const level = '[data-key="level"]'
+  const lit = `document.querySelector('${level}').dataset.clipped ?? null`
+  const count = () => `document.querySelector('${level} .kit-clipped').textContent`
+  const other = `document.querySelector('[data-key="input"] .kit-clipped')`
+  const lamp = `document.querySelector('${level} .kit-zone-lamp')
+    .getAttribute('aria-label')`
+  const msg = { ...sound(0.3, 0.13), at: 4800, alike: 0.5, leans: 0 }
+  const box = `(() => {
+    const r = document.querySelector('${level}').getBoundingClientRect()
+    return [r.left, r.top, r.width, r.height]
+  })()`
+  await onGallery('tone', [], async (tab) => {
+    const before = await tab.evaluate(box)
+    await STEPS.tell(tab, [{ ...msg, clipped: 0 }])
+    assert.is(await tab.evaluate(count()), '')
+    assert.is(await tab.evaluate(lit), null)
+    // The count lights the lamp by itself: no reading of the level need
+    // have shown the clip.
+    await STEPS.tell(tab, [{ ...msg, at: 6400, clipped: 12 }])
+    assert.is(await tab.evaluate(count()), '12 clipped')
+    assert.is(await tab.evaluate(lit), 'true')
+    assert.true((await tab.evaluate(lamp))
+      .endsWith('clipped, 12 samples. Put the lamp out'))
+    assert.deepEqual(await tab.evaluate(box), before, 'nothing moved')
+    // It is of what goes out, so no other level has one.
+    assert.is(await tab.evaluate(other), null)
+    // Both stay until they are put back, and go together.
+    await STEPS.tell(tab, [{ ...msg, at: 8000, clipped: 12 }])
+    assert.is(await tab.evaluate(count()), '12 clipped')
+    await click(tab, `${level} .kit-clipped`)
+    assert.is(await tab.evaluate(count()), '')
+    assert.is(await tab.evaluate(lit), null)
+    // Then counted from there.
+    await STEPS.tell(tab, [{ ...msg, at: 9600, clipped: 15 }])
+    assert.is(await tab.evaluate(count()), '3 clipped')
+    // The longest it gets fits beside the name.
+    await STEPS.tell(tab, [{ ...msg, at: 11200, clipped: 123456789 }])
+    assert.true(await tab.evaluate(`(() => {
+      const name = document.querySelector('${level} .kit-title')
+      const words = document.createRange()
+      words.selectNodeContents(name)
+      return words.getBoundingClientRect().right + 4 <
+        document.querySelector('${level} .kit-clipped')
+          .getBoundingClientRect().left
+    })()`))
+  })
+})
+
+test('clipped samples are red in the picture of left against right, drawn either way', async (assert) => {
+  const frames = `new Promise((r) => requestAnimationFrame(() =>
+    requestAnimationFrame(() => r(true))))`
+  const red = `(() => {
+    const c = document.querySelector('.kit-stereo-picture canvas')
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data
+    let n = 0
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 100 && d[i] > d[i + 1] + 60) n += 1
+    }
+    return n
+  })()`
+  await onGallery('tone', [['click', '.kit-stereo-open'], ['widen']], async (tab) => {
+    const quiet = sound(0.3, 0.13)
+    // Three samples of the thousand on the left at full scale.
+    const loud = {
+      ...quiet,
+      output: quiet.output.map((v, i) => (i % 400 === 1 ? 9000 : v)),
+      side: quiet.side.map((v, i) => (i % 400 === 1 ? 9000 : v))
+    }
+    for (const view of ['Dots', 'Fan']) {
+      await click(tab, { sel: '.kit-stereo-views .kit-option', text: view })
+      await STEPS.tell(tab, [{ ...quiet, at: 480000 }])
+      await tab.evaluate(frames)
+      assert.is(await tab.evaluate(red), 0, view)
+      await STEPS.tell(tab, [{ ...loud, at: 960000 }])
+      await tab.evaluate(frames)
+      assert.true(await tab.evaluate(red) > 5, view)
+      await STEPS.tell(tab, [{ ...quiet, at: 1440000 }])
+    }
+  })
+})
+
 test('the picture of left against right remembers where the sound has been', async (assert) => {
   const frames = `new Promise((r) => requestAnimationFrame(() =>
     requestAnimationFrame(() => r(true))))`
