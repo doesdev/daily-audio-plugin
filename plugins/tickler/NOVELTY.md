@@ -43,7 +43,9 @@ that hears one note of a mix. Nothing found does that.
   The rate there follows how loud the whole sound is and moves a
   tremolo on the sound itself. In Tickler the pace follows how much
   of the sound is at one pitch, a loud sound elsewhere does nothing
-  to it, and what pulses is a tone the plugin makes.
+  to it, and what pulses is a tone the plugin makes. With Quench at a
+  note of the song's tempo both keep time, and in Tickler how loud
+  each pulse gets is still what there is of one note.
 - **Resonators**: Kilohearts Resonator
   (https://www.kilohearts.com/products/resonator), Steinberg HALion's
   Resonator
@@ -119,4 +121,4 @@ Gong Amp.
 - **Fits the screen**: the kit's scaling and densities. Meets.
 - **Character**: the house look, and a sound nobody else makes.
   Nobody has listened to it.
-- **Presets**: five. Tremolator and Resonator ship many more. Under.
+- **Presets**: seven. Tremolator and Resonator ship many more. Under.

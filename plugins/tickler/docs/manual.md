@@ -46,7 +46,13 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 **Charge** is how fast the grid charges once the swing drives it past where it conducts, from 0.2 to 50 ms. Short, and each pulse is cut off sharply; long, and it fades.
 
-**Spread** is how much longer the right side's leak is than the left's, up to half again: their pulses drift apart.
+**Quench** is what cuts each pulse off. **Its own**, where it starts, is the grid's charge, at a pace of its own that the track hurries. The rest are a clock: the valve is cut off and let go again so many times a second, and each time the tone builds afresh out of what is in the tank. When the pulses come is then the clock's and how loud each gets is the track's. **Timed** is as often as **Rounds** says, from once in two seconds to 60 times a second; **1/4** to **1/32** are notes of your song's tempo, a T for triplets, and while the song plays a pulse begins on each note wherever you start from. If your host tells no tempo, Rounds sets the pace.
+
+With a clock, **Regeneration** is how keenly Tickler listens. At 500% the tone builds up fully every round from almost nothing, a steady tremolo. At 150% it hardly gets anywhere before the round is over unless the note is there: a tone at its pitch 40 dB down makes a pulse at least 20 dB louder than one as loud two octaves up, and nothing at its pitch makes none. A short **Leak**, 10 ms or so, lets each pulse start clean of the last.
+
+![In time with the song](images/timed.png)
+
+**Spread** is how much longer the right side's leak is than the left's, up to half again: their pulses drift apart. By a clock it is also how much later the right side's round comes, up to half a round, so at 100% the pulses go from side to side.
 
 **Tie** is how much the two sides share one grid capacitor. Tied, they choke and build as one and the pulse sits in the middle; untied, each goes on its own and the pulses walk between the sides.
 
@@ -79,6 +85,8 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 **Oversampling** and **When rendering**, in Settings, set the rate the valve runs at. **Oversampling** is the rate while you play: **Auto**, **Off**, or 2, 4, 8 or 16 times; Auto follows how far up its curve the valve is driven. **When rendering** is what an export to a file gets: **Best** is 16 times with finer filters and a more exact valve, **As playing** uses the Oversampling setting.
 
 **Filters**, in Settings beside them, is for playing through Tickler live. **In step**, where it starts, is Tickler as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Tickler adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
+**When playing**, beside them, is what you hear while playing. **Light**, where it starts, goes by the settings above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: sixteen times the rate whatever Oversampling says, and the steeper filters. It is heavy, and meant for a listen and not to be left on. On the machine it was measured on it took 11% of a core at 48 kHz, where Light takes under 1%, and 22% at 96 kHz and 43% at 192. It is 26 samples later than In step, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
 
 The oversampler makes Tickler a fixed few samples late, which it tells your host. The output never goes past 18 dB over full scale.
 
