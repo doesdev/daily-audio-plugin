@@ -7,12 +7,8 @@
 //! file that cannot be replaced until the host is closed, which is so
 //! in any host.
 
-use crate::{Held, Refused, text};
-use clap_sys::entry::clap_plugin_entry;
-use clap_sys::factory::plugin_factory::{CLAP_PLUGIN_FACTORY_ID, clap_plugin_factory};
-use clap_sys::plugin::clap_plugin_descriptor;
-use clap_sys::version::clap_version_is_compatible;
-use std::ffi::CString;
+use crate::clap::Inside;
+use crate::{Held, Refused};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -38,7 +34,7 @@ impl Listed {
 /// An open file of plugins.
 pub struct Library {
     file: PathBuf,
-    factory: *const clap_plugin_factory,
+    inside: Inside,
     plugins: Vec<Listed>,
     alone: Option<unsafe extern "C" fn()>,
 }
@@ -88,30 +84,19 @@ impl Library {
 
         let why = |e: libloading::Error| Refused::NotALibrary(e.to_string());
         let library = unsafe { load(&file) }.map_err(why)?;
-        let entry = unsafe { library.get::<*const clap_plugin_entry>(b"clap_entry\0") }
-            .ok()
-            .and_then(|entry| unsafe { entry.as_ref() })
-            .ok_or(Refused::NotAPlugin)?;
-        if !clap_version_is_compatible(entry.clap_version) {
+        if !Inside::is_in(&library) {
             return Err(Refused::NotAPlugin);
         }
         let alone = unsafe { library.get::<unsafe extern "C" fn()>(b"dap_alone\0") }
             .ok()
             .map(|f| *f);
         // From here its own code runs, and it stays.
-        std::mem::forget(library);
-
-        let path = CString::new(file.to_string_lossy().as_bytes()).unwrap_or_default();
-        let init = entry.init.ok_or(Refused::NotAPlugin)?;
-        if !unsafe { init(path.as_ptr()) } {
-            return Err(Refused::WouldNotStart);
-        }
-        let get = entry.get_factory.ok_or(Refused::NotAPlugin)?;
-        let factory = unsafe { get(CLAP_PLUGIN_FACTORY_ID.as_ptr()) } as *const clap_plugin_factory;
-        let plugins = unsafe { listed(factory) }.ok_or(Refused::NotAPlugin)?;
+        let library: &'static libloading::Library = Box::leak(Box::new(library));
+        let inside = Inside::open(library, &file)?;
+        let plugins = inside.listed().ok_or(Refused::NotAPlugin)?;
         let made: &'static Self = Box::leak(Box::new(Self {
             file,
-            factory,
+            inside,
             plugins,
             alone,
         }));
@@ -145,7 +130,10 @@ impl Library {
         self.made(id, false)
     }
 
-    /// The same as a copy of one there already is (`Held::copy_of`).
+    /// The same as a copy of one there already is, which it stands in for
+    /// or is tried in place of: one of ours then says nothing to the
+    /// others and sends them no sound. Another maker's knows no
+    /// difference.
     pub fn copy(&self, id: &str) -> Result<Held, Refused> {
         self.made(id, true)
     }
@@ -154,47 +142,6 @@ impl Library {
         if !self.plugins.iter().any(|one| one.id == id) {
             return Err(Refused::Unknown);
         }
-        let id = CString::new(id).map_err(|_| Refused::Unknown)?;
-        let create = unsafe { &*self.factory }
-            .create_plugin
-            .ok_or(Refused::NotAPlugin)?;
-        let make = |host| unsafe { create(self.factory, host, id.as_ptr()) };
-        match copy {
-            true => Held::copy_of(make),
-            false => Held::of(make),
-        }
-    }
-}
-
-unsafe fn listed(factory: *const clap_plugin_factory) -> Option<Vec<Listed>> {
-    let functions = unsafe { factory.as_ref() }?;
-    let (count, get) = (
-        functions.get_plugin_count?,
-        functions.get_plugin_descriptor?,
-    );
-    let all: Vec<Listed> = (0..unsafe { count(factory) })
-        .filter_map(|k| unsafe { get(factory, k).as_ref() })
-        .map(|one| unsafe { said(one) })
-        .filter(|one| !one.id.is_empty())
-        .collect();
-    (!all.is_empty()).then_some(all)
-}
-
-unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
-    let mut features = Vec::new();
-    let mut at = one.features;
-    // A list that ends at the first null.
-    while !at.is_null() && !unsafe { *at }.is_null() {
-        features.push(unsafe { text(*at) });
-        at = unsafe { at.add(1) };
-    }
-    unsafe {
-        Listed {
-            id: text(one.id),
-            name: text(one.name),
-            maker: text(one.vendor),
-            version: text(one.version),
-            features,
-        }
+        self.inside.make(id, copy).map(Held::new)
     }
 }

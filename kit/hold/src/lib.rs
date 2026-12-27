@@ -15,19 +15,21 @@
 //! }
 //! ```
 
+mod clap;
 mod editor;
 mod held;
-mod host;
 mod installed;
 mod library;
+mod marks;
 mod runs;
+mod song;
 
-pub use clap_sys as sys;
 pub use editor::Editor;
 pub use held::{Asked, Held, Setting};
 pub use installed::{Installed, folders, installed};
 pub use library::{Library, Listed, file_of};
 pub use runs::{Moved, Runs, What};
+pub use song::Song;
 
 /// Why a plugin is not held, in words for whoever asked for it.
 #[derive(Debug, Clone, PartialEq)]

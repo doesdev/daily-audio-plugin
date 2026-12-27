@@ -687,7 +687,7 @@ impl Crew {
                 };
                 let runs = held.start(rate as f64, block);
                 let runs = runs.map_err(|why| why.to_string())?;
-                let player = Box::new(Player::new(runs, wide, rate, moves.clone()));
+                let player = Box::new(Player::new(runs, wide, moves.clone()));
                 (*waits, *since) = (levers.wear().mix.latency_ms(), None);
                 let late = held.latency() as usize;
                 let worn = Worn::new(rate, player, late, levers.clone(), block);

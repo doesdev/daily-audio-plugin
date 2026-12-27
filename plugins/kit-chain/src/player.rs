@@ -3,6 +3,7 @@
 
 use crate::layout::{GRIPS, HANDS};
 use crate::stage::{Plays, Song};
+use kit::Transport;
 use kit_hold::{Moved, Runs};
 use std::sync::{Arc, Mutex};
 
@@ -75,6 +76,25 @@ impl Moves {
     }
 }
 
+// Where the song is, as a held plugin is told it: which bar it is by
+// the time signature where our own host does not say.
+fn told(at: &Transport) -> kit_hold::Song {
+    kit_hold::Song {
+        playing: at.playing,
+        recording: at.recording,
+        tempo: at.tempo,
+        beats: at.beats,
+        sample: at.sample,
+        signature: at.signature,
+        bar: at.bar_start(),
+        bars: at.bars(),
+        looping: at.looping,
+        cycle: at.cycle,
+        frames: at.frames.map(|f| (f.a_second, f.pulled_down, f.drops)),
+        clock: at.clock,
+    }
+}
+
 /// How many channels of sound it has each way, and of its sidechain.
 #[derive(Debug, Clone, Copy)]
 pub struct Wide {
@@ -86,7 +106,6 @@ pub struct Wide {
 pub struct Player {
     runs: Runs,
     wide: Wide,
-    rate: f32,
     moves: Arc<Moves>,
     held: Vec<Held>,
     // Where each Hand was when what it holds was last moved.
@@ -94,11 +113,10 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(runs: Runs, wide: Wide, rate: f32, moves: Arc<Moves>) -> Self {
+    pub fn new(runs: Runs, wide: Wide, moves: Arc<Moves>) -> Self {
         Self {
             runs,
             wide,
-            rate,
             moves,
             held: Vec::with_capacity(HANDS * GRIPS),
             hands: [f32::NAN; HANDS],
@@ -160,7 +178,7 @@ impl Plays for Player {
                 runs.key(0, 1)[..n].copy_from_slice(key[1]);
             }
         }
-        let song = kit_clap::transport::write(&song.at, self.rate);
+        let song = told(&song.at);
         // One that would not play leaves the sound as it was.
         if runs.block(n, Some(&song)) && self.wide.outs > 0 {
             let right = (self.wide.outs - 1).min(1);
