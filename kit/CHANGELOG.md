@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- With many of these plugins open at once on a busy Windows machine, about thirty or more, one could bring the host down. The part that has them hear of one another waited for word in a way Windows does not stand by. It waits another way now.
 - More can be read from what comes back of a test sound (`kit-probe`): the shape a wave is bent into, a bend told apart into the powers that make it, how much a low note moves a high one and to where, and every pitch that comes out for every pitch that goes in, with what folded back marked.
 - The loudness meter says how often each loudness was heard, and measures five channels as the broadcasters' standard weighs them. A new piece, `Course`, keeps how loud a song was from beginning to end in a fixed size, whatever its length. Kit Meters is the first to show it.
 - A plugin that takes its sidechain from Kit Send or another plugin can wait for it, in a render or always, so the two are on time whichever the host runs first. The host is told how long.
