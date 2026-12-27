@@ -30,6 +30,8 @@ const FLOOR: f64 = -70.0;
 const CEILING: f64 = 5.0;
 // Ten bins to a loudness unit, as the gates need no finer.
 const BINS: usize = ((CEILING - FLOOR) * 10.0) as usize + 1;
+/// How many loudness units `Loudness::spread` has, from -70 up.
+pub const SPREAD: usize = (CEILING - FLOOR) as usize;
 // A tenth of a second: the step every average moves by.
 const STEPS_A_SECOND: f32 = 10.0;
 // Momentary is four steps, short term thirty.
@@ -163,10 +165,13 @@ fn fills(points: usize) -> Vec<[f32; TAPS]> {
         .collect()
 }
 
-/// Loudness, loudness range and true peak of a left and a right.
+/// Loudness, loudness range and true peak: of a left and a right as it
+/// is, and of as many channels as `CH` says otherwise.
 #[derive(Debug, Clone)]
-pub struct Loudness {
-    weights: [[Stage; 2]; 2],
+pub struct Loudness<const CH: usize = 2> {
+    weights: [[Stage; 2]; CH],
+    // How much each channel's energy counts for.
+    counts: [f64; CH],
     // Samples to a step, how far into this one, and its sum so far.
     step: usize,
     into: usize,
@@ -199,7 +204,7 @@ pub struct Loudness {
     fills: Vec<[f32; TAPS]>,
     // Each sample is kept twice, a filter's length apart, so the last
     // samples are always side by side and no read wraps round.
-    recent: [[f32; 2 * TAPS]; 2],
+    recent: [[f32; 2 * TAPS]; CH],
     newest: usize,
     peak: f32,
     // The integrated figure and the range, worked out when a step ends,
@@ -210,10 +215,33 @@ pub struct Loudness {
 }
 
 impl Loudness {
+    /// Of a left and a right.
     pub fn new(rate: f32) -> Self {
+        Self::of(rate, [1.0; 2])
+    }
+
+    /// One sample of each side.
+    #[inline]
+    pub fn next(&mut self, left: f32, right: f32) {
+        self.next_of([left, right]);
+    }
+}
+
+impl Loudness<5> {
+    /// Of a left, a right, a centre and the two behind, in that order,
+    /// by the standard's weights: those behind count for 1.5 dB more.
+    /// The one for the deepest bass is not measured, so it is not given.
+    pub fn surround(rate: f32) -> Self {
+        Self::of(rate, [1.0, 1.0, 1.0, 1.41, 1.41])
+    }
+}
+
+impl<const CH: usize> Loudness<CH> {
+    fn of(rate: f32, counts: [f64; CH]) -> Self {
         let points = points_at(rate);
         Self {
-            weights: [weighting(rate as f64); 2],
+            weights: [weighting(rate as f64); CH],
+            counts,
             step: ((rate / STEPS_A_SECOND).round() as usize).max(PIECES),
             into: 0,
             sum: 0.0,
@@ -232,7 +260,7 @@ impl Loudness {
             blocks: vec![(0, 0.0); BINS].into_boxed_slice(),
             stretches: vec![0; BINS].into_boxed_slice(),
             fills: fills(points),
-            recent: [[0.0; 2 * TAPS]; 2],
+            recent: [[0.0; 2 * TAPS]; CH],
             newest: 0,
             peak: 0.0,
             integrated: SILENT,
@@ -255,7 +283,7 @@ impl Loudness {
         (self.top_moment, self.top_short) = (0.0, 0.0);
         self.blocks.iter_mut().for_each(|bin| *bin = (0, 0.0));
         self.stretches.iter_mut().for_each(|bin| *bin = 0);
-        self.recent = [[0.0; 2 * TAPS]; 2];
+        self.recent = [[0.0; 2 * TAPS]; CH];
         self.peak = 0.0;
         (self.integrated, self.range) = (SILENT, 0.0);
     }
@@ -300,13 +328,13 @@ impl Loudness {
         }
     }
 
-    /// One sample of each side.
+    /// One sample of each channel.
     #[inline]
-    pub fn next(&mut self, left: f32, right: f32) {
+    pub fn next_of(&mut self, frame: [f32; CH]) {
         // The true peak: the wave filled in between this sample and
         // the ones before it.
         self.newest = (self.newest + 1) % TAPS;
-        for (side, x) in [left, right].into_iter().enumerate() {
+        for (side, x) in frame.into_iter().enumerate() {
             let recent = &mut self.recent[side];
             recent[self.newest] = x;
             recent[self.newest + TAPS] = x;
@@ -317,11 +345,11 @@ impl Loudness {
                 self.peak = self.peak.max(filled.abs());
             }
         }
-        // The loudness: weighted, squared, summed over both sides.
-        for (side, x) in [left, right].into_iter().enumerate() {
+        // The loudness: weighted, squared, summed over the channels.
+        for (side, x) in frame.into_iter().enumerate() {
             let [shelf, high] = &mut self.weights[side];
             let weighted = high.next(shelf.next(x as f64));
-            self.sum += weighted * weighted;
+            self.sum += weighted * weighted * self.counts[side];
         }
         self.into += 1;
         if self.into < (self.part + 1) * self.step / PIECES {
@@ -359,6 +387,22 @@ impl Loudness {
             true => lufs(energy) as f32,
             false => SILENT,
         }
+    }
+
+    /// How many whole tenths of a second there have been since the reset.
+    pub fn tenths(&self) -> usize {
+        self.seen
+    }
+
+    /// How often each loudness was heard since the reset: of the three
+    /// second stretches, ten a second, how many fell in each loudness
+    /// unit from -70 up. It is what the range is read from.
+    pub fn spread(&self) -> [u32; SPREAD] {
+        let mut into = [0; SPREAD];
+        for (bin, count) in self.stretches.iter().enumerate() {
+            into[(bin / 10).min(SPREAD - 1)] += count;
+        }
+        into
     }
 
     /// Over the last 400 ms, in LUFS.
@@ -529,6 +573,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn five_channels_are_weighed_as_the_standard_says() {
+        // Tech 3341, case 6: a 1 kHz tone in five channels, the left and
+        // right at -28, the centre at -24 and those behind at -30, comes
+        // to -23.0.
+        let mut loudness = Loudness::surround(48_000.0);
+        let gains = [-28.0f32, -28.0, -24.0, -30.0, -30.0].map(|db| 10f32.powf(db / 20.0));
+        for i in 0..48_000 * 20 {
+            let x = (std::f32::consts::TAU * (i % 48) as f32 / 48.0).sin();
+            loudness.next_of(gains.map(|gain| gain * x));
+        }
+        for got in [
+            loudness.momentary(),
+            loudness.short_term(),
+            loudness.integrated(),
+        ] {
+            assert!((got + 23.0).abs() < 0.1, "{got}");
+        }
+        assert!((loudness.true_peak() + 24.0).abs() < 0.1);
+    }
+
+    #[test]
+    fn how_often_each_loudness_was_heard_is_what_the_range_is_read_from() {
+        let loudness = fed(48_000.0, &[(23.0, -30.5), (13.0, -20.5)]);
+        let spread = loudness.spread();
+        // Three seconds pass before the first whole stretch. The last
+        // three have to be nine tenths loud to read within half a unit
+        // of the louder tone, so the first 26 steps of it read lower.
+        let at = |lufs: i32| spread[(lufs + 70) as usize];
+        assert_eq!(at(-31), 201);
+        assert_eq!(at(-21), 104);
+        assert_eq!(spread.iter().sum::<u32>(), 36 * 10 - 29);
+        assert_eq!(loudness.tenths(), 360);
+        assert!((loudness.range() - 10.0).abs() < 0.2);
     }
 
     #[test]

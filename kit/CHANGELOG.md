@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- The loudness meter says how often each loudness was heard, and measures five channels as the broadcasters' standard weighs them. A new piece, `Course`, keeps how loud a song was from beginning to end in a fixed size, whatever its length. Kit Meters is the first to show it.
 - A plugin that takes its sidechain from Kit Send or another plugin can wait for it, in a render or always, so the two are on time whichever the host runs first. The host is told how long.
 - A sent sidechain works between programs at different sample rates, and where the host works tracks far ahead, where it was silent.
 - One that holds another maker's plugin can show it to whoever looks (`kit::look::Guest`), and what a plugin changes can be heard with the level matched first (`kit::Wants::AsLoud`).
