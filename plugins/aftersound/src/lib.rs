@@ -549,6 +549,7 @@ impl Plugin for Aftersound {
         // The guard for bass on the sides is set and left: once a block.
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
         self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         for voice in self.voices.iter_mut().filter(|v| v.sounding) {
             voice.settle(&s);

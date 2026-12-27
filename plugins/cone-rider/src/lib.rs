@@ -521,6 +521,7 @@ impl Plugin for ConeRider {
         // The guard for bass on the sides is set and left: once a block.
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
         self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What pushes the cone is set and left: once a block.

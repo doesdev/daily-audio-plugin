@@ -512,6 +512,7 @@ impl Plugin for Quench {
         let listen = block.choice(LISTEN);
         let makeup = block.value(SIDES_MAKEUP) / 100.0;
         self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
         self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let quality = quality(
             block.choice(OVERSAMPLING),

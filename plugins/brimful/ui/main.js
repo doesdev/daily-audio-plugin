@@ -169,8 +169,9 @@ const draw = (ui) => (pen) => {
   const playing = pen.past(ui.m.input).some((f) => f > 0)
   const below = 16
   const stripTall = 34
-  const loudTall = 58
   const gap = 6
+  // Put away in Settings, its room goes to the bands.
+  const loudTall = pen.loud ? 58 : -gap
   const tall = (height - below - stripTall - loudTall - 4 * gap) / 3
   RIDDEN.forEach((_, band) => {
     const top = band * (tall + gap)
@@ -182,16 +183,19 @@ const draw = (ui) => (pen) => {
     left: 0, right: width, top: stripTop, bottom: stripTop + stripTall
   }, playing)
   const loudTop = stripTop + stripTall + gap
-  loudLane(ui, pen, {
-    left: 0, right: width, top: loudTop, bottom: loudTop + loudTall
-  })
+  if (pen.loud) {
+    loudLane(ui, pen, {
+      left: 0, right: width, top: loudTop, bottom: loudTop + loudTall
+    })
+  }
   footWords(pen, playing
     ? (pen.touched === 'ride'
         ? 'Purple: what Ride takes off each band.'
         : 'Dim: each band as it comes in. Solid: as it goes on. ' +
-          'Dashed: its mark, or the target.')
-    : 'Play something: each band, the ceiling and the loudness are drawn ' +
-      'here.')
+          `Dashed: its mark${pen.loud ? ', or the target' : ''}.`)
+    : `Play something: each band${pen.loud
+      ? ', the ceiling and the loudness'
+      : ' and the ceiling'} are drawn here.`)
 }
 
 // Init, the kit's own first preset, is the plugin as it opens: nothing
@@ -268,6 +272,7 @@ mount((ui) => {
           meter(ui.m.input, { title: 'In' }),
           meter(ui.m.level, { title: 'Out' })),
         limitPicture(ui, draw(ui), {
+          loud: true,
           label: 'The sound in three bands over the last seconds: each ' +
             'as it came in, dim, and as it went on, solid, with the ' +
             'mark its gain rides it towards, dashed, and where it now ' +
