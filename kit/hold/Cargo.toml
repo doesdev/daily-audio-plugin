@@ -25,6 +25,12 @@ name = "kit-hold-held"
 path = "examples/held.rs"
 crate-type = ["cdylib"]
 
+# An instrument, that is held for what is played to it.
+[[example]]
+name = "kit-hold-voice"
+path = "examples/voice.rs"
+crate-type = ["cdylib"]
+
 # A library that is no plugin.
 [[example]]
 name = "kit-hold-plain"

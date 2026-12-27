@@ -63,7 +63,8 @@ unsafe fn listed(factory: *const clap_plugin_factory) -> Option<Vec<Listed>> {
     (!all.is_empty()).then_some(all)
 }
 
-unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
+/// What a plugin says of itself.
+pub unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
     let mut features = Vec::new();
     let mut at = one.features;
     // A list that ends at the first null.

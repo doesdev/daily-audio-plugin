@@ -25,14 +25,27 @@ pub struct Listed {
 }
 
 impl Listed {
+    fn is(&self, word: &str) -> bool {
+        self.features.iter().any(|has| has == word)
+    }
+
     /// Whether it takes a sound in and gives one out.
     pub fn is_effect(&self) -> bool {
-        let is = |word: &str| self.features.iter().any(|has| has == word);
         match self.format {
-            Format::Clap => is("audio-effect"),
+            Format::Clap => self.is("audio-effect"),
             // Some say nothing of what they are, and are effects.
-            Format::Vst3 => is("Fx") || !is("Instrument"),
+            Format::Vst3 => self.is("Fx") || !self.is("Instrument"),
         }
+    }
+
+    /// Whether it makes a sound from what is played to it. One that
+    /// says it is both is an effect.
+    pub fn is_instrument(&self) -> bool {
+        let word = match self.format {
+            Format::Clap => "instrument",
+            Format::Vst3 => "Instrument",
+        };
+        self.is(word) && !self.is_effect()
     }
 }
 
@@ -181,12 +194,11 @@ impl Library {
     }
 
     fn made(&self, id: &str, copy: bool) -> Result<Held, Refused> {
-        if !self.plugins.iter().any(|one| one.id == id) {
-            return Err(Refused::Unknown);
-        }
+        let listed = self.plugins.iter().find(|one| one.id == id);
+        let played = listed.ok_or(Refused::Unknown)?.is_instrument();
         match &self.inside {
-            Inside::Clap(inside) => inside.make(id, copy).map(Held::new),
-            Inside::Vst3(inside) => inside.make(id, copy).map(Held::new),
+            Inside::Clap(inside) => inside.make(id, copy).map(|held| Held::new(held, played)),
+            Inside::Vst3(inside) => inside.make(id, copy).map(|held| Held::new(held, played)),
         }
     }
 }

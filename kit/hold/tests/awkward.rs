@@ -7,7 +7,7 @@
 #[path = "awkward/mod.rs"]
 mod awkward;
 
-use awkward::{BEGINS, CLASS, LEVEL, METER, Maker, SHAPE, Seen, WHEEL};
+use awkward::{A_KEY, BEGINS, CLASS, LEVEL, METER, Maker, NOTHING, SHAPE, Seen, WHEEL};
 use kit_hold::{Asked, Format, Held, Library, Moved, Refused, Runs, Song, What};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -619,4 +619,28 @@ fn one_that_turns_out_to_have_no_editor_is_not_asked_again() {
     let (_seen, held) = one();
     drop(held.editor(1.0).unwrap());
     assert!(held.editor(1.0).is_ok());
+}
+
+#[test]
+fn one_with_no_sound_in_is_an_instrument_and_its_sidechain_is_told_apart() {
+    for (takes, channels, keys) in [
+        (0, (2, 2), vec![]),
+        (NOTHING, (0, 2), vec![]),
+        (A_KEY, (0, 2), vec![2]),
+    ] {
+        let seen = Arc::new(Seen::default());
+        seen.takes.store(takes, Relaxed);
+        let mut held = made(&seen).unwrap();
+        assert_eq!((held.channels(), held.keys()), (channels, keys.clone()));
+        assert_eq!(held.is_instrument(), channels.0 == 0);
+        assert!(held.takes_notes());
+        let mut runs = held.start(RATE, BLOCK).unwrap();
+        assert_eq!(runs.takes_sound(), channels.0 > 0);
+        for key in 0..keys.len() {
+            runs.key(key, 1)[0] = 1.0;
+        }
+        runs.midi([0x90, 60, 127], 5);
+        assert!(runs.block(BLOCK, None));
+        assert_eq!(*seen.notes.lock().unwrap(), [(0, 60, 1.0, 5)]);
+    }
 }
