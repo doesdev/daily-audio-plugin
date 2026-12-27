@@ -137,6 +137,12 @@ pub fn hello(spec: &Spec, values: &[f64]) -> String {
     .to_string()
 }
 
+/// What the page before this one left for it (`kit::Steps`), as it
+/// was given.
+pub fn steps(kept: &str) -> String {
+    format!(r#"{{"type":"steps","data":{kept}}}"#)
+}
+
 /// Settings changed outside the page, by automation or the host.
 pub fn state(spec: &Spec, values: &[f64]) -> String {
     json!({

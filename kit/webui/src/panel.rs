@@ -6,7 +6,7 @@ use crate::bridge::{self, Action};
 use crate::carried::{self, Shelves};
 use crate::choices::{Choice, Choices};
 use crate::drag;
-use crate::feed::{Feed, Hear, ScopeLink, said};
+use crate::feed::{Feed, Hear, ScopeLink, said, steps};
 use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
@@ -56,6 +56,8 @@ struct Link {
     pull: Pull,
     view: RefCell<Option<WebView>>,
     want_hello: Cell<bool>,
+    // Whether the page has still to be told what the one before left.
+    owes_steps: Cell<bool>,
     sent: RefCell<Vec<f64>>,
     // What else there is to tell the page each tick: the sound itself.
     feed: RefCell<Option<Feed>>,
@@ -200,6 +202,18 @@ impl Link {
             }
         }
         *sent = now;
+        // In VST3 the way to what is kept may come after the hello.
+        if hello {
+            self.owes_steps.set(true);
+        }
+        if self.owes_steps.get()
+            && let Some(left) = self.side.borrow().as_ref().and_then(steps)
+        {
+            self.owes_steps.set(false);
+            if let Some(left) = left {
+                self.send(&left);
+            }
+        }
         // After the hello, so the page is there to hear it.
         for kept in self.choices.tell(hello) {
             self.send(&kept);
@@ -312,6 +326,7 @@ impl Panel {
             pull,
             view: RefCell::new(None),
             want_hello: Cell::new(false),
+            owes_steps: Cell::new(false),
             feed: RefCell::new(None),
             side: RefCell::new(None),
             hear: RefCell::new(None),

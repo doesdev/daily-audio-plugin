@@ -14,7 +14,7 @@ import {
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
-  sweep, heardSince, foldsFor,
+  sweep, heardSince, foldsFor, packed, unpacked,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
@@ -242,6 +242,11 @@ test('a multiple or a sum is of what is there, and one sign is the value\'s own'
     [hz, 1000, '\u00d7 2', 2000],
     [hz, 1000, '/2', 500],
     [hz, 1000, '/0', null],
+    [hz, 1000, '50%', 500],
+    [hz, 1000, '150 %', 1500],
+    [db, -6, '50%', -3],
+    [{ ...range, hi: 100, unit: '%' }, 80, '50%', 50],
+    [hz, 1000, '1.2.3%', null],
     [hz, 1000, '++1k', 2000],
     [hz, 1000, '--200 Hz', 800],
     // Out of range it stops at the end, as a number typed does.
@@ -421,7 +426,9 @@ test.after(close)
 const PLUGIN = 'template'
 const MIX = '[data-key="mix"]'
 const DRIVE = '[data-key="drive"]'
-const posted = (tab) => tab.evaluate('window.posted.slice(1)')
+// But for the steps it leaves for the next page, a moment after each.
+const posted = (tab) => tab.evaluate(
+  "window.posted.slice(1).filter(({ type }) => type !== 'steps')")
 const text = (tab, sel) => tab.evaluate(
   `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`
 )
@@ -2182,6 +2189,39 @@ test('a reading is kept with its time for as long as it is on the picture', (
   const later = heardSince(two, 0.75, 6.2, 4)
   assert.deepEqual(later.map((r) => r.at), [2, 6.2])
   assert.deepEqual(one, [{ at: 1, value: 0.25 }], 'what was given is not changed')
+})
+
+test('steps are kept as plain data, a product\'s own by its name', (assert) => {
+  const put = () => {}
+  const lost = () => {}
+  const names = new Map([[put, 'chain']])
+  const nameOf = (fn) => names.get(fn)
+  const putOf = (name) => name === 'chain' ? put : undefined
+  const one = { index: 1, before: 0, after: 0.5 }
+  const own = { before: { a: 1 }, after: { a: 2 }, put }
+  const history = {
+    past: [one, { batch: [{ ...one, index: 2 }, own] }, own],
+    future: [{ before: 1, after: 2, put: lost }, one]
+  }
+  const back = (kept, from = putOf) =>
+    unpacked(JSON.parse(JSON.stringify(kept)), from)
+  // One with no name of its own cannot be brought back, and is not kept.
+  assert.deepEqual(back(packed(history, nameOf)),
+    { past: history.past, future: [one] })
+  assert.deepEqual(back(packed(history, nameOf), () => undefined),
+    { past: [one, { ...one, index: 2 }], future: [one] })
+  assert.deepEqual(unpacked(undefined, putOf), { past: [], future: [] })
+
+  // The oldest go first where there is too much to keep.
+  const many = {
+    past: Array.from({ length: 100 }, (_, index) => ({ ...one, index })),
+    future: []
+  }
+  const some = packed(many, nameOf, 1000)
+  assert.true(JSON.stringify(some).length <= 1000)
+  assert.deepEqual(some.past.at(-1), [{ ...one, index: 99 }])
+  assert.deepEqual(packed({ past: [], future: many.past }, nameOf, 1000),
+    NO_HISTORY)
 })
 
 test('a header folds by the fewest steps that make it fit', (assert) => {

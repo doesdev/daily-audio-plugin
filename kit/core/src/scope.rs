@@ -98,6 +98,8 @@ pub struct Scope {
     pub sends: Sends,
     /// Its being looked at by another (`look`).
     pub looks: Looks,
+    /// What one page of the editor leaves for the next.
+    pub steps: Steps,
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
@@ -154,6 +156,32 @@ pub struct Scope {
     // How many samples going out have ever clipped (`level::clips`),
     // each side's counted.
     clipped: AtomicU64,
+}
+
+/// What the editor's page would have the next one know: the steps it
+/// can undo, and the two sets of settings it compares. It is the
+/// page's own to read and write, as text, and is kept here because
+/// this is what an instance and its editors share. It lasts as long as
+/// the instance does and is no part of what a project saves.
+#[derive(Default)]
+pub struct Steps(Mutex<Option<String>>);
+
+/// The most of it that is kept, in bytes: more is not taken, and what
+/// was there stands.
+pub const MOST_STEPS: usize = 1 << 20;
+
+impl Steps {
+    pub fn keep(&self, said: String) {
+        if said.len() <= MOST_STEPS
+            && let Ok(mut kept) = self.0.lock()
+        {
+            *kept = Some(said);
+        }
+    }
+
+    pub fn kept(&self) -> Option<String> {
+        self.0.lock().ok()?.clone()
+    }
 }
 
 /// What an editor shows of each setting and meter: as the host has it,
@@ -228,6 +256,7 @@ impl Default for Scope {
             links: Links::default(),
             sends: Sends::default(),
             looks: Looks::default(),
+            steps: Steps::default(),
             side: OnceLock::new(),
             levels: OnceLock::new(),
             input: ring(),

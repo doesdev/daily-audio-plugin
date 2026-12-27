@@ -2,6 +2,11 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-27
+
+- An arrow key held down is one step to undo and one gesture for the host, as a run of the wheel is (`handle.press`). A percentage typed for a setting that is no share of anything is of what is there: "50%" halves it.
+- One of A and B can be copied to the other, by a button beside them or by a right-click where the header is full, and undo on that side brings back what it was. Undo, redo and both sides are still there when an editor is opened again, for as long as the instance lives (`Scope::steps`). A page that keeps something of its own with them gives `session.also` a `key`.
+
 ## 2026-12-26
 
 - What playing As rendered costs is measured with an instrument played, not silent: the tenfold difference was all in the notes (`cost_of_playing_as_rendered`).

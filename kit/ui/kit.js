@@ -205,6 +205,12 @@ const workedOut = (row, said, is) => {
   if (more) return is === null ? null : apply(is, more[1][0], more[2])
   const fold = said.match(/^([\d.]+)x$/)
   if (fold) return is === null ? null : apply(is, 'x', fold[1])
+  // A share of what is there, for a setting that is no share itself.
+  const share = said.match(/^([\d.]+)%$/)
+  if (share) {
+    const by = bareOf(share[1])
+    return is === null || by === null ? null : is * by / 100
+  }
   const both = said.match(/^(.+?)([+\-x*/])([\d.].*)$/)
   return both ? apply(numberOf(row, both[1]), both[2], both[3]) : null
 }
@@ -317,6 +323,40 @@ export const undone = ({ past, future }) => past.length
 export const redone = ({ past, future }) => future.length
   ? [{ past: [...past, future[0]], future: future.slice(1) }, future[0]]
   : null
+
+// The same history for the plugin to keep while no page is open, and
+// back again. What is no setting's (`put`) is kept by the name it was
+// given, where it has one: `nameOf(put)`, and `putOf(name)` back. The
+// oldest steps go first where there are more than `most` characters.
+const packedMoves = (history, nameOf) => {
+  const pack = (change) => movesOf(change).flatMap(({ put, ...move }) => {
+    const own = put && nameOf(put)
+    return put ? (own ? [{ ...move, own }] : []) : [move]
+  })
+  const steps = (all) => all.map(pack).filter((moves) => moves.length)
+  return { past: steps(history.past), future: steps(history.future) }
+}
+
+export const packed = (history, nameOf, most = Infinity) => {
+  const all = packedMoves(history, nameOf)
+  while (all.past.length && JSON.stringify(all).length > most) {
+    all.past = all.past.slice(Math.ceil(all.past.length / 2))
+  }
+  return JSON.stringify(all).length > most ? NO_HISTORY : all
+}
+
+export const unpacked = (kept, putOf) => {
+  const step = (moves) => {
+    const batch = moves.flatMap(({ own, ...move }) => {
+      const put = own && putOf(own)
+      return own ? (put ? [{ ...move, put }] : []) : [move]
+    })
+    return batch.length === 1 ? batch[0] : { batch }
+  }
+  const steps = (all) => (all ?? []).map(step)
+    .filter((one) => movesOf(one).length)
+  return { past: steps(kept?.past), future: steps(kept?.future) }
+}
 
 // The settings that differ between two sets of values: [index, to].
 export const differences = (from, to) => to
@@ -1683,6 +1723,10 @@ const makeStore = () => {
   }
 }
 
+// Whether two things a product keeps beside its settings are the same:
+// they are plain data, and may have been to the plugin and back.
+const sameData = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b)
+
 // The page's own record of its gestures, with compare: two sets of
 // settings, A and B, to flip between.
 const makeSession = (store) => {
@@ -1694,7 +1738,10 @@ const makeSession = (store) => {
   let count = 0
   let ended = 0
   const listeners = new Set()
-  const tell = () => listeners.forEach((fn) => fn())
+  const tell = () => {
+    listeners.forEach((fn) => fn())
+    keepSoon()
+  }
 
   // One setting moved as a whole gesture, without recording it.
   const put = (index, value) => {
@@ -1715,10 +1762,10 @@ const makeSession = (store) => {
       : put(move.index, pick(move))))
     tell()
   }
-  // A run of the wheel under way: the handle it is on, held as a hand
-  // holds it, so all of it is one gesture for the host and one step
-  // here. It is over when the wheel has rested, or when anything else
-  // is done.
+  // A run of the wheel under way, or an arrow key held down: the handle
+  // it is on, held as a hand holds it, so all of it is one gesture for
+  // the host and one step here. It is over when the wheel has rested
+  // or the key is let go, or when anything else is done.
   let run = null
   const rest = () => {
     if (!run) return
@@ -1727,20 +1774,103 @@ const makeSession = (store) => {
     run = null
     handle.end()
   }
-  const turn = (handle, value) => {
-    if (run?.handle !== handle) {
+  // A control that is drawn afresh as it moves makes its handle again.
+  const same = (a, b) => a === b ||
+    (a?.index !== undefined && a.index === b.index)
+  const runs = (handle, move, by) => {
+    if (!same(run?.handle, handle) || run.by !== by) {
       rest()
       handle.begin()
-      run = { handle }
+      run = { handle, by }
     }
     clearTimeout(run.timer)
-    run.timer = setTimeout(rest, RUN_MS)
-    handle.move(value)
+    run.timer = setTimeout(rest, RUN_MS[by])
+    move()
   }
+  const turn = (handle, value) =>
+    runs(handle, () => handle.move(value), 'wheel')
   // What the page has beside the settings, for A and B to keep too.
   const others = new Set()
   const locked = new Set()
+
+  // The plugin keeps the steps and both sets for the next page, which
+  // the host may close this one for at any moment.
+  const nameOf = (put) => [...others].find((one) => one.put === put)?.key
+  const putOf = (name) => [...others].find((one) => one.key === name)?.put
+  const packedSide = (side) => side && {
+    values: side.values,
+    more: Object.fromEntries([...side.more]
+      .filter(([one]) => one.key).map(([one, was]) => [one.key, was])),
+    history: packed(side.history, nameOf, STEPS_KEPT)
+  }
+  let keeping = null
+  const keep = () => {
+    clearTimeout(keeping)
+    keeping = null
+    post({
+      type: 'steps',
+      data: {
+        slot,
+        history: packed(history, nameOf, STEPS_KEPT),
+        other: packedSide(kept[slot === 'A' ? 'B' : 'A'])
+      }
+    })
+  }
+  const keepSoon = () => { keeping ??= setTimeout(keep, KEEP_MS) }
+  // What an earlier page of this instance left, unless something has
+  // been done on this one already.
+  const resume = (left) => {
+    const touched = history !== NO_HISTORY || kept.A || kept.B
+    if (touched || !['A', 'B'].includes(left?.slot)) return
+    history = unpacked(left.history, putOf)
+    slot = left.slot
+    const { other } = left
+    if (other?.values?.length === store.get().values.length) {
+      const named = [...others].filter((one) => one.key in (other.more ?? {}))
+      kept[slot === 'A' ? 'B' : 'A'] = {
+        values: other.values,
+        more: new Map(named.map((one) => [one, other.more[one.key]])),
+        history: unpacked(other.history, putOf)
+      }
+    }
+    listeners.forEach((fn) => fn())
+  }
+  // What is set now, for the side it is on.
+  const side = () => ({
+    values: [...store.get().values],
+    more: new Map([...others].map((one) => [one, one.now()])),
+    history
+  })
+  // What the other side would have to change to be as this one is.
+  const apart = () => {
+    const other = kept[slot === 'A' ? 'B' : 'A']
+    if (!other) return []
+    return [
+      ...differences(other.values, store.get().values).map(([index, after]) =>
+        ({ index, before: other.values[index], after })),
+      ...[...others]
+        .filter((one) => other.more.has(one) &&
+          !sameData(other.more.get(one), one.now()))
+        .map((one) => ({
+          before: other.more.get(one), after: one.now(), put: one.put
+        }))
+    ]
+  }
   return {
+    resume,
+    leave: () => { rest(); if (keeping) keep() },
+    // Whether A and B are not the same, and the other made as this
+    // one is, which is a step there to undo.
+    get apart () { return apart().length > 0 },
+    copy: () => {
+      rest()
+      const batch = apart()
+      if (!batch.length) return
+      const name = slot === 'A' ? 'B' : 'A'
+      const history = recorded(kept[name].history, { batch })
+      kept[name] = { ...side(), history }
+      tell()
+    },
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     // `change` is a setting's, or { before, after, put } for what is no
     // setting: `put` is given one of the two to go back to.
@@ -1750,8 +1880,10 @@ const makeSession = (store) => {
       rest()
       return ++count
     },
-    // One notch of the wheel over `handle`, and the end of a run.
+    // One notch of the wheel over `handle`, one press or repeat of an
+    // arrow key, which has `move` move it, and the end of a run.
     turn,
+    press: (handle, move) => runs(handle, move, 'key'),
     rest,
     record: (change, began = Infinity) => {
       const next = recorded(history, change, began < ended)
@@ -1760,7 +1892,8 @@ const makeSession = (store) => {
       tell()
     },
     // Has A and B keep something more: `now()` says what it is and
-    // `put` brings it back.
+    // `put` brings it back. With a `key` of its own it is kept, with
+    // its steps, while no page is open: it must be plain data.
     also: (one) => { others.add(one); return () => others.delete(one) },
     undo: () => {
       rest()
@@ -1803,9 +1936,8 @@ const makeSession = (store) => {
     // its own steps to undo, a copy starting with those it was made by.
     flip: () => {
       rest()
-      const now = [...store.get().values]
-      const more = new Map([...others].map((one) => [one, one.now()]))
-      const left = { values: now, more, history }
+      const left = side()
+      const { values: now, more } = left
       kept[slot] = left
       slot = slot === 'A' ? 'B' : 'A'
       const to = kept[slot] ?? left
@@ -1820,8 +1952,15 @@ const makeSession = (store) => {
   }
 }
 
-// How long the wheel rests before what it did is a step of its own.
-const RUN_MS = 500
+// How long the wheel rests before what it did is a step of its own. A
+// key is over when it is let go, and this long after its last repeat in
+// case that is never heard: longer than any keyboard waits to repeat.
+const RUN_MS = { wheel: 500, key: 1500 }
+
+// How soon after a step the plugin is told of it, and how many
+// characters of steps it is given for each of A and B.
+const KEEP_MS = 100
+const STEPS_KEPT = 400000
 
 // A handle on one setting: what a control reads and how it moves it.
 const settingHandle = (store, session, index) => {
@@ -1857,6 +1996,8 @@ const settingHandle = (store, session, index) => {
     set: (value) => { begin(); move(value); end() },
     // One notch of the wheel, part of a run (`makeSession`).
     turn (value) { session.turn(this, value) },
+    // One press of an arrow key, or a repeat of one held.
+    press (value) { session.press(this, () => this.move(value)) },
     on: (fn) => store.on((s, prev) => {
       const moved = s.values[index] !== prev.values[index]
       if (moved || s.texts[index] !== prev.texts[index]) fn()
@@ -1912,6 +2053,7 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
     end,
     set: (norm) => { begin(); move(norm); end() },
     turn (norm) { session.turn(this, norm) },
+    press (norm) { session.press(this, () => move(norm)) },
     on
   }
 }
@@ -2301,6 +2443,7 @@ export const mount = (build, opts = {}) => {
   const receive = (msg) => {
     if (msg.type === 'choices') return hearChoices(msg.values ?? {})
     if (msg.type === 'themes') return hearThemes(msg)
+    if (msg.type === 'steps') return session.resume(msg.data)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
     return store.receive(msg)
   }
@@ -2424,8 +2567,11 @@ export const mount = (build, opts = {}) => {
     if (event.shiftKey) session.redo()
     else session.undo()
   })
+  window.addEventListener('keyup', (event) => {
+    if (ARROWS[event.key]) session.rest()
+  })
   // A run of the wheel is not left held when the page goes.
-  window.addEventListener('pagehide', session.rest)
+  window.addEventListener('pagehide', session.leave)
   // The browser's own menu is never ours: where a right-click has a
   // menu it has opened by now, and anywhere else nothing opens. A box
   // being typed in keeps its own, for its copy and paste.
@@ -2889,7 +3035,7 @@ const keyed = (el, handle, type) => {
     const by = ARROWS[event.key]
     if (!by) return
     event.preventDefault()
-    handle.set(nudged(handle.row, handle.value, by, isFine(event)))
+    handle.press(nudged(handle.row, handle.value, by, isFine(event)))
   })
 }
 
@@ -3036,7 +3182,7 @@ export const menu = (handle, opts = {}) => {
     const by = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }
     if (!by[event.key]) return
     event.preventDefault()
-    handle.set(clamp(at() + by[event.key], 0, last) / last)
+    handle.press(clamp(at() + by[event.key], 0, last) / last)
   })
   // `opts.says` turns a choice into what is shown for it, where its
   // name alone would not do: a number with its unit, say.
@@ -3402,27 +3548,48 @@ export const tools = (ui) => {
     title: 'Compare A and B',
     text: help
       ? 'Keeps these settings and flips to the other set, to hear which ' +
-        'is better. B starts as a copy of A.'
+        'is better. B starts as a copy of A, and a right-click copies ' +
+        'one to the other.'
       : ''
   }))
+  // The other set made the same as this one, by its button or, where
+  // the header has no room for that, from a right-click.
+  const other = () => session.slot === 'A' ? 'B' : 'A'
+  const copy = tool('copy', 'copy', 'Copy A to B', session.copy,
+    'Makes the other set the same as this one. Undo on that side ' +
+    'brings back what it was.')
+  compare.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    popup([
+      [`Flip to ${other()}`, 'blank', '', session.flip],
+      session.apart
+        ? [`Copy ${session.slot} to ${other()}`, 'copy', '', session.copy]
+        : null
+    ], [event.clientX, event.clientY])
+  })
   const show = () => {
+    copy.disabled = !session.apart
+    copy.say(`Copy ${session.slot} to ${other()}`)
     undo.disabled = !session.canUndo
     redo.disabled = !session.canRedo
     letters.forEach((el) => {
       el.dataset.on = String(el.textContent === session.slot)
     })
-    const other = session.slot === 'A' ? 'B' : 'A'
     compare.setAttribute('aria-label',
-      `Compare: on ${session.slot}, flip to ${other}`)
+      `Compare: on ${session.slot}, flip to ${other()}`)
   }
   session.on(show)
+  // A move the host makes, or one still under way, sets them apart too.
+  ui.store.on((state, prev) => {
+    if (state.values !== prev.values) copy.disabled = !session.apart
+  })
   show()
   const settings = tool('settings', 'settings', 'Settings', () =>
     toggleDrawer('settings', settingsPanel(ui)),
   'Theme, density, how the meters move, and fine drag.')
   return [
     capsule(undo, redo),
-    capsule(compare),
+    capsule(compare, copy),
     sending(ui),
     capsule(densitySwitch(), themeSwitch(), settings, helpSwitch()),
     matcher(ui),
@@ -3471,7 +3638,7 @@ export const header = (ui, opts = {}) => {
 // the preset, whose list stays. Last, undo and redo, which the keyboard still does.
 // Nothing of the plugin's own, and nothing that is the only way to
 // something, is ever folded.
-const FOLDS = ['tight', 'density', 'theme', 'steps', 'undo']
+const FOLDS = ['tight', 'density', 'theme', 'copy', 'steps', 'undo']
 
 const folding = (bar) => {
   let busy = false
@@ -5932,7 +6099,8 @@ export const levels = (ui, opts = {}) => {
       const by = ARROWS[event.key]
       if (!by) return
       event.preventDefault()
-      whole[name].set(nudged(row, from, by, isFine(event)))
+      const to = nudged(row, from, by, isFine(event))
+      ui.session.press(whole[name], () => whole[name].move(to))
     })
   })
   // Each ring has the menu any value has: type, copy, lock, learn,
@@ -6262,7 +6430,7 @@ const mixStrip = (ui, hears = false) => {
       if (step) {
         event.preventDefault()
         const handle = mixHandle(k)
-        handle.set(normOf(handle.row,
+        handle.press(normOf(handle.row,
           clamp(bandsNow(ui).mixes[k] + step, 0, 1) * 100))
         refocus(`[data-band="${k}"]`)
       } else if (event.key === 'Enter') {
@@ -6312,9 +6480,8 @@ const mixStrip = (ui, hears = false) => {
         // A semitone a press, an octave with Shift.
         const now = bandsNow(ui)
         const handle = ui.p[BORDER_KEYS[k]]
-        handle.begin()
-        setBorder(now, k, now.borders[k] * Math.pow(2, by * (event.shiftKey ? 1 : 1 / 12)))
-        handle.end()
+        const to = now.borders[k] * 2 ** (by * (event.shiftKey ? 1 : 1 / 12))
+        ui.session.press(handle, () => setBorder(now, k, to))
         refocus(`[data-border="${k}"]`)
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
         event.preventDefault()
@@ -8419,6 +8586,7 @@ export const equaliser = (ui, opts = {}) => {
       end: () => real().end(),
       set: (value) => real().set(value),
       turn: (value) => real().turn(value),
+      press: (value) => real().press(value),
       on: (fn) => {
         watchers.add(fn)
         return store.on((s, prev) => {

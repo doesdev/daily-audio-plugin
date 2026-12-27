@@ -65,6 +65,7 @@ button { cursor: pointer; }
 }
 
 .kit-header[data-fold~='steps'] .kit-preset-step,
+.kit-header[data-fold~='copy'] .kit-copy,
 .kit-header[data-fold~='density'] .kit-density,
 .kit-header[data-fold~='theme'] .kit-theme { display: none; }
 .kit-header[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }

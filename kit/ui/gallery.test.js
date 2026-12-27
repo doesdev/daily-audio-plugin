@@ -99,7 +99,10 @@ const key = (name) => `[data-key="${name}"]`
 const text = (tab, sel) => tab.evaluate(
   `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`
 )
-const posted = (tab) => tab.evaluate('window.posted.slice(1)')
+// What the page has told the host, but for the steps it leaves for the
+// next page, which follow a moment after any gesture.
+const told = "window.posted.filter(({ type }) => type !== 'steps')"
+const posted = (tab) => tab.evaluate(`${told}.slice(1)`)
 const types = (sent) => sent.map((m) => m.type).join(' ')
 const click = (tab, spec) => STEPS.click(tab, [spec])
 const has = (tab, sel) => tab.evaluate(
@@ -1354,6 +1357,38 @@ test('a run of the wheel is one gesture and one step to undo, and a rest ends it
     await STEPS.wait(tab, [700])
     const both = (await posted(tab)).slice(from)
     assert.is(types(both), 'begin set end begin set end')
+  })
+})
+
+test('an arrow key held down is one gesture and one step to undo, and each press is its own', async (assert) => {
+  const value = 'window.kit.store.get().values[0]'
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  const down = (tab, autoRepeat) => tab.send('Input.dispatchKeyEvent',
+    { type: 'keyDown', key: 'ArrowUp', code: 'ArrowUp', autoRepeat })
+  const up = (tab) => tab.send('Input.dispatchKeyEvent',
+    { type: 'keyUp', key: 'ArrowUp', code: 'ArrowUp' })
+  await onGallery('main', [], async (tab) => {
+    const start = await tab.evaluate(value)
+    await STEPS.focus(tab, [`${key('drive')} .kit-scrub`])
+    await down(tab, false)
+    for (let i = 0; i < 4; i++) await down(tab, true)
+    await up(tab)
+    assert.is(types(await posted(tab)), 'begin set set set set set end')
+    assert.true(near(await tab.evaluate(value), start + 0.1))
+    // Pressed twice and let go between, it is two.
+    for (let i = 0; i < 2; i++) await STEPS.key(tab, ['ArrowUp'])
+    for (const back of [0.12, 0.1, 0]) {
+      await STEPS.key(tab, ['z', { ctrl: true }])
+      assert.true(near(await tab.evaluate(value), start + back))
+    }
+
+    // Moved on from with the key still down, nothing is left held.
+    await down(tab, false)
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start))
+    const sent = await posted(tab)
+    const count = (type) => sent.filter((m) => m.type === type).length
+    assert.is(count('begin'), count('end'))
   })
 })
 
@@ -4474,7 +4509,7 @@ test('what is no setting of the host\'s is worked and undone as one is', async (
       .map((sel) => `[data-key="own_trim"] ${sel}`)
     const said = () => tab.evaluate(
       `document.querySelector('${SAID}').textContent`)
-    const before = await tab.evaluate('window.posted.length')
+    const before = await tab.evaluate(`${told}.length`)
     assert.is(await said(), '0.0 dB')
     await STEPS.dblclick(tab, [SAID])
     await STEPS.type(tab, ['-6', 'Enter'])
@@ -4508,7 +4543,7 @@ test('what is no setting of the host\'s is worked and undone as one is', async (
     await tab.evaluate('window.kit.session.flip() ?? true')
     assert.is((await state()).order, 'b')
     // None of it is the host's.
-    assert.is(await tab.evaluate('window.posted.length'), before)
+    assert.is(await tab.evaluate(`${told}.length`), before)
   })
 })
 
@@ -4574,6 +4609,124 @@ test('a drag that moves two settings is one step to undo', async (assert) => {
     await undos(tab, first)
     await click(tab, '.kit-redo')
     assert.deepEqual(await tab.evaluate(SETTINGS), moved)
+  })
+})
+
+test('one side is copied to the other, and undo there brings back what it was', async (assert) => {
+  await onGallery('main', [], async (tab) => {
+    const type = async (key, text) => {
+      await STEPS.dblclick(tab, [`[data-key="${key}"] .kit-value`])
+      await STEPS.type(tab, [text, 'Enter'])
+    }
+    const settings = () => tab.evaluate(SETTINGS)
+    const flip = () => click(tab, '.kit-compare')
+    const wide = (width) => tab.send('Emulation.setDeviceMetricsOverride', {
+      width, height: 536, deviceScaleFactor: 1, mobile: false
+    })
+    const copy = () => tab.evaluate(`(({ disabled, ariaLabel }) =>
+      [disabled, ariaLabel])(document.querySelector('.kit-copy'))`)
+
+    // Nothing to copy until there are two that differ.
+    await wide(940)
+    await STEPS.wait(tab, [200])
+    assert.deepEqual(await copy(), [true, 'Copy A to B'])
+    await type('drive', '6')
+    const a = await settings()
+    await flip()
+    assert.deepEqual(await copy(), [true, 'Copy B to A'])
+    await type('drive', '30')
+    const b = await settings()
+    await flip()
+    assert.deepEqual(await copy(), [false, 'Copy A to B'])
+
+    await click(tab, '.kit-copy')
+    assert.deepEqual(await copy(), [true, 'Copy A to B'])
+    assert.deepEqual(await settings(), a)
+    await flip()
+    assert.deepEqual(await settings(), a)
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await settings(), b)
+
+    // By a right-click too, for a header with no room for the button.
+    await wide(820)
+    await STEPS.wait(tab, [200])
+    await tab.evaluate(`document.querySelector('.kit-compare')
+      .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }))`)
+    await tab.evaluate(`[...document.querySelectorAll('.kit-pop button')]
+      .find((el) => el.textContent.startsWith('Copy B to A')).click() ?? true`)
+    await flip()
+    assert.deepEqual(await settings(), b)
+  })
+})
+
+test('undo, redo and both sides are there for the next page of the same instance', async (assert) => {
+  const settings = (tab) => tab.evaluate(SETTINGS)
+  const flip = (tab) => click(tab, '.kit-compare')
+  const own = (order) => `(() => {
+    const { session } = window.kit
+    window.own = '${order}'
+    const put = (to) => { window.own = to }
+    session.also({ key: 'order', now: () => window.own, put })
+    window.reorder = (to) => {
+      const before = window.own
+      put(to)
+      session.record({ before, after: to, put })
+    }
+    return true
+  })()`
+  let left, first, a, b
+  await onGallery('main', [], async (tab) => {
+    const type = async (text) => {
+      await STEPS.dblclick(tab, ['[data-key="drive"] .kit-value'])
+      await STEPS.type(tab, [text, 'Enter'])
+    }
+    await tab.evaluate(own('ab'))
+    first = await settings(tab)
+    await type('6')
+    a = await settings(tab)
+    await flip(tab)
+    await tab.evaluate('window.reorder("ba") ?? true')
+    await type('30')
+    b = await settings(tab)
+    await type('40')
+    await click(tab, '.kit-undo')
+    await STEPS.wait(tab, [200])
+    left = await tab.evaluate(
+      "window.posted.filter(({ type }) => type === 'steps').at(-1)")
+  })
+  await onGallery('main', [], async (tab) => {
+    const at = async (want, order) => {
+      assert.deepEqual(await settings(tab), want)
+      assert.is(await tab.evaluate('window.own'), order)
+    }
+    await tab.evaluate(own('ba'))
+    await tab.evaluate(`(() => {
+      const { store, session, receive } = window.kit
+      const { texts } = store.get()
+      receive({ type: 'state', values: ${JSON.stringify(b)}, texts })
+      receive(${JSON.stringify(left)})
+      return session.slot
+    })()`)
+    assert.is(await tab.evaluate('window.kit.session.slot'), 'B')
+    await click(tab, '.kit-redo')
+    assert.true(await tab.evaluate('window.kit.session.canUndo'))
+    await click(tab, '.kit-undo')
+    await at(b, 'ba')
+    await click(tab, '.kit-undo')
+    await at(a, 'ba')
+    await click(tab, '.kit-undo')
+    await at(a, 'ab')
+    await click(tab, '.kit-undo')
+    await at(first, 'ab')
+    await flip(tab)
+    await at(a, 'ab')
+    await click(tab, '.kit-undo')
+    await at(first, 'ab')
+
+    // Nothing takes the place of what was done here.
+    await tab.evaluate(`window.kit.receive({ type: 'steps',
+      data: { slot: 'B', history: { past: [], future: [] } } }) ?? true`)
+    assert.is(await tab.evaluate('window.kit.session.slot'), 'A')
   })
 })
 
@@ -4974,8 +5127,9 @@ test('a header with room for its tools hides none of them', async (assert) => {
       return boxes.slice(1).filter((box, i) => box.left < boxes[i].right).length
     })()`
     // With every tool there is, at the size a plugin starts at: what is
-    // in Settings as well makes room for the arrows beside the preset.
-    assert.is(await tab.evaluate(hidden), 'kit-density kit-theme')
+    // in Settings as well, or a right-click on A and B away, makes room
+    // for the arrows beside the preset.
+    assert.is(await tab.evaluate(hidden), 'kit-copy kit-density kit-theme')
     assert.is(await tab.evaluate(over), 0)
 
     await tab.send('Emulation.setDeviceMetricsOverride', {

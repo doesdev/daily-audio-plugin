@@ -43,7 +43,7 @@ interaction in the kit as well, one entry each in
 |---|---|
 | A picture | `picture(ui, draw)`: the glass to draw on, redrawn as settings and meters move or are taken hold of. What to draw is the plugin's job, and its main one. |
 | Precision | Drag a number, Shift to go a tenth as fast, wheel and arrow keys by a step, double-click its line for the default, double-click the number (or Enter) to type one: `8k`, `1.2k Hz`, `-6`, a note for a pitch (`A4`), `x2` or `++3` for a multiple or a sum of what is there, the name of a choice. While it is held, the ends of its range and its default are shown. |
-| Compare and recover | Undo and redo (the buttons, Ctrl+Z, Ctrl+Shift+Z) and an A/B switch, in every header. Each step goes to the host as a proper gesture. |
+| Compare and recover | Undo and redo (the buttons, Ctrl+Z, Ctrl+Shift+Z) and an A/B switch that can copy one to the other, in every header. They are still there when the editor is opened again. Each step goes to the host as a proper gesture. |
 | Explains itself | The foot of the sheet says what the control under the pointer is and does, from the spec's `about`. Write an `about` for every setting. |
 | Fits the screen | The page is scaled by as much as the window allows and then laid out to fill it, whatever its shape: the glass and its picture take the room. Density (Roomy, Regular, Dense) trades the size of the numbers for room on the glass, and a plugin whose controls are too many for the roomier ones offers only those they fit in. |
 | A character | The house look, below. |
@@ -52,8 +52,6 @@ interaction in the kit as well, one entry each in
 
 Be plain about these in `NOVELTY.md` until they are fixed:
 
-- **A and B and the undo history are forgotten** when the editor is
-  closed; only the settings themselves are saved.
 - **No modulation**, which the leading synths have.
 
 ## The design, and what of it is built

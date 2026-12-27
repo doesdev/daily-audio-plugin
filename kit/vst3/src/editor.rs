@@ -476,6 +476,37 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "opens a WebView2; npm run check runs it on Windows"]
+    fn an_editor_opened_again_can_undo_what_was_done_before_it_closed() {
+        let parent = HostWindow::open();
+        let (values, _, handler) = fresh();
+        let (editor, view) = Editor::wrap(SPEC, |_| None, values.clone(), handler).expect("editor");
+        let scope = kit::Shared::new(&SPEC).scope();
+        *editor.scope.borrow_mut() = Some(Rc::new(RefCell::new(Some(scope))));
+        let open = || {
+            let told = unsafe { view.attached(parent.hwnd(), c"HWND".as_ptr()) };
+            assert_eq!(told, kResultOk);
+            wait_for(&editor, READY, "\"true\"");
+        };
+
+        open();
+        let arrow = "for (const type of ['keydown', 'keyup']) \
+            document.querySelector('[data-key=\"gain\"] .kit-scrub').dispatchEvent(\
+            new KeyboardEvent(type, { key: 'ArrowUp', bubbles: true }))";
+        eval(&editor, arrow).expect("a key");
+        pump(400);
+        assert_ne!(values[0].get(), 0.5);
+        assert_eq!(unsafe { view.removed() }, kResultOk);
+
+        open();
+        wait_for(&editor, "window.kit.session.canUndo", "true");
+        eval(&editor, "window.kit.session.undo()").expect("an undo");
+        pump(200);
+        assert_eq!(values[0].get(), 0.5);
+        assert_eq!(unsafe { view.removed() }, kResultOk);
+    }
+
+    #[test]
     #[ignore = "opens WebView2s; npm run check runs it on Windows"]
     fn editors_survive_open_close_and_reopen() {
         let parent = HostWindow::open();

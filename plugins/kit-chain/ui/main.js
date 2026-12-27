@@ -54,7 +54,7 @@ const chainOf = (session) => {
     put(to)
     session.record({ before, after: chain, put })
   }
-  session.also({ now: () => chain, put })
+  session.also({ key: 'chain', now: () => chain, put })
   return {
     now: () => chain,
     titles: () => titles,

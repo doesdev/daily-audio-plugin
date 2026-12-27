@@ -103,6 +103,15 @@ pub fn said(link: &ScopeLink) -> Vec<String> {
     })
 }
 
+/// What an earlier page of this instance left for this one, as a
+/// message for it: nothing until there is a scope to ask, and then
+/// once.
+pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
+    let link = link.borrow();
+    let scope = link.as_ref()?;
+    Some(scope.steps.kept().map(|kept| bridge::steps(&kept)))
+}
+
 /// Does what the page asks of MIDI learn and of linking. `learn`
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its
@@ -134,6 +143,13 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                         .unwrap_or(&serde_json::Value::Null)
                         .to_string(),
                 );
+            }
+            return true;
+        }
+        // What the page would have the next one know, as it came.
+        if kind == Some("steps") {
+            if let (Some(scope), Some(data)) = (link.borrow().as_ref(), msg.get("data")) {
+                scope.steps.keep(data.to_string());
             }
             return true;
         }
@@ -474,6 +490,26 @@ mod tests {
     fn linked() -> (ScopeLink, Arc<Scope>) {
         let scope = Arc::new(Scope::default());
         (Rc::new(RefCell::new(Some(scope.clone()))), scope)
+    }
+
+    #[test]
+    fn what_one_page_leaves_is_told_to_the_next_and_too_much_is_not_taken() {
+        let link: ScopeLink = Rc::new(RefCell::new(None));
+        let hear = learner(SPEC, link.clone());
+        // Before there is a scope there is nothing to say yet.
+        assert_eq!(steps(&link), None);
+        *link.borrow_mut() = Some(Arc::new(Scope::default()));
+        assert_eq!(steps(&link), Some(None));
+
+        assert!(hear(r#"{"type":"steps","data":{"slot":"B"}}"#));
+        let told = steps(&link).flatten().expect("what was left");
+        let told: serde_json::Value = serde_json::from_str(&told).unwrap();
+        assert_eq!(told["type"], "steps");
+        assert_eq!(told["data"]["slot"], "B");
+
+        let long = "x".repeat(kit::MOST_STEPS);
+        assert!(hear(&format!(r#"{{"type":"steps","data":"{long}"}}"#)));
+        assert!(steps(&link).flatten().unwrap().len() < 100);
     }
 
     // Answers the page with what it was told, twice over.
