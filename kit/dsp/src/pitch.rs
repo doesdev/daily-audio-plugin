@@ -12,6 +12,16 @@
 //! readings into notes. A plugin that needs one of those builds it on
 //! top; the reading and how sure it is are what there is to build on.
 //!
+//! `soon` asks for more of it, and is a different reading rather than a
+//! better setting of the same one, so a plugin that has shipped with the
+//! plain one keeps it. Three stretches are read and not one, so a high
+//! note is known once two of the longest period of *its* stretch have
+//! come; every lag the sound comes near to repeating at is weighed
+//! against what the last readings were, so one bad reading in a breathy
+//! voice is passed over (the forward half of what pYIN does, Mauch and
+//! Dixon, 2014); and a lag at which only the even harmonics repeat is
+//! not taken for the note.
+//!
 //! Nothing here allocates after `new`. A reading costs a few tens of
 //! microseconds and falls on one sample in every `HOP`.
 
@@ -32,6 +42,29 @@ const TINY: f64 = 1e-20;
 // How many lags are summed side by side. At 8 and 16 the compiler still
 // did them one at a time; at 32 it does not.
 const ABREAST: usize = 32;
+
+// The same, for a reading that is to come soon.
+const HOP_SOON: usize = 64;
+// How many stretches are read, each half as long as the one before.
+const SPANS: usize = 3;
+// The lags weighed at each reading, the best of them.
+const LAGS: usize = 6;
+// A lag this far from repeating is not weighed.
+const LOOSE: f32 = 0.45;
+// What a lag an octave longer has to be better by.
+const LONGER: f32 = 0.06;
+// What a move of an octave from one reading to the next costs, and the
+// most any move does: a note may start anywhere.
+const MOVE: (f32, f32) = (0.4, 0.15);
+// What it costs to say there is no note, and to change one's mind on it.
+const NONE: (f32, f32) = (0.3, 0.05);
+// What a dip between two samples may look short of, times its lag
+// squared: more than a parabola makes up for, on a note of 30 samples
+// with harmonics of four.
+const BETWEEN: f32 = 100.0;
+// How near to repeating a stretch shorter than the longest has to come,
+// to be believed by itself.
+const SHORT: f32 = 0.06;
 
 /// One reading of the pitch.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -92,6 +125,72 @@ pub struct Pitch {
     // YIN's measure at each lag.
     cmnd: Vec<f32>,
     read: Option<PitchRead>,
+    hop: usize,
+    soon: Option<Soon>,
+}
+
+// A lag the sound might be repeating at: how far from it, and what it
+// comes to with every reading before it.
+#[derive(Debug, Clone, Copy)]
+struct Lag {
+    fine: f32,
+    off: f32,
+    all: f32,
+}
+
+const NO_LAG: Lag = Lag {
+    fine: 0.0,
+    off: 1.0,
+    all: f32::INFINITY,
+};
+
+// What the readings so far leave standing.
+#[derive(Debug, Clone, Copy)]
+struct Soon {
+    lags: [Lag; LAGS],
+    none: f32,
+}
+
+impl Soon {
+    const fn new() -> Self {
+        Self {
+            lags: [NO_LAG; LAGS],
+            none: 0.0,
+        }
+    }
+
+    // The lags of this reading are weighed with the last one's, and the
+    // one that stands best is what is heard.
+    fn weigh(&mut self, mut lags: [Lag; LAGS], shortest: f32) -> Option<Lag> {
+        let before = *self;
+        for lag in lags.iter_mut().filter(|lag| lag.fine > 0.0) {
+            let from = before
+                .lags
+                .iter()
+                .filter(|was| was.fine > 0.0)
+                .map(|was| was.all + (MOVE.0 * (lag.fine / was.fine).log2().abs()).min(MOVE.1))
+                .fold(before.none + NONE.1, f32::min);
+            lag.all = lag.off + LONGER * (lag.fine / shortest).log2().max(0.0) + from;
+        }
+        let best = |lags: &[Lag; LAGS]| {
+            *lags
+                .iter()
+                .min_by(|a, b| a.all.total_cmp(&b.all))
+                .unwrap_or(&NO_LAG)
+        };
+        let (was, first) = (best(&before.lags).all, best(&lags));
+        // What a lag pays for being long is between it and the others,
+        // and says nothing of whether there is a note.
+        let long = match first.fine > 0.0 {
+            true => LONGER * (first.fine / shortest).log2().max(0.0),
+            false => 0.0,
+        };
+        let none = NONE.0 + long + before.none.min(was + NONE.1);
+        let least = first.all.min(none);
+        lags.iter_mut().for_each(|lag| lag.all -= least);
+        (self.lags, self.none) = (lags, none - least);
+        (first.all <= none).then_some(first)
+    }
 }
 
 impl Pitch {
@@ -115,10 +214,21 @@ impl Pitch {
             since: 0,
             cmnd: vec![0.0; max_tau + 2],
             read: None,
+            hop: HOP,
+            soon: None,
         }
     }
 
+    /// The same, read as soon as the note allows and weighed against the
+    /// readings before it: `late_at` says how soon. It reads twice as
+    /// often and costs about three times as much.
+    pub fn soon(mut self) -> Self {
+        (self.hop, self.soon) = (HOP_SOON, Some(Soon::new()));
+        self
+    }
+
     pub fn reset(&mut self) {
+        self.soon = self.soon.map(|_| Soon::new());
         self.phase = 0;
         self.stages.iter_mut().for_each(|s| s.z = [0.0; 2]);
         self.frame.fill(0.0);
@@ -131,6 +241,26 @@ impl Pitch {
     /// behind the sound.
     pub fn late(&self) -> usize {
         self.frame.len() * self.factor
+    }
+
+    /// The same for a note at `hz`: sooner than `late` for a high one,
+    /// where it was asked to be.
+    pub fn late_at(&self, hz: f32) -> usize {
+        let lag = self.rate / hz.max(1.0);
+        let span = match self.soon {
+            Some(_) => (0..SPANS)
+                .rev()
+                .map(|k| self.span(k))
+                .find(|&span| lag <= span as f32)
+                .unwrap_or(self.max_tau),
+            None => self.max_tau,
+        };
+        2 * span * self.factor
+    }
+
+    // The longest lag of each stretch.
+    fn span(&self, k: usize) -> usize {
+        (self.max_tau >> k).max((2 * self.min_tau).min(self.max_tau))
     }
 
     /// One sample in; the latest reading out, or `None` while there
@@ -176,24 +306,104 @@ impl Pitch {
         self.frame[n - 1] = sample;
         self.filled = (self.filled + 1).min(n);
         self.since += 1;
-        if self.since >= HOP {
+        if self.since >= self.hop {
             self.since = 0;
-            self.read = match self.filled == n {
-                true => self.detect(),
-                false => None,
+            self.read = match (self.soon, self.filled == n) {
+                (Some(_), _) => self.weighed(),
+                (None, true) => self.detect(),
+                (None, false) => None,
             };
         }
     }
 
+    // The best lags of the longest stretch that repeats itself, or of a
+    // shorter one that does so nearly to the letter: a stretch with the
+    // start of a note in it, or two notes, does not, and a shorter one
+    // may be all of the new note.
+    fn weighed(&mut self) -> Option<PitchRead> {
+        let mut heard = [NO_LAG; LAGS];
+        for k in 0..SPANS {
+            let span = self.span(k);
+            if self.filled < 2 * span || (k > 0 && span == self.span(k - 1)) {
+                continue;
+            }
+            if !self.compare(span) {
+                continue;
+            }
+            let lags = self.lags(span);
+            let least = lags.iter().map(|lag| lag.off).fold(1.0, f32::min);
+            if k == 0 {
+                heard = lags;
+            }
+            if least < SHORT {
+                heard = lags;
+                break;
+            }
+        }
+        let shortest = self.min_tau as f32;
+        let found = self.soon.as_mut()?.weigh(heard, shortest)?;
+        Some(PitchRead {
+            hz: self.rate / found.fine,
+            sure: (1.0 - found.off).max(0.0),
+        })
+    }
+
+    // The lags at which the measure dips, the `LAGS` lowest of them.
+    fn lags(&self, top: usize) -> [Lag; LAGS] {
+        let mut lags = [NO_LAG; LAGS];
+        for tau in self.min_tau.max(2)..=top {
+            let (a, b, c) = (self.cmnd[tau - 1], self.cmnd[tau], self.cmnd[tau + 1]);
+            if b >= LOOSE || a < b || c <= b {
+                continue;
+            }
+            let Some(worst) = lags.iter_mut().max_by(|x, y| x.off.total_cmp(&y.off)) else {
+                continue;
+            };
+            // How low it goes between the samples as well as where: a high
+            // note's own dip is only a few samples wide, and falls short
+            // of the one an octave under it where it is not on one.
+            let fine = floor_of(tau, a, b, c);
+            let floor = b - 0.25 * (a - c) * (fine - tau as f32);
+            let off = (floor - BETWEEN / (tau * tau) as f32).max(0.0);
+            if off < worst.off {
+                *worst = Lag {
+                    fine,
+                    off,
+                    all: 0.0,
+                };
+            }
+        }
+        lags
+    }
+
     fn detect(&mut self) -> Option<PitchRead> {
-        let frame = &self.frame;
+        let top = self.max_tau;
+        if !self.compare(top) {
+            return None;
+        }
+        // The first dip under the threshold, walked down to its
+        // floor. Taking the first and not the deepest is what keeps
+        // it from dropping an octave.
+        let cmnd = &self.cmnd;
+        let below = (self.min_tau..=top).find(|&tau| cmnd[tau] < THRESHOLD)?;
+        let tau = (below..=top).find(|&tau| cmnd[tau + 1] >= cmnd[tau])?;
+        let (a, b, c) = (cmnd[tau - 1], cmnd[tau], cmnd[tau + 1]);
+        Some(PitchRead {
+            hz: self.rate / floor_of(tau, a, b, c),
+            sure: 1.0 - b,
+        })
+    }
+
+    // YIN's measure of the newest two of `top`, at every lag up to it.
+    // False where it is silence.
+    fn compare(&mut self, top: usize) -> bool {
+        let frame = &self.frame[self.frame.len() - 2 * top..];
         let level = (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt();
         if level < SILENT {
-            return None;
+            return false;
         }
         // The cumulative mean normalised difference at every lag, and
         // one past the last for the walk down a dip.
-        let top = self.max_tau;
         let window = frame.len() - top - 1;
         let mut sum = 0.0;
         self.cmnd[0] = 1.0;
@@ -207,24 +417,17 @@ impl Pitch {
                 };
             }
         }
-        // The first dip under the threshold, walked down to its
-        // floor. Taking the first and not the deepest is what keeps
-        // it from dropping an octave.
-        let cmnd = &self.cmnd;
-        let below = (self.min_tau..=top).find(|&tau| cmnd[tau] < THRESHOLD)?;
-        let tau = (below..=top).find(|&tau| cmnd[tau + 1] >= cmnd[tau])?;
-        // A parabola through the floor and its neighbours, for a lag
-        // finer than a sample.
-        let (a, b, c) = (cmnd[tau - 1], cmnd[tau], cmnd[tau + 1]);
-        let bend = a - 2.0 * b + c;
-        let fine = match bend.abs() < f32::EPSILON {
-            true => tau as f32,
-            false => tau as f32 + 0.5 * (a - c) / bend,
-        };
-        Some(PitchRead {
-            hz: self.rate / fine,
-            sure: 1.0 - b,
-        })
+        true
+    }
+}
+
+// A parabola through the floor of a dip and its neighbours, for a lag
+// finer than a sample.
+fn floor_of(tau: usize, a: f32, b: f32, c: f32) -> f32 {
+    let bend = a - 2.0 * b + c;
+    match bend.abs() < f32::EPSILON {
+        true => tau as f32,
+        false => tau as f32 + 0.5 * (a - c) / bend,
     }
 }
 
@@ -302,6 +505,20 @@ mod tests {
                 .collect();
             took.sort_by(f64::total_cmp);
             println!("from {lowest} Hz: {:.1} microseconds", took[100]);
+        }
+        // A second of a voice, whole, as a share of a core.
+        for asked in [false, true] {
+            let mut pitch = Pitch::new(48_000.0, 70.0, 1100.0);
+            if asked {
+                pitch = pitch.soon();
+            }
+            let sound = voice(110.0, 48_000.0, 480_000);
+            let at = std::time::Instant::now();
+            for x in &sound {
+                std::hint::black_box(pitch.next(*x));
+            }
+            let share = at.elapsed().as_secs_f64() * 10.0;
+            println!("following, soon {asked}: {share:.2}% of a core");
         }
     }
 
@@ -478,5 +695,159 @@ mod tests {
             }
         }
         assert!(read > n * 9 / 10, "read {read} of {n}");
+    }
+
+    fn soon(rate: f32) -> Pitch {
+        Pitch::new(rate, 70.0, 1100.0).soon()
+    }
+
+    // How much of the time `sound` is read within a semitone of `hz`,
+    // and how much of it as another note.
+    fn right_and_wrong(pitch: &mut Pitch, sound: &[f32], hz: f32) -> (f32, f32) {
+        let all = sound.len() as f32;
+        let heard = readings(pitch, sound);
+        let near = |read: &PitchRead| cents(read.hz, hz).abs() < 100.0;
+        let read = heard.iter().flatten().count() as f32;
+        let right = heard.iter().flatten().filter(|r| near(r)).count() as f32;
+        (right / all, (read - right) / all)
+    }
+
+    #[test]
+    fn asked_to_be_soon_a_high_note_is_read_in_a_few_milliseconds() {
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for (hz, within) in [
+                (300.0, 0.0115),
+                (440.0, 0.0115),
+                (880.0, 0.0115),
+                (150.0, 0.019),
+            ] {
+                let mut pitch = soon(rate);
+                let sound = voice(hz, rate, rate as usize / 4);
+                let first = readings(&mut pitch, &sound)
+                    .iter()
+                    .position(|read| read.is_some_and(|r| cents(r.hz, hz).abs() < 50.0))
+                    .expect("read") as f32
+                    / rate;
+                assert!(first <= within, "{hz} Hz at {rate}: {first} s");
+                assert!(pitch.late_at(hz) as f32 <= within * rate);
+            }
+        }
+        // The plain one waits as long for every note.
+        let plain = Pitch::new(48_000.0, 70.0, 1100.0);
+        assert_eq!(plain.late_at(880.0), plain.late());
+        assert_eq!(soon(48_000.0).late_at(75.0), plain.late());
+    }
+
+    #[test]
+    fn asked_to_be_soon_it_is_as_near_and_never_an_octave_off_from_the_first() {
+        for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+            for hz in [
+                75.0, 82.4, 98.0, 110.0, 123.5, 146.8, 196.0, 293.7, 440.0, 784.0, 1000.0,
+            ] {
+                for wave in [sine as Wave, voice] {
+                    let mut pitch = soon(rate);
+                    let heard = readings(&mut pitch, &wave(hz, rate, rate as usize / 2));
+                    let last = heard.last().copied().flatten().expect("read");
+                    let off = cents(last.hz, hz);
+                    assert!(off.abs() < 5.0, "{hz} Hz at {rate}: {off} cents");
+                    for (i, read) in heard.iter().enumerate() {
+                        let Some(read) = read else { continue };
+                        assert!(
+                            cents(read.hz, hz).abs() < 100.0,
+                            "{hz} Hz at {rate}, sample {i}: {}",
+                            read.hz
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_breathy_voice_is_followed_where_one_reading_by_itself_loses_it() {
+        // Breath that is heard, and breath nearly as loud as the voice.
+        let rate = 48_000.0;
+        for (hz, breath) in [
+            (110.0, 1.0),
+            (110.0, 1.2),
+            (220.0, 1.2),
+            (330.0, 1.2),
+            (220.0, 1.5),
+            (330.0, 1.5),
+        ] {
+            let sound: Vec<f32> = voice(hz, rate, rate as usize * 2)
+                .iter()
+                .zip(noise(rate as usize * 2))
+                .map(|(a, b)| a + b * breath)
+                .collect();
+            let (right, wrong) = right_and_wrong(&mut soon(rate), &sound, hz);
+            let (plain, _) = right_and_wrong(&mut Pitch::new(rate, 70.0, 1100.0), &sound, hz);
+            assert!(right > 0.95, "{hz} Hz, breath {breath}: {right} read right");
+            assert!(wrong < 0.01, "{hz} Hz, breath {breath}: {wrong} read wrong");
+            assert!(
+                breath < 1.2 || plain < 0.5,
+                "{hz} Hz, breath {breath}: the plain reading has {plain} of it"
+            );
+        }
+    }
+
+    #[test]
+    fn a_string_whose_octave_is_the_louder_is_read_as_its_note() {
+        // The second harmonic 12 dB over the first, and nothing else odd
+        // but a little of the third.
+        let rate = 48_000.0;
+        for hz in [82.4, 110.0, 196.0] {
+            let sound: Vec<f32> = (0..rate as usize)
+                .map(|i| {
+                    let turn = TAU * hz * i as f32 / rate;
+                    0.1 * turn.sin() + 0.4 * (2.0 * turn).sin() + 0.05 * (3.0 * turn).sin()
+                })
+                .collect();
+            let (right, wrong) = right_and_wrong(&mut soon(rate), &sound, hz);
+            assert!(right > 0.95 && wrong < 0.01, "{hz} Hz: {right}, {wrong}");
+        }
+    }
+
+    #[test]
+    fn a_note_that_leaps_is_followed_at_once_either_way() {
+        let rate = 48_000.0;
+        for (from, to) in [
+            (220.0, 440.0),
+            (440.0, 220.0),
+            (196.0, 293.7),
+            (600.0, 150.0),
+        ] {
+            let n = rate as usize / 4;
+            let mut pitch = soon(rate);
+            readings(&mut pitch, &voice(from, rate, n));
+            let there = readings(&mut pitch, &voice(to, rate, n))
+                .iter()
+                .position(|r| r.is_some_and(|r| cents(r.hz, to).abs() < 50.0))
+                .expect("followed") as f32
+                / rate;
+            assert!(there < 0.030, "{from} to {to}: {there} s");
+        }
+    }
+
+    #[test]
+    fn asked_to_be_soon_silence_and_noise_are_still_no_note() {
+        let rate = 48_000.0;
+        let n = rate as usize;
+        for (name, sound) in [("silence", vec![0.0; n]), ("noise", noise(n))] {
+            let heard = readings(&mut soon(rate), &sound);
+            let read = heard.iter().flatten().count() as f32 / n as f32;
+            assert!(read < 0.005, "{name}: {read}");
+        }
+        let mut pitch = soon(rate);
+        readings(&mut pitch, &voice(220.0, rate, n / 4));
+        assert!(
+            readings(&mut pitch, &vec![0.0; n / 4])
+                .pop()
+                .flatten()
+                .is_none()
+        );
+        readings(&mut pitch, &voice(220.0, rate, n / 4));
+        pitch.reset();
+        assert_eq!(pitch.next(0.0), None);
     }
 }

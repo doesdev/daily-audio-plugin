@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **For plugins to come:** a pitch can be followed sooner (a note over 280 Hz in about 10 ms) and through a breathy voice, and moved with its throat left alone or moved by itself, 5 to 11 ms late. No plugin sounds different for it yet.
 - **Every instance shows how each one sounds:** a small live picture in every row, what goes in over what comes out, with its equaliser's curve where it has one, and beside its name the colour your host has its track in.
 - **Pin the ones you are working on** in Every instance, one by one, in a run with Shift, or all of a colour, show them alone, and keep a set of them under a name to have again, in any song that names its tracks the same.
 - **Tickler can keep time:** Quench on its Grid tab cuts the tank off at a pace set by hand or on a note of the song's tempo, so when each pulse comes is the clock's and how loud it gets is what the track has at its pitch. `kit_dsp::ValveLoop` has `set_quench` for it, with `quench_at` for where in a round it is, and is what it was where none is given.

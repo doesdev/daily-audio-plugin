@@ -265,7 +265,9 @@ Each is a kit change with its own tests when a plugin first needs it.
 
 `kit_dsp::Pitch::new(rate, lowest_hz, highest_hz)` and then `pitch.next(x)` each sample give the latest reading, `PitchRead { hz, sure }`, or `None` while there is no note. It is plain YIN on the sound brought down to about 24 kHz, read about every 5 ms, and it is a base on purpose: steady and honest, with no settings. `late()` is how much of a note must have sounded before it is read, two of the longest period, so ask for no lower a lowest note than the plugin needs.
 
-What it leaves out is left for the plugin that needs it: hearing a note the instant it starts, telling a string's octave from its fundamental, finding hits, holding a note through a crack in the voice, and turning readings into notes in a scale. Wispidi, the line's voice to MIDI plugin, has each of these worked out and measured. Its code is closed and none of it goes in the kit; once the plugins live in their own private repo, a daily run may draw on it there for a plugin that calls for one of them.
+`Pitch::new(..).soon()` is a second reading for a plugin that is played through. It looks at three stretches of the sound and not one, so with a lowest note of 70 Hz it has a note over 280 Hz in about 10 ms and one over 140 in about 17, where the plain one takes 29 for any (`late_at(hz)` says it for a note). It weighs every period the sound might have against the last readings, which carries it through breath nearly as loud as the voice, where the plain one loses the note; and it reads a string whose octave is the louder as the note it is. It costs 0.6% of a core against 0.2%. A plugin that shipped with the plain one keeps it: what it reads differs, so the sound of songs already made would.
+
+What it leaves out is left for the plugin that needs it: finding hits, holding a note through a crack in the voice, and turning readings into notes in a scale. Wispidi, the line's voice to MIDI plugin, has each of these worked out and measured. Its code is closed and none of it goes in the kit; once the plugins live in their own private repo, a daily run may draw on it there for a plugin that calls for one of them.
 
 ### How still the pitch is
 
@@ -275,7 +277,7 @@ A plugin does not put the two together itself: `kit_dsp::StillPitch::new(rate, l
 
 ### Moving pitch
 
-`kit_dsp::Shift::new(rate, lowest_hz, highest_hz)` and then `shift.next(x, ratio)` each sample: the sound `late()` samples on, its pitch `ratio` times what it was, from an octave down (0.5) to an octave up (2). It follows the note itself, so it is for one voice or instrument at a time, and with no note, or a ratio of one, it is the sound again. Tell the host `late()` and hold back whatever it is mixed with by as much. It takes a ratio and nothing else: which note to pull to, how fast, and anything done to the voice's character are the plugin's, and Wispidi is where those are worked out (see "Following pitch").
+`kit_dsp::Shift::new(rate, lowest_hz, highest_hz)` and then `shift.next(x, ratio)` each sample: the sound `late()` samples on, its pitch `ratio` times what it was, from an octave down (0.5) to an octave up (2). It follows the note itself, so it is for one voice or instrument at a time, and with no note, or a ratio of one, it is the sound again. Tell the host `late()` and hold back whatever it is mixed with by as much. `next_with(x, ratio, throat)` moves the throat as well, by a ratio of its own from 0.5 to 2: more is smaller and brighter, less is larger and darker, and the note is where `ratio` puts it. `Shift::new(..).soon()` is for playing through: 11 ms late with a lowest note of 70 Hz and 5 with one of 165, where the plain one is 29 and 12. `heard()` is the note it hears, to choose the ratio by. Which note to pull to and how fast are the plugin's, and Wispidi is where those are worked out (see "Following pitch").
 
 ### Reverberation
 

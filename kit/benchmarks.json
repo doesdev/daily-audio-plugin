@@ -1575,16 +1575,22 @@
           "source": "https://arxiv.org/pdf/1802.06182"
         }
       ],
-      "ours": "kit_dsp::Pitch brings the sound down to about 24 kHz and reads it by plain YIN about every 5 ms: the pitch in hertz and how sure the reading is, or nothing for silence and noise. Within five cents on a note at every rate, never an octave off on a held voice, a glide followed as it moves, nothing allocated after it is made, well under 1% of a core at 48 kHz (docs/performance.md).",
-      "verdict": "under",
-      "gap": "The plain method with one fixed set of choices. A note is read only once two of the longest period have sounded (29 ms for a lowest note of 70 Hz), where a leader hears a note's start sooner; a string whose octave outweighs its fundamental can read an octave high; one reading is not weighed against the last; there is one voice, not several; and nothing turns readings into notes.",
-      "next": "A plugin that needs more builds it on top of the reading, where it is that plugin's own. The kit's part is to stay a steady base: weighing a reading against its neighbours is the first thing it would take, if two plugins come to need it.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Pitch brings the sound down to about 24 kHz and reads it by plain YIN about every 5 ms: the pitch in hertz and how sure the reading is, or nothing for silence and noise. Within five cents on a note at every rate, never an octave off on a held voice, a glide followed as it moves, nothing allocated after it is made, well under 1% of a core at 48 kHz (docs/performance.md). Asked to be `soon`, it reads three stretches and not one: with a lowest note of 70 Hz, a note over 280 Hz is known in about 10 ms and one over 140 in about 17, within five cents once it holds and at no moment on another note, from its first reading on. Every period the sound might have is weighed against what the last readings were (the forward half of what pYIN does), so with breath nearly as loud as the voice the note is read right 98% of the time, where the plain reading has it from none of the time to a seventh; a leap either way is followed within 30 ms; and a string whose octave is 12 dB the louder is read as its own note. 0.6% of a core at 48 kHz against 0.2%. Said plainly: it was measured on made voices with made breath and never on the recordings the published methods are scored on, so it is not known where it stands beside pYIN or CREPE on those; and nobody has sung into it.",
+      "verdict": "meets",
+      "gap": "One voice, not several at once, which Melodyne reads after the fact. A note at 70 Hz still takes 29 ms. Never scored on the recordings pYIN and CREPE are. The five plugins that follow a pitch ship with the plain reading and keep it, since another would change songs already made.",
+      "next": "The published recordings, if the owner says they may be fetched; and turning readings into notes, where a plugin needs it.",
+      "looked": "2026-12-27",
       "proof": [
         "a_note_is_read_within_five_cents_at_every_rate",
         "a_voice_is_never_read_an_octave_off_while_it_holds",
         "silence_noise_and_a_whisper_of_a_note_are_no_note",
-        "a_glide_is_followed_as_it_moves"
+        "a_glide_is_followed_as_it_moves",
+        "asked_to_be_soon_a_high_note_is_read_in_a_few_milliseconds",
+        "asked_to_be_soon_it_is_as_near_and_never_an_octave_off_from_the_first",
+        "a_breathy_voice_is_followed_where_one_reading_by_itself_loses_it",
+        "a_string_whose_octave_is_the_louder_is_read_as_its_note",
+        "a_note_that_leaps_is_followed_at_once_either_way",
+        "asked_to_be_soon_silence_and_noise_are_still_no_note"
       ]
     },
     {
@@ -1701,16 +1707,22 @@
           "source": "https://www.soundtoys.com/product/little-alterboy/"
         }
       ],
-      "ours": "kit_dsp::Shift follows the note with the kit's own follower and lays grains two periods long, each cut on its pulse, closer together or further apart: a ratio from an octave down to an octave up. Within ten cents of the ratio asked at every rate; the throat's bump stays where it was; asked for no change, or with no note to follow, it is the sound again to 60 dB, a fixed delay on; a gliding ratio makes no click.",
-      "verdict": "under",
-      "gap": "The plain method. It takes a ratio and has no formant control of its own, no choice of grain or texture, and one voice only. The delay is two of the longest period (29 ms for a lowest note of 70 Hz), where a leader corrects in a few. A sound read between samples is drawn straight between them, which dulls the very top a little. The pulse is the strongest moment of each period, which a breathy voice may not have. No person has listened to it. No plugin of ours uses it yet, so nobody can hear it.",
-      "next": "A person listens. What a plugin needs past this (a shorter delay, a formant control, notes and scales to pull to) it builds on top, where it is that plugin's own.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Shift follows the note with the kit's own follower and lays grains two periods long, each cut on its pulse, closer together or further apart: a ratio from an octave down to an octave up. Within ten cents of the ratio asked at every rate; the throat's bump stays where it was; asked for no change, or with no note to follow, it is the sound again to 60 dB, a fixed delay on; a gliding ratio makes no click. The throat moves by a ratio of its own, an octave either way, with the note where it was within ten cents. Asked to be `soon` it is late by three quarters of the longest period and not two of them, 11 ms for a voice down to 70 Hz and 5 for one down to 165, and as true: within ten cents at every ratio and rate, nothing between the harmonics over 40 dB under them, and no change is still the sound again. What is read between samples is read along a curve, so a very bright sound loses 0.2 dB of its top and not 1.2. It gives the note it hears, so a plugin can pull to one (held to within ten cents on a voice held flat). 0.6% of a core.",
+      "verdict": "meets",
+      "gap": "One voice only, where Melodyne moves each of many. A low voice is still 11 ms late. The pulse is the strongest moment of each period, which a breathy voice may not have. No person has listened to it, and no plugin of ours uses it yet, so nobody can: what a leader ships as a product is here a part for one.",
+      "next": "A plugin that uses it, and a person listening to that.",
+      "looked": "2026-12-27",
       "proof": [
         "a_note_comes_out_at_the_ratio_asked_at_every_rate",
         "asked_for_no_change_it_is_the_sound_again_a_little_later",
         "the_throat_stays_where_it_was_while_the_note_moves",
-        "a_ratio_that_glides_is_followed_without_a_click"
+        "a_ratio_that_glides_is_followed_without_a_click",
+        "the_throat_moves_by_itself_and_the_note_stays",
+        "for_playing_through_it_is_a_few_milliseconds_late_and_as_true",
+        "for_playing_through_no_change_is_still_the_sound_again",
+        "for_playing_through_it_keeps_the_throat_and_adds_no_roughness",
+        "a_very_high_sound_keeps_its_top_when_the_note_is_moved",
+        "the_note_it_hears_is_given_for_a_ratio_to_be_chosen_by"
       ]
     },
     {
