@@ -227,14 +227,15 @@ const RUST = [
   'kit/clap/src/menu.rs', 'kit/vst3/src/menu.rs', 'kit/webui/src/hosted.rs',
   'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs', 'kit/webui/src/sizes.rs',
   'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs',
-  'kit/hold/tests/awkward.rs'
+  'kit/hold/tests/awkward.rs', 'kit/webui/src/songs/tests.rs',
+  'plugins/kit-chain/tests/sound.rs'
 ]
 
 export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
     ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/gallery.test.js',
-      'scripts/benchmarks.test.js']
+      'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js']
       .flatMap((file) => testNames(read(file))),
     ...RUST.flatMap((file) => rustTestNames(read(file)))
   ]

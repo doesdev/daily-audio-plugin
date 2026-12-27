@@ -53,6 +53,7 @@ impl Folder {
         Shop {
             folders: vec![self.0.clone()],
             wire: None,
+            songs: None,
         }
     }
 }
@@ -498,6 +499,7 @@ fn a_project_opens_as_it_was_kept_even_where_a_plugin_is_missing() {
         let nowhere = Shop {
             folders: vec![folder.0.join("nowhere")],
             wire: None,
+            songs: None,
         };
         let mut bare = Set::new(nowhere);
         bare.crew.open(Layout::parse(&words), kept.clone());
@@ -542,6 +544,7 @@ fn one_whose_name_the_tripwire_kept_opens_resting_until_tried_again() {
         let shop = || Shop {
             folders: vec![folder.0.clone()],
             wire: Some(Arc::new(Tripwire::new(wires.clone()))),
+            songs: None,
         };
         let mut set = Set::new(shop());
         set.lay(row(format, &[1]));
@@ -680,6 +683,7 @@ fn a_file_the_tripwire_kept_in_one_format_is_not_kept_in_the_other() {
     let mut set = Set::new(Shop {
         folders: vec![folder.0.clone()],
         wire: Some(Arc::new(Tripwire::new(wires))),
+        songs: None,
     });
     set.lay(row(Format::Vst3, &[1]));
     assert_eq!(set.crew.stands(1), Some(Stands::Plays));
@@ -692,6 +696,7 @@ fn a_chain_has_both_formats_in_it_at_once() {
     let mut set = Set::new(Shop {
         folders: vec![folder.0.clone(), other.0.clone()],
         wire: None,
+        songs: None,
     });
     let mut layout = row(Format::Clap, &[1]);
     layout.items.extend(row(Format::Vst3, &[2]).items);

@@ -2,9 +2,11 @@
 // put in, the settings of a step in its own words, and the Hands.
 
 import {
-  drawer, ownFind, ownHandle, ownList, ownOptions, ownRow, tellSide
+  ago, drawer, ownFind, ownHandle, ownList, ownOptions, ownRow, tellSide
 } from './kit/kit.js'
-import { HANDS, gripped, itemOf, letGo, nameOf } from './chain.js'
+import {
+  HANDS, channelsOf, gripped, itemOf, letGo, nameOf, onChannel
+} from './chain.js'
 
 const has = (text, words) => words.toLowerCase().split(/\s+/)
   .every((word) => text.toLowerCase().includes(word))
@@ -18,10 +20,12 @@ const closeOn = (el) => el.closest('.kit-drawer')?.querySelector('.kit-done')
 // with the one that is picked. A file may hold several, and what is in
 // it is not known until it has been asked. One that is there in both
 // formats is one row: they are the same plugin, and the CLAP is taken
-// unless the other is asked for.
-export const adder = (ui, take) => {
-  const fresh = { find: '', asked: '', format: '', inside: null, trouble: '' }
-  const seen = { all: null, ...fresh }
+// unless the other is asked for. The other page of it has the channels
+// of every song there is anything kept of, and `bring(channel)` is
+// called with the one that is picked.
+export const adder = (ui, take, bring) => {
+  const fresh = { find: '', asked: '', format: '', inside: null, trouble: '', came: '' }
+  const seen = { all: null, channels: null, song: '', ...fresh }
   let again = () => {}
   const close = () => closeOn(document.querySelector('.kit-drawer .kit-done') ??
     document.body)
@@ -73,11 +77,43 @@ export const adder = (ui, take) => {
       })
     ]
   }
+  const channels = () => {
+    const none = !seen.channels
+      ? 'Looking for what your songs used'
+      : seen.channels.length
+        ? `No channel here goes by "${seen.song.trim()}"`
+        : 'Nothing is kept yet. What each song used is kept as you save it'
+    const now = Date.now() / 1000
+    const left = ({ left }) => left
+      ? `. ${left} more had gone by its last save`
+      : ''
+    return [
+      ownFind('Find a song, a channel or a plugin', {
+        said: () => seen.song,
+        heard: (words) => {
+          seen.song = words
+          again()
+        }
+      }),
+      ...(seen.came ? [ownRow(seen.came, null)] : []),
+      ownList(channelsOf(seen.channels ?? [], seen.song).map((one) => [
+        `${one.channel}, ${one.song}`, onChannel(one) + left(one), false,
+        () => bring(one),
+        ago(one.at, now)
+      ]), { label: 'Channels of your songs', empty: none })
+    ]
+  }
   const show = drawer(ui, 'Add a plugin', [{
     name: 'Installed',
     own: (redraw) => {
       again = redraw
       return seen.inside ? inside() : all()
+    }
+  }, {
+    name: 'A whole channel',
+    own: (redraw) => {
+      again = redraw
+      return channels()
     }
   }])
   const here = () => document.querySelector(
@@ -85,12 +121,22 @@ export const adder = (ui, take) => {
   return {
     open: () => {
       Object.assign(seen, fresh)
-      if (!here()) tellSide({ list: true })
+      if (!here()) tellSide({ list: true, songs: true })
       show()
+    },
+    // What came of bringing a channel in, in the list it was picked
+    // from, which stays: some of it may not be here.
+    came: (words) => {
+      seen.came = words
+      if (here()) again()
     },
     hear: {
       there: (said) => {
         seen.all = said.all
+        if (here()) again()
+      },
+      channels: (said) => {
+        seen.channels = said.all
         if (here()) again()
       },
       picked: (said) => {

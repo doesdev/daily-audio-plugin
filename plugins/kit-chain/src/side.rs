@@ -2,6 +2,7 @@
 //! what the page can ask. Everything that touches a held plugin is
 //! done on the host's own thread, by way of `Hand::on_main`.
 
+use crate::channel;
 use crate::copies::{self, Kept};
 use crate::crew::{Crew, Shop, Stands};
 use crate::layout::{Layout, Which, id_key};
@@ -14,7 +15,7 @@ use kit::look::{CHAIN, Copier};
 use kit::{Carries, Common, Hand, Home, Parts, Plugin, Side};
 use kit_hold::{Format, Held, Installed, Library, Refused, Setting, What};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
@@ -44,6 +45,7 @@ pub fn shop() -> Shop {
     Shop {
         folders: kit_hold::folders(),
         wire: home.map(|home| Arc::new(Tripwire::new(home))),
+        songs: kit_webui::songs::dir(),
     }
 }
 
@@ -207,8 +209,11 @@ impl Shared {
 /// `{list: true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
 /// `{again}`, a step to be tried once more; `{edit}`, one whose own
 /// editor is to be opened; and `{missed: true}`, to be told what each
-/// step is worth. It is told `laid`, a preset's chain, ready for it to
-/// lay; and `chain`, `there`, `picked`, `settings`,
+/// step is worth; `{songs: true}`, for every channel something is kept
+/// of; and `{channel, past}`, to have one of those, `past` being the
+/// last number the page has given a step. It is told `laid`, a preset's
+/// chain, ready for it to lay; `channels` and `brought`, a channel as a
+/// chain, ready to be put in; and `chain`, `there`, `picked`, `settings`,
 /// `said`, `opened`, `moved`, `missed` and `river`.
 pub struct Keeper {
     shared: Arc<Shared>,
@@ -218,6 +223,7 @@ pub struct Keeper {
     drawn: Option<Instant>,
     said: Arc<Mutex<Option<String>>>,
     eye: Eye,
+    songs: Option<PathBuf>,
     // What would be missed, being found.
     finds: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
@@ -240,7 +246,7 @@ pub const CARRIES: Carries = Carries {
     },
 };
 
-fn read(parts: &Parts) -> (Layout, Vec<(u32, Vec<u8>)>) {
+pub(crate) fn read(parts: &Parts) -> (Layout, Vec<(u32, Vec<u8>)>) {
     let words = parts.get(CHAIN).unwrap_or_default();
     let layout = Layout::parse(&String::from_utf8_lossy(words));
     let state = |key: u32| Some((key, parts.get(&part(key))?.to_vec()));
@@ -261,7 +267,7 @@ fn put_layout(layout: &Layout, hand: &Hand) {
 }
 
 // Whether that is a Kit Chain, in either format.
-fn is_own(id: &str) -> bool {
+pub(crate) fn is_own(id: &str) -> bool {
     let [a, b, c, d] = crate::KitChain::INFO.vst3_processor;
     id == OWN_ID || id == format!("{a:08X}{b:08X}{c:08X}{d:08X}")
 }
@@ -286,7 +292,7 @@ fn there(all: Vec<Installed>) -> Value {
 }
 
 // What is in a file, for a person to pick from.
-fn inside(crew: &Crew, name: &str, format: Format) -> Value {
+pub(crate) fn inside(crew: &Crew, name: &str, format: Format) -> Value {
     let which = Which {
         file: name.to_string(),
         format,
@@ -397,6 +403,7 @@ fn told(crew: &Crew) -> Value {
 impl Keeper {
     pub fn new(shop: Shop) -> Self {
         Self {
+            songs: shop.songs.clone(),
             shared: Arc::new(Shared::new(shop)),
             asked: Arc::default(),
             page: None,
@@ -503,6 +510,18 @@ impl Side for Keeper {
             });
         }
         let step = |value: &Value| value.as_u64().and_then(|n| u32::try_from(n).ok());
+        // Read here and not on the host's thread: there may be many.
+        if said["songs"] == true {
+            hand.say(&channel::told(self.songs.as_deref()).to_string());
+        }
+        if let Some(id) = said["channel"].as_str() {
+            let past = step(&said["past"]).unwrap_or(0);
+            if let Some(found) = channel::find(self.songs.as_deref(), id) {
+                self.with(hand, move |crew, hand| {
+                    hand.say(&channel::brought(crew, &found, past).to_string());
+                });
+            }
+        }
         if let Some(key) = step(&said["settings"]) {
             self.with(hand, move |crew, hand| {
                 hand.say(&settings(crew, key).to_string());

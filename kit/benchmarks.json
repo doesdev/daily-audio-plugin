@@ -232,11 +232,20 @@
           "source": "https://help.apple.com/logicpro/mac/10.2.1/en.lproj/lgcpce085447.html"
         }
       ],
-      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing where it is settings alone, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. None of the leaders' pages tells of reading out a setting, and each takes the project's file being found first; each brings a track's whole chain, other makers' plugins with it. This brings one plugin of ours at a time, and where that one is Kit Chain, every plugin in it as it was set.",
+      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing where it is settings alone, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. None of the leaders' pages tells of reading out a setting, and each takes the project's file being found first; each brings a track's whole chain, other makers' plugins with it. Kit Chain brings a whole channel in one go, as steps and one step to undo: every plugin of ours that was on it, each as it was set, and whatever a Kit Chain there held, other makers' plugins with it. They come in the order they were made, and where that is not known the list says so; what is not on this computer, and what there is no room for, is named.",
       "verdict": "under",
-      "gap": "It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. A channel's whole chain cannot be brought over in one go, which every one of the leaders does. What the meters read is not kept.",
-      "next": "Try it in a real host and mend the table of titles by what is seen. Then put a whole channel's plugins into a Kit Chain from the list.",
-      "looked": "2026-12-26"
+      "gap": "Another maker's plugin on the channel itself, outside a Kit Chain, is not kept and so is not brought, where every one of the leaders brings it. A host does not tell a plugin what stands before it, so one moved along its channel stands where it was put in until the song is opened again. It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. What the meters read is not kept.",
+      "next": "Try it in a real host, mend the table of titles by what is seen, and see whether a host that opens a song makes its plugins in the order they stand in.",
+      "looked": "2026-12-27",
+      "proof": [
+        "an_instance_is_kept_under_its_song_and_channel_and_found_again",
+        "a_channel_is_told_in_the_order_its_plugins_were_made",
+        "one_inside_a_plugin_that_holds_others_is_not_on_the_channel_itself",
+        "one_that_was_gone_by_the_channels_last_save_is_counted_and_left_out",
+        "a_whole_channel_of_another_song_is_brought_in_as_steps",
+        "a whole channel of a song is put in, as one step to undo",
+        "a channel is found by any word, and says when its order is not known"
+      ]
     },
     {
       "id": "explains-itself",

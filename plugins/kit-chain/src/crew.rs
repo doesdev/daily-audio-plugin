@@ -40,6 +40,8 @@ const STILL_SECONDS: f32 = 0.4;
 pub struct Shop {
     pub folders: Vec<PathBuf>,
     pub wire: Option<Arc<Tripwire>>,
+    /// Where what each song used is kept.
+    pub songs: Option<PathBuf>,
 }
 
 const STOPPED: &str = "This stopped the program last time";
@@ -574,6 +576,11 @@ impl Crew {
         self.layout = layout;
         self.waits = false;
         self.fit();
+    }
+
+    /// Has whatever is new from here on have a number past `last`.
+    pub fn counts_past(&mut self, last: u32) {
+        self.layout.last = self.layout.last.max(last);
     }
 
     /// Keeps what each step of a preset's chain saved, and gives that

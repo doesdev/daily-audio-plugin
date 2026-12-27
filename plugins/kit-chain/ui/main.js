@@ -10,9 +10,9 @@ import {
   onSide
 } from './kit/kit.js'
 import {
-  EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, changed, isSplit,
-  itemOf, joined, moved, nameOf, nudged, parted, placeOf, since, splitName,
-  stepsOf, taken, wordsOf
+  EMPTY, MOST, MOST_LANES, PARTED, added, before, besides, broughtSaid,
+  changed, followed, isSplit, itemOf, joined, moved, nameOf, nudged, parted,
+  placeOf, since, splitName, stepsOf, taken, wordsOf
 } from './chain.js'
 import {
   NAMES, at, bars, between, flow, flowed, inWords, laid, louder, louderSaid,
@@ -84,6 +84,8 @@ mount((ui) => {
     edited: [],
     // What went wrong with opening a step's own editor, if it did.
     shut: '',
+    // What came of bringing a channel in, until the chain changes.
+    brought: null,
     // What each step is worth, once it has been asked for, of which
     // chain, and whether it is being found.
     missed: null,
@@ -104,7 +106,11 @@ mount((ui) => {
     const { last } = chain.now()
     chain.change(added(chain.now(), room(), { ...one, on: true, match: true }))
     pick(last + 1)
-  })
+  }, ({ id }) => bring(id))
+  // A channel comes numbered past what this chain has had, which may
+  // be more by the time it is here.
+  const bring = (id) =>
+    tellSide({ channel: id, past: chain.now().last })
   // Where the next one goes: the gap that was pressed, or the end.
   let into = null
   const room = () => into ?? { at: chain.now().steps.length }
@@ -630,20 +636,28 @@ mount((ui) => {
   }
 
   const note = h('span', { role: 'status' })
+  // The note is read out and not seen: what is new in it is said at
+  // the foot as well.
+  const notes = (words) => {
+    if (words === note.textContent) return
+    note.textContent = words
+    if (words) ui.hint(ui.name, words)
+  }
   const refresh = () => {
     if (seen.of !== stepsNow()) seen.missed = null
+    if (seen.brought?.of !== wordsOf(chain.now())) seen.brought = null
     worths.setAttribute('aria-pressed', String(Boolean(seen.missed)))
     refreshSheet()
     refreshOver()
     river.refresh()
     curve.refresh()
     const waits = inside.waiting()
-    note.textContent = waits !== null
+    notes(waits !== null
       ? `Hand ${waits + 1} waits: move a setting of a step`
       : seen.finds
         ? 'Playing it again without each'
-        : seen.shut ||
-          (seen.waits ? 'It changes when the host next starts it' : '')
+        : seen.shut || seen.brought?.words ||
+          (seen.waits ? 'It changes when the host next starts it' : ''))
   }
   chain.on(refresh)
   inside.on(refresh)
@@ -664,6 +678,16 @@ mount((ui) => {
     laid: (told) => ui.presets.given({
       before: chain.now(), after: told.chain, put: chain.put
     }),
+    brought: (told) => {
+      if (told.past < chain.now().last) return bring(told.id)
+      const { chain: next, over } = followed(chain.now(), told.chain)
+      const count = stepsOf(next).length - stepsOf(chain.now()).length
+      if (count) chain.change(next)
+      const words = broughtSaid({ ...told, count, over })
+      seen.brought = { words, of: wordsOf(chain.now()) }
+      add.came(words)
+      refresh()
+    },
     opened: ({ trouble }) => {
       seen.shut = trouble ?? ''
       refresh()

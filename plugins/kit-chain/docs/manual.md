@@ -182,6 +182,10 @@ Press one to load it, with every plugin that was in the chain as it was set, and
 
 **Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself.
 
+**A whole channel** brings every DAP plugin that was on a channel of another song. Press **Add a plugin**, choose **A whole channel** and pick one. Each goes in at the end of the chain as a step, set as it was when that song was last saved and not matched in level, so that it does what it did there. What was in a Kit Chain on that channel comes as steps of its own, plugins by other makers with it. One undo takes them all out again. The list then says how many went in, what was left out and why: a plugin that is not on this computer, or more than the twelve a chain holds.
+
+A host does not tell a plugin what stands before it. The steps are in the order they were added there or, once that song has been opened again, the order its host opened them in. Where even that is not known, as for what an earlier version kept, the list says so and has them by name. A Kit Chain's own Mix, levels and Hands stay behind, and so does how each plugin was sent and whose sound it took. Plugins by other makers that were on the channel itself, and not in a Kit Chain, are not kept and so are not brought.
+
 There is one for each Kit Chain in a song, as it was at the last save. If you save the project under another name, that is another song, and the first keeps what it had. A copy that you took off a channel stays in the list until it is taken out.
 
 **Tidy** says what could go, each with why and how many: those as Kit Chain starts with nothing moved, the same as a newer one, not in their song's last save, or not saved for a year, and those of your own presets that say what another says. It covers every DAP plugin. **Take out** takes them out and **Put back** brings the last lot back. What a song used is gone for good thirty days after it is taken out.
