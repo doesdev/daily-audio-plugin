@@ -34,7 +34,7 @@
 //! not put there either. The core is then heard bending round where
 //! it leans, and the lean moving is not itself heard.
 
-use crate::{Breaks, Lag, Reach, Svf, pole};
+use crate::{Breaking, Breaks, Lag, Reach, Svf, pole};
 
 /// How a transformer is set. `size` is in hertz; the rest 0 to 1.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -177,7 +177,7 @@ impl Transformer {
             filled: 0.0,
             filled_pole: pole(30.0, rate) as f64,
             lag: Lag::default(),
-            breaks: Breaks::new(rate),
+            breaks: Breaks::new(rate, Breaking::Jumps),
             felt: 0.0,
             lean: 0.0,
             bent: 0.0,

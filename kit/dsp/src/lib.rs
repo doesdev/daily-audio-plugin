@@ -78,7 +78,7 @@ pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,
 };
-pub(crate) use lag::{Breaks, Lag};
+pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};

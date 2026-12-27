@@ -9,6 +9,10 @@
 //! any rate: worked at the samples alone, 44 dB under a full level
 //! tone at the plain rate and still only 95 at sixteen times it.
 //!
+//! In a coil the lag is in the current and the current is the sound, so
+//! there it is the sound that turns a corner, and what follows is the
+//! same.
+//!
 //! Here the flux is drawn as a curve through its samples, the lag is
 //! moved along that, and the moment it lets go is found where it
 //! falls. The corner is then rounded off over the two samples either
@@ -30,6 +34,12 @@ const KEPT: f64 = 0.8;
 // or two long, which at the plain rate folds 14 dB more than the jump
 // itself would have, and at twice the rate is seldom there.
 const WRONG: f64 = 5.0;
+
+// The furthest what is found between the samples may be from what the
+// samples alone say, where it is fed back, as a share of the flux's
+// faster step of the last two. A tone five samples long asks for this
+// much, and a wrong guess round a loop for far more.
+const MOST: f64 = 0.2;
 
 // A moment the lag lets go: how many samples ago, and its speed then,
 // in flux a sample.
@@ -232,6 +242,13 @@ impl Lag {
         };
     }
 
+    /// About where the magnetisation would be with the flux at `flux`:
+    /// worked at the samples and nowhere between, and not kept.
+    #[inline]
+    pub fn about(&self, flux: f64, play: f64) -> f64 {
+        self.at.clamp(flux - play, flux + play)
+    }
+
     /// Where the magnetisation is once the flux has gone from one
     /// sample's to the next's, with `play` either way before it is
     /// dragged along. With no play it is the flux itself.
@@ -274,6 +291,20 @@ impl Lag {
             return lag;
         }
         self.look(from, flux, play)
+    }
+
+    /// `next`, for a bend the lag is fed back round. A sound that never
+    /// goes as guessed puts the lag out by a good part of a step, which
+    /// round a loop rings up without end; so here it is kept near where
+    /// the samples alone would have it.
+    #[inline]
+    pub fn bounded(&mut self, from: f64, flux: f64, play: f64) -> f64 {
+        let fastest = self.step.abs().max((flux - from).abs());
+        let plain = self.at.clamp(flux - play, flux + play);
+        let lag = self.next(from, flux, play);
+        let (low, high) = (plain - MOST * fastest, plain + MOST * fastest);
+        self.at = self.at.clamp(low, high);
+        lag.clamp(low, high)
     }
 
     // The same where it may turn or let go, now or soon.
@@ -357,20 +388,33 @@ impl Lag {
 // remembered, in seconds.
 const LATELY: f64 = 0.05;
 
+/// Where a bend puts what the lag does. A transformer's sound is the
+/// flux's change, so where the lag lets go the sound jumps; a coil's is
+/// the flux itself, so there it only turns a corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Breaking {
+    Jumps,
+    Corners,
+}
+
 /// The jumps and corners a bend has lately made in the sound, for
 /// `Need`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Breaks {
-    jumps: f64,
-    corners: f64,
+    kind: Breaking,
+    // What the lag has rounded off, and what comes after it and is not
+    // rounded: the corners beside a jump, the bends beside a corner.
+    rounded: f64,
+    plain: f64,
     keep: f64,
 }
 
 impl Breaks {
-    pub fn new(rate: f32) -> Self {
+    pub fn new(rate: f32, kind: Breaking) -> Self {
         let mut made = Self {
-            jumps: 0.0,
-            corners: 0.0,
+            kind,
+            rounded: 0.0,
+            plain: 0.0,
             keep: 0.0,
         };
         made.retune(rate);
@@ -378,7 +422,7 @@ impl Breaks {
     }
 
     pub fn reset(&mut self) {
-        (self.jumps, self.corners) = (0.0, 0.0);
+        (self.rounded, self.plain) = (0.0, 0.0);
     }
 
     pub fn retune(&mut self, rate: f32) {
@@ -388,30 +432,40 @@ impl Breaks {
     /// One sample more.
     #[inline]
     pub fn ease(&mut self) {
-        self.jumps *= self.keep;
-        self.corners *= self.keep;
+        self.rounded *= self.keep;
+        self.plain *= self.keep;
         // Far too little to fold: nought, and not a number so small it
         // slows the processor to a crawl.
-        if self.jumps + self.corners < 1e-25 {
+        if self.rounded + self.plain < 1e-25 {
             self.reset();
         }
     }
 
-    /// A jump in the sound, and a corner in it by how much its slope
-    /// changes in full scales a second, each squared.
+    /// What was rounded off, and what was not, each squared: a jump in
+    /// full scales and a corner in full scales a second, or a corner
+    /// and a bend in full scales a second a second.
     #[inline]
-    pub fn add(&mut self, jump: f64, corner: f64) {
-        self.jumps += jump / LATELY;
-        self.corners += corner / LATELY;
+    pub fn add(&mut self, rounded: f64, plain: f64) {
+        self.rounded += rounded / LATELY;
+        self.plain += plain / LATELY;
     }
 
     /// What `Need` is told, for a bend that reaches `up` its curve.
     #[inline]
     pub fn reach(&self, up: f32) -> Reach {
-        Reach {
-            up,
-            jumps: self.jumps.sqrt() as f32,
-            corners: self.corners.sqrt() as f32,
+        let (rounded, plain) = (self.rounded.sqrt() as f32, self.plain.sqrt() as f32);
+        let smooth = Reach::from(up);
+        match self.kind {
+            Breaking::Jumps => Reach {
+                jumps: rounded,
+                corners: plain,
+                ..smooth
+            },
+            Breaking::Corners => Reach {
+                rounded,
+                bends: plain,
+                ..smooth
+            },
         }
     }
 }

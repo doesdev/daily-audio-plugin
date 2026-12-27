@@ -766,19 +766,33 @@ pub struct Reach {
     /// second. Nought for a smooth curve.
     pub jumps: f32,
     /// The same of the corners it makes: the jumps in the sound's
-    /// slope, in full scales a second.
+    /// slope, in full scales a second. Not rounded.
     pub corners: f32,
+    /// Corners that `Lag` has rounded, as a coil makes them.
+    pub rounded: f32,
+    /// The bends it makes: the jumps in how fast the slope changes, in
+    /// full scales a second a second. Not rounded.
+    pub bends: f32,
 }
 
 impl Reach {
     /// Two bends on one sound: the furthest either reaches, and the
-    /// jumps and corners of both.
+    /// jumps, corners and bends of both.
     pub fn with(self, other: Self) -> Self {
         Self {
             up: self.up.max(other.up),
             jumps: self.jumps.hypot(other.jumps),
             corners: self.corners.hypot(other.corners),
+            rounded: self.rounded.hypot(other.rounded),
+            bends: self.bends.hypot(other.bends),
         }
+    }
+}
+
+impl Reach {
+    // Whether there is nothing in it but a smooth curve.
+    fn is_smooth(&self) -> bool {
+        self.jumps + self.corners + self.rounded + self.bends <= 0.0
     }
 }
 
@@ -794,22 +808,26 @@ impl From<f32> for Reach {
 // How loud what folds of a bend's jumps and corners is, from the band
 // that is heard, at the running rate `rate`.
 //
-// A jump holds every pitch, falling only as the pitch rises, and a
-// corner falls as its square; so unlike a smooth curve's harmonics
-// they never run out, and each doubling buys a set amount. What folds
-// into hearing starts at the rate less the top of hearing and is
-// loudest there. A jump out of `Lag` has been smoothed over a sample
-// three times and sharpened a little, which leaves a deep hole at the
-// rate itself; a corner has not. Both come within 6 dB of what is
-// measured, and mostly over it.
-fn folded(rate: f32, heard: f32, jumps: f32, corners: f32) -> f32 {
+// A jump holds every pitch, falling only as the pitch rises, a corner
+// falls as its square and a bend as its cube; so unlike a smooth
+// curve's harmonics they never run out, and each doubling buys a set
+// amount. What folds into hearing starts at the rate less the top of
+// hearing and is loudest there. What comes out of `Lag` has been
+// smoothed over a sample twice and sharpened a little, and a
+// transformer's difference between samples smooths its jump a third
+// time, which leaves a deep hole at the rate itself. Mostly over what
+// is measured, and by up to 6 dB on a core.
+fn folded(rate: f32, heard: f32, reach: &Reach) -> f32 {
     let first = 2.0 * PI * (rate - heard);
     let near = PI * heard / rate;
     let hole = near.sin() / (PI - near);
     let sharp = 1.0 + 0.5 * near.sin() * near.sin();
-    let jumps = jumps * hole.powi(3) * sharp / first * (2.0 * heard / 7.0).sqrt();
-    let corners = corners / (first * first) * (2.0 * heard).sqrt();
-    jumps.hypot(corners)
+    let jumps = reach.jumps * hole.powi(3) * sharp / first * (2.0 * heard / 7.0).sqrt();
+    let corners = reach.corners / (first * first) * (2.0 * heard).sqrt();
+    let rounded =
+        reach.rounded * hole.powi(2) * sharp / (first * first) * (2.0 * heard / 5.0).sqrt();
+    let bends = reach.bends / (first * first * first) * (2.0 * heard).sqrt();
+    jumps.hypot(corners).hypot(rounded.hypot(bends))
 }
 
 /// Chooses a rate from the sound: `next` is given each sample going
@@ -867,14 +885,14 @@ impl Need {
     /// The lowest rate that would do for a sound reaching `reach` up
     /// the curve whose fastest part moves like a sine at `hz`.
     pub fn wanted(rate: f32, reach: impl Into<Reach>, hz: f32) -> usize {
-        let Reach { up, jumps, corners } = reach.into();
-        let smooth = Self::smooth(rate, up, hz);
-        if jumps <= 0.0 && corners <= 0.0 {
+        let reach = reach.into();
+        let smooth = Self::smooth(rate, reach.up, hz);
+        if reach.is_smooth() {
             return smooth;
         }
         let heard = (rate * 0.45).min(20_000.0);
         (smooth..MOST)
-            .find(|k| folded(rate * (1 << k) as f32, heard, jumps, corners) <= FLOOR)
+            .find(|k| folded(rate * (1 << k) as f32, heard, &reach) <= FLOOR)
             .unwrap_or(MOST)
     }
 
@@ -1599,14 +1617,48 @@ mod tests {
             (1000.0, 0.3, 1.0, 1025.0, 0.5),
             (1000.0, 1.0, 0.3, 1025.0, 0.5),
             (3000.0, 0.7, 1.0, 3025.0, 0.5),
+            (5000.0, 0.7, 1.0, 5025.0, 0.5),
+            (5000.0, 1.0, 1.0, 5025.0, 0.7),
+            (8000.0, 1.0, 1.0, 6025.0, 0.7),
         ];
         for (band, drive, iron, hz, level) in cases {
             let (left, chose) = bell_folds(bell(band, drive, iron), (hz, level), None);
-            // The highest there is, is as near as it gets.
-            let allowed = if chose == MOST { 10.0 } else { 3.0 };
             assert!(
-                left < allowed * FLOOR,
+                left <= FLOOR,
                 "band {band}, drive {drive}, iron {iron}: chose {chose}, left {:.0} dB",
+                db(left)
+            );
+        }
+    }
+
+    // Not a test of anything: prints what a coil on steel folds held at
+    // each rate, and where it is left at the rate chosen, for
+    // `docs/quality.md`.
+    // `cargo test --release -p kit-dsp what_a_coil_on_steel_folds -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_a_coil_on_steel_folds() {
+        // (band, drive, iron, hz, level)
+        let cases = [
+            (150.0, 0.3, 1.0, 175.0, 0.5),
+            (1000.0, 0.3, 1.0, 1025.0, 0.5),
+            (1000.0, 1.0, 0.3, 1025.0, 0.5),
+            (3000.0, 0.7, 1.0, 3025.0, 0.5),
+            (5000.0, 0.7, 1.0, 5025.0, 0.5),
+            (5000.0, 1.0, 1.0, 1525.0, 0.7),
+            (5000.0, 1.0, 1.0, 5025.0, 0.7),
+            (8000.0, 1.0, 1.0, 6025.0, 0.7),
+        ];
+        for (band, drive, iron, hz, level) in cases {
+            let coil = bell(band, drive, iron);
+            let held: Vec<String> = (0..=MOST)
+                .map(|k| format!("{:.0}", db(bell_folds(coil, (hz, level), Some(k)).0)))
+                .collect();
+            let (left, chose) = bell_folds(coil, (hz, level), None);
+            println!(
+                "{band} Hz, drive {drive}, iron {iron}, a tone at {hz}: {} dB; chose {}x, {:.0} dB",
+                held.join(" "),
+                1 << chose,
                 db(left)
             );
         }
@@ -1620,6 +1672,18 @@ mod tests {
         assert!(held(0) < -52.0, "1x: {:.0} dB", held(0));
         assert!(held(1) < -80.0, "2x: {:.0} dB", held(1));
         assert!(held(2) < -100.0, "4x: {:.0} dB", held(2));
+    }
+
+    // And a coil's less at 8 times than it did at 16, which was 100 dB
+    // down in the first of these and 91 in the second.
+    #[test]
+    fn a_coil_on_steel_folds_little_at_eight_times_the_rate() {
+        for (band, hz) in [(5000.0, 5025.0), (8000.0, 6025.0)] {
+            let held = |log2| db(bell_folds(bell(band, 1.0, 1.0), (hz, 0.7), Some(log2)).0);
+            assert!(held(1) < -68.0, "{band} Hz at 2x: {:.0} dB", held(1));
+            assert!(held(2) < -88.0, "{band} Hz at 4x: {:.0} dB", held(2));
+            assert!(held(3) < -108.0, "{band} Hz at 8x: {:.0} dB", held(3));
+        }
     }
 
     // A tone that never moves the flux through the lag's play has no
@@ -1688,6 +1752,81 @@ mod tests {
         assert!(off < -90.0, "{off:.0} dB");
     }
 
+    // A bell of 15 dB at 1 kHz on a coil of steel, with its lag worked
+    // at the samples: what a coil at 16 times is to sound like.
+    #[derive(Clone, Copy)]
+    struct PlainCoil {
+        rate: f64,
+        flux: f64,
+        charge: f64,
+        full: f64,
+        lag: f64,
+    }
+    impl Bend for PlainCoil {
+        fn retune(&mut self, rate: f32) {
+            self.rate = rate as f64;
+        }
+    }
+    impl PlainCoil {
+        fn next(&mut self, x: f32) -> f32 {
+            let x = x as f64;
+            let amp = 10f64.powf(15.0 / 40.0);
+            let g = (std::f64::consts::PI * 1000.0 / self.rate).tan();
+            let damped = 1.0 / (3.0 * amp);
+            let push = crate::coil_push(&PLAIN_COIL, 1000.0);
+            let (mut full, mut lag, mut flux, mut current) = (self.full, self.lag, 0.0, 0.0);
+            for _ in 0..2 {
+                let hard = (1.0 + (1.0 / crate::COIL_FLOOR as f64 - 1.0) * full + 0.5) / 1.5;
+                let k = damped + 0.6 * full;
+                let held = -lag / 3.0;
+                flux = (g * (x - self.charge - (k + g) * held) + self.flux)
+                    / (1.0 + g * hard * (k + g));
+                full = crate::coil_fill((flux * push) as f32, 1.0) as f64;
+                lag = self.lag.clamp(flux - 0.12 / push, flux + 0.12 / push);
+                current = hard * flux - lag / 3.0;
+            }
+            self.flux = 2.0 * flux - self.flux;
+            self.charge += 2.0 * g * current;
+            (self.full, self.lag) = (full, lag);
+            (x + damped * (amp * amp - 1.0) * current) as f32
+        }
+    }
+    const PLAIN_COIL: CoilShape = CoilShape {
+        drive: 1.0,
+        size: 100.0,
+        iron: 1.0,
+    };
+
+    #[test]
+    fn at_sixteen_times_a_coil_on_steel_sounds_as_it_did() {
+        let input: Vec<f32> = (sine(41.0, 48_000).iter())
+            .zip(sine(330.0, 48_000).iter().zip(&sine(1100.0, 48_000)))
+            .map(|(low, (mid, high))| 0.5 * low + 0.2 * mid + 0.2 * high)
+            .collect();
+        let was = PlainCoil {
+            rate: RATE as f64,
+            flux: 0.0,
+            charge: 0.0,
+            full: 0.0,
+            lag: 0.0,
+        };
+        let mut was = Oversampled::new(RATE, true, was);
+        let mut is = Oversampled::new(RATE, true, bell(1000.0, 1.0, 1.0));
+        let (mut off, mut size) = (0.0f64, 0.0f64);
+        for (i, x) in input.iter().enumerate() {
+            let a = was.next(*x, 0.0, MOST, |coil, x, _| coil.next(x)) as f64;
+            let b = is.next(*x, 0.0, MOST, |coil, x, _| coil.next(x)) as f64;
+            if i >= 4_800 {
+                off += (a - b).powi(2);
+                size += (b - *x as f64).powi(2);
+            }
+        }
+        let off = 10.0 * (off / size).log10();
+        assert!(off < -90.0, "{off:.0} dB");
+        // And the lag is in it to be told: the two are not one coil.
+        assert!(off > -200.0, "{off:.0} dB");
+    }
+
     // Iron turned down in the middle of a sound: what steel did is not
     // held against nickel.
     #[test]
@@ -1698,14 +1837,14 @@ mod tests {
             core.next(0.7 * x);
             coil.next(0.7 * x);
         }
-        assert!(core.reach().jumps > 0.0 && coil.reach().corners > 0.0);
+        assert!(core.reach().jumps > 0.0 && coil.reach().rounded > 0.0);
         core.set(IronShape {
             drive: 0.5,
             ..IronShape::default()
         });
         coil.set(&CoilBand::default(), &CoilShape::default());
         for reach in [core.reach(), coil.reach()] {
-            assert_eq!((reach.jumps, reach.corners), (0.0, 0.0));
+            assert!(reach.is_smooth(), "{reach:?}");
         }
     }
 
@@ -1800,6 +1939,73 @@ mod tests {
                     "{name}, doubling {stage}: {} taps, the sum in singles is off by {:.0} dB",
                     taps.len,
                     10.0 * (off / size).log10()
+                );
+            }
+        }
+    }
+
+    // Not a test of anything: prints what three coils cost at the rate
+    // chosen for them, on a made mix with and without a bright tone in it,
+    // for `docs/performance.md`.
+    // `cargo test --release -p kit-dsp what_three_coils_cost -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_three_coils_cost() {
+        const N: usize = 192_000;
+        let mut seed = 5u32;
+        let mut slow = [0.0f32; 2];
+        let plain: Vec<f32> = (0..N)
+            .map(|i| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let hiss = (seed >> 8) as f32 / (1 << 24) as f32 - 0.5;
+                slow[0] += 0.01 * (hiss - slow[0]);
+                slow[1] += 0.1 * (hiss - slow[1]);
+                let beat = (-((i % 24_000) as f32) / 6_000.0).exp();
+                let tone = |hz: f32| (2.0 * PI * hz * i as f32 / RATE).sin();
+                slow[0]
+                    + 0.4 * slow[1]
+                    + 0.025 * hiss
+                    + 0.5 * beat * tone(55.0)
+                    + 0.1 * tone(1100.0)
+            })
+            .collect();
+        let bright: Vec<f32> = (plain.iter().zip(sine(5100.0, N)))
+            .map(|(x, tone)| x + 0.2 * tone)
+            .collect();
+        for iron in [0.0, 0.3, 1.0] {
+            let mut coils: Coils<3> = Coils::new(RATE);
+            let coil = CoilShape {
+                drive: 0.7,
+                size: 100.0,
+                iron,
+            };
+            for (i, (hz, gain_db)) in [(80.0, 6.0), (700.0, 5.0), (5000.0, 6.0)]
+                .into_iter()
+                .enumerate()
+            {
+                let (kind, q) = (CoilKind::Bell, 1.0);
+                #[rustfmt::skip]
+                coils.set(i, &CoilBand { kind, hz, gain_db, q }, &coil);
+            }
+            for (name, input) in [("a mix", &plain), ("a bright mix", &bright)] {
+                let mut best = f64::MAX;
+                let mut rates = [0; MOST + 1];
+                for _ in 0..9 {
+                    let mut over = Oversampled::new(RATE, false, coils);
+                    let mut need = Need::new(RATE);
+                    rates = [0; MOST + 1];
+                    let began = std::time::Instant::now();
+                    for x in input {
+                        let log2 = need.next(*x, over.inner().reach());
+                        rates[log2] += 1;
+                        std::hint::black_box(over.next(*x, 0.0, log2, |c, x, _| c.next(x)));
+                    }
+                    best = best.min(began.elapsed().as_secs_f64());
+                }
+                println!(
+                    "iron {iron}, {name}: {:.2}% of a core, rates {:?}% of the time",
+                    best * RATE as f64 / N as f64 * 100.0,
+                    rates.map(|r| r * 100 / N)
                 );
             }
         }
