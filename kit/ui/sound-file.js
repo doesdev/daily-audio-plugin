@@ -166,8 +166,10 @@ export const soundField = (take) => {
   return { el, open: () => el.click() }
 }
 
-const isFile = (event) =>
-  [...event.dataTransfer?.types ?? []].includes('Files')
+// What kind a file is, is all that is told of one until it is let go of,
+// and not even that of a kind the computer has no name for.
+const maySound = (event) => [...event.dataTransfer?.items ?? []].some(
+  ({ kind, type }) => kind === 'file' && (!type || type.startsWith('audio/')))
 
 // A sound let go of anywhere on the editor is given to `take`, and any
 // other file is left to the kit. While one is over it, `words` say what
@@ -183,10 +185,10 @@ export const takesSounds = (words, take) => {
     over.hidden = within === 0
   }
   window.addEventListener('dragenter', (event) => {
-    if (isFile(event)) show(within + 1)
+    if (maySound(event)) show(within + 1)
   })
   window.addEventListener('dragleave', (event) => {
-    if (isFile(event)) show(within - 1)
+    if (maySound(event)) show(within - 1)
   })
   // Before the kit's own, which would look for a preset in it.
   window.addEventListener('drop', (event) => {
