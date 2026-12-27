@@ -10,6 +10,7 @@
 pub use crate::board::Named;
 use crate::board::{Board, now_ms};
 use crate::level::db_to_gain;
+use crate::recast::{Recast, reach};
 use crate::{Links, Param, Parts, Shared, Spec, Transport, param};
 use kit_dsp::{BandMix, Bands};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -31,6 +32,23 @@ const MIX: usize = 2;
 const BANDS: usize = 3;
 /// How many settings sending is.
 pub const SEND_ROWS: usize = 15;
+
+/// How many settings the kit puts behind those of a plugin with `keys`
+/// sidechains: sending, where each comes from, and, where there is one,
+/// whether it is waited for.
+pub(crate) const fn rows(keys: usize) -> usize {
+    SEND_ROWS + keys + (keys > 0) as usize
+}
+
+/// The key of the choice of when a sidechain is waited for.
+pub const WAIT_KEY: &str = "key_wait";
+// Its choices, and the first of them that waits while playing too.
+const WAITS: [&str; 3] = ["Never", "In a render", "Always"];
+const ALWAYS: f64 = 2.0;
+// How long a render waits at the least, in seconds. Nobody is there to
+// hear that it is later, and a host may work some tracks well ahead of
+// others in one.
+const RENDER_WAITS: f32 = 0.2;
 
 /// The key of the switch that has a plugin send.
 pub const SEND_KEY: &str = "send";
@@ -86,8 +104,8 @@ const fn mix_about(sender: bool) -> &'static str {
 }
 
 /// The setting `k` places into the kit's own, for a plugin that is a
-/// sender and nothing else or for any other.
-pub(crate) const fn row(k: usize, sender: bool) -> Param {
+/// sender and nothing else or for any other, with `keys` sidechains.
+pub(crate) const fn row(k: usize, sender: bool, keys: usize) -> Param {
     let id = SEND_IDS + k as u32;
     match k {
         SEND => param::toggle(id, SEND_KEY, "Send", GROUP, sender)
@@ -132,6 +150,17 @@ pub(crate) const fn row(k: usize, sender: bool) -> Param {
         _ => {
             // Room is left for more about sending before these.
             let input = k - SEND_ROWS;
+            if input >= keys {
+                return param::list(
+                    SEND_IDS + 0x90,
+                    WAIT_KEY,
+                    "Wait for a sent sidechain",
+                    "Input",
+                    &WAITS,
+                    0,
+                )
+                .about("Holds the sound back until what is sent is there, so the two are on time whichever the host runs first. The host is told how long");
+            }
             param::list(
                 SEND_IDS + 0x80 + input as u32,
                 SENT_KEYS[input],
@@ -156,7 +185,8 @@ pub enum Stands {
     Away,
     /// It is there and sending nothing.
     Quiet,
-    /// It is at another sample rate.
+    /// It is at a sample rate so far from this one that it cannot be
+    /// read at it.
     Apart,
     Taking,
 }
@@ -270,6 +300,14 @@ pub struct Sends {
     late: [AtomicU32; MOST_TAKEN],
     // How late the plugin is itself, and what its bands are made for.
     behind: AtomicU32,
+    // How the sidechains are waited for: whether it is rendering, the
+    // longest block it is given, how long it now has to wait and how
+    // long it has been found to have to, by a host that runs a sender
+    // further behind than a block.
+    renders: AtomicBool,
+    block: AtomicU32,
+    waits: AtomicU32,
+    found_to_wait: AtomicU32,
     made_ms: AtomicU32,
     swap: Mutex<Swap>,
     hurry: AtomicBool,
@@ -331,7 +369,7 @@ impl Sends {
 
     // The settings of the send as they stand, in their own terms.
     fn mix(at: impl Fn(usize) -> f64) -> BandMix {
-        BandMix::read(|k| row(k, false).plain(at(k)) as f32, MIX, BANDS)
+        BandMix::read(|k| row(k, false, 0).plain(at(k)) as f32, MIX, BANDS)
     }
 
     /// Everything that is not for the audio thread: finds room and
@@ -369,6 +407,60 @@ impl Sends {
             board.leave(slot, me);
         }
         self.look(board, &mut kept, me, &named, takes);
+        // Let go of first: a host that is told may start the plugin
+        // again, which comes here, before it answers.
+        drop(kept);
+        if self.reckon(|k| self.at(shared, k), shared.scope().rate()) {
+            shared.scope().tell_later();
+        }
+    }
+
+    /// How long what comes in has to be held back for each sidechain to
+    /// be there, in frames.
+    pub(crate) fn waits(&self) -> u32 {
+        self.waits.load(Ordering::Acquire)
+    }
+
+    // Whether a sidechain that is sent is waited for at all.
+    fn is_waiting(&self, at: impl Fn(usize) -> f64, rendering: bool) -> bool {
+        let keys = self.keys.load(Ordering::Relaxed) as usize;
+        if keys == 0 || !(0..keys).any(|k| at(SEND_ROWS + k) > 0.5) {
+            return false;
+        }
+        let when = row(SEND_ROWS + keys, false, keys).plain(at(SEND_ROWS + keys));
+        when >= if rendering { ALWAYS - 1.0 } else { ALWAYS }
+    }
+
+    // Works out how long it has to wait, and says whether that is more
+    // than it was. A block, for a host that runs the sender second, and
+    // as long as what is sent is late by its sender's own doing.
+    fn reckon(&self, at: impl Fn(usize) -> f64, rate: f32) -> bool {
+        let renders = self.renders.load(Ordering::Relaxed);
+        let needs = |k: usize| {
+            let slot = (self.found[k].load(Ordering::Acquire) as usize).checked_sub(1)?;
+            let (_, sent_at, late) = self.board()?.sent(slot);
+            let step = Step::between(sent_at, rate)?;
+            let more = if step.same { 0 } else { reach(step.by) + 1 };
+            Some(step.ours(late as f64 + more as f64).ceil() as u32)
+        };
+        let keys = self.keys.load(Ordering::Relaxed) as usize;
+        let waits = match self.is_waiting(&at, renders) {
+            false => 0,
+            true => {
+                let sent = (0..keys).filter(|k| at(SEND_ROWS + k) > 0.5);
+                let late = sent.filter_map(needs).max().unwrap_or(0);
+                let block = self.block.load(Ordering::Relaxed);
+                // No longer than leaves what is waited for in the ring.
+                let ample = match renders {
+                    true => (RENDER_WAITS * rate).min(crate::board::RING as f32 / 8.0),
+                    false => 0.0,
+                };
+                (block + late)
+                    .max(ample as u32)
+                    .max(self.found_to_wait.load(Ordering::Relaxed))
+            }
+        };
+        self.waits.swap(waits, Ordering::AcqRel) < waits
     }
 
     // Has room on the board and says so again.
@@ -575,6 +667,7 @@ impl Sends {
             return;
         };
         kept.waits[k] = 0;
+        self.found_to_wait.store(0, Ordering::Relaxed);
         let sender = all.iter().find(|s| s.owner == owner && owner != 0);
         match sender {
             None if owner == 0 => kept.from[k] = (0, Named::default()),
@@ -723,6 +816,8 @@ pub(crate) struct Post {
     fade: f32,
     room: [Vec<f32>; 2],
     takes: Vec<Taking>,
+    // For what is sent at another rate.
+    recast: Recast,
 }
 
 impl Post {
@@ -740,7 +835,28 @@ impl Post {
             takes: (0..spec.keys.min(MOST_TAKEN as u32))
                 .map(|_| Taking::new(rate))
                 .collect(),
+            recast: Recast::new(),
         }
+    }
+
+    /// Off the audio thread: how long what comes in has to be held back
+    /// for its sidechains, with the settings as they are.
+    pub fn reckon(&mut self, params: &[f64], rendering: bool, block: usize, sends: &Sends) -> u32 {
+        sends.renders.store(rendering, Ordering::Relaxed);
+        sends.block.store(block as u32, Ordering::Relaxed);
+        sends.reckon(|k| self.at(params, k), self.rate);
+        // Held back by another length, how far behind the song each has
+        // had to fall is found out again.
+        self.takes.iter_mut().for_each(|taking| taking.slot = None);
+        sends.waits()
+    }
+
+    pub fn is_waiting(&self, params: &[f64], rendering: bool, sends: &Sends) -> bool {
+        sends.is_waiting(|k| self.at(params, k), rendering)
+    }
+
+    fn at(&self, params: &[f64], k: usize) -> f64 {
+        params.get(self.first + k).copied().unwrap_or(0.0)
     }
 
     /// Off the audio thread: makes at once what the settings need, so
@@ -766,7 +882,9 @@ impl Post {
     }
 
     /// Puts what was sent where the host's sidechain is, for each that
-    /// is set to it. `keys` are the sidechains' channels, `width` each.
+    /// is set to it. `keys` are the sidechains' channels, `width` each,
+    /// and `waits` how long the plugin's own sound is being held back.
+    #[allow(clippy::too_many_arguments)]
     pub fn take(
         &mut self,
         n: usize,
@@ -774,9 +892,17 @@ impl Post {
         params: &[f64],
         keys: &mut [Vec<f32>],
         width: usize,
+        waits: usize,
         sends: &Sends,
     ) {
         let inputs = keys.chunks_mut(width.max(1));
+        let here = Here {
+            rate: self.rate,
+            at,
+            n,
+            waits,
+            recast: &self.recast,
+        };
         for (k, (taking, into)) in self.takes.iter_mut().zip(inputs).enumerate() {
             let on = params.get(self.first + SEND_ROWS + k).copied();
             if on.unwrap_or(0.0) <= 0.5 {
@@ -796,7 +922,10 @@ impl Post {
                 sends.stands[k].store(Stands::Away as u32, Ordering::Relaxed);
                 continue;
             };
-            let stands = taking.take(board, slot, self.rate, at, n, into);
+            let stands = taking.take(board, slot, &here, into);
+            if let Some(waits) = taking.should_wait(waits) {
+                sends.found_to_wait.fetch_max(waits, Ordering::Relaxed);
+            }
             sends.stands[k].store(stands as u32, Ordering::Relaxed);
             sends.late[k].store(taking.behind, Ordering::Relaxed);
         }
@@ -850,7 +979,7 @@ impl Post {
             .store(late + bands.delay() as u32, Ordering::Relaxed);
         bands.tend(Sends::mix(of));
         let to = if wanted && !waiting { 1.0 } else { 0.0 };
-        let gain = db_to_gain(row(LEVEL, false).plain(of(LEVEL)) as f32);
+        let gain = db_to_gain(row(LEVEL, false, 0).plain(of(LEVEL)) as f32);
         let lead = (gain - self.gain) / n.max(1) as f32;
         for i in 0..n {
             self.on = match self.on < to {
@@ -870,12 +999,79 @@ impl Post {
     }
 }
 
+// How a sender's samples go by against a taker's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Step {
+    // How many of its to one of ours, and whether that is one.
+    by: f64,
+    same: bool,
+}
+
+impl Step {
+    // Nothing for a rate that is no rate, or too far from ours.
+    fn between(sent_at: f32, rate: f32) -> Option<Self> {
+        let by = f64::from(sent_at) / f64::from(rate);
+        (0.125..=8.0).contains(&by).then_some(Self {
+            by,
+            same: sent_at == rate,
+        })
+    }
+
+    // So many of its frames, in ours.
+    fn ours(self, frames: f64) -> f64 {
+        frames / self.by
+    }
+}
+
+// The block a sidechain is taken for.
+struct Here<'a> {
+    rate: f32,
+    // Where the song stands, if it is playing.
+    at: Option<i64>,
+    n: usize,
+    // How long the plugin's own sound is being held back.
+    waits: usize,
+    recast: &'a Recast,
+}
+
+// What a sender has said when a block begins.
+struct Sent {
+    head: u64,
+    // How long after now what it sends may be read, in its frames: as
+    // long as the plugin's own sound is held back, less what the sender
+    // is late already.
+    hold: f64,
+    // The same in ours, with how late the sender is taken off: how late
+    // it all is, before anything here makes it later.
+    late: f64,
+    step: Step,
+}
+
+// How much is kept in hand from a sender on another clock, past what
+// the two working in blocks takes.
+const IN_HAND: f64 = 64.0;
+// How much faster or slower it is read at most to keep that, as a part
+// of one: under two hundredths of a semitone.
+const MOST_BENT: f64 = 1e-3;
+// How often that is thought about again, in seconds, and how much of
+// what it is off by is made up in one.
+const THINKS: f32 = 0.5;
+const MAKES_UP: f64 = 0.5;
+// How long it has to have gone on needing to wait longer before the
+// host is asked for it.
+const SURE: f32 = 2.0;
+
 // The taking of one sidechain.
 struct Taking {
     slot: Option<usize>,
+    by: f64,
+    // Whether the song has ever said where it was: then the two are in
+    // one host, on one clock, whatever program each is in.
+    kin: bool,
     // The next of what was sent to be read, where the song does not
-    // say which that is.
+    // say which that is, and how far past it.
     next: u64,
+    part: f64,
     // How far behind the song it has had to fall.
     lag: u64,
     // How much had been sent when it last fell behind, and last block.
@@ -886,71 +1082,171 @@ struct Taking {
     spare: u64,
     watched: u64,
     watch: u64,
+    sure: u64,
+    drift: Drift,
     // For the page: how late it all is.
     behind: u32,
+}
+
+// Keeping up with a sender whose clock is not ours.
+#[derive(Debug, Clone, Copy)]
+struct Drift {
+    // Waiting for more to come, to begin a little behind it.
+    waits: bool,
+    // The most that came between two blocks.
+    most: f64,
+    // The least there was in hand lately, and over how many frames.
+    least: f64,
+    over: u64,
+    // How much faster than its rate it is read.
+    bend: f64,
+}
+
+impl Drift {
+    const NEW: Self = Self {
+        waits: true,
+        most: 0.0,
+        least: f64::INFINITY,
+        over: 0,
+        bend: 0.0,
+    };
 }
 
 impl Taking {
     fn new(rate: f32) -> Self {
         Self {
             slot: None,
+            by: 1.0,
+            kin: false,
             next: 0,
+            part: 0.0,
             lag: 0,
             fell: u64::MAX,
             seen: 0,
             spare: u64::MAX,
             watched: 0,
             watch: (WATCHED_SECONDS * rate) as u64,
+            sure: (SURE * rate) as u64,
+            drift: Drift::NEW,
             behind: 0,
         }
     }
 
-    fn take(
+    fn take(&mut self, board: &Board, slot: usize, here: &Here, into: &mut [Vec<f32>]) -> Stands {
+        let (head, sent_at, late) = board.sent(slot);
+        if head == 0 {
+            self.slot = None;
+            return Stands::Quiet;
+        }
+        let Some(step) = Step::between(sent_at, here.rate) else {
+            self.slot = None;
+            return Stands::Apart;
+        };
+        let (n, waits) = (here.n as u64, here.waits as f64);
+        let hold = (waits - step.ours(f64::from(late))).max(0.0);
+        let sent = Sent {
+            head,
+            hold: hold * step.by,
+            late: step.ours(f64::from(late)) + hold - waits,
+            step,
+        };
+        if self.slot != Some(slot) || head < self.next || self.by != step.by {
+            // A new one, or the same room with another in it.
+            *self = Self {
+                next: head.saturating_sub(n + sent.hold as u64),
+                slot: Some(slot),
+                by: step.by,
+                seen: head,
+                // What it takes to read between two is not a fall.
+                lag: match step.same {
+                    true => 0,
+                    false => (reach(step.by) + 1).saturating_sub(sent.hold as u64),
+                },
+                ..Self::new(here.rate)
+            };
+        }
+        // Where the song stands, by the sender's count of it.
+        let place = here.at.map(|at| at as f64 * step.by);
+        let song = place.and_then(|place| {
+            let count = board.when(slot, place.floor() as i64)?;
+            Some(count as f64 + place - place.floor())
+        });
+        self.kin |= song.is_some();
+        let steady = step.same && (self.kin || board.is_near(slot));
+        let there = match (song, steady) {
+            (None, false) => self.follow(board, slot, &sent, here, into),
+            _ => self.line_up(board, slot, &sent, song, here, into),
+        };
+        let still = head == self.seen;
+        self.seen = head;
+        match still && there == 0 {
+            true => Stands::Quiet,
+            false => Stands::Taking,
+        }
+    }
+
+    // Reads `n` frames from `from` on, `by` at a time, as far as what
+    // has been sent goes: how many that was.
+    fn read(
+        board: &Board,
+        slot: usize,
+        (from, by): (f64, f64),
+        head: u64,
+        here: &Here,
+        into: &mut [Vec<f32>],
+    ) -> u64 {
+        let ends = head as f64 - (reach(by) + 1) as f64;
+        let there = ((ends - from) / by + 1.0).floor().clamp(0.0, here.n as f64);
+        let of = |count: u64| {
+            let mut frame = [0.0; 2];
+            board.read(slot, count, 1, |_, x| frame = x);
+            frame
+        };
+        for i in 0..there as usize {
+            put(into, i, here.recast.read(from + i as f64 * by, by, of));
+        }
+        there as u64
+    }
+
+    // By the song, or where it does not play from where it was, for a
+    // sender on the same clock.
+    fn line_up(
         &mut self,
         board: &Board,
         slot: usize,
-        rate: f32,
-        at: Option<i64>,
-        n: usize,
+        sent: &Sent,
+        song: Option<f64>,
+        here: &Here,
         into: &mut [Vec<f32>],
-    ) -> Stands {
-        let (head, sent_at, late) = board.sent(slot);
-        let n = n as u64;
-        if self.slot != Some(slot) || head < self.next {
-            // A new one, or the same room with another in it.
-            *self = Self {
-                watch: self.watch,
-                next: head.saturating_sub(n),
-                slot: Some(slot),
-                ..Self::new(rate)
-            };
-        }
-        if head == 0 {
-            return Stands::Quiet;
-        }
-        if sent_at != rate {
-            return Stands::Apart;
-        }
-        let song = at.and_then(|at| board.when(slot, at));
+    ) -> u64 {
+        let (n, head, by) = (here.n as u64, sent.head, sent.step.by);
         let from = match song {
-            Some(count) => count.saturating_sub(self.lag),
-            None => self.next,
+            Some(count) => (count - sent.hold - self.lag as f64).max(0.0),
+            None => self.next as f64 + self.part,
         };
         // Too far back to be there still, or to be worth hearing.
-        let from = match head.saturating_sub(from) > crate::board::RING as u64 / 2 {
+        let from = match head as f64 - from > crate::board::RING as f64 / 2.0 {
             true => {
                 self.lag = 0;
-                head.saturating_sub(n)
+                head.saturating_sub((n as f64 * by) as u64 + sent.hold as u64) as f64
             }
             false => from,
         };
-        let there = head.saturating_sub(from).min(n);
-        board.read(slot, from, there as usize, |i, [l, r]| match into {
-            [one] => one[i] = 0.5 * (l + r),
-            [left, right, ..] => (left[i], right[i]) = (l, r),
-            [] => {}
-        });
-        let missing = n - there;
+        // How far what is read of it goes, and what of that is there.
+        let (ends, there) = match sent.step.same {
+            true => {
+                let from = from as u64;
+                let there = head.saturating_sub(from).min(n);
+                board.read(slot, from, there as usize, |i, frame| put(into, i, frame));
+                (from + n, there)
+            }
+            false => {
+                let there = Self::read(board, slot, (from, by), head, here, into);
+                let last = from + (n - 1) as f64 * by;
+                (last.floor() as u64 + reach(by) + 1, there)
+            }
+        };
+        let missing = ends.saturating_sub(head);
         if missing > 0 && self.fell != head {
             // It has not got this far yet. From the next block on this
             // is read that much later, and nothing is missing. One that
@@ -960,30 +1256,105 @@ impl Taking {
                 self.lag = (self.lag + missing).min(crate::board::RING as u64 / 4);
             }
         }
-        self.next = from + there;
+        // Never past what has been sent, which is how one that has begun
+        // again is told: a host may be blocks ahead of its sender.
+        let next = (from + there as f64 * by).min(head as f64);
+        (self.next, self.part) = (next as u64, next.fract());
         // Later than it has had to be for a good while: caught up.
-        self.spare = self.spare.min(head.saturating_sub(from + n));
+        self.spare = self.spare.min(head.saturating_sub(ends));
         self.watched += n;
         if missing > 0 {
             (self.spare, self.watched) = (u64::MAX, 0);
         } else if self.watched >= self.watch {
             match song {
                 Some(_) => self.lag -= self.lag.min(self.spare),
-                None => self.next += self.spare,
+                // What is held back is meant to be there.
+                None => self.next += self.spare.saturating_sub(sent.hold as u64),
             }
             (self.spare, self.watched) = (u64::MAX, 0);
         }
         let behind = match song {
-            Some(_) => self.lag,
-            None => 0,
+            Some(_) => sent.step.ours(self.lag as f64),
+            None => 0.0,
         };
-        self.behind = late.saturating_add(behind as u32);
-        let still = head == self.seen;
-        self.seen = head;
-        match still && there == 0 {
-            true => Stands::Quiet,
-            false => Stands::Taking,
+        self.behind = (sent.late + behind).round().max(0.0) as u32;
+        there
+    }
+
+    // From a sender on a clock of its own, or at another rate with no
+    // song to say where it is: from a little behind what comes, a hair
+    // faster or slower as that runs out or piles up, so the two may go
+    // on for as long as they like.
+    fn follow(
+        &mut self,
+        board: &Board,
+        slot: usize,
+        sent: &Sent,
+        here: &Here,
+        into: &mut [Vec<f32>],
+    ) -> u64 {
+        let (n, head) = (here.n as f64, sent.head);
+        let came = head.saturating_sub(self.seen) as f64;
+        let edge = (reach(sent.step.by) + 1) as f64;
+        if came < crate::board::RING as f64 / 4.0 {
+            self.drift.most = self.drift.most.max(came);
         }
+        let most = self.drift.most.max(n * sent.step.by);
+        // As the two slip past one another a whole block of ours can go
+        // by with nothing more come, and it is not seen coming.
+        let wanted = most + n * sent.step.by + IN_HAND + sent.hold;
+        if self.drift.waits {
+            let from = head as f64 - n * sent.step.by - edge - wanted;
+            if came == 0.0 || from < 0.0 {
+                return 0;
+            }
+            (self.next, self.part) = (from as u64, from.fract());
+            self.drift = Drift {
+                waits: false,
+                most: self.drift.most,
+                ..Drift::NEW
+            };
+        }
+        let by = sent.step.by * (1.0 + self.drift.bend);
+        let from = self.next as f64 + self.part;
+        let there = Self::read(board, slot, (from, by), head, here, into);
+        let next = from + there as f64 * by;
+        (self.next, self.part) = (next as u64, next.fract());
+        let left = head as f64 - next - edge;
+        // Run dry, or so far behind that it would never catch up.
+        self.drift.waits = there < here.n as u64 || left > wanted + crate::board::RING as f64 / 8.0;
+        self.drift.least = self.drift.least.min(left);
+        self.drift.over += here.n as u64;
+        if self.drift.over as f32 >= THINKS * here.rate {
+            // Left alone while there is as much in hand as there has to
+            // be and no more than one that sends in long blocks leaves.
+            let over = self.drift.least - wanted;
+            let off = over.max(0.0) + (over + most).min(0.0);
+            let a_second = f64::from(here.rate) * sent.step.by;
+            self.drift.bend = (off * MAKES_UP / a_second).clamp(-MOST_BENT, MOST_BENT);
+            (self.drift.least, self.drift.over) = (f64::INFINITY, 0);
+        }
+        let behind = sent.step.ours(wanted - sent.hold + edge);
+        self.behind = (sent.late + behind).round().max(0.0) as u32;
+        there
+    }
+
+    // How long the plugin's sound would have to be held back for this
+    // to be on time, where it is held back and that has not been long
+    // enough for some while.
+    fn should_wait(&self, waits: usize) -> Option<u32> {
+        let sure = waits > 0 && self.watched >= self.sure;
+        let more = self.lag.saturating_sub(self.spare);
+        (sure && more > 0).then(|| waits as u32 + (more as f64 / self.by).ceil() as u32)
+    }
+}
+
+// One frame into a sidechain, which may have one channel.
+fn put(into: &mut [Vec<f32>], i: usize, [l, r]: [f32; 2]) {
+    match into {
+        [one] => one[i] = 0.5 * (l + r),
+        [left, right, ..] => (left[i], right[i]) = (l, r),
+        [] => {}
     }
 }
 
@@ -997,4 +1368,118 @@ pub(crate) fn part_of(parts: &mut Parts) -> Option<Vec<u8>> {
 
 pub(crate) fn where_it_stands(transport: &Transport) -> Option<i64> {
     transport.sample.filter(|_| transport.playing)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A taker of `slot`, given a block at a time.
+    struct Hears {
+        taking: Taking,
+        recast: Recast,
+        into: [Vec<f32>; 2],
+    }
+
+    impl Hears {
+        fn new(rate: f32, n: usize) -> Self {
+            Self {
+                taking: Taking::new(rate),
+                recast: Recast::new(),
+                into: std::array::from_fn(|_| vec![0.0; n]),
+            }
+        }
+
+        fn block(&mut self, board: &Board, slot: usize, rate: f32) -> Stands {
+            self.into.iter_mut().for_each(|buf| buf.fill(0.0));
+            let here = Here {
+                rate,
+                at: None,
+                n: self.into[0].len(),
+                waits: 0,
+                recast: &self.recast,
+            };
+            self.taking.take(board, slot, &here, &mut self.into)
+        }
+    }
+
+    // Two programs, each on a device of its own: both say 48 kHz and
+    // neither is quite right. For a minute, so whichever is slow would
+    // be blocks behind by the end.
+    #[test]
+    fn two_clocks_that_drift_apart_are_kept_together_with_no_gap() {
+        let (rate, hz) = (48_000.0f32, 997.0f64);
+        let turn = std::f64::consts::TAU * hz / f64::from(rate);
+        for (fast, sends, takes) in [
+            (150e-6, 512, 256),
+            (-150e-6, 512, 256),
+            (300e-6, 256, 1024),
+            (-300e-6, 64, 64),
+            (0.0, 480, 512),
+        ] {
+            let board = Board::own_elsewhere(1);
+            let slot = board.claim(1).expect("room");
+            let mut hears = Hears::new(rate, takes);
+            let (mut sent, mut took) = (0usize, 0usize);
+            let mut last = [0.0f64; 2];
+            let mut worst = 0.0f64;
+            while took < rate as usize * 60 {
+                let now = (took + takes) as f64 * (1.0 + fast);
+                while ((sent + sends) as f64) < now {
+                    let block: Vec<f32> = (sent..sent + sends)
+                        .map(|i| (i as f64 * turn).sin() as f32)
+                        .collect();
+                    board.send(slot, rate, None, [&block, &block]);
+                    sent += sends;
+                }
+                hears.block(&board, slot, rate);
+                for x in &hears.into[0] {
+                    // Nought for a sine of that pitch and nothing else,
+                    // however loud and wherever it has got to.
+                    let x = f64::from(*x);
+                    if took > rate as usize {
+                        let off = x - 2.0 * turn.cos() * last[1] + last[0];
+                        worst = worst.max(off.abs());
+                    }
+                    last = [last[1], x];
+                    took += 1;
+                }
+            }
+            assert!(
+                worst < 1e-3,
+                "{fast} fast, {sends} into {takes}: a jump of {worst}"
+            );
+        }
+    }
+
+    #[test]
+    fn one_on_another_clock_that_stops_is_silent_and_is_heard_when_it_goes_on() {
+        let rate = 48_000.0;
+        let board = Board::own_elsewhere(1);
+        let slot = board.claim(1).expect("room");
+        let mut hears = Hears::new(rate, 128);
+        for turn in 0..3 {
+            for _ in 0..200 {
+                board.send(slot, rate, None, [&[0.5; 128], &[0.5; 128]]);
+                hears.block(&board, slot, rate);
+            }
+            assert!((hears.into[0][60] - 0.5).abs() < 1e-3, "turn {turn}");
+            for _ in 0..200 {
+                hears.block(&board, slot, rate);
+            }
+            assert_eq!(hears.into[0], vec![0.0; 128], "turn {turn}");
+            assert_eq!(hears.block(&board, slot, rate), Stands::Quiet);
+        }
+    }
+
+    #[test]
+    fn a_rate_that_is_none_is_said_to_be_apart() {
+        let board = Board::own(1);
+        let slot = board.claim(1).expect("room");
+        for rate in [0.0, f32::NAN, 1.0, 1e9] {
+            board.send(slot, rate, None, [&[0.5; 64], &[0.5; 64]]);
+            let mut hears = Hears::new(48_000.0, 64);
+            assert_eq!(hears.block(&board, slot, 48_000.0), Stands::Apart, "{rate}");
+        }
+    }
 }

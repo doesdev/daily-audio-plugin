@@ -217,11 +217,14 @@ impl Controller {
         }
     }
 
-    // From when the scope is here: only a plugin with a side can be
-    // later for any other reason than a setting.
+    // From when the scope is here: only a plugin with a side, or one
+    // that waits for what another sends it, can be later for any other
+    // reason than a setting.
     fn hear_of_later(&self) {
         #[cfg(windows)]
-        if let Some(scope) = self.scope.borrow().as_ref().filter(|s| s.side().is_some()) {
+        let may = |s: &&std::sync::Arc<kit::Scope>| s.side().is_some() || self.spec.keys > 0;
+        #[cfg(windows)]
+        if let Some(scope) = self.scope.borrow().as_ref().filter(may) {
             let (handler, link) = (self.handler.clone(), self.scope.clone());
             let knock = kit_webui::Knock::new(move || {
                 ask_restart(&handler, &link);

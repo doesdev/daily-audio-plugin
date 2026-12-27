@@ -26,6 +26,7 @@ pub mod link;
 pub mod look;
 mod param;
 mod plugin;
+mod recast;
 pub mod round;
 mod runner;
 mod scope;

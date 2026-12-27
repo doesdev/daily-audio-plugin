@@ -614,7 +614,8 @@ export const presetBy = (list, name, by) => {
 // taken from (`kit::send`). That is how a plugin sits in a project
 // and no part of its sound, so no preset says it: only a plugin that
 // is a sender and nothing else has presets of it.
-export const aboutSending = (row) => /^(send(_|$)|key_sent)/.test(row.key)
+export const aboutSending = ({ key }) =>
+  /^(send(_|$)|key_(sent|wait))/.test(key)
 
 // The settings a preset would move from where they are now, leaving
 // the locked ones alone: [index, before, after].
@@ -7231,14 +7232,19 @@ const sendName = (ui) => {
     if (document.activeElement === field) return
     field.value = ui.store.get().sends?.called ?? ''
   }
-  const keep = () => {
-    const name = field.value.trim()
-    if (name === (ui.store.get().sends?.called ?? '')) return
+  const put = (name) => {
     ui.store.receive({
       ...(ui.store.get().sends ?? {}), type: 'sends', called: name
     })
     post({ type: 'call', name })
     changed(ui.p.send)
+  }
+  const keep = () => {
+    const name = field.value.trim()
+    const before = ui.store.get().sends?.called ?? ''
+    if (name === before) return
+    put(name)
+    ui.session.record({ before, after: name, put })
   }
   field.addEventListener('blur', keep)
   field.addEventListener('keydown', (event) => {
@@ -7368,17 +7374,39 @@ const TAKEN = {
     ? `${label} is not here, so it hears silence`
     : 'Waiting for it to send'),
   quiet: (label) => `Nothing is coming from ${label}`,
-  apart: (label) => `${label} is at another sample rate`,
+  apart: (label) => `${label} is at a sample rate too far from this one`,
   taking: (_, late) => (late ? `${late} ms late` : 'On time')
 }
 export const takenSays = ({ stands, late }, label) =>
   (TAKEN[stands] ?? TAKEN.unset)(label, late)
 
-const takeFrom = (ui, k, uid) => {
-  post({ type: 'takes', input: k, peer: uid })
-  changed(ui.p[SENT_KEYS[k]])
+// A step to undo, one with whatever has been done since `began`. The
+// one it took from until now can only be gone back to while it is here.
+const takeFrom = (ui, k, uid, began) => {
+  const { from } = sendersOf(ui, k)
+  const put = (peer) => {
+    post({ type: 'takes', input: k, peer })
+    changed(ui.p[SENT_KEYS[k]])
+  }
+  put(uid)
+  const before = from.uid ?? '0'
+  const known = before !== '0' || (from.id ?? '0') === '0'
+  if (known && before !== uid) {
+    ui.session.record({ before, after: uid, put }, began)
+  }
 }
 const SENT_KEYS = ['key_sent', 'key_sent_2', 'key_sent_3', 'key_sent_4']
+
+// Whether what is sent is waited for, at the foot of the list of who
+// sends it: in a render, or always.
+const waitRows = (ui) => {
+  const wait = ui.p.key_wait
+  if (!wait) return []
+  return ['Wait for it in a render', 'Always wait for it'].map((name, i) =>
+    [name, wait.plain === i + 1, () => {
+      wait.set(wait.plain === i + 1 ? 0 : (i + 1) / 2)
+    }, i ? 'later, on time' : ''])
+}
 
 // The pill that says whose sound a sidechain takes and opens the list
 // of them. `opts.routed` puts the host's own routing at the head of
@@ -7397,8 +7425,9 @@ export const senderPick = (ui, k = 0, opts = {}) => {
       const using = sent.value > 0.5
       const rows = all.map((one) => [
         one.label, one === at && (using || !opts.routed), () => {
-          takeFrom(ui, k, one.uid)
+          const began = ui.session.begun()
           if (!using) sent.set(1)
+          takeFrom(ui, k, one.uid, began)
         }, one.id === '0' ? 'will send' : ''
       ])
       return [
@@ -7408,7 +7437,8 @@ export const senderPick = (ui, k = 0, opts = {}) => {
         ...rows,
         ...(rows.length
           ? []
-          : [['No other DAP plugin is open', false, () => {}]])
+          : [['No other DAP plugin is open', false, () => {}]]),
+        ...(using ? waitRows(ui) : [])
       ]
     }
   })

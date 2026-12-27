@@ -401,9 +401,9 @@ struct Rows<P, const LONG: usize>(std::marker::PhantomData<P>);
 
 impl<P: Plugin, const LONG: usize> Rows<P, LONG> {
     const OWN: usize = P::PARAMS.len() + key_rows::<P>();
-    const COUNT: usize = Self::OWN + send::SEND_ROWS + keys_of::<P>() as usize;
+    const COUNT: usize = Self::OWN + send::rows(keys_of::<P>() as usize);
     const ALL: [Param; LONG] = {
-        let mut all = [send::row(0, false); LONG];
+        let mut all = [send::row(0, false, 0); LONG];
         let mut k = 0;
         while k < Self::COUNT && k < LONG {
             all[k] = if k < P::PARAMS.len() {
@@ -411,7 +411,7 @@ impl<P: Plugin, const LONG: usize> Rows<P, LONG> {
             } else if k < Self::OWN {
                 eq::key_row(k - P::PARAMS.len())
             } else {
-                send::row(k - Self::OWN, P::SENDER)
+                send::row(k - Self::OWN, P::SENDER, keys_of::<P>() as usize)
             };
             k += 1;
         }

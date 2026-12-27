@@ -132,6 +132,15 @@ impl Transport {
     /// A host that gives its place but no tempo is taken at its word
     /// for the whole block.
     fn after(self, frames: usize, rate: f32) -> Self {
+        self.moved(frames as i64, rate)
+    }
+
+    /// Where it stood `frames` ago, had it been playing until now.
+    fn before(self, frames: usize, rate: f32) -> Self {
+        self.moved(-(frames as i64), rate)
+    }
+
+    fn moved(self, frames: i64, rate: f32) -> Self {
         let on = match (self.playing, self.tempo) {
             (true, Some(tempo)) if tempo.is_finite() => {
                 frames as f64 * tempo / (60.0 * rate as f64)
@@ -139,16 +148,22 @@ impl Transport {
             _ => 0.0,
         };
         let beats = self.beats.map(|beats| beats + on);
-        // On into the next bar, if it is known how long one is.
+        // On into the next bar or back into one before, if it is known
+        // how long one is.
         let more = match (beats, self.bar, self.bar_long()) {
             (Some(beats), Some(bar), Some(long)) => {
-                let bars = ((beats - bar) / long).floor().max(0.0);
+                let bars = ((beats - bar) / long).floor();
+                let bars = if frames < 0 {
+                    bars.min(0.0)
+                } else {
+                    bars.max(0.0)
+                };
                 (bars, bars * long)
             }
             _ => (0.0, 0.0),
         };
         Self {
-            sample: self.sample.map(|s| s + frames as i64),
+            sample: self.sample.map(|s| s + frames),
             beats,
             bar: self.bar.map(|bar| bar + more.1),
             bar_number: self.bar_number.map(|n| n.saturating_add(more.0 as i32)),
@@ -435,10 +450,17 @@ pub struct Runner<P: Plugin> {
     /// that what is faded to in bypass lines up with what it made.
     lag: Vec<Vec<f32>>,
     lag_at: usize,
+    /// The sound that came in, and what was played with it, kept as
+    /// long as a sidechain another sends is waited for (`send`).
+    held: Vec<Vec<f32>>,
+    held_at: usize,
+    held_notes: Vec<(u64, Event)>,
+    heard: u64,
     /// For a host that gives its sound in doubles (`run_fine`): the
     /// block as it came, held back as `lag` is, and what goes out.
     fine: Vec<Vec<f64>>,
     fine_lag: Vec<Vec<f64>>,
+    fine_held: Vec<Vec<f64>>,
     fine_out: Vec<Vec<f64>>,
     rendering: bool,
     /// What decided its latency when it was last prepared
@@ -514,6 +536,18 @@ pub fn source(input: &[Vec<f32>], main: usize, ch: usize) -> Option<&Vec<f32>> {
     }
 }
 
+// Swaps each block with what was put in its ring as long ago as the
+// ring is long.
+fn swap<T>(rings: &mut [Vec<T>], blocks: &mut [Vec<T>], from: usize, n: usize) {
+    for (ring, buf) in rings.iter_mut().zip(blocks.iter_mut()) {
+        let mut at = from;
+        for sample in buf[..n].iter_mut() {
+            std::mem::swap(&mut ring[at], sample);
+            at = if at + 1 == ring.len() { 0 } else { at + 1 };
+        }
+    }
+}
+
 /// How long going into and out of bypass takes: long enough not to
 /// click, short enough to feel like a switch.
 pub const BYPASS_FADE_SECONDS: f32 = 0.01;
@@ -563,8 +597,13 @@ impl<P: Plugin> Runner<P> {
             kept_is_new: false,
             lag: Vec::new(),
             lag_at: 0,
+            held: Vec::new(),
+            held_at: 0,
+            held_notes: Vec::with_capacity(EVENTS),
+            heard: 0,
             fine: buffers(P::INFO.audio_in, max),
             fine_lag: Vec::new(),
+            fine_held: Vec::new(),
             fine_out: buffers(P::INFO.audio_out, max),
             rendering: false,
             post: None,
@@ -609,9 +648,7 @@ impl<P: Plugin> Runner<P> {
         self.plugin.later(later);
         self.plugin.settle(&self.params);
         self.plugin.prepare(self.rate, self.max);
-        self.settled = Scope::asks(P::latency_key(&self.params), later);
         self.keep_lag();
-        self.tell_latency();
         self.settle_post();
     }
 
@@ -620,16 +657,46 @@ impl<P: Plugin> Runner<P> {
         self.scope.as_ref().map_or(0, |scope| scope.is_later())
     }
 
+    // What is sent and taken, made ready for the settings as they are,
+    // and with it how long the sound that comes in is held back for a
+    // sidechain to come.
     fn settle_post(&mut self) {
+        let mut waits = 0;
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
-            post.settle(&self.params, self.plugin.latency(), &scope.sends);
+            let sends = &scope.sends;
+            waits = post.reckon(&self.params, self.rendering, self.max, sends);
+            post.settle(&self.params, waits + self.plugin.latency(), sends);
         }
+        self.held = self.ins.iter().map(|_| vec![0.0; waits as usize]).collect();
+        self.fine_held = self.ins.iter().map(|_| vec![0.0; waits as usize]).collect();
+        self.held_at = 0;
+        self.held_notes.clear();
+        self.settled = Scope::asks(self.latency_key(), self.is_later() + waits);
+        self.tell_latency();
+    }
+
+    // What the settings ask for that only a fresh start can give: the
+    // plugin's own, and whether a sidechain is waited for at all.
+    fn latency_key(&self) -> u32 {
+        let sends = self.scope.as_ref().map(|scope| &scope.sends);
+        let waits = self.post.as_ref().zip(sends).is_some_and(|(post, sends)| {
+            // Asked of each block.
+            post.is_waiting(&self.params, self.rendering, sends)
+        });
+        P::latency_key(&self.params) ^ (waits as u32) << 31
+    }
+
+    // How long the sound that comes in is held back before the plugin
+    // has it.
+    fn waits(&self) -> usize {
+        self.held.first().map_or(0, Vec::len)
     }
 
     /// Whether the settings, or the plugin's side, now ask for a latency
     /// the plugin has to be prepared again for (`Scope::is_due`).
     pub fn unsettled(&self) -> bool {
-        let wanted = Scope::asks(P::latency_key(&self.params), self.is_later());
+        let waits = self.scope.as_ref().map_or(0, |s| s.sends.waits());
+        let wanted = Scope::asks(self.latency_key(), self.is_later() + waits);
         Scope::is_due(wanted, self.settled)
     }
 
@@ -638,7 +705,7 @@ impl<P: Plugin> Runner<P> {
     /// too when it changes `params` between blocks.
     pub fn tell_latency(&self) {
         if let Some(scope) = &self.scope {
-            scope.latency(P::latency_key(&self.params), self.settled);
+            scope.latency(self.latency_key(), self.settled);
         }
     }
 
@@ -654,20 +721,43 @@ impl<P: Plugin> Runner<P> {
         if late == 0 {
             return;
         }
-        fn swap<T>(rings: &mut [Vec<T>], blocks: &mut [Vec<T>], from: usize, n: usize) {
-            for (ring, buf) in rings.iter_mut().zip(blocks.iter_mut()) {
-                let mut at = from;
-                for sample in buf[..n].iter_mut() {
-                    std::mem::swap(&mut ring[at], sample);
-                    at = if at + 1 == ring.len() { 0 } else { at + 1 };
-                }
-            }
-        }
         swap(&mut self.lag, &mut self.ins, self.lag_at, n);
         if fine {
             swap(&mut self.fine_lag, &mut self.fine, self.lag_at, n);
         }
         self.lag_at = (self.lag_at + n) % late;
+    }
+
+    // The same for a sidechain that is waited for, before the plugin
+    // has any of it.
+    fn wait_for_the_key(&mut self, n: usize, fine: bool) {
+        let waits = self.waits();
+        if waits == 0 {
+            return;
+        }
+        swap(&mut self.held, &mut self.ins, self.held_at, n);
+        if fine {
+            swap(&mut self.fine_held, &mut self.fine, self.held_at, n);
+        }
+        self.held_at = (self.held_at + n) % waits;
+    }
+
+    // Puts aside what is played in this block until its sound is
+    // there. One there is no room for goes at once: early, and not
+    // lost.
+    fn hold_notes(&mut self) {
+        let waits = self.waits() as u64;
+        if waits == 0 {
+            return;
+        }
+        let (heard, held) = (self.heard, &mut self.held_notes);
+        self.pending.retain(|e| {
+            let room = held.len() < held.capacity();
+            if room {
+                held.push((heard + waits + u64::from(e.offset), *e));
+            }
+            !room
+        });
     }
 
     /// Has what `process` sends back go to `back`, which the plugin's
@@ -692,7 +782,6 @@ impl<P: Plugin> Runner<P> {
         scope.set_rate(self.rate);
         self.scope = Some(scope);
         self.post = Some(Post::new(&Spec::of::<P>(), self.rate, self.max));
-        self.tell_latency();
         self.settle_post();
     }
 
@@ -734,7 +823,7 @@ impl<P: Plugin> Runner<P> {
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
-        scope.latency(P::latency_key(&self.params), self.settled);
+        scope.latency(self.latency_key(), self.settled);
     }
 
     pub fn rate(&self) -> f32 {
@@ -746,11 +835,11 @@ impl<P: Plugin> Runner<P> {
     }
 
     pub fn latency(&self) -> u32 {
-        self.plugin.latency()
+        self.plugin.latency() + self.waits() as u32
     }
 
     pub fn tail(&self) -> u32 {
-        self.plugin.tail()
+        self.plugin.tail().saturating_add(self.waits() as u32)
     }
 
     pub fn reset(&mut self) {
@@ -785,6 +874,7 @@ impl<P: Plugin> Runner<P> {
         // dying away must not cost more than the sound did.
         let _flushed = crate::denormal::Flushed::new();
         self.pending.sort_unstable_by_key(|e| e.offset);
+        self.hold_notes();
         let mut start = 0;
         let mut transport = transport;
         while start < frames {
@@ -824,6 +914,7 @@ impl<P: Plugin> Runner<P> {
     ) {
         let _flushed = crate::denormal::Flushed::new();
         self.pending.sort_unstable_by_key(|e| e.offset);
+        self.hold_notes();
         let mut start = 0;
         let mut transport = transport;
         while start < frames {
@@ -898,6 +989,16 @@ impl<P: Plugin> Runner<P> {
             let offset = (e.offset as usize - start).min(n - 1) as u32;
             self.piece.push(Event { offset, ..*e });
         }
+        let until = self.heard + n as u64;
+        let due = self.held_notes.iter().take_while(|(at, _)| *at < until);
+        let due = due.count();
+        for (at, e) in self.held_notes.drain(..due) {
+            if self.piece.len() < self.piece.capacity() {
+                let offset = at.saturating_sub(self.heard) as u32;
+                self.piece.push(Event { offset, ..e });
+            }
+        }
+        self.heard = until;
 
         // One pointer swapped. The one read until now is let go by
         // counting down: the host's side still holds it, and frees it.
@@ -908,8 +1009,24 @@ impl<P: Plugin> Runner<P> {
         let at = send::where_it_stands(&transport);
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let width = Spec::of::<P>().key_in as usize;
-            post.take(n, at, &self.params, &mut self.keys, width, &scope.sends);
+            let waits = self.held.first().map_or(0, Vec::len);
+            post.take(
+                n,
+                at,
+                &self.params,
+                &mut self.keys,
+                width,
+                waits,
+                &scope.sends,
+            );
         }
+        self.wait_for_the_key(n, fine);
+        let waits = self.waits();
+        // What it hears was played that long ago.
+        let place = match waits {
+            0 => transport,
+            _ => transport.before(waits, self.rate),
+        };
         // Timed only while someone is looking.
         let began = self.scope.as_ref().and_then(|s| s.looks.clock());
         self.plugin.process(&mut Block {
@@ -938,7 +1055,7 @@ impl<P: Plugin> Runner<P> {
             kept_is_new: self.kept_is_new,
             back: self.back.as_deref(),
             events: &self.piece,
-            transport,
+            transport: place,
             rate: self.rate,
         });
         self.kept_is_new = false;
@@ -955,7 +1072,7 @@ impl<P: Plugin> Runner<P> {
             }
         }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
-            let late = self.lag.first().map_or(0, Vec::len) as u32;
+            let late = (self.lag.first().map_or(0, Vec::len) + waits) as u32;
             post.send(
                 n,
                 at,

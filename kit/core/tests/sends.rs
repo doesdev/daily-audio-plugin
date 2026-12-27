@@ -3,8 +3,8 @@
 
 use kit::send::{SEND_IDS, Stands};
 use kit::{
-    Asset, Block, Board, Info, Keep, Param, Plugin, Role, Runner, Shared, Spec, Transport, bypass,
-    key, state,
+    Asset, Block, Board, Event, Info, Keep, Param, Plugin, Role, Runner, Shared, Spec, Transport,
+    bypass, key, state,
 };
 use std::sync::Arc;
 
@@ -88,21 +88,64 @@ impl Plugin for Follows {
     }
 }
 
+// What a place in the song is told over, for a reading from 0 to 1.
+const PLACES: f64 = 4096.0;
+
+// Puts out what it was given on the left and its sidechain on the
+// right, and says where in the song it was told it is.
+struct Beside;
+
+impl Plugin for Beside {
+    const INFO: &'static Info = &Info {
+        midi_in: true,
+        midi_out: true,
+        ..info("Beside")
+    };
+    const PARAMS: &'static [Param] = &[key(5)];
+    const KEY_IN: u32 = 2;
+    const METERS: &'static [Param] = &[kit::meter(6, "at", "At").fraction()];
+    fn new() -> Self {
+        Self
+    }
+    fn prepare(&mut self, _: f32, _: usize) {}
+    fn process(&mut self, block: &mut Block) {
+        let at = block.transport.sample.unwrap_or(0);
+        block.meter(0, at as f64 / PLACES);
+        for i in 0..block.events.len() {
+            let e = block.events[i];
+            block.send(e.offset as usize, e.data);
+        }
+        let (main, _, to) = block.keyed_io(0);
+        to.copy_from_slice(main);
+        let (_, key, to) = block.keyed_io(1);
+        to.copy_from_slice(key);
+    }
+}
+
 struct Instance<P: Plugin> {
     shared: Arc<Shared>,
     runner: Runner<P>,
     count: usize,
+    // What went out on the right, and as notes, in the last block.
+    right: Vec<f32>,
+    notes: Vec<Event>,
 }
 
 impl<P: Plugin> Instance<P> {
     fn on(board: &Arc<Board>, set: &[(&str, f64)]) -> Self {
+        Self::at(RATE, board, set)
+    }
+
+    fn at(rate: f32, board: &Arc<Board>, set: &[(&str, f64)]) -> Self {
         let spec = Spec::of::<P>();
         let shared = Arc::new(Shared::new(&spec));
         shared.scope().sends.open_on(board.clone());
         let mut it = Self {
-            runner: Runner::new(RATE, BLOCK),
+            runner: Runner::new(rate, BLOCK),
             shared,
             count: 0,
+            right: Vec::new(),
+            notes: Vec::new(),
         };
         set.iter().for_each(|(key, plain)| it.set(key, *plain));
         it.runner.settle();
@@ -131,6 +174,8 @@ impl<P: Plugin> Instance<P> {
     // the song at `at`.
     fn block(&mut self, at: Option<i64>, sound: impl Fn(usize) -> f32) -> Vec<f32> {
         let mut out = vec![0.0; BLOCK];
+        let mut right = vec![0.0; BLOCK];
+        self.notes.clear();
         let start = self.count;
         self.runner.run(
             BLOCK,
@@ -146,12 +191,12 @@ impl<P: Plugin> Instance<P> {
                 }
             },
             |ch, s, from| {
-                if ch == 0 {
-                    out[s..s + from.len()].copy_from_slice(from);
-                }
+                let into = if ch == 0 { &mut out } else { &mut right };
+                into[s..s + from.len()].copy_from_slice(from);
             },
-            |_| {},
+            |note| self.notes.push(note),
         );
+        self.right = right;
         self.count += BLOCK;
         out
     }
@@ -163,6 +208,10 @@ fn ramp(i: usize) -> f32 {
 
 fn chosen<P: Plugin>(board: &Arc<Board>, from: &Instance<P>) -> Instance<Follows> {
     let taker = Instance::<Follows>::on(board, &[("key", 1.0), ("key_sent", 1.0)]);
+    taking(taker, from)
+}
+
+fn taking<P: Plugin, T: Plugin>(taker: Instance<T>, from: &Instance<P>) -> Instance<T> {
     let me = from.shared.scope().links.uid();
     taker
         .shared
@@ -518,4 +567,236 @@ fn nothing_is_reached_until_a_hosts_wrapper_says_it_may_be() {
     assert_eq!(out[0], vec![0.5; 256]);
     let told = shared.scope().sends.told(&shared.scope().links);
     assert!(!told.sending && told.offered.is_empty());
+}
+
+// How far `sound` is from a sine of `hz` at `rate`, whatever its phase
+// and level: what is left of it, against what it is, in dB.
+fn off_a_sine(sound: &[f32], hz: f64, rate: f64) -> f64 {
+    let turn = std::f64::consts::TAU * hz / rate;
+    let (mut ss, mut cc, mut sc, mut xs, mut xc) = (0.0, 0.0, 0.0, 0.0, 0.0);
+    for (i, x) in sound.iter().enumerate() {
+        let (s, c) = (i as f64 * turn).sin_cos();
+        let x = f64::from(*x);
+        (ss, cc, sc) = (ss + s * s, cc + c * c, sc + s * c);
+        (xs, xc) = (xs + x * s, xc + x * c);
+    }
+    let under = ss * cc - sc * sc;
+    let (a, b) = ((xs * cc - xc * sc) / under, (xc * ss - xs * sc) / under);
+    let (mut left, mut all) = (0.0, 1e-30);
+    for (i, x) in sound.iter().enumerate() {
+        let (s, c) = (i as f64 * turn).sin_cos();
+        left += (f64::from(*x) - a * s - b * c).powi(2);
+        all += f64::from(*x).powi(2);
+    }
+    10.0 * (left / all).log10()
+}
+
+#[test]
+fn a_sender_at_another_rate_is_heard_at_the_takers() {
+    for (from, to) in [
+        (44_100.0f32, 48_000.0f32),
+        (48_000.0, 44_100.0),
+        (96_000.0, 48_000.0),
+        (48_000.0, 192_000.0),
+        (192_000.0, 44_100.0),
+    ] {
+        for playing in [true, false] {
+            let board = Arc::new(Board::own(4));
+            let mut sender = Instance::<Halves>::at(from, &board, &[("send", 1.0)]);
+            let mut taker = Instance::at(to, &board, &[("key", 1.0), ("key_sent", 1.0)]);
+            taker = taking::<_, Follows>(taker, &sender);
+            let hz = 997.0f64;
+            let turn = std::f64::consts::TAU * hz / f64::from(from);
+            let mut took = Vec::new();
+            for k in 0..(to as usize / BLOCK) {
+                // Each is run once its next block begins, as two that
+                // go on together are.
+                let now = ((k + 1) * BLOCK) as f64 / f64::from(to);
+                while (sender.count as f64) < now * f64::from(from) {
+                    let at = playing.then_some(sender.count as i64);
+                    sender.block(at, |i| (i as f64 * turn).sin() as f32);
+                }
+                let at = playing.then_some(taker.count as i64);
+                took.extend(taker.block(at, |_| 0.0));
+            }
+            let said = format!("{from} to {to}, playing {playing}");
+            // Past the send coming in, and settling.
+            let sound = &took[took.len() / 4..];
+            let peak = sound.iter().fold(0.0f32, |p, x| p.max(x.abs()));
+            assert!((peak - 0.5).abs() < 2e-3, "{said}: {peak} loud");
+            let off = off_a_sine(sound, hz, f64::from(to));
+            assert!(off < -80.0, "{said}: {off:.1} dB of something else");
+            let told = &taker.told().taken[0];
+            assert_eq!(told.stands, Stands::Taking, "{said}");
+            // The song says when it was, so it is where it is said to be.
+            if playing {
+                let late = f64::from(told.late) / f64::from(to);
+                let first = (took.len() / 4) as f64 / f64::from(to);
+                let turn = std::f64::consts::TAU * hz;
+                let worst = sound.iter().enumerate().fold(0.0f64, |worst, (i, x)| {
+                    let then = first + i as f64 / f64::from(to) - late;
+                    worst.max(((then * turn).sin() * 0.5 - f64::from(*x)).abs())
+                });
+                assert!(worst < 0.04, "{said}: {worst} off where it says it is");
+                assert!(late < 0.004, "{said}: {late} s late");
+            }
+        }
+    }
+}
+
+#[test]
+fn what_a_taker_at_a_lower_rate_could_not_hold_does_not_fold_into_it() {
+    let board = Arc::new(Board::own(4));
+    let mut sender = Instance::<Halves>::at(96_000.0, &board, &[("send", 1.0)]);
+    let taker = Instance::at(48_000.0, &board, &[("key", 1.0), ("key_sent", 1.0)]);
+    let mut taker = taking::<_, Follows>(taker, &sender);
+    let turn = std::f64::consts::TAU * 30_000.0 / 96_000.0;
+    let mut peak = 0.0f32;
+    for k in 0..400 {
+        for _ in 0..2 {
+            let at = Some(sender.count as i64);
+            sender.block(at, |i| (i as f64 * turn).sin() as f32);
+        }
+        let took = taker.block(Some(taker.count as i64), |_| 0.0);
+        if k > 100 {
+            peak = took.iter().fold(peak, |p, x| p.max(x.abs()));
+        }
+    }
+    assert!(peak < 1e-4, "a note over its top comes through at {peak}");
+}
+
+#[test]
+fn waited_for_what_is_sent_is_on_time_whichever_the_host_runs_first() {
+    // Set to wait in a render, playing has no more latency than it had.
+    // A render waits a good while longer than it might have to.
+    let long = 8192;
+    for (wait, rendering, held) in [
+        (0.0, false, 0),
+        (0.0, true, 0),
+        (1.0, false, 0),
+        (1.0, true, long),
+        (2.0, false, BLOCK),
+        (2.0, true, long),
+    ] {
+        for taker_first in [true, false] {
+            let board = Arc::new(Board::own(4));
+            let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+            let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", wait)];
+            let mut taker = taking(Instance::<Beside>::on(&board, &set), &sender);
+            taker.runner.set_rendering(rendering);
+            let said = format!("wait {wait}, rendering {rendering}, first {taker_first}");
+            assert_eq!(taker.runner.latency(), held as u32, "{said}");
+            for k in 0..300i64 {
+                let at = Some(k * BLOCK as i64);
+                if !taker_first {
+                    sender.block(at, ramp);
+                }
+                let main = taker.block(at, ramp);
+                if taker_first {
+                    sender.block(at, ramp);
+                }
+                if k < 150 {
+                    continue;
+                }
+                let now = k as usize * BLOCK;
+                assert_eq!(main[0], ramp(now - held), "{said}: its own sound");
+                let late = if taker_first && held == 0 { BLOCK } else { 0 };
+                let key: Vec<f32> = (0..BLOCK)
+                    .map(|i| ramp(now - held - late + i) * 0.5)
+                    .collect();
+                assert_eq!(taker.right, key, "{said}, block {k}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_host_that_works_tracks_ahead_is_waited_for_as_long_as_it_takes() {
+    let board = Arc::new(Board::own(4));
+    let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+    let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", 2.0)];
+    let mut taker = taking(Instance::<Beside>::on(&board, &set), &sender);
+    taker.runner.settle();
+    let scope = taker.shared.scope();
+    let ahead = 6;
+    let mut started = 0;
+    for k in 0..4000i64 {
+        let main = taker.block(Some(k * BLOCK as i64), ramp);
+        if k >= ahead {
+            sender.block(Some((k - ahead) * BLOCK as i64), ramp);
+        }
+        taker.tend();
+        // As a host does when it is asked to.
+        if scope.restart_due() {
+            started += 1;
+            taker.runner.settle();
+            continue;
+        }
+        if k > 3900 {
+            assert_eq!(taker.right[0], main[0] * 0.5, "block {k}");
+        }
+    }
+    assert_eq!(started, 1, "asked for once");
+    assert_eq!(taker.runner.latency(), (ahead as u32 + 1) * BLOCK as u32);
+    assert_eq!(taker.told().taken[0].late, 0);
+}
+
+#[test]
+fn a_render_is_on_time_from_its_start_though_the_host_works_tracks_ahead() {
+    for ahead in [0i64, 1, 20, 100] {
+        let board = Arc::new(Board::own(4));
+        let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+        let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", 1.0)];
+        let mut taker = taking(Instance::<Beside>::on(&board, &set), &sender);
+        taker.runner.set_rendering(true);
+        for k in 0..600i64 {
+            let main = taker.block(Some(k * BLOCK as i64), ramp);
+            if k >= ahead {
+                sender.block(Some((k - ahead) * BLOCK as i64), ramp);
+            }
+            // The first of the song is the send fading in.
+            if k * BLOCK as i64 > 8192 + 480 {
+                let want: Vec<f32> = main.iter().map(|x| x * 0.5).collect();
+                assert_eq!(taker.right, want, "{ahead} ahead, block {k}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_sender_that_comes_and_goes_does_not_have_a_taker_wait_longer() {
+    let board = Arc::new(Board::own(4));
+    let mut sender = Instance::<Halves>::on(&board, &[("send", 1.0)]);
+    let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", 2.0)];
+    let mut taker = taking(Instance::<Beside>::on(&board, &set), &sender);
+    taker.runner.settle();
+    let scope = taker.shared.scope();
+    for k in 0..12_000i64 {
+        taker.block(Some(k * BLOCK as i64), ramp);
+        // Rested by its host now and then, as a silent track may be.
+        if k / 1000 % 2 == 0 {
+            sender.block(Some(k * BLOCK as i64), ramp);
+        }
+        taker.tend();
+        assert!(!scope.restart_due(), "block {k}");
+    }
+    assert_eq!(taker.runner.latency(), BLOCK as u32);
+}
+
+#[test]
+fn a_sound_that_is_held_back_takes_its_notes_and_its_place_in_the_song_with_it() {
+    let board = Arc::new(Board::own(4));
+    let set = [("key", 1.0), ("key_sent", 1.0), ("key_wait", 2.0)];
+    let mut taker = Instance::<Beside>::on(&board, &set);
+    taker.runner.settle();
+    taker.runner.push(Event {
+        offset: 10,
+        data: [0x90, 60, 100],
+    });
+    taker.block(Some(1000), ramp);
+    assert!(taker.notes.is_empty(), "not before its sound");
+    assert_eq!(taker.runner.meters()[0] * PLACES, 1000.0 - BLOCK as f64);
+    taker.block(Some(1000 + BLOCK as i64), ramp);
+    let came: Vec<u32> = taker.notes.iter().map(|e| e.offset).collect();
+    assert_eq!(came, [10]);
 }

@@ -376,6 +376,30 @@ fn a_latency_that_follows_a_setting_is_asked_for_and_then_told() {
 }
 
 #[test]
+fn a_sidechain_that_is_waited_for_has_the_host_told_how_long() {
+    let (sent, wait) = (kit::send::SEND_IDS + 0x80, kit::send::SEND_IDS + 0x90);
+    let ramp: Vec<f32> = (1..=256).map(|i| i as f32).collect();
+    let sound = [ramp.clone(), ramp.clone()];
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    host.set(sent, 1.0);
+    host.set(wait, 1.0);
+    host.block(64);
+    host.block(64);
+    assert_eq!(host.restarts_asked(), 1);
+    assert_eq!(host.restart(), 64, "a block");
+    let out = host.render(&sound, 256, 64);
+    assert_eq!(out[0][64..], ramp[..192]);
+
+    // Set to wait in a render alone, only a render is later.
+    host.set(wait, 0.5);
+    host.block(64);
+    assert_eq!(host.restarts_asked(), 2);
+    assert_eq!(host.restart(), 0);
+    host.offline(true);
+    assert_eq!(host.restart(), 8192 + 5);
+}
+
+#[test]
 fn a_saved_latency_is_asked_for_when_restored_into_a_running_plugin() {
     let mut host = Host::load::<Follows>(48_000.0, 64);
     host.set(20, 0.4);

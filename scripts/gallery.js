@@ -278,7 +278,11 @@ PARAMS.push(
     })),
   list(920, 'key_sent', 'Sidechain source', ['Routed', 'Sent'],
     'Whether the sidechain is the track the host routes or one sent by ' +
-    'another of our plugins')
+    'another of our plugins'),
+  list(921, 'key_wait', 'Wait for a sent sidechain',
+    ['Never', 'In a render', 'Always'],
+    'Holds the sound back until what is sent is there, so the two are on ' +
+    'time whichever the host runs first. The host is told how long')
 )
 
 // Whose sound goes where, as `bridge::sends` tells it.
