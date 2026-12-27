@@ -142,7 +142,7 @@ The meters beside them are the peak levels of the **Mid** and the **Side**.
 
 Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. It is only read. The round button before it opens the Stereo sheet, which draws left against right and has the levels of the middle and the sides. Under it **Leans** says which side is louder and by how much, over the same third of a second: L 2.0 is the left by 2 dB. The ends of its line are 12 dB, and the number goes on past them.
 
-**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all. **Steep**, under it in the Stereo sheet, has the sides fall away twice as fast, 24 dB an octave in place of 12: less of the bass is left on them below that pitch, and less is taken from what is just above it.
+**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all. **Steep**, under it in the Stereo sheet, which a host lists as **Sides slope**, has the sides fall away twice as fast, 24 dB an octave in place of 12: less of the bass is left on them below that pitch, and less is taken from what is just above it.
 
 ## Troubleshooting
 

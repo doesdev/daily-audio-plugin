@@ -60,7 +60,7 @@ Under the pills is a line, **Alike**, that shows how alike the left and the righ
 
 **Sides from**, from 0 to 300 Hz, takes the sides away below that pitch, so the bass is in the middle alone. A cutting lathe wants that, a club's system wants it, and a mix often sounds firmer for it. At 0 it is **Off**.
 
-The sides fall away gently, 12 dB for every octave below. **Steep**, under Sides from in the Stereo sheet, has them fall twice as fast, 24 dB an octave: an octave below, less than a third of what the gentle slope leaves is left, and just above the pitch less is taken. Take the gentle one to tidy a mix, and the steep one when the bass has to be out of the sides and the low middle has to stay.
+The sides fall away gently, 12 dB for every octave below. **Steep**, under Sides from in the Stereo sheet, which a host lists as **Sides slope**, has them fall twice as fast, 24 dB an octave: an octave below, less than a third of what the gentle slope leaves is left, and just above the pitch less is taken. Take the gentle one to tidy a mix, and the steep one when the bass has to be out of the sides and the low middle has to stay.
 
 It is done so that the picture does not turn: taking the bass off the sides with an ordinary filter would shift them against the middle and blur where things sit. Here the middle is shifted to match, and loses none of its level.
 

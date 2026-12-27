@@ -141,7 +141,7 @@ The round button before that line opens the Stereo sheet: left against right, **
 
 ![The Stereo sheet, in the light theme](images/stereo.png)
 
-**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all. **Steep**, under it in the Stereo sheet, has the sides fall away twice as fast, 24 dB an octave in place of 12: less of the bass is left on them below that pitch, and less is taken from what is just above it. On a bass line, set it to keep the note's lowest harmonics centred while the upper ones are cut. Rendered to a file with **When rendering** at Best it is done with no turn of phase, which adds latency to the render that your host accounts for; it is decided when the render starts.
+**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all. **Steep**, under it in the Stereo sheet, which a host lists as **Sides slope**, has the sides fall away twice as fast, 24 dB an octave in place of 12: less of the bass is left on them below that pitch, and less is taken from what is just above it. On a bass line, set it to keep the note's lowest harmonics centred while the upper ones are cut. Rendered to a file with **When rendering** at Best it is done with no turn of phase, which adds latency to the render that your host accounts for; it is decided when the render starts.
 
 The input's own sides, if it has any, pass through as they came, as late as the rest: the cut and the colours are made from the middle.
 
