@@ -7,8 +7,9 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, choice, foot, TRAIL, COIL_BELL
+  value, foot, TRAIL, COIL_BELL
 } from './kit/kit.js'
+import { soundOf, soundOr, soundPick } from './kit/sound.js'
 import {
   FLATTEST, SHARPEST, heightOf, nameOf, said, saidShort, stretchesOf
 } from './wound.js'
@@ -184,6 +185,43 @@ const PRESETS = [
     name: 'Still: no bend at all',
     tags: ['Clean'],
     values: { coil_drive: 0 }
+  },
+  {
+    name: 'Gong that leans on the chord',
+    tags: ['Large', 'Follows'],
+    values: { own: true, coil_drive: 35, ring: 8, release: 1.2 },
+    holds: 'Gong',
+    brings: 'gong'
+  },
+  {
+    name: 'Glasses in one hand',
+    tags: ['Bright', 'Keys'],
+    values: { own: true, coil_drive: 30, ring: 5, mallet: 0.8 },
+    holds: 'Glass',
+    brings: 'glass'
+  },
+  {
+    name: 'Blocks that yelp',
+    tags: ['Drums'],
+    values: {
+      own: true, coil_drive: 50, ring: 0.9, mallet: 0.6, release: 0.3
+    },
+    holds: 'Wood',
+    brings: 'wood'
+  },
+  {
+    name: 'A choir pulled sharp',
+    tags: ['Voice', 'Follows'],
+    values: { own: true, coil_drive: 40, ring: 6, mallet: 2, release: 0.8 },
+    holds: 'Voice',
+    brings: 'voice'
+  },
+  {
+    name: 'Strings over a full core',
+    tags: ['Keys'],
+    values: { own: true, coil_drive: 35, ring: 4, coil_iron: 30 },
+    holds: 'String',
+    brings: 'string'
   }
 ]
 
@@ -198,7 +236,7 @@ const DRAWN_Q = 6
 const coilOf = () => () =>
   ({ shape: COIL_BELL, hz: A3, gain: LIFT_DB, q: DRAWN_Q })
 
-const view = (ui) => [
+const view = (ui, sound) => [
   glass(
     header(ui, { note: 'Struck coils that bend each other' }),
     stage(
@@ -225,10 +263,12 @@ const view = (ui) => [
         ? value(handle, { ui, bipolar: true })
         : value(handle, { ui })
     }),
-    foot(ui, choice(ui.p.body, { ui })))
+    foot(ui, ...soundOr(ui, sound, ui.p.body, ui.p.own),
+      soundPick(ui, sound)))
 ]
 
 mount((ui) => {
   ui.coilBand = coilOf(ui)
-  return view(ui)
+  // A sound let go of is one to strike.
+  return view(ui, soundOf(ui, { takes: () => [[ui.p.own, 1]] }))
 }, { presets: PRESETS })

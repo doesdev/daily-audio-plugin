@@ -3049,14 +3049,16 @@ dependencies = [
 
 [[package]]
 name = "wound-bells"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "kit",
  "kit-clap",
  "kit-dsp",
+ "kit-sound",
  "kit-test",
  "kit-vst3",
  "kit-webui",
+ "serde_json",
 ]
 
 [[package]]

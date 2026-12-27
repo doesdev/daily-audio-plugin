@@ -130,7 +130,7 @@ The line-up as it stands, by `tools` in each `benchmark.json`:
 | Hindsight | yes | yes | no | no | no | no | no | no | yes | no | no | yes | no | yes | yes | no |
 | Brimful | yes | yes | no | no | no | no | yes | no | yes | no | no | own | yes | own | no | no |
 | Lamina | yes | yes | no | no | yes | yes | yes | no | yes | no | no | yes | no | no | yes | no |
-| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no | no | next |
+| Wound Bells | no | no | no | no | no | yes | no | no | no | no | yes | yes | no | no | no | yes |
 | Inrush | no | no | no | no | no | yes | no | no | no | no | no | yes | no | no | no | next |
 | Kindling | no | no | no | yes | no | yes | no | no | no | no | no | yes | no | no | no | no |
 | Cleave | yes | yes | yes | yes | yes | yes | yes | yes | yes | no | no | yes | no | no | yes | no |

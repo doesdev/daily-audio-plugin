@@ -1,6 +1,6 @@
 [package]
 name = "wound-bells"
-version = "0.4.0"
+version = "0.5.0"
 description = "Struck coils on one core, which bend each other's pitch"
 edition.workspace = true
 license.workspace = true
@@ -20,12 +20,18 @@ path = "examples/spec.rs"
 name = "wound-bells-demo"
 path = "examples/demo.rs"
 
+[[example]]
+name = "wound-bells-scenes"
+path = "examples/scenes.rs"
+
 [dependencies]
 kit = { workspace = true }
 kit-dsp = { workspace = true }
+kit-sound = { workspace = true }
 kit-vst3 = { workspace = true }
 kit-clap = { workspace = true }
 kit-webui = { workspace = true }
 
 [dev-dependencies]
 kit-test = { workspace = true }
+serde_json = "1"
