@@ -459,6 +459,10 @@ pub struct Clips {
     pub shut: u64,
 }
 
+/// How much of each step of pitch is on the sides, the bands under it,
+/// and what was there before a guard, where one works.
+pub type Spread<'a> = (&'a [i32], &'a [Band], Option<&'a [i32]>);
+
 /// The sound itself: the latest samples that came in and went out,
 /// oldest first, at `rate`, each mixed to one channel, and `side`,
 /// half of what the left going out has that the right has not: the
@@ -485,7 +489,7 @@ pub fn signal(
     apart: &[f32],
     alike: Option<[f32; 2]>,
     clipped: Clips,
-    spread: Option<(&[i32], &[Band], Option<&[i32]>)>,
+    spread: Option<Spread>,
     followed: Option<&[i32]>,
     around: &[(&str, [Vec<i32>; 2])],
 ) -> String {

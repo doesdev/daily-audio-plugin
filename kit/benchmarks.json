@@ -1547,25 +1547,34 @@
     {
       "id": "pitch-stillness",
       "what": "Telling a held note from a moving one as it plays, to steer an effect by it",
-      "covers": [],
+      "covers": [
+        "stands"
+      ],
       "leaders": [
         {
           "who": "Blue Cat Audio AcouFiend",
-          "does": "Brings in its simulated feedback as soon as it detects that a sustained note or chord is played, with a Pitch sensitivity that makes the feedback disappear when a note is bent (higher) or follow the notes through slides (lower), an Attack sensitivity for plucks, a Threshold of level under which it goes, and Fade In and Fade Out times",
+          "does": "Brings in its feedback as soon as a sustained note or chord is played, and takes it away by a Pitch sensitivity (vibrato, bends), an Attack sensitivity (plucks) and a Threshold in dB, over a Fade In and a Fade Out; the two sensitivities have no unit, and it lights when the feedback is on",
           "source": "https://www.bluecataudio.com/Doc/Product_AcouFiend/"
         }
       ],
-      "ours": "kit_dsp::Stillness reads kit_dsp::Pitch's readings into a stillness from 0 to 1: it grows along a straight line over Settle while the pitch stays within Steady cents of a middle that drifts slower than any vibrato, falls over Let go when it moves, with no step, and does as In rests says through a rest (keep, count as held, count as moving). Settle, Let go and Steady are times and cents a person sets, where AcouFiend's sensitivities are unitless.",
-      "verdict": "under",
-      "gap": "It hears pitch alone: a note struck again at the same pitch counts as held, where AcouFiend has an Attack sensitivity for plucks; and it hears one voice, so a chord is read by whichever note YIN finds.",
-      "next": "An onset reading that lets a new hit at the same pitch start the count again, when a plugin on it is played on a plucked or struck instrument and a person says the held count is wrong there.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Stillness reads kit_dsp::Pitch's readings into a stillness from 0 to 1: it grows along a straight line over Settle while the pitch stays within Steady cents of a middle that drifts slower than any vibrato, falls over Let go when it moves, with no step, and does as In rests says through a rest (keep, count as held, count as moving). Settle, Let go and Steady are times and cents a person sets, where AcouFiend's sensitivities are unitless. kit_dsp::StillPitch puts the two together with what neither hears. A note struck again on the pitch it had can start again, where it comes up by as many dB as a person says over the most it had been in the last tenth of a second, so the beating of a chord and a tremolo are no strikes. A chord can be listened for in place of a note: it is held while most of what sounds stays where it was, a note put on top of it leaves it held, and another chord lets it go though the two share a note. Every one of its settings is in ms, cents or dB. A chord is told about a tenth of a second behind, since a frame of it has to have sounded, and what a page draws of a phrase at rest is of one note.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a_held_note_grows_still_over_settle_and_a_new_note_lets_go",
         "letting_go_falls_with_no_step",
         "a_rest_keeps_counts_as_held_or_counts_as_moving_as_asked",
         "vibrato_inside_steady_is_held_and_wider_vibrato_is_moving",
-        "an_unsure_reading_is_no_note"
+        "an_unsure_reading_is_no_note",
+        "a_note_struck_again_on_its_pitch_starts_the_count_again_when_asked",
+        "the_beating_of_a_chord_and_a_tremolo_are_no_strikes",
+        "a_chord_that_rings_is_held_and_another_lets_it_go",
+        "a_note_put_on_top_of_a_chord_leaves_it_held",
+        "a_chord_that_slides_is_moving_and_one_that_wavers_is_held",
+        "when_a_chord_stops_in_rests_says_what_follows",
+        "as_it_comes_it_is_the_pitch_and_the_stillness_to_the_bit",
+        "a_note_struck_again_and_a_chord_are_told_as_asked",
+        "what a held note is listened for by is said on its pill and chosen in its panel"
       ]
     },
     {

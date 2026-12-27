@@ -138,6 +138,18 @@ impl Pitch {
     /// yet. It changes about every 5 ms and stands between.
     #[inline]
     pub fn next(&mut self, x: f32) -> Option<PitchRead> {
+        self.hear(x).0
+    }
+
+    /// The rate the reading is made at.
+    pub(crate) fn read_rate(&self) -> f32 {
+        self.rate
+    }
+
+    /// As `next`, with the sample it was given for that rate, on the one
+    /// in every few that makes one.
+    #[inline]
+    pub(crate) fn hear(&mut self, x: f32) -> (Option<PitchRead>, Option<f32>) {
         let kept = match self.factor {
             1 => Some(x),
             _ => {
@@ -155,7 +167,7 @@ impl Pitch {
         if let Some(sample) = kept {
             self.take(sample);
         }
-        self.read
+        (self.read, kept)
     }
 
     fn take(&mut self, sample: f32) {

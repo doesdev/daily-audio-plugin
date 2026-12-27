@@ -178,6 +178,46 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+/* What an effect steered by a held note listens for: the pill that says
+   it, with a dot where a note struck again starts again, and its panel. */
+.kit-stands {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+}
+.kit-stands .kit-icon { width: 12px; height: 12px; }
+.kit-stands[data-on='true']::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.kit-pop.kit-stands-panel {
+  gap: 14px;
+  width: max-content;
+  padding: 14px 16px 16px;
+  overflow: visible;
+}
+.kit-stands-panel .kit-title { color: var(--g-soft); }
+.kit-stands-panel .kit-option {
+  height: var(--target);
+  padding: 0 14px;
+  border: 1px solid var(--g-edge);
+  border-radius: calc(var(--target) / 2);
+  font-size: 13px;
+}
+.kit-stands-panel .kit-option[aria-pressed='true'] {
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+}
+
 /* Play and record, for a product that keeps time of its own. */
 /* The tempo and the place in the song: numbers that change where they
    stand, so nothing beside them moves. */

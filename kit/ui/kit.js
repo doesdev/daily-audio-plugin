@@ -4710,6 +4710,7 @@ const HOW = 'Drag a number to change it. Shift for fine. Double-click it ' +
 // that the whole of it will not go in two lines at any size.
 const HOW_SHORT = 'Drag a number to change it. Shift for fine. ' +
   'Double-click to type one.'
+const HOW_LEAST = 'Drag a number. Double-click to type one.'
 
 export const foot = (ui, ...children) => {
   const what = h('b.kit-hint-what')
@@ -4718,14 +4719,14 @@ export const foot = (ui, ...children) => {
   // Its box is two lines and stays two lines: a longer text is drawn
   // smaller, so pointing at a control never moves anything.
   // At rest it says how the controls work: in full where that fits
-  // at the smallest size, and in fewer words where it does not, so
+  // at the smallest size, and in fewer and fewer words where not, so
   // it never ends in an ellipsis.
   const rest = () => {
-    about.textContent = HOW
-    fitText(line)
-    if (line.scrollHeight <= line.clientHeight + 1) return
-    about.textContent = HOW_SHORT
-    fitText(line)
+    [HOW, HOW_SHORT, HOW_LEAST].some((how) => {
+      about.textContent = how
+      fitText(line)
+      return line.scrollHeight <= line.clientHeight + 1
+    })
   }
   ui.hint = (title, text) => {
     what.textContent = title ?? ''
@@ -10573,6 +10574,41 @@ const followPanel = (ui, { own = '' } = {}) => () => {
       pill('Done', false, closePanel, '.kit-done')),
     body
   ]
+}
+
+// What counts as standing still, for an effect steered by it
+// (`kit_dsp::StillPitch`, `kit::hears` and `kit::struck`): the pills of
+// its In rests, and beside them one that says what it listens for and
+// opens the two choices.
+export const stands = (ui) => {
+  const { rests, hears, struck } = ui.p
+  const said = h('span')
+  const panel = h('div.kit-pop.kit-stands-panel', {
+    role: 'dialog', 'aria-label': 'What it listens for'
+  }, choice(hears, { ui, title: hears.row.title }),
+  choice(struck, { ui, title: struck.row.title }))
+  let close = null
+  const pill = h('button.kit-option.kit-stands', {
+    type: 'button',
+    'aria-haspopup': 'dialog',
+    'aria-expanded': 'false',
+    'aria-label': 'What it listens for',
+    onclick: () => {
+      if (close) return close()
+      close = floated(panel, pill, { closed: () => { close = null } })
+      panel.querySelector('[aria-pressed="true"]')?.focus()
+    }
+  }, said, icon('chevron'))
+  const show = () => {
+    said.textContent = hears.row.choices[Math.round(hears.plain)]
+    pill.dataset.on = String(struck.plain > 0)
+  }
+  hears.on(show)
+  struck.on(show)
+  show()
+  return [choice(rests, { ui }), helped(pill, 'What it listens for',
+    'One note, or chords, and whether a note struck again on the same ' +
+    'pitch starts again. A dot says that one does.')]
 }
 
 // The Sidechain switch of a foot, and set inside it the round button

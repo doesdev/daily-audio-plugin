@@ -324,6 +324,40 @@ pub const fn sides_makeup(id: u32) -> Param {
 /// The key of how much of what that guard takes the middle gets.
 pub const SIDES_MAKEUP: &str = "sides_makeup";
 
+/// For an effect steered by how still what it hears is standing
+/// (`kit_dsp::StillPitch`): whether it listens for one note or for all
+/// that sound at once. The choices are `HEARS_ONE` and `HEARS_CHORDS`, in
+/// that order. The editor's place for it, and for `struck`, is its foot,
+/// beside In rests (`stands` in the page's kit).
+pub const fn hears(id: u32) -> Param {
+    list(id, HEARS, "Hears", "Stillness", &["One note", "Chords"], 0).about(
+        "One note is told by its pitch. Chords are held while most of what sounds stays where it is",
+    )
+}
+
+/// The key of that choice.
+pub const HEARS: &str = "hears";
+
+/// With it, whether a note struck again on the pitch it had is one held
+/// on or one that starts again, and how much louder it must come for that:
+/// `kit_dsp::STRIKES_DB`, in its order.
+pub const fn struck(id: u32) -> Param {
+    list(
+        id,
+        STRUCK,
+        "Struck again",
+        "Stillness",
+        &["Holds on", "12 dB", "6 dB", "3 dB"],
+        0,
+    )
+    .about(
+        "How much louder than it had been a note must come to count as a new one on the same pitch",
+    )
+}
+
+/// The key of that choice.
+pub const STRUCK: &str = "struck";
+
 /// For an effect with a sidechain (`Plugin::KEY_IN`): whether what it
 /// follows is its own input or the sidechain. Off by default, since a
 /// host hands an unrouted sidechain over as silence.

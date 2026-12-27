@@ -88,6 +88,12 @@ export const PARAMS = [
     'Over this the effect does not listen', { skew: 4 }),
   list(73, 'key_hear', 'Hear followed', ['Off', 'On'],
     'Plays what the effect follows, in place of what it makes'),
+  list(93, 'rests', 'In rests', ['Keep', 'Held', 'Moving'],
+    'What a rest does to it'),
+  list(94, 'hears', 'Hears', ['One note', 'Chords'],
+    'What must stand still'),
+  list(95, 'struck', 'Struck again', ['Holds on', '12 dB', '6 dB', '3 dB'],
+    'How much louder a note must come to start again on its pitch'),
   list(17, 'match', 'Match', ['Off', 'On'],
     'Holds how loud it goes out to how loud it came in'),
   range(18, 'balance', 'Balance', [-100, 100, 0], '%',
@@ -902,6 +908,12 @@ export const SCENES = [
   },
   { name: 'bypassed', steps: [['click', '.kit-power'], ['away']] },
   { name: 'groups', page: 'groups' },
+  {
+    name: 'stands',
+    page: 'stands',
+    steps: [['click', '.kit-stands'],
+      ['click', '.kit-stands-panel .kit-option:nth-child(2)']]
+  },
   { name: 'levels', page: 'levels', steps: [['drag', '.kit-rings', 40]] },
   {
     name: 'levels-apart',

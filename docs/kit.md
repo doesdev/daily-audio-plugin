@@ -269,7 +269,9 @@ What it leaves out is left for the plugin that needs it: hearing a note the inst
 
 ### How still the pitch is
 
-`kit_dsp::Stillness::new(rate)`, `set(settle_ms, let_go_ms, steady_cents, rests)` once a block, and `next(reading)` each sample with the latest of `Pitch` give how still the pitch is, from 0 (it has just moved) to 1 (one note has held for Settle). Vibrato and a slow drift inside Steady count as held; a new note falls toward 0 over Let go, with no step. In rests is `REST_KEEP`, `REST_HELD` or `REST_MOVING`. A plugin that has it gives its settings the keys `settle`, `let_go`, `steady` and `rests`, so two linked plugins mean the same by them. It hears pitch alone: a note struck again on the same pitch counts as held.
+`kit_dsp::Stillness::new(rate)`, `set(settle_ms, let_go_ms, steady_cents, rests)` once a block, and `next(reading)` each sample with the latest of `Pitch` give how still the pitch is, from 0 (it has just moved) to 1 (one note has held for Settle). Vibrato and a slow drift inside Steady count as held; a new note falls toward 0 over Let go, with no step. In rests is `REST_KEEP`, `REST_HELD` or `REST_MOVING`. A plugin that has it gives its settings the keys `settle`, `let_go`, `steady` and `rests`, so two linked plugins mean the same by them. It hears pitch alone.
+
+A plugin does not put the two together itself: `kit_dsp::StillPitch::new(rate, lowest_hz, highest_hz)` has both, with a note struck again on its pitch and a chord. Once a block, `set` as above and `listen(block.choice(HEARS), block.choice(STRUCK))` for the kit's two settings, `kit::hears` and `kit::struck`, which change nothing where they rest; each sample, `next(sound)` gives the stillness, and `pitch()` the note for a picture. Its place in the editor is `...stands(ui)` in the foot: the pills of In rests, and one that says what is listened for and opens both choices.
 
 ### Moving pitch
 

@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **An effect steered by a held note can listen for chords,** and take a note struck again on the same pitch as a new one. `kit_dsp::StillPitch` does it, with `kit::hears`, `kit::struck` and `stands(ui)` in the foot. Stillroom, Stillglow and Stillwide have it, and sound as they did until it is asked for.
+- A foot with little room left says how the controls work in fewer words again, whole, where it used to stop part way.
 - **Drop a theme's file on any editor** and it is kept with your own and put on.
 - **The Stereo sheet remembers further:** a faint line stays round all the sound has done since you opened it, and given the whole window each of its five bands says the furthest it went in the last ten seconds under where it is now. Settings chooses how far back **Alike** and **Leans** look, from a tenth of a second to three.
 - **The In and Out meters show the average as well as the peak:** a small mark in each bar is how loud it is over a third of a second, so how far the peaks stand over it is seen.

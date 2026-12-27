@@ -1122,6 +1122,26 @@ test('a theme let go of on an editor is kept and put on, or said not to be one',
   })
 })
 
+test('what a held note is listened for by is said on its pill and chosen in its panel', async (assert) => {
+  const pill = '.kit-stands'
+  const press = (n, row) =>
+    `.kit-stands-panel > :nth-child(${row}) .kit-option:nth-child(${n})`
+  const dot = `document.querySelector('${pill}').dataset.on`
+  await onGallery('stands', [], async (tab) => {
+    assert.is(await text(tab, pill), 'One note')
+    assert.is(await tab.evaluate(dot), 'false')
+    await click(tab, pill)
+    await click(tab, press(2, 1))
+    await click(tab, press(3, 2))
+    // The pill says both with the panel open, and it stays open.
+    assert.is(await text(tab, pill), 'Chords')
+    assert.is(await tab.evaluate(dot), 'true')
+    assert.true(await has(tab, '.kit-stands-panel'))
+    await click(tab, pill)
+    assert.false(await has(tab, '.kit-stands-panel'))
+  })
+})
+
 test('how far back the stereo readings look is chosen in Settings and told to the plugin', async (assert) => {
   const told = "window.posted.filter(({ type }) => type === 'look-back')"
   await onGallery('tone', [], async (tab) => {

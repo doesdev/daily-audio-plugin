@@ -171,6 +171,8 @@ On 18 December 2026 that block stopped a check: on CI's Windows machine Cleave, 
 
 The room is no longer the cost to chase: the velvet feedback matrix `docs/reverb.md` names was wanted to halve it, and it is under half already. The pitch reading's worst block is no longer near the line either; spreading one reading's sums over the samples of the 5 ms before it would bring it down again, if a plugin needs a lower note.
 
+Listening for a chord, or for a note struck again (`kit_dsp::StillPitch`), measured on 27 December 2026 in a release build on a current Windows machine with other builds running: from G2, 0.16% of a core for one note at 48 kHz, 0.18% with strikes told and 0.35% for chords; 0.22, 0.23 and 0.42% at 96 kHz, where the worst block of 16 took 14% of its length for chords and 7% for one note. The frames a chord is read in are made of what the pitch reading had already brought down to 24 kHz, so they cost the same at any rate. Print them again with `cargo test --release -p kit-dsp what_listening_costs -- --ignored --nocapture`.
+
 ## The inductor
 
 `kit_dsp::Inductor` is 71 ns a sample: 0.34% of a core at 48 kHz for one band on one channel, with its core and steel's lag worked out twice a sample (58 ns before the lag). Through the oversampler at four times the rate that is about 1.4% a band a channel.

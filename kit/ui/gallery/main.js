@@ -8,7 +8,7 @@ import {
   slider, play, record, clock, openTask, openTasks, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
-  follows, equaliser, eitherSide, attach, sweep
+  follows, stands, equaliser, eitherSide, attach, sweep
 } from './kit/kit.js'
 import {
   dbOf, footWords, levelLane, limitPicture, takenHang, wordsAt
@@ -429,6 +429,14 @@ const PAGES = {
         value(ui.p.balance, { ui, bipolar: true }),
         value(ui.p.output, { ui, bipolar: true })),
       foot(ui, follows(ui)))
+  ],
+  stands: (ui) => [
+    glass(
+      header(ui, { note: 'Steered by a note that is held' }),
+      stage(picture(ui, curve(ui)))),
+    sheet(
+      values(value(ui.p.drive, { ui }), value(ui.p.mix, { ui })),
+      foot(ui, ...stands(ui)))
   ],
   live: (ui) => [
     glass(
