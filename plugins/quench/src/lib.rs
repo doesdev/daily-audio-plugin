@@ -45,6 +45,7 @@ pub const RENDER: usize = 21;
 pub const SLOPE: usize = 22;
 pub const SIDES_MAKEUP: usize = 23;
 pub const FILTERS: usize = 24;
+pub const PLAYED: usize = 25;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const MID: usize = 1;
@@ -251,6 +252,9 @@ pub struct Quench {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     voices: Vec<Voice>,
     sustain: bool,
     halves: MidSide,
@@ -276,8 +280,9 @@ impl Voice {
 }
 
 impl Quench {
-    fn settings(block: &Block, rendering: bool) -> Settings {
-        let quality = quality(block.choice(OVERSAMPLING), block.choice(RENDER), rendering);
+    fn settings(block: &Block, rendering: bool, played: bool) -> Settings {
+        let quality = quality(block.choice(OVERSAMPLING), block.choice(RENDER), rendering)
+            .as_rendered(played);
         Settings {
             shape: TubeShape {
                 stage: block.choice(TUBE_STAGE),
@@ -443,6 +448,7 @@ impl Plugin for Quench {
         kit::sides_slope(27),
         kit::sides_makeup(28),
         kit::filters(29),
+        kit::play_best(30),
     ];
 
     const METERS: &'static [Param] = &[
@@ -468,6 +474,7 @@ impl Plugin for Quench {
             rate: 48_000.0,
             rendering: false,
             soon: false,
+            played: false,
             voices: Vec::new(),
             sustain: false,
             halves: MidSide::new(48_000.0),
@@ -484,16 +491,18 @@ impl Plugin for Quench {
 
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let filters = Filters::of(self.rendering, self.soon);
+        let filters = Filters::of(self.rendering || self.played, self.soon);
         self.voices = (0..VOICES).map(|i| Voice::new(rate, filters, i)).collect();
         self.sustain = false;
         self.halves = MidSide::new(rate);
@@ -518,7 +527,7 @@ impl Plugin for Quench {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let s = Self::settings(block, self.rendering);
+        let s = Self::settings(block, self.rendering, self.played);
         let output = db_to_gain(block.value(OUTPUT));
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
@@ -530,7 +539,8 @@ impl Plugin for Quench {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let rate = self.rate;
         // How fast a released note's valve lets go, a sample at a time.
         let letting = (-6.9 / (s.release_s * rate)).exp() as f64;

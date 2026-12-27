@@ -37,6 +37,7 @@ pub const BYPASS: usize = 10;
 pub const OVERSAMPLING: usize = 11;
 pub const RENDER: usize = 12;
 pub const FILTERS: usize = 13;
+pub const PLAYED: usize = 14;
 // Indexes into METERS: the level, how full the fullest core is, then
 // each voice's flux: where its swing is centred, how far it swings,
 // and its key.
@@ -452,6 +453,9 @@ pub struct Inrush {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     render_best: bool,
     bank: Oversampled<Bank>,
     voices: [Voice; VOICES],
@@ -659,6 +663,7 @@ impl Plugin for Inrush {
         kit::oversampling(11),
         kit::render_quality(12),
         kit::filters(39),
+        kit::play_best(40),
     ];
 
     const METERS: &'static [Param] = &[
@@ -701,6 +706,7 @@ impl Plugin for Inrush {
             rate: 48_000.0,
             rendering: false,
             soon: false,
+            played: false,
             render_best: true,
             bank: Oversampled::new(48_000.0, false, Bank::new(48_000.0)),
             voices: [Voice::default(); VOICES],
@@ -722,6 +728,7 @@ impl Plugin for Inrush {
     // decides how late a render is.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
         self.render_best = render.round() as usize == 0;
     }
@@ -729,13 +736,14 @@ impl Plugin for Inrush {
     fn latency_key(settings: &[f64]) -> u32 {
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * ((render.round() as usize == 0) as u32) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * ((render.round() as usize == 0) as u32) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let steep = self.rendering && self.render_best;
+        let steep = self.played || self.rendering && self.render_best;
         self.bank = Oversampled::new(
             rate,
             Filters::of(steep, self.soon && !self.rendering),
@@ -772,7 +780,8 @@ impl Plugin for Inrush {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let settle = 1.0 / s.settle_s.max(1e-3);
         let (plates, release_s) = (s.plates, s.release_s);
         self.bank.each(|bank| {

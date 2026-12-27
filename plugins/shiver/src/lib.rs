@@ -41,6 +41,7 @@ pub const KEY_FROM: usize = 35;
 pub const KEY_TO: usize = 36;
 pub const KEY_HEAR: usize = 37;
 pub const FILTERS: usize = 38;
+pub const PLAYED: usize = 39;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -208,6 +209,9 @@ pub struct Shiver {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // One valve and one wire a side. Each valve runs at whatever rate
     // keeps what it adds from folding back, and comes out late by a
     // fixed count, so what it is mixed with waits that long too.
@@ -300,6 +304,7 @@ impl Plugin for Shiver {
         kit::key_to(39),
         kit::key_hear(40),
         kit::filters(41),
+        kit::play_best(42),
     ];
 
     // A sidechain: another track can shake the wire.
@@ -331,6 +336,7 @@ impl Plugin for Shiver {
             follow: Follow::new(rate),
             rendering: false,
             soon: false,
+            played: false,
             valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
             needs: [Need::new(rate); 2],
             wires: [Wire::new(rate); 2],
@@ -358,6 +364,7 @@ impl Plugin for Shiver {
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -365,7 +372,8 @@ impl Plugin for Shiver {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -383,7 +391,7 @@ impl Plugin for Shiver {
         self.valves = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Tube::new(rate),
             )
         });
@@ -438,7 +446,8 @@ impl Plugin for Shiver {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,

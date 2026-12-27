@@ -107,6 +107,8 @@ The pill at the right of the row is the part of the sound the band works on: **B
 
 **Threshold** is the level where the gain starts to move, **Range** how far it moves at most and which way, **Reach** how far past the threshold the level is when it has moved all of that, and **Attack** and **Release** how fast it goes and comes back. Moves when is **Over**, which moves it as the level rises past the threshold, or **Under**, as it falls below. Whole sound, which a host lists as **Against the whole sound**, takes the level against everything else, so a loud take and a quiet one are treated alike. **Key** listens to the plugin's sidechain and not to the sound itself. While a band set so is chosen, the sidechain is drawn in the picture as a stepped line, or the picture says that it is silent. It is both sides of it together, so what is only between the two is not seen. Beside it a pill says where that comes from, for every band that listens to it (**Sidechain source** in a host's list): the track the host routes there, or another DAP plugin, picked by name, with nothing routed. On the picture, a faint line is where the band was set, a dotted one where it goes at most, and the curve is where it is now. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
+The same list has two that need no other track at all. **A pulse at the tempo** beats with your song while it plays: pick how far apart the beats are, from a bar to a 1/16T, on the beat or off it, and then how much of the way to the next one each lasts. **Notes played to it** sounds for as long as a note is held, as hard as it was played: send MIDI to Kit EQ in your host. Either can be filtered and heard like any other sidechain. **How loud it is taken**, in the list, turns what is taken up or down by as much as 24 dB, wherever it comes from. In a host's list that is **Sidechain level**. Given the whole window (the button by Done) the sheet has it as a number too.
+
 ### Phase
 
 The pill on the header says how the equaliser runs. **Phase** is **As filters**, with no latency, or **Linear**, where every pitch is equally late and the curve is exactly as drawn to the top.
@@ -172,7 +174,7 @@ A band a host switches on appears on the picture; the bands are counted there fr
 
 **A band will not follow the level.** Only a bell, a shelf or a tilt can.
 
-**Key does nothing.** Route a track to the plugin's sidechain in your host first, or pick a DAP plugin to take from in the pill beside Key.
+**Key does nothing.** Route a track to the plugin's sidechain in your host first, or pick what it takes in the pill beside Key: another DAP plugin, a pulse at the tempo, or the notes played to it (send MIDI to Kit EQ in your host). A pulse beats only while the song plays. **How loud it is taken**, in the same list, turns it up or down.
 
 ## Sending
 

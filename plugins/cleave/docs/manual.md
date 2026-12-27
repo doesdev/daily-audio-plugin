@@ -71,6 +71,8 @@ Cleave reads the pitch from the middle of the sound and listens from E2, the low
 
 Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
+The same list has two that need no other track at all. **A pulse at the tempo** beats with your song while it plays: pick how far apart the beats are, from a bar to a 1/16T, on the beat or off it, and then how much of the way to the next one each lasts. **Notes played to it** sounds for as long as a note is held, as hard as it was played: send MIDI to Cleave in your host. Either can be filtered and heard like any other sidechain. **How loud it is taken**, in the list, turns what is taken up or down by as much as 24 dB, wherever it comes from. In a host's list that is **Sidechain level**. Given the whole window (the button by Done) the sheet has it as a number too.
+
 ![The sidechain cutting, in the light theme](images/sidechain.png)
 
 #### What it follows
@@ -180,6 +182,8 @@ A valve and a core add harmonics, and pushed hard they add them high enough that
 **When rendering** is what an export to a file gets. **Best** is 16 times with finer filters and a more exact valve. **As playing** uses the Oversampling setting, and the rest are a rate by hand.
 
 **Filters**, in Settings beside them, is for playing through Cleave live. **In step**, where it starts, is Cleave as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Cleave adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
+**When playing**, beside them, is what you hear while playing. **Light**, where it starts, goes by the settings above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: sixteen times the rate whatever Oversampling says, and the steeper filters. It is heavy, and meant for a listen and not to be left on. On the machine it was measured on it took 12% of a core at 48 kHz, where Light takes 2%, and 23% at 96 kHz and 46% at 192. It is 26 samples later than In step, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
 
 **Keep as default** makes the two, as they stand, where every new Cleave starts, and sets every Cleave open in the project to match: **For Cleave**. **For every DAP plugin** does the same for all of ours that have these settings.
 

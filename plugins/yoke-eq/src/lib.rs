@@ -38,6 +38,7 @@ pub const LEVEL_LINK: usize = 23;
 /// The first of three: whether each band is there at all.
 pub const ON: usize = 24;
 pub const FILTERS: usize = 27;
+pub const PLAYED: usize = 28;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -127,6 +128,9 @@ pub struct YokeEq {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // The three bands on their core, one set a side, each run at
     // whatever rate the bend needs.
     cores: [Oversampled<Coils<BANDS>>; 2],
@@ -208,6 +212,7 @@ impl Plugin for YokeEq {
         kit::coil_on(31, "mid_on", "Middle band", "Middle"),
         kit::coil_on(32, "top_on", "Top band", "Top"),
         kit::filters(33),
+        kit::play_best(34),
     ];
 
     const METERS: &'static [Param] = &[
@@ -231,6 +236,7 @@ impl Plugin for YokeEq {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Coils::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -248,10 +254,12 @@ impl Plugin for YokeEq {
 
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
     }
 
     // The oversampler is late by the same at every rate.
@@ -265,7 +273,7 @@ impl Plugin for YokeEq {
         self.cores = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Coils::new(rate),
             )
         });
@@ -294,7 +302,8 @@ impl Plugin for YokeEq {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let coil = CoilShape {
             drive: block.value(DRIVE) / 100.0,
             size: block.value(SIZE),

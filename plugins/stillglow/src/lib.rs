@@ -48,6 +48,7 @@ pub const KEY_HEAR: usize = 38;
 pub const HEARS: usize = 39;
 pub const STRUCK: usize = 40;
 pub const FILTERS: usize = 41;
+pub const PLAYED: usize = 42;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -167,6 +168,9 @@ pub struct Stillglow {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     valves: [Oversampled<Tube>; 2],
     needs: [Need; 2],
     // What the valve is mixed with waits as long as the valve is late.
@@ -289,6 +293,7 @@ impl Plugin for Stillglow {
         kit::hears(60),
         kit::struck(61),
         kit::filters(43),
+        kit::play_best(62),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -312,6 +317,7 @@ impl Plugin for Stillglow {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -341,6 +347,7 @@ impl Plugin for Stillglow {
 
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -348,7 +355,8 @@ impl Plugin for Stillglow {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -357,7 +365,7 @@ impl Plugin for Stillglow {
         self.valves = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Tube::new(rate),
             )
         });
@@ -413,7 +421,8 @@ impl Plugin for Stillglow {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,

@@ -46,6 +46,7 @@ pub const KEY_FROM: usize = 32;
 pub const KEY_TO: usize = 33;
 pub const KEY_HEAR: usize = 34;
 pub const FILTERS: usize = 35;
+pub const PLAYED: usize = 36;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -100,6 +101,9 @@ pub struct Switchgear {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     render_best: bool,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
@@ -208,6 +212,7 @@ impl Plugin for Switchgear {
         kit::key_to(36),
         kit::key_hear(37),
         kit::filters(38),
+        kit::play_best(39),
     ];
 
     // A sidechain: another track's hits can switch this core.
@@ -230,6 +235,7 @@ impl Plugin for Switchgear {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             render_best: true,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
@@ -259,6 +265,7 @@ impl Plugin for Switchgear {
     // render is.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
@@ -272,7 +279,8 @@ impl Plugin for Switchgear {
         let bands = BandMix::read(at, MIX, BANDS).latency_ms();
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (bands * 2 + (render.round() as usize == 0) as u32) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (bands * 2 + (render.round() as usize == 0) as u32) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -280,7 +288,7 @@ impl Plugin for Switchgear {
         self.rate = rate;
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
-        let steep = self.rendering && self.render_best;
+        let steep = self.played || self.rendering && self.render_best;
         self.cores = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
@@ -341,7 +349,8 @@ impl Plugin for Switchgear {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let shape = IronShape {
             drive: block.value(IRON_DRIVE) / 100.0,
             size: block.value(IRON_SIZE),

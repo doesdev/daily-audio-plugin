@@ -29,6 +29,7 @@ pub const RENDER: usize = 13;
 pub const LEVEL_LINK: usize = 14;
 pub const BANDS: usize = 15;
 pub const FILTERS: usize = 27;
+pub const PLAYED: usize = 28;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -49,6 +50,9 @@ pub struct KitIron {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     cores: [Oversampled<Transformer>; 2],
     needs: [Need; 2],
     // What the core is mixed with waits as long as the core is late.
@@ -127,6 +131,7 @@ impl Plugin for KitIron {
         kit::band_mix(28, 5),
         kit::band_mix(29, 6),
         kit::filters(30),
+        kit::play_best(31),
     ];
 
     const METERS: &'static [Param] = &[
@@ -146,6 +151,7 @@ impl Plugin for KitIron {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Transformer::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -170,6 +176,7 @@ impl Plugin for KitIron {
 
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -177,7 +184,8 @@ impl Plugin for KitIron {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -186,7 +194,7 @@ impl Plugin for KitIron {
         self.cores = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Transformer::new(rate),
             )
         });
@@ -222,7 +230,8 @@ impl Plugin for KitIron {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let shape = IronShape {
             drive: block.value(IRON_DRIVE) / 100.0,
             size: block.value(IRON_SIZE),

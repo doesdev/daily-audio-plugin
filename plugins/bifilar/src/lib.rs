@@ -45,6 +45,7 @@ pub const GUARD: usize = 24;
 pub const SLOPE: usize = 25;
 pub const SIDES_MAKEUP: usize = 26;
 pub const FILTERS: usize = 27;
+pub const PLAYED: usize = 28;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -133,6 +134,9 @@ pub struct Bifilar {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // One coil a half, the middle's and the sides', each run at
     // whatever rate the bend needs, and always the same rate as the
     // other so that the halves are as late as each other.
@@ -226,6 +230,7 @@ impl Plugin for Bifilar {
         kit::sides_slope(32),
         kit::sides_makeup(33),
         kit::filters(34),
+        kit::play_best(35),
     ];
 
     const METERS: &'static [Param] = &[
@@ -254,6 +259,7 @@ impl Plugin for Bifilar {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             coils: std::array::from_fn(|_| Oversampled::new(rate, false, Inductor::new(rate))),
             needs: [Need::new(rate); HALVES],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -283,9 +289,12 @@ impl Plugin for Bifilar {
     // here, from the settings the render starts with.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
-        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering)
+            .as_rendered(self.played)
+            .best;
         self.guard_start = match best {
             true => (at(GUARD), choice(SLOPE)),
             false => (0.0, 0),
@@ -293,7 +302,8 @@ impl Plugin for Bifilar {
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -302,7 +312,7 @@ impl Plugin for Bifilar {
         self.coils = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Inductor::new(rate),
             )
         });
@@ -345,7 +355,8 @@ impl Plugin for Bifilar {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let coil = CoilShape {
             drive: block.value(DRIVE) / 100.0,
             size: block.value(SIZE),

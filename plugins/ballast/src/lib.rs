@@ -48,6 +48,7 @@ pub const KEY_FROM: usize = 29;
 pub const KEY_TO: usize = 30;
 pub const KEY_HEAR: usize = 31;
 pub const FILTERS: usize = 32;
+pub const PLAYED: usize = 33;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -139,6 +140,9 @@ pub struct Ballast {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // The three bands on their core, one set a side, each run at
     // whatever rate the bend needs.
     cores: [Oversampled<Coils<BANDS>>; 2],
@@ -240,6 +244,7 @@ impl Plugin for Ballast {
         kit::key_to(35),
         kit::key_hear(36),
         kit::filters(37),
+        kit::play_best(38),
     ];
 
     const METERS: &'static [Param] = &[
@@ -268,6 +273,7 @@ impl Plugin for Ballast {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Coils::new(rate))),
             needs: [Need::new(rate); 2],
             windings: [Winding::new(rate); 2],
@@ -289,10 +295,12 @@ impl Plugin for Ballast {
 
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
-        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
     }
 
     // The oversampler is late by the same at every rate.
@@ -306,7 +314,7 @@ impl Plugin for Ballast {
         self.cores = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Coils::new(rate),
             )
         });
@@ -341,7 +349,8 @@ impl Plugin for Ballast {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let coil = CoilShape {
             drive: block.value(DRIVE) / 100.0,
             size: block.value(SIZE),

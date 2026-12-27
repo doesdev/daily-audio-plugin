@@ -41,6 +41,7 @@ pub const KEY_FROM: usize = 34;
 pub const KEY_TO: usize = 35;
 pub const KEY_HEAR: usize = 36;
 pub const FILTERS: usize = 37;
+pub const PLAYED: usize = 38;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -249,6 +250,9 @@ pub struct GritIron {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     cores: [Oversampled<Transformer>; 2],
     needs: [Need; 2],
     grits: [Grit; 2],
@@ -350,6 +354,7 @@ impl Plugin for GritIron {
         kit::key_to(38),
         kit::key_hear(39),
         kit::filters(40),
+        kit::play_best(41),
     ];
 
     // A sidechain: another track's flux can fill the core the grit
@@ -378,6 +383,7 @@ impl Plugin for GritIron {
             matcher: Match::new(rate),
             rendering: false,
             soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Transformer::new(rate))),
             needs: [Need::new(rate); 2],
             grits: std::array::from_fn(|ch| Grit::new(rate, SEEDS[ch])),
@@ -400,6 +406,7 @@ impl Plugin for GritIron {
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -407,7 +414,8 @@ impl Plugin for GritIron {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -421,7 +429,7 @@ impl Plugin for GritIron {
         self.cores = std::array::from_fn(|_| {
             Oversampled::new(
                 rate,
-                Filters::of(self.rendering, self.soon),
+                Filters::of(self.rendering || self.played, self.soon),
                 Transformer::new(rate),
             )
         });
@@ -470,7 +478,8 @@ impl Plugin for GritIron {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let shape = IronShape {
             drive: block.value(IRON_DRIVE) / 100.0,
             size: block.value(IRON_SIZE),

@@ -40,6 +40,7 @@ pub const KEY_HEAR: usize = 32;
 pub const SLOPE: usize = 33;
 pub const SIDES_MAKEUP: usize = 34;
 pub const FILTERS: usize = 35;
+pub const PLAYED: usize = 36;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -304,6 +305,9 @@ pub struct ConeRider {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     cone: Cone,
     sides: Oversampled<Rider>,
     middle: Oversampled<Rider>,
@@ -394,6 +398,7 @@ impl Plugin for ConeRider {
         kit::sides_slope(37),
         kit::sides_makeup(38),
         kit::filters(39),
+        kit::play_best(40),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -427,6 +432,7 @@ impl Plugin for ConeRider {
             halves: MidSide::new(rate),
             rendering: false,
             soon: false,
+            played: false,
             cone: Cone::new(rate),
             sides: Oversampled::new(rate, false, Rider::new(rate)),
             middle: Oversampled::new(rate, false, Rider::new(rate)),
@@ -451,13 +457,16 @@ impl Plugin for ConeRider {
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
         // done with no turn of phase, which costs latency: so it is
         // decided here, from the settings the render starts with.
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
-        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering)
+            .as_rendered(self.played)
+            .best;
         self.guard_start = match best {
             true => (at(GUARD), choice(SLOPE)),
             false => (0.0, 0),
@@ -467,7 +476,8 @@ impl Plugin for ConeRider {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -487,12 +497,12 @@ impl Plugin for ConeRider {
         self.cone = Cone::new(rate);
         self.sides = Oversampled::new(
             rate,
-            Filters::of(self.rendering, self.soon),
+            Filters::of(self.rendering || self.played, self.soon),
             Rider::new(rate),
         );
         self.middle = Oversampled::new(
             rate,
-            Filters::of(self.rendering, self.soon),
+            Filters::of(self.rendering || self.played, self.soon),
             Rider::new(rate),
         );
         self.side_rings = vec![0.0; 2 * ring_of(rate)];
@@ -552,7 +562,8 @@ impl Plugin for ConeRider {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         // The cone is a filter on what pushes it, never on the sound,
         // so it is set once a block and a step in it is not heard.
         self.cone

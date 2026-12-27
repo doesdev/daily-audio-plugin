@@ -70,6 +70,8 @@ What the chain takes is read from a bus that holds, which dips under whatever th
 
 **Key 1 from** and **Key 2 from**, the pill in the foot while that bus's tab is open: where the bus comes from, the host's routing or the sound another DAP plugin sends, picked by name. In a host's list these are **Sidechain source** and **Sidechain 2 source**, each Routed or Sent. A bus sent this way has to arrive on time for its lane to be right, so send it from a plugin with one band in its Send mix. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
 
+**How loud it is taken**, in the list, turns what is taken up or down by as much as 24 dB, wherever it comes from. In a host's list that is **Sidechain level**, and **Sidechain 2 level** for the second bus. The list also has a pulse at the tempo and the notes played to it, for plugins that follow a beat. Neither is a bus to measure.
+
 **Key 1 Hear** and **Key 2 Hear**, in the foot while that bus's tab is open:
 
 - **All**, the mix as it goes out;

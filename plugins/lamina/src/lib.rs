@@ -42,6 +42,7 @@ pub const KEY_FROM: usize = 34;
 pub const KEY_TO: usize = 35;
 pub const KEY_HEAR: usize = 36;
 pub const FILTERS: usize = 37;
+pub const PLAYED: usize = 38;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -344,6 +345,9 @@ pub struct Lamina {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     irons: Box<[Oversampled<Iron>; 2]>,
     needs: [Need; 2],
     follow: Follow,
@@ -444,6 +448,7 @@ impl Plugin for Lamina {
         kit::key_to(38),
         kit::key_hear(39),
         kit::filters(42),
+        kit::play_best(43),
     ];
 
     // A sidechain: another track's flux can play the iron.
@@ -473,6 +478,7 @@ impl Plugin for Lamina {
             matcher: Match::new(rate),
             rendering: false,
             soon: false,
+            played: false,
             irons: Box::new(std::array::from_fn(|_| {
                 Oversampled::new(rate, false, Iron::new(rate))
             })),
@@ -497,6 +503,7 @@ impl Plugin for Lamina {
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
@@ -504,7 +511,8 @@ impl Plugin for Lamina {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -515,7 +523,7 @@ impl Plugin for Lamina {
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
-        let filters = Filters::of(self.rendering, self.soon);
+        let filters = Filters::of(self.rendering || self.played, self.soon);
         *self.irons = std::array::from_fn(|_| Oversampled::new(rate, filters, Iron::new(rate)));
         self.needs = [Need::new(rate); 2];
         self.follow = Follow::new(rate);
@@ -553,7 +561,8 @@ impl Plugin for Lamina {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let shape = IronShape {
             drive: block.value(IRON_DRIVE) / 100.0,
             size: block.value(IRON_SIZE),

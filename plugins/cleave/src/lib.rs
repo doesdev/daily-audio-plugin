@@ -57,6 +57,7 @@ pub const GUARD: usize = 45;
 pub const SLOPE: usize = 46;
 pub const SIDES_MAKEUP: usize = 47;
 pub const FILTERS: usize = 48;
+pub const PLAYED: usize = 49;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -131,6 +132,9 @@ pub struct Cleave {
     // Whether the filters for playing are the soonest there are, as the
     // setting stood when the plugin was last started.
     soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     valve: Box<Oversampled<Tube>>,
     core: Box<Oversampled<Transformer>>,
     needs: [Need; 2],
@@ -250,6 +254,7 @@ impl Plugin for Cleave {
         kit::sides_slope(50),
         kit::sides_makeup(51),
         kit::filters(52),
+        kit::play_best(53),
     ];
 
     // A sidechain: another track's notes can be the ones that cut.
@@ -277,6 +282,7 @@ impl Plugin for Cleave {
             rate,
             rendering: false,
             soon: false,
+            played: false,
             valve: Box::new(Oversampled::new(rate, false, Tube::new(rate))),
             core: Box::new(Oversampled::new(rate, false, Transformer::new(rate))),
             needs: [Need::new(rate); 2],
@@ -315,13 +321,16 @@ impl Plugin for Cleave {
 
     fn settle(&mut self, settings: &[f64]) {
         self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
         // done with no turn of phase, which costs latency: so it is
         // decided here, from the settings the render starts with.
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
-        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering)
+            .as_rendered(self.played)
+            .best;
         self.guard_start = match best {
             true => (at(GUARD), choice(SLOPE)),
             false => (0.0, 0),
@@ -331,7 +340,8 @@ impl Plugin for Cleave {
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
-        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -339,12 +349,12 @@ impl Plugin for Cleave {
         self.rate = rate;
         *self.valve = Oversampled::new(
             rate,
-            Filters::of(self.rendering, self.soon),
+            Filters::of(self.rendering || self.played, self.soon),
             Tube::new(rate),
         );
         *self.core = Oversampled::new(
             rate,
-            Filters::of(self.rendering, self.soon),
+            Filters::of(self.rendering || self.played, self.soon),
             Transformer::new(rate),
         );
         self.needs = [Need::new(rate); 2];
@@ -419,7 +429,8 @@ impl Plugin for Cleave {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,
