@@ -5,6 +5,7 @@
 //! two, which a picture does not show.
 
 use crate::look::Looks;
+use crate::past::Past;
 use crate::send::Sends;
 use crate::side::Reach;
 use crate::{EqSet, Learn, Links, Param, Spec};
@@ -100,6 +101,8 @@ pub struct Scope {
     pub looks: Looks,
     /// What one page of the editor leaves for the next.
     pub steps: Steps,
+    /// What every meter was while no editor was open.
+    pub past: Past,
     // The way to the plugin's own side off the audio thread, for a
     // plugin that has one: here for the reason `learn` is.
     side: OnceLock<Reach>,
@@ -257,6 +260,7 @@ impl Default for Scope {
             sends: Sends::default(),
             looks: Looks::default(),
             steps: Steps::default(),
+            past: Past::default(),
             side: OnceLock::new(),
             levels: OnceLock::new(),
             input: ring(),
@@ -297,6 +301,7 @@ impl Scope {
             spec.params.iter().any(|row| row.key == first)
         }));
         self.sends.know(spec);
+        self.past.know(spec.meters.len());
     }
 
     /// From the audio thread, once a block: what the level at `index`

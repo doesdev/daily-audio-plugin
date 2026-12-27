@@ -6,7 +6,7 @@ use crate::bridge::{self, Action};
 use crate::carried::{self, Shelves};
 use crate::choices::{self, Choice, Choices};
 use crate::drag;
-use crate::feed::{Feed, Hear, ScopeLink, said, steps};
+use crate::feed::{Feed, Hear, ScopeLink, before, said, steps};
 use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
@@ -260,6 +260,16 @@ impl Link {
             self.owes_steps.set(false);
             if let Some(left) = left {
                 self.send(&left);
+            }
+            // And what the meters were while there was no page.
+            let at = self.opened.elapsed().as_millis() as u64;
+            let was = self
+                .side
+                .borrow()
+                .as_ref()
+                .and_then(|link| before(link, at));
+            if let Some(was) = was.flatten() {
+                self.send(&was);
             }
         }
         // After the hello, so the page is there to hear it.

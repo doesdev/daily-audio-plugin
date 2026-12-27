@@ -112,6 +112,14 @@ pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
     Some(scope.steps.kept().map(|kept| bridge::steps(&kept)))
 }
 
+/// What the meters were before this page was there: nothing until there
+/// is a scope to ask, and then once.
+pub fn before(link: &ScopeLink, at: u64) -> Option<Option<String>> {
+    let link = link.borrow();
+    let scope = link.as_ref()?;
+    Some(bridge::before(&scope.past.all(), at))
+}
+
 /// Does what the page asks of MIDI learn and of linking. `learn`
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its
@@ -216,6 +224,13 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     scope.links.make_default(plugin, key, plain);
                 }
             }
+            (Some("rule"), Some(scope), _) => {
+                let rule = msg.get("name").and_then(|name| name.as_str());
+                let on = msg.get("on").and_then(|on| on.as_bool());
+                if let (Some(rule), Some(on)) = (rule.and_then(kit::Rule::called), on) {
+                    scope.links.rule(rule, on);
+                }
+            }
             (Some("hear"), Some(scope), _) => {
                 // Which equaliser, by the start of its keys, and
                 // which band of it from one; anything else is the
@@ -248,8 +263,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             }
             (
                 Some(
-                    "learn" | "forget" | "press" | "tie" | "untie" | "alone" | "default" | "hear"
-                    | "around" | "call" | "takes",
+                    "learn" | "forget" | "press" | "tie" | "untie" | "alone" | "default" | "rule"
+                    | "hear" | "around" | "call" | "takes",
                 ),
                 _,
                 _,
@@ -866,6 +881,19 @@ mod tests {
         // nothing is written.
         assert!(hear(r#"{"type":"default","id":4,"reach":"all","plain":1}"#));
         assert!(hear(r#"{"type":"default","id":4}"#));
+        // A rule given is told to the page from then on, and one that is
+        // not known, or not said to be on or off, is nothing.
+        assert_eq!(
+            told().expect("told")["everywhere"],
+            serde_json::json!({ "renders-best": false, "plays-light": false })
+        );
+        assert!(hear(r#"{"type":"rule","name":"renders-best","on":true}"#));
+        assert!(hear(r#"{"type":"rule","name":"plays-light","on":1}"#));
+        assert!(hear(r#"{"type":"rule","name":"louder","on":true}"#));
+        assert_eq!(
+            told().expect("told")["everywhere"],
+            serde_json::json!({ "renders-best": true, "plays-light": false })
+        );
         // A peer given as anything but its number in text links nothing.
         assert!(hear(r#"{"type":"tie","id":4,"peer":7}"#));
         assert!(hear(r#"{"type":"untie","id":4,"peer":7}"#));

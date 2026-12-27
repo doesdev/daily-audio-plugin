@@ -6,8 +6,8 @@
 // at. A plugin asks for them by name, as it does for kit.js.
 
 import {
-  PASTS, TRAIL, choice, clamp, columnsOf, control, h, pastShape, picture,
-  toggle
+  ALL_PAST, CLOSER, LENGTHS, TRAIL, WHOLE, choice, clamp, columnsOf, control,
+  h, pastShape, pastTo, picture, toggle, wholeOf
 } from './kit.js'
 
 // ---- how a ceiling is held
@@ -140,6 +140,62 @@ export const momentSaid = ({ came, went, took }) => {
     takenSaid(took ?? apart)]
 }
 
+const HERTZ = 30
+const slotsIn = ({ per, columns }) => per * columns
+
+// How long ago in words: to a tenth of a second under a minute, and
+// from there in minutes.
+export const backSaid = (seconds) => {
+  if (seconds < 60) return `${seconds.toFixed(1)} s back`
+  const whole = Math.round(seconds)
+  return `${Math.floor(whole / 60)} min ${whole % 60} s back`
+}
+
+// A picture that stands still, gone closer to by `by` steps, or away
+// from where it is less than none: the moment that is `back` columns
+// from its right edge stays under the pointer. `end` is how many slots
+// back that edge is, `close` which of `CLOSER` it is looked at through,
+// or null for as long as was chosen, and `kept` how many slots there
+// are. All of it is wider than the widest of these.
+export const goCloser = ({ close, end, back }, shape, by, kept) => {
+  const from = close ?? (shape.all
+    ? CLOSER.length
+    : CLOSER.findIndex(({ seconds }) => seconds === shape.seconds))
+  const to = clamp(from - by, 0, CLOSER.length - 1)
+  if (to === from || (shape.all && by < 0)) return { close, end, back }
+  const next = CLOSER[to]
+  const ago = end + back * shape.per
+  const at = clamp(Math.floor(back / shape.columns * next.columns), 0,
+    next.columns - 1)
+  const edge = clamp(ago - at * next.per, 0, Math.max(0, kept - slotsIn(next)))
+  return {
+    close: to,
+    end: edge,
+    back: clamp(Math.floor((ago - edge) / next.per), 0, next.columns - 1)
+  }
+}
+
+// The moment `far` columns further back, or on where it is less than
+// none. Past the edge the picture goes along with it, as far as there
+// is any: all of it has nowhere to go.
+export const goAlong = ({ end, back, ...rest }, shape, far, kept) => {
+  const want = back + far
+  const at = clamp(want, 0, shape.columns - 1)
+  if (shape.all) return { ...rest, end, back: at }
+  const most = Math.max(0, kept - slotsIn(shape))
+  return {
+    ...rest, end: clamp(end + (want - at) * shape.per, 0, most), back: at
+  }
+}
+
+// What the foot says of a picture that is not of both levels.
+const DRAWN = {
+  In: 'Solid: what comes in. Dashed: its mark.',
+  Out: 'Solid: what goes on. Dashed: its mark.',
+  Taken: 'Solid: what was taken, from what comes in to what goes on.'
+}
+export const drawnSaid = (shown, words) => DRAWN[shown] ?? words
+
 // ---- the DOM
 
 export const fontOf = () =>
@@ -161,8 +217,11 @@ export const wordsAt = (pen, words, x, y, opts = {}) => {
 // which is said there, each of its four parts at a place and a size of
 // its own, so that going from one moment to the next moves none of them.
 const PARTS = [0, 0.32, 0.53, 0.75, 1]
-export const footWords = (pen, words) => {
+export const footWords = (pen, said) => {
   const { ctx, height } = pen
+  const words = pen.lanes?.some(({ count }) => count)
+    ? drawnSaid(pen.shown, said)
+    : said
   const width = pen.footRoom ?? pen.width
   const read = pen.reading?.()
   ctx.textBaseline = 'alphabetic'
@@ -227,11 +286,25 @@ export const levelLane = (pen, box, opts) => {
 
   const step = (box.right - box.left) / columnsIn(pen)
   const wide = Math.max(1.5, step * 0.66)
+  const alone = { In: came, Out: went }[pen.shown]
   came.forEach((c, i) => {
-    if (!(c > 0)) return
     const x = box.right - (came.length - i) * step
+    if (alone) {
+      if (!(alone[i] > 0)) return
+      ctx.fillStyle = pen.ink
+      ctx.fillRect(x, y(dbOf(alone[i])), wide, base - y(dbOf(alone[i])))
+      return
+    }
+    if (!(c > 0)) return
     const into = dbOf(c)
     const out = went[i] > 0 ? dbOf(went[i]) : into
+    if (pen.shown === 'Taken') {
+      ctx.fillStyle = taking ? pen.accent : pen.ink
+      if (into - out > 0.05) {
+        ctx.fillRect(x, y(into), wide, Math.max(1, y(out) - y(into)))
+      }
+      return
+    }
     ctx.globalAlpha = 0.45
     ctx.fillStyle = pen.soft
     ctx.fillRect(x, y(into), wide, base - y(into))
@@ -349,16 +422,21 @@ const pressed = (ui, kind, run, hint) => {
 
 // How long the picture is, as three words on the glass.
 const lengthPick = (ui) => {
-  const options = PASTS.map((length) => {
+  const options = LENGTHS.map((length) => {
     const el = pressed(ui, 'kit-limit-length', () => ui.past.pick(length),
-      ['Length', 'How long the picture is, from its left edge to now. It ' +
-        'changes nothing in the sound, and is kept for every editor that ' +
-        'has it.'])
+      length === ALL_PAST
+        ? ['Length', 'All there has been since the editor opened and up to ' +
+          'two minutes before, closer together each time it fills. Where ' +
+          'the sound stopped is one gap.']
+        : ['Length', 'How long the picture is, from its left edge to now. ' +
+          'Point at it and turn the wheel to go closer or further. It ' +
+          'changes nothing in the sound, and is kept for every editor ' +
+          'that has it.'])
     el.textContent = length
     return el
   })
   const show = () => options.forEach((el, i) =>
-    el.setAttribute('aria-pressed', PASTS[i] === ui.past.now()))
+    el.setAttribute('aria-pressed', LENGTHS[i] === ui.past.now()))
   window.addEventListener('kit-past', show)
   show()
   return h('div.kit-limit-lengths', {
@@ -449,7 +527,7 @@ const momentLine = (pen, lanes, back) => {
 
 // A limiter's picture. `draw(pen)` draws it as in `picture`, and its
 // pen has more. `pen.past(meter)` is that meter over the length that
-// was chosen, as `pen.columns` columns with the newest last, each the
+// was chosen or gone closer to, as `pen.columns` columns with the newest last, each the
 // highest in it, or the least with `{ least: true }`; in place of a
 // meter it takes `(at) => number`, worked out for each slot from
 // `at(meter)`. `pen.zoom` is how many times closer the levels are to be
@@ -458,33 +536,47 @@ const momentLine = (pen, lanes, back) => {
 // with `words` after it and gives back how much room it wants. Lanes
 // that are given a `name` are read by pointing: the picture stands
 // still for as long as it is pointed at, and `footWords`, which is
-// called last, says the moment. The arrow keys do the same from the
-// keyboard.
+// called last, says the moment. While it stands the wheel goes closer
+// to that moment, down to a second, or further from it, up to two
+// minutes, and with Shift along. The arrow keys and plus and minus do
+// the same from the keyboard. `pen.shown` is which of the levels are
+// drawn, as was chosen in Settings.
 export const limitPicture = (ui, draw, opts) => {
   // The moment being read: the past as it stood when it was first
   // pointed at, how many columns back, and which lane, by where the
   // pointer is or by its number. Null while nothing is read.
   let read = null
   let lanes = []
+  ui.shown.used = true
+  ui.past.scored((levels) => opts.taken((meter) => levels[meter.index] ?? 0))
   const most = mostKept(ui, opts.taken, () => pic.refresh())
   const lengths = lengthPick(ui)
   lengths.prepend(zoomPick(ui, () => pic.refresh()))
 
   const laneNow = () => read.lane ?? laneAt(lanes, read.y)
-  const agoOf = ({ seconds, columns }) => read.back * seconds / columns
+  // What it is looked at through: as long as was chosen, all there is,
+  // or what was gone closer to while it stands.
+  const shapeNow = () => {
+    if (read && read.close !== null) return CLOSER[read.close]
+    if (ui.past.now() !== ALL_PAST) return pastShape(ui.past.now())
+    const { per } = read?.whole ?? ui.past.whole()
+    return { all: true, per, columns: WHOLE, seconds: per * WHOLE / HERTZ }
+  }
+  const keptNow = () => (read?.past ?? ui.past.all()).slots.length
+  const agoOf = ({ per }) => (read.end + read.back * per) / HERTZ
   const momentNow = (shape) => {
     // With nothing drawn there is no moment to read.
     if (!read || !lanes.some(({ count }) => count)) return null
     const { name, count, says } = lanes[laneNow()]
-    const ago = agoOf(shape)
     const i = count - 1 - read.back
-    return [`${name}, ${ago.toFixed(1)} s back`,
+    return [`${name}, ${backSaid(agoOf(shape))}`,
       ...(i < 0 ? ['nothing heard'] : says(i))]
   }
 
   const paint = (pen) => {
-    const shape = pastShape(ui.past.now())
-    const past = read?.past ?? ui.past.all()
+    const shape = shapeNow()
+    const past = pastTo(read?.past ?? ui.past.all(), read?.end ?? 0)
+    const whole = read?.whole ?? ui.past.whole()
     lanes = []
     let placed = false
     let said = null
@@ -492,14 +584,21 @@ export const limitPicture = (ui, draw, opts) => {
       ...pen,
       columns: shape.columns,
       zoom: parseFloat(ui.zoom.now()),
+      shown: ui.shown.now(),
       lanes,
       most: most.now(),
       footRoom: pen.width - lengths.offsetWidth - 14,
-      past: (what, { least = false } = {}) => columnsOf(past, shape,
-        (slot) => {
+      past: (what, { least = false } = {}) => {
+        const alone = typeof what !== 'function'
+        const of = (slot) => {
           const at = (meter) => slot[meter.index] ?? 0
-          return typeof what === 'function' ? what(at) : at(what)
-        }, least ? Math.min : Math.max),
+          return alone ? at(what) : what(at)
+        }
+        const pick = least ? Math.min : Math.max
+        return shape.all
+          ? wholeOf(whole, of, pick, alone)
+          : columnsOf(past, shape, of, pick)
+      },
       mostAt: (x, y, words = 'at most') => {
         placed = true
         return most.at(pen, x, y, words)
@@ -513,7 +612,8 @@ export const limitPicture = (ui, draw, opts) => {
     if (said) {
       momentLine({ ...pen, columns: shape.columns }, lanes, read.back)
     }
-    moment.setAttribute('aria-valuemax', shape.seconds)
+    moment.setAttribute('aria-valuemax',
+      ((read?.end ?? 0) / HERTZ + shape.seconds).toFixed(1))
     moment.setAttribute('aria-valuenow',
       said ? agoOf(shape).toFixed(1) : 0)
     moment.setAttribute('aria-valuetext', said?.join(', ') ?? 'now')
@@ -521,7 +621,16 @@ export const limitPicture = (ui, draw, opts) => {
 
   const pic = picture(ui, paint, opts)
   const reads = (next) => {
-    read = { past: read?.past ?? ui.past.all(), ...next }
+    read = {
+      past: ui.past.all(),
+      whole: ui.past.whole(),
+      close: null,
+      end: 0,
+      ...read,
+      lane: undefined,
+      y: undefined,
+      ...next
+    }
     pic.refresh()
   }
   const letGo = () => {
@@ -540,24 +649,31 @@ export const limitPicture = (ui, draw, opts) => {
     'aria-valuemin': 0
   })
   moment.addEventListener('keydown', (event) => {
-    const { columns } = pastShape(ui.past.now())
+    const shape = shapeNow()
+    const { columns } = shape
     const far = event.shiftKey ? 10 : 1
     const across = {
-      ArrowLeft: (back) => back + far,
-      ArrowRight: (back) => back - far,
-      Home: () => columns - 1,
-      End: () => 0
+      ArrowLeft: (at) => goAlong(at, shape, far, keptNow()),
+      ArrowRight: (at) => goAlong(at, shape, -far, keptNow()),
+      Home: (at) => ({ ...at, back: columns - 1 }),
+      End: (at) => ({ ...at, back: 0 })
     }[event.key]
+    const closer = { '+': 1, '=': 1, '-': -1, _: -1 }[event.key]
     const down = { ArrowUp: -1, ArrowDown: 1 }[event.key]
     // Escape goes back to now, and only that: the next one hands the
     // keyboard to the host.
     if (event.key === 'Escape' && read) letGo()
-    else if (across || down) {
-      const back = across && read ? across(read.back) : read?.back
+    else if (across || down || closer) {
       const lane = read ? laneNow() + (down ?? 0) : 0
+      const start = { back: event.key === 'Home' ? columns - 1 : 0 }
+      const { close, end, back } = read ?? { close: null, end: 0 }
+      const at = { close, end, back }
+      const moved = across && read ? across(at) : read ? {} : start
       reads({
-        back: clamp(back ?? (event.key === 'Home' ? columns - 1 : 0), 0,
-          columns - 1),
+        ...moved,
+        ...(closer
+          ? goCloser({ ...at, back: back ?? 0 }, shape, closer, keptNow())
+          : {}),
         lane: clamp(lane, 0, Math.max(0, lanes.length - 1))
       })
     } else return
@@ -566,7 +682,7 @@ export const limitPicture = (ui, draw, opts) => {
   })
   moment.addEventListener('focus', () => ui.hint('A moment of the picture',
     'Left and right go through it, Shift by ten, up and down from lane to ' +
-    'lane. Escape goes back to now.'))
+    'lane, plus and minus closer and further. Escape goes back to now.'))
   moment.addEventListener('blur', () => { ui.hint(); letGo() })
 
   const el = h('div.kit-limit', {}, pic, moment, most.el, lengths)
@@ -576,12 +692,32 @@ export const limitPicture = (ui, draw, opts) => {
     if (event.buttons || event.target.closest('button')) return letGo()
     const box = pic.getBoundingClientRect()
     if (!box.width || !box.height) return
-    const { columns } = pastShape(ui.past.now())
     reads({
-      back: columnAt(event.clientX - box.left, box.width, columns),
+      back: columnAt(event.clientX - box.left, box.width, shapeNow().columns),
       y: (event.clientY - box.top) / box.height * pic.clientHeight
     })
   })
+  // Closer to the moment that is pointed at or further from it, and
+  // with Shift, or a wheel that goes across, along.
+  el.addEventListener('wheel', (event) => {
+    if (event.buttons || event.target.closest('button')) return
+    event.preventDefault()
+    if (!read) return
+    const { close, end, back, y, lane } = read
+    const along = event.shiftKey ||
+      Math.abs(event.deltaX) > Math.abs(event.deltaY)
+    const by = Math.sign(event.deltaY || event.deltaX)
+    if (!by) return
+    const shape = shapeNow()
+    if (!along) {
+      const at = goCloser({ close, end, back }, shape, -by, keptNow())
+      return reads({ y, lane, ...at })
+    }
+    if (shape.all) return
+    const most = Math.max(0, keptNow() - slotsIn(shape))
+    const far = by * slotsIn(shape) / 10
+    reads({ y, lane, end: clamp(end + far, 0, most) })
+  }, { passive: false })
   el.addEventListener('pointerdown', letGo)
   el.addEventListener('pointerleave', letGo)
   window.addEventListener('kit-past', () => { letGo(); pic.refresh() })

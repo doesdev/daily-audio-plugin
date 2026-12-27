@@ -832,6 +832,129 @@ fn what_was_sent_before_a_project_opened_is_not_taken_for_the_new_ones() {
     }
 }
 
+// The same plugin in two releases: the later has a wider Trim and one
+// more choice of Path. It plays its trim, a tenth of it, and louder by
+// a thousand where a render takes its full path.
+const TRIM: u32 = 31;
+const RELEASED: &[Param] = &[
+    kit::range(TRIM, "trim", "Trim", "", (-10.0, 10.0, 0.0), "dB"),
+    kit::list(32, "path", "Path", "", &["A", "B", "C"], 0),
+    kit::render_best(33),
+];
+const LATER: &[Param] = &[
+    kit::range(TRIM, "trim", "Trim", "", (-30.0, 50.0, 0.0), "dB"),
+    kit::list(32, "path", "Path", "", &["A", "B", "New", "C", "D"], 0),
+    kit::render_best(33),
+];
+
+struct Release<const WIDER: bool> {
+    rendering: bool,
+}
+
+impl<const WIDER: bool> Plugin for Release<WIDER> {
+    const INFO: &'static Info = &Info {
+        name: "Release",
+        clap_id: "dev.kit.release",
+        vst3_processor: [0x1515_0001, 0x2626_0002, 0x3737_0003, 0x4848_0004],
+        vst3_controller: [0x5959_0005, 0x6a6a_0006, 0x7b7b_0007, 0x8c8c_0008],
+        ..*Keeps::INFO
+    };
+    const PARAMS: &'static [Param] = if WIDER { LATER } else { RELEASED };
+
+    fn new() -> Self {
+        Self { rendering: false }
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let best = kit::renders_best(block.choice(2), self.rendering);
+        let told = block.value(0) / 10.0 + block.choice(1) as f32 * 10.0;
+        for ch in 0..block.outputs() {
+            let (_, output) = block.io(ch);
+            output.fill(told + if best { 1000.0 } else { 0.0 });
+        }
+    }
+}
+
+#[test]
+fn a_project_opens_at_what_it_was_when_a_later_release_has_a_wider_range() {
+    type Was = Release<false>;
+    type Now = Release<true>;
+    let mut values = Spec::of::<Was>().defaults();
+    values[0] = RELEASED[0].normalized(6.0);
+    values[1] = RELEASED[1].normalized(2.0);
+    let mut was = kit_clap::testing::Host::load::<Was>(48_000.0, 64);
+    let set = state::encode(&Spec::of::<Was>(), &values);
+    assert!(Stand::restore(&mut was, &set, WHOLE, false));
+    let saved = Stand::save(&mut was, WHOLE);
+    let near = |heard: f32| assert!((heard - 20.6).abs() < 1e-4, "{heard}");
+    near(was.out());
+
+    let mut vst3 = kit_vst3::testing::Host::load::<Now>(48_000.0, 64);
+    let mut clap = kit_clap::testing::Host::load::<Now>(48_000.0, 64);
+    assert!(Stand::restore(&mut vst3, &saved, WHOLE, false));
+    assert!(Stand::restore(&mut clap, &saved, WHOLE, false));
+    // The third choice is the fourth now, and it is heard as that.
+    near(vst3.out() - 10.0);
+    near(clap.out() - 10.0);
+    // The controller of a VST3 reads it for itself and has the same.
+    assert!((LATER[0].plain(vst3.value(TRIM)) - 6.0).abs() < 1e-9);
+    assert!((clap.value(TRIM).unwrap() - 6.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_render_is_at_best_everywhere_while_a_person_says_so_and_as_set_again_after() {
+    type Now = Release<true>;
+    let mut vst3 = kit_vst3::testing::Host::load::<Now>(48_000.0, 64);
+    let mut clap = kit_clap::testing::Host::load::<Now>(48_000.0, 64);
+    // As playing, in both.
+    let mut values = Spec::of::<Now>().defaults();
+    values[2] = 1.0;
+    let project = state::encode(&Spec::of::<Now>(), &values);
+    assert!(Stand::restore(&mut vst3, &project, WHOLE, false));
+    assert!(Stand::restore(&mut clap, &project, WHOLE, false));
+    let render = |vst3: &mut kit_vst3::testing::Host, clap: &mut kit_clap::testing::Host| {
+        vst3.offline(true);
+        clap.offline(true);
+        let best = [vst3.out(), clap.out()].map(|heard| heard > 500.0);
+        vst3.offline(false);
+        clap.offline(false);
+        assert!([vst3.out(), clap.out()].iter().all(|heard| *heard < 500.0));
+        best
+    };
+    let (one, other) = (vst3.scope(), clap.scope());
+    // Nothing is kept on this machine.
+    one.links.keep_in(None);
+    other.links.keep_in(None);
+    for rule in kit::Rule::ALL {
+        one.links.everywhere.set(rule, false);
+        other.links.everywhere.set(rule, false);
+    }
+    assert_eq!(render(&mut vst3, &mut clap), [false, false]);
+    for scope in [&one, &other] {
+        scope.links.rule(kit::Rule::RendersBest, true);
+    }
+    assert_eq!(render(&mut vst3, &mut clap), [true, true]);
+    // What each is set to is what is saved and what its host has.
+    for bytes in [Stand::save(&mut vst3, WHOLE), Stand::save(&mut clap, WHOLE)] {
+        assert_eq!(
+            state::decode(&Spec::of::<Now>(), &bytes),
+            Some(values.clone())
+        );
+    }
+    assert_eq!((vst3.value(33), clap.value(33)), (1.0, Some(1.0)));
+
+    for scope in [&one, &other] {
+        scope.links.rule(kit::Rule::RendersBest, false);
+    }
+    assert_eq!(render(&mut vst3, &mut clap), [false, false]);
+}
+
 // A plugin whose Level goes with something it keeps: `mark`, a word
 // for where Level was meant to be. A later release of it means
 // something else by "low", and a project saved before then follows.

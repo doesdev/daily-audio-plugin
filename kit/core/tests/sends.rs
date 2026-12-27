@@ -449,7 +449,9 @@ fn a_plugin_that_never_sent_saves_what_it_always_saved() {
     let it = Instance::<Halves>::on(&board, &[]);
     let spec = Spec::of::<Halves>();
     let bytes = state::save(&spec, &it.shared, &Keep::of::<Halves>());
-    assert_eq!(bytes, state::encode(&spec, &it.shared.values()));
+    let settings = it.shared.values();
+    let alone = state::encode_whole(&spec, &settings, &[], &[], &kit::Parts::new());
+    assert_eq!(bytes, alone, "its settings and nothing of sending");
 }
 
 #[test]

@@ -492,8 +492,12 @@ export const TRAIL = 120
 // a second instead, filled by when the host says each reading was.
 const PAST_RATE = 30
 
-// How long a picture of the past may be, as it is chosen.
+// How long a picture of the past may be, as it is chosen: so many
+// seconds, or everything since the editor opened and the two minutes
+// before.
 export const PASTS = ['4 s', '10 s', '30 s']
+export const ALL_PAST = 'All'
+export const LENGTHS = [...PASTS, ALL_PAST]
 
 // A picture is so many columns, each of so many whole slots, so that
 // one that slides is never divided anew and nothing in it shimmers.
@@ -505,8 +509,86 @@ const PAST_SHAPES = {
 export const pastShape = (choice) =>
   PAST_SHAPES[choice] ?? PAST_SHAPES[PASTS[0]]
 
+// The shapes a picture that stands still is looked through, from the
+// closest: a second of it, slot by slot, to all that is kept so.
+export const CLOSER = [
+  { seconds: 1, per: 1, columns: 30 },
+  ...PASTS.map(pastShape),
+  { seconds: 120, per: 24, columns: 150 }
+]
+
 // The longest, and a column more, so its oldest is whole.
-const PAST_MOST = 30 * PAST_RATE + 6
+const PAST_MOST = 120 * PAST_RATE + 24
+
+// Everything there has been, in no more columns than a picture has:
+// each is so many slots, `per`, and when there is no more room every
+// two become one and the next are twice as long. A column keeps the
+// highest and the least of each meter in it, and its levels as they
+// stood in the slot that scored most (`score`), for what is worked out
+// from several at once. It is null where the sound had stopped, however
+// long for: this is a picture of the sound.
+export const WHOLE = 200
+const eachOf = (pick, a, b) => a.map((v, i) => pick(v, b[i]))
+const joined = (a, b) => (a && b
+  ? {
+      hi: eachOf(Math.max, a.hi, b.hi),
+      lo: eachOf(Math.min, a.lo, b.lo),
+      ...(b.score > a.score
+        ? { at: b.at, score: b.score }
+        : { at: a.at, score: a.score })
+    }
+  : a ?? b)
+export const makeWhole = (most = WHOLE) => {
+  let columns = []
+  let per = 1
+  let part = null
+  let slots = 0
+  let score = () => 0
+  const put = (column) => {
+    columns = [...columns, column]
+    // One short of full, so the one being filled has a place.
+    if (columns.length < most) return
+    columns = Array.from({ length: Math.ceil(columns.length / 2) },
+      (_, i) => joined(columns[2 * i], columns[2 * i + 1] ?? null))
+    per *= 2
+  }
+  const end = () => {
+    if (part) put(part)
+    ;[part, slots] = [null, 0]
+  }
+  const hear = (levels, count = 1) => {
+    if (levels === null) {
+      end()
+      if (columns.at(-1)) put(null)
+      return
+    }
+    const one = { hi: levels, lo: levels, at: levels, score: score(levels) }
+    for (let i = 0; i < count; i++) {
+      part = joined(part, one)
+      slots += 1
+      if (slots >= per) end()
+    }
+  }
+  return {
+    hear,
+    scored: (by) => { score = by },
+    clear: () => { [columns, per, part, slots] = [[], 1, null, 0] },
+    // With the column that is being filled, so the newest is there.
+    all: () => ({
+      columns: part ? [...columns, part] : columns, per
+    })
+  }
+}
+
+// The past as a picture draws all of it: a value a column, oldest
+// first. `read` makes one of a slot's levels; with `alone` it is of
+// one meter and `pick` has the highest or the least of it.
+export const wholeOf = ({ columns }, read, pick = Math.max, alone = true) =>
+  columns.map((column) => {
+    if (!column) return null
+    if (!alone) return read(column.at)
+    return read(pick === Math.min ? column.lo : column.hi)
+  })
 
 // What the meters were, slot by slot, oldest first, and how many slots
 // there have ever been. `hear` takes the levels, when they were read in
@@ -516,6 +598,7 @@ const PAST_MOST = 30 * PAST_RATE + 6
 // there was nothing, which is a slot of null.
 export const makePast = (most = PAST_MOST) => {
   let past = { slots: [], count: 0 }
+  const whole = makeWhole()
   let last = null
   let owed = 0
   const hear = (levels, at = null, ran = true) => {
@@ -527,20 +610,41 @@ export const makePast = (most = PAST_MOST) => {
     // A slot or two between is the timer being late, and no stop.
     const before = ran || count < 4 ? past.slots.at(-1) ?? null : null
     const between = Array(Math.min(count, most) - 1).fill(before)
+    if (between.length) whole.hear(before, between.length)
+    whole.hear(levels)
     past = {
       slots: [...past.slots, ...between, levels].slice(-most),
       count: past.count + count
     }
   }
-  return { hear, all: () => past }
+  // What was before the first of these, as [when, levels] oldest first:
+  // put in ahead of whatever has been heard already.
+  const before = (rows) => {
+    const [since, then] = [past, last]
+    past = { slots: [], count: 0 }
+    whole.clear()
+    last = null
+    owed = 0
+    const near = ([at], i) =>
+      !i || (at - rows[i - 1][0]) * PAST_RATE / 1000 < 4
+    rows.forEach((row, i) => hear(row[1], row[0], near(row, i)))
+    since.slots.forEach((levels, i) => {
+      const at = then === null ? null
+        : then - (since.slots.length - 1 - i) * 1000 / PAST_RATE
+      if (levels) hear(levels, at, i > 0)
+    })
+  }
+  return { hear, before, all: () => past, whole: whole.all, scored: whole.scored }
 }
 
 // The past as columns, oldest first and no more than there is room
 // for: `read` makes a number of a slot's levels, or null for none, and
 // `pick` the one to show of a column's.
 export const columnsOf = (
-  { slots, count }, { per, columns }, read, pick = Math.max
+  { slots: kept, count }, { per, columns }, read, pick = Math.max
 ) => {
+  // No further back than is drawn.
+  const slots = kept.slice(-per * (columns + 1))
   const first = count - slots.length
   const from = Math.max(Math.floor(first / per),
     Math.floor((count - 1) / per) - columns + 1)
@@ -555,6 +659,11 @@ export const columnsOf = (
     return shown
   }, [])
 }
+
+// The past as it stood `end` slots ago.
+export const pastTo = ({ slots, count }, end) => (end
+  ? { slots: slots.slice(0, -end), count: count - end }
+  : { slots, count })
 
 // The held peak after a reading of `level` at time `now`.
 export const held = (hold, level, now, ms = HOLD_MS) =>
@@ -735,6 +844,9 @@ export const PREFS = {
   before: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
   zoom: ['1x', '2x', '4x'],
+  // Which of the levels in it are drawn: both, one of them, or what
+  // was taken from the one to make the other.
+  shown: ['In and out', 'In', 'Out', 'Taken'],
   // What the room of a full screen goes to.
   screen: ['Picture', 'Everything']
 }
@@ -746,6 +858,7 @@ export const PREF_DEFAULTS = {
   fall: 'Medium',
   before: 'Shown',
   zoom: '1x',
+  shown: 'In and out',
   screen: 'Picture'
 }
 
@@ -764,7 +877,7 @@ export const prefsFor = (saved) => Object.fromEntries(
 const CHOSEN = {
   theme: ['light', 'dark', 'system'],
   density: DENSITIES,
-  past: PASTS,
+  past: LENGTHS,
   ...PREFS
 }
 // What the store calls having chosen nothing, where that has a name.
@@ -1109,13 +1222,57 @@ export const sweep = (readings, { now, head, speed, y }) => {
   return { lines, tip }
 }
 
-// `readings` with one more, heard at `at`, and without those older
-// than a picture `seconds` wide shows: half a second past its edge is
-// kept, so a line runs off the edge and does not stop short of it.
-export const heardSince = (readings, value, at, seconds) => [
-  ...readings.filter((reading) => reading.at >= at - seconds - 0.5),
-  { at, value }
-]
+// The page's own clock, in seconds.
+const pageClock = () => window.performance.now() / 1000
+
+// Readings of the meters by the page's clock, each at the moment it
+// was read. The host side says when that was by a clock of its own, and
+// each comes a little late, some later than others: the least late of
+// them says how the two clocks stand. One that says no time is taken as
+// read when it came. `ran` says whether sound ran since the one before:
+// where it had stopped there is a break. Meters are not said while none
+// has moved, so where a while went by with nothing said the last one
+// held until just before the next.
+const READ_EVERY = 1 / 30
+export const makeReadings = (seconds = PAST_MOST / PAST_RATE) => {
+  let all = []
+  let apart = Infinity
+  const hear = (value, told, now, ran = true) => {
+    if (told !== null) apart = Math.min(apart, now - told / 1000)
+    const last = all.at(-1)
+    const at = Math.max(last?.at ?? -Infinity,
+      told === null ? now : told / 1000 + apart)
+    const held = last && at - last.at > READ_EVERY * 2
+      ? [{ at: at - READ_EVERY, value: ran ? last.value : null }]
+      : []
+    all = [...all.filter((one) => one.at >= at - seconds - 0.5),
+      ...(ran || !last ? [] : [{ at: last.at, value: null }]),
+      ...held, { at, value }]
+  }
+  // What was before them, as [seconds ago, value] oldest first.
+  const before = (rows, now) => {
+    const since = all
+    all = []
+    const upTo = since[0]?.at ?? Infinity
+    rows.map(([ago, value]) => [now - ago, value])
+      .filter(([at]) => at < upTo)
+      .forEach(([at, value], i, of) => {
+        const ran = !i || at - of[i - 1][0] < READ_EVERY * 4
+        hear(value, null, at, ran)
+      })
+    all = [...all, ...since]
+  }
+  return { hear, before, all: () => all }
+}
+
+// Those of `readings` that a picture `seconds` wide shows at `now`:
+// half a second past its edge is kept, so a line runs off the edge and
+// does not stop short of it, and the last one holds until now.
+export const heardTo = (readings, now, seconds) => {
+  const shown = readings.filter(({ at }) => at >= now - seconds - 0.5)
+  const last = readings.at(-1)
+  return last && last.at < now ? [...shown, { at: now, value: last.value }] : shown
+}
 
 // How much of its ink a moment that many seconds old still has: all
 // of it now and none once the picture has forgotten it, going fastest
@@ -1758,7 +1915,10 @@ export const reduce = (state, msg) => {
   }
   if (msg.type === 'links') {
     const { me, groups = {}, keeps = [], alone = [], peers = [] } = msg
-    return { ...state, links: { me, groups, keeps, alone, peers } }
+    const links = { me, groups, keeps, alone, peers }
+    // A person's standing word on quality, where the host has one.
+    const { everywhere = null } = msg
+    return { ...state, links, everywhere }
   }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
@@ -2485,7 +2645,7 @@ let pastChoice = PASTS[0]
 const startPast = () => {
   let saved = null
   try { saved = window.localStorage.getItem(PAST_KEY) } catch {}
-  pastChoice = PASTS.includes(saved) ? saved : PASTS[0]
+  pastChoice = LENGTHS.includes(saved) ? saved : PASTS[0]
 }
 
 const holdPast = (choice) => {
@@ -2642,6 +2802,7 @@ export const mount = (build, opts = {}) => {
   // last half a minute by the clock.
   const trail = []
   const past = makePast()
+  const readings = makeReadings()
   startPast()
   const store = makeStore()
   const session = makeSession(store)
@@ -2653,6 +2814,7 @@ export const mount = (build, opts = {}) => {
     if (msg.type === 'themes') return hearThemes(msg)
     if (msg.type === 'theme-tried') return making.hear(msg)
     if (msg.type === 'steps') return session.resume(msg.data)
+    if (msg.type === 'before') return hearBefore(msg)
     if (msg.type === 'side') return sideHeard.forEach((fn) => fn(msg.data))
     return store.receive(msg)
   }
@@ -2662,6 +2824,22 @@ export const mount = (build, opts = {}) => {
   // When the last reading was, and how much sound had gone by then, in
   // ms: whether sound ran between two is told by whether it went on.
   let then = null
+  // What the meters were while there was no page, where the plugin
+  // kept it: every picture of the past starts with that in it.
+  const hearBefore = ({ at, levels }) => {
+    const first = then?.at ?? Infinity
+    const rows = at.map((when, i) => [when, levelsOf(levels[i]).levels])
+      .filter(([when]) => when < first)
+    if (!rows.length) return
+    const newest = at.at(-1)
+    past.before(rows)
+    readings.before(rows.map(([when, was]) =>
+      [(newest - when) / 1000, was]), pageClock())
+    trail.unshift(...rows.map(([, was]) => was))
+    trail.splice(0, trail.length - TRAIL)
+    if (!then) then = { at: newest, sound: null, was: true }
+    window.dispatchEvent(new Event('kit-past'))
+  }
   store.on((state, prev) => {
     if (state.levels === prev.levels || !prev.ready) return
     trail.push(state.levels)
@@ -2670,8 +2848,12 @@ export const mount = (build, opts = {}) => {
     const { at: gone, rate } = state.signal ?? {}
     const sound = gone === undefined ? null : gone / rate * 1000
     const told = then !== null && then.sound !== null && at !== null
-    past.hear(state.levels, at,
-      !told || sound - then.sound >= (at - then.at) / 2)
+    // The first after what was kept before there was a page goes on
+    // from it, unless a while went by.
+    const next = !then?.was || at - then.at < 200
+    const ran = !told ? next : sound - then.sound >= (at - then.at) / 2
+    past.hear(state.levels, at, ran)
+    readings.hear(state.levels, at, pageClock(), ran)
     then = { at, sound }
   })
   // Escape puts an open panel away, and only that: the keyboard goes
@@ -2720,15 +2902,25 @@ export const mount = (build, opts = {}) => {
       // A meter's readings over the last few seconds, oldest first:
       // the one live thing the page hears of the sound itself.
       trail: (handle) => trail.map((levels) => levels[handle.index] ?? 0),
+      // Each of them at the moment it was read, by the page's clock.
+      readings: readings.all,
       // The same by the clock and for longer (`makePast`), and how much
       // of it a person has chosen to see: `kit-past` is said on the
       // window when that changes.
       past: {
         all: past.all,
+        whole: past.whole,
+        scored: past.scored,
         now: () => pastChoice,
         pick: setPast
       },
       // How close a limiter's picture is looked at, the same way.
+      // Which of the levels a limiter's picture draws.
+      shown: {
+        all: PREFS.shown,
+        now: () => prefs.shown,
+        pick: (shown) => setPref('shown', shown)
+      },
       zoom: {
         all: PREFS.zoom,
         now: () => prefs.zoom,
@@ -3620,7 +3812,10 @@ const inkOf = (el) => {
 // `picture(ui, draw, { live: true, seconds })` is drawn every frame
 // instead of when something changes: its pen also has `now`, the
 // clock in seconds, and `heard(meter)`, that meter's readings over
-// the last `seconds` (6 unless said) as { at, value }, for `sweep`.
+// the last `seconds` (6 unless said, or `'chosen'` for as long as a
+// person has pictures of the past be) as { at, value }, for `sweep`:
+// each at the moment it was read, which is not when the page came to
+// hear of it, and null where the sound had stopped.
 // `pen.signal` is the sound itself while audio runs, or null: `{ rate,
 // input, output }`, the latest samples each way. `steady` finds where
 // to start drawing one so it stands still, and `spectrum` turns one
@@ -3660,24 +3855,32 @@ export const picture = (ui, draw, opts = {}) => {
     })
   }
   // A live picture is drawn every frame against the clock, for what
-  // moves whether or not anything is said: a line of what was heard.
-  // Each frame it notes every meter as it then stands, with the time,
-  // and hands the pen the clock and those readings.
-  let heard = []
-  const clock = () => window.performance.now() / 1000
+  // moves whether or not anything is said: a line of what was heard,
+  // which the page has kept since it opened (`readings`).
+  const seconds = () => {
+    if (opts.seconds !== 'chosen') return opts.seconds ?? 6
+    if (ui.past.now() !== ALL_PAST) return Number.parseFloat(ui.past.now())
+    // All there is, from the first of them: closer together as it goes.
+    return Math.max(1, pageClock() - (ui.readings()[0]?.at ?? pageClock()))
+  }
   const live = () => {
     if (!opts.live) return {}
-    const now = clock()
-    heard = heardSince(heard, ui.store.get().levels, now, opts.seconds ?? 6)
+    const now = pageClock()
+    const heard = heardTo(ui.readings(), now, seconds())
     return {
       now,
+      seconds: seconds(),
       heard: (meter) => heard.map(({ at, value }) =>
-        ({ at, value: value[meter.index] ?? 0 }))
+        ({ at, value: value && (value[meter.index] ?? 0) }))
     }
   }
+  // Off the page it asks for no more frames, and goes on when it is
+  // back: its box is told of then.
+  let running = false
   const run = () => {
-    // Not while it is off the page or has no room: nothing to draw on.
-    if (el.isConnected && canvas.clientWidth) paint()
+    running = el.isConnected
+    if (!running) return
+    if (canvas.clientWidth) paint()
     requestAnimationFrame(run)
   }
   const ask = () => {
@@ -3696,7 +3899,10 @@ export const picture = (ui, draw, opts = {}) => {
   // Its box can change with the window unchanged: what sits beside it
   // may size itself once it is laid out, as the knob of two rings
   // does. Drawn again at the new size, it is never shown stretched.
-  new ResizeObserver(ask).observe(el)
+  new ResizeObserver(() => {
+    if (opts.live && !running && el.isConnected) run()
+    else ask()
+  }).observe(el)
   requestAnimationFrame(opts.live ? run : paint)
   // For a picture of something neither a setting nor a meter nor the
   // side's words: the product says when that has changed.
@@ -4013,6 +4219,53 @@ export const taskHeader = (name, opts = {}) =>
     h('button.kit-back', { type: 'button', onclick: closeTask }, 'Back'),
     h('h1.kit-task-name', {}, name),
     h('div.kit-task-extra', {}, opts.extra))
+
+// Several tasks a tab apart, in the one window: `tabs` is [{ name,
+// parts }], `parts(header)` laying one out under the header it is given
+// the first time it is gone to. From then on it waits as it was left
+// while another is shown, and Back or Escape puts them all away.
+// `opts.extra` stays in the header whichever is shown: a transport,
+// say. `opts.first` is the one it opens on.
+export const openTasks = (tabs, opts = {}) => {
+  const built = tabs.map(() => null)
+  const extra = [opts.extra].flat().filter(Boolean)
+  const make = (at) => {
+    const slot = h('div.kit-task-extra')
+    const heads = tabs.map(({ name }, i) => h('button.kit-drawer-tab', {
+      type: 'button',
+      role: 'tab',
+      'aria-selected': String(i === at),
+      tabindex: i === at ? 0 : -1,
+      onclick: () => { if (i !== at) show(i) }
+    }, name))
+    const list = h('div.kit-task-tabs', { role: 'tablist' }, heads)
+    list.addEventListener('keydown', (event) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+      if (!by) return
+      event.preventDefault()
+      show((at + by + tabs.length) % tabs.length)
+    })
+    const header = h('header.kit-header.kit-task-header', {},
+      h('button.kit-back', { type: 'button', onclick: closeTask }, 'Back'),
+      list, slot)
+    const parts = [tabs[at].parts(header)].flat(Infinity).filter(Boolean)
+    return { parts, slot, tab: heads[at] }
+  }
+  const show = (at) => {
+    const from = built.find((one) => one?.parts.some((el) => el.isConnected))
+    built[at] ??= make(at)
+    const { parts, slot, tab } = built[at]
+    slot.replaceChildren(...extra)
+    if (!from) return openTask(tabs[at].name, parts)
+    closePanel()
+    from.parts.forEach((part) => part.remove())
+    parts.forEach((part) => { part.dataset.task = tabs[at].name })
+    document.getElementById('app').prepend(...parts)
+    window.dispatchEvent(new Event('kit-task'))
+    tab.focus()
+  }
+  show(opts.first ?? 0)
+}
 
 // A pill that starts something: opening a task, say.
 export const starts = (name, run) =>
@@ -5488,6 +5741,36 @@ const QUALITY_NOTES = {
   render: 'To a file'
 }
 
+// A person's standing word on quality, over what every plugin of ours
+// is set to and leaving that as it is (`docs/quality.md`,
+// "Everywhere"): each one's name, what it is of, what it does, and the
+// settings it speaks for.
+const RULES = [
+  ['renders-best', 'When rendering, everywhere',
+    'Every DAP plugin, over what each is set to', 'Best', ['render']],
+  ['plays-light', 'While playing, everywhere',
+    'The least the processor can do. Never a render', 'Lightest',
+    ['oversampling', 'played']]
+]
+const AS_SET = 'As each is set'
+
+const ruleRows = (ui) => {
+  const { everywhere } = ui.store.get()
+  if (!everywhere) return []
+  return RULES.map(([name, title, note, on]) => [
+    title, note, [AS_SET, on], everywhere[name] ? on : AS_SET,
+    (pick) => post({ type: 'rule', name, on: pick === on })
+  ])
+}
+
+// What is over a setting now, in words, or nothing.
+const ruledBy = (ui, key) => {
+  const { everywhere } = ui.store.get()
+  const rule = RULES.find(([name, , , , keys]) =>
+    everywhere?.[name] && keys.includes(key))
+  return rule ? `${rule[3]} everywhere holds now` : null
+}
+
 const qualityRows = (ui, kept) => {
   const handles = QUALITY.map((key) => ui.p[key]).filter(Boolean)
   if (!handles.length) return []
@@ -5501,7 +5784,8 @@ const qualityRows = (ui, kept) => {
     kept.at = stands()
   }
   const choose = (handle) => [
-    handle.row.title, QUALITY_NOTES[handle.row.key], handle.row.choices,
+    handle.row.title, ruledBy(ui, handle.row.key) ??
+      QUALITY_NOTES[handle.row.key], handle.row.choices,
     handle.row.choices[handle.plain],
     (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick))),
     // The first of them says whose these are: the rows above are for
@@ -5514,7 +5798,8 @@ const qualityRows = (ui, kept) => {
     ['Keep as default', 'New and open instances',
       Object.values(reaches),
       kept.at === stands() ? reaches[kept.reach] : null,
-      (pick) => keep(pick === reaches.all ? 'all' : 'plugin')]
+      (pick) => keep(pick === reaches.all ? 'all' : 'plugin')],
+    ...ruleRows(ui)
   ]
 }
 
@@ -5748,6 +6033,13 @@ const settingsPanel = (ui) => () => {
               setPref('before', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }]]
+        : []),
+      ...(ui.shown.used
+        ? [['Levels drawn', 'What a picture of a limiter is of', PREFS.shown,
+            prefs.shown, (pick) => {
+              setPref('shown', pick)
+              window.dispatchEvent(new Event('kit-touch'))
+            }]]
         : [])
     ]],
     ['Feel', [
@@ -5828,7 +6120,7 @@ const settingsPanel = (ui) => () => {
   window.addEventListener('kit-choices', follow)
   // So does a controller learned or let go, and the whole screen.
   const off = ui.store.on((state, prev) => {
-    if (state.learn === prev.learn && state.full === prev.full) return
+    if (['learn', 'full', 'everywhere'].every((it) => state[it] === prev[it])) return
     if (body.isConnected) draw()
     else off?.()
   })
@@ -6010,10 +6302,12 @@ export const fader = (handle, opts = {}) => {
 // ---- the slider: for a setting that is felt and not read
 
 // A line and a round thumb, with a word at each end where the ends
-// have names (`opts.from`, `opts.to`). It shows no number: a setting
-// whose number is worth reading is a value, which is the rule
+// have names (`opts.from`, `opts.to`). At rest it shows no number: a
+// setting whose number is worth reading is a value, which is the rule
 // (docs/design.md, "The controls"). This is for the few that are a
-// leaning between two things, where a number would only pretend.
+// leaning between two things. Under the pointer, held, or with the
+// keyboard on it, its number is beside its name and is typed over as
+// any other is.
 // The line and its thumb alone. `mark()` is the control that wears
 // the purple while it is moved, asked for when it is: it is made
 // after its track.
@@ -6038,9 +6332,18 @@ const sliderTrack = (handle, mark, ui, type) => {
 
 export const slider = (handle, opts = {}) => {
   const end = (word) => (word ? [h('span.kit-slider-end', {}, word)] : [])
-  const track = sliderTrack(handle, () => el, opts.ui)
-  const el = shell(handle, 'slider', opts,
-    h('span.kit-title', {}, opts.title ?? handle.row.short),
+  const said = h('output.kit-slider-said', { 'aria-hidden': 'true' })
+  const show = () => {
+    if (!said.dataset.editing) said.textContent = handle.text
+  }
+  const type = typeOver(said, handle, show)
+  said.addEventListener('dblclick', () => type())
+  handle.on(show)
+  show()
+  const track = sliderTrack(handle, () => el, opts.ui, type)
+  const el = shell(handle, 'slider', { ...opts, type },
+    h('div.kit-slider-head', {},
+      h('span.kit-title', {}, opts.title ?? handle.row.short), said),
     h('div.kit-slider-row', {}, ...end(opts.from), track, ...end(opts.to)))
   return el
 }

@@ -49,6 +49,35 @@ fn settings(values: &Value) -> Map<String, Value> {
         .collect()
 }
 
+// The settings of a preset in a file, each as it was meant when it was
+// saved: the file has it in its own terms too (`Param::meant`), so a
+// range that has been widened since does not move it.
+fn settings_in(spec: &Spec, preset: &Value) -> Option<Map<String, Value>> {
+    let mut found = settings(preset.get("values")?);
+    for (key, value) in &mut found {
+        let meant = &preset["meant"][key.as_str()];
+        let named = meant["name"].as_str().map(kit::name_sum);
+        if let (Some(param), Some(norm)) = (spec.by_key(key), value.as_f64()) {
+            *value = json!(param.meant(norm, meant["is"].as_f64(), named));
+        }
+    }
+    Some(found)
+}
+
+// What each of those is in its own terms.
+fn terms(spec: &Spec, values: &Map<String, Value>) -> Map<String, Value> {
+    let said = values.iter().filter_map(|(key, norm)| {
+        let param = spec.by_key(key).filter(|param| param.has_terms())?;
+        let norm = norm.as_f64()?;
+        let mut said = json!({ "is": param.plain(norm) });
+        if param.is_list() {
+            said["name"] = json!(param.display(norm));
+        }
+        Some((key.clone(), said))
+    });
+    said.collect()
+}
+
 fn parts_in(preset: &Value) -> Parts {
     let mut parts = Parts::new();
     let all = preset.get("parts").and_then(Value::as_object);
@@ -82,7 +111,7 @@ pub fn list(spec: &Spec, dir: &Path) -> Vec<Value> {
     let read = |path: PathBuf| {
         let preset: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
         let name = preset.get("name")?.as_str()?.to_owned();
-        let mut row = json!({ "name": name, "values": settings(preset.get("values")?) });
+        let mut row = json!({ "name": name, "values": settings_in(spec, &preset)? });
         told_of(&mut row, Some(spec), &parts_in(&preset));
         Some(row)
     };
@@ -119,11 +148,13 @@ pub fn save(
     parts: Option<&Parts>,
 ) -> io::Result<()> {
     let file = file_name(name).ok_or(io::ErrorKind::InvalidInput)?;
+    let values = settings(values);
     let mut preset = json!({
         "plugin": spec.info.name,
         "version": spec.info.version,
         "name": name,
-        "values": settings(values),
+        "meant": terms(spec, &values),
+        "values": values,
     });
     if let Some(parts) = parts {
         let written = |(name, bytes): (&str, &[u8])| {
@@ -317,20 +348,20 @@ fn opens_file(dir: &Path) -> PathBuf {
 // it is put back, or of one that carries more than settings: a plugin
 // that holds others would make them before its project was read, and
 // one that held itself would never be done.
-fn opens(dir: &Path) -> Option<(String, Map<String, Value>)> {
+fn opens(spec: &Spec, dir: &Path) -> Option<(String, Map<String, Value>)> {
     let read = |path: PathBuf| -> Option<Value> {
         serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
     };
     let kept = read(opens_file(dir))?;
     let name = kept.get("name")?.as_str()?;
     let values = match kept.get("values") {
-        Some(values) => settings(values),
+        Some(_) => settings_in(spec, &kept)?,
         None => {
             let preset = read(dir.join(file_name(name)?))?;
             if preset.get("parts").is_some() {
                 return None;
             }
-            settings(preset.get("values")?)
+            settings_in(spec, &preset)?
         }
     };
     Some((name.into(), values))
@@ -339,7 +370,12 @@ fn opens(dir: &Path) -> Option<(String, Map<String, Value>)> {
 /// Has every new instance open with the preset called `name`: with
 /// `values` for one of the plugin's own, or as the file of that name
 /// is for one of a person's. `None` has it open as it was made.
-pub fn open_with(dir: &Path, name: Option<&str>, values: Option<&Value>) -> io::Result<()> {
+pub fn open_with(
+    spec: &Spec,
+    dir: &Path,
+    name: Option<&str>,
+    values: Option<&Value>,
+) -> io::Result<()> {
     let path = opens_file(dir);
     let Some(name) = name else {
         return match fs::remove_file(path) {
@@ -349,7 +385,9 @@ pub fn open_with(dir: &Path, name: Option<&str>, values: Option<&Value>) -> io::
     };
     let mut kept = json!({ "name": name });
     if let Some(values) = values {
-        kept["values"] = settings(values).into();
+        let values = settings(values);
+        kept["meant"] = terms(spec, &values).into();
+        kept["values"] = values.into();
     }
     fs::create_dir_all(dir)?;
     fs::write(
@@ -361,7 +399,7 @@ pub fn open_with(dir: &Path, name: Option<&str>, values: Option<&Value>) -> io::
 /// Starts a new instance's settings from the preset it is to open
 /// with, if there is one. A project's own come after and win.
 pub fn start(spec: &Spec, dir: &Path, shared: &Shared) {
-    let Some((_, values)) = opens(dir) else {
+    let Some((_, values)) = opens(spec, dir) else {
         return;
     };
     for (index, param) in spec.params.iter().enumerate() {
@@ -384,7 +422,7 @@ pub fn message(spec: &Spec, dir: &Path) -> String {
         "starred": starred(dir),
         "favourites": lists,
         "tags": all_tags(dir),
-        "opens": opens(dir).map(|(name, _)| name),
+        "opens": opens(spec, dir).map(|(name, _)| name),
         "dir": dir.to_string_lossy(),
     })
     .to_string()
@@ -464,7 +502,7 @@ pub fn handle(
             let _ = tag(dir, name()?, &with);
         }
         "preset-opens" => {
-            let _ = open_with(dir, name(), msg.get("values"));
+            let _ = open_with(spec, dir, name(), msg.get("values"));
         }
         _ => return None,
     }
@@ -701,6 +739,52 @@ mod tests {
             Value::Null
         );
         assert_eq!(starts(), made);
+        let _ = fs::remove_dir_all(&top);
+    }
+
+    #[test]
+    fn a_preset_opens_at_what_it_was_saved_at_when_a_range_has_grown_since() {
+        const WAS: [kit::Param; 2] = [
+            kit::range(1, "gain", "Gain", "", (-12.0, 12.0, 0.0), "dB"),
+            kit::list(2, "mode", "Mode", "", &["A", "B", "C"], 0),
+        ];
+        const NOW: [kit::Param; 2] = [
+            kit::range(1, "gain", "Gain", "", (-24.0, 36.0, 0.0), "dB"),
+            kit::list(2, "mode", "Mode", "", &["A", "New", "B", "C", "D"], 0),
+        ];
+        let was = Spec {
+            params: &WAS,
+            ..spec()
+        };
+        let now = Spec {
+            params: &NOW,
+            ..spec()
+        };
+        let top = scratch("grown");
+        let (dir, deleted) = (top.join("Presets"), Deleted::default());
+        // Six decibels and the last choice.
+        let values = json!({ "gain": 0.75, "mode": 1.0 });
+        save(&was, &dir, "Mine", &values, None).unwrap();
+
+        assert_eq!(list(&was, &dir)[0]["values"], values);
+        assert_eq!(
+            list(&now, &dir)[0]["values"],
+            json!({ "gain": 0.5, "mode": 0.75 })
+        );
+        // And so does a new instance told to open with one of the
+        // plugin's own.
+        let said = json!({ "type": "preset-opens", "name": "Warm", "values": values });
+        told(&was, &dir, &deleted, &said.to_string());
+        let shared = Shared::new(&now);
+        start(&now, &dir, &shared);
+        assert_eq!([shared.value(0), shared.value(1)], [Some(0.5), Some(0.75)]);
+        // A file from before it was kept is where it was between the
+        // ends.
+        let path = dir.join("Mine.json");
+        let mut file = read_preset(&path).unwrap();
+        file.as_object_mut().unwrap().remove("meant");
+        write_pretty(&path, &file).unwrap();
+        assert_eq!(list(&now, &dir)[0]["values"], values);
         let _ = fs::remove_dir_all(&top);
     }
 

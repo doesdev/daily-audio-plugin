@@ -1030,18 +1030,33 @@
       "leaders": [
         {
           "who": "oeksound Soothe 2",
-          "does": "Copies the offline settings to all instances; its successor has switches for all of them, to render on its best and to play with low latency",
+          "does": "Copies the offline settings to every instance of it in the project",
+          "source": "https://oeksound.com/manuals/soothe2/"
+        },
+        {
+          "who": "oeksound Soothe 3",
+          "does": "Two switches for every instance of it, over what each is set to: always render on its finest, and low latency for all",
           "source": "https://oeksound.com/manuals/soothe3/"
+        },
+        {
+          "who": "Tokyo Dawn Kotelnikov",
+          "does": "Sets the quality of every instance of it at once, keeps the state it is in as the default, and has a switch to render always at the highest",
+          "source": "https://docs.tokyodawn.net/kotelnikov-manual/"
         }
       ],
-      "ours": "One press keeps both quality settings as where new instances start and sets every open instance to match, for this plugin or for every DAP plugin; a project saved before keeps what it was saved with.",
+      "ours": "One press keeps both quality settings as where new instances start and sets every open instance to match, for this plugin or for every DAP plugin; a project saved before keeps what it was saved with.And a person's standing word, over what each instance is set to and leaving that where it is: every render at Best, or playing at the lightest, for every DAP plugin open and yet to be made, given and taken back in Settings, where each setting it is over says so. Lightest never touches a render. It is the least work and not the least delay: a plugin that oversamples is 39 samples late at every rate, Off too. Next is filters for playing with next to no delay, for it to choose.",
       "verdict": "meets",
-      "looked": "2026-12-26",
+      "looked": "2026-12-27",
       "proof": [
         "a_new_instance_starts_from_what_was_kept_and_the_last_said_holds",
         "a_default_set_reaches_the_instances_it_is_for_and_no_others",
         "a_default_is_kept_where_the_instance_was_told_to_keep_them",
-        "what_cannot_be_a_default_is_left_alone"
+        "what_cannot_be_a_default_is_left_alone",
+        "a_rule_reaches_every_plugin_open_and_leaves_what_each_chose",
+        "a_rule_is_over_what_an_instance_chose_and_gives_it_back",
+        "a_rule_holds_for_an_instance_made_after_it",
+        "a_render_is_at_best_everywhere_while_a_person_says_so_and_as_set_again_after",
+        "a rule over every plugin's quality is given and taken back, and each says it holds"
       ]
     },
     {
@@ -2219,11 +2234,9 @@
           "source": "https://dmgaudio.com/dl/DMGAudio_Limitless_Manual.pdf"
         }
       ],
-      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. Under in what can be looked at: half a minute is the longest, where Limitless zooms its graph over time by dragging; what is drawn cannot be chosen, as Pro-L 2 lets it; and there is nothing from before the editor was opened. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
-      "verdict": "under",
-      "gap": "Half a minute at most, with no zoom over time; what is drawn cannot be chosen; and what was before the editor was opened is not there.",
-      "next": "A longer past that is zoomed, then a choice of what is drawn",
-      "looked": "2026-12-26",
+      "ours": "kit/ui/limit.js, which Brimful, Kit Limiter and Kit Ceiling are drawn with. limitPicture is the glass: 4, 10 or 30 seconds of it, or all there has been, closer together each time it fills, as chosen by a click or a key, by the clock and not by how many readings came, kept for every editor as the theme and the density are. The most that was taken is a thin line across what hangs from the ceiling and words beside its name, kept however long ago it was until it is pressed, by a click, Enter or Space. Pointed at, the picture stands still and the line at its foot says that moment in the lane under the pointer: how long back, the level in, the level out and what was taken, or how loud it was; the arrow keys read the same, and a screen reader is told it. One word on the glass looks at the levels closer, at twice and four times, kept for every editor too. levelLane draws any level as it came and as it went on about a mark, takenHang what was taken, hanging from a line at a scale of its own, and rideLane a ridden band with where it reaches, how hard it is pushed and, in words, where it now sits in the balance against where it came in, which neither leader tells. heldWays is two lines of four notches, how the ceiling is held playing and in a file, with a link between them that makes a file what is heard to the last bit, what each way costs that plugin under it, its one lever, and yellow words when a file will not be what is heard; waySaidAt says the same on the glass. While it stands the wheel, or plus and minus, goes closer to the moment that is pointed at, down to a second a thirtieth at a time, or further from it, up to two minutes, and with Shift along. An editor opens on what was heard in the two minutes before it, which the plugin keeps while it is shut (kit::past), a render left out; neither leader's manual says theirs does, and Pro-L 2's longest picture starts when its window is opened. Settings says which levels are drawn in every such picture: both, the one that came in, the one that went on, or only what was taken; what hangs from the ceiling and the loudness stay, where Pro-L 2 can put each away. The length, the most taken, the reading, the words and the choices are tested; what the drawing looks like is looked at in screenshots, in both themes, and not held by a test.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a file that follows is held as what is played",
         "it is news only where the file is not what is heard",
@@ -2246,7 +2259,19 @@
         "nothing on a limiter's picture moves as it is pointed at or read",
         "while the sound rests the picture holds it, and while it was stopped there is nothing",
         "of_several_readings_a_level_keeps_the_loudest_and_a_gain_the_least",
-        "a limiter's picture is looked at closer, and it is kept for every editor"
+        "a limiter's picture is looked at closer, and it is kept for every editor",
+        "the wheel goes closer to the moment pointed at, further and along",
+        "all there has been is one length, closer together each time it fills",
+        "an editor opens on what was heard while it was shut",
+        "which levels a limiter's picture is of is chosen in Settings",
+        "all of it keeps every peak and dip, twice as long a column when full",
+        "all of it is of the sound: a stop is one gap, however long",
+        "what is worked out from two meters is of one moment, the most taken",
+        "going closer keeps the moment under the pointer, and stops at the ends",
+        "past its edge the picture goes along, as far as there is any",
+        "a_slot_is_kept_thirty_times_a_second_whatever_the_block",
+        "what_the_meters_were_is_kept_for_an_editor_and_a_render_is_not",
+        "a_page_is_told_what_the_meters_were_before_it_and_when"
       ]
     },
     {
@@ -2609,13 +2634,11 @@
           "source": "https://goodhertz.com/vulf-comp/manual/?v=3.10"
         }
       ],
-      "ours": "slider(handle, { from, to }): a line and a round thumb with a word at each end, dragged as one gesture for the host, and moved by the wheel, the arrow keys and a double click for its default as every control of ours is. It takes the theme's chosen colour for its fill and purple while held, on the sheet and on the glass. It shows no number on purpose: a setting whose number is worth reading is a value, where the number is the control (docs/design.md, \"The controls\").",
-      "verdict": "under",
-      "gap": "No number is shown and none can be typed, by design, which the leader's sliders do. No plugin of ours uses it yet; it is in the kit for a product with a setting that is felt and not read.",
-      "next": "Its first use in a product, and help that says where on the line it rests",
-      "looked": "2026-12-26",
+      "ours": "slider(handle, { from, to }): a line and a round thumb with a word at each end, dragged as one gesture for the host, and moved by the wheel, the arrow keys and a double click for its default as every control of ours is. It takes the theme's chosen colour for its fill and purple while held, on the sheet and on the glass. At rest it shows no number, since a setting whose number is worth reading is a value (docs/design.md, \"The controls\"). Under the pointer, held, or with the keyboard on it, the number is beside its name, and is typed over by a double click or a digit, and its menu is a setting's. The settings one to a row in a drawer are drawn with it.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
-        "a slider is slid along as one gesture, and says no number"
+        "a slider is slid along as one gesture, and says its number only when touched"
       ]
     },
     {
@@ -2655,7 +2678,8 @@
         "openTask",
         "closeTask",
         "taskHeader",
-        "starts"
+        "starts",
+        "openTasks"
       ],
       "leaders": [
         {
@@ -2664,14 +2688,13 @@
           "source": "https://www.soundonsound.com/reviews/toontrack-ezdrummer-3"
         }
       ],
-      "ours": "openTask(name, parts) lays a task over the editor: a glass and a sheet of its own, built as any page is, under a header with Back and the task's name. What was there waits, hidden and untouched, and is as it was left when Back, Escape or closeTask() puts the task away, with the keyboard back on what opened it. A panel and help along the foot are the task's while it is open (docs/design.md, \"A task that takes the window\").",
-      "verdict": "under",
-      "gap": "One task at a time, with no way from one task to another but through Back, where the leader's pages are a tab apart. Nothing of the editor stays in view in a task: a transport has to be put in the task's own header.",
-      "next": "Tabs between tasks, when a product has two that a person goes between. Kit Send is the first to use a task, for its chain, and has shown no want of them",
-      "looked": "2026-12-26",
+      "ours": "openTask(name, parts) lays a task over the editor: a glass and a sheet of its own, built as any page is, under a header with Back and the task's name. What was there waits, hidden and untouched, and is as it was left when Back, Escape or closeTask() puts the task away, with the keyboard back on what opened it. A panel and help along the foot are the task's while it is open (docs/design.md, \"A task that takes the window\").openTasks(tabs, { extra }) puts several a tab apart: each is built when it is first gone to and waits as it was left while another is shown, the arrow keys go from tab to tab, and what is beside the tabs, a transport say, is one and stays whichever is shown. No plugin of ours uses the tabs yet.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "a task takes the window and gives it back as it was",
-        "what is put away gives the keyboard back to what opened it"
+        "what is put away gives the keyboard back to what opened it",
+        "tasks a tab apart each wait as they were left, under one transport"
       ]
     },
     {
@@ -2706,13 +2729,18 @@
       "leaders": [
         {
           "who": "JUCE (AudioProcessor), which most plugins are built on",
-          "does": "Hands the plugin the whole job: getStateInformation is called when the host wants the state saved and setStateInformation must restore from that block, with a helper that turns XML into a binary blob and back. What is in the block, how an older or a damaged one is read, and how it reaches the audio thread are each plugin's to write",
+          "does": "Hands the plugin the whole job: getStateInformation is called when the host wants the state saved and setStateInformation must restore from that block, with a helper that turns XML into a binary blob and back and gives nothing for a blob that does not parse. What is in the block, how an older or a damaged one is read, and how it reaches the audio thread are each plugin's to write. Its parameter tree saves each value in its own units",
           "source": "https://docs.juce.com/master/classAudioProcessor.html"
+        },
+        {
+          "who": "NIH-plug, a framework for plugins in Rust",
+          "does": "Saves each value in its own units and each choice by its name, so a range widened or a choice put in later moves no old song; fields of the plugin's own beside them; a hook to bring an older state up to this one; and may compress it. The whole is one piece of JSON, and a state that does not parse whole is refused whole",
+          "source": "https://github.com/robbert-vdh/nih-plug/blob/master/src/wrapper/state.rs"
         }
       ],
-      "ours": "Settings saved as before; after them named parts with a sum each, laid so that no older build can take one for anything else. A state is read as far as it reads: cut anywhere, handed over a few bytes at a time or with the last read called a failure, the whole settings and every whole part load, and a spoiled part costs only itself. One reader and one writer for VST3, its controller and CLAP. A plugin's older build's projects open through its own reader. The parts live on the host's side, so a save never waits for the audio thread, and what process reads of them is built off the audio thread and swapped in with nothing allocated or freed there (docs/decisions/0012). A plugin may bring a project an earlier release of it saved up to this one (Plugin::reopened), in the one place every format loads through: before the sound, the controller or the host has read it, so it is how the project opens and no edit.",
-      "verdict": "meets",
-      "looked": "2026-12-26",
+      "ours": "Settings saved as before; after them named parts with a sum each, laid so that no older build can take one for anything else. A state is read as far as it reads: cut anywhere, handed over a few bytes at a time or with the last read called a failure, the whole settings and every whole part load, and a spoiled part costs only itself. One reader and one writer for VST3, its controller and CLAP. A plugin's older build's projects open through its own reader. The parts live on the host's side, so a save never waits for the audio thread, and what process reads of them is built off the audio thread and swapped in with nothing allocated or freed there (docs/decisions/0012). A plugin may bring a project an earlier release of it saved up to this one (Plugin::reopened), in the one place every format loads through: before the sound, the controller or the host has read it, so it is how the project opens and no edit.Each range and list is saved in its own terms as well as from 0 to 1, a number of decibels or what the choice is called, and so are a person's presets: a later release may widen a range or put a choice in anywhere, and old songs and presets open at what they were, to the bit where nothing has changed. A song from before that was kept opens as it always did, and an older build reads past it. Automation a host has written is from 0 to 1 and follows the new range, as it does for every plugin.",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a_state_cut_short_anywhere_loads_as_far_as_it_reads",
         "a_spoiled_byte_costs_at_most_what_it_was_in",
@@ -2721,7 +2749,22 @@
         "a_project_an_older_build_saved_opens_and_is_saved_as_the_kit_s_from_then_on",
         "a_new_part_reaches_a_running_plugin_with_nothing_allocated_or_freed_there",
         "what_a_plugin_keeps_opens_with_the_project_plays_and_is_saved_again",
-        "a_project_an_earlier_release_saved_is_brought_up_to_this_one_before_anything_reads_it"
+        "a_project_an_earlier_release_saved_is_brought_up_to_this_one_before_anything_reads_it",
+        "a_setting_opens_at_what_it_was_when_its_range_has_grown_or_its_list_is_longer",
+        "a_setting_whose_range_is_as_it_was_comes_back_to_the_bit",
+        "a_project_opens_at_what_it_was_when_a_later_release_has_a_wider_range",
+        "a_preset_opens_at_what_it_was_saved_at_when_a_range_has_grown_since",
+        "a_project_cut_short_opens_with_what_reads_of_it"
+      ],
+      "past": [
+        {
+          "what": "A song cut short, by a full disk or a crash as it was saved, opens with every setting and part that reads. Theirs is parsed whole or not at all",
+          "proof": "a_project_cut_short_opens_with_what_reads_of_it"
+        },
+        {
+          "what": "A spoiled part costs only itself: each has a sum of its own, and the ones round it still open. Theirs has no sums, and one wrong byte in the text can refuse the lot",
+          "proof": "a_spoiled_byte_costs_at_most_what_it_was_in"
+        }
       ]
     },
     {
@@ -2846,16 +2889,17 @@
           "source": "https://www.soundonsound.com/reviews/fabfilter-pro-l-2"
         }
       ],
-      "ours": "picture(ui, draw, { live: true }) is drawn every frame. Its pen has the clock and each meter's readings with the time the frame that first showed them was drawn, and sweep places them by that clock: the newest at the head, older ones running left at a steady speed, a reading that is no reading a break in the line. Taken from the first product that brings its own page, where it was made for a sung line (docs/decisions/0016).",
-      "verdict": "under",
-      "gap": "A reading carries the time a frame saw it and not when it was heard, so readings that come unevenly are drawn unevenly, and one that is missing is drawn as nothing at all and not as a break. Its frames go on being asked for after the picture has gone from the page. Between two readings the line holds the last one, so at thirty readings a second a fast slide is drawn as small steps where the leaders draw a curve. Only meters are kept with their time: what a plugin's own side says is not. No plugin of ours uses it yet, and it has run in a headless page and not in a host.",
-      "next": "The time sent with each reading from the audio side, and a missing one told as missing",
-      "looked": "2026-12-26",
+      "ours": "picture(ui, draw, { live: true }) is drawn every frame. Its pen has the clock and each meter's readings, each at the moment it was read by the plugin and not when the page came to hear of it, and sweep places them by that clock: the newest at the head, older ones running left at a steady speed, a line from one to the next. A level that stood still holds, and sound that stopped is a break in the line. How long it is may be as a person has chosen for every picture of the past: 4, 10 or 30 seconds, which is quicker or slower, or all there has been, up to two minutes, closer together as it goes on. It opens on what was heard before the editor was. Off the page it asks for nothing, and goes on when it is back. Taken from the first product that brings its own page, where it was made for a sung line (docs/decisions/0016). No plugin of ours uses it yet, and it has run in a headless page and not in a host.",
+      "verdict": "meets",
+      "looked": "2026-12-27",
       "proof": [
         "readings that carry their time are swept across at a steady speed",
-        "a reading is kept with its time for as long as it is on the picture",
         "a live picture is drawn every frame, with nothing said to it",
-        "a live picture has each reading with the time it was heard"
+        "a live picture has each reading with the time it was heard",
+        "a reading is placed at the moment it was read, not when it came",
+        "a level that stood holds, and sound that stopped is a break",
+        "a live picture off the page draws nothing, and goes on when it is back",
+        "a live picture of all there has been starts with what was heard before it"
       ]
     },
     {

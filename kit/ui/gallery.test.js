@@ -76,7 +76,9 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       fine: 'With Shift',
       fall: 'Medium',
       before: 'Shown',
-      zoom: '1x'
+      zoom: '1x',
+      shown: 'In and out',
+      screen: 'Picture'
     })
   assert.is(fallFor('Fast'), 40 / 60)
   assert.is(fallFor('Medium'), 20 / 60)
@@ -360,6 +362,50 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
     assert.deepEqual((await posted(tab)).slice(-3).map((m) => [m.type, m.id]),
       [['begin', 90], ['set', 90], ['end', 90]])
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a rule over every plugin\'s quality is given and taken back, and each says it holds', async (assert) => {
+  const row = (name) => `[data-setting="${name}"]`
+  const pick = (name, text) => ({ sel: `${row(name)} .kit-option`, text })
+  const pressed = (name) => `document.querySelector(
+    '${row(name)} .kit-option[aria-pressed="true"]').textContent`
+  const own = ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }]
+  const best = 'when-rendering,-everywhere'
+  const light = 'while-playing,-everywhere'
+  const told = (renders, plays) => ({
+    type: 'links',
+    me: '9',
+    everywhere: { 'renders-best': renders, 'plays-light': plays }
+  })
+  await onGallery('main', [['click', '.kit-settings'], own], async (tab) => {
+    const note = (name) => text(tab, `${row(name)} small`)
+    // A host from before it says nothing of it, and it is not offered.
+    assert.false(await has(tab, row(best)))
+    await STEPS.tell(tab, [told(false, false)])
+    await click(tab, own[1])
+    assert.is(await tab.evaluate(pressed(best)), 'As each is set')
+    assert.is(await note('when-rendering'), 'To a file')
+
+    await click(tab, pick(best, 'Best'))
+    await click(tab, pick(light, 'Lightest'))
+    assert.deepEqual((await posted(tab)).slice(-2), [
+      { type: 'rule', name: 'renders-best', on: true },
+      { type: 'rule', name: 'plays-light', on: true }
+    ])
+    // It shows once it holds, wherever it was given.
+    await STEPS.tell(tab, [told(true, true)])
+    assert.is(await tab.evaluate(pressed(best)), 'Best')
+    assert.is(await tab.evaluate(pressed(light)), 'Lightest')
+    assert.is(await note('when-rendering'), 'Best everywhere holds now')
+    assert.is(await note('oversampling'), 'Lightest everywhere holds now')
+    // This one's own is still there to be seen, and to be set.
+    assert.is(await tab.evaluate(pressed('oversampling')), 'Auto')
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    await click(tab, pick(best, 'As each is set'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'rule', name: 'renders-best', on: false })
   })
 })
 
@@ -1154,7 +1200,9 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         fine: 'With Shift',
         fall: 'Medium',
         before: 'Shown',
-        zoom: '1x'
+        zoom: '1x',
+        shown: 'In and out',
+        screen: 'Picture'
       })
     assert.deepEqual(await tab.evaluate(spills), [])
 
@@ -1241,7 +1289,7 @@ test('a fader is dragged up and down, as one gesture', async (assert) => {
   })
 })
 
-test('a slider is slid along as one gesture, and says no number', async (
+test('a slider is slid along as one gesture, and says its number only when touched', async (
   assert
 ) => {
   const track = `${key('cutoff')} .kit-slider-track`
@@ -1252,14 +1300,28 @@ test('a slider is slid along as one gesture, and says no number', async (
     return [dot.left >= line.left - 0.5, dot.right <= line.right + 0.5]
   })()`
   await onGallery('lists', [], async (tab) => {
-    assert.is(await tab.evaluate(said), 'FilterClosedOpen')
+    const number = `getComputedStyle(document.querySelector(
+      '${key('cutoff')} .kit-slider-said')).opacity`
+    await STEPS.away(tab)
+    assert.is(await tab.evaluate(number), '0')
+    await STEPS.hover(tab, [track])
+    assert.is(await tab.evaluate(number), '1')
     await STEPS.slide(tab, [track, 30])
     const sent = await posted(tab)
 
     assert.is(types(sent), 'begin set end')
     assert.is(sent[1].id, 12)
     assert.true(sent[1].value > PARAMS[12].default)
-    assert.is(await tab.evaluate(said), 'FilterClosedOpen')
+    // Its number is typed as any other is: a digit, with it in hand.
+    const pads = `${key('cutoff')} .kit-slider-said`
+    await STEPS.focus(tab, [track])
+    await STEPS.key(tab, ['4'])
+    assert.true(await has(tab, `${pads} .kit-entry`))
+    await STEPS.key(tab, ['Escape'])
+    await STEPS.dblclick(tab, [pads])
+    await STEPS.type(tab, ['40', 'Enter'])
+    assert.contains(await text(tab, pads), '40')
+    assert.contains(await tab.evaluate(said), 'Closed')
     // The thumb stays on its line at either end.
     await STEPS.slide(tab, [track, 900])
     assert.deepEqual(await tab.evaluate(thumb), [true, true])
@@ -5838,6 +5900,93 @@ test('a live picture is drawn every frame, with nothing said to it', async (
   })
 })
 
+test('a live picture off the page draws nothing, and goes on when it is back', async (assert) => {
+  const drawn = 'window.drawn.live'
+  await onGallery('live', [], async (tab) => {
+    await tab.evaluate(`(() => {
+      window.shelf = document.createElement('div')
+      window.one = [...document.querySelectorAll('.kit-picture')][0]
+      window.spot = window.one.parentElement
+      window.asked = 0
+      const ask = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (fn) => { window.asked += 1; return ask(fn) }
+      window.one.remove()
+      return true
+    })()`)
+    await STEPS.wait(tab, [200])
+    const [asked, count] = await tab.evaluate(`[window.asked, ${drawn}]`)
+    await STEPS.wait(tab, [200])
+    assert.deepEqual(await tab.evaluate(`[window.asked, ${drawn}]`), [asked, count])
+    await tab.evaluate('window.spot.prepend(window.one) ?? true')
+    await STEPS.wait(tab, [300])
+    assert.true(await tab.evaluate(drawn) - count >= 5)
+  })
+})
+
+test('a live picture of all there has been starts with what was heard before it', async (
+  assert
+) => {
+  const pen = '({ seconds: window.wide, heard: window.heard.length })'
+  await onGallery('product', [], async (tab) => {
+    // Twenty seconds from before the page was there.
+    await STEPS.tell(tab, [{
+      type: 'before',
+      at: Array.from({ length: 600 }, (_, i) => i * 33.4 - 20040),
+      levels: Array.from({ length: 600 }, () => [0.5, 0.5])
+    }])
+    await click(tab, { sel: '.kit-starts', text: 'Go through it' })
+    await click(tab, { sel: '.kit-task-tabs button', text: 'Levels' })
+    const wide = async (past) => {
+      await STEPS.tell(tab, [{ type: 'choices', values: { past } }])
+      await STEPS.wait(tab, [100])
+      return tab.evaluate(pen)
+    }
+    const four = await wide('4 s')
+    assert.is(four.seconds, 4)
+    assert.true(four.heard >= 110 && four.heard <= 137, `${four.heard}`)
+    const all = await wide('All')
+    assert.true(all.seconds > 20 && all.seconds < 25, `${all.seconds}`)
+    assert.is(all.heard, 601)
+    // Closer together as it goes on: as wide as there has been sound.
+    await STEPS.wait(tab, [300])
+    assert.true((await tab.evaluate(pen)).seconds >= all.seconds + 0.3)
+  })
+})
+
+test('tasks a tab apart each wait as they were left, under one transport', async (assert) => {
+  const heads = `[...document.querySelectorAll('.kit-task-tabs [role="tab"]')]
+    .map((el) => [el.textContent, el.ariaSelected])`
+  await onGallery('product', [], async (tab) => {
+    await click(tab, { sel: '.kit-starts', text: 'Go through it' })
+    assert.deepEqual(await tab.evaluate(heads),
+      [['Notes', 'true'], ['Levels', 'false']])
+    // The glass is dark in both themes: the tab that is open is light.
+    for (const theme of ['light', 'dark']) {
+      await STEPS.tell(tab, [{ type: 'choices', values: { theme } }])
+      const ink = await tab.evaluate(`getComputedStyle(
+        document.querySelector('.kit-task-tabs [aria-selected="true"]')).color`)
+      assert.true(/^rgb\(2\d\d, 2\d\d, 2\d\d/.test(ink), `${theme}: ${ink}`)
+    }
+    await tab.evaluate('window.note = document.querySelector(\'[data-task]\')')
+    await click(tab, '.kit-task-extra .kit-play')
+    await click(tab, { sel: '.kit-task-tabs button', text: 'Levels' })
+    assert.true(await has(tab, `[data-task="Levels"] ${key('output')}`))
+    assert.false(await has(tab, '[data-task="Notes"]'))
+    // What is beside the tabs is the same one, still going.
+    assert.is(await tab.evaluate(`document.querySelector(
+      '.kit-task-extra .kit-play').getAttribute('aria-pressed')`), 'true')
+    // The arrows go from tab to tab, and the first is as it was.
+    await STEPS.key(tab, ['ArrowRight'])
+    assert.true(await tab.evaluate(
+      'window.note === document.querySelector(\'[data-task="Notes"]\')'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await STEPS.key(tab, ['Escape'])
+    assert.false(await has(tab, '[data-task]'))
+    assert.is(await tab.evaluate('document.activeElement.textContent'),
+      'Go through it')
+  })
+})
+
 test('a live picture has each reading with the time it was heard', async (
   assert
 ) => {
@@ -6076,6 +6225,161 @@ test('a limiter\'s picture is looked at closer, and it is kept for every editor'
     await STEPS.tell(tab, [{ type: 'choices', values: { zoom: '4x' } }])
     assert.is(await text(tab, zoom), '4x')
     assert.is((await posted(tab)).filter(({ key }) => key === 'zoom').length, 3)
+  })
+})
+
+// The gallery's limiter with a minute of sound behind it, 47 ms a
+// reading: quiet, but for one moment twenty seconds from its end.
+const MINUTE = Array.from({ length: 1277 }, (_, i) =>
+  limited(47 * i, i === 851 ? 0.95 : 0.5 + (i % 2) / 100, 0.5)[0])
+
+test('the wheel goes closer to the moment pointed at, further and along', async (
+  assert
+) => {
+  await onGallery('limit', [], async (tab) => {
+    await STEPS.told(tab, [MINUTE])
+    await drawn(tab)
+    await click(tab, { sel: LIMIT_AT.length, text: '30 s' })
+    const across = async (count) => {
+      const said = []
+      for (let i = 0; i < count; i++) {
+        await overPicture(tab, (i + 0.5) / count, 0.4)
+        said.push(await momentRead(tab))
+      }
+      return said
+    }
+    const wide = await across(150)
+    const column = wide.findIndex((said) => said.includes('in -3.0 dB'))
+    const loud = wide[column]
+    assert.true(/^Ceiling, (19|20)\.\d s back, /.test(loud), loud)
+    const share = (column + 0.5) / 150
+    await overPicture(tab, share, 0.4)
+
+    const turn = async (count, held) => {
+      const point = await tab.evaluate(`(() => {
+        const r = document.querySelector('.kit-limit').getBoundingClientRect()
+        return { x: r.left + ${share} * r.width, y: r.top + 0.4 * r.height }
+      })()`)
+      await tab.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        ...point,
+        ...(held
+          ? { deltaX: 120 * count, deltaY: 0, modifiers: 8 }
+          : { deltaX: 0, deltaY: 120 * count })
+      })
+      await drawn(tab)
+      return momentRead(tab)
+    }
+    // Closer by three: a second of it, slot by slot, and the loud
+    // moment is there to be pointed at.
+    for (const _ of [1, 2, 3]) await turn(-1)
+    assert.true((await turn(-1)).includes(' s back'))
+    const near = await across(30)
+    const found = near.filter((said) => said.includes('in -3.0 dB'))
+    assert.true(found.length >= 1 && found.length <= 2, `${found.length}`)
+    const ago = near.map((said) => Number(/, ([\d.]+) s back/.exec(said)[1]))
+    assert.true(Math.abs(ago[0] - ago.at(-1) - 1) < 0.11, `${ago}`)
+
+    // Along, and then as far out as there is.
+    const before = Number(/, ([\d.]+) s/.exec(await turn(1, true))[1])
+    assert.true(before > ago.at(-1), `${before}`)
+    for (let i = 0; i < 6; i++) await turn(1)
+    await overPicture(tab, 0.001, 0.4)
+    assert.is((await momentRead(tab)).split(',')[1], ' 1 min 59 s back')
+
+    // Let go of, it is as it was chosen, and nothing was moved.
+    await STEPS.away(tab)
+    await overPicture(tab, share, 0.4)
+    assert.is(await momentRead(tab), loud)
+    assert.deepEqual((await posted(tab)).filter(({ type }) =>
+      type !== 'choice'), [])
+  })
+})
+
+test('all there has been is one length, closer together each time it fills', async (
+  assert
+) => {
+  await onGallery('limit', [], async (tab) => {
+    await STEPS.told(tab, [MINUTE])
+    await click(tab, { sel: LIMIT_AT.length, text: 'All' })
+    assert.is(await tab.evaluate('localStorage.getItem("kit-past")'), 'All')
+    // A minute is 1,800 slots: sixteen to a column of two hundred.
+    const said = []
+    for (let i = 0; i < 200; i += 1) {
+      await overPicture(tab, (i + 0.5) / 200, 0.4)
+      said.push(await momentRead(tab))
+    }
+    assert.is(said.filter((one) => one.includes('in -3.0 dB')).length, 1)
+    assert.true(said[0].includes('nothing heard'), said[0])
+    const oldest = said.find((one) => !one.includes('nothing heard'))
+    assert.true(/ (59\.\d s|1 min \d s) back/.test(oldest), oldest)
+  })
+})
+
+test('an editor opens on what was heard while it was shut', async (assert) => {
+  await onGallery('limit', [], async (tab) => {
+    await STEPS.tell(tab, [{
+      type: 'before',
+      at: Array.from({ length: 300 }, (_, i) => i * 33.4 - 10000),
+      levels: Array.from({ length: 300 }, (_, i) => [0.5, i === 150 ? 0.9 : 0.5])
+    }])
+    await drawn(tab)
+    await click(tab, { sel: LIMIT_AT.length, text: '10 s' })
+    const said = []
+    for (let i = 0; i < 150; i++) {
+      await overPicture(tab, (i + 0.5) / 150, 0.4)
+      said.push(await momentRead(tab))
+    }
+    assert.is(said.filter((one) => one.includes('in -6.0 dB')).length, 1)
+    const at = said.findIndex((one) => one.includes('in -6.0 dB'))
+    assert.true(Math.abs(at - 75) <= 3, `${at}`)
+    // What was taken then is not news: that counts from the opening.
+    await STEPS.away(tab)
+    assert.is(await text(tab, LIMIT_AT.most), '0.0 dB at most')
+
+    // What is said next goes on from it.
+    await STEPS.tell(tab, limited(40, 0.8, 0.5))
+    await overPicture(tab, 0.999, 0.4)
+    assert.true((await momentRead(tab)).includes('in -12.0 dB'))
+    await overPicture(tab, 0.985, 0.4)
+    assert.true((await momentRead(tab)).includes('in -30.0 dB'))
+  })
+})
+
+test('which levels a limiter\'s picture is of is chosen in Settings', async (
+  assert
+) => {
+  const inked = (tab) => tab.evaluate(`(() => {
+    const canvas = document.querySelector('.kit-limit canvas')
+    const tall = Math.round(canvas.height * 0.6)
+    const { data } = canvas.getContext('2d')
+      .getImageData(0, 0, canvas.width, tall)
+    return data.filter((_, i) => i % 4 === 3).filter((a) => a > 200).length
+  })()`)
+  await onGallery('limit', [], async (tab) => {
+    await STEPS.told(tab, [Array.from({ length: 90 }, (_, i) =>
+      limited(47 * i, 0.95, 0.9)[0])])
+    await drawn(tab)
+    const ink = {}
+    for (const shown of ['In and out', 'In', 'Out', 'Taken']) {
+      await STEPS.tell(tab, [{ type: 'choices', values: { shown } }])
+      await drawn(tab)
+      ink[shown] = await inked(tab)
+    }
+    assert.true(ink.In > ink.Out, JSON.stringify(ink))
+    assert.true(ink.Out > ink.Taken, JSON.stringify(ink))
+    assert.true(ink.Taken > 100, JSON.stringify(ink))
+    // Both is what went on with what came in dim behind it.
+    assert.true(Math.abs(ink['In and out'] / ink.Out - 1) < 0.1,
+      JSON.stringify(ink))
+    await STEPS.tell(tab, [{ type: 'choices', values: { shown: 'Taken' } }])
+
+    await click(tab, '.kit-settings')
+    await click(tab, {
+      sel: '[data-setting="levels-drawn"] .kit-option', text: 'Out'
+    })
+    assert.deepEqual((await posted(tab)).filter(({ key }) => key === 'shown'),
+      [{ type: 'choice', key: 'shown', value: 'Out' }])
   })
 })
 

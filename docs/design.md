@@ -155,7 +155,7 @@ The owner chose this on the design canvas on 20 December 2026, over the settings
 
 ## A task that takes the window
 
-Some work wants the whole window for a while and then gives it back: editing what was played, a calibration in steps. A task is still a glass over a sheet, with its own picture and its own settings, and a header that has Back, the task's name, and whatever the task puts beside that. What was there waits under it and is as it was left. Back, or Escape once nothing else is open, puts it away (`openTask`, `taskHeader`, `closeTask`).
+Some work wants the whole window for a while and then gives it back: editing what was played, a calibration in steps. A task is still a glass over a sheet, with its own picture and its own settings, and a header that has Back, the task's name, and whatever the task puts beside that. What was there waits under it and is as it was left. Back, or Escape once nothing else is open, puts it away (`openTask`, `taskHeader`, `closeTask`). Work that is several such pages goes a tab apart in one task (`openTasks`): the tabs stand where the name would, each page waits as it was left, and what the task puts beside them, a transport say, is one and stays.
 
 Three kinds of window, then, and which to use: the editor itself; the drawer, for what is deep and used beside the editor; a task, for work that needs all of it.
 

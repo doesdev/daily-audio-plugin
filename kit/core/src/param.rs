@@ -901,6 +901,15 @@ pub const fn meter(id: u32, key: &'static str, title: &'static str) -> Param {
     }
 }
 
+/// A name as a number a float holds whole: under 2^53, and never two of
+/// one list's the same (a test in the suite holds every plugin to it).
+pub fn name_sum(name: &str) -> u64 {
+    let sum = name.bytes().fold(0xCBF2_9CE4_8422_2325_u64, |sum, byte| {
+        (sum ^ u64::from(byte)).wrapping_mul(0x0100_0000_01B3)
+    });
+    (sum ^ (sum >> 52)) & ((1 << 52) - 1)
+}
+
 impl Param {
     pub const fn short(mut self, short: &'static str) -> Self {
         self.short = short;
@@ -1083,6 +1092,52 @@ impl Param {
             Kind::Level | Kind::Fraction => plain,
         };
         norm.clamp(0.0, 1.0)
+    }
+
+    /// Whether its value in its own terms says more than where it is
+    /// from 0 to 1: so for a range, which may be widened, and a list,
+    /// which may gain a choice.
+    pub fn has_terms(&self) -> bool {
+        matches!(self.kind, Kind::List(_) | Kind::Range { .. })
+    }
+
+    /// What a list's choices are called, and nothing for a number.
+    pub fn choices(&self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::List(choices) => choices,
+            _ => &[],
+        }
+    }
+
+    /// The sum of the name of the choice at `norm`, for a list.
+    pub fn choice_sum(&self, norm: f64) -> Option<u64> {
+        let name = self.choices().get(self.index(norm))?;
+        Some(name_sum(name))
+    }
+
+    /// Where a setting saved at `norm`, which was `plain` in its own
+    /// terms and whose choice's name summed to `named`, is now. They
+    /// all agree until a release widens the range, bends it or puts a
+    /// choice in, and then what it was is what was meant: the choice
+    /// of that name, or else the same number. While they agree `norm`
+    /// comes back to the bit.
+    pub fn meant(&self, norm: f64, plain: Option<f64>, named: Option<u64>) -> f64 {
+        if let (Kind::List(choices), Some(named)) = (self.kind, named) {
+            if self.choice_sum(norm) == Some(named) {
+                return norm;
+            }
+            let at = choices.iter().position(|name| name_sum(name) == named);
+            if let Some(at) = at {
+                return self.normalized(at as f64);
+            }
+        }
+        let Some(plain) = plain.filter(|plain| plain.is_finite() && self.has_terms()) else {
+            return norm;
+        };
+        match (self.plain(norm) - plain).abs() <= 1e-9 * plain.abs().max(1.0) {
+            true => norm,
+            false => self.normalized(plain),
+        }
     }
 
     /// The default as hosts hold it.

@@ -14,7 +14,7 @@ import {
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
-  sweep, heardSince, foldsFor, packed, unpacked,
+  sweep, makeReadings, heardTo, foldsFor, packed, unpacked,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
@@ -2208,18 +2208,44 @@ test('readings that carry their time are swept across at a steady speed', (
     assert.deepEqual(sweep(readings, opts), want, name))
 })
 
-test('a reading is kept with its time for as long as it is on the picture', (
+test('a reading is placed at the moment it was read, not when it came', (
   assert
 ) => {
-  const one = heardSince([], 0.25, 1, 4)
-  assert.deepEqual(one, [{ at: 1, value: 0.25 }])
-  const two = heardSince(one, 0.5, 2, 4)
-  assert.deepEqual(two.map((r) => r.at), [1, 2])
-  // Older than the picture is wide is let go, with a little kept past
-  // the edge so the line runs off it and does not stop short.
-  const later = heardSince(two, 0.75, 6.2, 4)
-  assert.deepEqual(later.map((r) => r.at), [2, 6.2])
-  assert.deepEqual(one, [{ at: 1, value: 0.25 }], 'what was given is not changed')
+  const readings = makeReadings(4)
+  // Read a thirtieth of a second apart by the host side's clock, and
+  // come late by as much as another reading.
+  const cases = [[1000, 51.02], [1033, 51.033], [1067, 51.1], [1100, 51.13]]
+  cases.forEach(([told, now], i) => readings.hear([i / 4], told, now))
+  const at = readings.all().slice(1).map((one) => one.at.toFixed(3))
+  assert.deepEqual(at, ['51.033', '51.067', '51.100'])
+  // Never back past the one before it.
+  const all = readings.all()
+  assert.true(all.every((one, i) => !i || one.at >= all[i - 1].at))
+})
+
+test('a level that stood holds, and sound that stopped is a break', (assert) => {
+  const readings = makeReadings(4)
+  readings.hear([0.2], 0, 10)
+  readings.hear([0.8], 2000, 12)
+  // Nothing was said for two seconds, as nothing moved: no slope.
+  assert.deepEqual(readings.all().map(({ at, value }) =>
+    [Number(at.toFixed(2)), value[0]]), [[10, 0.2], [11.97, 0.2], [12, 0.8]])
+
+  readings.hear([0.5], 3000, 13, false)
+  const { lines } = sweep(heardTo(readings.all(), 13.5, 4).map(
+    ({ at, value }) => ({ at, value: value && value[0] })),
+  { now: 13.5, head: 400, speed: 100, y: (v) => v })
+  assert.is(lines.length, 2)
+  // The last one holds until now.
+  assert.deepEqual(lines.at(-1), [[350, 0.5], [400, 0.5]])
+})
+
+test('a picture has what it is wide enough for, and a little past its edge', (
+  assert
+) => {
+  const readings = [1, 2, 3, 6].map((at) => ({ at, value: [at] }))
+  assert.deepEqual(heardTo(readings, 6.2, 4).map((r) => r.at), [2, 3, 6, 6.2])
+  assert.deepEqual(heardTo([], 6, 4), [])
 })
 
 test('steps are kept as plain data, a product\'s own by its name', (assert) => {

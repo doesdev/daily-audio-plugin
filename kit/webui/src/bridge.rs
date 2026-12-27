@@ -12,7 +12,7 @@
 
 use crate::spread::Band;
 use kit::send::Stands;
-use kit::{Kind, Param, Spec};
+use kit::{Kind, Param, Rule, Spec};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
@@ -187,6 +187,24 @@ pub fn meters(spec: &Spec, values: &[f64], at: u64) -> String {
     .to_string()
 }
 
+/// What the meters were before the page was there to be told
+/// (`kit::past`), oldest first: when each was, in ms after the editor
+/// opened, which for these is mostly before it. `None` where nothing
+/// was kept.
+pub fn before(was: &[kit::past::Was], at: u64) -> Option<String> {
+    if was.is_empty() {
+        return None;
+    }
+    let when: Vec<i64> = was.iter().map(|w| at as i64 - i64::from(w.ago)).collect();
+    // As near as a hundredth of a decibel.
+    let near = |v: &f32| (f64::from(*v) * 10_000.0).round() / 10_000.0;
+    let levels: Vec<Vec<f64>> = was
+        .iter()
+        .map(|w| w.meters.iter().map(near).collect())
+        .collect();
+    Some(json!({ "type": "before", "at": when, "levels": levels }).to_string())
+}
+
 /// What the plugin's own side said, for its page: the JSON it gave,
 /// or its words as text if they were not JSON.
 pub fn side(said: &str) -> String {
@@ -228,7 +246,8 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
 
 /// Linking as the page shows it: this instance's number, the group
 /// of each of its linked settings by id, and every other instance
-/// with the group of each of its settings by key. `keeps` is the ids of
+/// with the group of each of its settings by key. `everywhere` is which
+/// of a person's standing rules hold. `keeps` is the ids of
 /// those whose link keeps its distance, and of a peer whether it knows
 /// of such links; `alone` is those being moved without the others.
 /// Numbers this large go as text, since a page's numbers
@@ -275,6 +294,9 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
             })
         })
         .collect();
+    let rules =
+        Rule::ALL.map(|rule| (rule.name().to_string(), json!(links.everywhere.is_on(rule))));
+    let rules: serde_json::Map<String, Value> = rules.into_iter().collect();
     json!({
         "type": "links",
         "me": links.uid().to_string(),
@@ -282,6 +304,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         "keeps": keeps,
         "alone": alone,
         "peers": peers,
+        "everywhere": rules,
     })
     .to_string()
 }
@@ -501,6 +524,22 @@ mod tests {
         try_out: |_, _| None,
         carries: None,
     };
+
+    #[test]
+    fn a_page_is_told_what_the_meters_were_before_it_and_when() {
+        let was = |ago, meters: &[f32]| kit::past::Was {
+            ago,
+            meters: meters.to_vec(),
+        };
+        let told = before(&[was(1500, &[0.123_456, 1.0]), was(40, &[0.5, 0.0])], 60);
+        let told: serde_json::Value = serde_json::from_str(&told.unwrap()).unwrap();
+        assert_eq!(told["type"], "before");
+        // By the clock the meters go by, on which most of it is less
+        // than nothing: before the editor opened.
+        assert_eq!(told["at"], json!([-1440, 20]));
+        assert_eq!(told["levels"], json!([[0.1235, 1.0], [0.5, 0.0]]));
+        assert_eq!(before(&[], 60), None);
+    }
 
     #[test]
     fn parses_actions_by_host_id() {
