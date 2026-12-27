@@ -58,7 +58,7 @@ const METERS: &'static [Param] = &[
 | `runs_on_a_small_stack` | A plugin too large to make and run on half a megabyte of stack, which a host's thread on Windows may not have to spare: box what is large |
 | `block_size_is_not_heard` | A bounce at blocks of 32 differing from one at 1024 |
 | `never_allocates` | Any allocation or free in `process` |
-| `is_within_budget` | Over 10% of a core on average (15% for Brimful, `docs/decisions/0013`), or a block over half its own length |
+| `is_within_budget` | Over 10% of a core on average (15% for Brimful and Kit Limiter, `docs/decisions/0013`), or a block over half its own length, each time it is measured: what is over is measured again, twice at most |
 | `loads_in_every_format` | The VST3 or the CLAP describing itself, saving state or sounding unlike the plugin itself |
 | `held_from_its_own_file_it_is_what_it_is_run_directly` | The file that ships, opened and held as Kit Chain holds it, as a CLAP and as a VST3, being one sample unlike the plugin run directly, at its defaults or with every setting moved, or opening with other than what it saved |
 

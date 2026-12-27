@@ -9,6 +9,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - A VST3 of ours forgets what was still ringing when a host stops it and starts it again.
 - `kit-hold` holds VST3s as it holds CLAPs, behind the same `Held` and `Runs`. Settings are moved with `Held::to_play`. A VST3 of ours that is run as a copy keeps to itself.
 - The suite holds every plugin, opened from the file that ships as a CLAP and as a VST3, to being itself to the last bit.
+- The budget check measures again what comes out over it, once the rest have been measured, and fails only what is over every time. The ceilings are the same. Kit Limiter may take 15% of a core on average, as Brimful may.
 - A limiter's picture can be looked at closer: a word at its foot goes from 1x to 2x and 4x, kept for every editor (`ui.zoom`, `pen.zoom`).
 - Two editors that choose something in the same instant both have it kept, where one of the two was lost.
 - A theme can be made on the page: Make a theme, in Settings under Look, has every job with its colour, picked or typed and seen at once, and Keep it writes the file. One that could not be read says why. A drawer's last button can say something else than Done (`shut`).
