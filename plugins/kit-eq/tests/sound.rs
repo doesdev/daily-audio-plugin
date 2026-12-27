@@ -8,7 +8,7 @@ use kit::{
 use kit_dsp::{Eq, EqBand, EqDynamic, EqShape, Twice};
 use kit_eq::{
     AUTO_GAIN, BALANCE, BANDS, KitEq, LENGTH, LINEAR, LISTEN, MATCH, MID, MID_IN, MORE, MOVED,
-    PHASE, PLAYED, RENDER, SIDE, SIDE_IN,
+    PHASE, PLAYED, RENDER, SIDE, SIDE_IN, STANDS,
 };
 use kit_test::signals;
 use std::sync::Arc;
@@ -551,8 +551,10 @@ fn a_tilt_can_be_a_straight_line_and_then_asks_for_no_long_filter() {
         KitEq::latency_key(&all)
     };
     let straight = normal(&settings);
-    settings.push((MORE + 1, 0.0));
-    assert_eq!(normal(&settings), straight + 2);
+    settings.push((LINEAR, 0.0));
+    assert_eq!(normal(&settings), straight);
+    settings.extend([(LINEAR, 1.0), (MORE + 1, 0.0)]);
+    assert_ne!(normal(&settings), straight);
 }
 
 #[test]
@@ -657,6 +659,81 @@ fn auto_gain_takes_back_at_once_what_the_bands_add() {
     let quiet = note_db(&settings, 20.0) - note_db(&without, 20.0);
     let high = note_db(&settings, 15_000.0) - note_db(&without, 15_000.0);
     assert!((quiet - high).abs() < 0.01 && high < -3.0, "{quiet} {high}");
+}
+
+// A band over the middle that takes 12 dB from what stands out in it.
+fn stood() -> Vec<(usize, f64)> {
+    let mut settings = band(
+        1,
+        &[
+            (EQ_HZ, 1000.0),
+            (EQ_Q, 0.5),
+            (EQ_FOLLOWS, 1.0),
+            (EQ_THRESHOLD, -50.0),
+            (EQ_RANGE, -12.0),
+        ],
+    );
+    settings.push((STANDS + 1, 1.0));
+    settings
+}
+
+#[test]
+fn a_band_can_turn_down_only_what_stands_out_in_it() {
+    // A note in noise. Going by its level as a whole the band takes the
+    // noise with it; going by what stands out it takes the note alone.
+    let noise: Vec<f32> = signals::white(RATE, 3.0).iter().map(|x| x * 0.3).collect();
+    let note = signals::sine(RATE, 3.0, 1000.0, 0.5);
+    let sound: Vec<f32> = note.iter().zip(&noise).map(|(a, b)| a + b).collect();
+    let mut whole = stood();
+    whole.retain(|(index, _)| *index != STANDS + 1);
+    let from = RATE as usize;
+    // How loud the note is in it, once it has settled.
+    let at = |x: &[f32]| {
+        let turn = std::f64::consts::TAU * 1000.0 / f64::from(RATE);
+        let (re, im) = x[from..]
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(re, im), (i, x)| {
+                let (sin, cos) = (i as f64 * turn).sin_cos();
+                (re + f64::from(*x) * cos, im + f64::from(*x) * sin)
+            });
+        re.hypot(im) as f32
+    };
+    let by = |settings: &[(usize, f64)]| {
+        let (sound_out, noise_out) = (
+            both(&mut with(settings), &sound),
+            both(&mut with(settings), &noise),
+        );
+        (
+            db(at(&sound_out) / at(&sound)),
+            db(rms(&noise_out[from..]) / rms(&noise[from..])),
+        )
+    };
+    let (only, all) = (by(&stood()), by(&whole));
+    println!("Kit EQ stands out: the note and the noise by {only:.2?} dB, as a whole {all:.2?}");
+    assert!(
+        (only.0 + 12.0).abs() < 0.5 && only.1.abs() < 0.3,
+        "{only:?}"
+    );
+    assert!(all.0 < -6.0 && all.1 < -0.5, "{all:?}");
+}
+
+#[test]
+fn only_a_band_that_goes_by_what_stands_out_makes_it_late() {
+    let late = |settings: &[(usize, f64)]| with(settings).latency();
+    assert_eq!(late(&stood()[..stood().len() - 1]), 0);
+    let stands = late(&stood());
+    assert!((4000..5000).contains(&stands), "{stands} samples");
+    // Set so and not following the level, it is a band like any other.
+    let set = [stood(), vec![(BANDS + EQ_BAND_SETTINGS + EQ_FOLLOWS, 0.0)]].concat();
+    assert_eq!(late(&set), 0);
+    // In linear phase it is late by both, and asks for no long filter.
+    let linear = [
+        stood(),
+        vec![(PHASE, 1.0), (LENGTH, 1.0), (LINEAR + 1, 1.0)],
+    ]
+    .concat();
+    assert_eq!(late(&linear), stands + 4080);
 }
 
 #[test]
