@@ -8,8 +8,8 @@
 //   npm run captures -- brief [NAME]     write what of it may go in the
 //                                        repo, to ideas/captures
 //
-//   --words      a brief with what a person wrote as well: the note, and
-//                the plugins of other makers they described
+//   --words      a brief with what is a person's own to tell as well: the
+//                note, and which plugins of other makers there were
 //   --home PATH  where Captures is, in place of %APPDATA%/doesdev
 //
 // NAME is any part of a capture's name; without one it is the newest.
@@ -70,11 +70,19 @@ const plugin = (one) => ({
   plugin: one.plugin, version: one.version, settings: setOf(one)
 })
 
+// Which of other makers' plugins a person has is theirs to tell, whether
+// they described one or it was held and looked at.
+const NOBODY = { plugin: 'one of another maker\'s' }
+
+const whatOf = (words, what) => what.maker && !words
+  ? { ...NOBODY, settings: [] }
+  : { clap_id: what.clap_id, ...plugin(what) }
+
 // Only what the plugins say of themselves, each part named here: what a
 // later capture has more of stays out until it is added.
 const stepOf = (words) => (step) => {
   if (step.kind === 'ours') return plugin(step)
-  if (!words) return { plugin: 'one of another maker\'s' }
+  if (!words) return NOBODY
   const { name, maker, version, settings = [], notes } = step
   return {
     plugin: name,
@@ -96,6 +104,12 @@ const movedOf = (whose) => (moved) => ({
   did: moved.did?.said ?? null
 })
 
+// The numbers of those whose moves would tell which they are.
+const strangersOf = ({ what, chain }) =>
+  [what, ...(chain?.steps ?? [])]
+    .filter(({ maker }) => maker)
+    .map(({ uid }) => uid)
+
 const whoseOf = ({ what, chain }) => Object.fromEntries(
   [what, ...(chain?.steps ?? [])]
     .filter(({ uid, plugin }) => uid && plugin)
@@ -107,7 +121,7 @@ export const briefOf = (said, words = false) => ({
   by: said.by,
   rate: said.rate,
   ...(words && said.note ? { note: said.note } : {}),
-  what: { clap_id: said.what.clap_id, ...plugin(said.what) },
+  what: whatOf(words, said.what),
   chain: said.chain?.steps?.map(stepOf(words)) ?? null,
   live: said.live && {
     loudness: said.live.loudness,
@@ -117,7 +131,9 @@ export const briefOf = (said, words = false) => ({
   },
   test: said.test ?? null,
   points_hz: said.points_hz,
-  moves: (said.moves ?? []).map(movedOf(whoseOf(said))),
+  moves: (said.moves ?? [])
+    .filter(({ uid }) => words || !strangersOf(said).includes(uid))
+    .map(movedOf(whoseOf(said))),
   found: (said.found ?? []).map(({ kind, wrong, said }) =>
     ({ kind, wrong, said }))
 })
@@ -135,7 +151,7 @@ export const briefText = (brief) => {
   const move = ({ plugin, title, from, to, did }) =>
     `- ${plugin ? `${plugin}, ` : ''}${title}: ${from} to ${to}.${did ? ` ${did}` : ''}`
   return [
-    `# ${brief.what.plugin} ${brief.what.version}`,
+    `# ${[brief.what.plugin, brief.what.version].filter(Boolean).join(' ')}`,
     '',
     `Captured ${brief.made.slice(0, 10)} at ${brief.rate} Hz. The readings ` +
       'are in the file of the same name beside this one.',
@@ -193,7 +209,8 @@ export const readAgain = (printed) => {
 }
 
 const replay = ({ dir }) => {
-  const folder = folderOf(readCapture(dir).what.clap_id, sourcesOf())
+  const { clap_id: clapId, maker } = readCapture(dir).what
+  const folder = maker ? null : folderOf(clapId, sourcesOf())
   if (!folder) return ['It is of no plugin in this repo.', 1]
   const { stdout, status } = spawnSync(process.env.CARGO || 'cargo', [
     'test', '--release', '-p', folder, '--test', 'suite',
@@ -219,7 +236,7 @@ const show = ({ name, dir }) => [[
 
 const brief = ({ dir }, { words }) => {
   const said = briefOf(readCapture(dir), words)
-  const folder = said.what.clap_id.split('.').pop()
+  const folder = said.what.clap_id?.split('.').pop() ?? 'another-makers'
   const stamp = said.made.replace(/:/g, '').replace(/Z$/, '')
   const at = join(ROOT, BRIEFS, `${stamp}-${folder}`)
   mkdirSync(join(ROOT, BRIEFS), { recursive: true })

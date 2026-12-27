@@ -17,8 +17,8 @@ use crate::trials::{ALOUD, Copied, How, Trials, all};
 use crate::{FOLLOW, HALVES, KitIntrospect, LEVELS, LOOK_BACK, TEST_LEVEL, TONE};
 use crate::{VIEW, WAVE};
 use kit::look::{About, Cost, Look};
-use kit::{Ask, Hand, Others, Peer, Plugin, Side};
-use kit_probe::chain::{Chain, End, Ours, Step};
+use kit::{Ask, Hand, Others, Peer, Plugin, Side, Wants};
+use kit_probe::chain::{Chain, End, Other, Ours, Step};
 use kit_probe::pictures;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -91,7 +91,7 @@ struct Wishes {
     due: Vec<Do>,
     /// Only what it changes is to be heard of what is looked at. The
     /// page says so for as long as it is wanted.
-    differs: bool,
+    differs: Option<Wants>,
 }
 
 #[derive(Default)]
@@ -176,7 +176,13 @@ impl Side for Watch {
                 .as_bool()
                 .or(said["open"].as_bool().map(|_| false))
             {
-                wishes.differs = on;
+                let as_loud = said["as_loud"] == true;
+                let how = if as_loud {
+                    Wants::AsLoud
+                } else {
+                    Wants::AsItIs
+                };
+                wishes.differs = on.then_some(how);
             }
             if let Some(it) = said.get("look") {
                 wishes.pick = Some((uid(it).unwrap_or(0), uid(&said["of"]).unwrap_or(0)));
@@ -226,7 +232,8 @@ impl Side for Watch {
 
 // ---- the thread
 
-/// A step of the chain that is one of ours, looked at.
+/// A step of the chain that can be looked at: one of ours, or one that
+/// whoever holds it shows (`kit::look::Guest`).
 struct Linked {
     uid: u64,
     look: Arc<Look>,
@@ -374,7 +381,7 @@ impl Eye {
             let open = wishes.page.is_some_and(|at| at.elapsed() < SHUT);
             if !open {
                 drop(wishes);
-                self.hear_change(false);
+                self.hear_change(None);
                 self.target = None;
                 self.strip = None;
                 self.told.clear();
@@ -399,7 +406,9 @@ impl Eye {
                 wishes.differs,
             )
         };
-        let here: Vec<Ours> = self.others.here().iter().map(ours).collect();
+        let mut here: Vec<Ours> = self.others.here().iter().map(ours).collect();
+        let open = here.len();
+        here.extend(self.guests(&here));
         if let Some(pick) = pick {
             self.pick(pick, &here);
         }
@@ -420,7 +429,7 @@ impl Eye {
             self.act(one, &set);
         }
         self.test(&set);
-        self.tell_who(&here, it.as_ref());
+        self.tell_who(&here[..open], it.as_ref());
         if self.last_strip.elapsed() >= TELLS * 3 {
             self.last_strip = Instant::now();
             self.tell_strip();
@@ -432,19 +441,52 @@ impl Eye {
         TURN
     }
 
-    // Of all of a chain there is no one place to do it.
-    fn hear_change(&mut self, on: bool) {
-        let on = on && !self.whole();
-        if let Some(target) = &mut self.target
-            && (on || target.differs)
-        {
-            target.look.hear_change(on.then_some(kit::Wants::AsItIs));
-            target.differs = on;
+    // Of a chain that nobody holds whole there is no one place to do
+    // it.
+    fn hear_change(&mut self, wants: Option<Wants>) {
+        let whole = self.whole();
+        let Some(target) = &mut self.target else {
+            return;
+        };
+        let parted = whole && target.look.about().sender;
+        let wants = wants.filter(|_| !parted);
+        if wants.is_some() || target.differs {
+            target.look.hear_change(wants);
+            target.differs = wants.is_some();
         }
+    }
+
+    // The steps of the chain that are not ours and that whoever holds
+    // them shows, each as one of `here` is known.
+    fn guests(&self, here: &[Ours]) -> Vec<Ours> {
+        let Some(strip) = &self.strip else {
+            return Vec::new();
+        };
+        let holder = here.iter().find(|one| one.uid == strip.holder);
+        let track = holder.map_or(String::new(), |one| one.track.clone());
+        let steps = strip.steps.iter().filter_map(|(step, _)| match step {
+            Step::Other(other) if other.uid != 0 => Some(other),
+            _ => None,
+        });
+        let known = |other: &Other| Ours {
+            id: other.key,
+            uid: other.uid,
+            plugin: other.name.clone(),
+            track: track.clone(),
+            called: String::new(),
+        };
+        steps.map(known).collect()
     }
 
     fn pick(&mut self, (it, of): (u64, u64), here: &[Ours]) {
         let by = |uid: u64| here.iter().find(|one| one.uid == uid).cloned();
+        // One that is held is found by way of whoever holds it.
+        let held_by = |uid: u64| {
+            let strip = self.strip.as_ref()?;
+            let is = |(step, _): &(Step, _)| matches!(step, Step::Other(o) if o.uid == uid);
+            strip.steps.iter().any(is).then_some(strip.holder)
+        };
+        let of = held_by(it).unwrap_or(of);
         self.picked = by(it).map(|it| Picked { it, of: by(of) });
         held(&self.common.wishes).picked.clone_from(&self.picked);
         let text = self.picked.as_ref().map(Picked::write);
@@ -459,7 +501,14 @@ impl Eye {
             .get(&uid)
             .is_some_and(|at| at.elapsed() < Duration::from_millis(300));
         if !look.here() && !waits {
-            self.others.have_look(uid);
+            let guest = self.strip.as_ref().filter(|strip| {
+                let is = |(step, _): &(Step, _)| matches!(step, Step::Other(o) if o.uid == uid);
+                strip.steps.iter().any(is)
+            });
+            match guest {
+                Some(strip) => self.others.have_look_in(strip.holder, uid),
+                None => self.others.have_look(uid),
+            }
             self.asked.insert(uid, Instant::now());
         }
     }
@@ -467,7 +516,7 @@ impl Eye {
     fn keep_target(&mut self, it: Option<&Ours>) {
         let uid = it.map_or(0, |it| it.uid);
         if self.target.as_ref().map_or(0, |target| target.uid) != uid {
-            self.hear_change(false);
+            self.hear_change(None);
             if let Some(target) = &mut self.target {
                 target.trials.stop();
             }
@@ -486,8 +535,8 @@ impl Eye {
         let tells = |about: &About| about.sender || about.chain.is_some();
         let holder = match &self.target {
             Some(target) if tells(&target.look.about()) => Some(target.uid),
-            Some(_) => of.map(|of| of.uid),
-            None => None,
+            // Or that it is to be found in.
+            _ => of.map(|of| of.uid),
         };
         let Some(holder) = holder else {
             self.strip = None;
@@ -515,8 +564,7 @@ impl Eye {
             },
         };
         let mut links: Vec<Linked> = was.steps.drain(..).filter_map(|(_, link)| link).collect();
-        let mut linked = |ours: &Ours| -> Option<Linked> {
-            let uid = found_here(ours, here)?.uid;
+        let mut linked = |uid: u64| -> Option<Linked> {
             if let Some(at) = links.iter().position(|link| link.uid == uid) {
                 return Some(links.swap_remove(at));
             }
@@ -533,7 +581,8 @@ impl Eye {
             .into_iter()
             .map(|step| {
                 let link = match &step {
-                    Step::Ours(ours) => linked(ours),
+                    Step::Ours(ours) => found_here(ours, here).and_then(|one| linked(one.uid)),
+                    Step::Other(other) if other.uid != 0 => linked(other.uid),
                     _ => None,
                 };
                 (step, link)
@@ -678,7 +727,7 @@ impl Eye {
         let copy = |look: &Arc<Look>| {
             let about = look.about();
             let settings = about.settings();
-            (look.here() && about.inputs > 0 && settings > 0).then(|| Copied {
+            (look.here() && about.inputs > 0 && !about.named.plugin.is_empty()).then(|| Copied {
                 look: look.clone(),
                 values: look.values().into_iter().take(settings).collect(),
             })
@@ -870,7 +919,7 @@ impl Eye {
             return "away";
         };
         let about = target.look.about();
-        if !target.look.here() || about.rows.is_empty() {
+        if !target.look.here() || about.named.plugin.is_empty() {
             return "asking";
         }
         if about.inputs == 0 {
@@ -903,6 +952,7 @@ impl Eye {
             if let Some(target) = &self.target {
                 let about = target.look.about();
                 said["version"] = json!(about.version);
+                said["maker"] = json!(about.maker);
                 said["sender"] = json!(about.sender);
                 said["settings"] = said::settings(&about, &target.look);
             }
@@ -964,6 +1014,8 @@ impl Eye {
             "steps": steps,
             "of": strip.holder.to_string(),
             "whole": whole,
+            // Whether the one that tells of it has all of it inside.
+            "held": !sender && strip.chain.ends(sender) == End::Itself,
             "end": said::end(&strip.chain, sender),
             "ended": strip.end.as_ref().is_some_and(|(_, look)| look.here())
                 || strip.chain.ends(sender) == End::Itself,
@@ -971,10 +1023,12 @@ impl Eye {
         self.tell("chain", said);
     }
 
-    // What it takes to run: of a chain, all of it that is ours.
+    // What it takes to run: of a chain that nobody holds whole, all of
+    // it that is ours.
     fn cost(&self) -> Cost {
         let own = self.target.as_ref().map_or(Cost::default(), |t| t.cost);
-        let Some(strip) = self.strip.as_ref().filter(|_| self.whole()) else {
+        let parted = |strip: &&Strip| self.whole() && strip.look.about().sender;
+        let Some(strip) = self.strip.as_ref().filter(parted) else {
             return own;
         };
         let costs = || {
@@ -1125,7 +1179,8 @@ impl Eye {
                         return said::step(step);
                     };
                     let mut said = said::about(&link.look.about(), &link.look, &step.label());
-                    said["kind"] = json!("ours");
+                    said["kind"] = step.write()["kind"].clone();
+                    said["name"] = json!(step.label());
                     said["uid"] = json!(link.uid.to_string());
                     said["state"] = json!(files.get(&link.uid));
                     said["cost"] = json!([link.cost.mean, link.cost.worst]);

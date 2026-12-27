@@ -84,5 +84,27 @@ export const standsSaid = (stands, tested) =>
     ? null
     : STANDS[stands] ?? null
 
+// A step of a chain in a few words: what it does and costs where it can
+// be looked at, and who made it where it cannot.
+export const stepSaid = ({ kind, uid, here, maker, louder, cost }) => {
+  if (uid && here) {
+    return `${louder === null ? 'quiet' : dbSaid(louder)}, ${
+      shareSaid(cost ?? 0)}`
+  }
+  return kind === 'ours' ? 'Not open' : maker || 'Described by hand'
+}
+
+// Of a chain with no one plugin round all of it, only what can be looked
+// at is counted.
+export const costSaid = (chain) =>
+  chain?.whole && !chain.held && chain.steps.some(({ uid }) => !uid)
+    ? 'Ours cost'
+    : 'Costs'
+
+// Whether there is one place where all that is looked at goes in and
+// comes out, to take the one from the other.
+export const canDiffer = ({ live, who, chain }) =>
+  Boolean(live) && (!who?.whole || Boolean(chain?.held))
+
 const NTH = ['2nd', '3rd', '4th', '5th', '6th', '7th']
 export const nth = (i) => NTH[i]

@@ -2909,11 +2909,11 @@
           "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
         }
       ],
-      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. Only what a plugin changes can be heard where it stands: what goes out less what came in, lined up, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
+      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
       "verdict": "under",
-      "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. The difference can be heard of one of ours and not of a whole chain, and is not matched in level first. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at. Its pictures cannot be zoomed.",
-      "next": "The steps of a Kit Chain that are not ours, which it holds and so could copy and time: each given a look of its own.",
-      "looked": "2026-12-26",
+      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. There is no two dimensional sweep, no waveshape, no picture of intermodulation, and no test with a file of the person's own. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. Its pictures cannot be zoomed. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
+      "next": "A waveshape and a two dimensional sweep, both from the tests a copy is already put through; then pictures that zoom.",
+      "looked": "2026-12-27",
       "proof": [
         "looked_at_it_is_what_it_was",
         "what_came_in_lies_beside_what_became_of_it",
@@ -2921,7 +2921,13 @@
         "a_filter_is_read_from_noise_as_it_is_on_paper",
         "a_filter_reads_as_it_is_on_paper_and_a_wait_as_long_as_it_is",
         "each_harmonic_is_as_strong_as_the_bend_makes_it",
-        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render"
+        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render",
+        "a_guest_is_looked_at_as_one_of_ours_is_and_only_when_someone_wants_to",
+        "a_step_that_is_not_ours_shows_what_it_does_what_it_is_set_to_and_what_it_costs",
+        "a_step_that_is_not_ours_is_tried_on_a_copy_at_any_setting",
+        "one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is",
+        "only_what_it_changes_is_heard_by_whoever_looks_as_it_is_or_as_loud",
+        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it"
       ]
     },
     {
