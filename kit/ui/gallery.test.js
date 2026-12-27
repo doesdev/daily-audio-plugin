@@ -1217,6 +1217,51 @@ test('a slider is slid along as one gesture, and says no number', async (
   })
 })
 
+test('a fader\'s number is typed over, and its menu is the setting\'s', async (
+  assert
+) => {
+  const says = (id) => `(() => {
+    const { params, texts } = window.kit.store.get()
+    return texts[params.findIndex((row) => row.key === '${id}')]
+  })()`
+  await onGallery('pairs', [], async (tab) => {
+    const cap = `${key('output')} .kit-fader-cap`
+    await STEPS.dblclick(tab, [cap])
+    assert.true(await has(tab, `${cap} .kit-entry`))
+    await STEPS.type(tab, ['-6', 'Enter'])
+    assert.is(await tab.evaluate(says('output')), '-6.0 dB')
+    assert.is(types(await posted(tab)), 'begin set end')
+    await STEPS.menu(tab, [cap])
+    assert.contains(await text(tab, '.kit-pop'), 'Type a value')
+    assert.contains(await text(tab, '.kit-pop'), 'Copy')
+  })
+})
+
+test('a fader whose line is its meter shows the level it sets', async (assert) => {
+  const fills = `[...document.querySelectorAll(
+    '${key('output')} .kit-segment')].map((el) =>
+    Number(el.style.getPropertyValue('--fill')))`
+  const at = `Number(document.querySelector(
+    '${key('output')} .kit-fader-track').style.getPropertyValue('--at'))`
+  await onGallery('pairs', [], async (tab) => {
+    const meter = (level) => STEPS.tell(tab, [{
+      type: 'meters', levels: [level, 0.5], levelTexts: ['', '']
+    }])
+    const rest = await tab.evaluate(at)
+    await meter(0)
+    assert.deepEqual([...new Set(await tab.evaluate(fills))], [0])
+    await meter(0.7)
+    const half = await tab.evaluate(fills)
+    assert.is(half[0], 1)
+    assert.is(half.at(-1), 0)
+    await meter(1)
+    assert.true((await tab.evaluate(fills)).filter((fill) => fill === 1)
+      .length > half.filter((fill) => fill === 1).length)
+    // The level plays under the cap and never moves it.
+    assert.is(await tab.evaluate(at), rest)
+  })
+})
+
 test('opposed settings trade: what one gains the other gives up', async (assert) => {
   await onGallery('pairs', [], async (tab) => {
     await STEPS.slide(tab, [`${key('mid')} .kit-oppose`, 40])
@@ -1227,6 +1272,60 @@ test('opposed settings trade: what one gains the other gives up', async (assert)
     assert.is(types(sent), 'begin begin set set end end')
     assert.true(mid > 0.5)
     assert.true(Math.abs(mid + side - 1) < 1e-9)
+  })
+})
+
+test('either number over an opposed line is typed, and has its own menu', async (
+  assert
+) => {
+  const values = '[6, 7].map((i) => window.kit.store.get().values[i])'
+  const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 1e-6)
+  await onGallery('pairs', [], async (tab) => {
+    const [mid, side] = [1, 2].map((n) =>
+      `${key('mid')} .kit-side:nth-child(${n}) .kit-value`)
+    await STEPS.dblclick(tab, [mid])
+    await STEPS.type(tab, ['70%', 'Enter'])
+    assert.true(near(await tab.evaluate(values), [0.7, 0.3]))
+    assert.is(types(await posted(tab)), 'begin begin set set end end')
+    await STEPS.dblclick(tab, [side])
+    await STEPS.type(tab, ['40%', 'Enter'])
+    assert.true(near(await tab.evaluate(values), [0.6, 0.4]))
+    // From the keys the line is typed as its first number.
+    await STEPS.focus(tab, ['.kit-oppose'])
+    await STEPS.key(tab, ['5'])
+    assert.true(await has(tab, `${mid} .kit-entry`))
+    await STEPS.key(tab, ['Escape'])
+    for (const on of [side, mid]) {
+      await STEPS.menu(tab, [on])
+      await click(tab, { sel: '.kit-pop button', text: 'Type a value' })
+      assert.true(await has(tab, `${on} .kit-entry`))
+      await STEPS.key(tab, ['Escape'])
+    }
+  })
+})
+
+test('the stretch between a span\'s ends is moved whole by the keys', async (
+  assert
+) => {
+  const values = '[8, 9].map((i) => window.kit.store.get().values[i])'
+  await onGallery('pairs', [], async (tab) => {
+    const wide = ([lo, hi]) => hi - lo
+    const before = await tab.evaluate(values)
+    await STEPS.focus(tab, ['.kit-span-fill'])
+    await STEPS.key(tab, ['ArrowRight'])
+    const after = await tab.evaluate(values)
+    assert.true(after[0] > before[0])
+    assert.true(Math.abs(wide(after) - wide(before)) < 1e-9)
+    assert.is(types(await posted(tab)), 'begin begin set set end end')
+    // It stops with its width kept when an end has nowhere to go.
+    for (let i = 0; i < 60; i++) await STEPS.key(tab, ['ArrowLeft'])
+    const least = await tab.evaluate(values)
+    assert.true(least[0] < 0.02)
+    assert.true(Math.abs(wide(least) - wide(before)) < 1e-9)
+    await STEPS.key(tab, ['Delete'])
+    assert.deepEqual(await tab.evaluate(values), before)
+    assert.is(await tab.evaluate(`document.querySelector('.kit-span-fill')
+      .getAttribute('aria-label')`), 'Low to High, together')
   })
 })
 
@@ -1444,6 +1543,46 @@ test('the pad moves two settings with one point', async (assert) => {
     assert.is(types(sent.slice(0, 2)), 'begin begin')
     assert.is(types(sent.slice(-2)), 'end end')
     assert.true(await tab.evaluate('window.kit.store.get().values[12]') > 0.6)
+  })
+})
+
+test('the pad\'s point is moved finely, by the keys, and put back', async (
+  assert
+) => {
+  const values = '[12, 13].map((i) => window.kit.store.get().values[i])'
+  const rests = [12, 13].map((i) => PARAMS[i].default)
+  await onGallery('pairs', [], async (tab) => {
+    const at = () => tab.evaluate(values)
+    // A press anywhere on it moves nothing by itself.
+    await click(tab, '.kit-pad')
+    assert.deepEqual(await at(), rests)
+    await STEPS.slide(tab, ['.kit-pad', 40])
+    const [far] = await at()
+    await STEPS.dblclick(tab, ['.kit-pad'])
+    assert.deepEqual(await at(), rests)
+    const from = await tab.evaluate(middle('.kit-pad'))
+    const to = { x: from.x + 40, y: from.y }
+    await pointer(tab, 'mousePressed', from, SHIFT)
+    await pointer(tab, 'mouseMoved', to, SHIFT)
+    await pointer(tab, 'mouseReleased', to, SHIFT)
+    const [near] = await at()
+    assert.true(near > rests[0])
+    assert.true(near - rests[0] < (far - rests[0]) / 5)
+
+    await STEPS.focus(tab, ['.kit-pad-dot'])
+    await STEPS.key(tab, ['Delete'])
+    assert.deepEqual(await at(), rests)
+    await STEPS.key(tab, ['ArrowRight'])
+    const [x, y] = await at()
+    assert.true(x > rests[0])
+    assert.is(y, rests[1])
+    await STEPS.key(tab, ['ArrowUp'])
+    const up = await at()
+    assert.is(up[0], x)
+    assert.true(up[1] > y)
+    const said = await tab.evaluate(`document.querySelector('.kit-pad-dot')
+      .getAttribute('aria-valuetext')`)
+    assert.is(said, 'Cutoff 62 %, Resonance 37 %')
   })
 })
 

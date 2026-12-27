@@ -3174,9 +3174,11 @@ const notchOf = (event) => -Math.sign(event.deltaY || event.deltaX)
 const ARROWS = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
 
 // What the keys do to the setting `el` stands for: the arrows by a
-// step, Delete for the default, Enter or a digit to type (`type`), and
-// copy and paste.
-const keyed = (el, handle, type) => {
+// step, Delete for the default (`rest`), Enter or a digit to type
+// (`type`), and copy and paste.
+const keyed = (
+  el, handle, type, rest = () => handle.set(handle.row.default)
+) => {
   el.addEventListener('keydown', (event) => {
     // What is typed over it is its own business.
     if (event.target !== el) return
@@ -3191,9 +3193,7 @@ const keyed = (el, handle, type) => {
       type(event.key)
     }
     // Delete is the default, as it is in the hosts people know.
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      handle.set(handle.row.default)
-    }
+    if (event.key === 'Delete' || event.key === 'Backspace') rest()
     const by = ARROWS[event.key]
     if (!by) return
     event.preventDefault()
@@ -3627,6 +3627,11 @@ export const picture = (ui, draw, opts = {}) => {
 const draggable = (el, ui, { x, y }) => {
   const moved = [x, y].filter(Boolean)
   let from = null
+  const hold = (on) => {
+    if (on) el.dataset.held = 'true'
+    else delete el.dataset.held
+    ui?.touch(on ? (y ?? x).row.key : null)
+  }
   el.dataset.drag = 'true'
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
@@ -3636,7 +3641,7 @@ const draggable = (el, ui, { x, y }) => {
     }
     el.setPointerCapture(event.pointerId)
     moved.forEach((handle) => handle.begin())
-    ui.touch((y ?? x).row.key)
+    hold(true)
   })
   el.addEventListener('pointermove', (event) => {
     if (!from) return
@@ -3649,7 +3654,7 @@ const draggable = (el, ui, { x, y }) => {
     if (!from) return
     from = null
     moved.forEach((handle) => handle.end())
-    ui.touch(null)
+    hold(false)
   }
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
@@ -5761,6 +5766,11 @@ export const fader = (handle, opts = {}) => {
     'aria-label': handle.row.title
   }, h('div.kit-fader-line', {}, lit), cap)
   const type = typeOver(cap, handle, () => show())
+  // The line under it goes back to where it rests; the number is typed.
+  cap.addEventListener('dblclick', (event) => {
+    event.stopPropagation()
+    type()
+  })
   const el = shell(handle, 'fader', { ...opts, type }, track,
     h('span.kit-title', {}, opts.title ?? handle.row.short))
   const show = () => {
@@ -6292,22 +6302,27 @@ const readout = (handle, title, typed = false) => {
 }
 
 // One line shared by two: what one gains the other gives up. The
-// place they meet is what is dragged.
+// place they meet is what is dragged, and either number can be typed.
 export const opposed = (a, b, opts = {}) => {
+  const [lead, other] = [tied(a, b, TIES.opposed), tied(b, a, TIES.opposed)]
+  const sides = [readout(lead, undefined, true), readout(other, undefined, true)]
+  const menuOf = (event) => (sides[1].contains(event.target)
+    ? [other, sides[1].edit]
+    : [lead, sides[0].edit])
   const bar = h('div.kit-oppose', {
     tabindex: 0,
     role: 'slider',
     'aria-label': `${a.row.title} against ${b.row.title}`
   }, h('i.kit-oppose-a'), h('i.kit-oppose-grip'), h('i.kit-oppose-b'))
-  const el = shell(a, 'opposed', opts,
-    h('div.kit-sides', {}, readout(a), readout(b)), bar)
+  const el = shell(a, 'opposed', { ...opts, which: menuOf },
+    h('div.kit-sides', {}, sides), bar)
   const show = () => {
     bar.style.setProperty('--at', a.value)
     bar.setAttribute('aria-valuetext', `${a.text}, ${b.text}`)
   }
   a.on(show)
   show()
-  adjustable(bar, tied(a, b, TIES.opposed), el, opts.ui)
+  adjustable(bar, lead, el, opts.ui, { type: sides[0].edit })
   return el
 }
 
@@ -6324,7 +6339,8 @@ const between = (handle, least, most) => {
 // Two ends of one thing: drag either end, or the stretch between to
 // move both. Each end is a control of its own to the keyboard, the
 // wheel and a screen reader, and its number is typed over like any
-// other. Neither end passes the other.
+// other; the stretch between is one more, which keeps how far apart
+// they are. Neither end passes the other.
 export const span = (lo, hi, opts = {}) => {
   const ends = [
     ['lo', between(lo, () => 0, () => hi.value), opts.from ?? 'From'],
@@ -6341,9 +6357,17 @@ export const span = (lo, hi, opts = {}) => {
     side: readout(handle, title, true)
   }))
   const [from, to] = ends
-  const bar = h('div.kit-span', {
-    role: 'group', 'aria-label': `${lo.row.title} to ${hi.row.title}`
-  }, h('i.kit-span-fill'), from.grip, to.grip)
+  const both = between(tied(lo, hi, TIES.linked), () => 0,
+    () => 1 - (hi.value - lo.value))
+  const named = `${lo.row.title} to ${hi.row.title}`
+  const fill = h('i.kit-span-fill', {
+    tabindex: 0,
+    role: 'slider',
+    'aria-orientation': 'horizontal',
+    'aria-label': `${named}, together`
+  })
+  const bar = h('div.kit-span', { role: 'group', 'aria-label': named },
+    fill, from.grip, to.grip)
   const placeOf = (event) => {
     const box = bar.getBoundingClientRect()
     return (event.clientX - box.left) / box.width
@@ -6379,6 +6403,7 @@ export const span = (lo, hi, opts = {}) => {
       grip.setAttribute('aria-valuemax', i ? row.hi : hi.plain)
       grip.setAttribute('aria-valuenow', handle.plain)
     })
+    fill.setAttribute('aria-valuetext', `${lo.text} to ${hi.text}`)
   }
   lo.on(show)
   hi.on(show)
@@ -6397,7 +6422,7 @@ export const span = (lo, hi, opts = {}) => {
     const inside = at > lo.value && at < hi.value
     const end = near(lo.value) || near(hi.value) ? nearer(at) : null
     if (!end && !inside) return
-    const handle = end?.handle ?? tied(lo, hi, TIES.linked)
+    const handle = end?.handle ?? both
     drag = { end, handle, to: dragFrom(handle.value, event.clientX), width }
     bar.setPointerCapture(event.pointerId)
     hold(handle.row.key, end)
@@ -6415,7 +6440,7 @@ export const span = (lo, hi, opts = {}) => {
     handle.end()
     hold(null)
     // The keys go on from where the hand left it.
-    end?.grip.focus({ preventScroll: true })
+    ;(end?.grip ?? fill).focus({ preventScroll: true })
   }
   bar.addEventListener('pointerup', stop)
   bar.addEventListener('pointercancel', stop)
@@ -6432,6 +6457,7 @@ export const span = (lo, hi, opts = {}) => {
   }, { passive: false })
   ends.forEach(({ handle, grip, side }) =>
     keyed(grip, handle, side.edit))
+  keyed(fill, both, undefined, () => defaultAll([lo, hi]))
   // The foot says of the end being looked at, not only of the first.
   const say = (event) => {
     const { row } = endOf(event).handle
@@ -6445,47 +6471,38 @@ export const span = (lo, hi, opts = {}) => {
 // ---- the pad: two settings moved by one point
 
 // `x` runs across and `y` up. They are ordinary settings: their
-// numbers move on the sheet as the point does.
+// numbers move on the sheet as the point does. It is dragged as the
+// picture is, from where it stands and finely with Shift, wherever it
+// is taken hold of, and its point is moved by the four arrows.
 export const pad = (x, y, opts = {}) => {
-  const el = h('div.kit-pad', {
-    'data-key': `${x.row.key}-${y.row.key}`,
-    role: 'group',
+  const dot = h('i.kit-pad-dot', {
+    tabindex: 0,
+    role: 'slider',
     'aria-label': `${x.row.title} across, ${y.row.title} up`
-  }, h('i.kit-pad-x'), h('i.kit-pad-y'), h('i.kit-pad-dot'))
+  })
+  const el = h('div.kit-pad', {
+    'data-key': `${x.row.key}-${y.row.key}`
+  }, h('i.kit-pad-x'), h('i.kit-pad-y'), dot)
   const show = () => {
     el.style.setProperty('--x', x.value)
     el.style.setProperty('--y', y.value)
+    dot.setAttribute('aria-valuetext',
+      `${x.row.title} ${x.text}, ${y.row.title} ${y.text}`)
   }
   x.on(show)
   y.on(show)
   show()
-  let held = false
-  const place = (event) => {
-    const box = el.getBoundingClientRect()
-    x.move(clamp((event.clientX - box.left) / box.width))
-    y.move(clamp(1 - (event.clientY - box.top) / box.height))
+  draggable(el, opts.ui, { x, y })
+  const ways = {
+    ArrowRight: [x, 1], ArrowLeft: [x, -1], ArrowUp: [y, 1], ArrowDown: [y, -1]
   }
-  el.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return
-    held = true
-    el.setPointerCapture(event.pointerId)
-    el.dataset.held = 'true'
-    opts.ui?.touch(x.row.key)
-    x.begin()
-    y.begin()
-    place(event)
+  dot.addEventListener('keydown', (event) => {
+    if (event.key === 'Delete' || event.key === 'Backspace') defaultAll([x, y])
+    const [handle, by] = ways[event.key] ?? []
+    if (!handle) return
+    event.preventDefault()
+    handle.press(nudged(handle.row, handle.value, by, isFine(event)))
   })
-  el.addEventListener('pointermove', (event) => { if (held) place(event) })
-  const stop = () => {
-    if (!held) return
-    held = false
-    x.end()
-    y.end()
-    delete el.dataset.held
-    opts.ui?.touch(null)
-  }
-  el.addEventListener('pointerup', stop)
-  el.addEventListener('pointercancel', stop)
   return el
 }
 

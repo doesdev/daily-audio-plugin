@@ -1985,7 +1985,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background-image: radial-gradient(var(--g-line) 1px, transparent 1.5px);
   background-size: 14.28% 14.28%;
   background-position: center;
-  cursor: crosshair;
+  cursor: grab;
   touch-action: none;
 }
 

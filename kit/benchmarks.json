@@ -497,13 +497,15 @@
           "source": "https://www.ableton.com/en/live-manual/12/mixing/"
         }
       ],
-      "ours": "A fader whose cap carries the number, and one whose line is the meter it sets.",
-      "verdict": "under",
-      "gap": "The number on the cap cannot be typed and has no menu. The fader whose line is its meter has no test. No plugin of ours uses either yet, so nobody is let down today.",
-      "next": "What a number has, given to the cap, when a plugin first wants a fader.",
+      "ours": "A fader whose cap carries the number, typed over by a double-click, a digit or Enter, and one whose line is the meter it sets, in the meter's own colours, with the level playing under the cap. The line goes back to where it rests by a double-click or Delete, the arrows and the wheel move it by a step, and it has the menu any setting has. Linked with others (linking), several move together.",
+      "verdict": "meets",
+      "gap": "No plugin of ours uses one yet.",
       "looked": "2026-12-26",
       "proof": [
-        "a fader is dragged up and down, as one gesture"
+        "a fader is dragged up and down, as one gesture",
+        "a fader's number is typed over, and its menu is the setting's",
+        "a fader whose line is its meter shows the level it sets",
+        "a row of a drawer and a fader are typed as a value is"
       ]
     },
     {
@@ -523,10 +525,9 @@
           "source": "https://www.fabfilter.com/help/pro-mb/using/display"
         }
       ],
-      "ours": "Linked (the gap kept, and a link to let go), mirrored, opposed (one line shared), and a span dragged by either end or its middle. Each end of a span is a control of its own: typed after a double-click or from a digit, moved by the arrows and the wheel, put back by Delete, with a menu of its own, and named to a screen reader with where it stands and how far it may go. Neither end passes the other. Both settings are one gesture for the host and one step to undo.",
-      "verdict": "under",
-      "gap": "A span's middle cannot be moved by the keys, only its ends. The two numbers over an opposed line cannot be typed. Our link of a pair is on or off, where theirs is an amount. No plugin of ours uses any of them yet.",
-      "next": "A first plugin that uses a span, then keys for its middle and typing for an opposed pair.",
+      "ours": "Linked (the gap kept, and a link to let go), mirrored, opposed (one line shared), and a span dragged by either end or its middle. Each end of a span is a control of its own: typed after a double-click or from a digit, moved by the arrows and the wheel, put back by Delete, with a menu of its own, and named to a screen reader with where it stands and how far it may go. Neither end passes the other. Both settings are one gesture for the host and one step to undo. The stretch between two ends is moved by the keys as well, with how far apart they are kept to the last step, and Delete puts both back. Either number over an opposed line is typed, and the other gives up what it gains.",
+      "verdict": "meets",
+      "gap": "No plugin of ours uses any of them yet. How far the two channels of a sound are held together, which the leader has as an amount, is a setting of the sound and each plugin's own.",
       "looked": "2026-12-26",
       "proof": [
         "a pair moves together, apart, or one against the other",
@@ -534,7 +535,9 @@
         "linked settings keep their gap, until the link is let go",
         "a span moves by either end, or whole by its middle",
         "each end of a span is typed, moved by the keys and put back, and says which it is",
-        "a span's ends come apart again from either end of its line, and a menu is of the end it is on"
+        "a span's ends come apart again from either end of its line, and a menu is of the end it is on",
+        "either number over an opposed line is typed, and has its own menu",
+        "the stretch between a span's ends is moved whole by the keys"
       ]
     },
     {
@@ -555,14 +558,14 @@
           "source": "https://www.fabfilter.com/help/pro-mb/using/display"
         }
       ],
-      "ours": "A pad whose point is two ordinary settings; their numbers move as it does, and a drag of it is one step to undo.",
-      "verdict": "under",
-      "gap": "The point jumps to where it is pressed and cannot be moved finely, by the keys, or back to where it rests. The kit's own picture does the first and the last, and is what our plugins use; none uses the pad.",
-      "next": "Built on the drag the picture has, when a plugin first wants a pad, or taken out.",
+      "ours": "A pad whose point is two ordinary settings; their numbers move as it does and are typed where they stand, and a drag of it is one step to undo. It is dragged from where it stands, wherever it is taken hold of, so a press never throws it across; finely with Shift; by the four arrows, one setting each way; and back to where both rest by a double-click or Delete. A screen reader is told both.",
+      "verdict": "meets",
+      "gap": "No plugin of ours uses the pad yet: they drag their own picture, which works the same way.",
       "looked": "2026-12-26",
       "proof": [
         "the pad moves two settings with one point",
-        "a drag that moves two settings is one step to undo"
+        "a drag that moves two settings is one step to undo",
+        "the pad's point is moved finely, by the keys, and put back"
       ]
     },
     {
