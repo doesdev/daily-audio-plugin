@@ -7,12 +7,23 @@ use crate::Song;
 /// The most a block can be told, and can tell of.
 pub(crate) const MOST: usize = 1024;
 
-/// How many channels each port has, the main one first.
+/// How many channels each port has, the main one first where there is
+/// one.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Shape {
     pub ins: Vec<usize>,
     pub outs: Vec<usize>,
     pub midi: bool,
+    /// Whether every one of `ins` is a sidechain, which is how an
+    /// instrument that listens has it.
+    pub no_main: bool,
+}
+
+impl Shape {
+    /// How many of `ins` come before the first sidechain.
+    pub fn before_keys(&self) -> usize {
+        usize::from(!self.no_main && !self.ins.is_empty())
+    }
 }
 
 /// A setting that was moved in the plugin's own editor, or by itself.
@@ -86,6 +97,7 @@ pub struct Runs {
     ins: Ports,
     outs: Ports,
     midi: bool,
+    before_keys: usize,
     block: usize,
 }
 
@@ -99,18 +111,26 @@ impl Runs {
             ins: Ports::of(&shape.ins, block),
             outs: Ports::of(&shape.outs, block),
             midi: shape.midi,
+            before_keys: shape.before_keys(),
             block,
         }
     }
 
-    /// Channel `ch` of the sound for the next block.
+    /// Whether it has a sound put in at all, which most instruments
+    /// have not.
+    pub fn takes_sound(&self) -> bool {
+        self.before_keys > 0
+    }
+
+    /// Channel `ch` of the sound for the next block, for one that
+    /// `takes_sound`.
     pub fn input(&mut self, ch: usize) -> &mut [f32] {
         &mut self.ins.sound[0][ch]
     }
 
     /// Channel `ch` of sidechain `key`, the first being nought.
     pub fn key(&mut self, key: usize, ch: usize) -> &mut [f32] {
-        &mut self.ins.sound[1 + key][ch]
+        &mut self.ins.sound[self.before_keys + key][ch]
     }
 
     /// Channel `ch` of what came out of the last block.
@@ -125,7 +145,8 @@ impl Runs {
     }
 
     /// A message from a keyboard or a controller, `at` a frame of the
-    /// next block. False for a plugin that takes none.
+    /// next block. False when it is not told: it takes none, has no use
+    /// for that one, or has no more room in the block.
     pub fn midi(&mut self, data: [u8; 3], at: u32) -> bool {
         self.midi && self.plays.midi(data, at)
     }

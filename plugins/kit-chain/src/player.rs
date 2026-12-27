@@ -3,8 +3,9 @@
 
 use crate::guests::Beside;
 use crate::layout::{GRIPS, HANDS};
+use crate::notes::Down;
 use crate::stage::{Plays, Song};
-use kit::Transport;
+use kit::{Event, Transport};
 use kit_hold::{Moved, Runs};
 use std::sync::{Arc, Mutex};
 
@@ -104,6 +105,9 @@ pub struct Wide {
     pub ins: usize,
     pub outs: usize,
     pub key: usize,
+    /// Whether it is an instrument, and what it gives is its own and
+    /// not the sound with something done to it.
+    pub adds: bool,
 }
 
 pub struct Player {
@@ -115,6 +119,8 @@ pub struct Player {
     hands: [f32; HANDS],
     // Whoever looks at it, where it cannot show itself.
     beside: Option<Beside>,
+    // The keys it has been told are down.
+    down: Down,
 }
 
 impl Player {
@@ -126,6 +132,7 @@ impl Player {
             held: Vec::with_capacity(HANDS * GRIPS),
             hands: [f32::NAN; HANDS],
             beside,
+            down: Down::default(),
         }
     }
 
@@ -160,6 +167,24 @@ impl Player {
 }
 
 impl Plays for Player {
+    // Before its settings are, which can wait where the block has no
+    // room for all of it: a key let go of cannot.
+    fn hear(&mut self, notes: &[Event], hush: bool) {
+        let runs = &mut self.runs;
+        let mut tell = |data: [u8; 3], at: u32| {
+            runs.midi(data, at);
+        };
+        if hush {
+            self.down.let_go(|data| tell(data, 0));
+        }
+        for note in notes {
+            self.down
+                .spell_out(note.data, |data| tell(data, note.offset));
+            self.down.follow(note.data);
+            tell(note.data, note.offset);
+        }
+    }
+
     fn play(&mut self, sound: [&mut [f32]; 2], key: [&[f32]; 2], song: &Song) {
         self.told(&song.hands);
         let [l, r] = sound;
@@ -192,8 +217,14 @@ impl Plays for Player {
         if let Some(beside) = &mut self.beside {
             beside.before([&*l, &*r]);
         }
-        // One that would not play leaves the sound as it was.
-        if runs.block(n, Some(&song)) && self.wide.outs > 0 {
+        // One that would not play leaves the sound as it was, and an
+        // instrument makes none.
+        let played = runs.block(n, Some(&song)) && self.wide.outs > 0;
+        if !played && self.wide.adds {
+            l.fill(0.0);
+            r.fill(0.0);
+        }
+        if played {
             let right = (self.wide.outs - 1).min(1);
             l.copy_from_slice(&runs.output(0)[..n]);
             r.copy_from_slice(&runs.output(right)[..n]);

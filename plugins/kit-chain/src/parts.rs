@@ -3,7 +3,7 @@
 //! says: with nothing in the lanes, nothing has been done.
 
 use crate::plan::LANES;
-use kit_dsp::{BandMix, Bands, TransientSplit, encode};
+use kit_dsp::{BandMix, Bands, MOST_BANDS, TransientSplit, encode};
 
 // How long telling a hit from what follows may take: what the split was
 // measured at (`docs/transients.md`).
@@ -12,7 +12,7 @@ const HITS_MS: f32 = 5.0;
 /// How a split parts the sound.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
-    /// Two to four bands, lowest first, by where each ends in Hz.
+    /// Two bands or more, lowest first, by where each ends in Hz.
     Pitch {
         bands: usize,
         ends: [f32; LANES - 1],
@@ -54,15 +54,22 @@ impl Kind {
     }
 
     // What the bands of a split by pitch would need as a mix by band,
-    // which knows how long a filter keeps them apart.
+    // which knows how long a filter keeps them apart. That has not as
+    // many bands as there may be lanes, so it is asked of as many at a
+    // time as it has: the narrowest is among some of them.
     fn latency_ms(&self) -> u32 {
         let Self::Pitch { ends, .. } = self else {
             return 0;
         };
-        let mut mix = BandMix::plain(1.0);
-        mix.count = self.lanes();
-        mix.borders[..ends.len()].copy_from_slice(ends);
-        mix.latency_ms()
+        let ends = &ends[..self.lanes() - 1];
+        let some = ends.windows(ends.len().min(MOST_BANDS - 1));
+        let long = some.map(|ends| {
+            let mut mix = BandMix::plain(1.0);
+            mix.count = ends.len() + 1;
+            mix.borders[..ends.len()].copy_from_slice(ends);
+            mix.latency_ms()
+        });
+        long.max().unwrap_or(0)
     }
 
     /// Whether a parter made for this can be turned to `other` as it

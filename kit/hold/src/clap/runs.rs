@@ -15,6 +15,16 @@ use std::sync::Arc;
 enum Told {
     Value(clap_event_param_value),
     Midi(clap_event_midi),
+    Note(clap_event_note),
+}
+
+/// How a plugin is told of notes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tongue {
+    /// As the three bytes a keyboard sends.
+    Bytes,
+    /// As the format's own notes.
+    Own,
 }
 
 impl Told {
@@ -22,6 +32,7 @@ impl Told {
         match self {
             Self::Value(e) => &e.header,
             Self::Midi(e) => &e.header,
+            Self::Note(e) => &e.header,
         }
     }
 
@@ -29,6 +40,7 @@ impl Told {
         match self {
             Self::Value(e) => &mut e.header,
             Self::Midi(e) => &mut e.header,
+            Self::Note(e) => &mut e.header,
         }
     }
 }
@@ -107,6 +119,7 @@ unsafe extern "C" fn get(list: *const clap_input_events, k: u32) -> *const clap_
     match lists.told.get(k as usize) {
         Some(Told::Value(e)) => e as *const _ as *const clap_event_header,
         Some(Told::Midi(e)) => e as *const _ as *const clap_event_header,
+        Some(Told::Note(e)) => e as *const _ as *const clap_event_header,
         None => std::ptr::null(),
     }
 }
@@ -167,6 +180,7 @@ pub struct Runs {
     events: Events,
     // Whether it has been told that blocks are coming.
     going: bool,
+    tongue: Tongue,
     frames: i64,
     rate: f64,
 }
@@ -179,11 +193,14 @@ fn point(raw: &mut [clap_audio_buffer], ports: &mut Ports) -> *mut clap_audio_bu
         raw.data32 = at.as_mut_ptr();
         raw.constant_mask = 0;
     }
-    raw.as_mut_ptr()
+    match raw.is_empty() {
+        true => std::ptr::null_mut(),
+        false => raw.as_mut_ptr(),
+    }
 }
 
 impl Runs {
-    pub fn new(made: Arc<Made>, shape: &Shape, rate: f64) -> Self {
+    pub fn new(made: Arc<Made>, shape: &Shape, tongue: Tongue, rate: f64) -> Self {
         let blank = |n: &usize| clap_audio_buffer {
             data32: std::ptr::null_mut(),
             data64: std::ptr::null_mut(),
@@ -197,6 +214,7 @@ impl Runs {
             outs: shape.outs.iter().map(blank).collect(),
             events: Events::new(),
             going: false,
+            tongue,
             frames: 0,
             rate,
         }
@@ -218,10 +236,26 @@ impl Plays for Runs {
     }
 
     fn midi(&mut self, data: [u8; 3], at: u32) -> bool {
-        self.events.tell(Told::Midi(clap_event_midi {
-            header: header::<clap_event_midi>(at, CLAP_EVENT_MIDI),
+        if self.tongue == Tongue::Bytes {
+            return self.events.tell(Told::Midi(clap_event_midi {
+                header: header::<clap_event_midi>(at, CLAP_EVENT_MIDI),
+                port_index: 0,
+                data,
+            }));
+        }
+        let [status, key, hard] = data;
+        let kind = match status & 0xF0 {
+            0x90 if hard > 0 => CLAP_EVENT_NOTE_ON,
+            0x80 | 0x90 => CLAP_EVENT_NOTE_OFF,
+            _ => return false,
+        };
+        self.events.tell(Told::Note(clap_event_note {
+            header: header::<clap_event_note>(at, kind),
+            note_id: -1,
             port_index: 0,
-            data,
+            channel: i16::from(status & 0x0F),
+            key: i16::from(key),
+            velocity: f64::from(hard) / 127.0,
         }))
     }
 

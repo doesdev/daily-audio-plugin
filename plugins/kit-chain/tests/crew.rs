@@ -3,8 +3,8 @@
 
 mod step;
 
-use kit::Transport;
 use kit::look::{Look, Room};
+use kit::{Event, Transport};
 use kit_chain::crew::{Crew, Shop, Stands};
 use kit_chain::layout::{Grip, Hears, Item, Layout, Parted, Split, Step, Which};
 use kit_chain::parts::Kind;
@@ -32,22 +32,25 @@ struct Folder(PathBuf);
 impl Folder {
     fn new(name: &str, format: Format) -> Self {
         let folder = kit::built::scratch(&format!("kit-chain-{name}-{format:?}"));
-        let built = kit::built::folder()
-            .join("examples")
-            .join(kit_hold::file_of("kit-chain-held-step"));
         let this = Self(folder);
-        let file = this.file(format);
-        std::fs::copy(&built, &file)
-            .expect("`cargo test -p kit-chain` builds it, with no `--test`");
-        let library = kit_hold::Library::open(&file).unwrap();
-        assert!(library.alone());
+        this.has("Chain Step", "kit-chain-held-step", format);
         this
     }
 
-    fn file(&self, format: Format) -> PathBuf {
+    // Has `built`, one of the crate's examples, in it as `name`.
+    fn has(&self, name: &str, built: &str, format: Format) {
+        let examples = kit::built::folder().join("examples");
+        let file = self.file(name, format);
+        std::fs::copy(examples.join(kit_hold::file_of(built)), &file)
+            .expect("`cargo test -p kit-chain` builds it, with no `--test`");
+        let library = kit_hold::Library::open(&file).unwrap();
+        assert!(library.alone());
+    }
+
+    fn file(&self, name: &str, format: Format) -> PathBuf {
         self.0.join(match format {
-            Format::Clap => "Chain Step.clap",
-            Format::Vst3 => "Chain Step.vst3",
+            Format::Clap => format!("{name}.clap"),
+            Format::Vst3 => format!("{name}.vst3"),
         })
     }
 
@@ -116,6 +119,8 @@ struct Set {
     heard: Vec<f32>,
     song: Song,
     restarts: usize,
+    // What is played, by the sample it is played at.
+    notes: Vec<(usize, [u8; 3])>,
     // How long it waits between one stretch of the song and the next.
     // Those who come have to hear it faster than it goes by.
     pace: Duration,
@@ -131,6 +136,7 @@ impl Set {
             heard: Vec::new(),
             song: Song::default(),
             restarts: 0,
+            notes: Vec::new(),
             pace: Duration::from_millis(1),
         };
         set.restart(0);
@@ -150,6 +156,15 @@ impl Set {
             let mut l: Vec<f32> = (0..BLOCK).map(|i| tone(at + i)).collect();
             let mut r = l.clone();
             let key: Vec<f32> = (0..BLOCK).map(|i| 0.1 * tone(3 * (at + i))).collect();
+            let now = self
+                .notes
+                .iter()
+                .filter(|(when, _)| (at..at + BLOCK).contains(when));
+            let now = now.map(|(when, data)| Event {
+                offset: (when - at) as u32,
+                data: *data,
+            });
+            stage.hear(&now.collect::<Vec<_>>());
             stage.play(&self.post, [&mut l, &mut r], [&key, &key], &self.song);
             assert_eq!(l, r);
             self.heard.extend(l);
@@ -401,7 +416,8 @@ fn what_is_turned_in_a_plugins_own_editor_is_told_in_its_own_units() {
         let mut set = Set::new(folder.shop());
         set.lay(row(format, &[1]));
         set.crew.moved();
-        let library = unsafe { libloading::Library::new(folder.file(format)) }.unwrap();
+        let library =
+            unsafe { libloading::Library::new(folder.file("Chain Step", format)) }.unwrap();
         let nudged = unsafe { library.get::<extern "C" fn()>(b"step_nudged\0") };
         nudged.unwrap()();
         let until = Instant::now() + Duration::from_secs(10);
@@ -472,7 +488,7 @@ fn a_project_opens_as_it_was_kept_even_where_a_plugin_is_missing() {
             key: 5,
             parted: Parted::By(Kind::Pitch {
                 bands: 2,
-                ends: [500.0, 1000.0, 1000.0],
+                ends: std::array::from_fn(|k| if k == 0 { 500.0 } else { 1000.0 }),
             }),
             lanes: vec![vec![], vec![]],
         }));
@@ -791,4 +807,205 @@ fn a_chain_has_both_formats_in_it_at_once() {
         .map(|i| driven(driven(tone(i), 3.0), 1.5))
         .collect();
     near(&set.last(), &want, 1e-5);
+}
+
+// ---- Instruments, and what is played to them
+
+const ON: [u8; 3] = [0x90, 60, 127];
+const OFF: [u8; 3] = [0x80, 60, 0];
+
+// One that gives a level for as long as a key is down.
+fn voice(format: Format, key: u32) -> Step {
+    let id = match format {
+        Format::Clap => "dev.kit.held-voice",
+        Format::Vst3 => "11110901222209023333090344440904",
+    };
+    let mut step = step(format, key);
+    step.which.file = "Held Voice".into();
+    step.which.name = "Held Voice".into();
+    step.which.id = id.into();
+    step
+}
+
+fn with_a_voice(name: &str, format: Format) -> Folder {
+    let folder = Folder::new(name, format);
+    folder.has("Held Voice", "kit-chain-held-voice", format);
+    folder
+}
+
+fn chain_of(steps: Vec<Step>) -> Layout {
+    Layout {
+        items: steps.into_iter().map(Item::Step).collect(),
+        last: 20,
+        ..Layout::default()
+    }
+}
+
+impl Set {
+    // Plays `data` as the next stretch begins, and gives when that is.
+    fn strike(&mut self, data: [u8; 3]) -> usize {
+        let at = self.heard.len();
+        self.notes.push((at, data));
+        at
+    }
+
+    // How far over the tone the last of what was heard is, which is
+    // that much throughout.
+    #[track_caller]
+    fn over(&mut self) -> f32 {
+        let late = self.late();
+        self.play(14_400);
+        let from = self.heard.len() - 1024;
+        let over = |i: usize| self.heard[i] - tone(i + 48_000 - late);
+        let all: Vec<f32> = (from..self.heard.len()).map(over).collect();
+        near(&all, &vec![all[0]; 1024], 1e-5);
+        (all[0] * 1e4).round() / 1e4
+    }
+}
+
+#[test]
+fn an_instrument_adds_what_is_played_to_the_sound_that_reaches_it() {
+    for format in BOTH {
+        let folder = with_a_voice("voice", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(row(format, &[1]));
+        set.crew.set(1, LATE, 300.0);
+        set.play(BLOCK * 4);
+        set.settle();
+        // After one that is late, it is played as late as the sound is.
+        set.lay(chain_of(vec![
+            step(format, 1),
+            voice(format, 2),
+            step(format, 3),
+        ]));
+        assert_eq!(set.crew.stands(2), Some(Stands::Plays));
+        let at = set.heard.len();
+        set.notes = vec![(at + 1005, ON), (at + 3010, OFF)];
+        set.play(9600);
+        for (i, heard) in set.heard.iter().enumerate().skip(at + 300) {
+            let down = (at + 1305..at + 3310).contains(&i);
+            let want = tone(i - 300) + if down { 1.0 } else { 0.0 };
+            let off = (heard - want).abs();
+            assert!(off < 1e-5, "{format:?} {}: {off}", i - at);
+        }
+    }
+}
+
+#[test]
+fn no_note_is_left_hanging_whatever_is_done_to_the_chain_it_plays_in() {
+    for format in BOTH {
+        let folder = with_a_voice("hangs", format);
+        let mut set = Set::new(folder.shop());
+        let (a, b, v) = (step(format, 1), step(format, 2), voice(format, 3));
+        let off = |mut one: Step| {
+            one.wear.on = false;
+            one
+        };
+        let deaf = |mut one: Step| {
+            one.wear.notes = false;
+            one
+        };
+        let rows = [
+            // What it is changed to with the key down, and whether that
+            // is heard then.
+            (vec![v.clone(), a.clone()], 1.0),
+            (vec![b.clone(), v.clone(), a.clone()], 1.0),
+            (vec![b.clone(), off(v.clone())], 0.0),
+            (vec![b.clone()], 0.0),
+            (vec![deaf(v.clone())], 0.0),
+        ];
+        for (k, (after, heard)) in rows.into_iter().enumerate() {
+            set.lay(chain_of(vec![a.clone(), v.clone()]));
+            assert_eq!(set.over(), 0.0, "{format:?} {k}, before");
+            set.strike(ON);
+            assert_eq!(set.over(), 1.0, "{format:?} {k}, struck");
+            set.lay(chain_of(after.clone()));
+            assert_eq!(set.over(), heard, "{format:?} {k}, changed");
+            set.strike(OFF);
+            assert_eq!(set.over(), 0.0, "{format:?} {k}, let go");
+            // Nor does it come back with the plugin.
+            set.lay(chain_of(vec![a.clone(), v.clone()]));
+            assert_eq!(set.over(), 0.0, "{format:?} {k}, brought back");
+        }
+
+        // One put in under a key that is down plays it.
+        set.lay(chain_of(vec![a.clone()]));
+        set.strike(ON);
+        assert_eq!(set.over(), 0.0);
+        set.lay(chain_of(vec![a.clone(), v.clone()]));
+        assert_eq!(set.over(), 1.0, "{format:?}");
+        // The host goes elsewhere in the song, and never says that it was
+        // let go of.
+        set.stage.as_mut().unwrap().reset();
+        set.play(BLOCK);
+        assert_eq!(set.over(), 0.0, "{format:?}");
+    }
+}
+
+#[test]
+fn how_an_instrument_is_set_is_for_what_it_adds_and_never_for_what_reaches_it() {
+    for format in BOTH {
+        let folder = with_a_voice("adds", format);
+        let mut set = Set::new(folder.shop());
+        let mut one = voice(format, 1);
+        set.lay(chain_of(vec![one.clone()]));
+        set.strike(ON);
+        let mut wears = |wear: Wear| {
+            one.wear = wear;
+            set.lay(chain_of(vec![one.clone()]));
+            set.over()
+        };
+        let plain = Wear::default();
+        assert_eq!(wears(plain), 1.0, "there is nothing to be matched to");
+        let half = BandMix::plain(0.5);
+        assert_eq!(wears(Wear { mix: half, ..plain }), 0.5);
+        let none = BandMix::plain(0.0);
+        assert_eq!(wears(Wear { mix: none, ..plain }), 0.0);
+        let trim = 20.0 * 0.25f32.log10();
+        assert_eq!(wears(Wear { trim, ..plain }), 0.25);
+        assert_eq!(
+            wears(Wear {
+                on: false,
+                trim,
+                ..plain
+            }),
+            0.0
+        );
+        assert_eq!(
+            wears(Wear {
+                on: true,
+                trim,
+                ..plain
+            }),
+            0.25
+        );
+    }
+}
+
+#[test]
+fn notes_played_to_a_chain_of_held_plugins_allocate_nothing() {
+    for format in BOTH {
+        let folder = with_a_voice("quietly", format);
+        let mut set = Set::new(folder.shop());
+        set.lay(chain_of(vec![voice(format, 1), step(format, 2)]));
+        assert_eq!(set.crew.stands(1), Some(Stands::Plays));
+        let stage = set.stage.as_mut().unwrap();
+        let events: Vec<Event> = (0..64)
+            .map(|k| Event {
+                offset: k,
+                data: if k % 2 == 0 { ON } else { OFF },
+            })
+            .collect();
+        let (mut l, mut r, key) = ([0.1; BLOCK], [0.1; BLOCK], [0.0; BLOCK]);
+        let song = Song::default();
+        let count = kit_test::allocations(|| {
+            for _ in 0..100 {
+                stage.hear(&events);
+                stage.play(&set.post, [&mut l, &mut r], [&key, &key], &song);
+            }
+            stage.reset();
+            stage.play(&set.post, [&mut l, &mut r], [&key, &key], &song);
+        });
+        assert_eq!(count, 0, "{format:?}");
+    }
 }
