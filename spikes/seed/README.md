@@ -41,7 +41,7 @@ How far apart two tones are is the difference between their spectra in 32 bands,
 
 ## Fall In, as a second case
 
-Its own voice was given the pitches of a sound's modes for its body. That was **no** wider than its four bodies: 9.4 dB apart against 10.9. It took only the pitches; the levels still came from Bright and the rings from Decay. A body has to bring all three. That is a change to the voice and was not tried.
+Its own voice was given the pitches of a sound's modes for its body. That was **no** wider than its four bodies: 9.4 dB apart against 10.9. It took only the pitches; the levels still came from Bright and the rings from Decay. A body has to bring all three. That is a change to the voice and was not tried. It has been since, in Fall In 0.5.0: with all three, the six sounds that come with it are 15.8 dB apart where the four bodies are 11.1, measured the same way at Pull 0 (15.5 and 10.7 at the default).
 
 ## Where it would go in the rest
 
