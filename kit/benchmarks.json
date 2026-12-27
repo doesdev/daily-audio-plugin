@@ -24,10 +24,10 @@
           "source": "https://xferrecords.com/web-manual/serum-2/using-knobs-and-sliders"
         }
       ],
-      "ours": "Drag the number or its line; Shift for a tenth the speed, pressed or let go at any point in the drag with nothing jumping, or always fine by preference; wheel and arrows by a step; double-click the number or press Enter to type, with units and k understood; a digit starts a value with no click; Delete or a double-click on the line for the default; the range and the default are shown while it is held. A range that rounds to many steps, such as a frequency in whole hertz, drags and scrolls across its whole range like any other; only a setting of a few steps moves a step at a time. A number too wide for its column is drawn smaller, in the same box, so its line stays level with its neighbours'.",
+      "ours": "Drag the number or its line; Shift for a tenth the speed, pressed or let go at any point in the drag with nothing jumping, or always fine by preference; wheel and arrows by a step, fine by the same Shift or preference, and a run of the wheel one gesture for the host and one step to undo; double-click the number or press Enter to type, with units and k understood, a note for a setting in hertz (A4, Bb3+20), a percentage of a share, and a multiple or a sum of what is there (x2, /2, ++3, 6 dB+3), where one sign alone is always the value's own; a digit starts a value with no click; Delete or a double-click on the line for the default; the range and the default are shown while it is held. A range that rounds to many steps, such as a frequency in whole hertz, drags and scrolls across its whole range like any other; only a setting of a few steps moves a step at a time. A number too wide for its column is drawn smaller, in the same box, so its line stays level with its neighbours'.",
       "verdict": "under",
-      "gap": "Each notch of the wheel is a step of its own to undo. Always fine is honoured by a drag and not by the wheel or the arrows. A note name, a percentage and a multiple cannot be typed.",
-      "next": "Make a run of the wheel one step to undo. Then notes, a percentage and a multiple.",
+      "gap": "An arrow key held down is a step to undo for each repeat, where a run of the wheel is one. A percentage is understood only where a setting is a share of one or a number of times, and a host's own field takes no multiple or sum, since a host does not say where the setting is.",
+      "next": "Make an arrow key held down one step, as a run of the wheel is.",
       "looked": "2026-12-26",
       "proof": [
         "a slide along a value is one gesture for the host",
@@ -38,7 +38,12 @@
         "a frequency in whole hertz drags and nudges like a range, not a hertz at a time",
         "a number too wide for its column is drawn smaller, not over its neighbour, and its line stays level with theirs",
         "Shift pressed or let go part way through a drag moves nothing",
-        "Shift in the middle of a drag slows it and moves nothing"
+        "Shift in the middle of a drag slows it and moves nothing",
+        "a run of the wheel is one gesture and one step to undo, and a rest ends it",
+        "Shift is fine on the wheel too, the way it is turned, and so is always fine",
+        "what is typed comes to what the host makes of it",
+        "what_a_person_types_comes_to_what_the_page_makes_of_it",
+        "a multiple or a sum is of what is there, and one sign is the value's own"
       ]
     },
     {
@@ -513,16 +518,18 @@
           "source": "https://www.fabfilter.com/help/pro-mb/using/display"
         }
       ],
-      "ours": "Linked (the gap kept, and a link to let go), mirrored, opposed (one line shared), and a span dragged by either end or its middle. Both settings are one gesture for the host and one step to undo.",
+      "ours": "Linked (the gap kept, and a link to let go), mirrored, opposed (one line shared), and a span dragged by either end or its middle. Each end of a span is a control of its own: typed after a double-click or from a digit, moved by the arrows and the wheel, put back by Delete, with a menu of its own, and named to a screen reader with where it stands and how far it may go. Neither end passes the other. Both settings are one gesture for the host and one step to undo.",
       "verdict": "under",
-      "gap": "A span cannot be typed, moved by the keys or the wheel, or put back to where it rests. No plugin of ours uses any of them yet.",
-      "next": "Typing and arrows for each end of a span.",
+      "gap": "A span's middle cannot be moved by the keys, only its ends. The two numbers over an opposed line cannot be typed. Our link of a pair is on or off, where theirs is an amount. No plugin of ours uses any of them yet.",
+      "next": "A first plugin that uses a span, then keys for its middle and typing for an opposed pair.",
       "looked": "2026-12-26",
       "proof": [
         "a pair moves together, apart, or one against the other",
         "opposed settings trade: what one gains the other gives up",
         "linked settings keep their gap, until the link is let go",
-        "a span moves by either end, or whole by its middle"
+        "a span moves by either end, or whole by its middle",
+        "each end of a span is typed, moved by the keys and put back, and says which it is",
+        "a span's ends come apart again from either end of its line, and a menu is of the end it is on"
       ]
     },
     {
@@ -808,10 +815,10 @@
           "source": "https://www.fabfilter.com/help/pro-q/using/instance-list"
         }
       ],
-      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number.",
+      "ours": "Any setting of any DAP instance links to the same setting of any others, across different plugins, from a right-click on it: every open instance is listed with a box, one that has no such setting is dimmed, and All takes every one that has. Bypass links from the power button, and a whole Tube or Transformer window from its button or from inside it, where a mark names who it is linked with. A linked control wears a mark. A value crosses in its own units and stops at the other's range. Where the link is made it can be told to keep the distance between its ends instead, in the setting's own units or as a ratio for a pitch, so one channel stands a little over the rest and still follows them; an end that meets its limit goes back to its distance when there is room, and after the project is opened again. Links are saved with the project. Nothing touches the audio thread, and the host is told of a linked move as it is of an editor's. Past Slate's groups in linking setting by setting and across different plugins. Each instance is named by the track it is on, as its host names it, and then its plugin: VST3's channel context and CLAP's track info both give it, and a renamed track is heard of within a second. A host that does not say leaves the plugin's name and a number.",
       "verdict": "under",
-      "gap": "A link carries the value itself, so what is linked becomes the same: one channel cannot be set a little over the rest and still follow them, which the console groups allow. Another instance cannot be opened or seen from here, where Pro-Q 4 lists and edits them all. Linking any one setting, and across different plugins, is past both.",
-      "next": "A link that keeps the distance between its ends, chosen where the link is made.",
+      "gap": "In a link that keeps its distance, one channel cannot be trimmed against the rest without unlinking it, moving it and linking it again, where the console groups let it be trimmed as it stands. Another instance cannot be opened or seen from here, where Pro-Q 4 lists and edits them all. Linking any one setting, and across different plugins, is past both.",
+      "next": "A way to move one end alone and keep the link, which takes its new distance.",
       "looked": "2026-12-26",
       "proof": [
         "two_instances_find_each_other_and_a_linked_setting_moves_both",
@@ -824,7 +831,13 @@
         "any control links to other instances from its menu, and says while it is",
         "bypass and a whole window link as one, and the window says who with",
         "an_instance_tells_the_others_which_track_it_is_on",
-        "the_track_a_host_names_is_what_other_instances_hear"
+        "the_track_a_host_names_is_what_other_instances_hear",
+        "a_link_can_keep_the_distance_between_its_ends",
+        "an_end_at_its_limit_goes_back_to_its_distance_and_so_does_one_saved_there",
+        "a_distance_is_a_ratio_for_a_pitch_and_a_difference_for_the_rest",
+        "a_link_of_the_plain_kind_is_never_taken_for_one_that_keeps_its_distance",
+        "a_link_that_keeps_its_distance_is_saved_and_an_older_build_opens_it_unlinked",
+        "a link that keeps the distance is chosen where links are made, and said"
       ]
     },
     {

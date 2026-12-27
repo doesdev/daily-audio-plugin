@@ -428,6 +428,20 @@ export const STEPS = {
   focus: (tab, [spec]) => tab.evaluate(
     `window.find(${JSON.stringify(spec)}).focus() ?? true`
   ),
+  // `count` notches of the wheel over an element: up for more than
+  // nought, with Shift held if asked.
+  wheel: async (tab, [spec, count, held = {}]) => {
+    const point = await at(tab, spec)
+    for (let i = 0; i < Math.abs(count); i++) {
+      await tab.send('Input.dispatchMouseEvent', {
+        type: 'mouseWheel',
+        ...point,
+        ...(held.shift
+          ? { deltaX: -120 * Math.sign(count), deltaY: 0, modifiers: 8 }
+          : { deltaX: 0, deltaY: -120 * Math.sign(count) })
+      })
+    }
+  },
   // A key by name; `ctrl` and `shift` held with it if asked.
   key: async (tab, [key, held = {}]) => {
     const modifiers = (held.ctrl ? 2 : 0) + (held.shift ? 8 : 0)

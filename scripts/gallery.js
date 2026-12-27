@@ -903,26 +903,31 @@ export const SCENES = [
         type: 'links',
         me: '9',
         groups: { 0: '700' },
+        keeps: [0],
         peers: [
           {
             uid: '1',
             name: 'Undertow',
             track: 'Drum Bus',
+            keeps: true,
             keys: { drive: '700', bypass: '0' }
           },
           {
             uid: '2',
             name: 'Undertow',
             track: 'Bass',
+            keeps: true,
             keys: { drive: '0', bypass: '0' }
           },
           {
             uid: '3',
             name: 'Aftersound',
             track: 'Keys',
+            keeps: true,
             keys: { bypass: '0', mix: '0' }
           },
-          { uid: '4', name: 'Gallery', keys: { drive: '700' } }
+          { uid: '4', name: 'Gallery', keeps: true, keys: { drive: '700' } },
+          { uid: '5', name: 'Older', keys: { drive: '0' } }
         ]
       }],
       ['menu', '[data-key="drive"] .kit-scrub'],
@@ -956,6 +961,17 @@ export const SCENES = [
     name: 'pairs-held',
     page: 'pairs',
     steps: [['press', '[data-key="mid"] .kit-oppose', 30]]
+  },
+  // One end of a span typed over, with the keyboard on it.
+  {
+    name: 'span-typed',
+    page: 'pairs',
+    steps: [
+      ['focus', '.kit-span-hi'],
+      ['key', '1'],
+      ['type', 'A5'],
+      ['away']
+    ]
   }
 ]
 

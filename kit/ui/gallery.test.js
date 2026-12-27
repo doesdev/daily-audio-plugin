@@ -1114,6 +1114,146 @@ test('a span moves by either end, or whole by its middle', async (assert) => {
   })
 })
 
+test('each end of a span is typed, moved by the keys and put back, and says which it is', async (assert) => {
+  const [lo, hi] = ['.kit-span-lo', '.kit-span-hi']
+  const plain = `[8, 9].map((i) => {
+    const { params, values } = window.kit.store.get()
+    const { lo, hi } = params[i]
+    return Math.round(lo + values[i] * (hi - lo))
+  })`
+  const says = (sel) => tabOf.evaluate(`['role', 'aria-label', 'aria-valuetext',
+    'aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map((name) =>
+    document.querySelector('${sel}').getAttribute(name))`)
+  let tabOf = null
+  await onGallery('pairs', [], async (tab) => {
+    tabOf = tab
+    assert.deepEqual(await says(lo),
+      ['slider', 'From: Low', '220 Hz', '20', '1220', '220'])
+    assert.deepEqual(await says(hi),
+      ['slider', 'To: High', '1220 Hz', '220', '2020', '1220'])
+
+    // The keys: one step of the range, one gesture, that end alone.
+    await STEPS.focus(tab, [lo])
+    await STEPS.key(tab, ['ArrowRight'])
+    assert.deepEqual(await tab.evaluate(plain), [260, 1220])
+    assert.is(types(await posted(tab)), 'begin set end')
+    assert.is((await posted(tab))[0].id, 8)
+    await STEPS.focus(tab, [hi])
+    await STEPS.key(tab, ['ArrowDown', { shift: true }])
+    assert.deepEqual(await tab.evaluate(plain), [260, 1216])
+    // The foot of the sheet speaks of the end that has the keyboard.
+    assert.contains(await text(tab, '.kit-foot'), 'Where the band ends')
+
+    // A digit starts a value, as on any number, and Enter does.
+    await STEPS.key(tab, ['9'])
+    assert.true(await has(tab, `${key('high')} .kit-entry`))
+    await STEPS.type(tab, ['A5', 'Enter'])
+    assert.deepEqual(await tab.evaluate(plain), [260, 880])
+    await STEPS.dblclick(tab, [`${key('low')} .kit-side .kit-value`])
+    await STEPS.type(tab, ['x2', 'Enter'])
+    assert.deepEqual(await tab.evaluate(plain), [520, 880])
+
+    // Neither passes the other, however it is moved.
+    await STEPS.focus(tab, [lo])
+    await STEPS.key(tab, ['Enter'])
+    await STEPS.type(tab, ['1.5k', 'Enter'])
+    assert.deepEqual(await tab.evaluate(plain), [880, 880])
+    await STEPS.focus(tab, [lo])
+    await STEPS.key(tab, ['Delete'])
+    assert.deepEqual(await tab.evaluate(plain), [220, 880])
+    await STEPS.dblclick(tab, [hi])
+    assert.deepEqual(await tab.evaluate(plain), [220, 1220])
+    // The wheel takes the end it is over, by its number or its line.
+    await STEPS.wheel(tab, [`${key('low')} .kit-side .kit-value`, 2])
+    await STEPS.wheel(tab, [hi, -1])
+    assert.deepEqual(await tab.evaluate(plain), [300, 1180])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a span\'s ends come apart again from either end of its line, and a menu is of the end it is on', async (assert) => {
+  const values = '[8, 9].map((i) => window.kit.store.get().values[i])'
+  await onGallery('pairs', [['set', 'low', 20], ['set', 'high', 20]], async (tab) => {
+    // Together at the bottom, only the upper one has anywhere to go.
+    await STEPS.slide(tab, ['.kit-span-hi', 60])
+    const [low, high] = await tab.evaluate(values)
+    assert.is(low, 0)
+    assert.true(high > 0.05)
+    await STEPS.set(tab, ['high', 2020])
+    await STEPS.set(tab, ['low', 2020])
+    await STEPS.slide(tab, ['.kit-span-lo', -60])
+    const [from, to] = await tab.evaluate(values)
+    assert.is(to, 1)
+    assert.true(from < 0.95)
+
+    await STEPS.menu(tab, ['.kit-span-hi'])
+    await click(tab, { sel: '.kit-pop button', text: 'Type a value' })
+    assert.true(await has(tab, `${key('high')} .kit-entry`))
+    await STEPS.type(tab, ['2000', 'Enter'])
+    assert.true((await tab.evaluate(values))[1] < 1)
+  })
+})
+
+test('a run of the wheel is one gesture and one step to undo, and a rest ends it', async (assert) => {
+  const value = 'window.kit.store.get().values[0]'
+  const drive = `${key('drive')} .kit-scrub`
+  const near = (a, b) => Math.abs(a - b) < 1e-9
+  await onGallery('main', [], async (tab) => {
+    const start = await tab.evaluate(value)
+    await STEPS.wheel(tab, [drive, 3])
+    await STEPS.wait(tab, [700])
+    assert.is(types(await posted(tab)), 'begin set set set end')
+    assert.true(near(await tab.evaluate(value), start + 0.06))
+    // Another run is another step.
+    await STEPS.wheel(tab, [drive, -1])
+    await STEPS.wait(tab, [700])
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start + 0.06))
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start))
+
+    // Undone in the middle of one, all of it so far goes back, and the
+    // host is not left with it held.
+    await STEPS.wheel(tab, [drive, 2])
+    await STEPS.key(tab, ['z', { ctrl: true }])
+    assert.true(near(await tab.evaluate(value), start))
+    const sent = await posted(tab)
+    const count = (type) => sent.filter((m) => m.type === type).length
+    assert.is(count('begin'), count('end'))
+
+    // Another control ends it at once.
+    const from = sent.length
+    await STEPS.wheel(tab, [drive, 1])
+    await STEPS.wheel(tab, [`${key('mix')} .kit-scrub`, -1])
+    await STEPS.wait(tab, [700])
+    const both = (await posted(tab)).slice(from)
+    assert.is(types(both), 'begin set end begin set end')
+  })
+})
+
+test('Shift is fine on the wheel too, the way it is turned, and so is always fine', async (assert) => {
+  const value = 'window.kit.store.get().values[0]'
+  const drive = `${key('drive')} .kit-scrub`
+  await onGallery('main', [], async (tab) => {
+    const start = await tab.evaluate(value)
+    const moved = async () => (await tab.evaluate(value)) - start
+    await STEPS.wheel(tab, [drive, 2, { shift: true }])
+    assert.true(Math.abs(await moved() - 0.004) < 1e-9)
+    await STEPS.wheel(tab, [drive, -2, { shift: true }])
+    assert.true(Math.abs(await moved()) < 1e-9)
+
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-drawer [role="tab"]', text: 'Feel' })
+    await click(tab, { sel: '.kit-prefs button', text: 'Always' })
+    await click(tab, '.kit-drawer .kit-done')
+    await STEPS.wheel(tab, [drive, 1])
+    assert.true(Math.abs(await moved() - 0.002) < 1e-9)
+    await STEPS.focus(tab, [drive])
+    await STEPS.key(tab, ['ArrowUp'])
+    assert.true(Math.abs(await moved() - 0.004) < 1e-9)
+  })
+})
+
 test('the pad moves two settings with one point', async (assert) => {
   await onGallery('pairs', [], async (tab) => {
     await click(tab, '.kit-pad-dot')
@@ -2925,6 +3065,63 @@ test('any control links to other instances from its menu, and says while it is',
     await STEPS.tell(tab, [both])
     assert.is(await text(tab, '.kit-panel-bar .kit-about'), '2 linked')
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a link that keeps the distance is chosen where links are made, and said', async (assert) => {
+  const told = structuredClone(LINKS)
+  told.peers.forEach((peer, i) => { peer.keeps = i !== 1 })
+  told.peers.push({ uid: '4', name: 'Undertow', keeps: true, keys: { drive: '0' } })
+  const pressed = `[...document.querySelectorAll('.kit-link-ways button')]
+    .map((el) => el.getAttribute('aria-pressed')).join(' ')`
+  const boxes = `[...document.querySelectorAll('.kit-peer')].map((el) =>
+    [el.getAttribute('aria-checked'), el.disabled].join(' '))`
+  const link = async (tab, title, on) => {
+    await STEPS.menu(tab, [on])
+    await click(tab, {
+      sel: '.kit-pop button', text: `Link ${title} with other instances`
+    })
+  }
+  await onGallery('tone', [['tell', told]], async (tab) => {
+    await link(tab, 'Drive', `${key('drive')} .kit-scrub`)
+    // As it always was until the other is chosen.
+    assert.is(await tab.evaluate(pressed), 'true false')
+    assert.is(await text(tab, '.kit-link-ways .kit-about'),
+      'What is linked stands at one value')
+
+    // Choosing the other makes the link there is that kind, and dims
+    // an instance that is from before it.
+    await click(tab, { sel: '.kit-link-ways button', text: 'Same distance' })
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'tie', id: 0, peer: '1', keeps: true })
+    assert.is(await tab.evaluate(pressed), 'false true')
+    assert.deepEqual(await tab.evaluate(boxes),
+      ['true false', 'false true', 'false true', 'false false'])
+    await click(tab, { sel: '.kit-peer', text: 'Undertow 3' })
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'tie', id: 0, peer: '4', keeps: true })
+    await click(tab, '.kit-link-all')
+    assert.deepEqual((await posted(tab)).slice(-2).map((m) => m.peer), ['1', '4'])
+
+    // Opened again, it shows the kind the link is.
+    const kept = structuredClone(told)
+    kept.groups = { 0: '4503599627370505' }
+    kept.keeps = [0]
+    kept.peers[0].keys.drive = '4503599627370505'
+    await STEPS.tell(tab, [kept])
+    await click(tab, '.kit-done')
+    await link(tab, 'Drive', `${key('drive')} .kit-scrub`)
+    assert.is(await tab.evaluate(pressed), 'false true')
+    assert.is(await text(tab, '.kit-panel-bar .kit-about'), '1 linked')
+    await click(tab, { sel: '.kit-link-ways button', text: 'Same value' })
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'tie', id: 0, peer: '1' })
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    // A choice has no distance, so it is not asked of bypass.
+    await click(tab, '.kit-done')
+    await link(tab, 'Bypass', '.kit-power')
+    assert.false(await has(tab, '.kit-link-ways'))
   })
 })
 

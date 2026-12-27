@@ -2,7 +2,7 @@
 //! meter it can only read. Hosts and the editor deal in normalized
 //! values, 0 to 1; `plain` is the value in the setting's own terms.
 
-use crate::level;
+use crate::{level, typed};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -1099,7 +1099,10 @@ impl Param {
         }
     }
 
-    /// The normalized value for text a person typed, or `None`.
+    /// The normalized value for text a person typed, or `None`: a
+    /// number with its unit or without, `8k`, `0.2 s` for a setting in
+    /// milliseconds, a note for one in hertz (`typed`), or a choice by
+    /// name. A number out of range is refused, for the host to say so.
     pub fn parse(&self, text: &str) -> Option<f64> {
         let text = text.trim();
 
@@ -1113,12 +1116,7 @@ impl Param {
             {
                 Some(0.0)
             }
-            Kind::Range { lo, hi, unit, .. } => text
-                .strip_suffix(unit)
-                .unwrap_or(text)
-                .trim()
-                .parse::<f64>()
-                .ok()
+            Kind::Range { lo, hi, unit, .. } => typed::number(text, unit, (lo, hi))
                 .filter(|v| (lo..=hi).contains(v))
                 .map(|v| self.normalized(v)),
             Kind::Level | Kind::Fraction => None,
@@ -1378,6 +1376,34 @@ mod tests {
         assert_eq!(MODE.parse("fold"), Some(1.0), "any case");
         assert_eq!(TIME.parse("900 ms"), None, "out of range");
         assert_eq!(MIX.parse("loud"), None);
+    }
+
+    #[test]
+    fn what_a_person_types_comes_to_what_the_page_makes_of_it() {
+        let table = include_str!("../tests/typed.txt");
+        let lines = table.lines().filter(|l| !l.starts_with('#'));
+        let mut read = 0;
+        for line in lines {
+            let mut cells = line.split('|');
+            let row = cells.next().unwrap();
+            let (text, want) = (cells.next().unwrap(), cells.next().unwrap().trim());
+            let mut row = row.split(' ');
+            let mut bound = || row.next().unwrap().parse::<f64>().unwrap();
+            let (lo, hi) = (bound(), bound());
+            let unit: &'static str = row.next().unwrap().to_string().leak();
+            let param = range(1, "x", "X", "", (lo, hi, lo), unit);
+            let got = param.parse(text).map(|norm| param.plain(norm));
+            match want {
+                "-" => assert_eq!(got, None, "{line}"),
+                want => {
+                    let want: f64 = want.parse().unwrap();
+                    let near = got.is_some_and(|v| (v - want).abs() < 1e-3);
+                    assert!(near, "{line}: {got:?}");
+                }
+            }
+            read += 1;
+        }
+        assert!(read > 40, "{read} lines");
     }
 
     #[test]

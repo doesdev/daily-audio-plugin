@@ -135,10 +135,87 @@ export const ringTurn = (row, norm) => {
   return room > 0 ? clamp((plain - rest) / room, -1, 1) : 0
 }
 
+// What may come after a number typed for a setting, and what it makes
+// of it. This, the note and the share are read as the host reads them
+// (kit/core/src/typed.rs), and kit/core/tests/typed.txt holds both to
+// it.
+const scalesOf = (unit) => {
+  const own = unit.toLowerCase()
+  const more = {
+    kHz: [['k', 1], ['hz', 0.001]], ms: [['s', 1000]], s: [['ms', 0.001]]
+  }
+  return [
+    ['', 1], [own, 1], ...(more[unit] ?? []), ['k', 1000], [`k${own}`, 1000]
+  ]
+}
+
+const bareOf = (said) =>
+  (/^[+-]?(\d+\.?\d*|\.\d+)$/.test(said) ? Number(said) : null)
+
+const amountOf = (scales, said) => scales.reduce((found, [suffix, by]) => {
+  if (found !== null || !said.endsWith(suffix)) return found
+  const number = bareOf(said.slice(0, said.length - suffix.length))
+  return number === null ? null : number * by
+}, null)
+
+const NOTE =
+  /^([a-g])([#\u266fb\u266d]?)(-?\d+)(?:([+-][\d.]+)(?:c|ct|cents)?)?$/
+const FROM_C = { c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }
+
+// A note as its pitch in hertz: A4 is 440, and cents may follow it.
+export const noteHz = (said) => {
+  const [, name, bent, octave, more = '0'] = said.match(NOTE) ?? []
+  const cents = bareOf(more)
+  if (!name || cents === null || Math.abs(octave) > 10) return null
+  const by = !bent ? 0 : '#\u266f'.includes(bent) ? 1 : -1
+  const fromA4 = (Number(octave) - 4) * 12 + FROM_C[name] + by - 9
+  return 440 * 2 ** ((fromA4 + cents / 100) / 12)
+}
+
+// A number in the setting's own units, without regard to its range: as
+// a person writes one, a share where the setting has a natural whole,
+// a note where it is a pitch.
+const numberOf = (row, said) => {
+  const share = !row.unit && row.hi === 1 && (row.lo === 0 || row.lo === -1)
+  const scales = scalesOf(row.unit)
+  const number = amountOf(
+    share || row.unit === 'x' ? [...scales, ['%', 0.01]] : scales, said)
+  if (number !== null) return number
+  const hz = /^k?Hz$/.test(row.unit) ? noteHz(said) : null
+  return hz === null ? null : row.unit === 'kHz' ? hz / 1000 : hz
+}
+
+// A multiple or a sum of `is`, the number there now: "x2", "2x" and
+// "/2", and "++3" and "--3" for so much more or less. One sign alone is
+// always the value's own, as it is to a host: "-3" is three under
+// nought, whatever was there. After a number a sign adds to it or takes
+// away, so "3" can be typed on to "6 dB" as "6 dB-3".
+const workedOut = (row, said, is) => {
+  const times = (text) => bareOf(text ?? '')
+  const amount = (text) => amountOf(scalesOf(row.unit), text)
+  const apply = (from, sign, text) => {
+    const by = '+-'.includes(sign) ? amount(text) : times(text)
+    if (from === null || by === null) return null
+    if (sign === '+') return from + by
+    if (sign === '-') return from - by
+    if (sign !== '/') return from * by
+    return by === 0 ? null : from / by
+  }
+  const more = said.match(/^(\+\+|--|[x*/])([\d.].*)$/)
+  if (more) return is === null ? null : apply(is, more[1][0], more[2])
+  const fold = said.match(/^([\d.]+)x$/)
+  if (fold) return is === null ? null : apply(is, 'x', fold[1])
+  const both = said.match(/^(.+?)([+\-x*/])([\d.].*)$/)
+  return both ? apply(numberOf(row, both[1]), both[2], both[3]) : null
+}
+
 // The normalized value for text a person typed, or null. A number may
 // carry the setting's unit or not, and a k for thousands ("8k", "1.2k
-// Hz"); a list is chosen by name, or by the start of one.
-export const parseValue = (row, text) => {
+// Hz"); a pitch may be a note ("A4", "Bb3+20"); a list is chosen by
+// name, or by the start of one. `now` is where the setting is, for a
+// multiple or a sum of it. A number out of range stops at the end of
+// it.
+export const parseValue = (row, text, now = null) => {
   const typed = text.trim().toLowerCase()
   if (!typed) return null
   if (row.kind === 'list') {
@@ -150,13 +227,12 @@ export const parseValue = (row, text) => {
     return at < 0 ? null : normOf(row, at)
   }
   if (row.kind !== 'range') return null
-  const unit = row.unit.toLowerCase()
-  const bare = (unit && typed.endsWith(unit)
-    ? typed.slice(0, -unit.length)
-    : typed).trim().replace(',', '.')
-  const match = bare.match(/^([+-]?\d*\.?\d+)\s*(k?)$/)
-  if (!match) return null
-  const plain = Number(match[1]) * (match[2] ? 1000 : 1)
+  if (row.floor && typed === row.floor.toLowerCase()) return 0
+  const said = typed.replace(/\s/g, '').replace(/,/g, '.')
+    .replace(/\u00d7/g, 'x')
+  const plain = numberOf(row, said) ??
+    workedOut(row, said, now === null ? null : plainOf(row, now))
+  if (plain === null) return null
   return snap(row, normOf(row, clamp(plain, row.lo, row.hi)))
 }
 
@@ -1463,8 +1539,8 @@ export const reduce = (state, msg) => {
     return { ...state, learn: { waiting: msg.waiting, map: msg.map ?? {} } }
   }
   if (msg.type === 'links') {
-    const { me, groups = {}, peers = [] } = msg
-    return { ...state, links: { me, groups, peers } }
+    const { me, groups = {}, keeps = [], peers = [] } = msg
+    return { ...state, links: { me, groups, keeps, peers } }
   }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
@@ -1550,6 +1626,7 @@ const makeSession = (store) => {
 
   // One setting moved as a whole gesture, without recording it.
   const put = (index, value) => {
+    rest()
     const id = store.get().params[index].id
     post({ type: 'begin', id })
     store.receive({ type: 'local', index, value })
@@ -1566,6 +1643,28 @@ const makeSession = (store) => {
       : put(move.index, pick(move))))
     tell()
   }
+  // A run of the wheel under way: the handle it is on, held as a hand
+  // holds it, so all of it is one gesture for the host and one step
+  // here. It is over when the wheel has rested, or when anything else
+  // is done.
+  let run = null
+  const rest = () => {
+    if (!run) return
+    const { handle, timer } = run
+    clearTimeout(timer)
+    run = null
+    handle.end()
+  }
+  const turn = (handle, value) => {
+    if (run?.handle !== handle) {
+      rest()
+      handle.begin()
+      run = { handle }
+    }
+    clearTimeout(run.timer)
+    run.timer = setTimeout(rest, RUN_MS)
+    handle.move(value)
+  }
   // What the page has beside the settings, for A and B to keep too.
   const others = new Set()
   const locked = new Set()
@@ -1575,7 +1674,13 @@ const makeSession = (store) => {
     // setting: `put` is given one of the two to go back to.
     // `began` is what `begun` gave when the gesture started: one that
     // started before the last had ended is one step with it.
-    begun: () => ++count,
+    begun: () => {
+      rest()
+      return ++count
+    },
+    // One notch of the wheel over `handle`, and the end of a run.
+    turn,
+    rest,
     record: (change, began = Infinity) => {
       const next = recorded(history, change, began < ended)
       if (next !== history) ended = ++count
@@ -1585,8 +1690,14 @@ const makeSession = (store) => {
     // Has A and B keep something more: `now()` says what it is and
     // `put` brings it back.
     also: (one) => { others.add(one); return () => others.delete(one) },
-    undo: () => step(undone(history), (change) => change.before),
-    redo: () => step(redone(history), (change) => change.after),
+    undo: () => {
+      rest()
+      step(undone(history), (change) => change.before)
+    },
+    redo: () => {
+      rest()
+      step(redone(history), (change) => change.after)
+    },
     get canUndo () { return history.past.length > 0 },
     get canRedo () { return history.future.length > 0 },
     get slot () { return slot },
@@ -1594,6 +1705,7 @@ const makeSession = (store) => {
     // Every setting to `to` as one step, but for the locked ones, and
     // with them whatever `more` changes, each as `record` is given it.
     apply: (to, more = []) => {
+      rest()
       const moves = presetMoves(store.get().values, to, [...locked])
       moves.forEach(([index, , after]) => put(index, after))
       more.forEach((one) => one.put(one.after))
@@ -1618,6 +1730,7 @@ const makeSession = (store) => {
     // which starts as a copy: the first flip changes nothing. Each has
     // its own steps to undo, a copy starting with those it was made by.
     flip: () => {
+      rest()
       const now = [...store.get().values]
       const more = new Map([...others].map((one) => [one, one.now()]))
       const left = { values: now, more, history }
@@ -1634,6 +1747,9 @@ const makeSession = (store) => {
     }
   }
 }
+
+// How long the wheel rests before what it did is a step of its own.
+const RUN_MS = 500
 
 // A handle on one setting: what a control reads and how it moves it.
 const settingHandle = (store, session, index) => {
@@ -1667,6 +1783,8 @@ const settingHandle = (store, session, index) => {
     end,
     // A whole gesture at once: a click, a key, a typed value.
     set: (value) => { begin(); move(value); end() },
+    // One notch of the wheel, part of a run (`makeSession`).
+    turn (value) { session.turn(this, value) },
     on: (fn) => store.on((s, prev) => {
       const moved = s.values[index] !== prev.values[index]
       if (moved || s.texts[index] !== prev.texts[index]) fn()
@@ -1721,6 +1839,7 @@ export const ownHandle = (session, row, { now, put, on, said }) => {
     move,
     end,
     set: (norm) => { begin(); move(norm); end() },
+    turn (norm) { session.turn(this, norm) },
     on
   }
 }
@@ -2225,6 +2344,8 @@ export const mount = (build, opts = {}) => {
     if (event.shiftKey) session.redo()
     else session.undo()
   })
+  // A run of the wheel is not left held when the page goes.
+  window.addEventListener('pagehide', session.rest)
   // The browser's own menu is never ours: where a right-click has a
   // menu it has opened by now, and anywhere else nothing opens. A box
   // being typed in keeps its own, for its copy and paste.
@@ -2522,7 +2643,9 @@ const typeOver = (out, handle, show) => (start) => {
   const done = (keep) => {
     if (!out.dataset.editing) return
     delete out.dataset.editing
-    const norm = keep ? parseValue(handle.row, input.value) : null
+    const norm = keep
+      ? parseValue(handle.row, input.value, handle.value)
+      : null
     if (norm !== null) handle.set(norm)
     show()
   }
@@ -2624,13 +2747,15 @@ const marked = (el, handle, ui, tag) => {
 
 // The menu every setting has, whatever shows it, and its marks beside
 // its name. `type` types a value where the control shows one, and
-// `which` says whose menu a press opens where a control holds two.
-const settled = (el, handle, ui, { type, which = () => handle } = {}) => {
+// `which` says whose menu a press opens where a control holds two, and
+// how that one is typed.
+const settled = (el, handle, ui, { type, which } = {}) => {
   el.addEventListener('contextmenu', (event) => {
     // One inside another has opened its own.
     if (event.defaultPrevented) return
     event.preventDefault()
-    settingMenu(which(event), type, ui, [event.clientX, event.clientY])
+    const [whose, typed] = which?.(event) ?? [handle, type]
+    settingMenu(whose, typed, ui, [event.clientX, event.clientY])
   })
   if (!ui || handle.own) return
   const tag = h('span.kit-tag')
@@ -2648,6 +2773,44 @@ const shell = (handle, kind, opts, ...children) => {
   const { ui } = opts
   settled(el, handle, ui, opts)
   return hinted(el, ui, handle)
+}
+
+// Whether a move is to be a fine one: Shift, or always by preference.
+const isFine = (event) => event.shiftKey || prefs.fine === 'Always'
+
+// Which way a notch of the wheel goes, 1 for more and 0 for neither. A
+// browser turns the wheel on its side while Shift is held.
+const notchOf = (event) => -Math.sign(event.deltaY || event.deltaX)
+
+// Which way each arrow key goes.
+const ARROWS = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
+
+// What the keys do to the setting `el` stands for: the arrows by a
+// step, Delete for the default, Enter or a digit to type (`type`), and
+// copy and paste.
+const keyed = (el, handle, type) => {
+  el.addEventListener('keydown', (event) => {
+    // What is typed over it is its own business.
+    if (event.target !== el) return
+    const mod = event.ctrlKey || event.metaKey
+    const key = event.key.toLowerCase()
+    if (mod && key === 'c') copyValue(handle)
+    if (mod && key === 'v') pasteValue(handle)
+    if (type && event.key === 'Enter') type()
+    // A digit, a sign or a point starts a value, with no click first.
+    if (type && !mod && /^[\d.+-]$/.test(event.key)) {
+      event.preventDefault()
+      type(event.key)
+    }
+    // Delete is the default, as it is in the hosts people know.
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      handle.set(handle.row.default)
+    }
+    const by = ARROWS[event.key]
+    if (!by) return
+    event.preventDefault()
+    handle.set(nudged(handle.row, handle.value, by, isFine(event)))
+  })
 }
 
 // Dragging along it, the wheel, the arrow keys and double-click for
@@ -2672,7 +2835,7 @@ const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
     if (!from) return
     const box = el.getBoundingClientRect()
     const span = upright ? box.height : box.width
-    const fine = event.shiftKey || prefs.fine === 'Always'
+    const fine = isFine(event)
     handle.move(from(handle.row, along(event), fine, span))
   })
   const stop = () => {
@@ -2686,31 +2849,12 @@ const adjustable = (el, handle, mark, ui, { upright = false, type } = {}) => {
   el.addEventListener('dblclick', () => handle.set(handle.row.default))
   el.addEventListener('wheel', (event) => {
     event.preventDefault()
-    const by = event.deltaY < 0 ? 1 : -1
-    handle.set(nudged(handle.row, handle.value, by, event.shiftKey))
+    const by = notchOf(event)
+    if (by && !from) {
+      handle.turn(nudged(handle.row, handle.value, by, isFine(event)))
+    }
   }, { passive: false })
-  el.addEventListener('keydown', (event) => {
-    // What is typed over it is its own business.
-    if (event.target !== el) return
-    const mod = event.ctrlKey || event.metaKey
-    const key = event.key.toLowerCase()
-    if (mod && key === 'c') copyValue(handle)
-    if (mod && key === 'v') pasteValue(handle)
-    if (type && event.key === 'Enter') type()
-    // A digit, a sign or a point starts a value, with no click first.
-    if (type && !mod && /^[\d.+-]$/.test(event.key)) {
-      event.preventDefault()
-      type(event.key)
-    }
-    // Delete is the default, as it is in the hosts people know.
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      handle.set(handle.row.default)
-    }
-    const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
-    if (!by[event.key]) return
-    event.preventDefault()
-    handle.set(nudged(handle.row, handle.value, by[event.key], event.shiftKey))
-  })
+  keyed(el, handle, type)
   return el
 }
 
@@ -3090,7 +3234,7 @@ const draggable = (el, ui, { x, y }) => {
   el.addEventListener('pointermove', (event) => {
     if (!from) return
     const box = el.getBoundingClientRect()
-    const fine = event.shiftKey || prefs.fine === 'Always'
+    const fine = isFine(event)
     x?.move(from.x(x.row, event.clientX, fine, box.width))
     y?.move(from.y(y.row, -event.clientY, fine, box.height))
   })
@@ -3458,7 +3602,7 @@ const copyValue = (handle) => {
 // what was last copied here.
 const pasteValue = (handle) => {
   const take = (text) => {
-    const norm = text ? parseValue(handle.row, text) : null
+    const norm = text ? parseValue(handle.row, text, handle.value) : null
     if (norm !== null) handle.set(norm)
   }
   const read = navigator.clipboard?.readText?.()
@@ -3948,56 +4092,102 @@ const linkItem = (ui, title, handles, back) => ui.store.get().links && [
   () => togglePanel('link', linkPanel(ui, title, handles, back))
 ]
 
+// The two kinds of link, and what each does.
+const LINK_WAYS = [
+  ['Same value', 'What is linked stands at one value'],
+  ['Same distance', 'Each keeps its own distance from the others']
+]
+
 // The sheet turned over to who these settings are linked with: every
 // other DAP instance there is, ticked if linked, and dimmed if it has
-// no such setting. `back`, if given, is where Done returns to.
+// no such setting. Which kind of link is chosen here, where one is
+// made, and choosing the other makes those there are that kind. `back`,
+// if given, is where Done returns to.
 const linkPanel = (ui, title, handles, back) => () => {
   const rows = handles.map((handle) => handle.row)
   const list = h('div.kit-links', { role: 'group', 'aria-label': 'Instances' })
   const count = h('span.kit-about')
-  const tie = (peer, can) => can.forEach((row) =>
-    post({ type: 'tie', id: row.id, peer: peer.uid }))
+  // Whether links keep the distance between their ends: as those there
+  // are do, else as was last chosen here.
+  let keeps = false
+  const linksNow = () => ui.store.get().links
+  // An instance from before such links cannot be in one.
+  const knows = (peer) => !keeps || peer.keeps
+  const tie = (peer, can) => knows(peer) && can.forEach((row) => post({
+    type: 'tie',
+    id: row.id,
+    peer: peer.uid,
+    ...(keeps && row.kind !== 'list' ? { keeps } : {})
+  }))
   const untie = (peer, can) => can.forEach((row) =>
     post({ type: 'untie', id: row.id, peer: peer.uid }))
   const all = pill('All', false, () => {
-    const links = ui.store.get().links
+    const links = linksNow()
     links.peers.forEach((peer) => tie(peer, linkState(links, rows, peer).can))
   }, '.kit-link-all')
   const none = pill('None', false, () => {
-    const links = ui.store.get().links
+    const links = linksNow()
     links.peers.forEach((peer) =>
       untie(peer, linkState(links, rows, peer).tied))
     rows.forEach((row) => post({ type: 'untie', id: row.id }))
   }, '.kit-link-none')
+  // Only the numbers are told: a choice is linked one way in both.
+  const choose = (to) => {
+    if (to === keeps) return
+    keeps = to
+    const links = linksNow()
+    links.peers.forEach((peer) => tie(peer, linkState(links, rows, peer).tied
+      .filter((row) => row.kind !== 'list')))
+    draw()
+  }
+  const ways = LINK_WAYS.map(([name], i) =>
+    pill(name, false, () => choose(i === 1)))
+  const way = h('span.kit-about', { role: 'status' })
+  // The kind of the links there are, once there are any.
+  const learnKind = () => {
+    const links = linksNow()
+    const held = rows.filter((row) => row.kind !== 'list' &&
+      linkedTo(links, [row]).length)
+    if (held.length) keeps = held.some((row) => links.keeps.includes(row.id))
+  }
   const draw = () => {
-    const links = ui.store.get().links
+    const links = linksNow()
     const peers = linkNames(links.peers)
-    const tied = peers.filter((peer) =>
-      linkState(links, rows, peer).state === 'all').length
+    const stands = peers.map((peer) => linkState(links, rows, peer))
+    const tied = stands.filter(({ state }) => state === 'all').length
+    ways.forEach((one, i) =>
+      one.setAttribute('aria-pressed', String(keeps === (i === 1))))
+    way.textContent = LINK_WAYS[Number(keeps)][1]
     count.textContent = !peers.length
       ? 'No other DAP instance is open'
       : tied ? `${tied} linked` : 'Not linked'
-    list.replaceChildren(...peers.map((peer) => {
-      const { can, state } = linkState(links, rows, peer)
+    list.replaceChildren(...peers.map((peer, i) => {
+      const { can, state } = stands[i]
+      const cannot = !can.length
+        ? `It has no ${title}.`
+        : knows(peer) || state !== 'off'
+          ? null
+          : 'It is from before links could keep a distance.'
       const button = h('button.kit-option.kit-peer', {
         type: 'button',
         role: 'checkbox',
         'aria-checked': state === 'all' ? 'true' : state === 'some'
           ? 'mixed' : 'false',
-        disabled: state === 'none',
+        disabled: Boolean(cannot),
         onclick: () => (state === 'all' ? untie(peer, can) : tie(peer, can))
       }, h('span.kit-check', {}, icon('chosen')), peer.label)
-      return state === 'none'
-        ? tipped(button, () => ({
-            title: peer.label, text: `It has no ${title}.`
-          }))
+      return cannot
+        ? tipped(button, () => ({ title: peer.label, text: cannot }))
         : button
     }))
   }
   const off = ui.store.on((state, prev) => {
     if (!list.isConnected) return off?.()
-    if (state.links !== prev.links) draw()
+    if (state.links === prev.links) return
+    learnKind()
+    draw()
   })
+  learnKind()
   draw()
   return [
     h('div.kit-panel-bar', {},
@@ -4007,6 +4197,10 @@ const linkPanel = (ui, title, handles, back) => () => {
       all,
       none,
       pill('Done', false, back ?? closePanel, '.kit-done')),
+    rows.every((row) => row.kind === 'list')
+      ? null
+      : h('div.kit-link-ways', { role: 'group', 'aria-label': 'Kind of link' },
+        h('span.kit-options', {}, ways), way),
     list
   ]
 }
@@ -4609,7 +4803,7 @@ const settingsPanel = (ui) => () => {
         (pick) => setPref('hold', pick)],
       ['Meter fall', 'How fast a bar comes down', PREFS.fall, prefs.fall,
         (pick) => setPref('fall', pick)],
-      ['Fine drag', 'Hold Shift, or always', PREFS.fine, prefs.fine,
+      ['Fine moves', 'Hold Shift, or always', PREFS.fine, prefs.fine,
         (pick) => setPref('fine', pick)]
     ]],
     // Only where there is somewhere to keep them.
@@ -5227,17 +5421,24 @@ export const linked = (a, b, opts = {}) => {
 export const mirrored = (a, b, opts = {}) =>
   linked(a, b, { ...opts, mirror: true })
 
-const readout = (handle, title) => {
+// One of two numbers over a control they share. `typed` has it typed
+// over, as any value is: by a double-click, or by `edit`.
+const readout = (handle, title, typed = false) => {
   const out = h('output.kit-value')
   const show = () => {
+    if (out.dataset.editing) return
     const [number, unit] = parts(handle.text)
     out.replaceChildren(h('span.kit-number', {}, number),
       unit ? h('span.kit-unit', {}, ` ${unit}`) : '')
   }
   handle.on(show)
   show()
-  return h('div.kit-side', { 'data-key': handle.row.key },
+  const el = h('div.kit-side', { 'data-key': handle.row.key },
     h('span.kit-title', {}, title ?? handle.row.short), out)
+  if (!typed) return el
+  const edit = typeOver(out, handle, show)
+  out.addEventListener('dblclick', () => edit())
+  return Object.assign(el, { edit })
 }
 
 // One line shared by two: what one gains the other gives up. The
@@ -5260,64 +5461,134 @@ export const opposed = (a, b, opts = {}) => {
   return el
 }
 
+// A handle kept between two places, which may move: one end of a span
+// stops at the other, however it is moved.
+const between = (handle, least, most) => {
+  const self = Object.assign(Object.create(handle), {
+    move: (value) => handle.move(clamp(value, least(), most())),
+    set: (value) => { self.begin(); self.move(value); self.end() }
+  })
+  return self
+}
+
 // Two ends of one thing: drag either end, or the stretch between to
-// move both.
+// move both. Each end is a control of its own to the keyboard, the
+// wheel and a screen reader, and its number is typed over like any
+// other. Neither end passes the other.
 export const span = (lo, hi, opts = {}) => {
+  const ends = [
+    ['lo', between(lo, () => 0, () => hi.value), opts.from ?? 'From'],
+    ['hi', between(hi, () => lo.value, () => 1), opts.to ?? 'To']
+  ].map(([name, handle, title]) => ({
+    name,
+    handle,
+    grip: h(`i.kit-span-${name}`, {
+      tabindex: 0,
+      role: 'slider',
+      'aria-orientation': 'horizontal',
+      'aria-label': `${title}: ${handle.row.title}`
+    }),
+    side: readout(handle, title, true)
+  }))
+  const [from, to] = ends
   const bar = h('div.kit-span', {
     role: 'group', 'aria-label': `${lo.row.title} to ${hi.row.title}`
-  }, h('i.kit-span-fill'), h('i.kit-span-lo'), h('i.kit-span-hi'))
-  // Each end has a menu of its own: the nearer one's opens.
-  const which = (event) => {
+  }, h('i.kit-span-fill'), from.grip, to.grip)
+  const placeOf = (event) => {
     const box = bar.getBoundingClientRect()
-    const at = (event.clientX - box.left) / box.width
-    return at < (lo.value + hi.value) / 2 ? lo : hi
+    return (event.clientX - box.left) / box.width
   }
-  const el = shell(lo, 'spanned', { ...opts, which },
-    h('div.kit-sides', {},
-      readout(lo, opts.from ?? 'From'), readout(hi, opts.to ?? 'To')), bar)
+  // The end a place is nearer. Where the two are together it is the
+  // one with room to go that way.
+  const nearer = (at) => {
+    if (hi.value - lo.value < 1e-9) {
+      const up = lo.value <= 0 || (hi.value < 1 && at >= lo.value)
+      return up ? to : from
+    }
+    return at < (lo.value + hi.value) / 2 ? from : to
+  }
+  // Whose a press is: on an end or its number, that one; else the
+  // nearer.
+  const endOf = (event) => ends.find(({ grip, side }) =>
+    grip.contains(event.target) || side.contains(event.target)) ??
+    nearer(placeOf(event))
+  const menuOf = (event) => {
+    const { handle, side } = endOf(event)
+    return [handle, side.edit]
+  }
+  const el = shell(lo, 'spanned', { ...opts, which: menuOf },
+    h('div.kit-sides', {}, from.side, to.side), bar)
   const show = () => {
     bar.style.setProperty('--lo', lo.value)
     bar.style.setProperty('--hi', hi.value)
+    ends.forEach(({ handle, grip }, i) => {
+      const { row } = handle
+      grip.setAttribute('aria-valuetext', handle.text)
+      // How far it may go, which is as far as the other end.
+      grip.setAttribute('aria-valuemin', i ? lo.plain : row.lo)
+      grip.setAttribute('aria-valuemax', i ? row.hi : hi.plain)
+      grip.setAttribute('aria-valuenow', handle.plain)
+    })
   }
   lo.on(show)
   hi.on(show)
   show()
+  const hold = (key, end) => {
+    if (key) el.dataset.held = end?.name ?? 'both'
+    else delete el.dataset.held
+    opts.ui?.touch(key)
+  }
   let drag = null
   bar.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    const box = bar.getBoundingClientRect()
-    const at = (event.clientX - box.left) / box.width
-    const near = (v) => Math.abs(at - v) * box.width < 14
+    const { width } = bar.getBoundingClientRect()
+    const at = placeOf(event)
+    const near = (v) => Math.abs(at - v) * width < 14
     const inside = at > lo.value && at < hi.value
-    const which = near(lo.value)
-      ? { handle: lo, most: () => hi.value, least: () => 0 }
-      : near(hi.value)
-        ? { handle: hi, most: () => 1, least: () => lo.value }
-        : inside
-          ? { handle: tied(lo, hi, TIES.linked), most: () => 1, least: () => 0 }
-          : null
-    if (!which) return
-    drag = { ...which, to: dragFrom(which.handle.value, event.clientX), box }
+    const end = near(lo.value) || near(hi.value) ? nearer(at) : null
+    if (!end && !inside) return
+    const handle = end?.handle ?? tied(lo, hi, TIES.linked)
+    drag = { end, handle, to: dragFrom(handle.value, event.clientX), width }
     bar.setPointerCapture(event.pointerId)
-    el.dataset.held = 'true'
-    opts.ui?.touch(lo.row.key)
-    drag.handle.begin()
+    hold(handle.row.key, end)
+    handle.begin()
   })
   bar.addEventListener('pointermove', (event) => {
     if (!drag) return
-    const fine = event.shiftKey || prefs.fine === 'Always'
-    const to = drag.to(drag.handle.row, event.clientX, fine, drag.box.width)
-    drag.handle.move(clamp(to, drag.least(), drag.most()))
+    const { handle, to, width } = drag
+    handle.move(to(handle.row, event.clientX, isFine(event), width))
   })
   const stop = () => {
     if (!drag) return
-    drag.handle.end()
+    const { end, handle } = drag
     drag = null
-    delete el.dataset.held
-    opts.ui?.touch(null)
+    handle.end()
+    hold(null)
+    // The keys go on from where the hand left it.
+    end?.grip.focus({ preventScroll: true })
   }
   bar.addEventListener('pointerup', stop)
   bar.addEventListener('pointercancel', stop)
+  bar.addEventListener('dblclick', (event) => {
+    const { handle } = endOf(event)
+    handle.set(handle.row.default)
+  })
+  el.addEventListener('wheel', (event) => {
+    event.preventDefault()
+    const by = notchOf(event)
+    if (!by || drag) return
+    const { handle } = endOf(event)
+    handle.turn(nudged(handle.row, handle.value, by, isFine(event)))
+  }, { passive: false })
+  ends.forEach(({ handle, grip, side }) =>
+    keyed(grip, handle, side.edit))
+  // The foot says of the end being looked at, not only of the first.
+  const say = (event) => {
+    const { row } = endOf(event).handle
+    opts.ui?.hint(row.title, row.about, row)
+  }
+  el.addEventListener('pointerover', say)
+  el.addEventListener('focusin', say)
   return el
 }
 
@@ -5497,13 +5768,23 @@ export const levels = (ui, opts = {}) => {
       : [from.output, from.input]
     other.move(countered(lead.row, other.row, fromLead, fromOther, lead.value))
   }
-  const once = (name, norm) => {
-    const from = { input: input.value, output: output.value }
-    const names = moving(name)
-    names.forEach((n) => sides[n].begin())
-    move(name, norm, from)
-    names.forEach((n) => sides[n].end())
+  // A ring as one handle on whatever it moves.
+  const turning = (name) => {
+    let from = null
+    let names = []
+    const self = {
+      begin: () => {
+        from = { input: input.value, output: output.value }
+        names = moving(name)
+        names.forEach((n) => sides[n].begin())
+      },
+      move: (norm) => move(name, norm, from),
+      end: () => names.forEach((n) => sides[n].end()),
+      set: (norm) => { self.begin(); self.move(norm); self.end() }
+    }
+    return self
   }
+  const whole = { input: turning('input'), output: turning('output') }
 
   let drag = null
   rings.addEventListener('pointerdown', (event) => {
@@ -5523,7 +5804,7 @@ export const levels = (ui, opts = {}) => {
   })
   rings.addEventListener('pointermove', (event) => {
     if (!drag) return
-    const fine = event.shiftKey || prefs.fine === 'Always'
+    const fine = isFine(event)
     const { row } = sides[drag.name]
     move(drag.name, drag.to(row, -event.clientY, fine), drag)
   })
@@ -5543,8 +5824,10 @@ export const levels = (ui, opts = {}) => {
     event.preventDefault()
     const name = linked() ? 'input' : under(event)
     const { row, value: from } = sides[name]
+    const by = notchOf(event)
+    if (!by || drag) return
     shown = name
-    once(name, nudged(row, from, event.deltaY < 0 ? 1 : -1, event.shiftKey))
+    ui.session.turn(whole[name], nudged(row, from, by, isFine(event)))
     show()
   }, { passive: false })
   Object.entries(sliders).forEach(([name, slider]) => {
@@ -5555,10 +5838,10 @@ export const levels = (ui, opts = {}) => {
       if (event.key === 'Delete' || event.key === 'Backspace') {
         return defaultAll(moving(name).map((n) => sides[n]))
       }
-      const by = { ArrowUp: 1, ArrowRight: 1, ArrowDown: -1, ArrowLeft: -1 }
-      if (!by[event.key]) return
+      const by = ARROWS[event.key]
+      if (!by) return
       event.preventDefault()
-      once(name, nudged(row, from, by[event.key], event.shiftKey))
+      whole[name].set(nudged(row, from, by, isFine(event)))
     })
   })
   // Each ring has the menu any value has: type, copy, lock, learn,
@@ -7988,6 +8271,7 @@ export const equaliser = (ui, opts = {}) => {
       move: (value) => real().move(value),
       end: () => real().end(),
       set: (value) => real().set(value),
+      turn: (value) => real().turn(value),
       on: (fn) => {
         watchers.add(fn)
         return store.on((s, prev) => {
@@ -8395,6 +8679,7 @@ export const equaliser = (ui, opts = {}) => {
       before: moving.map((handle) => handle.value)
     }
     pic.setPointerCapture(event.pointerId)
+    session.rest()
     moving.forEach((handle) => post({ type: 'begin', id: handle.row.id }))
     ui.touch(at(n, 'hz').row.key)
   })
@@ -8402,7 +8687,7 @@ export const equaliser = (ui, opts = {}) => {
     if (!drag) return
     const [[px, py]] = where(event)
     // Shift is a tenth of the speed; Ctrl keeps the pitch.
-    const by = event.shiftKey || prefs.fine === 'Always' ? 0.1 : 1
+    const by = isFine(event) ? 0.1 : 1
     const [hz, gain] = drag.handles
     const across = eqAcross(drag.band.hz) + (px - drag.px) / drag.width * by
     if (!event.ctrlKey && !event.metaKey) {
@@ -8441,8 +8726,10 @@ export const equaliser = (ui, opts = {}) => {
     if (n < 0) return
     event.preventDefault()
     const q = at(n, 'q')
-    q.set(normOf(q.row, clamp(q.plain * (event.deltaY < 0 ? 1.12 : 1 / 1.12),
-      0.1, 40)))
+    const by = notchOf(event)
+    if (by && !drag) {
+      q.turn(normOf(q.row, clamp(q.plain * 1.12 ** by, 0.1, 40)))
+    }
   }, { passive: false })
   pic.addEventListener('contextmenu', (event) => {
     const n = under(event)
