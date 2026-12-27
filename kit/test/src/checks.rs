@@ -1494,6 +1494,19 @@ fn song<P: Plugin>(
     notes: &[Event],
     out: &mut [Vec<f32>; 2],
 ) {
+    song_at(runner, input, start, start as i64, block, notes, out);
+}
+
+// The same with the song at `place`.
+fn song_at<P: Plugin>(
+    runner: &mut Runner<P>,
+    input: &[Vec<f32>],
+    start: usize,
+    place: i64,
+    block: usize,
+    notes: &[Event],
+    out: &mut [Vec<f32>; 2],
+) {
     let here = start as u32..(start + block) as u32;
     for e in notes.iter().filter(|e| here.contains(&e.offset)) {
         runner.push(Event {
@@ -1503,7 +1516,7 @@ fn song<P: Plugin>(
     }
     let playing = Transport {
         playing: true,
-        sample: Some(start as i64),
+        sample: Some(place),
         ..Transport::default()
     };
     runner.run(
@@ -1756,6 +1769,84 @@ pub fn a_sent_sidechain_works_it_as_a_routed_one<P: Plugin>() {
     }
     assert_eq!(made, 0, "allocations or frees while it takes");
     assert!(want == out, "a sent sidechain is not what a routed one is");
+}
+
+/// A plugin with a sidechain told to wait for one that is sent
+/// (`kit::send::WAIT_KEY`) says how long, and is worked by it exactly
+/// as by a routed one though the host runs the sender second. One at
+/// another sample rate works it too, and neither allocates.
+pub fn a_sidechain_waited_for_works_it_as_a_routed_one<P: Plugin>() {
+    const BLOCK: usize = 256;
+    let spec = Spec::of::<P>();
+    let (Some(sent), Some(wait)) = (
+        setting::<P>(kit::send::SENT_KEYS[0]),
+        setting::<P>(kit::send::WAIT_KEY),
+    ) else {
+        assert_eq!(spec.keys, 0, "a sidechain that cannot be waited for");
+        return;
+    };
+    let on: Vec<(usize, f64)> = setting::<P>("key")
+        .map(|key| (key, 1.0))
+        .into_iter()
+        .collect();
+    let mut input: Vec<Vec<f32>> = wide(RATE).into_iter().collect();
+    input.truncate(P::INFO.audio_in as usize);
+    let n = input[0].len() / BLOCK * BLOCK;
+    let key = [bursts(RATE, n, 100.0), bursts(RATE, n, 3000.0)];
+    let mut routed = input.clone();
+    for _ in 0..spec.keys {
+        for ch in 0..spec.key_in as usize {
+            routed.push(match spec.key_in {
+                1 => key[0]
+                    .iter()
+                    .zip(&key[1])
+                    .map(|(l, r)| 0.5 * (l + r))
+                    .collect(),
+                _ => key[ch.min(1)].clone(),
+            });
+        }
+    }
+    for rate in [RATE, 44_100.0] {
+        let board = Arc::new(Board::own(4));
+        let sender = board.claim(1).expect("room");
+        board.answer_to(sender, 7, Some(&Named::default()), 0);
+        board.send(sender, rate, None, [&[], &[]]);
+        let (_a, mut by_host) = seated::<P>(&board, &on, BLOCK);
+        let sends = (0..spec.keys as usize).map(|k| (sent + k, 1.0));
+        let set = [on.clone(), sends.collect(), vec![(wait, 2.0)]].concat();
+        let (taker, mut by_send) = seated::<P>(&board, &set, BLOCK);
+        for k in 0..spec.keys as usize {
+            taker.scope().sends.choose(k, 1, &taker.scope().links);
+        }
+        taker.scope().sends.tend(&taker);
+        by_send.settle();
+        let waits = (by_send.latency() - by_host.latency()) as usize;
+        assert!(waits >= BLOCK, "it waits {waits} frames, less than a block");
+        // The same by a host that brings both that much later: silence,
+        // then the song from its start.
+        let later: Vec<Vec<f32>> = routed
+            .iter()
+            .map(|ch| [&vec![0.0; waits][..], &ch[..n.saturating_sub(waits)]].concat())
+            .collect();
+        let mut want = [vec![0.0; n], vec![0.0; n]];
+        let mut out = [vec![0.0; n], vec![0.0; n]];
+        let mut made = 0;
+        let mut gone = 0;
+        for start in (0..n).step_by(BLOCK) {
+            let place = start as i64 - waits as i64;
+            song_at(&mut by_host, &later, start, place, BLOCK, &[], &mut want);
+            made += allocations(|| song(&mut by_send, &input, start, BLOCK, &[], &mut out));
+            let until = ((start + BLOCK) as f64 * f64::from(rate / RATE)) as usize;
+            let now = key.each_ref().map(|ch| &ch[gone..until.min(n)]);
+            board.send(sender, rate, Some(gone as i64), now);
+            gone = until;
+        }
+        assert_eq!(made, 0, "allocations or frees while it waits");
+        assert!(out.iter().flatten().all(|x| x.is_finite()));
+        if rate == RATE {
+            assert!(out == want, "waited for, it is not what a routed one is");
+        }
+    }
 }
 
 /// A plugin with the guard for bass on the sides (`kit::sides_from`)
@@ -2068,6 +2159,20 @@ fn held_as_it_is<P: Plugin, D: Direct>(
 
     for (p, plain) in moved {
         let is = held.value(p.id).expect("it has it");
+        // Through the plugin's 0 to 1 and out again, the last bit may
+        // be rounded: a CLAP is held, to that bit, to what the kit's
+        // own way there and back gives.
+        let back = p.plain(p.normalized(plain));
+        let lost = (back - plain).abs();
+        assert!(
+            lost <= 1e-12 * plain.abs().max(1.0),
+            "{}: {lost} lost",
+            p.key
+        );
+        let plain = match format {
+            kit_hold::Format::Clap => back,
+            kit_hold::Format::Vst3 => plain,
+        };
         // A VST3's goes there and back as a number from 0 to 1.
         let room = match format {
             kit_hold::Format::Clap => 0.0,

@@ -111,7 +111,15 @@ pub struct Looker {
 
 impl Looker {
     pub fn new() -> Self {
+        Self::opened("")
+    }
+
+    /// One in a project that kept `looking` as what it looks at.
+    pub fn opened(looking: &str) -> Self {
         let seat = Seat::new("Master");
+        if !looking.is_empty() {
+            seat.keep.put("looking", looking.as_bytes());
+        }
         let desk = Desk::of::<KitIntrospect>(&seat.shared, &seat.keep).expect("a side");
         let looker = Self {
             seat,
@@ -119,6 +127,12 @@ impl Looker {
             said: Default::default(),
             opened: Instant::now(),
         };
+        if !looking.is_empty() {
+            let (spec, seat) = (Spec::of::<KitIntrospect>(), &looker.seat);
+            let saved = kit::state::save(&spec, &seat.shared, &seat.keep);
+            let loaded = kit::state::load(&spec, KitIntrospect::adopt, &saved);
+            kit::state::take(&seat.shared, &seat.keep, loaded.expect("its own"));
+        }
         looker.tells(json!({ "open": true }));
         looker
     }

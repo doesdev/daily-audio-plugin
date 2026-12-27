@@ -4,6 +4,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A plugin that takes its sidechain from Kit Send or another plugin can wait for it, in a render or always, so the two are on time whichever the host runs first. The host is told how long.
+- A sent sidechain works between programs at different sample rates, and where the host works tracks far ahead, where it was silent.
+- One that holds another maker's plugin can show it to whoever looks (`kit::look::Guest`), and what a plugin changes can be heard with the level matched first (`kit::Wants::AsLoud`).
 - A product can have a clock in its header: the host's tempo and the bar and beat it is at, or a tempo of its own typed over it. Its play and record buttons can light with the host's.
 - A header with little room has a plugin's own buttons say themselves in fewer words before a tool is put away.
 - A list of a product's own things can be heard by pointing at a row, renamed where a row stands, narrowed by tags, picked from by the handful with Ctrl and Shift, and dragged from. One of thousands opens as quickly as one of ten.

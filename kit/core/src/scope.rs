@@ -441,6 +441,13 @@ impl Scope {
         if self.later.swap(frames, Ordering::AcqRel) == frames {
             return;
         }
+        self.tell_later();
+    }
+
+    /// Has whoever can ask the host to start the plugin again look
+    /// whether it should: for one that is later than it was by
+    /// something other than a setting.
+    pub(crate) fn tell_later(&self) {
         // Not held while it is told: a host may start the plugin again
         // before it answers.
         let tell = self.on_later.lock().ok().and_then(|tell| tell.clone());
@@ -524,7 +531,8 @@ impl Scope {
     /// with, nothing is held, and it has not been asked for this one
     /// already. Asking is the caller's to do; this only says once.
     pub fn restart_due(&self) -> bool {
-        let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), self.is_later());
+        let later = self.is_later() + self.sends.waits();
+        let wanted = Self::asks(self.wanted.load(Ordering::Relaxed), later);
         let settled = self.settled.load(Ordering::Relaxed);
         if !Self::is_due(wanted, settled) {
             // Nothing to ask for, so the next change is asked afresh.

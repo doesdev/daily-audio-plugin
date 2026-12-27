@@ -170,6 +170,11 @@ macro_rules! suite {
         }
 
         #[test]
+        fn a_sidechain_waited_for_works_it_as_a_routed_one() {
+            $crate::checks::a_sidechain_waited_for_works_it_as_a_routed_one::<$plugin>();
+        }
+
+        #[test]
         fn a_sent_sidechain_works_it_as_a_routed_one() {
             $crate::checks::a_sent_sidechain_works_it_as_a_routed_one::<$plugin>();
         }

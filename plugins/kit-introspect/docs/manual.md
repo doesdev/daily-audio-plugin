@@ -94,7 +94,7 @@ Each setting that was moved while you watched, from what to what, and what that 
 
 ## Hearing what it changes
 
-**Hear what it changes** plays only what the plugin does, where it stands in your track: what goes out less what came in, level and all. A plugin that turns the sound up by 6 dB plays the sound itself; one that takes out a hum plays the hum. Press it again for the whole sound. It is also whole again when you look at another plugin or close this window, and a render never has it. All of a chain cannot be heard this way, only one plugin of it.
+**Hear what it changes** plays only what the plugin does, where it stands in your track: what goes out less what came in. One that takes out a hum plays the hum. While it is on, **Level matched** is beside it, and is on to begin with: what came in is first made as loud as what goes out, so that a change of level alone leaves silence and you hear the rest of what the plugin does. Turn it off to hear the level too: a plugin that turns the sound up by 6 dB then plays the sound itself. Press Hear what it changes again for the whole sound. It is also whole again when you look at another plugin or close this window, and a render never has it. All of a Kit Chain can be heard this way, and any one plugin in it. Of a chain that starts at a Kit Send only one plugin at a time can.
 
 ## Holding lines to compare
 
@@ -104,19 +104,19 @@ Each setting that was moved while you watched, from what to what, and what that 
 
 ## Looking at a chain
 
-To look at several plugins as one, put Kit Send ahead of the first of them, press **Chain** and say what comes after it, in order. Then pick that Kit Send in Kit Introspect.
+To look at several plugins as one, put them in Kit Chain and pick that, or put Kit Send ahead of the first of them, press **Chain** and say what comes after it, in order. Then pick that Kit Send in Kit Introspect.
 
-The chain is drawn across the top, in order, with how much each of ours changes the level and what it costs. **All of it** shows the chain from one end to the other. Press any one of ours to look at that one alone, and All of it to come back.
+The chain is drawn across the top, in order, with how much each of ours changes the level and what it costs. **All of it** shows the chain from one end to the other. Press any one of ours to look at that one alone, and All of it to come back. In a Kit Chain you can press any plugin at all, whoever made it: Kit Chain holds it, so its curve, its settings, what moving one did and what it costs are read as they are for one of ours, and its tests are silent. One you told Kit Chain never to run a copy of is not tested, and is read from the music alone.
 
 ![A chain with another maker's plugin in it](images/chain.png)
 
 ![One plugin of that chain](images/step.png)
 
-If every plugin in the chain is ours, the tests are silent here too: copies of them are run one after another. If any is not, nobody but your host can run a copy of it, so the music is all there is until you press **Test out loud**. Kit Send then plays the tests in place of the track, for up to twenty seconds. **They can be heard, so turn your speakers down first.** They are never more than 8 dB over Test level or over full scale, and they never play in a render. The transport has to be running, or the host has to keep the track running without it.
+In a Kit Chain the tests are silent. Of a chain that starts at a Kit Send they are too if every plugin in it is ours: copies of them are run one after another. If any is not, nobody but your host can run a copy of it, so the music is all there is until you press **Test out loud**. Kit Send then plays the tests in place of the track, for up to twenty seconds. **They can be heard, so turn your speakers down first.** They are never more than 8 dB over Test level or over full scale, and they never play in a render. The transport has to be running, or the host has to keep the track running without it.
 
 ## Capturing
 
-**Capture** writes down everything there is to see at that moment, as a folder of plain files: all the readings and findings, the last ten seconds that went in and came out, what each DAP plugin would have saved with your project, and the pictures and settings you gave Kit Send for the ones that are not ours. Type a word on it first if there is something to say. **Show it** opens the folder, which is under `%APPDATA%\doesdev\Captures`.
+**Capture** writes down everything there is to see at that moment, as a folder of plain files: all the readings and findings, the last ten seconds that went in and came out, what each DAP plugin and each plugin in a Kit Chain would have saved with your project, and the pictures and settings you gave Kit Send for the ones that are not ours. Type a word on it first if there is something to say. **Show it** opens the folder, which is under `%APPDATA%\doesdev\Captures`.
 
 `summary.md` in it is for reading. `capture.json` is for a program. A capture stays on your computer: nothing is ever sent anywhere. It has your music in it, so mind who you give it to.
 
@@ -162,7 +162,7 @@ What you hear is not changed. **Send level** is how loud it is sent, from -24 to
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Introspect". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
 

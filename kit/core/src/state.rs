@@ -114,8 +114,14 @@ pub fn encode_whole(
         }
     }
     out[4..8].copy_from_slice(&count.to_le_bytes());
+    put_parts(&mut out, parts);
+    out
+}
+
+fn put_parts(out: &mut Vec<u8>, parts: &Parts) {
     if parts.is_empty() {
-        return out;
+        // A plugin that keeps nothing saves what it always saved.
+        return;
     }
     let mut body = Vec::new();
     for (name, bytes) in parts.iter() {
@@ -136,7 +142,6 @@ pub fn encode_whole(
         row[4..4 + tail.len()].copy_from_slice(tail);
         out.extend_from_slice(&row);
     }
-    out
 }
 
 // Where the pairs end in a state, by its own count: the parts' rows
@@ -317,6 +322,35 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
         &shared.links(),
         &parts,
     )
+}
+
+/// A state with nothing in it of what was sent or whose sound was
+/// taken: for one that goes to another song, where neither is so. Of
+/// any plugin of ours, known here or not.
+pub fn without_sending(bytes: &[u8]) -> Vec<u8> {
+    let Some(rows) = past_the_pairs(bytes) else {
+        return bytes.to_vec();
+    };
+    let pairs = &bytes[MAGIC.len() + 4..bytes.len() - rows.len()];
+    // What a setting has learned and is linked to is under its own id,
+    // with only the top byte another.
+    let sent = |pair: &&[u8; PAIR]| {
+        let id = u32::from_le_bytes([pair[0], pair[1], pair[2], pair[3]]);
+        id & !TOP & !0xff == crate::send::SEND_IDS
+    };
+    let kept: Vec<u8> = pairs
+        .as_chunks::<PAIR>()
+        .0
+        .iter()
+        .filter(|pair| !sent(pair))
+        .flatten()
+        .copied()
+        .collect();
+    let mut out = MAGIC.to_vec();
+    out.extend_from_slice(&((kept.len() / PAIR) as u32).to_le_bytes());
+    out.extend(kept);
+    put_parts(&mut out, &self::kept(bytes));
+    out
 }
 
 pub fn encode(spec: &Spec, values: &[f64]) -> Vec<u8> {

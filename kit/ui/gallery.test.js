@@ -3807,7 +3807,7 @@ test('a sender goes by what it is called, and how it stands is said', (assert) =
     [{ stands: 'away' }, 'The kick', 'The kick is not here, so it hears silence'],
     [{ stands: 'away' }, '', 'Waiting for it to send'],
     [{ stands: 'quiet' }, 'The kick', 'Nothing is coming from The kick'],
-    [{ stands: 'apart' }, 'The kick', 'The kick is at another sample rate'],
+    [{ stands: 'apart' }, 'The kick', 'The kick is at a sample rate too far from this one'],
     [{ stands: 'taking', late: 0 }, 'The kick', 'On time'],
     [{ stands: 'taking', late: 1.3 }, 'The kick', '1.3 ms late']
   ].forEach(([taken, label, said]) =>
@@ -3887,7 +3887,8 @@ test('the sidechain is its input, the host\'s, or one a plugin sends', async (as
     assert.is(await tab.evaluate(chosen), 'Sent')
     assert.deepEqual(await tab.evaluate(
       '[...document.querySelectorAll(".kit-pop button span")].map((b) => b.textContent)'
-    ), ['The kick', 'Snare, Kit Send', 'Bass, Kit Iron'])
+    ), ['The kick', 'Snare, Kit Send', 'Bass, Kit Iron',
+      'Wait for it in a render', 'Always wait for it'])
     await click(tab, { sel: '.kit-pop button', text: 'The kick' })
     const takes = (await tab.evaluate(POSTS)).filter((m) => m.type === 'takes')
     assert.deepEqual(takes, [{ type: 'takes', input: 0, peer: '11' }])
@@ -3897,6 +3898,62 @@ test('the sidechain is its input, the host\'s, or one a plugin sends', async (as
     assert.deepEqual(await tab.evaluate(spills), [])
     await click(tab, pick('Input'))
     assert.false(await visible(tab, '.kit-sender-pick'))
+  })
+})
+
+test('what is sent is waited for in a render, always or never, from its list', async (assert) => {
+  const steps = [['tell', TAKEN], ['set', 'key', 1], ['set', 'key_sent', 1],
+    ['click', '.kit-follow-open']]
+  const waits = `(() => {
+    const { params, values } = window.kit.store.get()
+    return 2 * values[params.findIndex((p) => p.key === 'key_wait')]
+  })()`
+  await onGallery('tone', steps, async (tab) => {
+    const press = async (name) => {
+      await click(tab, '.kit-sender-pick')
+      await click(tab, { sel: '.kit-pop button', text: name })
+      return tab.evaluate(waits)
+    }
+    assert.is(await press('Wait for it in a render'), 1)
+    assert.is(await press('Always wait for it'), 2)
+    assert.is(await press('Always wait for it'), 0)
+    // It is no part of a sound, so no preset moves it.
+    await press('Always wait for it')
+    await click(tab, '.kit-follow-open')
+    await click(tab, '.kit-preset')
+    await click(tab, { sel: '.kit-preset-pick', text: 'Init' })
+    assert.is(await tab.evaluate(waits), 2)
+  })
+})
+
+test('who is taken from and what a sender is called are steps to undo', async (assert) => {
+  const steps = [['tell', TAKEN], ['set', 'key', 1], ['set', 'key_sent', 1],
+    ['click', '.kit-follow-open']]
+  await onGallery('tone', steps, async (tab) => {
+    await tab.evaluate(POSTS)
+    const last = async (type) => (await tab.evaluate(POSTS))
+      .filter((m) => m.type === type).at(-1)
+    await click(tab, '.kit-sender-pick')
+    await click(tab, { sel: '.kit-pop button', text: 'Snare, Kit Send' })
+    assert.is((await last('takes')).peer, '12')
+    await tab.evaluate('window.kit.session.undo() ?? true')
+    assert.is((await last('takes')).peer, '11')
+    await tab.evaluate('window.kit.session.redo() ?? true')
+    assert.is((await last('takes')).peer, '12')
+    await tab.evaluate('window.kit.session.undo() ?? true')
+
+    await click(tab, '.kit-send')
+    const name = await tab.evaluate(`(() => {
+      const field = document.querySelector('.kit-send-name')
+      field.focus()
+      field.value = 'The bass'
+      field.blur()
+      return window.kit.store.get().sends.called
+    })()`)
+    assert.is(name, 'The bass')
+    assert.is((await last('call')).name, 'The bass')
+    await tab.evaluate('window.kit.session.undo() ?? true')
+    assert.is((await last('call')).name, '')
   })
 })
 

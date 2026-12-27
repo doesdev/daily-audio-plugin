@@ -16,7 +16,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, Weak};
 use std::thread::JoinHandle;
@@ -37,6 +37,8 @@ const CALLED: &str = "DapCalled";
 const MOVED: &str = "DapMoved";
 const PLUGIN: &str = "PlugInName";
 const BY: &str = "DapBy";
+const MADE_AT: &str = "DapMade";
+const WITHIN: &str = "DapWithin";
 
 // How long the last word is waited for: some hosts ask for the state
 // at every change, to undo by.
@@ -99,6 +101,13 @@ pub struct Moment {
     /// The state as the host was given it, and its settings.
     pub state: Vec<u8>,
     pub values: Vec<f64>,
+    /// When it was made, in microseconds, or nought where that is not
+    /// known. A host does not say how the plugins on a channel stand,
+    /// but one that opens a project makes them one after another.
+    pub made: u64,
+    /// Whether it is inside a plugin that holds others, which has all
+    /// of it as well.
+    pub within: bool,
 }
 
 /// What a preset of it is, in its own words: what it carries beside
@@ -262,6 +271,7 @@ impl Desk {
             state: moment.state.clone(),
             about: [
                 ("MediaType", "VstPreset"),
+                (MADE_AT, &moment.made.to_string()),
                 (PLUGIN, name),
                 ("PlugInVendor", spec.info.vendor),
                 (SONG, &moment.song),
@@ -270,8 +280,10 @@ impl Desk {
                 (BY, &format!("{} {}", self.at.who.0, self.at.who.1)),
                 (MOVED, &in_words(&spec, &moment.values, &parts)),
             ]
+            .into_iter()
+            .chain(moment.within.then_some((WITHIN, "1")))
             .map(|(id, value)| (id.to_string(), value.to_string()))
-            .to_vec(),
+            .collect(),
         });
         // Written at every save though nothing moved: when it was last
         // written is how one taken out of the song is told.
@@ -432,11 +444,24 @@ impl Drop for Worker {
 }
 
 static MADE: AtomicU64 = AtomicU64::new(1);
+static LAST: AtomicU64 = AtomicU64::new(0);
+
+// The time in microseconds, and always later than the last: a clock
+// may stand still for two made at once, or be put back.
+fn stamp() -> u64 {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let now = now.map_or(1, |d| d.as_micros() as u64);
+    let next = |last: u64| now.max(last + 1);
+    next(LAST.update(Ordering::Relaxed, Ordering::Relaxed, next))
+}
+
 static SHARED: Mutex<Weak<Worker>> = Mutex::new(Weak::new());
 
 /// One instance's way to have itself kept.
 pub struct Keeper {
     id: u64,
+    made: u64,
+    within: AtomicBool,
     // Started by the first thing there is to keep: most instances a
     // host makes, to scan or to try, have nothing.
     worker: Mutex<Option<Arc<Worker>>>,
@@ -451,6 +476,8 @@ impl Keeper {
     pub fn new(spec: Spec, adopt: Adopt) -> Self {
         Self {
             id: MADE.fetch_add(1, Ordering::Relaxed),
+            made: stamp(),
+            within: AtomicBool::new(false),
             worker: Mutex::new(None),
             told: Mutex::new(None),
             spec,
@@ -475,6 +502,11 @@ impl Keeper {
         let worker = Worker::start(Place::installed(self.spec, self.adopt)?);
         *shared = Arc::downgrade(&worker);
         Some(worker)
+    }
+
+    /// Its host goes by `host`: one of ours is a plugin that holds it.
+    pub fn is_held_by(&self, host: &str) {
+        self.within.store(host == kit::VENDOR, Ordering::Relaxed);
     }
 
     /// The host says which song this is in.
@@ -511,6 +543,8 @@ impl Keeper {
             called: scope.sends.called().1,
             state: state.to_vec(),
             values: shared.values(),
+            made: self.made,
+            within: self.within.load(Ordering::Relaxed),
         });
     }
 
@@ -644,6 +678,88 @@ pub fn kept(root: &Path, only: Option<&Spec>) -> Vec<Kept> {
     };
     let all = files(root).into_iter().take(MOST_LISTED);
     all.filter_map(read).collect()
+}
+
+/// How the plugins of a channel are put in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// As they were made: put in, or opened with their project.
+    Made,
+    /// By name: for at least one, nobody wrote it down.
+    Unknown,
+}
+
+/// What was on one channel of a song when that was last saved.
+#[derive(Debug, Clone)]
+pub struct Channel {
+    pub song: String,
+    pub channel: String,
+    /// When that was, in seconds.
+    pub at: u64,
+    pub order: Order,
+    pub all: Vec<Kept>,
+    /// How many more there are of the channel that were not in it by
+    /// then.
+    pub left: usize,
+}
+
+// Saved further apart than this it was not one save, in seconds.
+const ONE_SAVE: u64 = 10 * 60;
+
+impl Kept {
+    fn made(&self) -> Option<u64> {
+        let made = self.preset.about(MADE_AT)?.parse().ok();
+        made.filter(|made| *made > 0)
+    }
+
+    /// The plugin's own name, whatever a person calls it.
+    pub fn plugin(&self) -> &str {
+        self.preset.about(PLUGIN).unwrap_or(&self.name)
+    }
+}
+
+/// Every channel there is something kept of in `root`, the song saved
+/// last first, and in a song by name. What is inside a plugin that
+/// holds others is that plugin's to tell of.
+pub fn channels(root: &Path) -> Vec<Channel> {
+    let mut all: Vec<Channel> = Vec::new();
+    let kept = kept(root, None).into_iter();
+    // The newest first, so a channel's first is of its last save.
+    for one in kept.filter(|one| one.preset.about(WITHIN).is_none()) {
+        let same = |c: &&mut Channel| c.song == one.song && c.channel == one.channel;
+        match all.iter_mut().find(same) {
+            Some(channel) if channel.at - one.at > ONE_SAVE => channel.left += 1,
+            Some(channel) => channel.all.push(one),
+            None => all.push(Channel {
+                song: one.song.clone(),
+                channel: one.channel.clone(),
+                at: one.at,
+                order: Order::Made,
+                all: vec![one],
+                left: 0,
+            }),
+        }
+    }
+    for channel in &mut all {
+        if channel.all.iter().any(|one| one.made().is_none()) {
+            channel.order = Order::Unknown;
+        }
+        let named = channel.order == Order::Unknown;
+        channel
+            .all
+            .sort_by_cached_key(|one| (one.made().filter(|_| !named), one.name.to_lowercase()));
+    }
+    let mut songs: Vec<String> = Vec::new();
+    for channel in &all {
+        if !songs.contains(&channel.song) {
+            songs.push(channel.song.clone());
+        }
+    }
+    all.sort_by_cached_key(|one| {
+        let song = songs.iter().position(|song| *song == one.song);
+        (song, one.channel.to_lowercase())
+    });
+    all
 }
 
 /// All there is in `root`, as a page is told of it: the plugin's own

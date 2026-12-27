@@ -94,6 +94,45 @@ test('what a person wrote is in it only when asked for', (assert) => {
   assert.falsy(JSON.stringify(brief).includes('PRIVATE.png'))
 })
 
+test('one of another maker\'s that was looked at is nobody in a brief',
+  (assert) => {
+    const held = {
+      ...said,
+      what: {
+        ...said.what,
+        plugin: 'PRIVATE',
+        maker: 'PRIVATE',
+        version: 'PRIVATE',
+        clap_id: 'PRIVATE.PRIVATE',
+        settings: [
+          { key: '40', title: 'PRIVATE', text: 'PRIVATE', moved: true }
+        ]
+      },
+      chain: {
+        steps: [{
+          kind: 'other',
+          uid: 'another',
+          plugin: 'PRIVATE',
+          maker: 'PRIVATE',
+          settings: []
+        }]
+      },
+      moves: [
+        { ...said.moves[0], title: 'PRIVATE', from_text: 'PRIVATE' },
+        { ...said.moves[0], uid: 'another', title: 'PRIVATE' }
+      ]
+    }
+    const brief = briefOf(held)
+    assert.falsy(JSON.stringify(brief).includes('PRIVATE'))
+    const text = briefText(brief)
+    assert.falsy(text.includes('PRIVATE'))
+    assert.is(text.split('\n')[0], '# one of another maker\'s')
+    // What it did to the sound is ours to say.
+    assert.is(brief.found.length, 1)
+    assert.is(briefOf(held, true).what.plugin, 'PRIVATE')
+    assert.is(briefOf(held, true).moves.length, 2)
+  })
+
 test('captures are found newest first, and none half made', (assert) => {
   const home = mkdtempSync(join(tmpdir(), 'kit-captures-'))
   const names = [

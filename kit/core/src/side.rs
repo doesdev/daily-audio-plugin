@@ -32,7 +32,7 @@
 //! instance goes. A side's calls are made one at a time, and the page
 //! waits while one runs, so long work is the side's to do elsewhere.
 
-use crate::look::Copier;
+use crate::look::{Copier, Guest};
 use crate::{Keep, Parts, Peer, Plugin, Shared};
 use std::cell::UnsafeCell;
 use std::collections::VecDeque;
@@ -389,6 +389,14 @@ impl Hand<'_> {
         }
     }
 
+    /// Lets each of `all` be asked for by way of this instance, in
+    /// place of any before: other makers' plugins that it holds.
+    pub fn host_to(&self, all: &[Arc<Guest>]) {
+        if let Some(shared) = self.0.shared.upgrade() {
+            shared.scope().looks.host_to(all);
+        }
+    }
+
     /// The other instances of ours that are open, and the way to look
     /// at one: a side may give it to a thread of its own.
     pub fn others(&self) -> Others {
@@ -477,13 +485,19 @@ impl Others {
     /// be looked at. Asked again now and then until `Look::here`: what
     /// one says to another may be lost.
     pub fn have_look(&self, uid: u64) {
+        self.have_look_in(uid, uid);
+    }
+
+    /// The same of `guest`, another maker's plugin that the instance
+    /// `uid` holds (`look::Guest`).
+    pub fn have_look_in(&self, uid: u64, guest: u64) {
         let Some(shared) = self.0.upgrade() else {
             return;
         };
         let scope = shared.scope();
         match uid == scope.links.own() {
-            true => scope.looks.wanted(),
-            false => scope.links.have_look(uid),
+            true => scope.looks.asked_for(guest, uid),
+            false => scope.links.have_look_in(uid, guest),
         }
     }
 }

@@ -252,11 +252,20 @@
           "source": "https://help.apple.com/logicpro/mac/10.2.1/en.lproj/lgcpce085447.html"
         }
       ],
-      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing where it is settings alone, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. None of the leaders' pages tells of reading out a setting, and each takes the project's file being found first; each brings a track's whole chain, other makers' plugins with it. This brings one plugin of ours at a time, and where that one is Kit Chain, every plugin in it as it was set.",
+      "ours": "Every plugin as it stood when its project was last saved, by song, then channel, then plugin, with nobody having thought to save it. Found from inside any instance by any word of the song, the channel, the plugin or a value; heard by pointing where it is settings alone, loaded with a press, undone as one step, or kept among one's own. What the other plugins on that channel were set to is read out in words, with the project closed and its file not even needed. Tidying names what could go, with why and how many, and one press puts it back. A copy can be in a VST3 host's own list. None of the leaders' pages tells of reading out a setting, and each takes the project's file being found first; each brings a track's whole chain, other makers' plugins with it. Kit Chain brings a whole channel in one go, as steps and one step to undo: every plugin of ours that was on it, each as it was set, and whatever a Kit Chain there held, other makers' plugins with it. They come in the order they were made, and where that is not known the list says so; what is not on this computer, and what there is no room for, is named.",
       "verdict": "under",
-      "gap": "It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. A channel's whole chain cannot be brought over in one go, which every one of the leaders does. What the meters read is not kept.",
-      "next": "Try it in a real host and mend the table of titles by what is seen. Then put a whole channel's plugins into a Kit Chain from the list.",
-      "looked": "2026-12-26"
+      "gap": "Another maker's plugin on the channel itself, outside a Kit Chain, is not kept and so is not brought, where every one of the leaders brings it. A host does not tell a plugin what stands before it, so one moved along its channel stands where it was put in until the song is opened again. It rests on the host saying which song it is, or on a window title we know, and has not been run in a real host. What the meters read is not kept.",
+      "next": "Try it in a real host, mend the table of titles by what is seen, and see whether a host that opens a song makes its plugins in the order they stand in.",
+      "looked": "2026-12-27",
+      "proof": [
+        "an_instance_is_kept_under_its_song_and_channel_and_found_again",
+        "a_channel_is_told_in_the_order_its_plugins_were_made",
+        "one_inside_a_plugin_that_holds_others_is_not_on_the_channel_itself",
+        "one_that_was_gone_by_the_channels_last_save_is_counted_and_left_out",
+        "a_whole_channel_of_another_song_is_brought_in_as_steps",
+        "a whole channel of a song is put in, as one step to undo",
+        "a channel is found by any word, and says when its order is not known"
+      ]
     },
     {
       "id": "explains-itself",
@@ -2946,16 +2955,27 @@
           "source": "https://www.ddmf.eu/pdfmanuals/MetapluginManual.pdf"
         }
       ],
-      "ours": "Every plugin can send and every plugin with a sidechain can take, with nothing written in either: the kit's runner does both (docs/decisions/0017). A sender is picked by name from the Sidechain sheet, by the name a person gave it or else by its track and plugin as a link is, and one that is open and not sending is switched on by being picked. What is sent has a level and a mix by band between the sound that came in and what the plugin made. The sound goes through one piece of shared memory, so it crosses between plugins in one program and between programs, with no lock and no wait on the audio thread. It is lined up by the song's position, to the sample where the host runs the sender first and late by a steady block in our tests where it does not, which run both ends in step with equal blocks, and the sheet says how late it is or why nothing comes. It is saved with the project by a number that a renamed track does not change. Past the leaders in one sender reaching any number of takers, in needing no receiver, in any plugin being the sender, and in the mix by band.",
+      "ours": "Every plugin can send and every plugin with a sidechain can take, with nothing written in either: the kit's runner does both (docs/decisions/0017). A sender is picked by name from the Sidechain sheet, by the name a person gave it or else by its track and plugin as a link is, and one that is open and not sending is switched on by being picked. The name and the choice are steps to undo. What is sent has a level and a mix by band between the sound that came in and what the plugin made. The sound goes through one piece of shared memory, so it crosses between plugins in one program and between programs, with no lock and no wait on the audio thread. It is lined up by the song's position, to the sample and with no delay where the host runs the sender first, and late by a steady block where it does not, and the sheet says how late it is or why nothing comes. Asked to wait, in a render or always, the taker holds its own sound back until what is sent is there and tells the host how long: then the two are on time to the sample whichever runs first, every plugin of ours with a sidechain does with it to the last bit what it does with a routed one, and one whose host works tracks further apart than a block asks for more. In a render it waits longer than it need, so tracks worked 170 ms apart at 48 kHz are on time too, and no thread ever stands still for it. A sender at another rate is read at the taker's, and one on another clock is kept up with. It is saved with the project by a number that a renamed track does not change. Past the leaders in one sender reaching any number of takers, in needing no receiver, in any plugin being the sender, in the mix by band, and in being on time to the sample where the leader's own manual calls its latency an estimate that may be a buffer out.",
       "verdict": "under",
-      "gap": "Connector resamples between two rates, where ours says they differ and gives silence. It tells the host its latency and can wait in a render; ours does neither, so a render can be a block late as playing can. A host that works some tracks ahead of others could make it later than a block, and latency in a plugin before the sender is not in the figure the sheet gives; both were found by reading and neither has been tried. A name given to a sender and the choice of one are saved with the project and not in the undo history or open to automation. Run on Windows through the test hosts; not yet in a real host, nor on macOS.",
-      "next": "Seen in a real host first, Cubase and Reaper, in playing and in a render. Then a render that waits for its sender where the host runs both at once, off the audio thread that plays.",
+      "gap": "Connector also crosses a network, from one computer to another, which ours does not. Waiting is off until it is asked for, as it is latency, so a render can be a block late unless the taker is set to wait, where Connector has a switch for the same. Latency in a plugin before the sender is not in the figure the sheet gives. Run on Windows through the test hosts, two rates and two clocks among them; not yet in a real host, nor on macOS.",
+      "next": "Seen in a real host first, Cubase and Reaper, in playing and in a render, with the taker set to wait: whether each asks again how late a plugin is when it renders is what decides if waiting in a render can be how it comes. A network only if somebody asks for one.",
       "looked": "2026-12-26",
       "proof": [
         "what_one_sends_is_the_others_sidechain_at_the_same_moment",
         "a_taker_run_before_its_sender_is_one_block_late_and_stays_so",
         "a_host_that_runs_them_in_either_order_by_turns_costs_one_block_and_no_jitter",
         "a_loop_is_taken_round_with_the_sender",
+        "a_sender_at_another_rate_is_heard_at_the_takers",
+        "what_a_taker_at_a_lower_rate_could_not_hold_does_not_fold_into_it",
+        "two_clocks_that_drift_apart_are_kept_together_with_no_gap",
+        "waited_for_what_is_sent_is_on_time_whichever_the_host_runs_first",
+        "a_render_is_on_time_from_its_start_though_the_host_works_tracks_ahead",
+        "a_host_that_works_tracks_ahead_is_waited_for_as_long_as_it_takes",
+        "a_sender_that_comes_and_goes_does_not_have_a_taker_wait_longer",
+        "a_sidechain_that_is_waited_for_has_the_host_told_how_long",
+        "a_sidechain_waited_for_works_it_as_a_routed_one",
+        "what is sent is waited for in a render, always or never, from its list",
+        "who is taken from and what a sender is called are steps to undo",
         "with_its_sender_gone_it_hears_silence_and_says_so",
         "the_mix_is_between_what_came_in_and_what_was_made",
         "a_send_by_band_leaves_out_the_band_it_is_told_to_and_says_how_late_that_is",
@@ -2998,11 +3018,11 @@
           "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
         }
       ],
-      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. Only what a plugin changes can be heard where it stands: what goes out less what came in, lined up, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
+      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
       "verdict": "under",
-      "gap": "Another maker's plugin can only be tested out loud, where a stand-alone analyser loads one and measures it in silence, and what it costs cannot be seen. The difference can be heard of one of ours and not of a whole chain, and is not matched in level first. Neither the time a chain takes nor an unlinked plugin past the first sixty-four can be looked at. Its pictures cannot be zoomed.",
-      "next": "The steps of a Kit Chain that are not ours, which it holds and so could copy and time: each given a look of its own.",
-      "looked": "2026-12-26",
+      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. There is no two dimensional sweep, no waveshape, no picture of intermodulation, and no test with a file of the person's own. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. Its pictures cannot be zoomed. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
+      "next": "A waveshape and a two dimensional sweep, both from the tests a copy is already put through; then pictures that zoom.",
+      "looked": "2026-12-27",
       "proof": [
         "looked_at_it_is_what_it_was",
         "what_came_in_lies_beside_what_became_of_it",
@@ -3010,7 +3030,13 @@
         "a_filter_is_read_from_noise_as_it_is_on_paper",
         "a_filter_reads_as_it_is_on_paper_and_a_wait_as_long_as_it_is",
         "each_harmonic_is_as_strong_as_the_bend_makes_it",
-        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render"
+        "only_what_a_plugin_changes_is_heard_when_asked_and_never_in_a_render",
+        "a_guest_is_looked_at_as_one_of_ours_is_and_only_when_someone_wants_to",
+        "a_step_that_is_not_ours_shows_what_it_does_what_it_is_set_to_and_what_it_costs",
+        "a_step_that_is_not_ours_is_tried_on_a_copy_at_any_setting",
+        "one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is",
+        "only_what_it_changes_is_heard_by_whoever_looks_as_it_is_or_as_loud",
+        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it"
       ]
     },
     {

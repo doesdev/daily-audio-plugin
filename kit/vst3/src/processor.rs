@@ -462,6 +462,9 @@ impl<P: Plugin> IPluginBaseTrait for Processor<P> {
         if crate::held::is_copy(context) {
             self.shared.scope().links.keep_quiet();
         }
+        if let Some(name) = crate::held::name(context) {
+            self.songs.is_held_by(&name);
+        }
         self.linking
             .get_or_init(|| kit::link::start(&self.shared, self.spec));
         kResultOk

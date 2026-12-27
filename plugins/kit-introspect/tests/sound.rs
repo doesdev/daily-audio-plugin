@@ -6,11 +6,15 @@
 mod common;
 
 use common::{BLOCK, Looker, RATE, Seat, plays};
-use kit::{Block, Info, Param, Plugin, Role, Runner, Spec};
+use kit::look::{Guest, GuestIs, GuestSetting, Trial, Tried};
+use kit::{Block, Info, Param, Plugin, Role, Runner, Spec, Wants};
 use kit_introspect::KitIntrospect;
 use kit_test::signals;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 /// Turns it up or down, and can bend it.
 struct Louder;
@@ -320,6 +324,218 @@ fn a_chain_of_nothing_but_ours_is_tested_with_nobody_hearing_it() {
     );
 }
 
+/// One that holds another maker's plugin, which halves the sound where
+/// its one setting is half way, and says so of it as Kit Chain does.
+struct Holds {
+    seat: Seat<Louder>,
+    guest: Arc<Guest>,
+    is: GuestIs,
+    at: f64,
+}
+
+impl Holds {
+    fn new(track: &str) -> Self {
+        let guest = Guest::new(Arc::new(|trial: &Trial, _: &AtomicBool| {
+            let much = trial.values[0] as f32;
+            Some(Tried {
+                sound: trial
+                    .sound
+                    .clone()
+                    .map(|ch| ch.iter().map(|x| x * much).collect()),
+                late: 0,
+                took: Duration::from_micros(40),
+            })
+        }));
+        let seat = Seat::<Louder>::new(track);
+        let chain = json!({ "form": 1, "end": { "kind": "itself" }, "steps": [{
+            "kind": "other", "name": "Old Faithful", "maker": "Somebody",
+            "uid": guest.uid().to_string(), "key": 3,
+        }] });
+        seat.keep
+            .put(kit::look::CHAIN, chain.to_string().as_bytes());
+        seat.shared
+            .scope()
+            .looks
+            .host_to(std::slice::from_ref(&guest));
+        let is = GuestIs {
+            name: "Old Faithful".into(),
+            maker: "Somebody".into(),
+            version: "3.1".into(),
+            known_by: "com.somebody.faithful".into(),
+            kept_as: 3,
+            wide: [2, 2],
+            settings: vec![GuestSetting {
+                key: "40".into(),
+                title: "Much".into(),
+                hi: 1.0,
+                words: vec![(0.5, "half of it".into()), (0.25, "a quarter".into())],
+                ..GuestSetting::default()
+            }],
+            ..GuestIs::default()
+        };
+        Self {
+            seat,
+            guest,
+            is,
+            at: 0.5,
+        }
+    }
+
+    fn run(&mut self, at: usize, sound: &mut [Vec<f32>; 2]) {
+        self.seat.run(at, sound);
+        let settings = [self.at];
+        self.guest
+            .tend(&self.is, &settings, RATE, || b"its own".to_vec());
+        let came = sound.clone();
+        let much = self.at as f32;
+        sound.iter_mut().flatten().for_each(|x| *x *= much);
+        let took = Duration::from_micros(107);
+        self.guest.write(
+            RATE,
+            Some(at as i64),
+            0,
+            took,
+            [&came[0], &came[1]],
+            [&sound[0], &sound[1]],
+        );
+    }
+
+    // Has `looker` look at what it holds, by way of the chain.
+    fn picked(&mut self, looker: &mut Looker, at: &mut usize) {
+        let holder = self.seat.uid();
+        plays(
+            looker,
+            at,
+            |at, sound| self.run(at, sound),
+            |l| {
+                let all = l.told("who")["all"].as_array().cloned();
+                all.is_some_and(|all| all.iter().any(|one| one["uid"] == holder.as_str()))
+            },
+        );
+        looker.tells(json!({ "look": holder }));
+        let there = |l: &mut Looker| l.told("chain")["steps"][0]["here"] == true;
+        plays(looker, at, |at, sound| self.run(at, sound), there);
+        let step = looker.told("chain")["steps"][0]["uid"].clone();
+        assert_eq!(step, self.guest.uid().to_string());
+        looker.tells(json!({ "look": step, "of": holder }));
+    }
+}
+
+#[test]
+fn one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is() {
+    let mut chain = Holds::new("Bass");
+    let mut looker = Looker::new();
+    let mut at = 0;
+    chain.picked(&mut looker, &mut at);
+    let read = |l: &mut Looker| {
+        l.told("who")["stands"] == "on"
+            && l.told("live")["told"] == true
+            && l.told("test")["now"].is_null()
+            && l.told("test")["blocks"]
+                .as_array()
+                .is_some_and(|all| all.len() == 7)
+            && number(&l.told("chain")["steps"][0]["cost"]) > 0.0
+    };
+    plays(&mut looker, &mut at, |at, sound| chain.run(at, sound), read);
+    let who = looker.told("who");
+    assert_eq!(who["picked"]["label"], "Old Faithful on Bass");
+    assert_eq!(who["picked"]["maker"], "Somebody");
+    assert_eq!(
+        (&who["silent"], &who["whole"]),
+        (&json!(true), &json!(false))
+    );
+    let set = &who["picked"]["settings"][0];
+    assert_eq!(
+        (&set["title"], &set["text"]),
+        (&json!("Much"), &json!("half of it"))
+    );
+    let gain = &looker.told("live")["curves"][0]["gain"];
+    assert!(over_all(gain, -6.02, 0.1), "{gain}");
+    // What it costs, as it plays and in a test: 107 of the 10667
+    // microseconds there are.
+    let step = &looker.told("chain")["steps"][0];
+    assert!((number(&step["cost"]) - 0.01).abs() < 0.001, "{step}");
+    assert!((number(&step["louder"]) + 6.0).abs() < 0.2, "{step}");
+    let test = looker.told("test");
+    assert_eq!(test["aloud"], false);
+    let gain = &test["swept"][0]["gain"];
+    assert!(over_all(gain, -6.02, 0.05), "{gain}");
+
+    chain.at = 0.25;
+    let moved = |l: &mut Looker| l.told("moves")["moves"][0]["did"].is_object();
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| chain.run(at, sound),
+        moved,
+    );
+    let one = &looker.told("moves")["moves"][0];
+    assert_eq!(
+        (&one["who"], &one["from_text"], &one["to_text"]),
+        (
+            &json!("Old Faithful"),
+            &json!("half of it"),
+            &json!("a quarter")
+        )
+    );
+    assert!(
+        (number(&one["did"]["louder_db"]) + 6.0).abs() < 0.1,
+        "{one}"
+    );
+
+    // Another has the project open: the number it is looked at by is
+    // not what it was.
+    let kept = looker.seat.keep.get("looking").expect("what was picked");
+    let kept = String::from_utf8(kept).unwrap();
+    assert!(kept.contains("Old Faithful"), "{kept}");
+    drop((looker, chain));
+    let mut again = Holds::new("Bass");
+    let mut picked: Value = serde_json::from_str(&kept).unwrap();
+    picked["of"]["uid"] = json!(again.seat.uid());
+    let mut looker = Looker::opened(&picked.to_string());
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| again.run(at, sound),
+        |l| l.told("who")["stands"] == "on",
+    );
+}
+
+#[test]
+fn only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it() {
+    let mut chain = Holds::new("Drums");
+    let mut looker = Looker::new();
+    let mut at = 0;
+    chain.picked(&mut looker, &mut at);
+    let on = |l: &mut Looker| l.told("who")["stands"] == "on";
+    plays(&mut looker, &mut at, |at, sound| chain.run(at, sound), on);
+    for (as_loud, wants) in [(true, Wants::AsLoud), (false, Wants::AsItIs)] {
+        looker.tells(json!({ "differs": true, "as_loud": as_loud }));
+        let guest = chain.guest.clone();
+        plays(
+            &mut looker,
+            &mut at,
+            |at, sound| chain.run(at, sound),
+            |_| guest.differs() == Some(wants),
+        );
+    }
+    // All of a chain that holds its own is one place to do it.
+    looker.tells(json!({ "look": chain.seat.uid(), "differs": true, "as_loud": true }));
+    let quiet = std::cell::Cell::new(false);
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| {
+            chain.seat.run(at, sound);
+            quiet.set(sound[0].iter().all(|x| x.abs() < 1e-4));
+        },
+        |l| {
+            l.tells(json!({ "differs": true, "as_loud": true }));
+            l.told("chain")["whole"] == true && quiet.get()
+        },
+    );
+}
+
 #[test]
 fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
     // Its own folder to keep things in: never a person's.
@@ -412,5 +628,32 @@ fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
     );
     let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
     assert!(summary.contains("- Gain: 12.00 dB (`gain`)"), "{summary}");
+
+    // One of another maker's that is held is in it as what it is, with
+    // what it would save, so nobody takes it for one of ours.
+    let mut chain = Holds::new("Bass");
+    drop((looker, other));
+    let mut looker = Looker::new();
+    chain.picked(&mut looker, &mut at);
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| chain.run(at, sound);
+    plays(&mut looker, &mut at, &mut run, |l| settled(l));
+    looker.tells(json!({ "do": "capture", "note": "" }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.said.contains_key("captured")
+    });
+    let dir = PathBuf::from(looker.told("captured")["folder"].as_str().unwrap());
+    let text = std::fs::read_to_string(dir.join("capture.json")).unwrap();
+    let said: Value = serde_json::from_str(&text).unwrap();
+    let step = &said["chain"]["steps"][0];
+    for one in [&said["what"], step] {
+        assert_eq!(one["maker"], "Somebody", "{one}");
+        assert_eq!(one["settings"][0]["text"], "half of it");
+        let state = std::fs::read(dir.join(one["state"].as_str().unwrap())).unwrap();
+        assert_eq!(state, b"its own");
+    }
+    assert_eq!(
+        (&step["kind"], &step["name"]),
+        (&json!("other"), &json!("Old Faithful"))
+    );
     std::fs::remove_dir_all(home).unwrap();
 }

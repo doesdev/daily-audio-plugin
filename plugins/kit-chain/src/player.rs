@@ -1,6 +1,7 @@
 //! A held plugin as a stage plays it: the sound and its sidechain put
 //! where it looks for them, and its settings moved on the way.
 
+use crate::guests::Beside;
 use crate::layout::{GRIPS, HANDS};
 use crate::stage::{Plays, Song};
 use kit::Transport;
@@ -112,16 +113,19 @@ pub struct Player {
     held: Vec<Held>,
     // Where each Hand was when what it holds was last moved.
     hands: [f32; HANDS],
+    // Whoever looks at it, where it cannot show itself.
+    beside: Option<Beside>,
 }
 
 impl Player {
-    pub fn new(runs: Runs, wide: Wide, moves: Arc<Moves>) -> Self {
+    pub fn new(runs: Runs, wide: Wide, moves: Arc<Moves>, beside: Option<Beside>) -> Self {
         Self {
             runs,
             wide,
             moves,
             held: Vec::with_capacity(HANDS * GRIPS),
             hands: [f32::NAN; HANDS],
+            beside,
         }
     }
 
@@ -183,12 +187,19 @@ impl Plays for Player {
                 runs.key(0, 1)[..n].copy_from_slice(key[1]);
             }
         }
-        let song = told(&song.at);
+        let place = &song.at;
+        let song = told(place);
+        if let Some(beside) = &mut self.beside {
+            beside.before([&*l, &*r]);
+        }
         // One that would not play leaves the sound as it was.
         if runs.block(n, Some(&song)) && self.wide.outs > 0 {
             let right = (self.wide.outs - 1).min(1);
             l.copy_from_slice(&runs.output(0)[..n]);
             r.copy_from_slice(&runs.output(right)[..n]);
+        }
+        if let Some(beside) = &mut self.beside {
+            beside.after([l, r], place);
         }
         if !self.runs.moved().is_empty()
             && let Ok(mut from) = self.moves.from.try_lock()

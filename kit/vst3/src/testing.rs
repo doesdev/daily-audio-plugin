@@ -267,6 +267,26 @@ impl IBStreamTrait for Stream {
 // is kept: its flags, in the order they came.
 struct Asked(RefCell<Vec<i32>>);
 
+// A host that says what it goes by, and has nothing to give.
+struct Name(&'static str);
+
+impl Class for Name {
+    type Interfaces = (IHostApplication,);
+}
+
+impl IHostApplicationTrait for Name {
+    unsafe fn getName(&self, name: *mut String128) -> tresult {
+        let name = unsafe { &mut *name };
+        let own = self.0.encode_utf16().chain([0]);
+        name.iter_mut().zip(own).for_each(|(to, c)| *to = c as _);
+        kResultOk
+    }
+
+    unsafe fn createInstance(&self, _: *mut TUID, _: *mut TUID, _: *mut *mut c_void) -> tresult {
+        kNoInterface
+    }
+}
+
 impl Class for Asked {
     type Interfaces = (IComponentHandler,);
 }
@@ -446,9 +466,24 @@ impl Host {
         Self::load_promised::<P>(rate, block, block)
     }
 
+    /// The same in a host that goes by `name`.
+    pub fn load_in<P: Plugin>(name: &'static str, rate: f32, block: usize) -> Self {
+        Self::load_as::<P>(Some(name), rate, block, block)
+    }
+
     /// Loads plugin `P` promised blocks of at most `promised`, with
     /// room to hand it up to `block` all the same, as some hosts do.
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
+        Self::load_as::<P>(None, rate, promised, block)
+    }
+
+    // One that goes by no name says nothing of itself at all.
+    fn load_as<P: Plugin>(
+        name: Option<&'static str>,
+        rate: f32,
+        promised: usize,
+        block: usize,
+    ) -> Self {
         kit::send::alone();
         let spec = Spec::of::<P>();
         let factory = ComWrapper::new(Factory::of(vec![crate::listed::<P>()]))
@@ -464,8 +499,11 @@ impl Host {
             maxSamplesPerBlock: promised as i32,
             sampleRate: rate as f64,
         };
+        let named = name.and_then(|name| ComWrapper::new(Name(name)).to_com_ptr::<FUnknown>());
+        let host = named.map_or(std::ptr::null_mut(), |named| named.into_raw());
         unsafe {
-            assert_eq!(component.initialize(std::ptr::null_mut()), kResultOk);
+            assert_eq!(component.initialize(host), kResultOk);
+            drop(ComPtr::from_raw(host));
             assert_eq!(controller.initialize(std::ptr::null_mut()), kResultOk);
             // As a host does: each half is introduced to the other.
             let ends = (

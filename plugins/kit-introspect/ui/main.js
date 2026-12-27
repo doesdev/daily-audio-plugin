@@ -9,7 +9,9 @@ import {
   flag, foot, picker, starts, h, tellSide, onSide
 } from './kit/kit.js'
 import { cost, dirt, level, tone, wave } from './draw.js'
-import { dbSaid, msSaid, shareSaid, standsSaid } from './read.js'
+import {
+  canDiffer, costSaid, dbSaid, msSaid, shareSaid, standsSaid, stepSaid
+} from './read.js'
 
 const VIEWS = ['tone', 'level', 'dirt', 'wave', 'cost', 'changes']
 const DRAWS = { tone, level, dirt, wave, cost }
@@ -45,13 +47,6 @@ const lookPicker = (seen) => {
   })
   el.classList.add('look-of')
   return el
-}
-
-const stepSaid = (step) => {
-  if (step.kind !== 'ours') return step.maker || 'Described by hand'
-  if (!step.here) return 'Not open'
-  const louder = step.louder === null ? 'quiet' : dbSaid(step.louder)
-  return `${louder}, ${shareSaid(step.cost ?? 0)}`
 }
 
 const chainRow = (seen) => {
@@ -95,9 +90,7 @@ const facts = (seen) => {
     const { live, chain } = seen
     el.hidden = !live
     if (!live) return
-    const mixed = chain?.whole &&
-      chain.steps.some((step) => step.kind !== 'ours')
-    rows[3][0].textContent = mixed ? 'Ours cost' : 'Costs'
+    rows[3][0].textContent = costSaid(chain)
     const [before, after] = live.loudness
     const loud = before > -70 && after > -70
     const by = after - before
@@ -245,14 +238,26 @@ mount((ui) => {
   // Heard where it stands, for as long as this says so. Another picked,
   // or this shut, and it is whole again.
   let differs = false
+  let asLoud = true
+  const tellDiffers = () => tellSide({ differs, as_loud: asLoud })
   const differ = h('button.kit-option.look-differs', {
     type: 'button',
     onclick: () => {
       differs = !differs
-      tellSide({ differs })
+      tellDiffers()
       refresh()
     }
   }, 'Hear what it changes')
+  // A change of level is most of what would be heard, and hides the
+  // rest.
+  const matched = h('button.kit-option.look-as-loud', {
+    type: 'button',
+    onclick: () => {
+      asLoud = !asLoud
+      tellDiffers()
+      refresh()
+    }
+  }, 'Level matched')
   const hold = starts('Hold these lines', () =>
     tellSide({ do: seen.held?.held ? 'let-go' : 'hold' }))
 
@@ -310,9 +315,14 @@ mount((ui) => {
     from.style.visibility = ['tone', 'level'].includes(now) ? '' : 'hidden'
     again.hidden = ui.p.follow.value > 0.5 || !who?.silent
     aloud.hidden = !who?.aloud || who?.silent
-    differ.hidden = Boolean(who?.whole) || !seen.live
-    if (differ.hidden && differs) tellSide({ differs: (differs = false) })
+    differ.hidden = !canDiffer(seen)
+    if (differ.hidden && differs) {
+      differs = false
+      tellDiffers()
+    }
     differ.setAttribute('aria-pressed', String(differs))
+    matched.hidden = !differs
+    matched.setAttribute('aria-pressed', String(asLoud))
     aloud.textContent = test?.now ? 'Stop the test' : 'Test out loud'
     hold.textContent = held?.held ? 'Let them go' : 'Hold these lines'
     ;[looks, chain, read, found, moves, fan, way, show]
@@ -330,14 +340,14 @@ mount((ui) => {
       ;['live', 'test', 'moves', 'found'].forEach((kind) => delete seen[kind])
       place.was.reach = 0
       differs = false
-      tellSide({ differs })
+      tellDiffers()
     }
     refresh()
   })
   ;[ui.p.view, ui.p.from, ui.p.halves, ui.p.follow].forEach((handle) =>
     handle.on(refresh))
   tellSide({ open: true })
-  window.setInterval(() => tellSide({ differs }), 1000)
+  window.setInterval(tellDiffers, 1000)
   window.requestAnimationFrame(refresh)
 
   return [
@@ -346,7 +356,7 @@ mount((ui) => {
         note: 'What a plugin or a chain does to the sound', extra: looks
       }),
       chain,
-      h('div.look-over', {}, caption, differ, again, aloud, fan, way),
+      h('div.look-over', {}, caption, differ, matched, again, aloud, fan, way),
       stage(
         h('div.look-seen', {}, glassPicture, moves, none),
         h('div.look-side', {}, read, recount, found))),

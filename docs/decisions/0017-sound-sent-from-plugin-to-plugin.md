@@ -28,11 +28,20 @@ A sidechain has been the host's to route: a second input, fed from another track
 
 - The host does not know. It cannot make up for what is late, as it does for a sidechain it routes itself, so a sender behind a plugin with latency is late by that much. The page's figure for how late does not count it: it knows the sender's own latency, its bands and the lag, and not what stands before the sender on its track. The cure is to send from earlier in the chain.
 - A host that does not know may also stop: some rest a track with nothing on it, or render one track alone. Then nothing is sent, and the taker hears silence.
-- In a render the taker may be a block late, as in playing. It never waits for the sender, since `process` never waits.
-- Sound at one sample rate is not taken at another. Within a host there is only one.
+- Left as it comes, a taker may be a block late in a render as in playing (see below for having it wait).
 - A program run as administrator and one that is not cannot reach each other's memory.
 - 128 can send at once on a machine.
-- 15 more settings in every plugin's list in a host, and one for each sidechain.
+- 15 more settings in every plugin's list in a host, one for each sidechain, and one more where there is any.
+
+## Since, 2026-12-26
+
+1. **It waits in the sound and not on the thread.** The leader's render waits for the other end to answer, and times out on every block where nobody does. Ours never waits: `process` does not, and a host that runs both ends on one thread, the taker first, would stand still for ever. What comes in is held back instead, before the plugin has any of it, with its notes and its place in the song, and the sidechain is read as long after it was sent. A block covers a host that runs the sender second, in playing or in a render, to the sample. The host is told, as it is told any latency, and makes up for it.
+
+2. **Never, In a render, Always, and Never unless asked.** It is a setting (`key_wait`) and not how things are, since it is latency, and a host that does not ask again how late a plugin is when it renders would put the whole track out. In a render it waits longer than it needs, 8,192 frames at 48 kHz, as nobody hears that and a host may work some tracks well ahead of others there. In playing it begins with a block and, where two seconds of the song show that to be too little, asks the host for more, once. A sender that a host rests for a while is not that, and asks for nothing.
+
+3. **A taker more than a block ahead of its sender heard nothing.** It took itself to have met a new sender at every block and began again. Found by the test of a host that works tracks ahead, and mended.
+
+4. **Another rate is read at ours**, by a windowed sinc that leaves out what the taker could not hold, 32 samples either side, under a millisecond. With the song to go by, each is asked for the same moment of it. With none, or from a program that has never been at our place in the song, the two are on clocks of their own even where both say 48 kHz: the taker then keeps a little in hand and reads up to a thousandth faster or slower as that runs out or piles up. In one host, at one rate, nothing is resampled and every sample is the one that was sent.
 
 ## Not done here
 

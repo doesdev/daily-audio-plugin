@@ -161,6 +161,8 @@ pub fn about(about: &About, look: &Look, label: &str) -> Value {
         "label": label,
         "plugin": about.named.plugin,
         "version": about.version,
+        // Only of one that is not ours.
+        "maker": (!about.maker.is_empty()).then_some(&about.maker),
         "clap_id": about.clap_id,
         "track": about.named.track,
         "called": about.named.name,
