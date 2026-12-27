@@ -2045,6 +2045,22 @@ test('the pad\'s point is moved finely, by the keys, and put back', async (
   })
 })
 
+test('a list among numbers stands on their line, dense or not', async (assert) => {
+  const line = (sel) => `[...document.querySelectorAll('${sel}')]
+    .filter((el) => el.closest('.kit-values')
+      ?.querySelector('.kit-menu > .kit-chooser'))
+    .map((el) => Math.round(el.getBoundingClientRect().bottom))`
+  for (const density of ['regular', 'dense']) {
+    await onGallery('lists', [], async (tab) => {
+      await tab.evaluate(`document.documentElement.dataset.density = '${density}'`)
+      const [list] = await tab.evaluate(line('.kit-menu > .kit-chooser'))
+      const bars = await tab.evaluate(line('.kit-setting .kit-line'))
+      assert.true(bars.length > 0)
+      bars.forEach((bar) => assert.true(Math.abs(bar - list) <= 1))
+    })
+  }
+})
+
 test('a choice of many opens a list in the house style', async (assert) => {
   const chosen = `${key('mode')} .kit-chosen`
   await onGallery('lists', [['click', '.kit-chooser']], async (tab) => {

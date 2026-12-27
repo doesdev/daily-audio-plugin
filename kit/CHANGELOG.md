@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Tickler can keep time:** Quench on its Grid tab cuts the tank off at a pace set by hand or on a note of the song's tempo, so when each pulse comes is the clock's and how loud it gets is what the track has at its pitch. `kit_dsp::ValveLoop` has `set_quench` for it, with `quench_at` for where in a round it is, and is what it was where none is given.
+- A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs.
 - **A product with a page of its own can have the kit's tools on it:** undo, the two states, presets, level matching, Settings, every instance and help, placed where the page likes, and any control of the kit's beside its own. `attach({ pieces })` hands it the `ui` a page of the kit's is built from, `bar` is a strip of the glass for them that folds, and nothing of the kit's look reaches the page's own elements.
 - **The ridden bands take their own time:** in Brimful and Kit Limiter, a Timing tab gives the low, middle and top bands a longer or shorter Rise and Fall than the two that are set, and Together says how far the bands go down with the one ridden hardest, from each by itself to all alike. As they open nothing has changed.
 - **Play live through a finished song:** in Settings, Delay, everywhere, Least delay has every plugin that oversamples play 5 samples late in place of 39, over what each is set to, until you take it back. A render never uses it.

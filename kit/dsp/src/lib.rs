@@ -113,7 +113,7 @@ pub use tube::{
 pub use two_lengths::{Length, TwoLengths};
 pub use valve_loop::{
     CONDUCTS, DEEPEST, EMISSION_KNEE, HISS, LEAST_Q, ValveLoop, follows_in, held_under, loop_gain,
-    tank_q,
+    quench_at, tank_q,
 };
 pub use wait::Wait;
 

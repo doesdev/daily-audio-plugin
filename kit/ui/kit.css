@@ -815,6 +815,22 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-chooser .kit-icon { align-self: center; flex: none; }
 
+/* Beside numbers it stands as they do: its words where theirs are and
+   its line on a level with theirs, over the room their ends take. */
+.kit-values:has(> .kit-setting) > .kit-menu > .kit-chooser {
+  flex: 1 0 auto;
+  align-items: flex-end;
+  padding-bottom: calc(var(--gap) + 1px);
+  margin-bottom: 18px;
+}
+.kit-values:has(> .kit-setting) > .kit-menu .kit-icon {
+  align-self: flex-end;
+}
+:root[data-density='dense']
+  .kit-values:has(> .kit-setting) > .kit-menu > .kit-chooser {
+  margin-bottom: 0;
+}
+
 /* Something said on the glass stands in for what was there. */
 .kit-stage[data-noticed] > :not(.kit-notice) { display: none; }
 
