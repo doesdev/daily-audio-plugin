@@ -68,6 +68,8 @@ A character is a kind of core to start from; it sets those three. At rest puts t
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. A coil bends the sound, and at a higher rate what it adds does not fold back into hearing. Auto chooses the rate from the settings alone, as the hardest note on any key would need it, so a note that is ringing is never moved to another rate by what is played. While playing, a partial that has rung down far under hearing is let go to save work; a render at Best works every one out to the end, and a render at As playing is what was heard.
 
+**When playing**, beside them, is what you hear while playing. **Light**, where it starts, is Wound Bells made cheap as above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: sixteen times the rate whatever Oversampling says, the steeper filters, and every partial to the end of its ring. It is heavy, and meant for a listen and not to be left on. On the machine it was measured on, up to three notes at a time took 31% of a core at 48 kHz, where Light takes 3%, and 56% at 96 kHz; at 192 kHz it took more than a whole core, so it cannot keep up there. It is 26 samples later than Light, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
+
 **Bypass** is the power button.
 
 ## What it cannot do

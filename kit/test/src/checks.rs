@@ -397,34 +397,19 @@ pub fn cost_of_playing_as_rendered<P: Plugin>(settings: &[(usize, f64)]) -> Vec<
     };
     let mut lines = Vec::new();
     for rate in [44_100.0f32, 48_000.0, 88_200.0, 96_000.0, 192_000.0] {
-        let audio = signals::sung(rate);
         for block in [64usize, 512] {
             for (as_played, name) in [(0.0, "Light"), (1.0, "As rendered")] {
                 let mut late = 0;
-                let cost = cost(
-                    rate,
-                    block,
-                    &audio,
-                    || {
-                        let mut runner =
-                            started::<P>(rate, block, false, ((played, as_played), (render, 0.0)));
-                        for &(index, value) in settings {
-                            runner.params[index] = Spec::of::<P>().params[index].normalized(value);
-                        }
-                        runner.settle();
-                        late = runner.latency();
-                        runner
-                    },
-                    |runner, chunk| {
-                        runner.run(
-                            chunk.len(),
-                            Transport::default(),
-                            |_, s, into| into.copy_from_slice(&chunk[s..s + into.len()]),
-                            |_, _, _| {},
-                            |_| {},
-                        );
-                    },
-                );
+                let cost = cost_of::<P>(rate, block, || {
+                    let mut runner =
+                        started::<P>(rate, block, false, ((played, as_played), (render, 0.0)));
+                    for &(index, value) in settings {
+                        runner.params[index] = Spec::of::<P>().params[index].normalized(value);
+                    }
+                    runner.settle();
+                    late = runner.latency();
+                    runner
+                });
                 lines.push(format!(
                     "{rate} Hz, blocks of {block}, {name}: {:.2}% of a core, worst block {:.1}%, {late} samples late",
                     cost.mean * 100.0,
@@ -543,6 +528,15 @@ pub fn hiss_under_a_low_note<P: Plugin>(rate: f32, rendering: bool) -> f64 {
 // What one instance costs while it sounds: an effect as it hears the
 // signal, an instrument as it is played the phrase.
 fn cost_of_the_sound<P: Plugin>(rate: f32, block: usize) -> budget::Cost {
+    cost_of(rate, block, || Runner::<P>::new(rate, block))
+}
+
+// The same of an instance as `make` sets it.
+fn cost_of<P: Plugin>(
+    rate: f32,
+    block: usize,
+    mut make: impl FnMut() -> Runner<P>,
+) -> budget::Cost {
     let audio = signals::sung(rate);
     let notes = notes::<P>(rate);
     // Where in the signal the instance being timed has got to.
@@ -553,7 +547,7 @@ fn cost_of_the_sound<P: Plugin>(rate: f32, block: usize) -> budget::Cost {
         &audio,
         || {
             at.set(0);
-            Runner::<P>::new(rate, block)
+            make()
         },
         |runner, chunk| {
             let start = at.get();

@@ -3,8 +3,8 @@
 
 use kit::{Event, Param, Plugin, Runner};
 use wound_bells::{
-    BAR, BEND_SPAN, BENDS, BODY, COILS, DRIVE, IRON, KEYS, KEYS_AT, MALLET, PLAIN, RELEASE, RENDER,
-    RING, RINGS, SHARE, WoundBells,
+    BAR, BEND_SPAN, BENDS, BODY, COILS, DRIVE, IRON, KEYS, KEYS_AT, MALLET, OVERSAMPLING, PLAIN,
+    PLAYED, RELEASE, RENDER, RING, RINGS, SHARE, WoundBells,
 };
 
 const RATE: f32 = 48_000.0;
@@ -294,8 +294,13 @@ fn the_meters_show_each_note_its_key_bent_and_settling() {
 // to fall under hearing and not its key's own: what it gave, and how
 // many coils were ringing at the end.
 fn rung_down(rendering: bool, render: f64) -> (Vec<f32>, f64) {
-    let mut runner = with(&[(BODY, BAR as f64), (RING, 2.0), (RENDER, render)]);
+    rung_down_as(rendering, &[(RENDER, render)])
+}
+
+fn rung_down_as(rendering: bool, more: &[(usize, f64)]) -> (Vec<f32>, f64) {
+    let mut runner = with(&[&[(BODY, BAR as f64), (RING, 2.0)], more].concat());
     runner.set_rendering(rendering);
+    runner.settle();
     runner.push(Event {
         offset: 0,
         data: [ON, A3, 100],
@@ -319,6 +324,27 @@ fn playing_lets_go_of_a_partial_rung_down_and_a_render_at_best_never_does() {
         (best - 3.0 * one).abs() < 1e-9,
         "a render at Best keeps all three: {best}"
     );
+}
+
+// However the rate and the render are set: As rendered is a render at
+// Best, heard, and as late as one.
+#[test]
+fn played_as_rendered_it_is_a_render_at_best_to_the_bit() {
+    let (best, all) = rung_down(true, 0.0);
+    for (rendering, rate, render) in [(false, 0.0, 0.0), (false, 2.0, 1.0), (true, 2.0, 1.0)] {
+        let set = [(PLAYED, 1.0), (OVERSAMPLING, rate), (RENDER, render)];
+        let (heard, ringing) = rung_down_as(rendering, &set);
+        assert!(heard == best, "rendering {rendering}, rate {rate}");
+        assert_eq!(ringing, all, "every partial is still worked out");
+    }
+    let late = |played: f64, rendering: bool| {
+        let mut runner = with(&[(PLAYED, played)]);
+        runner.set_rendering(rendering);
+        runner.settle();
+        runner.latency()
+    };
+    assert_eq!(late(1.0, false), late(0.0, true));
+    assert!(late(1.0, false) > late(0.0, false));
 }
 
 #[test]

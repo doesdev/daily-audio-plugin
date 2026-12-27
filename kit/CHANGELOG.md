@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-26
 
+- What playing As rendered costs is measured with an instrument played, not silent: the tenfold difference was all in the notes (`cost_of_playing_as_rendered`).
 - A limiter's picture can be 4, 10 or 30 seconds long, keeps the most that was taken until it is pressed, and reads any moment that is pointed at: how long back, the level in, the level out and what was taken. It stands still while it is read, and the arrow keys read it too. A page has it by drawing in `limitPicture` in place of `picture` (`kit/ui/limit.js`), and Brimful, Kit Limiter and Kit Ceiling do. The length is kept as the theme and the density are, for every editor in every host, and is no setting of the sound.
 - The page keeps the last half a minute of every meter by the clock (`ui.past`), and the host says when each reading was. Readings can come as few as 21 a second on Windows where 30 are asked for, so what was called four seconds of a picture could be nearer six. `pen.trail` is still the last 120 readings, for the pictures drawn from it.
 - A level meter that tells a gain says so with `.dips()`, and the least it has been since an editor last looked is what is shown. Told as a level, the most that a ceiling took in between was what got lost. Brimful's and Kit Limiter's say so now.
