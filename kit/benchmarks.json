@@ -288,10 +288,9 @@
           "source": "https://xferrecords.com/web-manual/serum-2/resizing-the-ui"
         }
       ],
-      "ours": "The page is scaled by as much as the tighter direction of the window allows, then laid out as wide and as tall as the window is, so a window of another shape is filled: the glass and its picture take the room, and no empty band is left. Three densities trade the size of the numbers for room on the glass, and a plugin with more on its page than a roomier one holds offers only the closer ones: a choice it cannot show is shown as the nearest it can and kept as it was for every other editor. The size a person leaves a window at is kept by plugin with the other choices for every editor, as it reads on a screen at 100%, and the next one opens at it in any host, held to the screen it opens on. A host that keeps a size of its own has the last word. No full screen.",
-      "verdict": "under",
-      "gap": "No full screen.",
-      "next": "Full screen, where a host can give it.",
+      "ours": "The page is scaled by as much as the tighter direction of the window allows, then laid out as wide and as tall as the window is, so a window of another shape is filled: the glass and its picture take the room, and no empty band is left. Three densities trade the size of the numbers for room on the glass, and a plugin with more on its page than a roomier one holds offers only the closer ones: a choice it cannot show is shown as the nearest it can and kept as it was for every other editor. The size a person leaves a window at is kept by plugin with the other choices for every editor, as it reads on a screen at 100%, and the next one opens at it in any host, held to the screen it opens on. A host that keeps a size of its own has the last word. The whole screen is a button, F11 or a row in Settings away, on the screen the host is on, and Escape, the button or F11 puts the editor back at the size the host gave it. What is open in it goes first, and it goes back by itself when the host puts its window away. There, things are drawn a little larger than they were in the window and the picture has the rest of the room, or everything is larger, as a person chooses for every plugin at once.",
+      "verdict": "meets",
+      "gap": "Full screen has been run in a WebView2 in a stand-in host, and in no real one yet. One screen: the one the host is on.",
       "looked": "2026-12-26",
       "proof": [
         "the page scales whole to its window, in proportion",
@@ -307,7 +306,13 @@
         "a_window_opens_at_the_size_its_plugin_was_last_left_at",
         "a_kept_size_is_held_to_the_screen_it_opens_on",
         "what_a_person_makes_a_window_is_kept_as_it_reads_at_100_percent",
-        "a_window_opens_as_large_as_the_last_one_was_left"
+        "a_window_opens_as_large_as_the_last_one_was_left",
+        "an editor takes the whole screen by a button or a key, and Escape gives it back",
+        "in a whole screen things keep near their size and the picture has the room",
+        "a whole screen goes to the picture, unless everything is to be larger",
+        "a_window_covers_the_screen_its_host_is_on_and_goes_back_where_it_was",
+        "a_window_over_the_screen_goes_with_its_host_s",
+        "an_editor_takes_the_whole_screen_and_goes_back_to_the_size_its_host_gives"
       ]
     },
     {

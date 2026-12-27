@@ -464,6 +464,62 @@ mod tests {
 
     #[test]
     #[ignore = "opens a WebView2; npm run check runs it on Windows"]
+    fn an_editor_takes_the_whole_screen_and_goes_back_to_the_size_its_host_gives() {
+        let window_host = HostWindow::open();
+        let desc = Descriptor::of::<Gain>();
+        let host = no_host();
+        let plugin = crate::create::<Gain>(desc.raw(), &host);
+        let core = unsafe { Core::from(plugin) }.expect("plugin");
+        let window = clap_window {
+            api: CLAP_WINDOW_API_WIN32.as_ptr(),
+            specific: clap_window_handle {
+                win32: window_host.hwnd(),
+            },
+        };
+        assert!(unsafe { create(plugin, CLAP_WINDOW_API_WIN32.as_ptr(), false) });
+        assert!(unsafe { set_parent(plugin, &window) });
+        let until_is = |js: &str, want: &str| {
+            let until = Instant::now() + Duration::from_secs(20);
+            loop {
+                let got = eval(core, js);
+                if got.as_deref() == Some(want) {
+                    return;
+                }
+                assert!(Instant::now() < until, "{js}: {got:?}, not {want}");
+            }
+        };
+        let press = |key: &str| {
+            let js =
+                format!("window.dispatchEvent(new KeyboardEvent('keydown', {{ key: '{key}' }}))");
+            eval(core, &js).expect("a key");
+        };
+        // The page is told it can, and says so with its button.
+        until_is("window.kit.store.get().full", "false");
+        press("F11");
+        until_is("window.kit.store.get().full", "true");
+        until_is("innerWidth * devicePixelRatio > 600", "true");
+        // The host may size it meanwhile: that is for later.
+        assert!(unsafe { set_size(plugin, 480, 300) });
+        pump(100);
+        until_is("innerWidth * devicePixelRatio > 600", "true");
+
+        press("Escape");
+        until_is("window.kit.store.get().full", "false");
+        let size = "[innerWidth, innerHeight].map((n) => Math.round(n * devicePixelRatio)).join()";
+        until_is(size, "\"480,300\"");
+
+        // Shut while it has the screen, it takes its window with it.
+        press("F11");
+        until_is("window.kit.store.get().full", "true");
+        unsafe {
+            destroy(plugin);
+            let free = (*plugin).destroy.expect("destroy");
+            free(plugin);
+        }
+    }
+
+    #[test]
+    #[ignore = "opens a WebView2; npm run check runs it on Windows"]
     fn what_a_side_asks_of_its_window_is_done_and_its_page_told() {
         let window_host = HostWindow::open();
         let desc = Descriptor::of::<Asking>();

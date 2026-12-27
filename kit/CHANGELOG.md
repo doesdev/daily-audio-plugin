@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- Full screen: F11, a button in the header where it has room, or a row in Settings gives an editor the whole screen, and Escape puts it back. Things stay near the size they were and the picture takes the room, or everything is drawn larger: choose which in Settings, for every plugin.
 - What a host offers for a setting in groups, such as every controller of every channel, opens in the setting's menu under each group's name. It was one long list, cut off at 200. The arrow keys walk any menu, right opens a group and left shuts it.
 - A button on a controller can turn a switch over, or take a list on to its next, with each press. Before, a button that sends its number only while it is held had a switch on only while it was held. Choose it in the setting's menu, or under Controllers in Settings, which can also let go of every controller at once.
 - The pad is dragged from where its point stands, wherever it is taken hold of, finely with Shift, by the four arrows, and back by a double-click or Delete. It jumped to the press before. The number on a fader's cap is typed over by a double-click, either number over an opposed line can be typed, and the stretch between a span's ends is moved by the keys.

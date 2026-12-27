@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import {
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
   densityFor, describe,
-  differences, dragFrom, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
+  differences, dragFrom, dragged, fitScale, fitted, held, screenScale, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
@@ -1574,6 +1574,20 @@ test('a rest keeps, counts as held or counts as moving as asked',
 const eqBand = (more = {}) => ({
   on: true, shape: 0, hz: 1000, gain: 0, q: 0.71, slope: 12, place: 0,
   follows: false, range: -6, ...more
+})
+
+test('a whole screen goes to the picture, unless everything is to be larger', (assert) => {
+  const base = [800, 500]
+  const cases = [
+    // A large screen: somewhat larger than it was, and the rest is room.
+    [[2560, 1600], 1, 'Picture', 1.92],
+    [[2560, 1600], 1, 'Everything', 3.2],
+    // Never smaller than it was in the window, nor too large to fit.
+    [[1600, 1000], 1.5, 'Picture', 1.5],
+    [[1600, 1000], 3, 'Picture', 2]
+  ]
+  cases.forEach(([size, before, goes, want]) =>
+    assert.is(Number(screenScale(size, base, before, goes).toFixed(3)), want))
 })
 
 test('the curve drawn is the analog one the engine is fitted to', (assert) => {

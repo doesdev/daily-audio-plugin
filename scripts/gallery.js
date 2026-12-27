@@ -741,6 +741,11 @@ export const SCENES = [
     ]
   },
   {
+    name: 'full',
+    size: [1600, 1000],
+    steps: [['tell', { type: 'full', on: true }]]
+  },
+  {
     name: 'help',
     steps: [['click', '.kit-help'], ['hover', `${DRIVE} .kit-scrub`]]
   },

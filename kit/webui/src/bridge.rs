@@ -55,6 +55,18 @@ pub fn opens_themes(text: &str) -> bool {
         .is_ok_and(|msg| msg.get("type").and_then(Value::as_str) == Some("themes-open"))
 }
 
+/// Whether the page asks for the whole screen, or to be put back.
+pub fn full(text: &str) -> Option<bool> {
+    let msg: Value = serde_json::from_str(text).ok()?;
+    (msg.get("type")?.as_str()? == "full").then_some(())?;
+    msg.get("on")?.as_bool()
+}
+
+/// Says that the page can have the whole screen, and whether it does.
+pub fn told_full(on: bool) -> String {
+    json!({ "type": "full", "on": on }).to_string()
+}
+
 /// An action from the page, or `None` for anything malformed or aimed
 /// at something the page may not change.
 pub fn parse(spec: &Spec, text: &str) -> Option<Action> {
@@ -580,6 +592,22 @@ mod tests {
         for text in [r#"{"type":"themes"}"#, "themes-open", "", "[]"] {
             assert!(!opens_themes(text), "{text}");
         }
+    }
+
+    #[test]
+    fn a_page_asks_for_the_whole_screen_and_to_be_put_back() {
+        let cases = [
+            (r#"{"type":"full","on":true}"#, Some(true)),
+            (r#"{"type":"full","on":false}"#, Some(false)),
+            (r#"{"type":"full"}"#, None),
+            (r#"{"type":"full","on":1}"#, None),
+            (r#"{"type":"zoom","on":true}"#, None),
+            ("full", None),
+        ];
+        for (text, want) in cases {
+            assert_eq!(full(text), want, "{text}");
+        }
+        assert_eq!(told_full(true), r#"{"on":true,"type":"full"}"#);
     }
 
     #[test]

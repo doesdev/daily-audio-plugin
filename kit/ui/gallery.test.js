@@ -2362,6 +2362,78 @@ test('a group of the host\'s opens in the menu under its name, by the keys too',
   })
 })
 
+test('an editor takes the whole screen by a button or a key, and Escape gives it back', async (assert) => {
+  const last = async (tab) => (await posted(tab)).at(-1)
+  const full = (tab, on) => STEPS.tell(tab, [{ type: 'full', on }])
+  await onGallery('main', [], async (tab) => {
+    // Where the host side has not said it can, nothing offers it.
+    const shown = `getComputedStyle(document.querySelector('.kit-full'))
+      .display !== 'none'`
+    assert.false(await tab.evaluate(shown))
+    const before = (await posted(tab)).length
+    await STEPS.key(tab, ['F11'])
+    assert.is((await posted(tab)).length, before)
+
+    // In a narrow header it is folded away, and is in Settings.
+    await full(tab, false)
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-prefs button', text: 'On' })
+    assert.deepEqual(await last(tab), { type: 'full', on: true })
+    await STEPS.key(tab, ['Escape'])
+    await tab.send('Emulation.setDeviceMetricsOverride', {
+      width: 1000, height: 520, deviceScaleFactor: 1, mobile: false
+    })
+    await STEPS.wait(tab, [100])
+    assert.true(await tab.evaluate(shown))
+    await click(tab, '.kit-full')
+    assert.deepEqual(await last(tab), { type: 'full', on: true })
+    await STEPS.key(tab, ['F11'])
+    assert.deepEqual(await last(tab), { type: 'full', on: true })
+
+    // What is open over it goes first, and then the screen.
+    await full(tab, true)
+    assert.is(await tab.evaluate(
+      'document.querySelector(\'.kit-full\').getAttribute(\'aria-label\')'),
+    'Back to the window (Escape)')
+    await click(tab, '.kit-settings')
+    await STEPS.key(tab, ['Escape'])
+    assert.false(await has(tab, '.kit-drawer'))
+    assert.deepEqual((await posted(tab)).filter(({ type, on }) =>
+      type === 'full' && !on), [])
+    await STEPS.key(tab, ['Escape'])
+    assert.deepEqual(await last(tab), { type: 'full', on: false })
+  })
+})
+
+test('in a whole screen things keep near their size and the picture has the room', async (assert) => {
+  const sizes = `(() => {
+    const app = document.getElementById('app')
+    const h = (sel) => document.querySelector(sel).getBoundingClientRect()
+    return [Number(app.style.zoom), h('.kit-picture').height,
+      h('#app').width, innerWidth]
+  })()`
+  await onGallery('main', [], async (tab) => {
+    await STEPS.tell(tab, [{ type: 'full', on: false }])
+    const [zoom] = await tab.evaluate(sizes)
+    await STEPS.tell(tab, [{ type: 'full', on: true }])
+    await tab.send('Emulation.setDeviceMetricsOverride', {
+      width: 1920, height: 1200, deviceScaleFactor: 1, mobile: false
+    })
+    await STEPS.wait(tab, [100])
+    const [near, tall, wide, room] = await tab.evaluate(sizes)
+    assert.true(near >= zoom, `${near} was ${zoom}`)
+    assert.is(Math.round(wide), room)
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-prefs button', text: 'Everything' })
+    await click(tab, { sel: '.kit-drawer button', text: 'Done' })
+    const [large, less] = await tab.evaluate(sizes)
+    assert.true(large > near * 1.5, `${large} beside ${near}`)
+    assert.true(less < tall, `the picture was ${tall} and is ${less}`)
+  })
+})
+
 test('whatever shows a setting, a right-click opens the one menu', async (assert) => {
   const items = `[...document.querySelectorAll('.kit-pop')].map((el) =>
     [...el.querySelectorAll('button span')].map((one) => one.textContent))`

@@ -330,6 +330,18 @@ export const lookFor = (saved, themes, prefersLight, standing = '') => {
 export const fitScale = ([width, height], [baseW, baseH]) =>
   Math.max(0.5, Math.min(width / baseW, height / baseH))
 
+// The same for a whole screen. Scaled to fill one, every number would be
+// as large as a hand: unless a person wants that, things are drawn
+// somewhat larger than they were in the window and the picture has the
+// rest.
+const SCREEN = 0.6
+export const screenScale = (size, base, before, goes) => {
+  const most = fitScale(size, base)
+  return goes === 'Everything'
+    ? most
+    : Math.min(most, Math.max(before, most * SCREEN))
+}
+
 // ---- history: what the page's own gestures changed, to step back
 // through and forward again
 
@@ -722,7 +734,9 @@ export const PREFS = {
   // out of it.
   before: ['Shown', 'Away'],
   // How close a limiter's picture is looked at (`limit.js`).
-  zoom: ['1x', '2x', '4x']
+  zoom: ['1x', '2x', '4x'],
+  // What the room of a full screen goes to.
+  screen: ['Picture', 'Everything']
 }
 
 export const PREF_DEFAULTS = {
@@ -731,7 +745,8 @@ export const PREF_DEFAULTS = {
   fine: 'With Shift',
   fall: 'Medium',
   before: 'Shown',
-  zoom: '1x'
+  zoom: '1x',
+  screen: 'Picture'
 }
 
 // Saved choices over the defaults, dropping any no longer offered.
@@ -1609,6 +1624,9 @@ export const EMPTY = {
   // of the setting waiting for a controller and each setting's
   // controller by its id. Null until the host says.
   learn: null,
+  // Whether the editor has the whole screen, or null where the host
+  // side has no screen to give.
+  full: null,
   // Linking, where the host side has it: { me, groups, peers }. This
   // instance's number, the group of each linked setting by its id,
   // and every other instance as { uid, name, track, keys: { key:
@@ -1723,6 +1741,7 @@ export const reduce = (state, msg) => {
       opens: msg.opens === undefined ? state.opens : msg.opens
     }
   }
+  if (msg.type === 'full') return { ...state, full: msg.on === true }
   if (msg.type === 'host-menu') {
     return { ...state, hostMenu: { id: msg.id, items: msg.items } }
   }
@@ -2524,19 +2543,26 @@ const switchTheme = () => setTheme(otherTheme(currentTheme()))
 // that scale, so a window that is not the design's shape is filled:
 // the glass and its picture take whatever is left over, and no band of
 // empty window is left beside or below.
-export const fitted = (size, base) => {
-  const zoom = fitScale(size, base)
+export const fitted = (size, base, zoom = fitScale(size, base)) => {
   return { zoom, width: size[0] / zoom, height: size[1] / zoom }
 }
 
-const fitTo = (root, base) => {
+// `full` says whether it has the whole screen, which is no larger a
+// window to it but more room.
+const fitTo = (root, base, full = () => false) => {
+  let before = 1
   const fit = () => {
-    const to = fitted([window.innerWidth, window.innerHeight], base)
+    const size = [window.innerWidth, window.innerHeight]
+    if (!full()) before = fitScale(size, base)
+    const to = fitted(size, base, full()
+      ? screenScale(size, base, before, prefs.screen)
+      : before)
     root.style.width = `${to.width}px`
     root.style.height = `${to.height}px`
     root.style.zoom = to.zoom
   }
   window.addEventListener('resize', fit)
+  window.addEventListener('kit-screen', fit)
   fit()
 }
 
@@ -2622,13 +2648,16 @@ export const mount = (build, opts = {}) => {
       '.kit-sheet[data-panel], .kit-drawer')
     const waiting = store.get().learn?.waiting != null
     const task = document.querySelector('#app > [data-task]')
-    if (!open && !waiting && !task) return
+    const full = store.get().full === true
+    if (!open && !waiting && !task && !full) return
     event.stopImmediatePropagation()
     // A panel goes first, then a setting waiting for a controller
-    // stops waiting, and only then does a task give the window back.
+    // stops waiting, then a task gives the window back, and then the
+    // window gives the screen back.
     if (open) closePanel()
     else if (waiting) post({ type: 'learn', id: null })
-    else closeTask()
+    else if (task) closeTask()
+    else post({ type: 'full', on: false })
   })
   let built = false
   store.on((state) => {
@@ -2711,7 +2740,10 @@ export const mount = (build, opts = {}) => {
       })
     }
     root.replaceChildren(...[build(ui)].flat(Infinity).filter(Boolean))
-    fitTo(root, state.size)
+    fitTo(root, state.size, () => store.get().full === true)
+    store.on((now, prev) => {
+      if (now.full !== prev.full) window.dispatchEvent(new Event('kit-screen'))
+    })
     root.dataset.ready = 'true'
   })
   window.addEventListener('keydown', (event) => {
@@ -2720,6 +2752,11 @@ export const mount = (build, opts = {}) => {
     // Escape hands the keyboard back to the host, so its transport
     // shortcuts work again after a click in the editor.
     if (event.key === 'Escape' && !typing) post({ type: 'blur' })
+    const { full } = store.get()
+    if (event.key === 'F11' && full !== null) {
+      event.preventDefault()
+      post({ type: 'full', on: !full })
+    }
     if (!mod || typing || event.key.toLowerCase() !== 'z') return
     event.preventDefault()
     if (event.shiftKey) session.redo()
@@ -2890,6 +2927,8 @@ export const ICONS = {
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   type: 'M4 15.5h12M6 12l1-3.5 6-6 2.5 2.5-6 6z',
   reset: 'M5 10a5 5 0 1 0 1.6-3.7M5 3.5v3h3',
+  full: 'M4.5 8v-3.5h3.5M12 4.5h3.5v3.5M15.5 12v3.5h-3.5M8 15.5h-3.5v-3.5',
+  window: 'M8 4.5v3.5h-3.5M15.5 8h-3.5v-3.5M12 15.5v-3.5h3.5M4.5 12h3.5v3.5',
   copy: 'M7.5 7.5h8v8h-8zM4.5 12.5v-8h8',
   paste: 'M6 4.5h8v11H6zM8 4.5v-1.5h4v1.5M8.5 9h3M8.5 12h3',
   // A square on its corner with the middle drawn through it: the
@@ -3716,6 +3755,24 @@ export const densitySwitch = () => {
   return button
 }
 
+// The whole screen for the editor, and back: only where the host side
+// has said it can give it.
+const screenSwitch = (ui) => {
+  const button = tool('full', 'full', '', () =>
+    post({ type: 'full', on: !ui.store.get().full }),
+  'The picture takes the room. F11 does it too, and Escape comes back.')
+  const show = () => {
+    const { full } = ui.store.get()
+    button.hidden = full === null
+    button.say(full ? 'Back to the window (Escape)' : 'Full screen (F11)')
+    button.querySelector('path').setAttribute('d',
+      ICONS[full ? 'window' : 'full'])
+  }
+  ui.store.on((state, prev) => { if (state.full !== prev.full) show() })
+  show()
+  return button
+}
+
 // Step back and forward through the page's own changes, and flip
 // between two sets of settings to hear which is better.
 export const tools = (ui) => {
@@ -3776,7 +3833,8 @@ export const tools = (ui) => {
     capsule(undo, redo),
     capsule(compare, copy),
     sending(ui),
-    capsule(densitySwitch(), themeSwitch(), settings, helpSwitch()),
+    capsule(screenSwitch(ui), densitySwitch(), themeSwitch(), settings,
+      helpSwitch()),
     matcher(ui),
     power(ui)
   ]
@@ -3818,12 +3876,13 @@ export const header = (ui, opts = {}) => {
 // What a header with more than its window holds puts away, in order,
 // each staying away for every step after it (`kit.css` reads them
 // from `data-fold`). First the gaps close up and the preset's name takes one
-// width, whatever it is. Then only what has another home goes: density
-// and the theme, both in Settings, which stays, and the arrows beside
+// width, whatever it is. Then only what has another home goes: the
+// whole screen, density and the theme, all in Settings, which stays,
+// and the arrows beside
 // the preset, whose list stays. Last, undo and redo, which the keyboard still does.
 // Nothing of the plugin's own, and nothing that is the only way to
 // something, is ever folded.
-const FOLDS = ['tight', 'density', 'theme', 'copy', 'steps', 'undo']
+const FOLDS = ['tight', 'full', 'density', 'theme', 'copy', 'steps', 'undo']
 
 const folding = (bar) => {
   let busy = false
@@ -5634,6 +5693,18 @@ const settingsPanel = (ui) => () => {
         : [['Density', 'How much is shown at once', densities.map(title),
             title(currentDensity()),
             (pick) => setDensity(pick.toLowerCase())]]),
+      ...(ui.store.get().full === null
+        ? []
+        : [
+            ['Full screen', 'F11, and Escape to come back', ['Off', 'On'],
+              ui.store.get().full ? 'On' : 'Off',
+              (pick) => post({ type: 'full', on: pick === 'On' })],
+            ['In full screen', 'What the room goes to', PREFS.screen,
+              prefs.screen, (pick) => {
+                setPref('screen', pick)
+                window.dispatchEvent(new Event('kit-screen'))
+              }]
+          ]),
       ['Motion', 'Whether anything eases', PREFS.motion, prefs.motion,
         (pick) => setPref('motion', pick)],
       // Only where there is an equaliser to draw it on.
@@ -5721,9 +5792,9 @@ const settingsPanel = (ui) => () => {
     ? draw()
     : window.removeEventListener('kit-choices', follow))
   window.addEventListener('kit-choices', follow)
-  // So does a controller learned or let go.
+  // So does a controller learned or let go, and the whole screen.
   const off = ui.store.on((state, prev) => {
-    if (state.learn === prev.learn) return
+    if (state.learn === prev.learn && state.full === prev.full) return
     if (body.isConnected) draw()
     else off?.()
   })

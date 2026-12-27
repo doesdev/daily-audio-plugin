@@ -74,6 +74,14 @@ struct Link {
     // Whether the themes folder is to be opened: on the timer too, for
     // the shell runs a message loop of its own.
     wants_themes: Cell<bool>,
+    // Whether the page has the whole screen, whether the host's window
+    // was to be seen as it took it, and what has been asked of that,
+    // done on the timer: a window is not moved inside the webview's
+    // own message event.
+    full: Cell<Option<bool>>,
+    wants_full: Cell<Option<bool>>,
+    // The size the host gives the page, which it goes back to.
+    size: Cell<(i32, i32)>,
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
@@ -164,6 +172,35 @@ impl Link {
         }
     }
 
+    // Covers the screen or goes back into the host's window, as asked,
+    // and goes back unasked when the host puts its window away.
+    fn cover(&self) {
+        let gone = self.full.get() == Some(true) && !window::shown(self.parent);
+        let Some(on) = self.wants_full.take().or(gone.then_some(false)) else {
+            return;
+        };
+        if on == self.full.get().is_some() {
+            return;
+        }
+        let size = if on {
+            let seen = window::shown(self.parent);
+            let Some(size) = window::cover(self.hwnd.get(), self.parent) else {
+                return;
+            };
+            self.full.set(Some(seen));
+            size
+        } else {
+            self.full.set(None);
+            window::uncover(self.hwnd.get(), self.parent, self.size.get());
+            self.size.get()
+        };
+        if let Some(view) = self.view.borrow().as_ref() {
+            let _ = view.set_bounds(bounds(size));
+            let _ = view.focus();
+        }
+        self.send(&bridge::told_full(on));
+    }
+
     // Keeps the size the window was given, once it has stood at it, or
     // at once as it shuts.
     fn keep_size(&self, at_once: bool) {
@@ -183,6 +220,7 @@ impl Link {
     fn tick(&self) {
         self.answer();
         self.wish();
+        self.cover();
         if self.wants_themes.take()
             && let Some(file) = choices::file()
         {
@@ -197,6 +235,7 @@ impl Link {
         let hello = self.want_hello.replace(false);
         if hello {
             self.send(&bridge::hello(&self.spec, &now));
+            self.send(&bridge::told_full(self.full.get().is_some()));
             // The person's own presets, from their files.
             if let Some(dir) = presets::dir(&self.spec) {
                 self.send(&presets::message(&self.spec, &dir));
@@ -342,6 +381,9 @@ impl Panel {
             menu: RefCell::new(None),
             wishes: RefCell::default(),
             wants_themes: Cell::new(false),
+            full: Cell::new(None),
+            wants_full: Cell::new(None),
+            size: Cell::new(size),
             choices: Choices::installed(spec.themes),
             opened: Instant::now(),
             sized: RefCell::new(None),
@@ -353,12 +395,14 @@ impl Panel {
         // Each tick holds its own count on the link: a host closing the
         // editor during a tick frees this closure while it runs.
         let ticker = link.clone();
+        let shuts = link.clone();
         let hwnd = window::create(
             parent,
             size.0,
             size.1,
             TICK_MS,
             Box::new(move || Rc::clone(&ticker).tick()),
+            Box::new(move || shuts.wants_full.set(Some(false))),
         )?;
         link.hwnd.set(hwnd);
         let ipc = Rc::downgrade(&link);
@@ -382,6 +426,10 @@ impl Panel {
                 }
                 if bridge::opens_themes(req.body()) {
                     link.wants_themes.set(true);
+                    return;
+                }
+                if let Some(on) = bridge::full(req.body()) {
+                    link.wants_full.set(Some(on));
                     return;
                 }
                 let folder = choices::file().map(|file| file.with_file_name(themes::FOLDER));
@@ -452,6 +500,11 @@ impl Panel {
         let size = (size.0 as i32, size.1 as i32);
         if let Some(choice) = keep {
             *self.link.sized.borrow_mut() = Some((choice, SETTLED));
+        }
+        self.link.size.set(size);
+        // Over the whole screen it is what it goes back to.
+        if self.link.full.get().is_some() {
+            return;
         }
         window::resize(self.hwnd, size.0, size.1);
         if let Some(view) = self.link.view.borrow().as_ref() {
