@@ -20,8 +20,8 @@ use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Built, Carries, Info, Param, Parts, Plugin, Rate, Role, Side};
 use kit::{list, meter, quality, range, toggle};
 use kit_dsp::{
-    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Filters, Inductor, Need, Oversampled, Ringing, Smooth,
-    coil_fill, coil_push,
+    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Filters, Inductor, Need, Oversampled, Ringing,
+    Smooth, coil_fill, coil_push,
 };
 use kit_sound::{Sound, Sounds};
 pub use own::{Own, RIDERS, Rider};
