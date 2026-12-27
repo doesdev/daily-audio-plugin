@@ -32,7 +32,9 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 ### Striking a sound
 
-Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It takes up to a second and a half, from where the sound starts.
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
 
 From then on a key strikes that sound in place of the body. Up to twenty-four overtones are found in it, and each is tuned to the key, as loud as it was and dying as soon as it did. The key's own coil fills the core as it does for a body, and all the other overtones ride on it: struck hard, the whole sound starts sharp and settles, and a loud note under it pulls it up. Where the sound has no overtone at its own note, the coil still fills the core and is not heard.
 
@@ -44,7 +46,7 @@ The **Own** pill at the foot goes between the two: on, a key strikes your sound;
 
 ![The same in the light theme](images/gong-light.png)
 
-Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Wound Bells: Glass, Gong, Wood, String, Voice and Snare. The sound is kept whole in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Wound Bells: Glass, Gong, Wood, String, Voice and Snare. The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
 
 Five of the presets bring a sound with them: **Gong that leans on the chord**, **Glasses in one hand**, **Blocks that yelp**, **A choir pulled sharp** and **Strings over a full core**.
 

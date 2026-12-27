@@ -3,9 +3,10 @@
 ## 0.5.0 (2026-12-27)
 
 - Strike a sound of your own. Let go of a file anywhere on the window, or press Sound to choose one, and each key strikes that: up to twenty-four overtones of it, each as loud and as long as it was. The core bends them all, so a hard strike starts sharp and settles, and a loud note pulls the rest up with it. The new Own pill goes between it and the bodies.
+- Choose which part of a file is played. The first minute of it is drawn from end to end: drag the part along it, or either end, or type where it begins and how long it is. Each part you try is one step to undo.
 - Six sounds come with it: Glass, Gong, Wood, String, Voice and Snare, and five new presets are made of them.
 - Mallet at its default leaves a sound's own balance alone. Shorter brightens it and longer darkens it.
-- The sound is kept whole in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
+- The sound that is played is kept in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
 - With no sound brought in, Wound Bells sounds exactly as it did.
 
 ## 0.4.0 (2026-12-26)

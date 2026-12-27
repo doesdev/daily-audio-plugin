@@ -40,7 +40,9 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 ### Striking a sound
 
-Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It takes up to a second and a half, from where the sound starts.
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
 
 From then on it is bolted to every key's core. A core switched on off centre jumps, and the jump strikes the sound: up to twenty-four overtones are found in it, and each rings at the key, as loud as it was and for as long as it did. The hum is turned down beside it, and is what is left as the sound dies.
 
@@ -52,7 +54,7 @@ How hard it is struck is how far off centre the flux starts. **Inrush** sets tha
 
 The **Own** pill at the foot takes the sound out of the way and puts it back. It is switched on for you when you bring a sound in, and if Inrush stands under 50% it is turned up to 90%, so that you hear what you let go of; one undo takes back all of it. With no sound in, Own does nothing. A note already sounding goes on as it was struck.
 
-Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Inrush: Glass, Gong, Wood, String, Voice and Snare. The sound is kept whole in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. **A** and **B** can each have their own.
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Inrush: Glass, Gong, Wood, String, Voice and Snare. The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. **A** and **B** can each have their own.
 
 Five of the presets bring a sound with them: **Gong on the mains**, **Glasses left humming**, **Blocks with a grudge**, **A choir over the substation** and **Snare with its wires loose**.
 

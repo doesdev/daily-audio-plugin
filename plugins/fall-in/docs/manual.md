@@ -46,7 +46,9 @@ Each body looks different on the glass. A bar has three overtones under the nint
 
 ### Striking a sound
 
-Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It takes up to a second and a half, from where the sound starts.
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
 
 From then on a key strikes that sound in place of the body. The twelve overtones heard most in it are found, and each starts where it was in the sound, tuned to the key, as loud as it was and dying as soon as it did. Then they are pulled onto the harmonics by the same rule as any other. A gong, a pan lid, a glass or a bell is the most fun, since its overtones have the furthest to go. A string or a voice is nearly in tune from the start, and mostly just rings.
 
@@ -60,7 +62,7 @@ The picture draws its overtones as it does a body's. Several can share a harmoni
 
 **Bright** and **Damp** at their defaults leave the sound's own balance and rings alone, at a middling strike. Above and below them they do to it what they do to a body. **Decay** is how long the main note rings, whatever it was in the file.
 
-Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Fall In: Glass, Gong, Wood, String, Voice and Snare. The sound is kept whole in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Fall In: Glass, Gong, Wood, String, Voice and Snare. The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
 
 ### Setting things
 

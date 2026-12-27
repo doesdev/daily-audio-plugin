@@ -4,9 +4,10 @@
 
 - Bolt a sound of your own to the iron. Let go of a file anywhere on the window, or press Sound to choose one, and switching a key on strikes it: up to twenty-four overtones of it, at the key, each as loud and as long as it was. As it dies the hum is what is left.
 - How hard it is struck is how far off centre the flux starts. Inrush sets it, and with Memory up the same key strikes hard one time and hardly at all the next. Loose plates rattle on it.
+- Choose which part of a file is played. The first minute of it is drawn from end to end: drag the part along it, or either end, or type where it begins and how long it is. Each part you try is one step to undo.
 - Six sounds come with it: Glass, Gong, Wood, String, Voice and Snare, and five new presets are made of them.
 - Ring, with the plates, is how long the sound rings against how long it did. The new Own pill takes the sound out of the way and puts it back.
-- The sound is kept whole in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
+- The sound that is played is kept in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
 - With no sound brought in, Inrush sounds exactly as it did.
 
 ## 0.4.0 (2026-12-26)

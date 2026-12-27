@@ -3,8 +3,9 @@
 ## 0.5.0 (2026-12-27)
 
 - Strike a sound of your own. Let go of a file anywhere on the window, or press Sound to choose one, and each key strikes that: its overtones, each as loud and as long as it was in the sound, pulled onto the harmonics as a bowl's are. The new Own pill goes between it and the body.
+- Choose which part of a file is played. The first minute of it is drawn from end to end: drag the part along it, or either end, or type where it begins and how long it is. Each part you try is one step to undo.
 - Six sounds come with it: Glass, Gong, Wood, String, Voice and Snare, and three new presets are made of them.
-- The sound is kept whole in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
+- The sound that is played is kept in the project and in your presets, so it never asks where a file went. Undo brings the last one back, and A and B each have their own.
 - The picture draws the paths of the sound's overtones, as it does a body's.
 - With no sound brought in, Fall In sounds exactly as it did.
 

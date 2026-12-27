@@ -38,7 +38,9 @@ The dark glass shows the tap's whole story.
 
 ### Drops of a sound
 
-Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It takes up to a second and a half, from where the sound starts.
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It plays up to a second and a half, from where the sound starts.
+
+To play another part of the file, press **Sound**: the first minute of it is drawn there from end to end, with the part that is played marked. Drag that part along, or either end of it, or press where it is to begin; hold **Shift** to go finely. The arrow keys move it a hundredth of a second at a time, a thousandth with **Shift**, and where it begins and how long it is can be typed: double-click either. It is played once you let go, and each part you try is one step to undo. Only the part is kept in your project, so once the project has been closed, choose the file again to take another part of it.
 
 **Drops as** says what is made of it. These are the three pills at the foot:
 
@@ -60,7 +62,7 @@ Press **Sound** to see it closer, with its note and how long it is; to choose a 
 
 ![The Sound drawer](images/sound.png)
 
-The sound is kept whole in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
+The sound that is played is kept in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
 
 Not every sound has a note. Drums and noises are played as if their loudest pitch were the note, so a key may not come out as the note it names. Tune those by ear, with the key you play.
 
