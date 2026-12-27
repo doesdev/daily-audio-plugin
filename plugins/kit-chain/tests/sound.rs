@@ -28,8 +28,7 @@ fn folder() -> &'static Path {
     static FOLDER: OnceLock<PathBuf> = OnceLock::new();
     FOLDER.get_or_init(|| {
         kit::send::alone();
-        let folder = std::env::temp_dir().join(format!("kit-chain-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = kit::built::scratch("kit-chain");
         let built = kit::built::folder()
             .join("examples")
             .join(file_of("kit-chain-held-step"));

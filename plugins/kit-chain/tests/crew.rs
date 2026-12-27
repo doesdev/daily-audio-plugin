@@ -29,9 +29,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str, format: Format) -> Self {
-        let name = format!("kit-chain-{name}-{format:?}-{}", std::process::id());
-        let folder = std::env::temp_dir().join(name);
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = kit::built::scratch(&format!("kit-chain-{name}-{format:?}"));
         let built = kit::built::folder()
             .join("examples")
             .join(kit_hold::file_of("kit-chain-held-step"));

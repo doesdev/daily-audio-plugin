@@ -488,10 +488,7 @@ struct Folder(PathBuf);
 
 impl Folder {
     fn new(name: &str) -> Self {
-        let folder = format!("kit-hold-{name}-{}", std::process::id());
-        let folder = std::env::temp_dir().join(folder);
-        std::fs::create_dir_all(&folder).unwrap();
-        Self(folder)
+        Self(kit::built::scratch(&format!("kit-hold-{name}")))
     }
 }
 
