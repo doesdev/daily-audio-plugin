@@ -565,7 +565,7 @@ fn a_guard_with_no_choice_of_slope_is_caught() {
     checks::the_guard_falls_as_fast_as_it_says::<Unguarded>();
 }
 
-// Has the guard and says it has two slopes: 0 has the first at both, 1
+// Has the guard and says it has three slopes: 0 has the first at all, 1
 // takes the second from the sides and leaves the middle unturned.
 struct Sloped<const F: u8>(kit_dsp::MidSide, kit_dsp::MidSide);
 
@@ -586,9 +586,9 @@ impl<const F: u8> Plugin for Sloped<F> {
     }
 
     fn process(&mut self, block: &mut Block) {
-        let (hz, steep) = (block.value(1), block.on(2));
-        self.0.guard(hz, false);
-        self.1.guard(hz, true);
+        let (hz, steep) = (block.value(1), block.choice(2) > 0);
+        self.0.guard(hz, 0);
+        self.1.guard(hz, 1);
         for i in 0..block.frames() {
             let (mid, side) = kit_dsp::encode(block.input(0)[i], block.input(1)[i]);
             let gentle = self.0.weigh(mid, side, 0.0, 0);
@@ -612,6 +612,61 @@ fn a_steeper_slope_that_is_no_steeper_is_caught() {
 #[should_panic(expected = "degrees apart")]
 fn a_steeper_slope_that_turns_one_half_alone_is_caught() {
     checks::the_guard_falls_as_fast_as_it_says::<Sloped<1>>();
+}
+
+#[test]
+#[should_panic(expected = "no makeup for what it takes")]
+fn a_guard_that_makes_nothing_up_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Unguarded>();
+}
+
+// Says it puts what the guard takes into the middle: 0 does not, 1 puts
+// it in as it is, so that a bass on the left comes back twice over, and
+// 2 does it right and has no way to hear what is taken.
+struct Made<const F: u8>(kit_dsp::MidSide);
+
+impl<const F: u8> Plugin for Made<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.made", 343);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::sides_from(2), kit::sides_makeup(3)];
+
+    fn new() -> Self {
+        Self(kit_dsp::MidSide::new(48_000.0))
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.0 = kit_dsp::MidSide::new(rate);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let made = block.value(2) / 100.0;
+        self.0.make_up(if F == 2 { made } else { 0.0 }, false);
+        self.0.guard(block.value(1), 0);
+        for i in 0..block.frames() {
+            let (mid, side) = kit_dsp::encode(block.input(0)[i], block.input(1)[i]);
+            let (a, b) = self.0.weigh(mid, side, 0.0, 0);
+            let more = if F == 1 { made * (side - b) } else { 0.0 };
+            (block.output(0)[i], block.output(1)[i]) = kit_dsp::decode(a + more, b);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "a bass on the left is -3")]
+fn a_makeup_that_adds_nothing_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Made<0>>();
+}
+
+#[test]
+#[should_panic(expected = "a bass on the left is")]
+fn a_makeup_that_falls_in_with_the_middle_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Made<1>>();
+}
+
+#[test]
+#[should_panic(expected = "what is taken, heard alone")]
+fn a_guard_whose_taking_cannot_be_heard_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Made<2>>();
 }
 
 // Offers a Mix by band and has only the plain Mix: half as loud wet,

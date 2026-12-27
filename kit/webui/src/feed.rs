@@ -226,6 +226,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     Some("post") => (3, kit::EQ_BANDS),
                     // Those in front of what a plugin follows.
                     Some("key") => (kit::HEARS_KEY, kit::KEY_BANDS),
+                    // What the guard for bass on the sides takes.
+                    Some("guard") => (kit::HEARS_GUARD, 1),
                     // The Mix's own bands, which the runner sees to.
                     Some("mix") => (kit::HEARS_MIX, kit::MOST_BANDS),
                     _ => (0, 0),
@@ -761,6 +763,8 @@ mod tests {
 
         assert!(hear(r#"{"type":"hear","set":"post","band":5}"#));
         assert_eq!(scope.hearing(), 3 << 8 | 5);
+        assert!(hear(r#"{"type":"hear","set":"guard","band":1}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_GUARD << 8 | 1);
         assert!(hear(r#"{"type":"hear","set":"eq","band":1}"#));
         assert_eq!(scope.hearing(), 1 << 8 | 1);
         assert!(hear(

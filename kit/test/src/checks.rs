@@ -949,8 +949,8 @@ pub fn rendering_at_its_best_the_guard_turns_no_phase<P: Plugin>() {
         (runner.latency() as usize, input, out)
     };
     let (unguarded, _, _) = render(0.0, 0.0);
-    // The guard is as straight at the one slope as at the other.
-    for steep in [0.0, 1.0] {
+    // The guard is as straight at any one slope as at the others.
+    for steep in [0.0, 0.5, 1.0] {
         let (late, input, out) = render(200.0, steep);
         assert!(
             late > unguarded,
@@ -1889,9 +1889,10 @@ pub fn the_guard_keeps_the_bass_in_the_middle<P: Plugin>() {
     );
 }
 
-/// A plugin with that guard has both its slopes (`kit::sides_slope`)
+/// A plugin with that guard has all its slopes (`kit::sides_slope`)
 /// and each falls as fast as it says: an octave under the corner the
-/// sides are 14 dB down at the first and 24.6 at the second, the middle
+/// sides are 14 dB down at the first, 24.6 at the second and 48.2 at the
+/// third, the middle
 /// is as loud as it went in, and the two halves are turned alike, so
 /// nothing leaks from one side to the other but by level. Which slope
 /// it starts at is the first: a song from before there were two sounds
@@ -1919,7 +1920,7 @@ pub fn the_guard_falls_as_fast_as_it_says<P: Plugin>() {
         (0..n).map(|i| 0.4 * turn(i).sin() as f32).collect(),
         vec![0.0; n],
     ];
-    for (at, want) in [(0.0, -13.98), (1.0, -24.61)] {
+    for (at, want) in [(0.0, -13.98), (1.0, -24.61), (2.0, -48.19)] {
         let mut runner = Runner::<P>::new(RATE, 256);
         for &index in &rest {
             runner.params[index] = params[index].normalized(0.0);
@@ -1952,6 +1953,83 @@ pub fn the_guard_falls_as_fast_as_it_says<P: Plugin>() {
             "at {said} the halves are turned {apart:.1} degrees apart"
         );
     }
+}
+
+/// A plugin with that guard puts what it takes into the middle where it
+/// is asked to (`kit::sides_makeup`), and lets it be heard by itself. A
+/// bass on the left alone, and one that is opposite on the two sides,
+/// are at all of it as strong over both sides as they came in, with
+/// next to nothing left on the sides; at none of it, where it starts,
+/// the second is gone. Asked for alone, what is taken is what was on
+/// the sides, and nothing of the middle. The plugin's own work is taken
+/// out with Mix at nought; an instrument, which has none, is held to
+/// having the setting.
+pub fn the_guard_gives_back_what_it_takes<P: Plugin>() {
+    let Some(guard) = setting::<P>(kit::SIDES_FROM) else {
+        return;
+    };
+    let makeup = setting::<P>(kit::SIDES_MAKEUP)
+        .expect("it has the guard for bass on the sides and no makeup for what it takes");
+    let params = Spec::of::<P>().params;
+    assert_eq!(params[makeup].default, 0.0, "the makeup starts at some");
+    let Some(mix) = setting::<P>("mix") else {
+        return;
+    };
+    if P::INFO.audio_in < 2 || P::INFO.audio_out < 2 {
+        return;
+    }
+    let levels = ["output", "gain_in"].into_iter().filter_map(setting::<P>);
+    let rest: Vec<usize> = std::iter::once(mix).chain(levels).collect();
+    let n = RATE as usize;
+    // The power of the middle and of the sides over the second half.
+    let powers = |x: &[Vec<f32>]| {
+        [1.0, -1.0].map(|sign| {
+            let half = |i: usize| ((x[0][i] + sign * x[1][i]) * 0.5) as f64;
+            (n / 2..n).map(|i| half(i).powi(2)).sum::<f64>()
+        })
+    };
+    let run = |(left, right): (f32, f32), amount: f64, alone: bool| {
+        let low = |i: usize| 0.4 * (std::f32::consts::TAU * 40.0 * i as f32 / RATE).sin();
+        let input = [left, right].map(|by| (0..n).map(|i| by * low(i)).collect::<Vec<f32>>());
+        let mut runner = Runner::<P>::new(RATE, 256);
+        let scope = std::sync::Arc::new(kit::Scope::default());
+        runner.watch(scope.clone());
+        for &index in &rest {
+            runner.params[index] = params[index].normalized(0.0);
+        }
+        runner.params[guard] = params[guard].normalized(200.0);
+        runner.params[makeup] = params[makeup].normalized(amount);
+        let mut once = || {
+            // An editor asks again every second.
+            scope.hear(if alone { kit::HEARS_GUARD << 8 | 1 } else { 0 });
+            runner.render(&input, n, 256)
+        };
+        once();
+        let ([mid_in, side_in], [mid, side]) = (powers(&input), powers(&once()));
+        let db = |x: f64| 10.0 * (x / (mid_in + side_in)).max(1e-12).log10();
+        [db(mid + side), db(mid), db(side)]
+    };
+    for (stand, named) in [((1.0, 0.0), "on the left"), ((0.7, -0.7), "opposite")] {
+        let [both, _, side] = run(stand, 100.0, false);
+        assert!(
+            both.abs() < 0.5,
+            "a bass {named} is {both:.1} dB from what it was with all of it made up"
+        );
+        assert!(
+            side < -20.0,
+            "a bass {named} is still at {side:.1} dB on the sides"
+        );
+    }
+    let [both, ..] = run((0.7, -0.7), 0.0, false);
+    assert!(
+        both < -20.0,
+        "with none made up what was taken is there: {both:.1} dB"
+    );
+    let [_, mid, side] = run((1.0, 0.0), 0.0, true);
+    assert!(
+        (side + 3.01).abs() < 0.5 && mid < -60.0,
+        "what is taken, heard alone: the sides at {side:.1} dB and the middle at {mid:.1}"
+    );
 }
 
 /// Loaded through each format's own front door, it describes itself as

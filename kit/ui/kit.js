@@ -3410,6 +3410,13 @@ export const flag = (handle, opts = {}) => {
   return shell(handle, 'flag', opts, button)
 }
 
+// A choice that is a number with its unit, shown as a value's are, for
+// a menu's `says`.
+const withUnit = (text) => {
+  const [number, unit] = parts(text)
+  return [number, h('span.kit-unit', {}, ` ${unit}`)]
+}
+
 // A list as a menu, its choice written as large as a number: for more
 // choices than fit side by side.
 export const menu = (handle, opts = {}) => {
@@ -8223,24 +8230,55 @@ const stereoFigure = (name, key) => {
   }]
 }
 
-// The guard for bass on the sides as a value, with a pill under it for
-// the steeper of its two slopes (`kit::sides_slope`).
-const guardValue = (ui, guard, slope) => {
-  const at = value(guard, { ui })
-  if (!slope) return at
-  const steep = pill('Steep', false,
-    () => slope.set(slope.value > 0.5 ? 0 : 1), '.kit-steep')
-  const show = () =>
-    steep.setAttribute('aria-pressed', String(slope.value > 0.5))
-  slope.on(show)
+// The guard for bass on the sides, in a row of its own under the
+// figures: where it is, how fast it falls (`kit::sides_slope`), how much
+// of what it takes the middle gets (`kit::sides_makeup`), and the
+// headphones, for only what it takes. What is heard is never a setting:
+// it ends with the sheet, with Escape, and with the guard.
+const guardRow = (ui, guard, slope, makeup) => {
+  if (!slope && !makeup) return value(guard, { ui })
+  let heard = false
+  let saying = null
+  const hear = (on) => {
+    if (on === heard || (on && guard.plain <= 0)) return
+    heard = on
+    clearInterval(saying)
+    hearBand('guard', on ? 0 : -1)
+    if (on) {
+      saying = setInterval(() => hearBand('guard', 0), 1000)
+      window.dispatchEvent(new CustomEvent('kit-hear', { detail: 'guard' }))
+    }
+    show()
+  }
+  const ears = roundButton('ears', 'Hear what is taken', undefined,
+    HEAR_HELP)
+  ears.classList.add('kit-eq-hear')
+  clickOrHold(ears, () => heard, hear)
+  const show = () => {
+    ears.disabled = guard.plain <= 0
+    ears.setAttribute('aria-pressed', String(heard))
+  }
+  guard.on(() => {
+    if (guard.plain <= 0) hear(false)
+    show()
+  })
+  window.addEventListener('kit-hear', (event) => {
+    if (event.detail === 'guard' || !heard) return
+    // Another has asked for its own already: nothing is sent.
+    heard = false
+    clearInterval(saying)
+    show()
+  })
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') hear(false)
+  })
+  window.addEventListener('kit-panel', () => hear(false))
   show()
-  return h('div.kit-stereo-guard', {}, at, tipped(steep, (help) => ({
-    title: 'Steep',
-    text: help
-      ? 'The sides fall away below Sides from twice as fast: 24 dB an ' +
-        'octave in place of 12.'
-      : ''
-  })))
+  return h('div.kit-values.kit-stereo-guard', {},
+    value(guard, { ui }),
+    slope && menu(slope, { ui, title: 'Slope', says: withUnit }),
+    makeup && value(makeup, { ui, title: 'Makeup' }),
+    ears)
 }
 
 // The Stereo sheet: the picture of left against right, how alike the
@@ -8249,7 +8287,10 @@ const guardValue = (ui, guard, slope) => {
 // (`kit::sides_from`), and Mono, which is the listen pills' Mid by
 // another name: the middle alone is exactly what a mono speaker plays.
 const stereoPanel = (ui) => () => {
-  const { listen: heard, sides_from: guard, sides_slope: slope } = ui.p
+  const {
+    listen: heard, sides_from: guard, sides_slope: slope,
+    sides_makeup: makeup
+  } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
     stereoFigure('Leans', 'leans'),
@@ -8300,9 +8341,8 @@ const stereoPanel = (ui) => () => {
               'has just been.'
       }))))),
     h('div.kit-stereo-read', {},
-      h('div.kit-values', { style: `--count: ${guard ? 5 : 4}` },
-        figures.map(([el]) => el),
-        guard ? guardValue(ui, guard, slope) : null),
+      h('div.kit-values', {}, figures.map(([el]) => el)),
+      guard ? guardRow(ui, guard, slope, makeup) : null,
       h('div.kit-stereo-more', {}, stereoTrace(ui)),
       h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope))))
   const level = (says, db) => (db === null
@@ -10126,10 +10166,7 @@ export const equaliser = (ui, opts = {}) => {
     ring: value(chosen('q'), { ui, title: 'Ring' }),
     slope: menu(chosen('slope'), {
       ui,
-      says: (text) => {
-        const [number, unit] = parts(text)
-        return [number, h('span.kit-unit', {}, ` ${unit}`)]
-      }
+      says: withUnit
     }),
     shape: menu(chosen('shape'), { ui }),
     // Only the bands in front of what is followed can be one.

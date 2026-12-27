@@ -35,6 +35,7 @@ pub const KEY_FROM: usize = 28;
 pub const KEY_TO: usize = 29;
 pub const KEY_HEAR: usize = 30;
 pub const SLOPE: usize = 31;
+pub const SIDES_MAKEUP: usize = 32;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -284,6 +285,7 @@ impl Plugin for Stillwide {
         kit::key_to(29),
         kit::key_hear(30),
         kit::sides_slope(36),
+        kit::sides_makeup(37),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -384,7 +386,9 @@ impl Plugin for Stillwide {
         let listen = block.choice(LISTEN);
         // What is listened to, and the guard, are set and left: once
         // a block.
-        self.halves.guard(block.value(GUARD), block.on(SLOPE));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
             block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),

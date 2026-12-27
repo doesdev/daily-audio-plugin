@@ -43,6 +43,7 @@ pub const LEVEL_LINK: usize = 21;
 pub const ON: usize = 22;
 pub const GUARD: usize = 24;
 pub const SLOPE: usize = 25;
+pub const SIDES_MAKEUP: usize = 26;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -140,7 +141,7 @@ pub struct Bifilar {
     halves: MidSide,
     // The guard's corner and slope as the plugin was last started with it, when
     // a render at its best does it with no turn of phase.
-    guard_start: (f32, bool),
+    guard_start: (f32, usize),
     matcher: Match,
     gain_in: Smooth,
     mix: Smooth,
@@ -219,6 +220,7 @@ impl Plugin for Bifilar {
         kit::coil_on(29, "side_on", "Sides band", "Sides"),
         kit::sides_from(30),
         kit::sides_slope(32),
+        kit::sides_makeup(33),
     ];
 
     const METERS: &'static [Param] = &[
@@ -250,7 +252,7 @@ impl Plugin for Bifilar {
             needs: [Need::new(rate); HALVES],
             waiting: std::array::from_fn(|_| Delay::new(1)),
             halves: MidSide::new(rate),
-            guard_start: (0.0, false),
+            guard_start: (0.0, 0),
             matcher: Match::new(rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             mix: Smooth::new(1.0, EASE_MS, rate),
@@ -278,8 +280,8 @@ impl Plugin for Bifilar {
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
         let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
         self.guard_start = match best {
-            true => (at(GUARD), choice(SLOPE) > 0),
-            false => (0.0, false),
+            true => (at(GUARD), choice(SLOPE)),
+            false => (0.0, 0),
         };
     }
 
@@ -292,8 +294,8 @@ impl Plugin for Bifilar {
         let late = self.coils[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
         self.halves = MidSide::new(rate);
-        let (guard, steep) = self.guard_start;
-        self.halves.straighten(guard, steep);
+        let (guard, slope) = self.guard_start;
+        self.halves.straighten(guard, slope);
         self.matcher = Match::new(rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.mix = Smooth::new(at(MIX) / 100.0, EASE_MS, rate);
@@ -319,7 +321,9 @@ impl Plugin for Bifilar {
         let listen = block.choice(LISTEN);
         let share = block.value(SHARE) / 100.0;
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD), block.on(SLOPE));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),

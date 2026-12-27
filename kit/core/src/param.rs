@@ -279,11 +279,11 @@ pub const fn sides_from(id: u32) -> Param {
 /// The key of the guard for bass on the sides.
 pub const SIDES_FROM: &str = "sides_from";
 
-/// How fast the guard falls: what it was before there was a choice, or
-/// twice as fast. The middle is turned to match either way
+/// How fast the guard falls: what it was before there was a choice,
+/// twice as fast, or four times. The middle is turned to match either way
 /// (`kit_dsp::MidSide::guard`). Every plugin with the guard has it, and
 /// the page's place for it is beside the guard in the Stereo sheet.
-/// Two choices for good: a list is saved as how far along it is, so one
+/// Three choices for good: a list is saved as how far along it is, so one
 /// more would move what songs hold.
 pub const fn sides_slope(id: u32) -> Param {
     list(
@@ -291,7 +291,7 @@ pub const fn sides_slope(id: u32) -> Param {
         SIDES_SLOPE,
         "Sides slope",
         "Output",
-        &["12 dB/oct", "24 dB/oct"],
+        &["12 dB/oct", "24 dB/oct", "48 dB/oct"],
         0,
     )
     .about("How fast the sides fall away below Sides from")
@@ -299,6 +299,30 @@ pub const fn sides_slope(id: u32) -> Param {
 
 /// The key of how fast that guard falls.
 pub const SIDES_SLOPE: &str = "sides_slope";
+
+/// How much of the bass the guard takes from the sides is put into the
+/// middle: at 100% the bass is as strong over both speakers as it was
+/// before the guard, wherever it stood, and a bass that is opposite on
+/// the two sides, which one speaker alone would lose, is kept
+/// (`kit_dsp::MidSide::make_up`). At none, where it starts, nothing is
+/// done. Every plugin with the guard has it, and the page's place for it
+/// is beside the guard in the Stereo sheet.
+pub const fn sides_makeup(id: u32) -> Param {
+    range(
+        id,
+        SIDES_MAKEUP,
+        "Sides makeup",
+        "Output",
+        (0.0, 200.0, 0.0),
+        "%",
+    )
+    .step(1.0)
+    .decimals(0)
+    .about("How much of the bass taken from the sides goes into the middle")
+}
+
+/// The key of how much of what that guard takes the middle gets.
+pub const SIDES_MAKEUP: &str = "sides_makeup";
 
 /// For an effect with a sidechain (`Plugin::KEY_IN`): whether what it
 /// follows is its own input or the sidechain. Off by default, since a

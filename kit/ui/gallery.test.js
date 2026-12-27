@@ -649,16 +649,33 @@ test('how alike the sides are is on the glass, and its button opens Stereo', asy
     // The guard is a value like any other, and says Off at its lowest.
     assert.is(await text(tab, '[data-key="sides_from"] .kit-number'), 'Off')
 
-    // How fast it falls is one press, and says which it is at.
-    const steep = () => tab.evaluate(`(() => {
-      const el = document.querySelector('.kit-stereo .kit-steep')
-      return [el.textContent, el.getAttribute('aria-pressed')]
+    // Beside it is how fast it falls, and how much of what it takes the
+    // middle gets, none as it opens.
+    assert.is(await text(tab, '[data-key="sides_makeup"] .kit-number'), '0')
+    assert.true((await text(tab, '.kit-stereo [data-key="sides_slope"]'))
+      .includes('12'))
+
+    // What it takes can be heard alone, once it takes something: a
+    // click and it stays, and with the guard it goes.
+    const ears = '.kit-stereo-guard .kit-eq-round'
+    const ear = () => tab.evaluate(`(() => {
+      const el = document.querySelector('${ears}')
+      return [el.disabled, el.getAttribute('aria-pressed')]
     })()`)
-    assert.deepEqual(await steep(), ['Steep', 'false'])
-    await click(tab, '.kit-steep')
-    assert.deepEqual(await steep(), ['Steep', 'true'])
-    await click(tab, '.kit-steep')
-    assert.deepEqual(await steep(), ['Steep', 'false'])
+    const slid = (by) =>
+      STEPS.slide(tab, ['[data-key="sides_from"] .kit-scrub', by])
+    const asked = async () => (await posted(tab)).filter(({ type }) =>
+      type === 'hear').at(-1)
+    assert.deepEqual(await ear(), [true, 'false'])
+    await slid(49)
+    assert.deepEqual(await ear(), [false, 'false'])
+    await click(tab, ears)
+    assert.deepEqual(await ear(), [false, 'true'])
+    assert.is((await asked()).set, 'guard')
+    assert.is((await asked()).band, 1)
+    await slid(-400)
+    assert.deepEqual(await ear(), [true, 'false'])
+    assert.is((await asked()).band, null)
 
     // Mono is the listen pills' Mid by another name, both ways.
     const heard = `[...document.querySelectorAll('.kit-listen .kit-option')]
@@ -1053,7 +1070,8 @@ test('the guard is put where the bass on the sides is seen to be', async (assert
     assert.true((await tab.evaluate(label)).includes('Sides from: 120 Hz'))
 
     // How fast it falls is told with it.
-    await click(tab, '.kit-steep')
+    await click(tab, '.kit-stereo [data-key="sides_slope"] .kit-chooser')
+    await tab.evaluate('document.activeElement.nextElementSibling.click()')
     assert.true((await tab.evaluate(label)).includes('120 Hz, 24 dB/oct'))
   })
 })

@@ -128,7 +128,7 @@ The round button before the line opens the Stereo sheet. Its picture draws left 
 
 ![The Stereo sheet](images/stereo.png)
 
-**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all. **Steep**, under it in the Stereo sheet, which a host lists as **Sides slope**, has the sides fall away twice as fast, 24 dB an octave in place of 12: less of the bass is left on them below that pitch, and less is taken from what is just above it.
+**Sides from** keeps bass in the middle. Below the frequency you set, up to 300 Hz, the sides are taken away and the middle is left at its full level. At its lowest it reads Off and does nothing at all. Three more things are beside it in the Stereo sheet. **Sides slope** is how fast the sides fall away: 12 dB an octave, 24, or 48, and the steeper it is the less bass is left on them below that pitch and the less is taken from what is just above it. **Sides makeup**, Makeup in the sheet, puts what the sides lose into the middle: at 100% the bass is as strong over both speakers as it was, wherever it stood, and a bass that is opposite on the two sides, which one speaker alone would lose, is kept. At 0% what is taken is gone. The headphones beside it play only what is taken from the sides: a click and it stays, or hold them for a quick listen. It is never part of the sound you save or render.
 
 ### The tube window
 

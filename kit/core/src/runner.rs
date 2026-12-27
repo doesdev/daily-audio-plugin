@@ -259,6 +259,13 @@ impl Block<'_> {
         (which == own && band >= 1).then(|| band - 1)
     }
 
+    /// Whether the editor wants to hear only what the guard for bass on
+    /// the sides takes from them, for `kit_dsp::MidSide::make_up`.
+    /// Never a setting (`Scope::hear`).
+    pub fn hearing_guard(&self) -> bool {
+        (self.hearing >> 8) & 0xff == HEARS_GUARD
+    }
+
     /// Whether what the editor wants heard is not the sound round
     /// that band but only what the band adds or takes away, for
     /// `kit_dsp::Eq::hear_how`.
@@ -495,6 +502,9 @@ pub const HEARS_MIX: u32 = 4;
 /// And for the bands in front of what a plugin follows. One of them
 /// asked for turns Hear on for as long, since it is played by it.
 pub const HEARS_KEY: u32 = 5;
+/// And for what the guard for bass on the sides takes from them, which
+/// has no bands: any band asked for is all of it.
+pub const HEARS_GUARD: u32 = 6;
 /// Put with the Mix's, only what is changed is wanted: of the band, or of the
 /// whole sound where no band is asked for.
 pub const HEARS_CHANGE: u32 = 0x1_0000;

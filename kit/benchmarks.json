@@ -1274,10 +1274,10 @@
           "source": "https://www.toneprojects.com/basslane-pro.html"
         }
       ],
-      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12 dB an octave, or at 24 with Steep under it pressed, and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Off at its lowest, and then the very samples pass. In a render at its best it is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host.",
-      "verdict": "under",
-      "gap": "Two slopes, 12 and 24 dB an octave, where Pro-Q cuts as steeply as is asked. The bass the sides lose is not made up in the middle, as Midside and Basslane Pro do, and what is taken off cannot be heard alone.",
-      "next": "A makeup for what the middle does not get, and a way to hear what is taken.",
+      "ours": "Sides from, in the Stereo sheet of every plugin with the listen pills: below the corner, up to 300 Hz, the sides fall at 12, 24 or 48 dB an octave (Sides slope), and the middle keeps its whole level and is given the same turn of phase, so above the corner the two halves differ in nothing and nothing leaks between left and right. Sides makeup puts what is taken into the middle, from none to twice, a quarter of a turn from what is there, so that the two add as powers do: at 100% a bass on one side, leaning, or opposite on the two is as strong over both speakers as it was, within a quarter of a dB of what the slope allows, with no gain that follows the sound, and a bass that would cancel in mono is kept. Headphones beside it play only what is taken. Off at its lowest, and then the very samples pass. In a render at its best the guard is done with no turn of phase at all, the same gain and the middle untouched, at the price of latency told to the host; the makeup keeps its own turn there.",
+      "verdict": "meets",
+      "gap": "The bass on the sides is taken away and not only turned down, where Midside has a strength, and the corner goes to 300 Hz where Midside's and Pro-Q's go anywhere. Round the corner itself all of it made up is up to 3 dB short for a bass that was wholly opposite, 1.2 dB for one on one side. Nobody has heard the makeup.",
+      "next": null,
       "looked": "2026-12-26",
       "proof": [
         "a_guard_that_guards_nothing_is_caught",
@@ -1286,10 +1286,17 @@
         "straightened_the_guard_takes_the_same_from_the_sides_and_turns_nothing",
         "a_render_at_its_best_that_turns_the_middle_is_caught",
         "the_sides_lose_their_low_end_and_the_picture_does_not_turn",
-        "the_steeper_guard_falls_24_db_an_octave_and_the_picture_does_not_turn",
+        "the_steeper_guards_fall_24_and_48_db_an_octave_and_the_picture_does_not_turn",
         "changing_the_slope_while_it_plays_makes_no_step",
         "a_steeper_slope_that_is_no_steeper_is_caught",
-        "a_steeper_slope_that_turns_one_half_alone_is_caught"
+        "a_steeper_slope_that_turns_one_half_alone_is_caught",
+        "made_up_the_bass_is_as_strong_as_it_was_wherever_it_stood",
+        "made_up_none_of_it_leaves_the_very_samples",
+        "what_the_guard_takes_can_be_heard_by_itself",
+        "making_up_and_hearing_what_is_taken_come_and_go_without_a_step",
+        "a_makeup_that_adds_nothing_is_caught",
+        "a_makeup_that_falls_in_with_the_middle_is_caught",
+        "a_guard_whose_taking_cannot_be_heard_is_caught"
       ]
     },
     {
