@@ -1335,6 +1335,9 @@ export const reduce = (state, msg) => {
       opens: msg.opens === undefined ? state.opens : msg.opens
     }
   }
+  if (msg.type === 'host-menu') {
+    return { ...state, hostMenu: { id: msg.id, items: msg.items } }
+  }
   if (msg.type === 'host-presets') return { ...state, hostFiles: msg.list }
   if (msg.type === 'preset-refused') {
     return { ...state, refused: (state.refused ?? 0) + 1 }
@@ -2180,6 +2183,8 @@ export const ICONS = {
   blank: '',
   // Three dots: what else can be done to a row.
   more: 'M5 10h.01M10 10h.01M15 10h.01',
+  tick: 'M4.5 10.5l3.5 3.5 7.5-8',
+  none: '',
   close: 'M5.5 5.5l9 9M14.5 5.5l-9 9',
   type: 'M4 15.5h12M6 12l1-3.5 6-6 2.5 2.5-6 6z',
   reset: 'M5 10a5 5 0 1 0 1.6-3.7M5 3.5v3h3',
@@ -3264,12 +3269,15 @@ const pasteValue = (handle) => {
 // `first` is the item it opens on, where one of them is the one
 // chosen now. A list longer than the window keeps inside it and
 // scrolls.
-const popup = (items, [x, y], first = 0) => {
+// `closed` is called as it goes, whichever way it went. More may be
+// put under what is there with `more`, below a line.
+const popup = (items, [x, y], first = 0, closed = () => {}) => {
   const app = document.getElementById('app')
   const close = () => {
     menu.remove()
     window.removeEventListener('pointerdown', away, true)
     window.removeEventListener('keydown', escape, true)
+    closed()
   }
   const away = (event) => { if (!menu.contains(event.target)) close() }
   const escape = (event) => {
@@ -3291,6 +3299,18 @@ const popup = (items, [x, y], first = 0) => {
   const mostTop = app.clientHeight - menu.offsetHeight - 8
   menu.style.left = `${Math.max(8, Math.min(left, mostLeft))}px`
   menu.style.top = `${Math.max(8, Math.min(top, mostTop))}px`
+  menu.more = (title, rows) => {
+    menu.append(h('div.kit-pop-line', { role: 'separator' }, title),
+      ...rows.map(({ name, can, on, run }) => h('button', {
+        type: 'button',
+        role: on ? 'menuitemcheckbox' : 'menuitem',
+        'aria-checked': on ? 'true' : null,
+        disabled: !can,
+        onclick: () => { run(); close() }
+      }, icon(on ? 'tick' : 'none'), h('span', {}, name))))
+    const room = app.clientHeight - menu.offsetHeight - 8
+    menu.style.top = `${Math.max(8, Math.min(top, room))}px`
+  }
   window.addEventListener('pointerdown', away, true)
   window.addEventListener('keydown', escape, true)
   const all = [...menu.querySelectorAll('button')]
@@ -3307,7 +3327,22 @@ const settingMenu = (handle, type, ui, at) => {
   const learn = hosts?.store.get().learn
   const cc = learn?.map[row.id]
   const waiting = learn?.waiting === row.id
-  return popup([
+  // What the host has of its own for it comes a moment later, if it
+  // has any, and is let go of again with the menu.
+  let offered = false
+  const stop = hosts?.store.on((state, prev) => {
+    const told = state.hostMenu
+    if (told === prev.hostMenu || told.id !== row.id || !told.items.length) {
+      return
+    }
+    if (offered) return
+    offered = true
+    menu.more('From the host', told.items.map((one, nth) => ({
+      ...one,
+      run: () => { offered = false; post({ type: 'host-do', nth }) }
+    })))
+  })
+  const menu = popup([
     type && ['Type a value', 'type', 'Enter', () => type()],
     [`Return to ${describe(row, row.default)}`, 'reset', 'Del',
       () => handle.set(row.default)],
@@ -3321,7 +3356,12 @@ const settingMenu = (handle, type, ui, at) => {
     learn && cc != null && [`Forget controller ${cc}`, 'close', '',
       () => post({ type: 'forget', id: row.id })],
     hosts && linkItem(ui, row.title, [handle])
-  ], at)
+  ], at, 0, () => {
+    stop?.()
+    if (offered) post({ type: 'host-menu', id: null })
+  })
+  if (hosts) post({ type: 'host-menu', id: row.id })
+  return menu
 }
 
 // ---- presets: the plugin's own, and the person's, kept by the page
@@ -4215,14 +4255,14 @@ const qualityRows = (ui, kept) => {
   const choose = (handle) => [
     handle.row.title, QUALITY_NOTES[handle.row.key], handle.row.choices,
     handle.row.choices[handle.plain],
-    (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick)))
+    (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick))),
+    // The first of them says whose these are: the rows above are for
+    // every plugin, and these are this one's.
+    handle === handles[0] ? `${ui.name}, saved with the project` : null,
+    handle
   ]
-  // The first of them says whose these are: the rows above are for
-  // every plugin, and these are this one's.
-  const [first, ...rest] = handles.map(choose)
   return [
-    [...first, `${ui.name}, saved with the project`],
-    ...rest,
+    ...handles.map(choose),
     ['Keep as default', 'New and open instances',
       Object.values(reaches),
       kept.at === stands() ? reaches[kept.reach] : null,
@@ -4301,14 +4341,20 @@ const settingsPanel = (ui) => () => {
         }
       }, name)))
     body.replaceChildren(...tabs()[at][1].flatMap(
-      ([name, note, options, now, pick, head]) => [
+      ([name, note, options, now, pick, head, handle]) => [
         head ? h('div.kit-prefs-head', {}, head) : null,
-        row(name, note, options, now, pick)
+        row(name, note, options, now, pick, handle)
       ].filter(Boolean)), ...left())
   }
-  const row = (name, note, options, now, pick) =>
+  const row = (name, note, options, now, pick, handle) =>
     h('div.kit-prefs-row', {
-      'data-setting': name.toLowerCase().replaceAll(' ', '-')
+      'data-setting': name.toLowerCase().replaceAll(' ', '-'),
+      // One that is a setting has a setting's menu.
+      oncontextmenu: (event) => {
+        if (!handle) return
+        event.preventDefault()
+        settingMenu(handle, null, ui, [event.clientX, event.clientY])
+      }
     },
     h('span.kit-prefs-name', {}, name, h('small', {}, note)),
     h('div.kit-options', { role: 'group', 'aria-label': name },
@@ -4317,6 +4363,15 @@ const settingsPanel = (ui) => () => {
         draw()
       }))))
   draw()
+  // So does one changed from its menu, by the host, or by an undo.
+  const stands = () => qualityRows(ui, kept).map((row) => row[3]).join()
+  let stood = stands()
+  const stop = ui.store.on(() => {
+    if (!body.isConnected) return stop()
+    if (stands() === stood) return
+    stood = stands()
+    draw()
+  })
   // A choice made in another editor shows here while this is open.
   const follow = () => (body.isConnected
     ? draw()

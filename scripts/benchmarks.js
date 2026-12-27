@@ -223,6 +223,7 @@ const RUST = [
   'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs',
   'kit/dsp/src/dither.rs', 'kit/dsp/src/frames.rs', 'kit/dsp/src/partials.rs',
   'kit/dsp/src/habit.rs', 'kit/core/src/round.rs',
+  'kit/clap/src/menu.rs', 'kit/vst3/src/menu.rs', 'kit/webui/src/hosted.rs',
   'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs', 'kit/webui/src/sizes.rs',
   'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs'
 ]

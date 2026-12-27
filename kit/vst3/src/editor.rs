@@ -154,6 +154,12 @@ impl Editor {
             panel.hear(kit_webui::feed::learner(self.spec, scope));
         }
 
+        panel.host_menu(Box::new(crate::menu::Menu::new(
+            self.spec,
+            self.handler.clone(),
+            self.me.get(),
+        )));
+
         *self.panel.borrow_mut() = Some(panel);
         Some(())
     }

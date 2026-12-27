@@ -247,6 +247,7 @@ unsafe extern "C" fn set_parent(plugin: *const clap_plugin, window: *const clap_
         panel.feed(kit_webui::feed::live(core.spec, scope.clone()));
         panel.side(scope.clone());
         panel.hear(kit_webui::feed::learner(core.spec, scope));
+        panel.host_menu(Box::new(crate::menu::Menu::of(core)));
     }
     gui.panel.is_some()
 }

@@ -13,6 +13,8 @@ mod controller;
 #[cfg(windows)]
 mod editor;
 mod events;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod menu;
 mod processor;
 mod strings;
 pub mod testing;

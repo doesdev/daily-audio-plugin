@@ -10,7 +10,7 @@ All of these were mended the same day: a core thrown off by a change of rate, le
 
 ## A day or less, and met every day
 
-Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, and a preset of one's own to open with. Left:
+Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, a preset of one's own to open with, and the host's own items in a setting's menu. Left:
 
 1. Tags on presets (`presets`).
 

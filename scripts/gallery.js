@@ -575,6 +575,21 @@ export const SCENES = [
     ]
   },
   { name: 'menu', steps: [['menu', `${DRIVE} .kit-scrub`]] },
+  {
+    name: 'menu-hosted',
+    steps: [
+      ['menu', `${DRIVE} .kit-scrub`],
+      ['tell', {
+        type: 'host-menu',
+        id: 0,
+        items: [
+          { name: 'Show the automation of Drive', can: true, on: false },
+          { name: 'Quick control: slot 1', can: true, on: true },
+          { name: 'Remove from quick controls', can: false, on: false }
+        ]
+      }]
+    ]
+  },
   // What a setting says of itself: a list bound to a controller, a
   // number waiting for one, and the header's own two.
   {

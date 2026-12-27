@@ -917,6 +917,18 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--g-soft);
 }
 
+/* What the host offers for a setting, under what we do. */
+.kit-pop-line {
+  flex: none;
+  margin: 6px 12px 0;
+  padding: 10px 0 4px;
+  border-top: 1px solid color-mix(in srgb, var(--g-soft) 30%, transparent);
+  color: var(--g-soft);
+  font-size: 12px;
+}
+
+.kit-pop button:disabled { opacity: 0.4; background: transparent; }
+
 /* ---- panels over the sheet */
 
 .kit-sheet[data-panel] > :not(.kit-panel) { display: none; }

@@ -278,6 +278,29 @@ test('input and output are one knob, linked until parted', async (assert) => {
   })
 })
 
+test('a row of a plugin\'s quality has the menu every setting has', async (assert) => {
+  const row = '[data-setting="oversampling"]'
+  const item = (name) => ({ sel: '.kit-pop button', text: name })
+  const pressed = `document.querySelector(
+    '${row} .kit-option[aria-pressed="true"]').textContent`
+  const own = ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }]
+  await onGallery('main', [['click', '.kit-settings'], own], async (tab) => {
+    await click(tab, { sel: `${row} .kit-option`, text: '4x' })
+    assert.is(await tab.evaluate(pressed), '4x')
+
+    // The row shows what its menu did.
+    await STEPS.menu(tab, [row])
+    await click(tab, item('Return to Auto'))
+    assert.is(await tab.evaluate(pressed), 'Auto')
+    assert.deepEqual((await posted(tab)).filter(({ type }) =>
+      type === 'host-menu'), [{ type: 'host-menu', id: 40 }])
+
+    // What is no setting of the host's has none.
+    await STEPS.menu(tab, ['[data-setting="keep-as-default"]'])
+    assert.false(await has(tab, '.kit-pop'))
+  })
+})
+
 test('quality is the plugin\'s own, and can be kept as the default', async (assert) => {
   const pick = (row, name) => ({
     sel: `[data-setting="${row}"] .kit-option`, text: name
@@ -1703,6 +1726,46 @@ test('a setting learns a controller from its menu, and says so', async (assert) 
     await STEPS.menu(tab, [`${key('drive')} .kit-scrub`])
     await click(tab, item('Forget controller 74'))
     assert.deepEqual((await posted(tab)).at(-1), { type: 'forget', id: 0 })
+  })
+})
+
+test('what the host offers for a setting is in its menu, and is done by it', async (assert) => {
+  const DRIVE = `${key('drive')} .kit-scrub`
+  const item = (name) => ({ sel: '.kit-pop button', text: name })
+  const ours = (all) => all.filter(({ type }) => /^host-/.test(type))
+  const told = (id, names) => ['tell', {
+    type: 'host-menu',
+    id,
+    items: names.map((name, at) => ({ name, can: at !== 1, on: at === 2 }))
+  }]
+  const NAMES = ['Show the lane', 'Remove', 'Slot 1']
+  await onGallery('main', [['menu', DRIVE]], async (tab) => {
+    const line = '.kit-pop-line'
+    assert.deepEqual(ours(await posted(tab)), [{ type: 'host-menu', id: 0 }])
+    // A host with nothing to offer leaves the menu as it is, and so
+    // does an answer about another setting.
+    await STEPS.tell(tab, told(0, []).slice(1))
+    await STEPS.tell(tab, told(1, NAMES).slice(1))
+    assert.false(await has(tab, line))
+
+    await STEPS.tell(tab, told(0, NAMES).slice(1))
+    assert.is(await text(tab, line), 'From the host')
+    assert.deepEqual(await tab.evaluate(`[...document.querySelectorAll(
+      '.kit-pop-line ~ button')].map((el) => [el.textContent, el.disabled,
+        el.ariaChecked])`),
+    [['Show the lane', false, null], ['Remove', true, null],
+      ['Slot 1', false, 'true']])
+    await click(tab, item('Slot 1'))
+    assert.deepEqual(ours(await posted(tab)).at(-1), { type: 'host-do', nth: 2 })
+    assert.false(await has(tab, '.kit-pop'))
+
+    // Put away with nothing chosen, the host has its menu back.
+    await STEPS.menu(tab, [DRIVE])
+    await STEPS.tell(tab, told(0, NAMES).slice(1))
+    await STEPS.key(tab, ['Escape'])
+    assert.deepEqual(ours(await posted(tab)).at(-1),
+      { type: 'host-menu', id: null })
+    assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
 

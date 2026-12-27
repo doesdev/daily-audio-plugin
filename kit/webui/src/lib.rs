@@ -13,6 +13,7 @@ pub mod docs;
 #[cfg(windows)]
 mod drag;
 pub mod feed;
+pub mod hosted;
 #[cfg(windows)]
 mod knock;
 pub mod listed;

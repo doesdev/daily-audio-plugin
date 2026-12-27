@@ -100,7 +100,7 @@ impl Core {
         self.shared.scope().links.set_track(&name.to_string_lossy());
     }
 
-    fn host_extension<T>(&self, id: &CStr) -> Option<(&clap_host, &T)> {
+    pub fn host_extension<T>(&self, id: &CStr) -> Option<(&clap_host, &T)> {
         let host = unsafe { self.host.as_ref() }?;
         let get = host.get_extension?;
         let ext = unsafe { get(host, id.as_ptr()) } as *const T;

@@ -7,6 +7,7 @@ use crate::carried::{self, Shelves};
 use crate::choices::{Choice, Choices};
 use crate::drag;
 use crate::feed::{Feed, Hear, ScopeLink, said};
+use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
 use crate::window::{self, Hwnd};
@@ -62,6 +63,10 @@ struct Link {
     side: RefCell<Option<ScopeLink>>,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
+    // The host's own menu for a setting, and what the page has asked
+    // of it, done on the timer: a host may open windows of its own.
+    menu: RefCell<Option<Box<dyn HostMenu>>>,
+    wishes: RefCell<Vec<Wish>>,
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
@@ -135,6 +140,20 @@ impl Link {
         });
     }
 
+    // Asks the host what the page has wished of its menu.
+    fn wish(&self) {
+        let wishes = std::mem::take(&mut *self.wishes.borrow_mut());
+        for wish in wishes {
+            let told = match self.menu.borrow().as_ref() {
+                Some(menu) => hosted::grant(&self.spec, menu.as_ref(), wish),
+                None => None,
+            };
+            if let Some(told) = told {
+                self.send(&told);
+            }
+        }
+    }
+
     // Keeps the size the window was given, once it has stood at it, or
     // at once as it shuts.
     fn keep_size(&self, at_once: bool) {
@@ -153,6 +172,7 @@ impl Link {
 
     fn tick(&self) {
         self.answer();
+        self.wish();
         self.keep_size(false);
         (self.pull)();
         let now: Vec<f64> = self.values.iter().map(Cell::get).collect();
@@ -290,6 +310,8 @@ impl Panel {
             feed: RefCell::new(None),
             side: RefCell::new(None),
             hear: RefCell::new(None),
+            menu: RefCell::new(None),
+            wishes: RefCell::default(),
             choices: Choices::installed(spec.themes),
             sized: RefCell::new(None),
             shelf: Shelf::installed(spec, adopt),
@@ -325,6 +347,10 @@ impl Panel {
                     .is_some_and(|hear| hear(req.body()));
                 let heard = heard || link.shelf.hear(req.body());
                 if heard || link.choices.hear(req.body()) || link.give(req.body()) {
+                    return;
+                }
+                if let Some(wish) = hosted::wish(&link.spec, req.body()) {
+                    link.wishes.borrow_mut().push(wish);
                     return;
                 }
                 // A page a product brings is scaled from here, whole.
@@ -368,6 +394,11 @@ impl Panel {
     /// it asks of the window done, by the way to it that `link` holds.
     pub fn side(&self, link: ScopeLink) {
         *self.link.side.borrow_mut() = Some(link);
+    }
+
+    /// Has the host's own items for a setting read and run by `menu`.
+    pub fn host_menu(&self, menu: Box<dyn HostMenu>) {
+        *self.link.menu.borrow_mut() = Some(menu);
     }
 
     /// Has `hear` offered each message from the page first.
