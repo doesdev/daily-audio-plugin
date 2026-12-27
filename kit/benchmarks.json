@@ -541,11 +541,12 @@
           "source": "https://www.edmprod.com/serum-2-guide/"
         }
       ],
-      "ours": "A tab a group, each tab a small live chart of its first six values, so what is on another tab is still in view.",
+      "ours": "A tab a group, each tab a small live chart of its first six values, so what is on another tab is still in view. The page is told which is open, so its picture can go with it.",
       "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [
-        "groups show one at a time, and every group's values in its tab"
+        "groups show one at a time, and every group's values in its tab",
+        "a page is told which group is shown, the first one too"
       ]
     },
     {

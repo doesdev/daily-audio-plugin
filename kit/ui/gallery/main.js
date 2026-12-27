@@ -192,7 +192,10 @@ const PAGES = {
         { name: 'Shape', handles: pick(ui, 'drive tone mix output') },
         { name: 'Filter', handles: pick(ui, 'cutoff resonance low high') },
         { name: 'Stereo', handles: pick(ui, 'mid side left right') }
-      ], { start: 1 }),
+      ], {
+        start: 1,
+        shown: (name) => { document.body.dataset.shown = name }
+      }),
       foot(ui))
   ],
   pairs: (ui) => [

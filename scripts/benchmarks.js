@@ -234,6 +234,7 @@ const RUST = [
   'kit/probe/src/sweep.rs', 'kit/probe/src/tones.rs',
   'kit/probe/src/scan.rs',
   'kit/dsp/src/oversample.rs', 'kit/hold/tests/held.rs',
+  'kit/hold/tests/leaving.rs', 'kit/hold/src/runs.rs',
   'kit/core/src/defaults.rs', 'kit/dsp/src/smooth.rs',
   'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs',
   'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',

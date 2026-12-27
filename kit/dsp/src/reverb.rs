@@ -580,6 +580,16 @@ const ECHOES_AFTER: usize = 2;
 const NEAR_ECHOES: f32 = 1.4;
 const NEAR_ROOM: f32 = 0.2;
 const NEAR_EASE: f32 = 0.001;
+
+// A level a step nearer to where it is going, and there once a step is
+// less than it can be told apart by.
+fn nearer(now: f32, want: f32) -> f32 {
+    let next = now + (want - now) * NEAR_EASE;
+    match next == now || (want - next).abs() < 1e-5 {
+        true => want,
+        false => next,
+    }
+}
 /// The loudest a room's walls are put, against what they would be.
 pub const MOST_WALLS: f32 = 4.0;
 // How far a bell reaches, against the ways to its two neighbours taken
@@ -1914,10 +1924,7 @@ impl Reverb {
         let level = (2.0 / N as f32).sqrt();
         if self.near != self.near_want {
             for (now, want) in self.near.iter_mut().zip(self.near_want) {
-                *now += (want - *now) * NEAR_EASE;
-                if (want - *now).abs() < 1e-5 {
-                    *now = want;
-                }
+                *now = nearer(*now, want);
             }
         }
         // Far off there is the room alone, and it is what it is to
@@ -1968,10 +1975,7 @@ impl Reverb {
             return [0.0; 2];
         }
         if self.walls != self.walls_want {
-            self.walls += (self.walls_want - self.walls) * NEAR_EASE;
-            if (self.walls_want - self.walls).abs() < 1e-5 {
-                self.walls = self.walls_want;
-            }
+            self.walls = nearer(self.walls, self.walls_want);
         }
         let level = self.walls;
         self.early.next(left, right).map(|x| x * level)
@@ -4222,6 +4226,26 @@ mod tests {
                     );
                     assert_eq!(bank.len, bank.want);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn a_moved_level_of_the_walls_or_the_echoes_gets_to_where_it_was_sent() {
+        for rate in [44_100.0f32, 48_000.0, 192_000.0] {
+            let mut reverb = Reverb::new(rate);
+            for (walls, distance) in [(4.0, 0.3), (1.0, 0.0), (0.063, 0.77), (3.1, 1.0)] {
+                reverb.set(&Room {
+                    walls,
+                    distance,
+                    shape: Some(Shape::Box),
+                    ..Room::default()
+                });
+                (0..rate as usize).for_each(|_| {
+                    reverb.next(0.0, 0.0);
+                });
+                assert_eq!(reverb.walls, walls, "{rate}: walls");
+                assert_eq!(reverb.near, reverb.near_want, "{rate}: echoes");
             }
         }
     }
