@@ -19,6 +19,7 @@ pub mod defaults;
 pub mod denormal;
 mod eq;
 pub mod everywhere;
+pub mod glance;
 mod home;
 mod keep;
 mod learn;

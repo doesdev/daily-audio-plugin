@@ -168,6 +168,9 @@ const at = async (tab, spec) => {
   return point
 }
 
+const settles = `new Promise((done) => requestAnimationFrame(() =>
+  requestAnimationFrame(() => setTimeout(done, 20))))`
+
 const mouse = (tab, type, point, button = 'left') =>
   tab.send('Input.dispatchMouseEvent', {
     type, ...point, button, buttons: button === 'left' ? 1 : 0, clickCount: 1
@@ -378,6 +381,9 @@ export const STEPS = {
     await mouse(tab, 'mouseMoved', point, 'none')
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseReleased', point)
+    // The page's own header is back, and fits its tools again a frame
+    // later: what is pressed next is found where it then is.
+    if (spec === '.kit-back') await tab.evaluate(settles)
   },
   // Press on an element, move `dy` pixels up, and let go.
   drag: async (tab, [spec, dy]) => {

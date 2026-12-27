@@ -310,6 +310,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
                 "keeps": peer.keeps,
                 "called": peer.called,
                 "order": peer.order,
+                "colour": peer.colour.map(|rgb| format!("#{rgb:06x}")),
                 "keys": keys,
             })
         })
@@ -386,6 +387,12 @@ pub fn others(news: &[kit::others::News]) -> String {
             }
             if let Some(levels) = &one.levels {
                 said["levels"] = json!(levels);
+            }
+            // In two halves, as they are drawn; whole numbers.
+            if let Some(heard) = &one.heard {
+                let whole: Vec<i64> = heard.iter().map(|db| *db as i64).collect();
+                let (came, went) = whole.split_at(whole.len() / 2);
+                said["heard"] = json!([came, went]);
             }
             said
         })

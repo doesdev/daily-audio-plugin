@@ -3346,6 +3346,7 @@ export const ICONS = {
   ears: 'M4.5 12v-2a5.5 5.5 0 0 1 11 0v2M4.5 11.5h1.6v4H5.3a.8.8 0 0 1-.8-.8Z' +
     'M15.5 11.5h-1.6v4h.8a.8.8 0 0 0 .8-.8Z',
   chevron: 'M6 8l4 4 4-4',
+  pin: 'M7.500 4.500h5M8.500 4.500v4.500L6 11.500h8L11.500 9V4.500M10 11.500V16',
   star: 'M10 4.1l1.9 3.9 4.3.6-3.1 3 .7 4.3-3.8-2-3.8 2 .7-4.3-3.1-3 4.3-.6Z',
   home: 'M4.8 9 10 4.5l5.2 4.5v6.5H4.8z',
   prev: 'M12.5 5 7.5 10l5 5',
@@ -5715,12 +5716,139 @@ export const groupsOf = ({ rows, own }, name) => {
   return [...by].map(([title, ats]) => ({ title, ats }))
 }
 
+// Every band of the equalisers in one, as they stand: `at(key)` is where
+// a setting of its is, in its own units, and null for one it has not.
+// What it does to a pitch is all of them together, wherever each is.
+export const bandsIn = (at) => ['eq', 'pre', 'post'].flatMap((set) =>
+  Array.from({ length: 24 }, (_, n) => `${set}${n + 1}_`)
+    .filter((key) => at(`${key}on`) === 1 && at(`${key}bypass`) !== 1)
+    .map((key) => ({
+      on: true,
+      shape: at(`${key}shape`),
+      hz: at(`${key}hz`),
+      gain: at(`${key}gain`),
+      q: at(`${key}q`),
+      slope: (at(`${key}slope`) + 1) * 6,
+      place: at(`${key}place`) ?? 0
+    })))
+
+// The pitch each step of what is heard of another is at: 25 Hz and up
+// by thirds of an octave, as the kit reads it (`kit::glance`).
+export const glanceHz = (step) => 25 * 2 ** (step / 3)
+const GLANCE_STEPS = 30
+const GLANCE_LOW = -78
+
+// The picture of one in its row: what comes out of it, filled, what
+// went in, dashed, and over them the curve of its equaliser where it
+// has one. `show(one)` draws it from what has been told of it.
+const glanced = (label) => {
+  const canvas = h('canvas')
+  const el = h('div.kit-glance', {
+    role: 'img', 'aria-label': `How ${label} sounds`
+  }, canvas)
+  const show = ({ rows, values, heard = [] }) => {
+    const [width, height] = [canvas.clientWidth, canvas.clientHeight]
+    if (!width || !height) return
+    const zoom = Number(homeEl()?.style.zoom) || 1
+    const density = (window.devicePixelRatio || 1) * zoom
+    canvas.width = Math.round(width * density)
+    canvas.height = Math.round(height * density)
+    const ctx = canvas.getContext('2d')
+    ctx.setTransform(density, 0, 0, density, 0, 0)
+    const { ink, soft, line } = inkOf(el)
+    const across = (step) => width * step / (GLANCE_STEPS - 1)
+    const down = (db) => height * (1 - clamp(1 - db / GLANCE_LOW))
+    const [came = [], went = []] = heard
+    const trace = (levels) => levels.forEach((db, i) =>
+      ctx.lineTo(across(i), down(db)))
+    ctx.fillStyle = soft
+    ctx.globalAlpha = 0.5
+    ctx.beginPath()
+    ctx.moveTo(0, height)
+    trace(went)
+    ctx.lineTo(width, height)
+    ctx.fill()
+    ctx.globalAlpha = 1
+    ctx.lineWidth = 1
+    ctx.strokeStyle = soft
+    ctx.setLineDash([2, 2])
+    ctx.beginPath()
+    trace(came)
+    ctx.stroke()
+    ctx.setLineDash([])
+    ctx.strokeStyle = line
+    ctx.beginPath()
+    ctx.moveTo(0, height - 0.5)
+    ctx.lineTo(width, height - 0.5)
+    ctx.stroke()
+    const by = new Map(rows.map((row, at) => [row.key, at]))
+    const bands = bandsIn((key) => by.has(key)
+      ? plainOf(rows[by.get(key)], values[by.get(key)] ?? 0)
+      : null)
+    el.toggleAttribute('data-curve', bands.length > 0)
+    if (!bands.length) return
+    // Fifteen dB either way, past which it runs along the edge.
+    const curve = followedDb(bands)
+    const steps = Math.max(2, Math.round(width / 2))
+    ctx.strokeStyle = ink
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    for (let i = 0; i <= steps; i++) {
+      const db = curve(glanceHz((GLANCE_STEPS - 1) * i / steps))
+      ctx.lineTo(width * i / steps, 1 +
+        (height - 2) * (1 - clamp(db / 30 + 0.5)))
+    }
+    ctx.stroke()
+  }
+  return Object.assign(helped(el, 'How it sounds',
+    'What comes out of it, filled, over what goes in, dashed, low notes on ' +
+    'the left. The line is its equaliser, where it has one.'), { show })
+}
+
+// Those a person has pinned, by the names they go by, and the sets of
+// them they have kept. Kept for every plugin and every song: a name is
+// a track's and a plugin's, so a set of drums is found in the next song
+// that calls them the same.
+const PINS_KEY = 'kit-pins'
+export const pinsFrom = (text) => {
+  const names = (list) => Array.isArray(list)
+    ? [...new Set(list.filter((name) => typeof name === 'string'))]
+    : []
+  try {
+    const { pins, only, sets } = JSON.parse(text) ?? {}
+    return {
+      pins: names(pins),
+      only: only === true,
+      sets: Object.fromEntries(Object.entries(sets ?? {})
+        .map(([name, list]) => [name, names(list)]))
+    }
+  } catch { return { pins: [], only: false, sets: {} } }
+}
+const samePins = (a, b) =>
+  a.length === b.length && a.every((name) => b.includes(name))
+// What is pinned once `label` has been pressed: with Shift all there
+// are from the last one pressed to it, with Alt it alone.
+export const pinned = (pins, shown, label, { from, range, alone } = {}) => {
+  if (alone) return samePins(pins, [label]) ? [] : [label]
+  const [a, b] = [shown.indexOf(from), shown.indexOf(label)]
+  if (range && a >= 0) {
+    const run = shown.slice(Math.min(a, b), Math.max(a, b) + 1)
+    return [...new Set([...pins, ...run])]
+  }
+  return pins.includes(label)
+    ? pins.filter((name) => name !== label)
+    : [...pins, label]
+}
+
 // How often the host is told that they are still being looked at, how
 // long one moved here is where it was put whatever is still told of it,
 // and how long one may take to answer before it is said not to.
 const WATCHES_MS = 1000
 const PUT_MS = 500
 const ANSWERS_MS = 3000
+// Under how wide a page a row has room for two of its settings and not
+// four.
+const OTHERS_NARROW = 700
 
 // A setting as small as a name and its number, with the line under
 // them, for a row that holds several. Worked as a value is.
@@ -5764,6 +5892,13 @@ const openOthers = (ui) => {
   let typed = ''
   let chosen = null
   let tab = 0
+  let pins = pinsFrom(readKept(PINS_KEY))
+  let lastPinned = null
+  const keepPins = (news) => {
+    pins = { ...pins, ...news }
+    writeKept(PINS_KEY, JSON.stringify(pins))
+    draw()
+  }
 
   const of = (uid) => store.get().others[uid]
   const onOther = (uid) => (fn) => {
@@ -5828,12 +5963,114 @@ const openOthers = (ui) => {
     return h('div.kit-segments', { 'aria-hidden': 'true' }, lit)
   }
 
+  const colourOf = ({ colour }) => /^#[0-9a-f]{6}$/i.test(colour ?? '')
+    ? colour
+    : null
+  const pinOf = (peer) => {
+    const { uid, label } = peer
+    const on = pins.pins.includes(label)
+    const shown = () => linkNames(store.get().links?.peers ?? [])
+    const press = (how) => {
+      const names = othersIn(shown(), typed).map((one) => one.label)
+      const news = pinned(pins.pins, names, label,
+        { from: lastPinned, ...how })
+      lastPinned = label
+      keepPins({ pins: news })
+      list.querySelector(`[data-uid="${uid}"] .kit-other-pin`)?.focus()
+    }
+    const button = h('button.kit-tool.kit-other-pin', {
+      type: 'button',
+      'aria-pressed': String(on),
+      'aria-label': `${on ? 'Unpin' : 'Pin'} ${label}`,
+      onclick: (event) => press({ range: event.shiftKey, alone: event.altKey })
+    }, icon('pin'))
+    button.addEventListener('contextmenu', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const alike = shown().filter((one) =>
+        colourOf(one) && colourOf(one) === colourOf(peer))
+      popup([
+        [on ? 'Unpin' : 'Pin', 'pin', '', () => press({})],
+        ['Pin this alone', 'none', 'Alt', () => press({ alone: true })],
+        ['Pin all to here', 'none', 'Shift', () => press({ range: true })],
+        alike.length > 1 && ['Pin all of its colour', 'none', '', () =>
+          keepPins({
+            pins: [...new Set([...pins.pins, ...alike.map((o) => o.label)])]
+          })]
+      ], [event.clientX, event.clientY])
+    })
+    return helped(button, 'Pin', 'Keeps it among those you have pinned, ' +
+      'which Pinned shows alone. With Shift, all from the last one pinned ' +
+      'to this. With Alt, this and no other.')
+  }
+
+  // Those pinned alone, or all there are; and the sets that are kept.
+  const only = pill('Pinned', String(pins.only), () =>
+    keepPins({ only: !pins.only }), '.kit-pins-only',
+  'Shows those you have pinned and no others. Press again for all of them.')
+  const sets = h('button.kit-tool.kit-pins-sets', {
+    type: 'button',
+    'aria-haspopup': 'menu',
+    'aria-label': 'Sets of pinned ones',
+    onclick: () => {
+      const { left, bottom } = sets.getBoundingClientRect()
+      const names = Object.keys(pins.sets).sort((a, b) => a.localeCompare(b))
+      const now = names.find((name) => samePins(pins.sets[name], pins.pins))
+      const without = (name) => Object.fromEntries(
+        Object.entries(pins.sets).filter(([one]) => one !== name))
+      popup([
+        ...names.map((name) => [name, name === now ? 'tick' : 'none',
+          String(pins.sets[name].length),
+          () => keepPins({ pins: pins.sets[name], only: true })]),
+        pins.pins.length > 0 && !now &&
+          ['Keep these as a set', 'plus', '', () => {
+            naming = true
+            draw()
+            count.querySelector('input')?.focus()
+          }],
+        now && [`Let ${now} go`, 'bin', '', () =>
+          keepPins({ sets: without(now) })],
+        pins.pins.length > 0 && ['Unpin all', 'none', '', () =>
+          keepPins({ pins: [], only: false })],
+        !names.length && !pins.pins.length &&
+          ['Pin some, then keep them here', 'none', '', () => {}]
+      ], [left, bottom + 6])
+    }
+  }, icon('chevron'))
+  helped(sets, 'Sets', 'Keeps those that are pinned under a name, and has ' +
+    'them again in a press. They go by the names of the tracks, so a set ' +
+    'made in one song finds the same tracks in the next.')
+  let naming = false
+  const namer = () => {
+    const field = h('input.kit-find', {
+      type: 'text', placeholder: 'Name it, then Enter', 'aria-label': 'Name'
+    })
+    field.addEventListener('keydown', (event) => {
+      event.stopPropagation()
+      const name = field.value.trim()
+      if (event.key !== 'Enter' && event.key !== 'Escape') return
+      naming = false
+      if (event.key === 'Enter' && name) {
+        return keepPins({ sets: { ...pins.sets, [name]: pins.pins } })
+      }
+      draw()
+    })
+    return field
+  }
+
   const rowOf = (peer) => {
     const { uid, label, name } = peer
     const whole = of(uid)?.rows
     const late = performance.now() - since > ANSWERS_MS
     const where = peer.called || peer.track
     const power = whole ? switchOf(uid, label) : null
+    const colour = colourOf(peer)
+    const glance = whole ? glanced(label) : null
+    if (glance) {
+      const show = () => { if (of(uid)?.rows) glance.show(of(uid)) }
+      onOther(uid)(show)
+      window.requestAnimationFrame(show)
+    }
     const el = h('div.kit-other', {
       'data-uid': uid, 'data-chosen': String(uid === chosen)
     },
@@ -5844,15 +6081,18 @@ const openOthers = (ui) => {
       'aria-label': `${label}. All of its settings`,
       disabled: !whole,
       onclick: () => choose(uid)
-    }, h('b', {}, where || label), h('small', {}, where ? name : '')),
+    }, h('b', {}, colour
+      ? h('i.kit-other-colour', { style: `background: ${colour}` })
+      : null, where || label), h('small', {}, where ? name : '')),
     where || label, 'Press to have all of its settings on the sheet.'),
-    h('div.kit-other-level', {}, whole ? levelOf(uid) : null),
+    h('div.kit-other-level', {}, glance, whole ? levelOf(uid) : null),
     whole
       ? h('div.kit-other-main', {}, mainOf(of(uid)).map(({ at }) =>
         small(handleOf(uid, at), ui)))
       : h('p.kit-other-none', {}, late
         ? 'It does not answer: it may be from before this could be asked'
-        : 'Asking it'))
+        : 'Asking it'),
+    pinOf(peer))
     power?.show()
     return el
   }
@@ -5903,8 +6143,9 @@ const openOthers = (ui) => {
   const shape = () => {
     const { links, others } = store.get()
     return JSON.stringify([
-      (links?.peers ?? []).map(({ uid, name, track, called, order }) =>
-        [uid, name, track, called, order, Boolean(others[uid]?.rows)]),
+      (links?.peers ?? []).map(({ uid, name, track, called, order, colour }) =>
+        [uid, name, track, called, order, colour,
+          Boolean(others[uid]?.rows)]),
       performance.now() - since > ANSWERS_MS
     ])
   }
@@ -5914,19 +6155,26 @@ const openOthers = (ui) => {
     const { links, others } = store.get()
     const peers = links?.peers ?? []
     const shown = othersIn(peers, typed)
+      .filter(({ label }) => !pins.only || pins.pins.includes(label))
+    only.setAttribute('aria-pressed', String(pins.only))
     // The first there is to show is chosen, until another is.
     if (!peers.some(({ uid }) => uid === chosen)) {
       chosen = shown.find(({ uid }) => others[uid]?.rows)?.uid ?? null
     }
     count.textContent = !peers.length
       ? ''
-      : typed ? `${shown.length} of ${peers.length}` : `${peers.length} open`
+      : typed || pins.only
+        ? `${shown.length} of ${peers.length}`
+        : `${peers.length} open`
+    if (naming) count.replaceChildren(namer())
     const top = list.scrollTop
     list.replaceChildren(...shown.map(rowOf))
     if (!shown.length) {
-      list.append(h('p.kit-other-none', {}, peers.length
-        ? `None goes by "${typed.trim()}"`
-        : 'No other DAP instance is open'))
+      list.append(h('p.kit-other-none', {}, !peers.length
+        ? 'No other DAP instance is open'
+        : pins.only && !typed.trim()
+          ? 'None that is open is pinned: the pin is at the end of each row'
+          : `None goes by "${typed.trim()}"`))
     }
     list.scrollTop = top
     drawAll()
@@ -5954,10 +6202,14 @@ const openOthers = (ui) => {
   })
   openTask('others', [
     glass(
-      taskHeader('Every instance', { extra: [count, find] }),
+      taskHeader('Every instance', {
+        extra: [count, h('div.kit-pins', {}, only, sets), find]
+      }),
       list),
     sheet(all)
   ])
+  const narrow = homeEl().clientWidth < OTHERS_NARROW
+  ;[list, all].forEach((el) => el.toggleAttribute('data-narrow', narrow))
   draw()
   watch()
   const off = store.on((state, prev) => {

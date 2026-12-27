@@ -9,11 +9,12 @@ import {
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
   ago, placeSaid, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords,
   presetsIn, presetsTagged, recorded, redone, reduce, songsBy, tagFor, tagsFrom,
-  takenSays, tidyOf, twiceOf, undone, groupsOf, mainOf, othersIn
+  takenSays, tidyOf, twiceOf, undone, groupsOf, mainOf, othersIn, bandsIn,
+  eqCurve, glanceHz, pinned, pinsFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
 import {
-  FILES, LIMITED, OTHERS, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery,
+  FILES, HEARD, LIMITED, OTHERS, PARAMS, SCENES, SENDS, SONGS, TAKEN, openGallery,
   withGallery
 } from '../../scripts/gallery.js'
 import { inLanes } from '../../scripts/lib/lanes.js'
@@ -4308,11 +4309,145 @@ test('every other instance is seen and set from one', async (assert) => {
   })
 })
 
+test('one is pinned, or a run of them, or it alone', (assert) => {
+  const shown = ['Drums', 'Bass', 'Keys', 'Voice']
+  const cases = [
+    [[], 'Bass', {}, ['Bass']],
+    [['Bass'], 'Bass', {}, []],
+    [['Drums'], 'Keys', { range: true, from: 'Drums' }, ['Drums', 'Bass', 'Keys']],
+    [['Voice'], 'Bass', { range: true, from: 'Voice' }, ['Voice', 'Bass', 'Keys']],
+    // With none pressed before it, Shift is a plain press.
+    [[], 'Keys', { range: true, from: null }, ['Keys']],
+    [['Drums', 'Bass'], 'Keys', { alone: true }, ['Keys']],
+    [['Keys'], 'Keys', { alone: true }, []]
+  ]
+  cases.forEach(([pins, label, how, want]) =>
+    assert.deepEqual(pinned(pins, shown, label, how), want))
+})
+
+test('what was kept of the pins is read, and what is not that is nothing', (assert) => {
+  const none = { pins: [], only: false, sets: {} }
+  ;[null, '', 'x', 'null', '[]', '{"pins":3,"sets":null}'].forEach((text) =>
+    assert.deepEqual(pinsFrom(text), none))
+  assert.deepEqual(
+    pinsFrom('{"pins":["A","A",3],"only":true,"sets":{"Drums":["Kick",null]}}'),
+    { pins: ['A'], only: true, sets: { Drums: ['Kick'] } })
+})
+
+test('the curve of another\'s equaliser is of the bands it has on', (assert) => {
+  const band = (name, stands) => Object.fromEntries(
+    ['on', 'shape', 'hz', 'gain', 'q', 'slope']
+      .map((field, i) => [`${name}_${field}`, stands[i]]))
+  const has = {
+    ...band('eq1', [1, 0, 1000, 6, 1, 1]),
+    ...band('eq2', [0, 0, 100, 9, 1, 1]),
+    ...band('eq3', [1, 0, 99, 9, 1, 1]),
+    eq3_bypass: 1,
+    ...band('post1', [1, 3, 40, 0, 0.71, 3])
+  }
+  const bands = bandsIn((key) => has[key] ?? null)
+  assert.deepEqual(bands.map(({ hz, slope }) => [hz, slope]),
+    [[1000, 12], [40, 24]])
+  assert.true(Math.abs(eqCurve(bands, 1000) - 6) < 0.1)
+  assert.deepEqual(bandsIn(() => null), [])
+  assert.is(Math.round(glanceHz(16)), 1008)
+})
+
+test('how each instance sounds is drawn in its row, with its equaliser over it', async (assert) => {
+  const drawn = (uid) => `(() => {
+    const canvas = document.querySelector('[data-uid="${uid}"] .kit-glance canvas')
+    const { data } = canvas.getContext('2d')
+      .getImageData(0, 0, canvas.width, canvas.height)
+    return data.reduce((all, v, i) => all + (i % 4 === 3 ? v : 0), 0)
+  })()`
+  await onGallery('tone', [['tell', HEARD.links]], async (tab) => {
+    await click(tab, '.kit-tool.kit-others')
+    await STEPS.tell(tab, [HEARD.told])
+    const frame = 'new Promise((done) => setTimeout(done, 60))'
+    await tab.evaluate(frame)
+    assert.true(await has(tab, '[data-uid="5"] .kit-glance[data-curve]'))
+    assert.false(await has(tab, '[data-uid="1"] .kit-glance[data-curve]'))
+    const loud = await tab.evaluate(drawn(1))
+    await STEPS.tell(tab, [{
+      type: 'others',
+      list: [{ uid: '1', heard: [Array(30).fill(-96), Array(30).fill(-96)] }]
+    }])
+    assert.true(await tab.evaluate(drawn(1)) < loud / 4)
+    // The host's colour for the track is beside its name, if it said.
+    assert.is(await tab.evaluate(`getComputedStyle(document.querySelector(
+      '[data-uid="1"] .kit-other-colour')).backgroundColor`), 'rgb(79, 143, 216)')
+    assert.false(await has(tab, '[data-uid="3"] .kit-other-colour'))
+    assert.deepEqual(tab.errors, [])
+  })
+})
+
+test('a narrow window has room for the name of every number in a row', async (assert) => {
+  const named = `[...document.querySelectorAll('.kit-small')]
+    .filter((el) => el.getClientRects().length)
+    .map((el) => el.querySelector('.kit-title').clientWidth)`
+  for (const [size, each] of [[[615, 480], 2], [undefined, 4]]) {
+    await onGallery('tone', [['tell', HEARD.links]], async (tab) => {
+      await click(tab, '.kit-tool.kit-others')
+      await STEPS.tell(tab, [HEARD.told])
+      const widths = await tab.evaluate(named)
+      assert.true(widths.length <= 4 * each && widths.length > 2 * each)
+      assert.true(Math.min(...widths) > 14)
+    }, size)
+  }
+})
+
+test('those that are pinned are shown alone, and a set of them is kept', async (assert) => {
+  const names = `[...document.querySelectorAll('.kit-other-name b')]
+    .map((el) => el.textContent).join(' ')`
+  const pin = (uid) => `[data-uid="${uid}"] .kit-other-pin`
+  const inPop = (text) => ({ sel: '.kit-pop button', text })
+  await onGallery('tone', [['tell', HEARD.links]], async (tab) => {
+    await click(tab, '.kit-tool.kit-others')
+    await STEPS.tell(tab, [HEARD.told])
+    await click(tab, '.kit-pins-only')
+    assert.is(await text(tab, '.kit-others > .kit-other-none'),
+      'None that is open is pinned: the pin is at the end of each row')
+    await click(tab, '.kit-pins-only')
+    await click(tab, pin(1))
+    assert.true(await has(tab, `${pin(1)}[aria-pressed="true"]`))
+    // The two that share a colour, from the menu of either.
+    await STEPS.menu(tab, [pin(5)])
+    await click(tab, inPop('Pin all of its colour'))
+    await click(tab, '.kit-pins-only')
+    assert.is(await tab.evaluate(names), 'Drum Bus Bass Voice')
+    assert.is(await text(tab, '.kit-others-count'), '3 of 4')
+
+    await click(tab, '.kit-pins-sets')
+    await click(tab, inPop('Keep these as a set'))
+    await tab.evaluate(`(() => {
+      const field = document.querySelector('.kit-others-count input')
+      field.value = 'Mine'
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    })()`)
+    await click(tab, '.kit-pins-sets')
+    await click(tab, inPop('Unpin all'))
+    assert.is(await tab.evaluate(names), 'Drum Bus Bass Voice Keys')
+
+    // It is there the next time, for whichever plugin looks.
+    await click(tab, '.kit-back')
+    await click(tab, '.kit-tool.kit-others')
+    await STEPS.tell(tab, [HEARD.told])
+    await click(tab, '.kit-pins-sets')
+    await click(tab, inPop('Mine'))
+    assert.is(await tab.evaluate(names), 'Drum Bus Bass Voice')
+    await click(tab, '.kit-pins-sets')
+    await click(tab, inPop('Let Mine go'))
+    assert.is(await tab.evaluate(
+      'JSON.stringify(JSON.parse(localStorage.getItem("kit-pins")).sets)'), '{}')
+    assert.deepEqual(tab.errors, [])
+  })
+})
+
 test('one that goes leaves the list, and nothing moves under a hand', async (assert) => {
   await onGallery('tone', [['tell', OTHERS.links]], async (tab) => {
     await click(tab, '.kit-tool.kit-others')
     await STEPS.tell(tab, [OTHERS.told])
-    await tab.evaluate(`document.querySelector('[data-uid="1"]').held = true`)
+    await tab.evaluate('document.querySelector(\'[data-uid="1"]\').held = true')
     const held = 'document.querySelector(\'[data-uid="1"]\')?.held ?? null'
     // Values and levels alone make no row again.
     await STEPS.tell(tab, [{

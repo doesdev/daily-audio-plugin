@@ -6,13 +6,14 @@
 //! machine, and only while somebody looks. The one looking asks every
 //! second, and says how much of the other's list it has; the other
 //! answers with what is lacking, then with its values when they
-//! change and its meters some twenty times a second, until it has not
-//! been asked for a while. So an editor that shuts, or a program that
+//! change, its meters some twenty times a second and how it sounds
+//! some ten, until it has not been asked for a while. So an editor that shuts, or a program that
 //! falls over, costs the others nothing a moment later.
 //!
 //! What is set from here is set there as an editor of its own would:
 //! its host is told, and whatever that setting is linked with moves.
 
+use crate::glance::Glance;
 use crate::look::{Row, row_line};
 use crate::{Shared, Spec};
 use std::sync::Mutex;
@@ -29,6 +30,7 @@ pub const HOLDS: Duration = Duration::from_millis(2500);
 // The least time between two tellings, and the most between two of
 // values that have not changed: one may have been lost.
 const TELLS: Duration = Duration::from_millis(45);
+const GLANCES: Duration = Duration::from_millis(90);
 const RETELLS: Duration = Duration::from_millis(1000);
 // How often a value put is put again until it is seen to be there, and
 // for how long. Only as long as a lost one or two take to make good:
@@ -51,10 +53,14 @@ pub struct Other {
     /// Each setting from nought to one, and each meter as it reads.
     pub values: Vec<f64>,
     pub levels: Vec<f64>,
+    /// How loud it is at each pitch, going in and then coming out
+    /// (`crate::glance`); empty until it has been told.
+    pub heard: Vec<f64>,
     // When each was last news, by this side's own count.
     listed: u64,
     valued: u64,
     levelled: u64,
+    glanced: u64,
 }
 
 impl Other {
@@ -73,6 +79,7 @@ pub struct News {
     pub rows: Option<Vec<Row>>,
     pub values: Option<Vec<f64>>,
     pub levels: Option<Vec<f64>>,
+    pub heard: Option<Vec<f64>>,
 }
 
 /// The others as the editor of this one shows them.
@@ -138,7 +145,10 @@ impl Others {
         let news = all
             .iter()
             .filter(|one| one.is_whole())
-            .filter(|one| one.listed.max(one.valued).max(one.levelled) > from)
+            .filter(|one| {
+                let told = [one.listed, one.valued, one.levelled, one.glanced];
+                told.iter().any(|at| *at > from)
+            })
             .map(|one| {
                 let whole = one.listed > from;
                 News {
@@ -147,6 +157,8 @@ impl Others {
                     rows: whole.then(|| one.rows.clone()),
                     values: (whole || one.valued > from).then(|| one.values.clone()),
                     levels: (whole || one.levelled > from).then(|| one.levels.clone()),
+                    heard: ((whole || one.glanced > from) && !one.heard.is_empty())
+                        .then(|| one.heard.clone()),
                 }
             })
             .collect();
@@ -204,6 +216,15 @@ impl Others {
             if one.levels != levels {
                 one.levels = levels;
                 one.levelled = self.next();
+            }
+        });
+    }
+
+    pub(crate) fn glanced(&self, uid: u64, heard: Vec<f64>) {
+        self.with(uid, |one| {
+            if one.heard != heard {
+                one.heard = heard;
+                one.glanced = self.next();
             }
         });
     }
@@ -315,6 +336,9 @@ pub(crate) struct Telling {
     asks: Vec<(u16, Instant)>,
     values: Vec<f64>,
     levels: Vec<f64>,
+    heard: Vec<f64>,
+    glance: Glance,
+    glanced: Option<Instant>,
     valued: Option<Instant>,
     told: Option<Instant>,
 }
@@ -328,6 +352,7 @@ impl Telling {
         if afresh {
             self.valued = None;
             self.levels.clear();
+            self.heard.clear();
         }
     }
 
@@ -350,7 +375,19 @@ impl Telling {
         if moved {
             self.levels.clone_from(&levels);
         }
+        let heard = match self.glanced.is_none_or(|at| at.elapsed() >= GLANCES) {
+            true => {
+                self.glanced = self.told;
+                self.glance.read(&shared.scope())
+            }
+            false => None,
+        };
+        let heard = heard.filter(|heard| *heard != self.heard);
+        if let Some(heard) = &heard {
+            self.heard.clone_from(heard);
+        }
         Some(Due {
+            heard,
             ports: self.asks.iter().map(|(port, _)| *port).collect(),
             values: news.then_some(values),
             levels: moved.then_some(levels),
@@ -362,6 +399,7 @@ pub(crate) struct Due {
     pub ports: Vec<u16>,
     pub values: Option<Vec<f64>>,
     pub levels: Option<Vec<f64>>,
+    pub heard: Option<Vec<f64>>,
 }
 
 /// The rows of `spec` from `have` on, in pieces that each fit in one

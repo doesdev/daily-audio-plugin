@@ -240,6 +240,11 @@ fn a_second_sidechain_arrives_on_its_own_input_and_is_not_taken_for_the_first() 
 // Another instance on the machine, listening: what it hears of this
 // one's track is what a person linking would be shown.
 fn heard_track(of: &str) -> impl Fn() -> Option<String> {
+    let heard = heard_peer(of);
+    move || heard().map(|p| p.track)
+}
+
+fn heard_peer(of: &str) -> impl Fn() -> Option<kit::link::Peer> {
     use std::sync::Arc;
     let spec = kit::Spec::of::<Gain>();
     let shared = Arc::new(kit::Shared::new(&spec));
@@ -251,7 +256,7 @@ fn heard_track(of: &str) -> impl Fn() -> Option<String> {
         (0..600).find_map(|_| {
             std::thread::sleep(std::time::Duration::from_millis(5));
             let peers = shared.scope().links.peers();
-            peers.into_iter().find(|p| p.track == of).map(|p| p.track)
+            peers.into_iter().find(|p| p.track == of)
         })
     }
 }
@@ -267,6 +272,14 @@ fn the_track_a_host_names_is_what_other_instances_hear() {
     // And when the track is renamed.
     host.name_track("Kit");
     assert_eq!(renamed().as_deref(), Some("Kit"));
+}
+
+#[test]
+fn the_colour_a_host_has_the_track_in_is_what_other_instances_hear() {
+    let host = Host::load::<Gain>(48_000.0, 64);
+    let heard = heard_peer("Kit");
+    host.name_track("Kit");
+    assert_eq!(heard().and_then(|p| p.colour), Some(0xE0_40_7F));
 }
 
 #[test]

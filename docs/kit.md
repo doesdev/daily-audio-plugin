@@ -311,7 +311,7 @@ One length of frame has to choose between two bass notes and a hi-hat. `kit_dsp:
 
 ### Every instance
 
-Nothing is written in a plugin for this. Every instance answers another that shows it (`crate::others` in `kit/core/src/others.rs`): its rows once, where each setting stands when that changes, and its meters some twenty times a second, all off the audio thread and only while it is asked, which is said again every second. The four settings a row shows are the first four numbers of the plugin's own, so put what matters most first in the spec: a preset's bars are drawn from the same four.
+Nothing is written in a plugin for this. Every instance answers another that shows it (`crate::others` in `kit/core/src/others.rs`): its rows once, where each setting stands when that changes, its meters some twenty times a second and how loud it is at each pitch, going in and coming out, some ten (`crate::glance`), all off the audio thread and only while it is asked, which is said again every second. A row draws that as a small picture, with the curve of the kit's equaliser over it in a plugin that has one. The four settings a row shows are the first four numbers of the plugin's own, so put what matters most first in the spec: a preset's bars are drawn from the same four.
 
 ### Being looked at, and looking
 

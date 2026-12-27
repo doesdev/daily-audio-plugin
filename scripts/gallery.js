@@ -10,6 +10,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { EQ_SHAPES } from '../kit/ui/kit.js'
 import { eachAlone } from './lib/browser.js'
 import { ROOT } from './lib/plugins.js'
 import { crowded, openScene, unhelped, writeScene } from './shots.js'
@@ -406,8 +407,22 @@ export const OTHERS = {
     me: '9',
     groups: {},
     peers: [
-      { uid: '1', name: 'Undertow', track: 'Bass', order: 3, keys: {} },
-      { uid: '2', name: 'Undertow', track: 'Drum Bus', order: 1, keys: {} },
+      {
+        uid: '1',
+        name: 'Undertow',
+        track: 'Bass',
+        order: 3,
+        colour: '#4f8fd8',
+        keys: {}
+      },
+      {
+        uid: '2',
+        name: 'Undertow',
+        track: 'Drum Bus',
+        order: 1,
+        colour: '#d8864f',
+        keys: {}
+      },
       { uid: '3', name: 'Aftersound', track: 'Keys', order: 6, keys: {} },
       { uid: '4', name: 'Kit Limiter', keys: {} }
     ]
@@ -454,6 +469,55 @@ export const OTHERS = {
         ]),
         values: [0.2, 0.45, 0.4, 0.5, 0.5, 0.3, 0.5, 0],
         levels: [0.2]
+      }
+    ]
+  }
+}
+
+// The same with how each sounds, an equaliser among them.
+const glance = (lift, tilt) => Array.from({ length: 30 }, (_, i) =>
+  Math.round(lift - tilt * i - 9 * Math.abs(Math.sin(i * 1.7))))
+const listed = (key, choices) =>
+  ({ key, title: key, group: '', kind: 'list', choices, default: 0, floor: '' })
+const bandRows = (n) => [
+  listed(`eq${n}_on`, ['Off', 'On']),
+  listed(`eq${n}_shape`, EQ_SHAPES),
+  ranged(`eq${n}_hz`, `Band ${n}`, 10, 30000, 'Hz', { decimals: 0, skew: 4 }),
+  ranged(`eq${n}_gain`, 'Gain', -30, 30, 'dB'),
+  ranged(`eq${n}_q`, 'Width', 0.1, 40, 'Q', { skew: 3 }),
+  listed(`eq${n}_slope`, Array.from({ length: 16 }, (_, i) => `${6 * i + 6}`))
+]
+export const HEARD = {
+  links: {
+    ...OTHERS.links,
+    peers: [
+      ...OTHERS.links.peers.slice(0, 3),
+      {
+        uid: '5',
+        name: 'Kit EQ',
+        track: 'Voice',
+        order: 4,
+        colour: '#d8864f',
+        keys: {}
+      }
+    ]
+  },
+  told: {
+    type: 'others',
+    list: [
+      ...OTHERS.told.list.map((one, i) => ({
+        ...one, heard: [glance(-14 - 9 * i, 1.6), glance(-10 - 9 * i, 1.4)]
+      })),
+      {
+        uid: '5',
+        ...wearing([...bandRows(1), ...bandRows(2)]),
+        values: [
+          1, 3 / (EQ_SHAPES.length - 1), 0.29, 0.5, 0.26, 2 / 15,
+          1, 0, 0.577, 0.66, 0.3, 1 / 15,
+          1, 0.5, 0
+        ],
+        levels: [0.6],
+        heard: [glance(-20, 0.8), glance(-17, 0.6)]
       }
     ]
   }
@@ -1243,6 +1307,19 @@ export const SCENES = [
       ['click', '.kit-tool.kit-others'],
       ['tell', OTHERS.told],
       ['click', '[data-uid="3"] .kit-other-name'],
+      ['away']
+    ]
+  },
+  // How each sounds, and two of them pinned.
+  {
+    name: 'others-heard',
+    page: 'tone',
+    steps: [
+      ['tell', HEARD.links],
+      ['click', '.kit-tool.kit-others'],
+      ['tell', HEARD.told],
+      ['click', '[data-uid="5"] .kit-other-pin'],
+      ['click', '[data-uid="1"] .kit-other-pin'],
       ['away']
     ]
   },

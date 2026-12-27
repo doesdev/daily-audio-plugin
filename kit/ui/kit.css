@@ -2329,7 +2329,7 @@ div.kit-others {
 .kit-other {
   flex: none;
   display: grid;
-  grid-template-columns: 34px minmax(110px, 1fr) minmax(56px, 0.45fr) 3.6fr;
+  grid-template-columns: 34px minmax(100px, 1fr) minmax(72px, 0.8fr) 3.6fr 30px;
   align-items: center;
   gap: 16px;
   min-height: 56px;
@@ -2375,12 +2375,53 @@ div.kit-others {
 .kit-other-none { margin: 0; }
 .kit-others > .kit-other-none { margin: auto; }
 .kit-other-level .kit-segments { margin: 0; }
+.kit-other-level {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.kit-glance { height: 34px; }
+.kit-glance canvas { display: block; width: 100%; height: 100%; }
+
+/* The colour the host has the track in, and no other. */
+.kit-other-colour {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.kit-other-pin {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-soft);
+}
+.kit-other-pin[aria-pressed='true'] { background: transparent; color: var(--g-ink); }
+.kit-other-pin[aria-pressed='true'] .kit-icon path { fill: currentColor; }
+.kit-other-pin:hover { color: var(--g-ink); }
+
+.kit-pins { flex: none; display: flex; align-items: center; gap: 2px; }
+.kit-others-count .kit-find { margin: 0; width: 170px; border-color: var(--g-line); color: var(--g-ink); }
 
 .kit-other-main {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
 }
+
+/* Where there is little room, the two that matter most by name and not
+   four without, and one column of settings in the sheet. */
+.kit-others[data-narrow] .kit-other { gap: 12px; }
+.kit-others[data-narrow] .kit-other-main {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kit-others[data-narrow] .kit-other-main > :nth-child(n + 3) { display: none; }
+.kit-others[data-narrow] .kit-other-name b { font-size: 14px; }
 
 .kit-small {
   display: grid;
@@ -2435,6 +2476,8 @@ div.kit-others {
   gap: 0 34px;
   align-content: start;
 }
+
+.kit-others-all[data-narrow] .kit-rows { grid-template-columns: minmax(0, 1fr); }
 
 .kit-task-extra .kit-find { margin: 0; flex: 0 1 190px; width: 190px; min-width: 0; border-color: var(--g-line); color: var(--g-ink); }
 
