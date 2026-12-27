@@ -48,7 +48,7 @@ With nothing playing, the glass shows a bus that strikes and one that holds, as 
 
 ### Setting things
 
-Every number on the sheet is the control. Drag it up or down to change it; hold Shift for fine changes. Double-click the number to type one, with or without its unit. Double-click its line to put it back to its default. The wheel and the arrow keys step it.
+Every number on the sheet is the control. Drag it up or down to change it; hold Shift for fine changes. Double-click the number to type one, with or without its unit. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. Double-click its line to put it back to its default. The wheel and the arrow keys step it.
 
 ![Pointing at Back: the foot says what it does](images/controls.png)
 
@@ -159,7 +159,7 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Hindsi
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
 
 Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Master, Hindsight". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.
 

@@ -42,7 +42,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 You can also drag on the glass itself: across for Leak, up for Regeneration.
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. A pitch can be a note, `A4`. Typing `x2`, `/2`, `++3` or `--3` works from what is there. **Balance** and **Output** rest in the middle of their ranges, so their lines fill from their defaults.
 
 The settings are on three tabs, **Quench**, **Playing** and **Sides**; each tab's small bars show its settings even while another is open. The foot of the sheet says what the control under the pointer does.
 
@@ -204,4 +204,4 @@ This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Quench
 
 ## Linking
 
-Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project.
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. From then on, moving the setting in any of them moves it in all, in its own units. Links are saved with your project. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.

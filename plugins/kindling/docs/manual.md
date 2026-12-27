@@ -34,7 +34,7 @@ The numbers are the controls. Drag a number, or the line under it, left and righ
 
 ![The same in the dark theme](images/held-dark.png)
 
-Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. **Output** rests in the middle of its range, so its line fills from its default.
+Hold Shift for fine moves, use the mouse wheel or the arrow keys for single steps, and double-click a line to put it back to its default. Double-click a number to type one. Typing `x2`, `/2`, `++3` or `--3` works from what is there. **Output** rests in the middle of its range, so its line fills from its default.
 
 The settings are on three tabs, **Heat**, **Valve** and **Keys**; each tab's small bars show its settings even while another is open. The foot of the sheet says what the control under the pointer does.
 
@@ -170,3 +170,9 @@ There is one for each Kindling in a song, as it was at the last save. If you sav
 In Settings, under **Songs**, all of this can be switched off for every DAP plugin or for Kindling alone. **In the host** also puts your presets, or those and what songs used, in the preset list of a host that plays VST3s. They are copies: save over one there and it is yours, and is not changed again. What you save with the host's own button is listed among Kindling's presets either way.
 
 This all stays on your computer, in the folder `%APPDATA%\doesdev\Songs`. Kindling needs to know the name of the song, which not every host tells a plugin. Where it cannot be told, nothing is kept.
+
+## Linking
+
+Any setting can move with the same setting in other DAP instances, whichever plugins they are. Right-click a setting and choose **Link with other instances**: every DAP instance open is listed with a box. Tick the ones to link; one that has no such setting is dimmed. **All** ticks every one that can be, and **None** unlinks. From then on, moving the setting in any of them moves it in all, in its own units: 6 dB is 6 dB everywhere, and a value past another's range stops at its end. **Same value**, where the panel starts, keeps them at one value. **Same distance** lets each stand where it is and moves them together, and one that meets the end of its range goes back to its distance when there is room.
+
+Right-click the power button to link Bypass, so several come on and off together. A linked setting has a small link mark by its name. Links are saved with your project. Each instance is listed by the track it is on and then its plugin, as in "Drum Bus, Undertow". Where a host does not tell a plugin its track, or two would read alike, they are numbered in the order they were added.
