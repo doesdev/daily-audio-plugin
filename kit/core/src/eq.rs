@@ -416,13 +416,60 @@ pub const KEY_BANDS: usize = 6;
 /// it works on. None of them follows a level: what they shape is
 /// itself what is followed.
 pub const KEY_BAND_SETTINGS: usize = EQ_PLACE + 1;
+/// Where the setting for one side alone is among the kit's, after all
+/// of the bands'.
+pub const KEY_SIDE_AT: usize = KEY_BANDS * KEY_BAND_SETTINGS;
+/// And after it, for each band, whether its cut is a wall.
+pub const KEY_WALL_AT: usize = KEY_SIDE_AT + 1;
 /// How many settings that is in all.
-pub const KEY_ROWS: usize = KEY_BANDS * KEY_BAND_SETTINGS;
+pub const KEY_ROWS: usize = KEY_WALL_AT + KEY_BANDS;
 /// The first of their ids: the kit's, which no plugin may use.
 pub const KEY_IDS: u32 = 0x0054_0000;
 
+// The first id of what is not a band's.
+const KEY_OTHER_IDS: u32 = KEY_IDS + 0x80;
+/// The key of the setting that has one side alone followed.
+pub const KEY_SIDE: &str = "key_side";
+
+const WALLS: [(&str, &str); KEY_BANDS] = [
+    ("key1_wall", "Followed, band 1 wall"),
+    ("key2_wall", "Followed, band 2 wall"),
+    ("key3_wall", "Followed, band 3 wall"),
+    ("key4_wall", "Followed, band 4 wall"),
+    ("key5_wall", "Followed, band 5 wall"),
+    ("key6_wall", "Followed, band 6 wall"),
+];
+
+// The two that came after the bands. Each is a setting of its own and
+// not one more choice in a list that has shipped: a list is saved, and
+// automated, as how far along it is or as which it is, so a choice put
+// anywhere in one moves what songs mean by the rest.
+const fn key_later_row(k: usize) -> Param {
+    if k == KEY_SIDE_AT {
+        return list(
+            KEY_OTHER_IDS,
+            KEY_SIDE,
+            "Side followed",
+            "Followed",
+            &["Both", "Left", "Right"],
+            0,
+        )
+        .about("The left or the right alone is followed, in place of the part chosen. Both leaves it to that");
+    }
+    let n = k - KEY_WALL_AT;
+    let (key, title) = WALLS[n];
+    // The room each band keeps past the settings of a plugin's own.
+    let id = KEY_IDS + n as u32 * EQ_BAND_IDS + EQ_BAND_SETTINGS as u32;
+    toggle(id, key, title, "Followed", false)
+        .short("Wall")
+        .about("A cut falls as steeply as can be: all that is three semitones past it is gone, whatever its slope says")
+}
+
 /// The setting `k` places into them.
 pub(crate) const fn key_row(k: usize) -> Param {
+    if k >= KEY_SIDE_AT {
+        return key_later_row(k);
+    }
     let (n, field) = (k / KEY_BAND_SETTINGS + 1, k % KEY_BAND_SETTINGS);
     let row = eq_band(EqSet::Key, KEY_IDS, n, field);
     match field {
@@ -572,6 +619,36 @@ mod tests {
     use super::*;
 
     static EIGHT: [Param; 8 * EQ_BAND_SETTINGS] = eq_bands(EqSet::After, 300);
+
+    #[test]
+    fn what_came_after_the_bands_in_front_moved_none_of_them() {
+        // The ids, and the order, songs were made with: seven settings
+        // for each of six bands. What is newer is after all of them,
+        // and starts at what there was before it.
+        for k in 0..KEY_SIDE_AT {
+            let (n, field) = (k / KEY_BAND_SETTINGS, k % KEY_BAND_SETTINGS);
+            let want = KEY_IDS + n as u32 * EQ_BAND_IDS + field as u32;
+            assert_eq!(key_row(k).id, want, "setting {k}");
+        }
+        let later: Vec<_> = (KEY_SIDE_AT..KEY_ROWS).map(key_row).collect();
+        let keys: Vec<_> = later.iter().map(|p| p.key).collect();
+        assert_eq!(
+            keys,
+            [
+                "key_side",
+                "key1_wall",
+                "key2_wall",
+                "key3_wall",
+                "key4_wall",
+                "key5_wall",
+                "key6_wall"
+            ]
+        );
+        for (k, row) in later.iter().enumerate() {
+            assert_eq!(row.default, 0.0, "{}", row.key);
+            assert!((0..KEY_SIDE_AT + k).all(|i| key_row(i).id != row.id));
+        }
+    }
 
     #[test]
     fn every_band_of_every_set_has_keys_and_ids_of_its_own() {

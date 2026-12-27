@@ -317,7 +317,7 @@ impl Plugin for Undertow {
         // of a sidechain it is the half that is asked for. Either is
         // followed only between the two pitches.
         let part = match keyed {
-            true => OF_MIDDLE + block.choice(KEY_OF),
+            true => block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             false => OF_MIDDLE,
         };
         self.follow.shape(&block.followed_bands());

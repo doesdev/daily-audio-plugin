@@ -308,7 +308,7 @@ impl Plugin for Roundabout {
         self.halves.guard(block.value(GUARD), block.on(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            OF_MIDDLE + block.choice(KEY_OF),
+            block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );

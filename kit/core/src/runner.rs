@@ -3,14 +3,14 @@
 //! so a plugin's input and output never alias, and it cuts a block
 //! longer than the host promised into pieces that fit.
 
-use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS};
+use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS, KEY_SIDE_AT, KEY_WALL_AT};
 use crate::keep::{Keep, Made};
 use crate::level;
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
 use crate::{Around, BANDS, EqSet, Param, Plugin, Scope, Spec};
-use kit_dsp::{Alone, BandMix, EqBand, Part};
+use kit_dsp::{Alone, BandMix, EQ_WALL, EqBand, EqShape, OF_LEFT, OF_RIGHT, Part};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -200,8 +200,29 @@ impl Block<'_> {
                 (Some(first), true) => self.value(first + k),
                 _ => 0.0,
             };
-            EqBand::read(at, 0, 0.0)
+            let band = EqBand::read(at, 0, 0.0);
+            // Only a cut can be a wall: left on under another shape, it
+            // is nothing to it.
+            let cut = matches!(band.shape, EqShape::LowCut | EqShape::HighCut);
+            let walled = cut && self.bands.is_some_and(|b| self.on(b + KEY_WALL_AT + n));
+            EqBand {
+                slope: if walled { EQ_WALL } else { band.slope },
+                ..band
+            }
         })
+    }
+
+    /// The part of what it follows that the plugin is to listen to, for
+    /// `kit_dsp::Follow::set`: `chosen`, which is what the plugin's own
+    /// setting says (`kit::key_of`, `kit::key_half`), or one side alone
+    /// where the person has asked for that. The setting for it is the
+    /// kit's own, there for any plugin with `kit::key_from`.
+    pub fn followed_part(&self, chosen: usize) -> usize {
+        match self.bands.map_or(0, |b| self.choice(b + KEY_SIDE_AT)) {
+            1 => OF_LEFT,
+            2 => OF_RIGHT,
+            _ => chosen,
+        }
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it

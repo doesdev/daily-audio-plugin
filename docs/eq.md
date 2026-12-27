@@ -110,6 +110,31 @@ What was measured:
 - A bell of Q 20 swept from 20 Hz to 20 kHz and back twenty times a second, set anew every sample, with its gain swinging 24 dB either way: bounded, at 44.1 and 96 kHz.
 - Every corner of every setting at rates from 1 kHz to 768 kHz is a filter.
 
+## A wall
+
+A cut in front of what an effect follows can be a wall (`kit_dsp::EQ_WALL`, and the Wall setting of `EqSet::Key`). It is an elliptic filter of the twelfth order: six sections, where the cut of 96 dB an octave has eight. What it keeps is flat to a hundredth of a dB as far as its corner, where it is 3 dB down as every other cut is, and 2.6 semitones past that it is 96 dB down and stays there. That is about 440 dB an octave.
+
+| A note this far past the corner | 96 dB an octave | A wall |
+| --- | --- | --- |
+| Three semitones | 24 dB down | over 90 dB down |
+
+What it costs is ringing at the corner, where a steep cut always has it. A note that starts at once comes up to half its power this long after it would have:
+
+| Low cut at | Note over it | 96 dB an octave | A wall |
+| --- | --- | --- | --- |
+| 60 Hz | 1 semitone | 31 ms | 57 ms |
+| 60 Hz | 4 semitones | 16 ms | 15 ms |
+| 60 Hz | an octave | 2.9 ms | 1.0 ms |
+| 120 Hz | 1 semitone | 16 ms | 28 ms |
+| 120 Hz | 4 semitones | 8.2 ms | 7.6 ms |
+| 1 kHz | 1 semitone | 1.9 ms | 3.4 ms |
+
+So from four semitones in it is no later than the steepest slope, and it is later only for a note all but on the corner: put the corner a few semitones clear of what is to be followed. One of the sixteenth order was tried, 96 dB down in under a semitone. It rings for 200 turns of the corner in place of 57, which at 60 Hz is three seconds, so it is not offered.
+
+It costs less than the 96 dB cut does, having two sections fewer: 38 to 53 ns a frame in front of what is followed at 48 kHz against 51 to 67, on the machine this was written on.
+
+It is only for what is followed. In a band of the equaliser itself, where the ringing would be heard, the steepest is 96 dB an octave.
+
 ## Bands that follow the level
 
 A bell, a shelf or a tilt can be dynamic (`EqBand::dynamic`, an `EqDynamic`): its gain moves away from where it was set as the sound gets loud where the band is listening, and comes back.
@@ -223,7 +248,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
 - **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no phase that matches an analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog), and none mixed between the two.
 - **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. No learning a threshold from the sound. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. And nothing like Pro-Q 4's bands that work on single pitches inside a band.
-- **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6 or 12, with no width of their own. The leaders have any slope, to a brick wall, on every shape.
+- **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6 or 12, with no width of their own. A wall is there for what an effect follows and not for the sound itself (see "A wall"). The leaders have any slope, to a brick wall, on every shape.
 - **Shapes**: no level tilt across the whole spectrum, no flat topped bell, no bell whose width follows its gain, no models of old equalisers.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
 - **No matching to another sound.** The matching of level came with its face.

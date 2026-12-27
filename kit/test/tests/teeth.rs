@@ -813,7 +813,8 @@ fn when_playing_that_the_host_never_hears_of_is_caught() {
 // A sidechain with the kit's settings for it. `F` 1 follows what they
 // say through `kit_dsp::Follow`, as every plugin should; 0 has the
 // settings and follows the whole sidechain whatever they are set to; 2
-// follows all but the bands the kit puts in front.
+// follows all but the bands the kit puts in front; 3 has the bands and
+// leaves out the left and the right alone.
 struct Keyed<const F: u8> {
     follow: kit_dsp::Follow,
 }
@@ -841,11 +842,16 @@ impl<const F: u8> Plugin for Keyed<F> {
     }
 
     fn process(&mut self, block: &mut Block) {
-        if F == 1 {
+        if F == 1 || F == 3 {
             self.follow.shape(&block.followed_bands());
         }
         match F {
-            1 | 2 => self
+            1 => self.follow.set(
+                block.followed_part(block.choice(1)),
+                block.value(2),
+                block.value(3),
+            ),
+            2 | 3 => self
                 .follow
                 .set(block.choice(1), block.value(2), block.value(3)),
             _ => self
@@ -890,6 +896,18 @@ fn a_sidechain_whose_edges_do_nothing_is_caught() {
 #[should_panic(expected = "off what is followed")]
 fn hearing_something_other_than_what_is_followed_is_caught() {
     checks::hearing_what_is_followed_plays_it::<Keyed<0>>();
+}
+
+#[test]
+#[should_panic(expected = "Left: what is played is")]
+fn a_sidechain_that_leaves_out_one_side_alone_is_caught() {
+    checks::hearing_what_is_followed_plays_it::<Keyed<3>>();
+}
+
+#[test]
+#[should_panic(expected = "following the left, a sidechain all on the other side")]
+fn a_sidechain_worked_by_the_side_not_followed_is_caught() {
+    checks::only_what_it_is_set_to_follow_works_it::<Keyed<3>>();
 }
 
 #[test]

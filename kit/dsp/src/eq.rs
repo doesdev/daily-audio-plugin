@@ -33,6 +33,12 @@ pub const MOST_EQ_BANDS: usize = 24;
 /// one slope and the next.
 pub const STEEPEST: u32 = 96;
 pub const SLOPE_STEP: u32 = 6;
+/// A cut's slope past all of those: a wall. Everything from under three
+/// semitones past its corner on is 96 dB down or more, about 440 dB an
+/// octave, and everything short of the corner is left as it was to a
+/// hundredth of a dB. It has no ring of its own to set: `EqBand::q` is
+/// nothing to it.
+pub const EQ_WALL: u32 = u32::MAX;
 /// The furthest a band's gain goes either way, in dB.
 pub const EQ_GAIN: f32 = 30.0;
 /// The narrowest and the widest a band is, as Q.
@@ -124,8 +130,8 @@ pub struct EqBand {
     /// For a cut, how much it rings at its corner: `EQ_Q_FLAT` is
     /// flat. A shelf has none.
     pub q: f32,
-    /// dB an octave: 6 to 96 in sixes for a cut, 6 or 12 for a shelf
-    /// or a tilt. The rest are what they are.
+    /// dB an octave: 6 to 96 in sixes for a cut, or `EQ_WALL`, and 6
+    /// or 12 for a shelf or a tilt. The rest are what they are.
     pub slope: u32,
     pub place: Place,
     /// For a bell, a shelf or a tilt: how its gain follows how loud
@@ -281,6 +287,10 @@ impl Default for EqBand {
 }
 
 impl EqBand {
+    fn is_wall(&self) -> bool {
+        self.slope == EQ_WALL && matches!(self.shape, Shape::LowCut | Shape::HighCut)
+    }
+
     /// The band with everything held to what can be: the pitch under
     /// half the rate, the slope one the shape has.
     fn held(mut self, rate: f64) -> Self {
@@ -290,6 +300,7 @@ impl EqBand {
         self.q = self.q.clamp(EQ_Q.0, EQ_Q.1);
         let sixes = (self.slope / SLOPE_STEP).max(1) * SLOPE_STEP;
         self.slope = match self.shape {
+            _ if self.is_wall() => EQ_WALL,
             Shape::LowCut | Shape::HighCut => sixes.min(STEEPEST),
             Shape::LowShelf | Shape::HighShelf | Shape::Tilt => sixes.min(12),
             _ => 12,
@@ -569,6 +580,44 @@ fn butterworth(order: usize, pair: usize) -> f64 {
     1.0 / (2.0 * ((2 * pair + 1) as f64 * PI / (2 * order) as f64).sin())
 }
 
+// A wall, as six pairs of poles each with a pair of zeros past the
+// corner: where the poles ring, how sharply, and where the zeros are,
+// each pitch against the corner and as a high cut has them. A low cut
+// is the same turned over. It is an elliptic filter of the twelfth
+// order, 0.01 dB of ripple and 96 dB down past it, put so that it is 3
+// dB down at its corner as every other cut is. The page draws it from
+// the same numbers (`WALL` in `kit/ui/kit.js`).
+//
+// Steeper can be had: sixteen poles do the same in 0.7 of a semitone,
+// and ring four times as long (`docs/eq.md`, "A wall"), which is late
+// news to a compressor.
+const WALL: [[f64; 3]; 6] = [
+    [0.996_747_316, 25.733_308_045, 1.167_641_035],
+    [0.969_269_508, 7.521_872_418, 1.213_662_970],
+    [0.906_118_468, 3.532_631_435, 1.333_335_881],
+    [0.793_269_558, 1.809_181_312, 1.616_004_625],
+    [0.624_819_184, 0.952_025_605, 2.401_390_739],
+    [0.454_504_258, 0.553_038_879, 6.751_763_967],
+];
+
+// Its sections at `w`. Made the usual way: what that squeezes at the
+// top is how soon past its corner a wall is down, which is sooner.
+fn wall(w: f64, low: bool) -> [Coefs; WALL.len()] {
+    WALL.map(|[ring, q, zero]| {
+        let (ring, zero) = match low {
+            true => (1.0 / ring, 1.0 / zero),
+            false => (ring, zero),
+        };
+        let k = 1.0 / q;
+        let far = (zero / ring).powi(2);
+        // Whole on the side that is kept: far over the corner for a low
+        // cut, far under it for a high one.
+        let up = if low { 1.0 } else { 1.0 / far };
+        let g = (0.5 * w).tan() * ring;
+        [g, k, up, -k * up, (far - 1.0) * up]
+    })
+}
+
 // The sections a band is, and how many.
 fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
     let mut out = [THROUGH; SECTIONS];
@@ -658,6 +707,11 @@ fn sections(band: &EqBand, rate: f64) -> ([Coefs; SECTIONS], usize) {
                 false => shelf(band.slope).scaled(1.0 / root).svf(),
             };
             1
+        }
+        Shape::LowCut | Shape::HighCut if band.is_wall() => {
+            let made = wall(w, band.shape == Shape::LowCut);
+            out[..made.len()].copy_from_slice(&made);
+            made.len()
         }
         Shape::LowCut | Shape::HighCut => {
             let order = (band.slope / SLOPE_STEP) as usize;
@@ -798,6 +852,20 @@ fn analog_power(band: &EqBand, hz: f64) -> f64 {
                 / power([1.0, root.sqrt() / flat, root])
         }
         Shape::LowShelf => (root.powi(2) + x * x) / (1.0 / root.powi(2) + x * x),
+        Shape::LowCut | Shape::HighCut if band.is_wall() => {
+            // A low cut is a high cut with the pitches turned over.
+            let x = if band.shape == Shape::LowCut {
+                1.0 / x
+            } else {
+                x
+            };
+            WALL.iter()
+                .map(|[ring, q, zero]| {
+                    let y = x / ring;
+                    (1.0 - (x / zero).powi(2)).powi(2) / ((1.0 - y * y).powi(2) + (y / q).powi(2))
+                })
+                .product()
+        }
         Shape::LowCut | Shape::HighCut => {
             let order = (band.slope / SLOPE_STEP) as usize;
             let low = band.shape == Shape::LowCut;
@@ -835,7 +903,8 @@ pub fn eq_analog_db(band: &EqBand, rate: f32, hz: f32) -> f32 {
 // curve is far down (a cut's slope) the difference is not counted:
 // nobody hears it, and putting it right would bend what is heard.
 fn short(band: &EqBand, rate: f64, at: &[f64; MENDS]) -> [f64; MENDS] {
-    if !band.on || band.shape == Shape::AllPass {
+    // A wall has nothing to put right: it is flat, and then it is down.
+    if !band.on || band.shape == Shape::AllPass || band.is_wall() {
         return [0.0; MENDS];
     }
     let band = band.held(rate);
@@ -2055,7 +2124,7 @@ mod tests {
         // The same bands and the same figures as the page's own test
         // of its curve (kit/ui/test.js): what is drawn is what the
         // filters are fitted to.
-        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 13] = [
+        let cases: [(Shape, f32, f32, f32, u32, f32, f32); 17] = [
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 2400.0, 6.0),
             (Shape::Bell, 2400.0, 6.0, 1.2, 12, 1200.0, 1.4593),
             (Shape::Bell, 220.0, -4.0, 1.4, 12, 300.0, -2.2446),
@@ -2069,6 +2138,20 @@ mod tests {
             (Shape::Notch, 1000.0, 0.0, 4.0, 12, 1100.0, -4.3375),
             (Shape::Tilt, 1000.0, 3.0, 0.71, 6, 4000.0, 1.3206),
             (Shape::BandPass, 500.0, 0.0, 2.0, 12, 1000.0, -10.0),
+            // A wall, whatever its Q: at its corner, under two
+            // semitones past it, under one, and an octave.
+            (Shape::HighCut, 1000.0, 0.0, 0.71, EQ_WALL, 1000.0, -3.0103),
+            (Shape::HighCut, 1000.0, 0.0, 9.0, EQ_WALL, 1100.0, -50.8842),
+            (
+                Shape::LowCut,
+                1000.0,
+                0.0,
+                0.71,
+                EQ_WALL,
+                1000.0 / 1.05,
+                -27.6394,
+            ),
+            (Shape::LowCut, 1000.0, 0.0, 0.71, EQ_WALL, 500.0, -96.7309),
         ];
         for (shape, hz, gain_db, q, slope, at, db) in cases {
             let band = EqBand {
@@ -2726,6 +2809,50 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_wall_leaves_what_is_short_of_it_and_takes_all_that_is_past_it() {
+        for rate in [44_100.0f32, 48_000.0, 96_000.0, 192_000.0] {
+            for corner in [40.0f32, 250.0, 2000.0, 9000.0] {
+                for (shape, way) in [(Shape::LowCut, -1.0f32), (Shape::HighCut, 1.0)] {
+                    let b = band(shape, corner, 0.0, EQ_Q_FLAT, EQ_WALL);
+                    // `x` semitones past the corner, or short of it.
+                    let at = |x: f32| eq_band_db(&b, rate, corner * 2f32.powf(way * x / 12.0));
+                    let said = format!("{shape:?} {corner} at {rate}");
+                    assert!((at(0.0) + 3.01).abs() < 0.05, "{said}: {}", at(0.0));
+                    for past in [2.7, 3.5, 5.0, 9.0, 12.0] {
+                        assert!(at(past) < -95.9, "{said}, {past} past: {}", at(past));
+                    }
+                    for short in [0.8, 1.0, 2.0, 5.0, 12.0, 36.0] {
+                        assert!(at(-short).abs() < 0.02, "{said}, {short}: {}", at(-short));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_wall_is_heard_as_it_is_drawn_and_stays_a_filter_thrown_about() {
+        // A note a fourth under a wall at 400 Hz, by what comes out.
+        let mut eq = Eq::new(48_000.0);
+        eq.set(0, &band(Shape::LowCut, 400.0, 0.0, 0.71, EQ_WALL));
+        let out: Vec<f32> = tone(48_000.0, 300.0, 0.5, 96_000)
+            .iter()
+            .map(|x| eq.next(*x, *x).0)
+            .collect();
+        let down = 20.0 * (level_at(&out[48_000..], 48_000.0, 300.0) / 0.5).log10();
+        assert!(down < -95.0, "{down}");
+        // Swept end to end every ten milliseconds it never runs off.
+        let most = (0..192_000).fold(0.0f32, |most, i| {
+            if i % 480 == 0 {
+                let hz = [20.0, 300.0, 19_000.0, 45.0, 6000.0][i / 480 % 5];
+                eq.set(0, &band(Shape::HighCut, hz, 0.0, 0.71, EQ_WALL));
+            }
+            let x = (i as f32 * 0.37).sin() * 0.5;
+            most.max(eq.next(x, -x).0.abs())
+        });
+        assert!(most < 4.0, "{most}");
     }
 
     #[test]

@@ -20,7 +20,7 @@ import {
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
   eqLinearSays, eqDot, eqColumns, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
@@ -1585,7 +1585,11 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [4, 9000, 0, 0.71, 96, 10000, -14.7726],
     [5, 1000, 0, 4, 12, 1100, -4.3375],
     [7, 1000, 3, 0.71, 6, 4000, 1.3206],
-    [6, 500, 0, 2, 12, 1000, -10.0]
+    [6, 500, 0, 2, 12, 1000, -10.0],
+    [4, 1000, 0, 0.71, EQ_WALL, 1000, -3.0103],
+    [4, 1000, 0, 9, EQ_WALL, 1100, -50.8842],
+    [3, 1000, 0, 0.71, EQ_WALL, 1000 / 1.05, -27.6394],
+    [3, 1000, 0, 0.71, EQ_WALL, 500, -96.7309]
   ]
 
   cases.forEach(([shape, hz, gain, q, slope, at, db]) => assert.true(
@@ -1612,11 +1616,17 @@ test('each shape shows the numbers it is set by', (assert) => {
 
   cases.forEach(([shape, want]) => assert.deepEqual(eqShows(shape), want))
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].filter(eqHasGain), [0, 1, 2, 7])
+  // A cut that can be a wall offers it, and one that is has nothing
+  // else to set.
+  assert.deepEqual(eqShows(3, false), ['hz', 'slope', 'ring', 'wall'])
+  assert.deepEqual(eqShows(4, true), ['hz', 'wall'])
+  assert.deepEqual(eqShows(0, false), ['hz', 'gain', 'q'])
 })
 
 test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
   const cases = [
-    [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12]
+    [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12],
+    [3, EQ_WALL, EQ_WALL], [1, EQ_WALL, 12]
   ]
 
   cases.forEach(([shape, slope, want]) =>
@@ -1682,6 +1692,7 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ gain: 4 })), '+4.0 dB')
   assert.is(eqSays(eqBand({ follows: true })), 'follows level')
   assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
+  assert.is(eqSays(eqBand({ shape: 3, slope: EQ_WALL })), 'wall')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
 })
 

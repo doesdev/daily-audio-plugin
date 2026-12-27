@@ -1282,8 +1282,9 @@ fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>
 /// A plugin with a sidechain plays what it follows when asked to
 /// (`kit::key_hear`), and what it plays is what `kit_dsp::Follow`
 /// makes of the sidechain with the same settings, sample for sample:
-/// the part chosen, through the bands in front of it, between the two
-/// edges, on both sides. So what is
+/// the part chosen, or the left or the right alone where that is asked
+/// for, through the bands in front of it, a wall among them, between
+/// the two edges, on both sides. So what is
 /// set by ear is what the effect is worked by, and no plugin has a
 /// filter of its own in the way.
 pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
@@ -1305,23 +1306,40 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
     // The first of the bands the kit puts in front, on the sides.
     let first = setting::<P>("key1_on").expect("the kit's own");
     let band = |field: usize| first + field;
-    for (choice, name) in choices.iter().enumerate() {
+    // Each part the plugin offers, and with the first of them each side
+    // alone, which takes its place: the kit's own setting.
+    let side = setting::<P>(kit::KEY_SIDE).expect("the kit's own");
+    let wall = setting::<P>("key1_wall").expect("the kit's own");
+    let offered = choices.iter().enumerate().map(|(choice, name)| {
         let part = match *name {
             "Stereo" => kit_dsp::OF_STEREO,
             "Middle" => kit_dsp::OF_MIDDLE,
             "Sides" => kit_dsp::OF_SIDES,
             other => panic!("`key_of` offers {other}"),
         };
+        (*name, choice, 0.0, part, false)
+    });
+    let alone = [
+        ("Left", 0, 1.0, kit_dsp::OF_LEFT, false),
+        ("Right", 0, 2.0, kit_dsp::OF_RIGHT, false),
+        ("Left, past a wall", 0, 1.0, kit_dsp::OF_LEFT, true),
+    ];
+    for (name, choice, of_side, part, walled) in offered.chain(alone) {
+        // A lift on the sides, or a wall under all of it.
+        let shape = if walled { 3.0 } else { 0.0 };
         let settings = [
             (key, 1.0),
             (of, choice as f64),
+            (side, of_side),
             (from, 300.0),
             (to, 3000.0),
             (hear, 1.0),
             (band(0), 1.0),
+            (band(kit::EQ_SHAPE), shape),
             (band(kit::EQ_HZ), 900.0),
             (band(kit::EQ_GAIN), 9.0),
             (band(kit::EQ_PLACE), 4.0),
+            (wall, f64::from(u8::from(walled))),
         ];
         let out = keyed::<P>(&settings, [&routed[0], &routed[1]]);
         let edge = |index: usize, plain: f64| {
@@ -1336,6 +1354,11 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             gain_db: 9.0,
             q: edge(band(kit::EQ_Q), 0.71),
             place: kit_dsp::EqPlace::Side,
+            shape: match walled {
+                true => kit_dsp::EqShape::LowCut,
+                false => kit_dsp::EqShape::Bell,
+            },
+            slope: if walled { kit_dsp::EQ_WALL } else { 12 },
             ..Default::default()
         }]);
         let want: Vec<kit_dsp::Followed> = (0..2 * n)
@@ -1363,8 +1386,9 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
 /// what comes out, a low one or a high one, whichever works this
 /// effect the harder; with the edges set well away from the note it
 /// changes it a hundredth as much or less; and a sidechain all in the
-/// middle with the sides followed, or all on the sides with the
-/// middle followed, is no sidechain at all.
+/// middle with the sides followed, all on the sides with the middle
+/// followed, or all on one side with the other followed, is no
+/// sidechain at all.
 pub fn only_what_it_is_set_to_follow_works_it<P: Plugin>() {
     let Some([key, of, from, to, _]) = sidechain::<P>() else {
         return;
@@ -1423,6 +1447,21 @@ pub fn only_what_it_is_set_to_follow_works_it<P: Plugin>() {
         "following the middle, a sidechain all on the sides moves it by {}",
         far(&apart, &unrouted)
     );
+    let side = setting::<P>(kit::KEY_SIDE).expect("the kit's own");
+    for (name, which, own, other) in [
+        ("left", 1.0, [&note, &nothing], [&nothing, &note]),
+        ("right", 2.0, [&nothing, &note], [&note, &nothing]),
+    ] {
+        let follow = |routed: [&Vec<f32>; 2]| {
+            let settings = [(key, 1.0), middle, (side, which)];
+            far(&keyed::<P>(&settings, [routed[0], routed[1]]), &unrouted)
+        };
+        let (moved, leaked) = (follow(own), follow(other));
+        assert!(
+            leaked < 1e-7 && moved > 1e-4,
+            "following the {name}, a sidechain all on the other side moves it by {leaked}, and one all on its own by {moved}"
+        );
+    }
 }
 
 // An instance as a host has one, on `board`, with `settings`.

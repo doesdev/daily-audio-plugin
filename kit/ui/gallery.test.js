@@ -2724,6 +2724,59 @@ test('the Sidechain switch has the way into its sheet set inside it', async (ass
   })
 })
 
+test('the left or the right alone is one of the parts that can be followed', async (assert) => {
+  const parts = `[...document.querySelectorAll(
+    '.kit-follow-sheet [aria-label="Part followed"] .kit-option')]
+    .map((el) => el.textContent + (el.getAttribute('aria-pressed') === 'true'
+      ? '*'
+      : '')).join(' ')`
+  const held = `['key_of', 'key_side'].map((key) => {
+    const { params, values } = window.kit.store.get()
+    return values[params.findIndex((row) => row.key === key)]
+  })`
+  const press = (tab, name) => click(tab,
+    { sel: '.kit-follow-sheet [aria-label="Part followed"] .kit-option', text: name })
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    assert.is(await tab.evaluate(parts), 'Stereo* Left Right Middle Sides')
+    // One side alone leaves the part as it was and takes its place, so
+    // what a host has automated keeps meaning what it meant.
+    await press(tab, 'Sides')
+    assert.deepEqual(await tab.evaluate(held), [1, 0])
+    await press(tab, 'Right')
+    assert.is(await tab.evaluate(parts), 'Stereo Left Right* Middle Sides')
+    assert.deepEqual(await tab.evaluate(held), [1, 1])
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+    // Back to another part is both of them at once, and one undo.
+    await press(tab, 'Middle')
+    assert.is(await tab.evaluate(parts), 'Stereo Left Right Middle* Sides')
+    assert.deepEqual(await tab.evaluate(held), [0.5, 0])
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await tab.evaluate(held), [1, 1])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a cut in front of what is followed can be a wall', async (assert) => {
+  const names = `[...document.querySelectorAll(
+    '.kit-follow-bands .kit-eq-values .kit-title')]
+    .map((el) => el.textContent)`
+  const steps = [['click', '.kit-follow-open'], ['click', '.kit-follow-to-bands']]
+  await onGallery('tone', steps, async (tab) => {
+    await STEPS.set(tab, ['key1_on', 1])
+    await STEPS.set(tab, ['key1_shape', 3])
+    assert.deepEqual(await tab.evaluate(names),
+      ['Frequency', 'Slope', 'Ring', 'Wall', 'Shape'])
+    // With it on there is neither a slope nor a ring to set.
+    await STEPS.set(tab, ['key1_wall', 1])
+    assert.deepEqual(await tab.evaluate(names), ['Frequency', 'Wall', 'Shape'])
+    // Left on under a bell it is nothing to it.
+    await STEPS.set(tab, ['key1_shape', 0])
+    assert.deepEqual(await tab.evaluate(names),
+      ['Frequency', 'Gain', 'Width', 'Shape'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('bands go in front of what is followed, from the Sidechain sheet', async (assert) => {
   const on = `window.kit.store.get().params.filter((row, i) =>
     /^key\\d_on$/.test(row.key) && window.kit.store.get().values[i] > 0.5)

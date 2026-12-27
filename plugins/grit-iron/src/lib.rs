@@ -448,7 +448,7 @@ impl Plugin for GritIron {
         // What fills the counted core is set and left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            block.choice(KEY_OF),
+            block.followed_part(block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
