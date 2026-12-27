@@ -13,6 +13,7 @@ mod controller;
 #[cfg(windows)]
 mod editor;
 mod events;
+pub mod held;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod menu;
 mod processor;

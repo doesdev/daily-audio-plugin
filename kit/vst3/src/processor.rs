@@ -9,8 +9,8 @@ use crate::{class_id, transport};
 use kit::{Desk, Keep, Plugin, Role, Runner, Sample, Scale, Shared, Spec, state};
 use kit_webui::songs::Keeper;
 use std::slice;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use vst3::Steinberg::Vst::*;
 use vst3::Steinberg::*;
 use vst3::{Class, ComRef};
@@ -33,7 +33,8 @@ pub struct Processor<P: Plugin> {
     spec: Spec,
     shared: Arc<Shared>,
     // Stopped, and waited for, when the processor goes.
-    _linking: Option<kit::link::Running>,
+    // Not begun until the host says whether this is a copy.
+    linking: OnceLock<Option<kit::link::Running>>,
     // Made in setupProcessing; `process` try-locks it.
     runner: Mutex<Option<Runner<P>>>,
     // What the plugin keeps with a project beyond its settings.
@@ -59,6 +60,8 @@ pub struct Processor<P: Plugin> {
     meter_since: AtomicU32,
     latency: AtomicU32,
     tail: AtomicU32,
+    // Whether the host has said that no more blocks are coming.
+    stopped: AtomicBool,
     // The scale the host last sent: the root over the steps, and 0,
     // which has no steps, for none. Kept here since the plugin is made
     // again whenever the host stops and starts it.
@@ -205,8 +208,11 @@ impl<P: Plugin> IConnectionPointTrait for Processor<P> {
         kResultOk
     }
 
-    unsafe fn notify(&self, _message: *mut IMessage) -> tresult {
-        kResultFalse
+    unsafe fn notify(&self, message: *mut IMessage) -> tresult {
+        match crate::held::says_who(message, &self.shared.scope()) {
+            true => kResultOk,
+            false => kResultFalse,
+        }
     }
 }
 
@@ -261,7 +267,7 @@ impl<P: Plugin> Processor<P> {
         });
         Self {
             spec,
-            _linking: kit::link::start(&shared, spec),
+            linking: OnceLock::new(),
             shared,
             runner: Mutex::new(None),
             songs: Keeper::new(spec, P::adopt),
@@ -282,6 +288,7 @@ impl<P: Plugin> Processor<P> {
             latency: AtomicU32::new(0),
             scale: AtomicU32::new(0),
             tail: AtomicU32::new(0),
+            stopped: AtomicBool::new(false),
         }
     }
 
@@ -451,7 +458,12 @@ impl<P: Plugin> Default for Processor<P> {
 }
 
 impl<P: Plugin> IPluginBaseTrait for Processor<P> {
-    unsafe fn initialize(&self, _context: *mut FUnknown) -> tresult {
+    unsafe fn initialize(&self, context: *mut FUnknown) -> tresult {
+        if crate::held::is_copy(context) {
+            self.shared.scope().links.keep_quiet();
+        }
+        self.linking
+            .get_or_init(|| kit::link::start(&self.shared, self.spec));
         kResultOk
     }
 
@@ -800,7 +812,18 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         kResultOk
     }
 
-    unsafe fn setProcessing(&self, _state: TBool) -> tresult {
+    // Stopped and started again, it forgets what it heard, which is
+    // what the format has this for. It may be the audio thread that
+    // says so, so nothing here waits.
+    unsafe fn setProcessing(&self, state: TBool) -> tresult {
+        if state == 0 {
+            self.stopped.store(true, Ordering::Relaxed);
+        } else if self.stopped.swap(false, Ordering::Relaxed)
+            && let Ok(mut slot) = self.runner.try_lock()
+            && let Some(runner) = slot.as_mut()
+        {
+            runner.reset();
+        }
         kResultOk
     }
 

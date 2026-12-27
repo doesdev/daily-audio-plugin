@@ -30,83 +30,28 @@ pub fn read(t: Option<&clap_event_transport>, rate: f32) -> Transport {
         // The bar's start comes with the beats or not at all.
         bar: has(CLAP_TRANSPORT_HAS_BEATS_TIMELINE)
             .then_some(t.bar_start as f64 / CLAP_BEATTIME_FACTOR as f64),
+        bar_number: has(CLAP_TRANSPORT_HAS_BEATS_TIMELINE).then_some(t.bar_number),
+        looping: has(CLAP_TRANSPORT_IS_LOOP_ACTIVE),
+        // No flag says there is one: a host with none leaves nothing
+        // between its ends.
+        cycle: has(CLAP_TRANSPORT_HAS_BEATS_TIMELINE)
+            .then(|| {
+                [t.loop_start_beats, t.loop_end_beats]
+                    .map(|at| at as f64 / CLAP_BEATTIME_FACTOR as f64)
+            })
+            .filter(|[start, end]| end > start)
+            .map(Into::into),
         recording: has(CLAP_TRANSPORT_IS_RECORDING),
-        // CLAP has no word for one.
+        // CLAP has no word for any of these.
         scale: None,
+        frames: None,
+        clock: None,
     }
-}
-
-/// The same the other way about: what a plugin that holds another
-/// tells it of where the song is.
-pub fn write(at: &Transport, rate: f32) -> clap_event_transport {
-    let mut t: clap_event_transport = unsafe { std::mem::zeroed() };
-    t.header = clap_event_header {
-        size: size_of::<clap_event_transport>() as u32,
-        time: 0,
-        space_id: CLAP_CORE_EVENT_SPACE_ID,
-        type_: CLAP_EVENT_TRANSPORT,
-        flags: 0,
-    };
-    let beats = |x: f64| (x * CLAP_BEATTIME_FACTOR as f64).round() as i64;
-    let mut say = |has: bool, flag: u32| {
-        if has {
-            t.flags |= flag;
-        }
-    };
-    say(at.playing, CLAP_TRANSPORT_IS_PLAYING);
-    say(at.recording, CLAP_TRANSPORT_IS_RECORDING);
-    say(at.tempo.is_some(), CLAP_TRANSPORT_HAS_TEMPO);
-    say(at.beats.is_some(), CLAP_TRANSPORT_HAS_BEATS_TIMELINE);
-    say(at.sample.is_some(), CLAP_TRANSPORT_HAS_SECONDS_TIMELINE);
-    say(at.signature.is_some(), CLAP_TRANSPORT_HAS_TIME_SIGNATURE);
-    t.tempo = at.tempo.unwrap_or(0.0);
-    t.song_pos_beats = beats(at.beats.unwrap_or(0.0));
-    t.bar_start = beats(at.bar.unwrap_or(0.0));
-    let seconds = at.sample.unwrap_or(0) as f64 / rate as f64;
-    t.song_pos_seconds = (seconds * CLAP_SECTIME_FACTOR as f64).round() as i64;
-    (t.tsig_num, t.tsig_denom) = at.signature.unwrap_or((0, 0));
-    t
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn what_is_written_is_read_as_it_was() {
-        let rolling = Transport {
-            playing: true,
-            tempo: Some(127.3),
-            beats: Some(1234.5678),
-            sample: Some(7_654_321),
-            signature: Some((7, 8)),
-            bar: Some(1232.0),
-            recording: true,
-            scale: None,
-        };
-        let stopped = Transport {
-            playing: false,
-            sample: None,
-            recording: false,
-            ..rolling
-        };
-        for (what, at) in [
-            ("rolling", rolling),
-            ("stopped", stopped),
-            ("nothing", Transport::default()),
-        ] {
-            for rate in [44_100.0, 48_000.0, 192_000.0] {
-                let mut back = read(Some(&write(&at, rate)), rate);
-                let near = |a: Option<f64>, b: Option<f64>| match (a, b) {
-                    (Some(a), Some(b)) => (a - b).abs() < 1e-8,
-                    (a, b) => a == b,
-                };
-                assert!(near(back.beats, at.beats), "{what}");
-                back.beats = at.beats;
-                assert_eq!(back, at, "{what} at {rate}");
-            }
-        }
-    }
 
     fn transport(flags: u32) -> clap_event_transport {
         let mut t: clap_event_transport = unsafe { std::mem::zeroed() };
@@ -115,6 +60,9 @@ mod tests {
         t.song_pos_beats = (13.5 * CLAP_BEATTIME_FACTOR as f64) as i64;
         t.song_pos_seconds = 9 * CLAP_SECTIME_FACTOR;
         t.bar_start = 12 * CLAP_BEATTIME_FACTOR;
+        t.bar_number = 4;
+        t.loop_start_beats = 9 * CLAP_BEATTIME_FACTOR;
+        t.loop_end_beats = 21 * CLAP_BEATTIME_FACTOR;
         t.tsig_num = 6;
         t.tsig_denom = 8;
         t
@@ -133,11 +81,20 @@ mod tests {
             sample: Some(432_000),
             signature: Some((6, 8)),
             bar: Some(12.0),
+            bar_number: Some(4),
+            looping: false,
+            cycle: Some((9.0, 21.0)),
             recording: false,
             scale: None,
+            frames: None,
+            clock: None,
         };
         let recording = Transport {
             recording: true,
+            ..rolling
+        };
+        let looping = Transport {
+            looping: true,
             ..rolling
         };
         // A host with a tempo and nothing of where the song is.
@@ -166,6 +123,13 @@ mod tests {
                 recording,
             ),
             (
+                "looping",
+                Some(transport(
+                    all | CLAP_TRANSPORT_IS_PLAYING | CLAP_TRANSPORT_IS_LOOP_ACTIVE,
+                )),
+                looping,
+            ),
+            (
                 "a tempo alone",
                 Some(transport(
                     CLAP_TRANSPORT_HAS_TEMPO | CLAP_TRANSPORT_IS_PLAYING,
@@ -183,5 +147,10 @@ mod tests {
         let mut broken = transport(all);
         broken.tsig_denom = 0;
         assert_eq!(read(Some(&broken), 48_000.0).signature, None);
+        // A loop with nothing in it, which is what a host without one
+        // leaves there.
+        let mut empty = transport(all);
+        empty.loop_end_beats = empty.loop_start_beats;
+        assert_eq!(read(Some(&empty), 48_000.0).cycle, None);
     }
 }

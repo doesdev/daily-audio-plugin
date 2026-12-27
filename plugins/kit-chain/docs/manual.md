@@ -1,6 +1,6 @@
 # Kit Chain
 
-Kit Chain holds other plugins, up to twelve of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP you have installed. It is free, and it stays free.
+Kit Chain holds other plugins, up to twelve of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP or VST3 effect you have installed. It is free, and it stays free.
 
 ![A chain of four plugins with a band playing through it](images/editor.png)
 
@@ -14,7 +14,11 @@ Press **Add a plugin** and pick one from the list. It goes at the end of the cha
 
 ![What there is to put in](images/add.png)
 
-The list is of the CLAP plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. VST3 plugins cannot be held yet. Nor can instruments: notes are not passed on.
+The list is of the CLAP and VST3 plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. Instruments cannot be held: notes are not passed on.
+
+Each row says at its end which format the plugin is there in. One that is there as both is one row, and pressing it puts the CLAP in. For the VST3, press the button at the row's end, or the right arrow key and Enter, and choose Use the VST3. Nearly always the two are one plugin and sound the same, so there is seldom a reason to. A step stays the one it was put in as, and what it was set to is kept for that one: on a computer that has only the other, the step is gone by and says so.
+
+A song or a preset with a VST3 in its chain needs this version of Kit Chain or a later one. An earlier one opens it without that step.
 
 ## The river
 
@@ -148,7 +152,7 @@ Kit Introspect can look at Kit Chain as one plugin and measure it with everythin
 
 ## Troubleshooting
 
-**A plugin I have is not in the list.** Only CLAPs are listed, from the two folders the format names and any in `CLAP_PATH`. Many makers put the CLAP beside the VST3 only if you ask their installer to.
+**A plugin I have is not in the list.** CLAPs and VST3s are listed, from the folders each format names and any in `CLAP_PATH`. Plugins of any other format are not, and instruments are listed but cannot be put in.
 
 **A plugin seems to do nothing.** See whether it is resting, whether another is on Solo, and whether its Mix is up. If it is there to change the level, switch **Matched** off.
 

@@ -132,15 +132,16 @@ pub fn offer(other: &ComRef<IConnectionPoint>, scope: Arc<Scope>) -> bool {
     taken
 }
 
+pub fn is_named(message: &ComRef<IMessage>, name: &CStr) -> bool {
+    let id = unsafe { message.getMessageID() };
+    !id.is_null() && unsafe { CStr::from_ptr(id) } == name
+}
+
 /// From the controller: the scope a message carries, if it is ours and
 /// from this process. Takes the count the message carried, so a
 /// message must be accepted once.
 pub fn accept(message: *mut IMessage) -> Option<Arc<Scope>> {
-    let message = unsafe { ComRef::from_raw(message) }?;
-    let id = unsafe { message.getMessageID() };
-    if id.is_null() || unsafe { CStr::from_ptr(id) } != ID {
-        return None;
-    }
+    let message = unsafe { ComRef::from_raw(message) }.filter(|m| is_named(m, ID))?;
     let attributes = unsafe { ComRef::from_raw(message.getAttributes()) }?;
     let int = |name: &CStr| {
         let mut value = 0;

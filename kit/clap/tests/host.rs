@@ -128,6 +128,24 @@ fn takes_more_than_the_promised_block() {
 }
 
 #[test]
+fn pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_however_they_are_said() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let played = [
+        (0, [0x93, 60, 100]),
+        (9, [0xA3, 60, 45]),
+        (30, [0x83, 60, 88]),
+        (31, [0x83, 62, 0]),
+    ];
+    for says in [Host::send, Host::send_in_words] {
+        for (offset, data) in played {
+            says(&mut host, Event { offset, data });
+        }
+        host.block(64);
+        assert_eq!(host.sent(), played.map(|(at, data)| Out::Midi(at, data)));
+    }
+}
+
+#[test]
 fn a_learned_controller_moves_its_setting() {
     let spec = kit::Spec::of::<Gain>();
     let mut host = Host::load::<Gain>(48_000.0, 64);

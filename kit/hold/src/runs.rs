@@ -1,18 +1,14 @@
-//! The half of a held plugin that plays. Everything a block needs is
-//! made when it is started, so that a block allocates nothing here.
+//! The half of a held plugin that plays, whatever format it is in.
+//! Everything a block needs is made when it is started, so that a
+//! block allocates nothing here.
 
-use crate::held::Made;
-use clap_sys::audio_buffer::clap_audio_buffer;
-use clap_sys::events::*;
-use clap_sys::process::{CLAP_PROCESS_ERROR, clap_process};
-use std::ffi::c_void;
-use std::sync::Arc;
+use crate::Song;
 
-// The most a block can be told, and can tell of.
-const MOST: usize = 1024;
+/// The most a block can be told, and can tell of.
+pub(crate) const MOST: usize = 1024;
 
 /// How many channels each port has, the main one first.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Shape {
     pub ins: Vec<usize>,
     pub outs: Vec<usize>,
@@ -30,203 +26,32 @@ pub struct Moved {
 pub enum What {
     /// A person took hold of it.
     Begin,
-    /// Where it is now, in its own units.
+    /// Where it is now.
     To(f64),
     /// And let go.
     End,
 }
 
-// An event for the plugin: each starts with its header.
-#[derive(Clone, Copy)]
-enum Told {
-    Value(clap_event_param_value),
-    Midi(clap_event_midi),
-}
-
-impl Told {
-    fn header(&self) -> &clap_event_header {
-        match self {
-            Self::Value(e) => &e.header,
-            Self::Midi(e) => &e.header,
-        }
-    }
-
-    fn header_mut(&mut self) -> &mut clap_event_header {
-        match self {
-            Self::Value(e) => &mut e.header,
-            Self::Midi(e) => &mut e.header,
-        }
-    }
-}
-
-/// What a plugin is told, and what it tells, in one block.
-pub(crate) struct Events(Box<Lists>);
-
-struct Lists {
-    told: Vec<Told>,
-    moved: Vec<Moved>,
-}
-
-impl Events {
-    pub fn new() -> Self {
-        Self(Box::new(Lists {
-            told: Vec::with_capacity(MOST),
-            moved: Vec::with_capacity(MOST),
-        }))
-    }
-
-    pub fn moved(&self) -> &[Moved] {
-        &self.0.moved
-    }
-
-    // In after all that are not later: a plugin is told things in the
-    // order they happen.
-    fn tell(&mut self, one: Told) -> bool {
-        let told = &mut self.0.told;
-        if told.len() == told.capacity() {
-            return false;
-        }
-        let at = told.partition_point(|e| e.header().time <= one.header().time);
-        told.insert(at, one);
-        true
-    }
-
-    // None may be past the end of the block it is told in.
-    fn within(&mut self, frames: usize) {
-        let last = frames.saturating_sub(1) as u32;
-        for one in &mut self.0.told {
-            let head = one.header_mut();
-            head.time = head.time.min(last);
-        }
-    }
-
-    /// Hands both lists to `f`, and is ready for the next once it is
-    /// done.
-    pub fn given<T>(
-        &mut self,
-        f: impl FnOnce(*const clap_input_events, *const clap_output_events) -> T,
-    ) -> T {
-        self.0.moved.clear();
-        let ctx = &mut *self.0 as *mut Lists as *mut c_void;
-        let ins = clap_input_events {
-            ctx,
-            size: Some(size),
-            get: Some(get),
-        };
-        let outs = clap_output_events {
-            ctx,
-            try_push: Some(push),
-        };
-        let done = f(&ins, &outs);
-        self.0.told.clear();
-        done
-    }
-}
-
-unsafe extern "C" fn size(list: *const clap_input_events) -> u32 {
-    let lists = unsafe { &*((*list).ctx as *const Lists) };
-    lists.told.len() as u32
-}
-
-unsafe extern "C" fn get(list: *const clap_input_events, k: u32) -> *const clap_event_header {
-    let lists = unsafe { &*((*list).ctx as *const Lists) };
-    match lists.told.get(k as usize) {
-        Some(Told::Value(e)) => e as *const _ as *const clap_event_header,
-        Some(Told::Midi(e)) => e as *const _ as *const clap_event_header,
-        None => std::ptr::null(),
-    }
-}
-
-unsafe extern "C" fn push(
-    list: *const clap_output_events,
-    event: *const clap_event_header,
-) -> bool {
-    let moved = unsafe { &mut *std::ptr::addr_of_mut!((*((*list).ctx as *mut Lists)).moved) };
-    let Some(head) = (unsafe { event.as_ref() }) else {
-        return false;
-    };
-    // What it makes of its own that a chain has no use for, notes for
-    // one, is taken and let go.
-    if head.space_id != CLAP_CORE_EVENT_SPACE_ID {
-        return true;
-    }
-    let gesture = || unsafe { &*(event as *const clap_event_param_gesture) }.param_id;
-    let one = match head.type_ {
-        CLAP_EVENT_PARAM_VALUE => {
-            let value = unsafe { &*(event as *const clap_event_param_value) };
-            Moved {
-                id: value.param_id,
-                what: What::To(value.value),
-            }
-        }
-        CLAP_EVENT_PARAM_GESTURE_BEGIN => Moved {
-            id: gesture(),
-            what: What::Begin,
-        },
-        CLAP_EVENT_PARAM_GESTURE_END => Moved {
-            id: gesture(),
-            what: What::End,
-        },
-        _ => return true,
-    };
-    if moved.len() == moved.capacity() {
-        return false;
-    }
-    moved.push(one);
-    true
-}
-
-fn header<T>(time: u32, kind: u16) -> clap_event_header {
-    clap_event_header {
-        size: size_of::<T>() as u32,
-        time,
-        space_id: CLAP_CORE_EVENT_SPACE_ID,
-        type_: kind,
-        flags: 0,
-    }
-}
-
-// The ports of one side: each channel's sound, and where the plugin
-// finds it.
-struct Ports {
-    sound: Vec<Vec<Vec<f32>>>,
-    at: Vec<Vec<*mut f32>>,
-    raw: Vec<clap_audio_buffer>,
+/// The ports of one side: each channel's sound, and where the plugin
+/// finds it.
+pub(crate) struct Ports {
+    pub sound: Vec<Vec<Vec<f32>>>,
+    pub at: Vec<Vec<*mut f32>>,
 }
 
 impl Ports {
     fn of(channels: &[usize], block: usize) -> Self {
-        let blank = |n: &usize| clap_audio_buffer {
-            data32: std::ptr::null_mut(),
-            data64: std::ptr::null_mut(),
-            channel_count: *n as u32,
-            latency: 0,
-            constant_mask: 0,
-        };
-        Self {
-            sound: channels
-                .iter()
-                .map(|n| vec![vec![0.0; block]; *n])
-                .collect(),
-            at: channels
-                .iter()
-                .map(|n| vec![std::ptr::null_mut(); *n])
-                .collect(),
-            raw: channels.iter().map(blank).collect(),
-        }
+        let each = |n: &usize| (vec![vec![0.0; block]; *n], vec![std::ptr::null_mut(); *n]);
+        let (sound, at) = channels.iter().map(each).unzip();
+        Self { sound, at }
     }
 
-    // Points at every channel afresh: they are lent out between blocks.
-    fn point(&mut self) -> *mut clap_audio_buffer {
-        let all = self.sound.iter_mut().zip(&mut self.at).zip(&mut self.raw);
-        for ((sound, at), raw) in all {
-            for (channel, at) in sound.iter_mut().zip(at.iter_mut()) {
-                *at = channel.as_mut_ptr();
-            }
-            raw.data32 = at.as_mut_ptr();
-            raw.constant_mask = 0;
-        }
-        self.raw.as_mut_ptr()
+    /// Points at every channel afresh: they are lent out between
+    /// blocks.
+    pub fn point(&mut self) {
+        let all = self.sound.iter_mut().flatten();
+        let at = self.at.iter_mut().flatten();
+        all.zip(at).for_each(|(sound, at)| *at = sound.as_mut_ptr());
     }
 
     fn silence(&mut self) {
@@ -237,34 +62,44 @@ impl Ports {
     }
 }
 
+/// What a format does for the half that plays. Dropped, it stops.
+pub(crate) trait Plays {
+    fn set(&mut self, id: u32, value: f64, at: u32) -> bool;
+    fn midi(&mut self, data: [u8; 3], at: u32) -> bool;
+    fn moved(&self) -> &[Moved];
+    /// Plays `frames` of what is in `ins`, no more than it was started
+    /// for, into `outs`, which is silent.
+    fn block(
+        &mut self,
+        frames: usize,
+        ins: &mut Ports,
+        outs: &mut Ports,
+        song: Option<&Song>,
+    ) -> bool;
+    fn reset(&mut self);
+}
+
 /// A plugin that plays. It goes to the audio thread and is let go
 /// anywhere else, which is what stops it.
 pub struct Runs {
-    made: Arc<Made>,
+    plays: Box<dyn Plays>,
     ins: Ports,
     outs: Ports,
-    events: Events,
     midi: bool,
     block: usize,
-    // Whether it has been told that blocks are coming.
-    going: bool,
-    frames: i64,
 }
 
 // One thread at a time has it, and it is all that thread uses.
 unsafe impl Send for Runs {}
 
 impl Runs {
-    pub(crate) fn new(made: Arc<Made>, shape: &Shape, block: usize) -> Self {
+    pub(crate) fn new(plays: Box<dyn Plays>, shape: &Shape, block: usize) -> Self {
         Self {
-            made,
+            plays,
             ins: Ports::of(&shape.ins, block),
             outs: Ports::of(&shape.outs, block),
-            events: Events::new(),
             midi: shape.midi,
             block,
-            going: false,
-            frames: 0,
         }
     }
 
@@ -283,94 +118,42 @@ impl Runs {
         &self.outs.sound[0][ch]
     }
 
-    /// Moves a setting `at` a frame of the next block, in its own
-    /// units. False when there is no more room in the block.
+    /// Moves a setting `at` a frame of the next block, to a value as
+    /// `Held::to_play` has it. False when there is no more room in the block.
     pub fn set(&mut self, id: u32, value: f64, at: u32) -> bool {
-        self.events.tell(Told::Value(clap_event_param_value {
-            header: header::<clap_event_param_value>(at, CLAP_EVENT_PARAM_VALUE),
-            param_id: id,
-            cookie: std::ptr::null_mut(),
-            note_id: -1,
-            port_index: -1,
-            channel: -1,
-            key: -1,
-            value,
-        }))
+        self.plays.set(id, value, at)
     }
 
     /// A message from a keyboard or a controller, `at` a frame of the
     /// next block. False for a plugin that takes none.
     pub fn midi(&mut self, data: [u8; 3], at: u32) -> bool {
-        self.midi
-            && self.events.tell(Told::Midi(clap_event_midi {
-                header: header::<clap_event_midi>(at, CLAP_EVENT_MIDI),
-                port_index: 0,
-                data,
-            }))
+        self.midi && self.plays.midi(data, at)
     }
 
     /// Settings the plugin moved by itself in the last block, as its
-    /// editor does.
+    /// editor does: `Held::from_play` says where to.
     pub fn moved(&self) -> &[Moved] {
-        self.events.moved()
+        self.plays.moved()
     }
 
     /// Plays `frames`, with where the song is if that is known.
     /// Whether it did: what comes out is silence when it did not.
-    pub fn block(&mut self, frames: usize, song: Option<&clap_event_transport>) -> bool {
+    pub fn block(&mut self, frames: usize, song: Option<&Song>) -> bool {
         self.outs.silence();
         if frames == 0 || frames > self.block {
             return false;
         }
-        let (made, plugin) = (&self.made, self.made.plugin);
-        if !self.going {
-            let start = made.raw().start_processing;
-            self.going = start.is_none_or(|f| made.host.as_audio(|| unsafe { f(plugin) }));
-        }
-        let Some(process) = made.raw().process.filter(|_| self.going) else {
-            return false;
-        };
-
-        self.events.within(frames);
-        let (ins, outs) = (self.ins.point(), self.outs.point());
-        let (many_in, many_out) = (self.ins.raw.len(), self.outs.raw.len());
-        let steady_time = self.frames;
-        let done = self.events.given(|in_events, out_events| {
-            let block = clap_process {
-                steady_time,
-                frames_count: frames as u32,
-                transport: song.map_or(std::ptr::null(), |song| song),
-                audio_inputs: ins,
-                audio_outputs: outs,
-                audio_inputs_count: many_in as u32,
-                audio_outputs_count: many_out as u32,
-                in_events,
-                out_events,
-            };
-            made.host.as_audio(|| unsafe { process(plugin, &block) })
-        });
-        self.frames += frames as i64;
-        if done == CLAP_PROCESS_ERROR {
+        let done = self
+            .plays
+            .block(frames, &mut self.ins, &mut self.outs, song);
+        if !done {
             self.outs.silence();
-            return false;
         }
-        true
+        done
     }
 
     /// Has it forget what it has heard.
     pub fn reset(&mut self) {
-        let (made, plugin) = (&self.made, self.made.plugin);
-        if let Some(reset) = made.raw().reset {
-            made.host.as_audio(|| unsafe { reset(plugin) });
-        }
-    }
-}
-
-impl Drop for Runs {
-    fn drop(&mut self) {
-        let (made, plugin) = (&self.made, self.made.plugin);
-        if let Some(stop) = made.raw().stop_processing.filter(|_| self.going) {
-            made.host.as_audio(|| unsafe { stop(plugin) });
-        }
+        self.plays.reset();
     }
 }

@@ -818,6 +818,12 @@ impl Host {
         notes.iter().map(|e| (e.r#type, e.sampleOffset)).collect()
     }
 
+    /// The notes the last block sent, and pressure on them, as MIDI.
+    pub fn sent_notes(&self) -> Vec<Midi> {
+        let notes = self.notes_out.0.0.borrow();
+        notes.iter().filter_map(crate::events::from_event).collect()
+    }
+
     /// The controllers, pressure and bend the last block sent, each as
     /// its offset, channel, VST3's number for it and its two values.
     pub fn sent_played(&self) -> Vec<(i32, i8, u8, i8, i8)> {

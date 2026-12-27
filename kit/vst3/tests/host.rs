@@ -203,6 +203,23 @@ fn controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample() 
 }
 
 #[test]
+fn pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_in_and_out() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let midi = |offset: u32, data: [u8; 3]| Event { offset, data };
+    let played = [
+        midi(0, [0x93, 60, 100]),
+        midi(9, [0xA3, 60, 45]),
+        midi(30, [0x83, 60, 88]),
+        midi(31, [0x83, 62, 0]),
+    ];
+    for one in played {
+        host.send(one);
+    }
+    host.block(64);
+    assert_eq!(host.sent_notes(), played);
+}
+
+#[test]
 fn a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it() {
     let spec = kit::Spec::of::<Gain>();
     let mut host = Host::load::<Gain>(48_000.0, 64);

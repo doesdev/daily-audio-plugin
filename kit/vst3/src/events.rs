@@ -6,7 +6,7 @@
 use kit::{Event as Midi, Scale};
 use vst3::Steinberg::Vst::{
     ControllerNumbers_, Event, Event_, Event__type0, LegacyMIDICCOutEvent, NoteOffEvent,
-    NoteOnEvent,
+    NoteOnEvent, PolyPressureEvent,
 };
 
 // The host assigns note ids; -1 says this event has none of its own.
@@ -36,9 +36,20 @@ pub fn to_event(midi: Midi) -> Option<Event> {
                 noteOff: NoteOffEvent {
                     channel,
                     pitch: a as i16,
-                    velocity: 0.0,
+                    velocity: b as f32 / 127.0,
                     noteId: NO_NOTE_ID,
                     tuning: 0.0,
+                },
+            },
+        ),
+        0xA0 => (
+            Event_::EventTypes_::kPolyPressureEvent,
+            Event__type0 {
+                polyPressure: PolyPressureEvent {
+                    channel,
+                    pitch: a as i16,
+                    pressure: b as f32 / 127.0,
+                    noteId: NO_NOTE_ID,
                 },
             },
         ),
@@ -79,7 +90,15 @@ pub fn from_event(ev: &Event) -> Option<Midi> {
                 [
                     0x80 | (n.channel & 0x0F) as u8,
                     n.pitch.clamp(0, 127) as u8,
-                    0,
+                    seven(n.velocity),
+                ]
+            }
+            Event_::EventTypes_::kPolyPressureEvent => {
+                let n = ev.__field0.polyPressure;
+                [
+                    0xA0 | (n.channel & 0x0F) as u8,
+                    n.pitch.clamp(0, 127) as u8,
+                    seven(n.pressure),
                 ]
             }
             _ => return None,
@@ -127,6 +146,11 @@ mod tests {
             ([0x90, 60, 100], Some([0x90, 60, 100])),
             ([0x93, 72, 1], Some([0x93, 72, 1])),
             ([0x80, 60, 0], Some([0x80, 60, 0])),
+            // How fast it was let go.
+            ([0x8F, 60, 77], Some([0x8F, 60, 77])),
+            // Pressure on one key.
+            ([0xA0, 61, 0], Some([0xA0, 61, 0])),
+            ([0xA9, 127, 127], Some([0xA9, 127, 127])),
             // A controller goes out, but does not come back as a note.
             ([0xB0, 1, 64], None),
             ([0xE0, 0, 64], None),
@@ -139,6 +163,14 @@ mod tests {
             assert_eq!(back.map(|m| m.data), want, "{data:?}");
             assert!(back.is_none_or(|m| m.offset == 7));
         }
+        // As the format has them, and not only as they come back.
+        let raw = |data| to_event(Midi { offset: 0, data }).unwrap();
+        let off = unsafe { raw([0x82, 64, 127]).__field0.noteOff };
+        assert_eq!((off.channel, off.pitch, off.velocity), (2, 64, 1.0));
+        let on_key = unsafe { raw([0xA2, 64, 127]).__field0.polyPressure };
+        let said = (on_key.channel, on_key.pitch, on_key.pressure);
+        assert_eq!(said, (2, 64, 1.0));
+
         let none = to_event(Midi {
             offset: 0,
             data: [0xF8, 0, 0],

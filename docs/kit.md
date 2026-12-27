@@ -60,6 +60,7 @@ const METERS: &'static [Param] = &[
 | `never_allocates` | Any allocation or free in `process` |
 | `is_within_budget` | Over 10% of a core on average (15% for Brimful, `docs/decisions/0013`), or a block over half its own length |
 | `loads_in_every_format` | The VST3 or the CLAP describing itself, saving state or sounding unlike the plugin itself |
+| `held_from_its_own_file_it_is_what_it_is_run_directly` | The file that ships, opened and held as Kit Chain holds it, as a CLAP and as a VST3, being one sample unlike the plugin run directly, at its defaults or with every setting moved, or opening with other than what it saved |
 
 Write `tests/sound.rs` next: what this plugin does that no other does, as assertions on rendered audio, before the code that makes them pass. `kit_test::signals` has a voice, noise, a sine, an impulse and a played phrase; `Runner::render` runs audio through the plugin.
 
@@ -89,7 +90,7 @@ fn process(&mut self, block: &mut Block) {
 - No allocation, lock or wait in `process`. The check counts.
 - Input and output never alias, and a mono input answers for both channels: the kit owns the buffers.
 - A setting holds one value a block. Ease anything that scales the signal (`kit_dsp::Smooth`), once a sample, or the block size will be heard and the check will say so.
-- `block.transport` is where the host stood at the block's first sample: whether it plays and records, the tempo, the place in quarter notes and in samples, the time signature and where the bar began. Each is there only if the host says it has it, so a plugin that keeps time has to say what it does without. A plugin with MIDI in is also told the scale the song is in (`block.transport.scale`), where a VST3 host has sent one.
+- `block.transport` is where the host stood at the block's first sample: whether it plays, records and goes round its loop, the tempo, the place in quarter notes and in samples, the time signature, where the bar began and which it is, where the loop starts and ends, the frame rate of a picture and the host's clock. Each is there only if the host says it has it, so a plugin that keeps time has to say what it does without. Only a CLAP is told which bar it is, and only a VST3 the frame rate and the clock: `bars()` and `bar_start()` go by the time signature where the host does not say, which is wrong after a change of it. A plugin with MIDI in is also told the scale the song is in (`block.transport.scale`), where a VST3 host has sent one.
 - `latency()` and `tail()` say what `prepare` last set up.
 - A block worth reusing (a filter, a pitch shifter, a voice allocator) goes in `kit/dsp` with its own tests, in its own commit, not in the plugin.
 
@@ -247,7 +248,7 @@ Values are by key, in the setting's own terms (a number, a choice's name, a mete
 ## What the kit does not do yet
 
 - Sample-accurate automation: a setting takes one value a block.
-- Polyphonic pressure and program changes into a VST3. Controllers, a channel's pressure and pitch bend arrive, with their channel and at their sample, as they always have in CLAP: VST3 hands them over as changes to hidden parameters that stand in for them, 130 for each channel, which a plugin that takes MIDI in now has (`kit/vst3/src/controller.rs`).
+- Program changes into a VST3. Notes, pressure on one of them and how fast each is let go arrive as events, and controllers, a channel's pressure and pitch bend with their channel and at their sample, as they always have in CLAP: VST3 hands them over as changes to hidden parameters that stand in for them, 130 for each channel, which a plugin that takes MIDI in now has (`kit/vst3/src/controller.rs`).
 - What `kit/benchmarks.json` marks `under`: the check prints the list.
 - The parts of the design canvas that need a live signal or notes from the page: `docs/design.md` lists them.
 - A/B and undo are kept while the instance lives and not with the project. What a page keeps beside the settings is kept with them if it gives `session.also` a `key` and is plain data.
@@ -306,9 +307,9 @@ Every plugin can be looked at by another (`kit::look`, `docs/decisions/0018`), w
 
 ### Holding another plugin
 
-`kit-hold` runs plugins that are installed on the machine, ours and other makers', as a host does (`docs/decisions/0019`). It is what Kit Chain stands on (`docs/decisions/0021`). `kit_hold::installed(&kit_hold::folders())` lists what there is by the names of the files and opens none of it. `Library::open(file)` opens one, or says why not in words a page can show, and `library.make(id)` gives a `Held`.
+`kit-hold` runs plugins that are installed on the machine, ours and other makers', as a host does, CLAPs (`docs/decisions/0019`) and VST3s (`docs/decisions/0024`) alike. It is what Kit Chain stands on (`docs/decisions/0021`). `kit_hold::installed(&kit_hold::folders())` lists what there is by the names of the files and opens none of it. One that is there as both is there twice, each with its `format`. `Library::open(file)` opens one, or says why not in words a page can show, and `library.make(id)` gives a `Held`, which is the same thing whichever format it is behind.
 
-A `Held` belongs to the thread that made it: `settings`, `value`, `words` and `read` in the plugin's own words, `save` and `open`, `latency`, `tail`, `rendering`, `on_track`, and `tend`, which has to be called now and then and says what the plugin has asked for. `held.start(rate, block)` gives a `Runs` for the audio thread: fill `input` and `key`, move settings with `set`, and `block` plays, with nothing allocated on this side. Let the `Runs` go, off the audio thread, to stop it.
+A `Held` belongs to the thread that made it: `settings`, `value`, `words` and `read` in the plugin's own words, `save` and `open`, `latency`, `tail`, `rendering`, `on_track`, and `tend`, which has to be called now and then and says what the plugin has asked for. `held.start(rate, block)` gives a `Runs` for the audio thread: fill `input` and `key`, move settings with `set`, and `block` plays. What `set` is given is what the format plays, which `held.to_play(id, value)` turns a value in the setting's own units into, off the audio thread; `held.from_play` turns back what the plugin says it moved. Nothing is allocated on this side. Let the `Runs` go, off the audio thread, to stop it.
 
 In a test, `library.alone()` first: a plugin that is loaded has a kit of its own, and would otherwise be heard by whatever is open in a host.
 

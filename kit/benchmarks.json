@@ -2635,7 +2635,7 @@
     },
     {
       "id": "the-host-s-transport",
-      "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature and the bar's start",
+      "what": "What a plugin is told of where the host stands: playing, recording, tempo, place, time signature, the bar and which it is, the loop, the pictures and the clock",
       "covers": [],
       "leaders": [
         {
@@ -2644,14 +2644,17 @@
           "source": "https://docs.juce.com/master/classAudioPlayHead_1_1PositionInfo.html"
         }
       ],
-      "ours": "block.transport gives playing and recording, the tempo, the place in quarter notes and in samples, the time signature and where the bar began, read alike from VST3 and CLAP, each there only when the host marks it so and never a number that is no tempo or no signature. A VST3 with MIDI in is also told the scale the song is in, where the host sends one (few do, and none has been confirmed to), and it holds until another is sent. The reference's position tells of no scale.",
-      "verdict": "under",
-      "gap": "No loop and its points, no count of bars, no frame rate and no host clock. Kit Chain hands the plugins it holds only what is read here, so a held plugin that works by the bar or the loop goes without.",
-      "next": "The loop and the count of bars read in both formats and handed on by Kit Chain",
+      "ours": "block.transport gives playing, recording and looping, the tempo, the place in quarter notes and in samples, the time signature, where the bar began, how many bars came before it, the loop's two ends, and from a VST3 the frame rate, with pull down and drop, and the host's clock. Each is there only when the host marks it so and never a number that is no tempo, no signature or no loop. The two formats do not say the same things: only a CLAP is told which bar it is, and only a VST3 the frame rate and the clock. Where no bar is told, `bars` counts by the time signature and says in its own words when that is wrong. A block cut in pieces has each piece told where it stands. Kit Chain hands all of it on to the plugins it holds, as far as their format has a word for it. A VST3 with MIDI in is also told the scale the song is in, where the host sends one, which the reference's tells nothing of.",
+      "verdict": "meets",
+      "gap": "Nothing of ours works by the loop, the pictures or the clock yet, and which real hosts give each has not been looked at.",
+      "next": "What Cubase, Bitwig and Reaper each say, read in Kit Introspect.",
       "looked": "2026-12-26",
       "proof": [
         "reads_what_the_host_says_it_has",
         "reads_what_the_host_marks_valid",
+        "a_host_is_asked_for_the_loop_the_pictures_and_the_clock",
+        "bars_are_counted_by_the_host_or_else_by_the_time_signature",
+        "each_piece_of_a_long_block_is_told_where_the_song_stands_at_it",
         "a_scale_the_host_sends_is_told_until_another_is"
       ]
     },
@@ -2682,7 +2685,7 @@
     },
     {
       "id": "midi-into-a-vst3",
-      "what": "Controllers, pressure and pitch bend played to a plugin in a VST3, which hands a plugin notes and nothing else",
+      "what": "Controllers, pressure and pitch bend played to a plugin in a VST3, which hands a plugin notes and little else",
       "covers": [],
       "leaders": [
         {
@@ -2691,13 +2694,15 @@
           "source": "https://raw.githubusercontent.com/juce-framework/JUCE/master/modules/juce_audio_processors_headless/format_types/juce_VST3Common.h"
         }
       ],
-      "ours": "The same for a plugin that takes MIDI in: 130 hidden, unautomated parameters a channel, mapped through IMidiMapping, each point of each change handed to process as the MIDI it was at its own sample, bend in its fourteen bits. A controller still moves the setting that learned it. A plugin that takes no MIDI keeps the 128 it had, for learning alone. A channel's pressure goes out as well as in.",
-      "verdict": "under",
-      "gap": "Pressure on one key, and how fast a key was let go, are dropped coming in and going out, where the leader carries both; the same plugin as a CLAP is given them. No plugin of ours answers to either yet.",
-      "next": "Both carried in and out.",
+      "ours": "The same for a plugin that takes MIDI in: 130 hidden, unautomated parameters a channel, mapped through IMidiMapping, each point of each change handed to process as the MIDI it was at its own sample, bend in its fourteen bits. Pressure on one key and how fast a key was let go come in and go out as the format's own events. All of it is alike in a CLAP, whether the host sends MIDI there or the format's own notes. A controller still moves the setting that learned it. A plugin that takes no MIDI keeps the 128 it had, for learning alone. A channel's pressure goes out as well as in.",
+      "verdict": "meets",
+      "gap": "No plugin of ours answers to pressure on a key or to how fast one is let go yet. Program changes and system exclusive are not carried in a VST3.",
+      "next": "An instrument that answers to pressure on a key.",
       "looked": "2026-12-26",
       "proof": [
         "controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample",
+        "pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_in_and_out",
+        "pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_however_they_are_said",
         "a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it",
         "conforms_as_a_vst3"
       ]
@@ -2920,16 +2925,19 @@
           "source": "https://github.com/Kushview/element"
         }
       ],
-      "ours": "A crate that opens an installed CLAP, ours or another maker's, and runs it in this process: its settings in its own words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file what it plays when run directly, to the last bit. What is installed is listed without opening any of it. Kit Chain holds up to twelve, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
+      "ours": "A crate that opens an installed CLAP or VST3, ours or another maker's, and runs it in this process, one shape with either format behind it: its settings in its own units and words, automation to the sample, what it saves, its latency and tail, whether it is rendered, the track it is on, and the thread rules of the format kept by the types. Every plugin of ours plays from its own file, as either, what it plays when run directly, to the last bit. What is installed is listed without opening any of it, and one there in both formats is one row in Kit Chain, which takes the CLAP unless the VST3 is asked for. Kit Chain holds up to twelve, of either kind in one chain, in a row or side by side, with their latency made up for, moves them while they play, and opens the editor of each in a window apart from its own. How Kit Chain uses it, latency and editors included, is held by its own tests.",
       "verdict": "under",
-      "gap": "CLAP alone, where the leaders hold VST3s too. No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. No other maker's plugin has been tried.",
-      "next": "VST3.",
+      "gap": "No instruments and no notes. Twelve plugins, where the leader holds 64, on one core, where it can use several. An editor is a window of its own and not a part of the chain's, and is shown on Windows alone. Audio Units and the older VST are not held, and on macOS no VST3 is. No other maker's plugin has been tried: the VST3s it was built against are ours and a strict one written for the tests from the format's own rules.",
+      "next": "Five plugins by other makers, some of each format, tried in it.",
       "looked": "2026-12-26",
       "proof": [
         "held_from_its_own_file_it_is_what_it_is_run_directly",
         "a_plugin_is_told_which_thread_it_is_on",
         "what_one_saves_another_opens_with",
         "what_is_installed_is_listed_by_name_and_not_opened",
+        "both_formats_are_listed_and_a_bundle_is_one_file",
+        "its_halves_are_begun_introduced_and_ended_in_order",
+        "what_it_saves_is_a_preset_and_another_plugins_is_refused",
         "a_block_allocates_nothing"
       ]
     }

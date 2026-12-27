@@ -1806,16 +1806,91 @@ fn library_of(package: &str) -> std::path::PathBuf {
     kit::built::library(package, &kit_hold::file_of(package))
 }
 
+// A plugin run directly, by the host of tests for one format or the
+// other.
+trait Direct {
+    fn latency(&self) -> u32;
+    fn input(&mut self, ch: usize) -> &mut [f32];
+    fn send(&mut self, midi: Event);
+    fn set(&mut self, id: u32, value: f64);
+    fn block(&mut self, frames: usize);
+    fn output(&self, ch: usize) -> &[f32];
+}
+
+macro_rules! direct {
+    ($host:ty, $send:expr) => {
+        impl Direct for $host {
+            fn latency(&self) -> u32 {
+                <$host>::latency(self)
+            }
+            fn input(&mut self, ch: usize) -> &mut [f32] {
+                <$host>::input(self, ch)
+            }
+            fn send(&mut self, midi: Event) {
+                $send(self, midi);
+            }
+            fn set(&mut self, id: u32, value: f64) {
+                <$host>::set(self, id, value);
+            }
+            fn block(&mut self, frames: usize) {
+                <$host>::block(self, frames);
+            }
+            fn output(&self, ch: usize) -> &[f32] {
+                <$host>::output(self, ch)
+            }
+        }
+    };
+}
+
+direct!(
+    kit_clap::testing::Host,
+    |host: &mut kit_clap::testing::Host, midi| { kit_clap::testing::Host::send(host, midi) }
+);
+// Notes go to a VST3 one way and all else that is played another.
+direct!(
+    kit_vst3::testing::Host,
+    |host: &mut kit_vst3::testing::Host, midi: Event| match midi.data[0] & 0xF0 {
+        0x80..=0xA0 => kit_vst3::testing::Host::send(host, midi),
+        _ => _ = host.play(midi),
+    }
+);
+
 /// Opened from the file that ships and held by another, as Kit Chain
 /// does, it plays what it plays when it is run directly, to the last
 /// bit: at its defaults, with every setting of its own moved while it
-/// plays, and as one that was opened with what that one saved.
+/// plays, and as one that was opened with what that one saved. In
+/// each format, since a chain may hold either.
 pub fn held_from_its_own_file_it_is_what_it_is_run_directly<P: Plugin>(package: &str) {
     const BLOCK: usize = 256;
-    let library = kit_hold::Library::open(&library_of(package)).unwrap_or_else(|e| panic!("{e}"));
+    held_as_it_is::<P, _>(
+        package,
+        kit_hold::Format::Clap,
+        P::INFO.clap_id,
+        kit_clap::testing::Host::load::<P>(RATE, BLOCK),
+        BLOCK,
+    );
+    let [a, b, c, d] = P::INFO.vst3_processor;
+    held_as_it_is::<P, _>(
+        package,
+        kit_hold::Format::Vst3,
+        &format!("{a:08X}{b:08X}{c:08X}{d:08X}"),
+        kit_vst3::testing::Host::load::<P>(RATE, BLOCK),
+        BLOCK,
+    );
+}
+
+fn held_as_it_is<P: Plugin, D: Direct>(
+    package: &str,
+    format: kit_hold::Format,
+    id: &str,
+    mut direct: D,
+    block: usize,
+) {
+    let as_a = format.name();
+    let library = kit_hold::Library::open_as(&library_of(package), format);
+    let library = library.unwrap_or_else(|e| panic!("{as_a}: {e}"));
     assert!(library.alone(), "it can be told to keep to itself");
-    let listed = library.plugins();
-    let this = listed.iter().find(|one| one.id == P::INFO.clap_id);
+    let this = library.plugins().iter().find(|one| one.id == id);
     let this = this.expect("its library lists it");
     assert_eq!(
         [&*this.name, &*this.version],
@@ -1823,37 +1898,40 @@ pub fn held_from_its_own_file_it_is_what_it_is_run_directly<P: Plugin>(package: 
     );
 
     let spec = Spec::of::<P>();
-    let mut direct = kit_clap::testing::Host::load::<P>(RATE, BLOCK);
-    let mut held = library.make(&this.id).unwrap_or_else(|e| panic!("{e}"));
-    assert_eq!(held.settings().len(), spec.params.len());
-    let mut runs = held.start(RATE as f64, BLOCK).expect("it starts");
-    assert_eq!(held.latency(), direct.latency());
+    let mut held = library.make(id).unwrap_or_else(|e| panic!("{as_a}: {e}"));
+    // A VST3 has its meters among its settings, and what stands in for
+    // the controllers.
+    let settings = held.settings();
+    let own = settings.iter().filter(|one| !one.shows && !one.hidden);
+    assert_eq!(own.count(), spec.params.len(), "{as_a}");
+    let mut runs = held.start(RATE as f64, block).expect("it starts");
+    assert_eq!(held.latency(), direct.latency(), "{as_a}");
 
     let sung = signals::sung(RATE);
-    let sung = &sung[..BLOCK * 200];
+    let sung = &sung[..block * 200];
     let notes = notes::<P>(RATE);
     let (ins, outs) = held.channels();
-    let same = |runs: &mut kit_hold::Runs, direct: &mut kit_clap::testing::Host, when: &str| {
-        for (at, sound) in sung.chunks(BLOCK).enumerate() {
+    let same = |runs: &mut kit_hold::Runs, direct: &mut D, when: &str| {
+        for (at, sound) in sung.chunks(block).enumerate() {
             for ch in 0..ins {
                 runs.input(ch).copy_from_slice(sound);
                 direct.input(ch).copy_from_slice(sound);
             }
-            let start = (at * BLOCK) as u32;
+            let start = (at * block) as u32;
             for e in notes
                 .iter()
-                .filter(|e| e.offset / BLOCK as u32 == at as u32)
+                .filter(|e| e.offset / block as u32 == at as u32)
             {
                 let offset = e.offset - start;
                 direct.send(Event { offset, ..*e });
                 runs.midi(e.data, offset);
             }
-            direct.block(BLOCK);
-            assert!(runs.block(BLOCK, None), "it plays");
+            direct.block(block);
+            assert!(runs.block(block, None), "it plays");
             for ch in 0..outs {
                 let pairs = runs.output(ch).iter().zip(direct.output(ch));
                 let parts = pairs.clone().position(|(a, b)| a.to_bits() != b.to_bits());
-                assert_eq!(parts, None, "{when}, block {at}, channel {ch}");
+                assert_eq!(parts, None, "{as_a}, {when}, block {at}, channel {ch}");
             }
         }
     };
@@ -1861,21 +1939,36 @@ pub fn held_from_its_own_file_it_is_what_it_is_run_directly<P: Plugin>(package: 
 
     // Its own, and not the kit's after them: those send, and what is
     // sent waits on another thread.
+    let mut moved = Vec::new();
     for (k, p) in P::PARAMS.iter().enumerate() {
         let norm = 0.15 + 0.7 * (k as f64 * 0.37).fract();
-        direct.set(p.id, norm);
-        runs.set(p.id, p.plain(norm), 0);
+        let played = held.to_play(p.id, p.plain(norm));
+        // The CLAP's host turns it into the plugin's units itself.
+        let told = match format {
+            kit_hold::Format::Clap => norm,
+            kit_hold::Format::Vst3 => played,
+        };
+        direct.set(p.id, told);
+        runs.set(p.id, played, 0);
+        moved.push((p, p.plain(norm)));
     }
     same(&mut runs, &mut direct, "with its settings moved");
 
-    for p in spec.params {
-        assert_eq!(held.value(p.id), direct.value(p.id), "{}", p.key);
+    for (p, plain) in moved {
+        let is = held.value(p.id).expect("it has it");
+        // A VST3's goes there and back as a number from 0 to 1.
+        let room = match format {
+            kit_hold::Format::Clap => 0.0,
+            kit_hold::Format::Vst3 => 1e-6 * plain.abs().max(1.0),
+        };
+        let near = (is - plain).abs() <= room;
+        assert!(near, "{as_a}, {}: {is} and not {plain}", p.key);
     }
     // One and then the other, as a project is closed and opened: two
     // at once would each have to go by a name of its own.
     let saved = held.save().expect("it saves");
     drop((runs, held));
-    let another = library.make(&this.id).expect("another");
+    let another = library.make(id).expect("another");
     another.open(&saved).expect("it opens with what was saved");
     assert_eq!(another.save().expect("and saves it"), saved);
 }
