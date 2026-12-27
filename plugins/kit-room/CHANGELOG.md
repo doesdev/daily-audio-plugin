@@ -1,5 +1,15 @@
 # Kit Room: what changed
 
+## 0.9.0 (2026-12-27)
+
+- The five times can stand at any pitch: drag a dot across as well as up and down, or type its pitch under Pitch. They keep a third of an octave apart.
+- Each of the five can reach as far as you like, from a narrow dip or ring at one pitch to a broad one: turn the wheel over its dot, or set it under Width. On Auto it runs straight to the ones beside it, as before.
+- Distance, under Space: near, the sound's first echoes are clear and the room after them low; at 100% it is the room alone, as before.
+- Duck, under Ducking, turns the room down while the sound is there and lets it back up in the gaps. Gate shuts it a set time after the sound stops. Both follow the sound itself, so a quiet take is treated as a loud one is.
+- The room rings nearer to its line between the dots, within about a twentieth, which an ear can hardly tell. A song you saved will ring a very little differently between them.
+- The settings stand under five tabs, with Mix and Output always beside them, and the picture's line is what the room really does.
+- Three more presets: A hall behind the voice, A big room that stops dead, and Close, in a small room.
+
 ## 0.8.0 (2026-12-27)
 
 - Match catches up a second and a half after a big drop in level.

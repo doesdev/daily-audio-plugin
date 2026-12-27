@@ -2,8 +2,10 @@
 //! puts a sound in a room does it with `kit_dsp::Reverb`; this is
 //! that room with nothing in front of it and nothing after, so it can
 //! be had on its own, and free. Its settings are the room's own: how
-//! big it is, how long it rings at each of five pitches, how long it
-//! waits before it begins, how far its lines wander, and a freeze. And since a room is judged as much by
+//! big it is and how far off, how long it rings at each of five
+//! pitches, where those stand and how far each reaches, how long it
+//! waits before it begins, how far its lines wander, how it keeps out
+//! of the way of what is played in it, and a freeze. And since a room is judged as much by
 //! what is let into it and what is let out, the kit's equaliser
 //! stands either side of it: eight bands before the room and eight
 //! after, each the whole of `kit_dsp::Eq` but linear phase.
@@ -13,13 +15,14 @@ use kit::{
     Asset, Block, EQ_BAND_SETTINGS, EQ_MOVED_DB, EqSet, Info, Param, Plugin, Role, eq_moves,
     joined, meter, range, toggle,
 };
-use kit_dsp::{BandMix, Bands, Eq, EqBand, Match, Reverb, Room, Smooth};
+use kit_dsp::{
+    BandMix, Bands, Decay, Eq, EqBand, MakeWay, Match, Point, Reverb, Room, Smooth, Way,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const SIZE: usize = 0;
 /// The first of the five decay times; the rest follow it in order of
-/// pitch: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz, where the kit's
-/// reverb is set unless a plugin draws points of its own.
+/// pitch: 63 Hz, 250 Hz, 1 kHz, 4 kHz and 16 kHz unless they are moved.
 pub const DECAY: usize = 1;
 /// How many decay times there are.
 pub const TIMES: usize = 5;
@@ -36,6 +39,15 @@ pub const RENDER: usize = 296;
 pub const PLAYED: usize = 297;
 // How long the room waits before it begins, in ms.
 pub const PREDELAY: usize = 298;
+// How far off the sound is, and how the room keeps out of its way.
+pub const DISTANCE: usize = 299;
+pub const DUCK: usize = 300;
+pub const BACK: usize = 301;
+pub const GATE: usize = 302;
+/// The first of the five pitches the times stand at, and of how wide
+/// each of them reaches.
+pub const PITCH: usize = 303;
+pub const WIDE: usize = 308;
 /// How many bands each equaliser has.
 pub const EQ_EACH: usize = 8;
 /// The first setting of the equaliser before the room, and of the
@@ -71,17 +83,38 @@ const fn decay(
         .about(about)
 }
 
+// Where one of the five stands, and how far it reaches.
+const fn pitch(id: u32, key: &'static str, name: &'static str, hz: f64) -> Param {
+    range(id, key, name, "Decay", (20.0, 20_000.0, hz), "Hz")
+        .skew(3.0)
+        .step(1.0)
+        .decimals(0)
+        .about("The pitch this time stands at. The five keep their order, a third of an octave apart or more")
+}
+
+const fn width(id: u32, key: &'static str, name: &'static str) -> Param {
+    range(id, key, name, "Decay", (WIDE_AUTO, 4.0, WIDE_AUTO), "oct")
+        .skew(2.0)
+        .step(0.05)
+        .decimals(2)
+        .floor("Auto")
+        .about("How far this time reaches either way, in octaves. Auto runs straight to the times beside it; narrow is a dip or a ring at one pitch")
+}
+
+// The lowest a width goes, where it is as its neighbours make it.
+const WIDE_AUTO: f64 = 0.2;
+
 // The ids are fixed for good. A new setting takes the next id and
 // goes wherever it reads best; none is ever reused.
 const OWN: [Param; 24] = [
     range(0, "size", "Size", "Room", (25.0, 200.0, 100.0), "%")
         .decimals(0)
         .about("How big the room is: bigger, and its echoes are further apart and slower to gather"),
-    decay(1, "decay_63", "63 Hz", 2.6, "How long the deep bass rings: seconds to fall 60 dB at 63 Hz"),
-    decay(2, "decay_250", "250 Hz", 2.2, "How long the low middle rings: seconds to fall 60 dB at 250 Hz"),
-    decay(3, "decay_1k", "1 kHz", 2.0, "How long the middle rings: seconds to fall 60 dB at 1 kHz"),
-    decay(4, "decay_4k", "4 kHz", 1.6, "How long the presence rings: seconds to fall 60 dB at 4 kHz"),
-    decay(5, "decay_16k", "16 kHz", 0.8, "How long the very top rings: seconds to fall 60 dB at 16 kHz. Short is a dark room"),
+    decay(1, "decay_63", "Bass time", 2.6, "How long the deep bass rings: seconds to fall 60 dB at the lowest dot"),
+    decay(2, "decay_250", "Low mid time", 2.2, "How long the low middle rings: seconds to fall 60 dB at the second dot"),
+    decay(3, "decay_1k", "Middle time", 2.0, "How long the middle rings: seconds to fall 60 dB at the third dot"),
+    decay(4, "decay_4k", "High mid time", 1.6, "How long the presence rings: seconds to fall 60 dB at the fourth dot"),
+    decay(5, "decay_16k", "Top time", 0.8, "How long the very top rings: seconds to fall 60 dB at the highest dot. Short is a dark room"),
     range(6, "wander", "Wander", "Room", (0.0, 100.0, 50.0), "%")
         .decimals(0)
         .about("How far the room's lines drift in length, slowly, which keeps a long tail from ringing at any one pitch"),
@@ -111,7 +144,7 @@ const EQ_SETTINGS: usize = EQ_EACH * EQ_BAND_SETTINGS;
 // from 300, twenty a band.
 // And last, what a render gets, what playing gets and the predelay, each
 // after every setting that shipped before it, so none of theirs moves.
-static ALL: [Param; 24 + 2 * EQ_SETTINGS + 3] = joined(
+static ALL: [Param; 24 + 2 * EQ_SETTINGS + 17] = joined(
     joined::<24, { 2 * EQ_SETTINGS }, { 24 + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(
@@ -127,6 +160,34 @@ static ALL: [Param; 24 + 2 * EQ_SETTINGS + 3] = joined(
             .step(1.0)
             .decimals(0)
             .about("How long after the sound the room begins: a gap that keeps a voice or a hit clear of its own room"),
+        range(30, "distance", "Distance", "Room", (0.0, 100.0, 100.0), "%")
+            .decimals(0)
+            .about("How far off the sound is. Near, its first echoes are clear and the room after them low; at 100% there is the room alone"),
+        range(31, "duck", "Duck", "Ducking", (0.0, 24.0, 0.0), "dB")
+            .step(0.5)
+            .decimals(1)
+            .about("How far the room is turned down while the sound is there, so a voice stands clear and the room comes up in the gaps. A quiet take is ducked as a loud one is"),
+        range(32, "duck_back", "Back in", "Ducking", (20.0, 2000.0, 250.0), "ms")
+            .skew(3.0)
+            .step(5.0)
+            .decimals(0)
+            .about("How long a ducked room takes to come back up"),
+        range(33, "gate", "Gate", "Ducking", (0.0, 2000.0, 0.0), "ms")
+            .skew(2.0)
+            .step(5.0)
+            .decimals(0)
+            .floor("Off")
+            .about("How long after the sound the room is shut, however long it would ring: short, and a drum is in a big room that stops dead"),
+        pitch(34, "hz_1", "Bass pitch", 63.0).short("Bass"),
+        pitch(35, "hz_2", "Low mid pitch", 250.0).short("Low mid"),
+        pitch(36, "hz_3", "Middle pitch", 1000.0).short("Middle"),
+        pitch(37, "hz_4", "High mid pitch", 4000.0).short("High mid"),
+        pitch(38, "hz_5", "Top pitch", 16_000.0).short("Top"),
+        width(39, "wide_1", "Bass width"),
+        width(40, "wide_2", "Low mid width"),
+        width(41, "wide_3", "Middle width"),
+        width(42, "wide_4", "High mid width"),
+        width(43, "wide_5", "Top width"),
     ],
 );
 
@@ -158,6 +219,8 @@ pub struct KitRoom {
     // When playing, as it stood then: As rendered takes it there too.
     played: usize,
     reverb: Reverb,
+    // What turns the room down under the sound, and shuts it after.
+    way: MakeWay,
     // What is let into the room and what is let out of it.
     before: Eq,
     after: Eq,
@@ -196,8 +259,8 @@ impl Plugin for KitRoom {
         audio_out: 2,
         midi_in: false,
         midi_out: false,
-        size: (860, 620),
-        min_size: (645, 465),
+        size: (860, 672),
+        min_size: (645, 504),
     };
 
     // Its own settings, then the equaliser before the room and the
@@ -220,6 +283,7 @@ impl Plugin for KitRoom {
             render: 0,
             played: 0,
             reverb: Reverb::new(rate),
+            way: MakeWay::new(rate),
             before: Eq::new(rate),
             after: Eq::new(rate),
             start: [[EqBand::default(); EQ_EACH]; 2],
@@ -272,6 +336,7 @@ impl Plugin for KitRoom {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
         };
+        self.way = MakeWay::new(rate);
         self.before = Eq::new(rate);
         self.after = Eq::new(rate);
         for (eq, start) in [&mut self.before, &mut self.after]
@@ -293,6 +358,7 @@ impl Plugin for KitRoom {
 
     fn reset(&mut self) {
         self.reverb.reset();
+        self.way.reset();
         self.before.reset();
         self.after.reset();
         self.bands.reset();
@@ -306,11 +372,23 @@ impl Plugin for KitRoom {
         let matching = block.choice(MATCH) == 1;
         // The room is set once a block, and only when a setting has
         // moved: setting it works out sixteen filters.
-        let secs: [f32; TIMES] = std::array::from_fn(|k| block.value(DECAY + k));
+        let points: [Point; TIMES] = std::array::from_fn(|k| {
+            let wide = block.value(WIDE + k);
+            Point {
+                hz: block.value(PITCH + k),
+                secs: block.value(DECAY + k),
+                wide: if wide > WIDE_AUTO as f32 + 0.01 {
+                    wide
+                } else {
+                    0.0
+                },
+            }
+        });
         let room = Room {
             size: block.value(SIZE) / 100.0,
-            decay: secs.into(),
+            decay: Decay::of(&points),
             wander: block.value(WANDER) / 100.0,
+            distance: block.value(DISTANCE) / 100.0,
             frozen: block.on(FREEZE),
         };
         if self.set != Some(room) {
@@ -319,6 +397,16 @@ impl Plugin for KitRoom {
         }
         // Apart from the room, since moving it works out no filters.
         self.reverb.set_predelay(block.value(PREDELAY));
+        self.way.set(Way {
+            duck_db: block.value(DUCK),
+            back_ms: block.value(BACK),
+            // A frozen room is held for as long as it is frozen.
+            gate_ms: if block.on(FREEZE) {
+                0.0
+            } else {
+                block.value(GATE)
+            },
+        });
 
         // The equalisers are set once a block too: a band that has not
         // moved costs a comparison.
@@ -346,6 +434,10 @@ impl Plugin for KitRoom {
             // in the Mix, is as it came.
             let sent = self.before.next(ins[0], ins[1]);
             let rung = self.reverb.next(sent.0, sent.1);
+            // It is turned before what is let out of it, so a band
+            // after the room that follows the level hears it turned.
+            let gain = self.way.next(ins[0], ins[1]);
+            let rung = (rung.0 * gain, rung.1 * gain);
             let (left, right) = self.after.next(rung.0, rung.1);
             // For the picture behind each one's curve.
             block.around(EqSet::Before, i, (ins[0], ins[1]), sent);

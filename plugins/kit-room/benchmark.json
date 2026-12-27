@@ -26,7 +26,7 @@
   "points": {
     "picture": {
       "verdict": "under",
-      "note": "How long each pitch rings, as a line with five dots dragged where they stand, which no free leader lets be dragged (Dragonfly's hall draws its tail as it falls by pitch). The predelay is the gap the room stands off the ground by, and is dragged there. Under Pro-R 2: its bands can be added, moved across and widened, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points anywhere, and the picture should let them be added and moved. The two equalisers have the kit's picture each: the curve, a dot a band, the sound behind as columns, with the gaps `kit/benchmarks.json` gives for it."
+      "note": "How long each pitch rings, as a line with five dots dragged up and down for the time and across for the pitch, with the wheel for how far each reaches, which no free leader lets be dragged (Dragonfly's hall draws its tail as it falls by pitch). The line is held by a test to what the room really does, within a tenth. The predelay is the gap the room stands off the ground by, and is dragged there. Under Pro-R 2: its bands can be added and taken away, and its spectrum is measured, where the sound under this line is a drawing lit by one meter. Next: the kit's reverb takes up to ten points, and the picture should let them be added. The two equalisers have the kit's picture each: the curve, a dot a band, the sound behind as columns, with the gaps `kit/benchmarks.json` gives for it."
     },
     "precision": {
       "verdict": "meets",
@@ -46,11 +46,11 @@
     },
     "character": {
       "verdict": "under",
-      "note": "The house look and one room. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has a predelay of 0 to 250 ms, which two of the four are known to have, and no early reflections to set; those go into the kit's reverb first. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. Nobody has set it beside the free leaders by ear."
+      "note": "The house look and one room. Supermassive is many rooms and TAL-Reverb-4 has a sound known by ear. It has a predelay of 0 to 250 ms, which two of the four are known to have, and distance, ducking and a gate, which of the four Pro-R 2 has; no early reflections of a shaped room and no styles, which go into the kit's reverb first. What it has that they do not is the kit's equaliser before the room and after it, eight bands each of any shape, on any part, able to follow the level. Nobody has set it beside the free leaders by ear."
     },
     "presets": {
       "verdict": "under",
-      "note": "Six of its own; a person's are files they can copy and share. Every leader ships many more."
+      "note": "Nine of its own; a person's are files they can copy and share. Every leader ships many more."
     }
   },
   "tools": {

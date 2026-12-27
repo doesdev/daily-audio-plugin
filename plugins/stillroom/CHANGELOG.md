@@ -1,5 +1,9 @@
 # Stillroom: what changed
 
+## 0.8.1 (2026-12-27)
+
+- The room rings nearer to the times you set at the pitches between them, within about a twentieth, which an ear can hardly tell.
+
 ## 0.8.0 (2026-12-27)
 
 - It can listen for chords as well as single notes: choose Chords at the foot, and a chord counts as held until the next one.

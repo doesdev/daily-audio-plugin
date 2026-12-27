@@ -2,19 +2,22 @@
 // each pitch rings. Pitch runs along the bottom and seconds up the
 // side; the line is the time the room takes to fall 60 dB there, and
 // under it the sound is drawn dying away, brightest where it has
-// only just been made. The five dots are the five times, and each
-// can be dragged where it stands. While there is a predelay the room
+// only just been made. The five dots are the five times: dragged up
+// and down for how long, across for where, and the wheel over one is
+// how far it reaches. The sheet has the same as numbers, a tab for
+// each kind, with the way out always beside them. While there is a predelay the room
 // stands off the ground by as much, with the gap empty under it, and
 // the gap can be dragged too. Either side of the room stands the
 // kit's equaliser: one for what goes in and one for what comes out.
 // Opened, it takes the glass and the sheet until it is put away.
 
 import {
-  mount, glass, header, stage, column, readouts, meter, picture, sheet,
-  values, value, toggle, foot, eitherSide
+  mount, glass, h, header, stage, column, readouts, meter, picture, sheet,
+  values, value, toggle, foot, eitherSide, groups, normOf
 } from './kit/kit.js'
 import {
-  TIMES, acrossOf, frameOf, heldAt, liftOf, timeAt
+  POINTS, TIMES, acrossOf, frameOf, heldAt, liftOf, pitchAt, pitchSaid,
+  placed, roomFor, secondsAt
 } from './room.js'
 
 // The times with a line across the picture, in seconds.
@@ -27,20 +30,26 @@ const fontOf = () =>
 
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
 
+// The five as they are set, in Hz, seconds and octaves.
+const pointsOf = (ui) => POINTS.map(([time, pitch, wide]) => ({
+  secs: ui.p[time].plain, hz: ui.p[pitch].plain, wide: ui.p[wide].plain
+}))
+
 const draw = (ui) => (pen) => {
   const { ctx, width, height } = pen
   const wait = ui.p.predelay
   const { left, right, top, bottom, ground } =
     frameOf(width, height, wait.value)
-  const handles = TIMES.map(([key]) => ui.p[key])
+  const points = placed(pointsOf(ui))
   // A time stands as high as its setting is along its range, so a
   // dot dragged is a setting moved by as much.
-  const row = handles[0].row
+  const row = ui.p[TIMES[0]].row
   const heightOf = (secs) =>
     Math.pow(clamp((secs - row.lo) / (row.hi - row.lo)), 1 / row.skew)
   const x = (share) => left + share * (right - left)
   const y = (share) => bottom - share * (bottom - top)
-  const line = timeAt(handles.map((handle) => handle.value))
+  const seconds = secondsAt(points)
+  const line = (share) => heightOf(seconds(pitchAt(share)))
   const frozen = ui.p.freeze.plain === 1
   const font = fontOf()
   ctx.lineJoin = 'round'
@@ -115,10 +124,27 @@ const draw = (ui) => (pen) => {
   ctx.stroke()
   ctx.setLineDash([])
 
-  // The five times, each a dot at its pitch, and the pitch under it.
-  TIMES.forEach(([key, hz], i) => {
-    const held = pen.touched === key
-    const [px, py] = [x(acrossOf(hz)), y(handles[i].value)]
+  // The five times, each a dot at its pitch, and the pitch under it
+  // where the one before has left room to say it. A held one is said
+  // whatever is in its way.
+  const placeOf = ({ hz }) => {
+    ctx.font = `500 11px ${font}`
+    const said = pitchSaid(hz)
+    const wide = ctx.measureText(said).width
+    const at = clamp(x(acrossOf(hz)) - wide / 2, left, right - wide)
+    return { said, at, end: at + wide }
+  }
+  const heldOne = POINTS.findIndex((keys) => keys.includes(pen.touched))
+  const places = points.map(placeOf)
+  const clear = (i, j) => i === j || places[i].end + 6 < places[j].at ||
+    places[j].end + 6 < places[i].at
+  const spoken = [heldOne, 0, 1, 2, 3, 4].reduce((done, i) =>
+    i < 0 || done.includes(i) || !done.every((j) => clear(i, j))
+      ? done
+      : [...done, i], [])
+  points.forEach(({ hz, secs, wide }, i) => {
+    const held = i === heldOne
+    const [px, py] = [x(acrossOf(hz)), y(heightOf(secs))]
     if (held) {
       ctx.strokeStyle = pen.accent
       ctx.lineWidth = 1
@@ -127,14 +153,24 @@ const draw = (ui) => (pen) => {
       ctx.lineTo(Math.round(px) + 0.5, bottom)
       ctx.stroke()
     }
+    // How far one with a width of its own reaches: a bar through it.
+    if (wide > ui.p[POINTS[i][2]].row.lo) {
+      const reach = 2 ** (wide / 2)
+      ctx.strokeStyle = held ? pen.accent : pen.soft
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(clamp(x(acrossOf(hz / reach)), left, right), py)
+      ctx.lineTo(clamp(x(acrossOf(hz * reach)), left, right), py)
+      ctx.stroke()
+    }
     ctx.fillStyle = held ? pen.accent : pen.ink
     ctx.beginPath()
     ctx.arc(px, py, held ? 5.5 : 4.5, 0, Math.PI * 2)
     ctx.fill()
+    if (!spoken.includes(i)) return
     ctx.fillStyle = held ? pen.accent : pen.soft
     ctx.font = `${held ? '500 ' : ''}11px ${font}`
-    const said = hz < 1000 ? `${hz} Hz` : `${hz / 1000} kHz`
-    ctx.fillText(said, px - ctx.measureText(said).width / 2, height - 8)
+    ctx.fillText(places[i].said, places[i].at, height - 8)
   })
 
   if (frozen) {
@@ -145,11 +181,14 @@ const draw = (ui) => (pen) => {
   }
 }
 
-// The picture as six controls. Press near a dot and it is taken hold
-// of, and goes to the pointer and up and down with it. Press under the
-// room and it is the predelay, which goes from where it was, so that a
-// press alone moves nothing. A double-click puts either back to its
-// default.
+// The picture as controls. Press near a dot and it is taken hold of:
+// up and down is its time and across its pitch, which goes no nearer
+// its neighbours than the room can part them. The first few pixels say
+// which way is meant, so a time is set without its pitch going astray;
+// go on the other way and that is taken up too. The wheel over a dot is
+// how far it reaches. Press under the room and it is the predelay,
+// which goes from where it was. A double-click puts what is under it
+// back to its default.
 const dragged = (ui) => (el) => {
   // Where the pointer is in the picture, in its own pixels whatever
   // the editor is scaled to, and the room's part of it.
@@ -165,46 +204,78 @@ const dragged = (ui) => (el) => {
   }
   const under = (event) => {
     const { frame, x, y } = where(event)
-    return ui.p[heldAt(frame, x, y)]
+    return heldAt(frame, placed(pointsOf(ui)), x, y)
   }
+  // How far the pointer goes one way before that way is taken up.
+  const SLACK = 5
   let held = null
-  let from = null
+  const take = (handle) => {
+    held.taken.push(handle)
+    handle.begin()
+  }
+  const taken = (handle) => held.taken.includes(handle)
   const move = (event) => {
-    const { frame, y } = where(event)
-    held.move(clamp(held === ui.p.predelay
-      ? from.value + (from.y - y) / liftOf(frame)
-      : (frame.bottom - y) / (frame.bottom - frame.top)))
+    const { frame, x, y } = where(event)
+    if (held.at === 'predelay') {
+      const wait = ui.p.predelay
+      wait.move(clamp(held.value + (held.y - y) / liftOf(frame)))
+      return
+    }
+    const [time, pitch] = POINTS[held.at].map((key) => ui.p[key])
+    if (!taken(time) && Math.abs(y - held.y) > SLACK) take(time)
+    if (!taken(pitch) && Math.abs(x - held.x) > SLACK) take(pitch)
+    if (taken(time)) {
+      time.move(clamp(held.value + (held.y - y) / (frame.bottom - frame.top)))
+    }
+    if (taken(pitch)) {
+      const share = acrossOf(held.hz) +
+        (x - held.x) / (frame.right - frame.left)
+      const [lo, hi] = roomFor(placed(pointsOf(ui)), held.at)
+      pitch.move(normOf(pitch.row, clamp(pitchAt(share), lo, hi)))
+    }
   }
   el.dataset.drag = 'true'
   el.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return
-    held = under(event)
-    from = { value: held.value, y: where(event).y }
+    const at = under(event)
+    const { x, y } = where(event)
+    const main = at === 'predelay' ? ui.p.predelay : ui.p[TIMES[at]]
+    const hz = at === 'predelay' ? 0 : placed(pointsOf(ui))[at].hz
+    held = { at, x, y, hz, value: main.value, taken: [] }
+    if (at === 'predelay') take(main)
     el.setPointerCapture(event.pointerId)
-    held.begin()
-    ui.touch(held.row.key)
-    move(event)
+    ui.touch(main.row.key)
   })
   el.addEventListener('pointermove', (event) => {
     if (held) move(event)
   })
   const stop = () => {
     if (!held) return
-    held.end()
+    held.taken.forEach((handle) => handle.end())
     held = null
     ui.touch(null)
   }
   el.addEventListener('pointerup', stop)
   el.addEventListener('pointercancel', stop)
   el.addEventListener('dblclick', (event) => {
-    const handle = under(event)
-    handle.set(handle.row.default)
+    const at = under(event)
+    const keys = at === 'predelay' ? [at] : POINTS[at]
+    keys.map((key) => ui.p[key]).forEach((handle) =>
+      handle.set(handle.row.default))
   })
+  el.addEventListener('wheel', (event) => {
+    const at = under(event)
+    if (at === 'predelay') return
+    event.preventDefault()
+    const wide = ui.p[POINTS[at][2]]
+    const more = event.deltaY || event.deltaX
+    wide.turn(clamp(wide.value - Math.sign(more) * 0.04))
+  }, { passive: false })
   return el
 }
 
 const times = (...secs) =>
-  Object.fromEntries(TIMES.map(([key], i) => [key, secs[i]]))
+  Object.fromEntries(TIMES.map((key, i) => [key, secs[i]]))
 
 const PRESETS = [
   {
@@ -238,8 +309,40 @@ const PRESETS = [
     name: 'Only the top rings',
     tags: ['Bright', 'Effect'],
     values: { size: 80, ...times(0.3, 0.4, 1, 3, 4) }
+  },
+  {
+    name: 'A hall behind the voice',
+    tags: ['Large', 'Voice'],
+    values: {
+      size: 110,
+      predelay: 30,
+      duck: 9,
+      duck_back: 350,
+      hz_2: 300,
+      ...times(1.6, 2, 2.4, 1.8, 0.9)
+    }
+  },
+  {
+    name: 'A big room that stops dead',
+    tags: ['Drums', 'Effect'],
+    values: { size: 130, gate: 260, ...times(1.8, 2.4, 2.6, 2.2, 1.4) }
+  },
+  {
+    name: 'Close, in a small room',
+    tags: ['Small'],
+    values: { size: 45, distance: 15, ...times(0.5, 0.6, 0.7, 0.6, 0.4) }
   }
 ]
+
+// A number for one of the five, under the pitch it is at.
+const atPitch = (ui, handle, pitch) => {
+  const el = value(handle, { ui })
+  const title = el.querySelector('.kit-title')
+  const show = () => { title.textContent = pitchSaid(pitch.plain) }
+  pitch.on(show)
+  show()
+  return el
+}
 
 mount((ui) => {
   const room = dragged(ui)(picture(ui, draw(ui), {
@@ -247,17 +350,33 @@ mount((ui) => {
       'seconds up the side, and the line where the room has fallen ' +
       '60 dB. Under it the sound is drawn dying away, brighter the ' +
       'more the room is ringing now. The five dots are the five ' +
-      'times: drag one up or down. While there is a predelay the room ' +
-      'stands off the ground by as much: drag the gap to change it'
+      'times: drag one up or down for how long, across for where, and ' +
+      'turn the wheel over it for how far it reaches. While there is a ' +
+      'predelay the room stands off the ground by as much: drag the ' +
+      'gap to change it'
   }))
-  const own = values(
-    ...TIMES.map(([key]) => value(ui.p[key], { ui })),
-    value(ui.p.predelay, { ui }),
-    value(ui.p.size, { ui }),
-    value(ui.p.wander, { ui }),
+  const of = (which) => POINTS.map((keys) => ui.p[keys[which]])
+  // The pitch a time or a width is at, for its name.
+  const pitches = new Map([0, 2].flatMap((which) =>
+    of(which).map((handle, i) => [handle, of(1)[i]])))
+  const tabs = groups(ui, [
+    { name: 'Time', handles: of(0) },
+    { name: 'Pitch', handles: of(1) },
+    { name: 'Width', handles: of(2) },
+    {
+      name: 'Space',
+      handles: [ui.p.predelay, ui.p.distance, ui.p.size, ui.p.wander]
+    },
+    { name: 'Ducking', handles: [ui.p.duck, ui.p.duck_back, ui.p.gate] }
+  ], {
+    render: (handle) => pitches.has(handle)
+      ? atPitch(ui, handle, pitches.get(handle))
+      : value(handle, { ui })
+  })
+  const out = values(
     value(ui.p.mix, { ui }),
     value(ui.p.output, { ui, bipolar: true }))
-  own.classList.add('room-values')
+  const own = h('div.room-own', {}, tabs, out)
   const freeze = toggle(ui.p.freeze, { ui })
   // The kit's two equalisers, either side of the room: one open takes
   // the room's picture and settings' place.

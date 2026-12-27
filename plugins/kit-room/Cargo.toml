@@ -1,7 +1,7 @@
 [package]
 name = "kit-room"
-version = "0.8.0"
-description = "Drive, tone and mix: the plugin every new one starts as"
+version = "0.9.0"
+description = "The kit's reverb, alone: a room with its time set by pitch"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
