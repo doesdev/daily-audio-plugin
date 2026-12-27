@@ -80,6 +80,9 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       before: 'Shown',
       zoom: '1x',
       shown: 'In and out',
+      taken: 'Shown',
+      loud: 'Shown',
+      back: '0.3 s',
       screen: 'Picture'
     })
   assert.is(fallFor('Fast'), 40 / 60)
@@ -1547,6 +1550,9 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         before: 'Shown',
         zoom: '1x',
         shown: 'In and out',
+        taken: 'Shown',
+        loud: 'Shown',
+        back: '0.3 s',
         screen: 'Picture'
       })
     assert.deepEqual(await tab.evaluate(spills), [])
@@ -4923,6 +4929,21 @@ test('a double-click on the glass adds a band there, and it can be taken away', 
     await click(tab, '.kit-eq-round[aria-label="Take this band away"]')
     assert.is(await eqValue(tab, 'eq1_on'), 0)
     assert.is(await eqBandSaid(tab), 'Band 1 of 4', 'and the next is chosen')
+  })
+})
+
+test('the picture draws a curve for each part that bands work on apart', async (assert) => {
+  const said = (tab) => attr(tab, EQ_GLASS, 'aria-description')
+  await onEq([], async (tab) => {
+    // A cut on the sides and a bell in the middle.
+    await settle(tab)
+    assert.is(await said(tab), 'A curve each for Mid, Side')
+    await STEPS.set(tab, ['eq2_place', 1])
+    await settle(tab)
+    assert.is(await said(tab), 'A curve each for Left, Right, Mid, Side')
+    for (const n of [1, 2, 4]) await STEPS.set(tab, [`eq${n}_place`, 0])
+    await settle(tab)
+    assert.is(await said(tab), 'One curve for all of the sound')
   })
 })
 

@@ -23,7 +23,7 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqColumns, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2055,6 +2055,52 @@ test('a band\'s meter says how far it has moved', (assert) => {
   assert.is(eqMoved(undefined), 0)
   assert.true(Math.abs(eqMoved(0.5 - 5.2 / 60) + 5.2) < 1e-9)
   assert.is(eqMoved(1), 30)
+})
+
+test('where bands work on different parts each part has its own whole curve', (assert) => {
+  const hzs = [60, 300, 1000, 8000]
+  const parts = (bands) => eqParts(bands, eqLines(bands, hzs))
+  const said = (bands) => parts(bands).map(({ place }) => EQ_PLACES[place])
+  const both = eqBand({ hz: 1000, gain: 6 })
+  const mid = eqBand({ hz: 300, gain: -4, place: 3 })
+  const side = eqBand({ hz: 60, gain: 5, place: 4 })
+  const left = eqBand({ hz: 8000, gain: 3, place: 1 })
+  const cases = [
+    [[], ['Both']],
+    [[both], ['Both']],
+    [[both, mid], ['Mid', 'Side']],
+    [[both, left], ['Left', 'Right']],
+    [[left, side], ['Left', 'Right', 'Mid', 'Side']],
+    // The same on each half is the same for all of it.
+    [[mid, { ...mid, place: 4 }], ['Both']],
+    [[left, { ...left, place: 2 }, side], ['Mid', 'Side']],
+    // One that is off, or does nothing, parts nothing.
+    [[both, { ...mid, on: false }], ['Both']],
+    [[both, { ...mid, gain: 0 }], ['Both']]
+  ]
+  cases.forEach(([bands, want]) => assert.deepEqual(said(bands), want))
+
+  // Each is the bands on that part with those on both, and no other's.
+  const [middle, sides] = parts([both, mid, side])
+  hzs.forEach((hz, i) => {
+    const near = (a, b) => assert.true(Math.abs(a - b) < 1e-9, `${a} ${b}`)
+    near(middle.db[i], eqDb(both, hz) + eqDb(mid, hz))
+    near(sides.db[i], eqDb(both, hz) + eqDb(side, hz))
+  })
+  // What is the same on the left and the right is in the middle too.
+  const [m] = parts([left, { ...left, place: 2 }, side])
+  assert.true(Math.abs(m.db[3] - eqDb(left, 8000)) < 1e-9)
+})
+
+test('the name of a curve stands where it is furthest from the others', (assert) => {
+  const flat = [0, 0, 0, 0, 0, 0]
+  const bump = [0, 0, 0, 9, 2, 0]
+  // Which column, and over its curve or under it.
+  assert.deepEqual(eqNamesAt([flat, bump]), [[3, -1], [3, 1]])
+  // Somewhere something else is drawn is passed over.
+  assert.deepEqual(eqNamesAt([flat, bump], (k, i) => i !== 3),
+    [[4, -1], [4, 1]])
+  assert.deepEqual(eqNamesAt([flat, bump], () => false), [null, null])
 })
 
 test('the phase pill says how the equaliser runs and what it costs', (assert) => {

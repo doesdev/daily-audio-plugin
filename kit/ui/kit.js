@@ -1591,6 +1591,54 @@ export const eqDb = (band, hz) => (band.on
 export const eqCurve = (bands, hz) =>
   bands.reduce((all, band) => all + eqDb(band, hz), 0)
 
+// What each band does at each of `hzs`, in dB: worked out once, and
+// everything the picture draws is sums of these.
+export const eqLines = (bands, hzs) =>
+  bands.map((band) => hzs.map((hz) => eqDb(band, hz)))
+
+// The bands on any of `places` together, from their `lines`.
+export const eqSum = (bands, lines, places) => (lines[0] ?? []).map((_, i) =>
+  bands.reduce((all, { place }, n) =>
+    (places.includes(place) ? all + lines[n][i] : all), 0))
+
+// The curves there are to draw: one where every part of the sound is
+// done the same to, and else one for each part, left and right, middle
+// and sides, or all four: `{ place, of, db }`, the part as its place in
+// `EQ_PLACES`, the places whose bands are in it, and the curve. A part's
+// own is what the bands on it do with those on both, as the engine's
+// `response` has it.
+const EQ_APART = 0.05
+export const eqParts = (bands, lines) => {
+  const sums = EQ_PLACES.map((_, place) => eqSum(bands, lines, [place]))
+  const alike = ([a, b]) =>
+    sums[a].every((db, i) => Math.abs(db - sums[b][i]) < EQ_APART)
+  const pairs = [[1, 2], [3, 4]]
+  // What is the same on both of a pair is so for all of the sound.
+  const shared = [0, ...pairs.filter(alike).map(([a]) => a)]
+  const apart = pairs.filter((pair) => !alike(pair)).flat()
+  return (apart.length ? apart : [0]).map((place) => {
+    const of = [...new Set([...shared, place])]
+    return { place, of, db: eqSum(bands, lines, of) }
+  })
+}
+
+// Where the name of each of `curves` stands: at which of its columns,
+// where it is furthest from every other, and over it (1) or under (-1),
+// whichever is away from them. `free(k, i, over)` says whether curve
+// `k`'s name has room there; null where it has none anywhere.
+export const eqNamesAt = (curves, free = () => true) =>
+  curves.map((curve, k) => {
+    const others = curves.filter((_, j) => j !== k)
+    return curve.reduce((best, db, i) => {
+      const off = others.map((other) => db - other[i])
+      const near = Math.min(...off.map(Math.abs))
+      const over = off.reduce((all, by) => all + by, 0) > 0 ? 1 : -1
+      return near > (best?.[2] ?? -1) && free(k, i, over)
+        ? [i, over, near]
+        : best
+    }, null)?.slice(0, 2) ?? null
+  })
+
 // Where a pitch stands across the picture, 0 to 1, and back.
 export const eqAcross = (hz) =>
   Math.log(hz / EQ_FROM) / Math.log(EQ_TO / EQ_FROM)
@@ -11528,11 +11576,15 @@ export const equaliser = (ui, opts = {}) => {
     const font = window.getComputedStyle(document.body).fontFamily
     const style = window.getComputedStyle(pic)
     const token = (name) => style.getPropertyValue(name).trim()
+    // Every curve is of these: each band's own, a point every 3 pixels.
+    const xs = Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
+    const hzs = xs.map((px) => eqHz(px / width))
+    const lines = eqLines(now, hzs)
+    const curves = eqParts(now, lines)
     const line = (db, opts2 = {}) => {
       ctx.beginPath()
-      Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
-        .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
-          .call(ctx, px, y(db(eqHz(px / width)))))
+      xs.forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+        .call(ctx, px, y(db[i])))
       if (opts2.fill) {
         ctx.lineTo(width, y(0))
         ctx.lineTo(0, y(0))
@@ -11608,7 +11660,13 @@ export const equaliser = (ui, opts = {}) => {
     const held = heldBand(pen.touched)
     const band = bands[picked]
     const shown = picked >= 0 && band?.on
-    const others = (hz) => eqCurve(now, hz) - eqDb(now[picked], hz)
+    // A curve with the chosen band as `other` in place of as it is now.
+    const instead = ({ of, db }, other) => {
+      const own = eqLines([other], hzs)[0]
+      return of.includes(band.place)
+        ? db.map((all, i) => all - lines[picked][i] + own[i])
+        : null
+    }
     if (listening && heardHow() === 'change') {
       // Dark but for what the band does, which is its own shape.
       ctx.fillStyle = token('--glass')
@@ -11616,11 +11674,11 @@ export const equaliser = (ui, opts = {}) => {
       ctx.fillRect(0, 0, width, height)
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.3
-      line((hz) => eqDb(now[picked], hz), { fill: true })
+      line(lines[picked], { fill: true })
       ctx.globalAlpha = 1
       ctx.strokeStyle = pen.accent
       ctx.lineWidth = 2
-      line((hz) => eqDb(now[picked], hz))
+      line(lines[picked])
     } else if (listening) {
       // Everything goes dark but what is heard, which is lit in the
       // colour of a thing being held.
@@ -11631,9 +11689,8 @@ export const equaliser = (ui, opts = {}) => {
         height - height * 0.86 * Math.max(0, 1 + eqWindowDb(band, hz) / 30)
       const trace = () => {
         ctx.beginPath()
-        Array.from({ length: Math.ceil(width / 3) + 1 }, (_, i) => i * 3)
-          .forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
-            .call(ctx, px, lit(eqHz(px / width))))
+        xs.forEach((px, i) => (i ? ctx.lineTo : ctx.moveTo)
+          .call(ctx, px, lit(hzs[i])))
       }
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.24
@@ -11651,32 +11708,43 @@ export const equaliser = (ui, opts = {}) => {
       // Purple for what is being touched: the band's own shape.
       ctx.fillStyle = pen.accent
       ctx.globalAlpha = 0.22
-      line((hz) => eqDb(band, hz), { fill: true })
+      line(eqLines([band], hzs)[0], { fill: true })
       ctx.globalAlpha = 1
     } else if (shown && band.follows && eqHasGain(band.shape)) {
       // A band that follows the level: faint where it was set, dotted
       // where it goes at most. The curve itself is where it is now.
+      // On each curve it has a part in.
       ctx.strokeStyle = pen.soft
       ctx.lineWidth = 1.5
-      line((hz) => others(hz) + eqDb(band, hz))
-      ctx.setLineDash([2, 6])
-      line((hz) => others(hz) +
-        eqDb({ ...band, gain: band.gain + band.range }, hz))
-      ctx.setLineDash([])
+      curves.filter(({ of }) => of.includes(band.place)).forEach((curve) => {
+        line(instead(curve, band))
+        ctx.setLineDash([2, 6])
+        line(instead(curve, { ...band, gain: band.gain + band.range }))
+        ctx.setLineDash([])
+      })
     } else if (shown) {
       ctx.strokeStyle = pen.soft
       ctx.lineWidth = 1.5
       ctx.setLineDash([2, 6])
-      line((hz) => eqDb(band, hz))
+      line(eqLines([band], hzs)[0])
       ctx.setLineDash([])
     }
 
-    // What every band does together, as it is now.
-    ctx.strokeStyle = listening ? pen.soft : pen.ink
-    ctx.lineWidth = listening ? 1.5 : 2
-    ctx.globalAlpha = listening ? 0.5 : 1
-    line((hz) => eqCurve(now, hz))
+    // What every band does together, as it is now: a curve for each
+    // part where they are not done the same to. The part the chosen
+    // band works on is the one in ink, and with a band on both, all.
+    const own = shown && curves.some(({ place }) => place === band.place)
+      ? band.place
+      : null
+    const faint = ({ place }) => listening || (own !== null && place !== own)
+    ;[...curves].sort((a, b) => faint(b) - faint(a)).forEach((curve) => {
+      ctx.strokeStyle = faint(curve) ? pen.soft : pen.ink
+      ctx.lineWidth = faint(curve) ? 1.5 : 2
+      ctx.globalAlpha = listening ? 0.5 : 1
+      line(curve.db)
+    })
     ctx.globalAlpha = 1
+    says(curves)
 
     // The bands: a dot each, the chosen one larger and ringed.
     bands.forEach((one, i) => {
@@ -11732,12 +11800,47 @@ export const equaliser = (ui, opts = {}) => {
       }
     })
 
+    // Which part each curve is of, in words by it, where the curves are
+    // furthest apart and nothing else is drawn.
+    const nameCurves = () => {
+      ctx.font = `500 11px ${font}`
+      const names = curves.map((curve) => EQ_PLACES[curve.place])
+      const wide = names.map((name) => ctx.measureText(name).width)
+      const at = curves.map(({ db }) => db.map(y))
+      const boxOf = (k, i, over) => {
+        const [left, foot] = [xs[i] - wide[k] / 2,
+          at[k][i] + (over > 0 ? -7 : 16)]
+        return [left, foot - 10, left + wide[k], foot + 2]
+      }
+      const free = (k, i, over) => {
+        const [l, t, r, b] = boxOf(k, i, over)
+        return l > 4 && t > 2 && r < width - 4 && b < height - 18 &&
+          drawn.every(([dl, dt, dr, db]) =>
+            r < dl || l > dr || b < dt || t > db) &&
+          at.every((ys) => ys.every((py, j) =>
+            xs[j] < l - 3 || xs[j] > r + 3 || py < t || py > b))
+      }
+      // No further apart than the picture is tall: past its edge there
+      // is no telling, and nowhere to stand.
+      const seen = curves.map(({ db }) =>
+        db.map((v) => clamp(v, -span, span)))
+      eqNamesAt(seen, free).forEach((spot, k) => {
+        if (!spot) return
+        const box = boxOf(k, ...spot)
+        ctx.fillStyle = faint(curves[k]) ? pen.soft : pen.ink
+        ctx.fillText(names[k], box[0], box[3] - 2)
+        drawn.push(box)
+      })
+    }
+
     // The button over the picture goes where nothing is, the pill
     // counted before it is drawn: it is clamped to the picture, so
     // where it will be is known.
     const place = (pill) => {
+      if (pill) drawn.push(pill)
+      if (curves.length > 1) nameCurves()
       if (!grow) return
-      const [left, top] = eqClear(pill ? [...drawn, pill] : drawn,
+      const [left, top] = eqClear(drawn,
         [width, height], grow.offsetWidth || 36)
       const at = `${Math.round(left)}px ${Math.round(top)}px`
       if (grow.dataset.at === at) return
@@ -11779,6 +11882,16 @@ export const equaliser = (ui, opts = {}) => {
     ctx.fill()
     ctx.fillStyle = isHeld ? token('--glass') : pen.ink
     ctx.fillText(said, left + 13, top + 16)
+  }
+  // What is drawn, for who cannot see it: which parts have a curve.
+  const says = (curves) => {
+    const said = curves.length > 1
+      ? `A curve each for ${curves.map(({ place }) =>
+          EQ_PLACES[place]).join(', ')}`
+      : 'One curve for all of the sound'
+    if (pic.getAttribute('aria-description') !== said) {
+      pic.setAttribute('aria-description', said)
+    }
   }
   const pic = picture(ui, draw, {
     label: opts.label ?? 'The equaliser: the sound coming out as columns, ' +

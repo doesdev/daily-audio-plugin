@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **An equaliser draws a curve for each part of the sound:** where bands work on the middle, the sides, the left or the right alone, each part has its own whole curve with its name by it, and the one the chosen band works on is the brightest. Where every part gets the same there is one curve, as before.
 - **The ridden bands take their own time:** in Brimful and Kit Limiter, a Timing tab gives the low, middle and top bands a longer or shorter Rise and Fall than the two that are set, and Together says how far the bands go down with the one ridden hardest, from each by itself to all alike. As they open nothing has changed.
 - **Play live through a finished song:** in Settings, Delay, everywhere, Least delay has every plugin that oversamples play 5 samples late in place of 39, over what each is set to, until you take it back. A render never uses it.
 - **An effect steered by a held note can listen for chords,** and take a note struck again on the same pitch as a new one. `kit_dsp::StillPitch` does it, with `kit::hears`, `kit::struck` and `stands(ui)` in the foot. Stillroom, Stillglow and Stillwide have it, and sound as they did until it is asked for.
