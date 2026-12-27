@@ -72,17 +72,17 @@ pub struct Point {
     /// Seconds to fall 60 dB there.
     pub secs: f32,
     /// How wide the point reaches, in octaves, `WIDE.0` to `WIDE.1`;
-    /// nought for a little over half the way between its
-    /// neighbours, so that neighbours meet and overlap a little. The lowest and highest
-    /// points reach to the ends whatever is put here, and the middle
-    /// one is the time everything else is measured from, so it has
-    /// no width either.
+    /// nought for a little over half the way between its neighbours,
+    /// so that the fall between is near a straight line from one to
+    /// the next. The lowest and highest points reach to the ends
+    /// unless they are given a width.
     pub wide: f32,
 }
 
 /// A room's decay by pitch: one to `MOST` points, lowest first, and
-/// between them a smooth line through them all. Each is kept half
-/// an octave or more over the one before, the lowest at 20 Hz or over
+/// between them near a straight line, over pitch, in how fast it
+/// falls. Each is kept a third of an octave or more over the one
+/// before, the lowest at 20 Hz or over
 /// and the highest under what the rate can carry. Neighbours whose
 /// times are more than about four to one apart are met less closely.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -311,15 +311,43 @@ impl Bank {
     }
 }
 
-// The loss of one line: a gain, which is the middle point's, and a
-// filter for every other point, a shelf at each end and a bell at
-// each between. Second order, memory in doubles.
-const FILTERS: usize = MOST - 1;
+// The loss of one line: a gain and a filter for every point, a shelf
+// at each end and a bell at each between. Second order, memory in
+// doubles.
+const FILTERS: usize = MOST;
+// What is solved for: every filter's gain and, last, the line's own.
+const KNOBS: usize = FILTERS + 1;
+// The pitches a line's loss is fitted at: the points themselves and
+// three between each two, where it is held to the straight line from
+// one to the other. Before them the two ends of all pitch, which are
+// fitted to nothing and only looked at: a shelf goes on past its
+// point.
+const BETWEEN: usize = 4;
+const ENDS: usize = 2;
+const ROWS: usize = ENDS + (MOST - 1) * BETWEEN + 1;
+// How much more being right at a point counts than between two. As it
+// is, the points are met within two in a hundred and the stretches
+// between within five.
+const AT_A_POINT: f64 = 4.0;
+// The least a line that is met may lose, against the least it was
+// asked to: near all of it from the lowest point to the highest, and a
+// quarter past them, where a gentle shelf goes on the way it was going.
+const LEAST: f64 = 0.75;
+const LEAST_PAST: f64 = 0.25;
+// Keeps the gains small where two sets of them would do as well: one
+// more is solved for than there are points.
+const SMALL: f64 = 1e-5;
 // How many times a line's gains are tried and put right.
 const TRIES: usize = 6;
-// How near the points are to be before the trying stops, as a share
-// of the fall asked.
-const NEAR: f64 = 0.003;
+// How near what the filters give is to be to what they were taken to
+// give, before the trying stops, as a share of the fall asked.
+const NEAR: f64 = 0.004;
+// How far off a line is, all in all, when it is taken as one that
+// cannot be met, where an ordinary room's is a hundredth; and how much
+// further such a line is turned down than what was seen of it asks
+// for, as a share of the most it was to lose.
+const UNMET: f64 = 0.5;
+const OVER: f64 = 0.01;
 // The lowest a pitch is put, and the highest as a share of the rate.
 const LOWEST_HZ: f64 = 20.0;
 // The most any one filter of a line is asked to cut or lift, in dB.
@@ -328,23 +356,24 @@ const LOWEST_HZ: f64 = 20.0;
 // filter lifting two hundred dB, set while the line is full of sound,
 // turns what it remembers into something that is not a number.
 const MOST_DB: f64 = 60.0;
-// How close two points may be: half an octave. Ten a third of an
-// octave apart are met in a room of ordinary size and not in the
-// largest, so a third is not offered.
-const APART: f64 = std::f64::consts::SQRT_2;
+// How close two points may be: a third of an octave, 2^(1/3).
+const APART: f64 = 1.259_921_049_894_873_2;
 // How far a bell reaches, against half the way between its
-// neighbours, when it is given no width of its own. At one, the
-// fall between two points strays up to a sixth from a straight line
-// between them; a quarter wider it strays a third less, and wider
-// still the points pull on each other so hard that a room whose
-// times go up and down from point to point cannot be met.
+// neighbours, when it is given no width of its own; how far in toward
+// the next point a shelf's corner is, as a share of the way; and how
+// gentle a shelf is (one is as gentle as two real poles). The three
+// were looked for together, over rooms that slope, go up and down
+// and stand up in the middle, for the least stray from a straight
+// line between points two octaves, one, a half and a third apart.
 const REACH: f64 = 1.25;
+const CORNER: f64 = 0.48;
+const GENTLE: f64 = 0.9;
 const HIGHEST_OF_RATE: f64 = 0.4;
 
-// A decay's pitches, put where they can be met: each a number, half
-// an octave or more over the one before, the lowest at `LOWEST_HZ` or
-// over and the highest under what the rate can carry. Each is given
-// room for those over it, so they always fit.
+// A decay's pitches, put where they can be met: each a number, a
+// third of an octave or more over the one before, the lowest at
+// `LOWEST_HZ` or over and the highest under what the rate can carry.
+// Each is given room for those over it, so they always fit.
 fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
     let top = rate as f64 * HIGHEST_OF_RATE;
     let mut hz = [0.0; MOST];
@@ -368,56 +397,125 @@ fn placed(decay: &Decay, rate: f32) -> [f64; MOST] {
     hz
 }
 
-// Where a room's points are, as its filters need them: how many, which
-// is the middle one, each as an angle, the two shelves' corners, and
-// how sharp each bell is.
+// What a point's filter is, from where it stands and what it was
+// asked to be.
+#[derive(Debug, Clone, Copy)]
+enum Filter {
+    Low { turn: f64 },
+    High { turn: f64 },
+    Bell { turn: f64, sharp: f64 },
+}
+
+impl Filter {
+    fn made(self, db: f64) -> [f64; 5] {
+        let ratio = 10f64.powf(db.clamp(-MOST_DB, MOST_DB) / 20.0);
+        match self {
+            Self::Low { turn } => shelf(ratio, turn, false),
+            Self::High { turn } => shelf(ratio, turn, true),
+            Self::Bell { turn, sharp } => bell(ratio, turn, sharp),
+        }
+    }
+}
+
+// A pitch the loss is fitted at: which point is at or under it, how
+// far it is on from there to the next, and how much it counts.
+#[derive(Debug, Clone, Copy, Default)]
+struct Row {
+    under: usize,
+    along: f64,
+    counts: f64,
+    // The square of the sine of half its angle: what a filter's gain
+    // there is worked out from.
+    phi: f64,
+}
+
+// Where a room's points are, as its filters need them.
 #[derive(Debug, Clone, Copy)]
 struct Places {
     count: usize,
-    middle: usize,
-    turns: [f64; MOST],
-    corners: (f64, f64),
-    sharp: [f64; MOST],
+    filters: [Filter; FILTERS],
+    rows: [Row; ROWS],
 }
 
 impl Places {
     fn new(decay: &Decay, rate: f32) -> Self {
         let hz = placed(decay, rate);
         let count = decay.count;
+        let last = count - 1;
         let turn = |hz: f64| 2.0 * PI * hz / rate as f64;
-        let sharp = std::array::from_fn(|k| {
-            if k == 0 || k + 1 >= count {
-                return 1.0;
-            }
+        let toward = |from: f64, to: f64| turn(from * (to / from).powf(CORNER)).min(2.6);
+        let own = |k: usize| {
+            let wide = decay.points[k].wide;
+            (wide.is_finite() && wide > 0.0).then(|| wide.clamp(WIDE.0, WIDE.1) as f64)
+        };
+        let filters = std::array::from_fn(|k| {
             // A bell is as wide as it is told to be, or a little
-            // over half the way between its neighbours (`REACH`).
-            let own = decay.points[k].wide;
-            let octaves = match own.is_finite() && own > 0.0 {
-                true => own.clamp(WIDE.0, WIDE.1) as f64,
-                false => (hz[k + 1] / hz[k - 1]).log2() * 0.5 * REACH,
+            // over half the way between its neighbours (`REACH`). An
+            // end with no width of its own reaches on as a shelf.
+            let octaves = match own(k) {
+                Some(own) => own,
+                None if k == 0 => {
+                    return Filter::Low {
+                        turn: toward(hz[0], hz[1.min(last)]),
+                    };
+                }
+                None if k >= last => {
+                    return Filter::High {
+                        turn: toward(hz[last], hz[last.saturating_sub(1)]),
+                    };
+                }
+                None => (hz[k + 1] / hz[k - 1]).log2() * 0.5 * REACH,
             };
             let wide = 2f64.powf(octaves);
-            wide.sqrt() / (wide - 1.0)
+            Filter::Bell {
+                turn: turn(hz[k]),
+                sharp: wide.sqrt() / (wide - 1.0),
+            }
         });
-        let last = count - 1;
+        let rows = std::array::from_fn(|r| {
+            if r < ENDS {
+                return Row {
+                    under: r * last,
+                    phi: r as f64,
+                    ..Row::default()
+                };
+            }
+            let (under, step) = ((r - ENDS) / BETWEEN, (r - ENDS) % BETWEEN);
+            if under > last || (under == last && step > 0) {
+                return Row::default();
+            }
+            let along = step as f64 / BETWEEN as f64;
+            let next = (under + 1).min(last);
+            let at = turn(hz[under] * (hz[next] / hz[under]).powf(along));
+            Row {
+                under,
+                along,
+                // Beside a point with a width of its own the line
+                // goes as that width takes it.
+                counts: match step {
+                    0 => AT_A_POINT,
+                    _ if own(under).or(own(next)).is_some() => 0.0,
+                    _ => 1.0,
+                },
+                phi: (at * 0.5).sin().powi(2),
+            }
+        });
         Self {
             count,
-            middle: count / 2,
-            turns: hz.map(turn),
-            // A shelf's corner is halfway, as a ratio, to the next
-            // point in.
-            corners: (
-                turn((hz[0] * hz[1.min(last)]).sqrt()),
-                turn((hz[last.saturating_sub(1)] * hz[last]).sqrt()).min(2.6),
-            ),
-            sharp,
+            filters,
+            rows,
         }
     }
 
-    // Which of a line's filters is point `k`'s: they are kept in
-    // order with the middle point, which has none, left out.
-    fn slot(&self, k: usize) -> usize {
-        k - (k > self.middle) as usize
+    fn rows(&self) -> &[Row] {
+        &self.rows[..ENDS + (self.count - 1) * BETWEEN + 1]
+    }
+
+    // What a line is to lose at a row, from what it is to lose at
+    // each point: a straight line over pitch from one to the next.
+    fn want(&self, row: &Row, at_points: &[f64; MOST]) -> f64 {
+        let next = (row.under + 1).min(self.count - 1);
+        at_points[row.under] * (1.0 - row.along) + at_points[next] * row.along
     }
 }
 
@@ -441,13 +539,11 @@ impl Default for Loss {
 }
 
 // A shelf of `gain` (as a ratio) below or above `turn` (the corner as
-// a share of the rate, times two pi), as steep as a shelf goes
-// without a bump.
+// a share of the rate, times two pi).
 fn shelf(gain: f64, turn: f64, high: bool) -> [f64; 5] {
     let a = gain.sqrt();
     let (sin, cos) = turn.sin_cos();
-    let alpha = sin / 2.0 * 2f64.sqrt();
-    let root = 2.0 * a.sqrt() * alpha;
+    let root = 2.0 * a.sqrt() * sin * GENTLE;
     // The low shelf's numbers; the high shelf's are the same with
     // the sign of every cosine turned.
     let c = if high { -cos } else { cos };
@@ -477,103 +573,111 @@ fn bell(gain: f64, turn: f64, sharp: f64) -> [f64; 5] {
     ]
 }
 
-// How many dB a filter gives at `turn`.
-fn filter_db(c: &[f64; 5], turn: f64) -> f64 {
-    let (re1, im1) = (turn.cos(), -turn.sin());
-    let (re2, im2) = ((2.0 * turn).cos(), -(2.0 * turn).sin());
-    let top = (c[0] + c[1] * re1 + c[2] * re2, c[1] * im1 + c[2] * im2);
-    let under = (1.0 + c[3] * re1 + c[4] * re2, c[3] * im1 + c[4] * im2);
-    10.0 * ((top.0 * top.0 + top.1 * top.1) / (under.0 * under.0 + under.1 * under.1)).log10()
+// How many dB a filter gives where the square of the sine of half the
+// angle is `phi`: a form that keeps its figures at the lowest pitches,
+// and asks for no sine.
+fn filter_db(c: &[f64; 5], phi: f64) -> f64 {
+    let power = |a: f64, b: f64, c: f64| {
+        let sum = a + b + c;
+        sum * sum - 4.0 * phi * (a * b + 4.0 * a * c + b * c) + 16.0 * phi * phi * a * c
+    };
+    10.0 * (power(c[0], c[1], c[2]) / power(1.0, c[3], c[4])).log10()
 }
 
-// A line's filters for these gains in dB, one for every point but
-// the middle: a low shelf for the lowest, a high shelf for the
-// highest and a bell for each between.
-fn filters(db: &[f64; MOST], at: &Places) -> [[f64; 5]; FILTERS] {
-    // No filter is asked for more than `MOST_DB` either way.
-    let ratio = |db: f64| 10f64.powf(db.clamp(-MOST_DB, MOST_DB) / 20.0);
-    let mut out = [[1.0, 0.0, 0.0, 0.0, 0.0]; FILTERS];
-    for k in (0..at.count).filter(|k| *k != at.middle) {
-        out[at.slot(k)] = match k {
-            0 => shelf(ratio(db[k]), at.corners.0, false),
-            k if k + 1 == at.count => shelf(ratio(db[k]), at.corners.1, true),
-            _ => bell(ratio(db[k]), at.turns[k], at.sharp[k]),
-        };
-    }
-    out
-}
-
-// What is given at each point's pitch for each dB asked of each
-// point: a filter gives a little at its neighbours' pitches as well
-// as its own. Row by pitch, column by point; the middle point's
-// column is the gain, which is the same at every pitch.
-type Shares = [[f64; MOST]; MOST];
+// What each filter gives at each row for each dB asked of it. The
+// line's own gain is the same at every pitch and is not kept here.
+type Shares = [[f64; FILTERS]; ROWS];
 
 fn shares(at: &Places) -> Shares {
-    let mut out = [[0.0; MOST]; MOST];
-    for point in 0..at.count {
-        let mut probe = [0.0; MOST];
-        probe[point] = -1.0;
-        let made = filters(&probe, at);
-        for (pitch, row) in out.iter_mut().enumerate().take(at.count) {
-            row[point] = match point == at.middle {
-                true => 1.0,
-                false => -filter_db(&made[at.slot(point)], at.turns[pitch]),
-            };
+    let mut out = [[0.0; FILTERS]; ROWS];
+    for (k, filter) in at.filters[..at.count].iter().enumerate() {
+        let made = filter.made(-1.0);
+        for (row, out) in at.rows().iter().zip(&mut out) {
+            out[k] = -filter_db(&made, row.phi);
         }
     }
     out
 }
 
-// The `n` gains that, through `shares`, come to `want`: as many sums
-// as unknowns, by elimination.
-fn solve(shares: &Shares, want: &[f64; MOST], n: usize) -> [f64; MOST] {
-    let mut m = [[0.0; MOST + 1]; MOST];
-    for (row, (share, want)) in m.iter_mut().zip(shares.iter().zip(want)).take(n) {
-        row[..n].copy_from_slice(&share[..n]);
-        row[MOST] = *want;
-    }
-    for col in 0..n {
-        let pivot = (col..n)
-            .max_by(|a, b| m[*a][col].abs().total_cmp(&m[*b][col].abs()))
-            .unwrap_or(col);
-        m.swap(col, pivot);
-        let lead = m[col][col];
-        if lead.abs() < 1e-12 {
+// The gains that, through `shares`, come nearest to `want` at every
+// row at once, as shares of what is wanted there: least squares, by
+// elimination. The last is the line's own.
+fn solve(shares: &Shares, want: &[f64; MOST], at: &Places) -> [f64; KNOBS] {
+    let n = at.count;
+    let knobs = n + 1;
+    let mut m = [[0.0f64; KNOBS + 1]; KNOBS];
+    for (row, share) in at.rows().iter().zip(shares) {
+        if row.counts == 0.0 {
             continue;
         }
-        for row in 0..n {
-            if row != col {
-                let by = m[row][col] / lead;
-                let lead_row = m[col];
-                for (cell, lead) in m[row].iter_mut().zip(lead_row).skip(col) {
-                    *cell -= by * lead;
-                }
+        let per = row.counts / at.want(row, want);
+        let mut line = [0.0; KNOBS + 1];
+        (0..n).for_each(|k| line[k] = share[k] * per);
+        line[n] = per;
+        for i in 0..knobs {
+            for j in i..knobs {
+                m[i][j] += line[i] * line[j];
+            }
+            m[i][KNOBS] += line[i] * row.counts;
+        }
+    }
+    for i in 0..knobs {
+        for j in 0..i {
+            m[i][j] = m[j][i];
+        }
+    }
+    let small = SMALL * m[n][n];
+    (0..n).for_each(|i| m[i][i] += small);
+    for col in 0..knobs {
+        let row = m[col];
+        for under in m.iter_mut().take(knobs).skip(col + 1) {
+            let by = under[col] / row[col];
+            for (cell, lead) in under.iter_mut().zip(row).skip(col) {
+                *cell -= by * lead;
             }
         }
     }
-    std::array::from_fn(|k| match k >= n || m[k][k].abs() < 1e-12 {
-        true => 0.0,
-        false => m[k][MOST] / m[k][k],
-    })
+    let mut out = [0.0; KNOBS];
+    for k in (0..knobs).rev() {
+        let known: f64 = (k + 1..knobs).map(|j| m[k][j] * out[j]).sum();
+        out[k] = (m[k][KNOBS] - known) / m[k][k];
+    }
+    // The line's own gain is kept at the end whatever the count.
+    out.swap(n, KNOBS - 1);
+    out
+}
+
+// How a try came out.
+struct Tried {
+    // How far what the filters give is from what they were taken to
+    // give, at the worst, as a share of what is wanted.
+    astray: f64,
+    // How far it is from what is wanted, all in all.
+    off: f64,
+    // The least the line loses at any pitch from the first point to
+    // the last, and at any past them.
+    least: f64,
+    past: f64,
 }
 
 impl Loss {
     // How many dB the line gives each time round, at `turn`.
     #[cfg(test)]
     fn db_of(&self, turn: f64) -> f64 {
+        let phi = (turn * 0.5).sin().powi(2);
         let filtered: f64 = self.filters[..self.used]
             .iter()
-            .map(|c| filter_db(c, turn))
+            .map(|c| filter_db(c, phi))
             .sum();
         20.0 * self.gain.log10() + filtered
     }
 
-    // The middle point's gain is the line's own; the others are
-    // asked for what they give over it.
-    fn put(&mut self, db: &[f64; MOST], at: &Places) {
-        self.gain = 10f64.powf(db[at.middle] / 20.0);
-        let new = filters(db, at);
+    fn put(&mut self, db: &[f64; KNOBS], at: &Places) {
+        self.gain = 10f64.powf(db[KNOBS - 1] / 20.0);
+        let mut new = [[1.0, 0.0, 0.0, 0.0, 0.0]; FILTERS];
+        for ((new, filter), db) in new.iter_mut().zip(&at.filters).zip(db).take(at.count) {
+            *new = filter.made(*db);
+        }
         // What the filters remember was shaped by what they were,
         // and each by the ones before it. Set far from that (four
         // times either way is 12 dB) while the line is full of
@@ -588,98 +692,139 @@ impl Loss {
         self.filters = new;
         // With a point more or fewer every filter is another's, and
         // what one remembers is nothing to the next.
-        if self.used != at.count - 1 {
-            self.used = at.count - 1;
+        if self.used != at.count {
+            self.used = at.count;
             self.z = [[0.0; 2]; FILTERS];
         }
     }
 
-    // The line's loss each time round, to be `want` dB at each point.
-    // A filter's reach into its neighbours is not in proportion to
-    // its gain once the gain is large, as a long line's is, so the
-    // gains are found by trying: each try measures what share of its
-    // gain each filter really gives at each pitch, as it stands, and
-    // solves again with those.
-    fn set(&mut self, want: &[f64; MOST], at: &Places, small: &Shares) {
-        let (n, middle) = (at.count, at.middle);
-        let others = || (0..n).filter(move |k| *k != middle);
-        let mut db = solve(small, want, n);
-        // The nearest try so far, and how near: a room that asks a
-        // line for more than its filters can give (a fall much
-        // shorter than the line is long, beside a long one) is never
-        // met, and the tries then wander. The nearest is kept.
-        let mut best = (f64::MAX, db);
-        for _ in 0..TRIES {
-            self.put(&db, at);
-            let mut shares = *small;
-            let mut worst = 0.0f64;
-            for (pitch, row) in shares.iter_mut().enumerate().take(n) {
-                let mut given = db[middle];
-                for point in others() {
-                    let gives = filter_db(&self.filters[at.slot(point)], at.turns[pitch]);
-                    given += gives;
-                    // A small gain is in proportion, and dividing by
-                    // one says nothing. A filter asked for more than it
-                    // can give may give nothing at all at a pitch (minus
-                    // infinity in dB), which says nothing either.
-                    if db[point].abs() > 3.0 && gives.is_finite() {
-                        row[point] = gives / db[point];
-                    }
+    // What the filters as they stand really give, against what
+    // `shares` said they would, and the shares put right by it.
+    fn tried(
+        &self,
+        db: &[f64; KNOBS],
+        want: &[f64; MOST],
+        at: &Places,
+        shares: &mut Shares,
+    ) -> Tried {
+        let mut out = Tried {
+            astray: 0.0,
+            off: 0.0,
+            least: f64::MIN,
+            past: f64::MIN,
+        };
+        for (r, (row, share)) in at.rows().iter().zip(shares).enumerate() {
+            let own = db[KNOBS - 1];
+            let (mut given, mut meant) = (own, own);
+            for k in 0..at.count {
+                let gives = filter_db(&self.filters[k], row.phi);
+                given += gives;
+                meant += share[k] * db[k];
+                // Dividing by a hair says nothing, and a filter
+                // asked for more than it can give may give nothing
+                // at all at a pitch, which says nothing either.
+                if db[k].abs() > 0.1 && gives.is_finite() {
+                    share[k] = gives / db[k];
                 }
-                // A try that is not a number anywhere is as far off as
-                // can be: `max` alone would pass over it, and keep it
-                // as the nearest.
-                let off = (given / want[pitch] - 1.0).abs();
-                worst = match off.is_finite() {
-                    true => worst.max(off),
-                    false => f64::INFINITY,
-                };
             }
-            if worst < best.0 && db[..n].iter().all(|d| d.is_finite()) {
-                best = (worst, db);
+            let wanted = at.want(row, want);
+            let astray = ((given - meant) / wanted).abs();
+            // A try that is not a number anywhere is as far off as
+            // can be: `max` alone would pass over it.
+            out.astray = match astray.is_finite() {
+                true => out.astray.max(astray),
+                false => f64::INFINITY,
+            };
+            out.off += ((given / wanted - 1.0) * row.counts).powi(2);
+            let least = if r < ENDS {
+                &mut out.past
+            } else {
+                &mut out.least
+            };
+            *least = least.max(given);
+        }
+        if !out.off.is_finite() || !out.astray.is_finite() {
+            out.off = f64::INFINITY;
+        }
+        out
+    }
+
+    // The line's loss each time round, to be `want` dB at each point
+    // and near a straight line between. `first` is the gains to
+    // begin from, and `known` what the filters were found to give at
+    // gains about like them: a filter's reach into its neighbours is
+    // not in proportion to its gain once the gain is large, as a long
+    // line's is, so each try measures what they really give and
+    // solves again with that. Gives back where it ended.
+    fn set(
+        &mut self,
+        want: &[f64; MOST],
+        at: &Places,
+        first: &[f64; KNOBS],
+        known: &Shares,
+    ) -> ([f64; KNOBS], Shares) {
+        let mut db = *first;
+        let mut shares = *known;
+        // The nearest try so far: a room that asks a line for more
+        // than its filters can give (a fall much shorter than the
+        // line is long, beside a long one) is never met, and the
+        // tries then wander. The nearest is kept.
+        let mut best = (f64::INFINITY, db, 0.0, 0.0);
+        for go in 0..TRIES {
+            self.put(&db, at);
+            let tried = self.tried(&db, want, at, &mut shares);
+            if tried.off < best.0 && db.iter().all(|d| d.is_finite()) {
+                best = (tried.off, db, tried.least, tried.past);
             }
-            // Near enough: an ordinary room is there in a try or two.
-            if worst < NEAR {
-                return;
+            if tried.astray < NEAR {
+                break;
             }
-            // Half way to the new answer: the whole way overshoots
-            // and the tries swing either side of it.
-            let next = solve(&shares, want, n);
-            (0..n).for_each(|k| db[k] = 0.5 * (db[k] + next[k]));
+            // The whole way to the new answer at first, and then half:
+            // where the gains are large the whole way overshoots and
+            // the tries swing either side of it.
+            let next = solve(&shares, want, at);
+            let step = if go == 0 { 1.0 } else { 0.5 };
+            db.iter_mut()
+                .zip(next)
+                .for_each(|(db, next)| *db += step * (next - *db));
         }
         // If no try came out a number, the line falls as asked in the
         // middle at every pitch: a room, if not the one asked for.
-        let mut db = match best.0.is_finite() {
-            true => best.1,
-            false => [want[middle]; MOST],
+        let asked = &want[..at.count];
+        let shortest = asked.iter().fold(f64::MIN, |a, b| a.max(*b));
+        let (off, mut db, least, past) = match best.0.is_finite() {
+            true => best,
+            false => {
+                let mut flat = [0.0; KNOBS];
+                flat[KNOBS - 1] = want[at.count / 2];
+                (0.0, flat, flat[KNOBS - 1], flat[KNOBS - 1])
+            }
         };
-        self.put(&db, at);
         // The nearest try meets the points as nearly as it can, but
-        // between them it may lose less than any pitch asked, or
-        // nothing, and a line that loses nothing rings for ever and
-        // one that gains grows without end. A shelf or a bell never
-        // gives more than the larger of its own gain and nothing, so
-        // the line as a whole never gives more than its middle gain
-        // and every filter's boost together. Where that could come to
-        // nothing or more, the whole line is turned down until it
-        // comes to the least loss asked; where it cannot, the try is
-        // left as it is, which is every room that can be met.
-        let least = want[..n].iter().fold(f64::MIN, |a, b| a.max(*b));
-        let boosts: f64 = others().map(|point| db[point].max(0.0)).sum();
-        if db[middle] + boosts >= 0.0 {
-            db[middle] -= db[middle] + boosts - least;
-            self.put(&db, at);
+        // between them or past the last it may lose less than any
+        // pitch asked, or nothing, and a line that loses nothing
+        // rings for ever and one that gains grows without end. Where
+        // it comes near that anywhere, the whole line is turned down
+        // until it loses the least that was asked and a little over,
+        // since what is looked at is a pitch here and there. A room
+        // that can be met never comes near.
+        let near = least > LEAST * shortest || past > LEAST_PAST * shortest;
+        if near || off > UNMET {
+            let deepest = asked.iter().fold(0.0f64, |a, b| a.min(*b));
+            db[KNOBS - 1] += (shortest - least.max(past)).min(0.0) + OVER * deepest;
         }
+        self.put(&db, at);
+        (db, shares)
     }
 
     #[inline]
     fn next(&mut self, x: f32) -> f32 {
         let x = x as f64 * self.gain;
-        // Five points, which is most rooms, is four filters known
+        // Five points, which is most rooms, is five filters known
         // beforehand, which a compiler lays out flat; any other
         // number is counted as it goes.
         let y = match self.used {
-            4 => through::<4>(&self.filters, &mut self.z, x),
+            5 => through::<5>(&self.filters, &mut self.z, x),
             used => self.filters[..used]
                 .iter()
                 .zip(&mut self.z)
@@ -1040,20 +1185,27 @@ impl Reverb {
         }
         (self.wander, self.frozen) = (room.wander.clamp(0.0, 1.0), room.frozen);
         let at = Places::new(&room.decay, self.rate);
-        let shares = shares(&at);
         let rate = self.rate;
         self.lines
             .ask(self.secs.map(|secs| (secs * size * rate).round().max(4.0)));
-        for i in 0..N {
-            // A line loses, each time round, 60 dB times the share
-            // the time once round is of the time asked: so every
-            // line falls at the one rate.
-            let secs = (self.rounds()[i] / self.rate) as f64;
-            let want = room
-                .decay
+        // A line loses, each time round, 60 dB times the share the
+        // time once round is of the time asked: so every line falls
+        // at the one rate.
+        let rounds = self.rounds().map(|round| (round / self.rate) as f64);
+        let want = |secs: f64| {
+            room.decay
                 .points
-                .map(|point| -60.0 * secs / (point.secs as f64).max(0.05));
-            self.losses[i].set(&want, &at, &shares);
+                .map(|point| -60.0 * secs / (point.secs as f64).max(0.05))
+        };
+        // The lines are alike but for their length, so the gains are
+        // found for the middle one and each other begins from those
+        // in proportion, which is all but there.
+        let small = shares(&at);
+        let begun = solve(&small, &want(rounds[N / 2]), &at);
+        let (found, known) = self.losses[N / 2].set(&want(rounds[N / 2]), &at, &begun, &small);
+        for i in (0..N).filter(|i| *i != N / 2) {
+            let first = found.map(|db| db * rounds[i] / rounds[N / 2]);
+            self.losses[i].set(&want(rounds[i]), &at, &first, &known);
         }
     }
 
@@ -2137,10 +2289,12 @@ mod tests {
         // No width given is the width its neighbours set: 63 Hz to
         // 1 kHz is a hair under four octaves, half of that is two,
         // and a quarter over that is what the bell is given.
+        // Given that width outright the line is no longer held to a
+        // straight one beside the point, which here is a hundredth.
         let (follows, _) = times(RATE, 1.0, &with(0.0), beside);
         let set = (1000f32 / 63.0).log2() * 0.5 * REACH as f32;
         let (same, _) = times(RATE, 1.0, &with(set), beside);
-        assert!((follows - same).abs() < 1e-4, "{follows} and {same}");
+        assert!((follows / same - 1.0).abs() < 0.02, "{follows} and {same}");
     }
 
     const SHAPES: [[f32; MOST]; 3] = [
@@ -2199,13 +2353,62 @@ mod tests {
             let halves: [Point; MOST] =
                 std::array::from_fn(|k| point(200.0 * 2f32.powf(k as f32 / 2.0), shape[k]));
             let (wide, close) = (strays(&octaves), strays(&halves));
-            assert!(wide < 0.12, "{shape:?}, an octave apart: {wide}");
-            assert!(close < 0.065, "{shape:?}, half an octave apart: {close}");
+            // Five in a hundred is what an ear can tell.
+            assert!(wide < 0.05, "{shape:?}, an octave apart: {wide}");
+            assert!(close < 0.03, "{shape:?}, half an octave apart: {close}");
         }
         let hall: [Point; BANDS] =
             std::array::from_fn(|k| point(DECAY_AT[k], [2.4, 2.2, 2.0, 1.5, 0.8][k]));
         let five = strays(&hall);
-        assert!(five < 0.10, "the hall at five points: {five}");
+        assert!(five < 0.05, "the hall at five points: {five}");
+        // Two to one and back within four octaves, five times over.
+        let up_and_down: [Point; BANDS] =
+            std::array::from_fn(|k| point(DECAY_AT[k], [1.0, 2.0, 3.0, 2.0, 1.0][k]));
+        let hard = strays(&up_and_down);
+        assert!(hard < 0.05, "up and down at five points: {hard}");
+    }
+
+    #[test]
+    fn points_a_third_of_an_octave_apart_are_each_met_by_every_line() {
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for shape in SHAPES {
+                let points: [Point; MOST] =
+                    std::array::from_fn(|k| point(300.0 * 2f32.powf(k as f32 / 3.0), shape[k]));
+                for size in [0.25, 1.0, 2.0] {
+                    for at in points {
+                        let (least, most) = times(rate, size, &points, at.hz);
+                        let want = at.secs as f64;
+                        assert!(
+                            (least / want - 1.0).abs() < 0.02 && (most / want - 1.0).abs() < 0.02,
+                            "{rate}, size {size}, {shape:?}: {least} to {most} s at {} Hz",
+                            at.hz
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn any_point_can_be_narrow_the_middle_and_the_ends_too() {
+        // Two seconds at every pitch but one point, which is one and
+        // half an octave wide: an octave either side of it the room
+        // is two seconds again, whichever point it is.
+        for narrow in 0..BANDS {
+            let points: [Point; BANDS] = std::array::from_fn(|k| Point {
+                hz: [100.0, 300.0, 1000.0, 3000.0, 9000.0][k],
+                secs: if k == narrow { 1.0 } else { 2.0 },
+                wide: if k == narrow { 0.5 } else { 0.0 },
+            });
+            let hz = points[narrow].hz;
+            for (at, want, near) in [(hz, 1.0, 0.02), (hz * 0.5, 2.0, 0.1), (hz * 2.0, 2.0, 0.1)] {
+                let (least, most) = times(RATE, 1.0, &points, at);
+                assert!(
+                    (least / want - 1.0).abs() < near && (most / want - 1.0).abs() < near,
+                    "point {narrow} narrow: {least} to {most} s at {at} Hz, not {want}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -2282,6 +2485,38 @@ mod tests {
                     for i in 0..2000 {
                         let (l, r) = reverb.next(if i == 0 { 1.0 } else { 0.0 }, 0.0);
                         assert!(l.is_finite() && r.is_finite(), "{rate}, size {size}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn no_line_of_an_impossible_room_ever_gains() {
+        // Every corner of time at five points, a tenth of a second
+        // beside thirty, in rooms small to largest: what a line gives
+        // is never more than went in, at any pitch, met or not.
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for corner in 0..32u32 {
+                for size in [0.25, 1.0, 2.0] {
+                    let decay: [f32; BANDS] =
+                        std::array::from_fn(|k| if corner >> k & 1 == 1 { 30.0 } else { 0.1 });
+                    let mut reverb = Reverb::new(rate);
+                    reverb.set(&Room {
+                        size,
+                        decay: decay.into(),
+                        ..Room::default()
+                    });
+                    for step in 0..=200 {
+                        let hz = 5.0 * 4000f64.powf(step as f64 / 200.0);
+                        let turn = turn(hz, reverb.rate);
+                        for loss in &reverb.losses {
+                            let gives = loss.db_of(turn);
+                            assert!(
+                                gives < 0.0,
+                                "{rate}, size {size}, {decay:?}: {gives} dB at {hz} Hz"
+                            );
+                        }
                     }
                 }
             }

@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **A room rings as its line is drawn:** between two points of a reverb's decay the time is within 5% of a straight line from one to the other, about what an ear can tell, where it strayed by up to 12%. Points can stand a third of an octave apart, and any of them can be narrow, the ends and the middle too. A room asked for what it cannot give is turned down and never grows.
 - **A band that turns down only what stands out:** with **Stands out** on, a band that follows the level listens to each pitch in it by itself, and turns only those that stand clear of what is round them, so a ringing note comes down and the sound it rings in stays. It is about 100 ms late while any band is set so, and the header says so.
 - **Where a key comes from is shown with Key on:** the list of senders at the foot of an equaliser is there for a band that listens to the sidechain and not for one that does not, so the foot has room for what it says.
 - **For a plugin with bands:** `kit_dsp::EqStands`, run after `Eq`, is what turns what stands out, and `kit::eq_stands` its switch for each band.
