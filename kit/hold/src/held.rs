@@ -1,46 +1,13 @@
-//! One plugin, as the thread that made it has it.
+//! One plugin, as the thread that made it has it, whatever format it
+//! is in.
 
-use crate::editor::Shown;
-use crate::host::{self, Host, WHO, Who};
-use crate::runs::{Events, Moved, Runs, Shape};
-use crate::{Refused, words};
-use clap_sys::ext::audio_ports::*;
-use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_plugin_latency};
-use clap_sys::ext::note_ports::*;
-use clap_sys::ext::params::*;
-use clap_sys::ext::render::*;
-use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
-use clap_sys::ext::tail::{CLAP_EXT_TAIL, clap_plugin_tail};
-use clap_sys::ext::track_info::*;
-use clap_sys::host::clap_host;
-use clap_sys::plugin::clap_plugin;
-use clap_sys::stream::{clap_istream, clap_ostream};
+use crate::editor::{Editor, Shows};
+use crate::runs::{Moved, Plays, Runs, Shape, What};
+use crate::{Refused, clap, vst3};
 use std::cell::RefCell;
-use std::ffi::{CStr, CString, c_char, c_void};
 use std::marker::PhantomData;
 use std::rc::Rc;
 use std::sync::Arc;
-
-// The plugin and its host, which both halves have.
-pub(crate) struct Made {
-    pub plugin: *const clap_plugin,
-    pub host: Box<Host>,
-}
-
-// What each thread may ask of it is kept to by the two halves.
-unsafe impl Send for Made {}
-unsafe impl Sync for Made {}
-
-impl Made {
-    pub fn raw(&self) -> &clap_plugin {
-        unsafe { &*self.plugin }
-    }
-
-    pub fn extension<T>(&self, id: &CStr) -> Option<&T> {
-        let get = self.raw().get_extension?;
-        unsafe { (get(self.plugin, id.as_ptr()) as *const T).as_ref() }
-    }
-}
 
 /// A setting of a held plugin, in its own words and units.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +23,9 @@ pub struct Setting {
     pub stepped: bool,
     /// Whether a host may move it.
     pub can_be_moved: bool,
+    /// Whether it is a reading of the plugin's own, as a meter is, and
+    /// nothing to be set.
+    pub shows: bool,
     /// Whether its maker would rather it was not shown.
     pub hidden: bool,
     /// Whether it is the plugin's own bypass.
@@ -80,150 +50,78 @@ pub struct Asked {
     pub moved: Vec<Moved>,
 }
 
-/// A plugin, made and held. It stays on the thread that made it.
-pub struct Held {
-    made: Arc<Made>,
-    shape: Shape,
-    // Between being made ready to play and being let rest.
-    ready: bool,
-    // Its editor, while that is open and after.
-    shown: RefCell<Option<Rc<Shown>>>,
-    _here: PhantomData<*const ()>,
+/// What a format does for the half of a plugin that stays on the
+/// thread that made it. Each is as `Held` has it.
+pub(crate) trait Holds {
+    fn shape(&self) -> Shape;
+    fn start(&mut self, rate: f64, block: usize) -> Result<Box<dyn Plays>, Refused>;
+    fn tend(&self) -> Asked;
+    fn uid(&self) -> Option<u64>;
+    fn latency(&self) -> u32;
+    fn tail(&self) -> Option<u32>;
+    fn rendering(&self, on: bool) -> bool;
+    fn on_track(&self, name: &str);
+    fn settings(&self) -> Vec<Setting>;
+    fn value(&self, id: u32) -> Option<f64>;
+    fn words(&self, id: u32, value: f64) -> Option<String>;
+    fn read(&self, id: u32, written: &str) -> Option<f64>;
+    /// A setting's value as the half that plays is told it.
+    fn to_play(&self, _id: u32, value: f64) -> f64 {
+        value
+    }
+    /// And as this half has it, from that.
+    fn own(&self, _id: u32, told: f64) -> f64 {
+        told
+    }
+    fn save(&self) -> Result<Vec<u8>, Refused>;
+    fn open(&self, kept: &[u8]) -> Result<(), Refused>;
+    fn has_editor(&self) -> bool;
+    fn editor(&self) -> Result<Rc<dyn Shows>, Refused>;
 }
 
-impl Held {
-    /// One made by `make`, which is given its host. For a plugin from
-    /// a file, `Library::make`.
-    pub fn of(make: impl FnOnce(*const clap_host) -> *const clap_plugin) -> Result<Self, Refused> {
-        Self::with(Host::new(false), make)
-    }
+/// The plugin itself, which both halves have, and what is done to it
+/// on the thread that made it.
+pub(crate) trait Made: Send + Sync {
+    /// Makes it ready to play.
+    fn ready(&self, rate: f64, block: usize) -> bool;
+    /// And no longer.
+    fn rest(&self);
+    /// Ends it. It is resting.
+    fn end(&self);
+}
 
-    /// The same as a copy of another, which it stands in for or is
-    /// tried in place of: one of ours then says nothing to the others
-    /// and sends them no sound. Another maker's knows no difference.
-    pub fn copy_of(
-        make: impl FnOnce(*const clap_host) -> *const clap_plugin,
-    ) -> Result<Self, Refused> {
-        Self::with(Host::new(true), make)
-    }
+/// The one of two halves that lets go of a plugin.
+pub(crate) struct Owned<M: Made> {
+    made: Arc<M>,
+    // Between being made ready to play and being let rest.
+    ready: bool,
+}
 
-    fn with(
-        host: Box<Host>,
-        make: impl FnOnce(*const clap_host) -> *const clap_plugin,
-    ) -> Result<Self, Refused> {
-        let plugin = make(host.raw());
-        if plugin.is_null() {
-            return Err(Refused::WouldNotStart);
-        }
-        let made = Made { plugin, host };
-        let mut held = Self {
+impl<M: Made> Owned<M> {
+    pub fn new(made: M) -> Self {
+        Self {
             made: Arc::new(made),
-            shape: Shape::default(),
             ready: false,
-            shown: RefCell::default(),
-            _here: PhantomData,
-        };
-        let init = held.raw().init.ok_or(Refused::WouldNotStart)?;
-        // One that says no is let go as `held` is.
-        if !unsafe { init(plugin) } {
-            return Err(Refused::WouldNotStart);
         }
-        held.shape = held.asked_shape();
-        Ok(held)
     }
 
-    pub(crate) fn made(&self) -> &Arc<Made> {
+    pub fn made(&self) -> &Arc<M> {
         &self.made
     }
 
-    pub(crate) fn shown(&self) -> Option<Rc<Shown>> {
-        self.shown.borrow().clone()
+    pub fn is_ready(&self) -> bool {
+        self.ready
     }
 
-    pub(crate) fn shows(&self, shown: Rc<Shown>) {
-        *self.shown.borrow_mut() = Some(shown);
-    }
-
-    fn raw(&self) -> &clap_plugin {
-        self.made.raw()
-    }
-
-    fn at(&self) -> *const clap_plugin {
-        self.made.plugin
-    }
-
-    // How many channels each of its ports has, the main ones first.
-    fn asked_shape(&self) -> Shape {
-        let ports = |is_input: bool| -> Vec<usize> {
-            let Some(ext) = self
-                .made
-                .extension::<clap_plugin_audio_ports>(CLAP_EXT_AUDIO_PORTS)
-            else {
-                return Vec::new();
-            };
-            let (Some(count), Some(get)) = (ext.count, ext.get) else {
-                return Vec::new();
-            };
-            (0..unsafe { count(self.at(), is_input) })
-                .map(|k| {
-                    let mut info: clap_audio_port_info = unsafe { std::mem::zeroed() };
-                    match unsafe { get(self.at(), k, is_input, &mut info) } {
-                        true => info.channel_count as usize,
-                        false => 0,
-                    }
-                })
-                .collect()
-        };
-        Shape {
-            ins: ports(true),
-            outs: ports(false),
-            midi: self.takes_midi().unwrap_or(false),
-        }
-    }
-
-    fn takes_midi(&self) -> Option<bool> {
-        let ext = self
-            .made
-            .extension::<clap_plugin_note_ports>(CLAP_EXT_NOTE_PORTS)?;
-        let mut info: clap_note_port_info = unsafe { std::mem::zeroed() };
-        let has = unsafe { ext.count?(self.at(), true) } > 0
-            && unsafe { ext.get?(self.at(), 0, true, &mut info) };
-        Some(has && info.supported_dialects & CLAP_NOTE_DIALECT_MIDI != 0)
-    }
-
-    /// The number one of ours goes by among the others while it lives,
-    /// for whoever would look at it (`kit::look`). `None` for another
-    /// maker's, and for one of ours that was built before it could say.
-    pub fn uid(&self) -> Option<u64> {
-        let who = self.made.extension::<Who>(WHO)?;
-        Some(unsafe { who.uid?(self.at()) }).filter(|uid| *uid != 0)
-    }
-
-    /// How many channels its sound has, in and out.
-    pub fn channels(&self) -> (usize, usize) {
-        let first = |ports: &[usize]| ports.first().copied().unwrap_or(0);
-        (first(&self.shape.ins), first(&self.shape.outs))
-    }
-
-    /// How many channels each of its sidechains has.
-    pub fn keys(&self) -> &[usize] {
-        self.shape.ins.get(1..).unwrap_or(&[])
-    }
-
-    /// Makes it ready to play blocks of up to `block` at `rate`, and
-    /// gives the half of it that does. Dropping that is how it is
-    /// stopped, anywhere but in the audio thread's own time.
-    pub fn start(&mut self, rate: f64, block: usize) -> Result<Runs, Refused> {
+    pub fn start(&mut self, rate: f64, block: usize) -> Result<(), Refused> {
         if !self.rest() {
             return Err(Refused::Running);
         }
-        let activate = self.raw().activate.ok_or(Refused::WouldNotRun)?;
-        let block = block.max(1);
-        if !unsafe { activate(self.at(), rate, 1, block as u32) } {
-            return Err(Refused::WouldNotRun);
+        self.ready = self.made.ready(rate, block);
+        match self.ready {
+            true => Ok(()),
+            false => Err(Refused::WouldNotRun),
         }
-        self.ready = true;
-        Ok(Runs::new(self.made.clone(), &self.shape, block))
     }
 
     // Lets it rest if nothing is playing it. Whether nothing is.
@@ -232,221 +130,199 @@ impl Held {
         if Arc::get_mut(&mut self.made).is_none() {
             return false;
         }
-        if std::mem::take(&mut self.ready)
-            && let Some(deactivate) = self.raw().deactivate
-        {
-            unsafe { deactivate(self.at()) };
+        if std::mem::take(&mut self.ready) {
+            self.made.rest();
         }
         true
+    }
+}
+
+impl<M: Made> Drop for Owned<M> {
+    fn drop(&mut self) {
+        match self.rest() {
+            true => self.made.end(),
+            // Its other half is still in the audio thread's hands: it
+            // is left alive for good, which costs what it holds. To
+            // free it would be to free what is being played.
+            false => std::mem::forget(self.made.clone()),
+        }
+    }
+}
+
+/// A plugin, made and held. It stays on the thread that made it.
+pub struct Held {
+    // Its editor, while that is open and after.
+    shown: RefCell<Option<Rc<dyn Shows>>>,
+    inner: Box<dyn Holds>,
+    _here: PhantomData<*const ()>,
+}
+
+impl Held {
+    pub(crate) fn new(inner: impl Holds + 'static) -> Self {
+        Self {
+            shown: RefCell::default(),
+            inner: Box::new(inner),
+            _here: PhantomData,
+        }
+    }
+
+    /// A CLAP made by `make`, which is given its host. For a plugin
+    /// from a file, `Library::make`.
+    pub fn of(
+        make: impl FnOnce(*const clap_sys::host::clap_host) -> *const clap_sys::plugin::clap_plugin,
+    ) -> Result<Self, Refused> {
+        clap::Held::new(false, make).map(Self::new)
+    }
+
+    /// A VST3 of `class`, as `Listed::id` has it, from a factory rather
+    /// than a file, which has to outlast it.
+    ///
+    /// # Safety
+    /// `factory` must be an `IPluginFactory`.
+    pub unsafe fn of_factory(
+        factory: *mut std::ffi::c_void,
+        class: &str,
+        copy: bool,
+    ) -> Result<Self, Refused> {
+        unsafe { vst3::of_factory(factory, class, copy) }.map(Self::new)
+    }
+
+    /// The number one of ours goes by among the others while it lives,
+    /// for whoever would look at it (`kit::look`). `None` for another
+    /// maker's, and for one of ours that was built before it could say.
+    pub fn uid(&self) -> Option<u64> {
+        self.inner.uid().filter(|uid| *uid != 0)
+    }
+
+    /// How many channels its sound has, in and out.
+    pub fn channels(&self) -> (usize, usize) {
+        let shape = self.inner.shape();
+        let first = |ports: &[usize]| ports.first().copied().unwrap_or(0);
+        (first(&shape.ins), first(&shape.outs))
+    }
+
+    /// How many channels each of its sidechains has.
+    pub fn keys(&self) -> Vec<usize> {
+        self.inner.shape().ins.into_iter().skip(1).collect()
+    }
+
+    /// Makes it ready to play blocks of up to `block` at `rate`, and
+    /// gives the half of it that does. Dropping that is how it is
+    /// stopped, anywhere but in the audio thread's own time.
+    pub fn start(&mut self, rate: f64, block: usize) -> Result<Runs, Refused> {
+        let block = block.max(1);
+        let plays = self.inner.start(rate, block)?;
+        Ok(Runs::new(plays, &self.inner.shape(), block))
     }
 
     /// To be called now and then: does what the plugin has asked to
     /// have done here, and says what else it asked for.
     pub fn tend(&self) -> Asked {
-        let mut marks = self.made.host.take();
-        if marks & host::CALLBACK != 0
-            && let Some(call) = self.raw().on_main_thread
-        {
-            unsafe { call(self.at()) };
-            // One that asks for another has it next time.
-            let more = self.made.host.take();
-            self.made.host.ask(more & host::CALLBACK);
-            marks |= more;
-        }
-        let has = |mark: u32| marks & mark != 0;
-        // While it is ready to play this is the audio thread's to do,
-        // and each block does it.
-        let moved = match has(host::FLUSH) && !self.ready {
-            true => self.flush(),
-            false => Vec::new(),
-        };
-        Asked {
-            restart: has(host::RESTART),
-            latency: has(host::LATENCY),
-            changed: has(host::DIRTY),
-            values: has(host::VALUES),
-            settings: has(host::SETTINGS),
-            moved,
-        }
-    }
-
-    fn flush(&self) -> Vec<Moved> {
-        let mut events = Events::new();
-        if let Some(flush) = self.params().and_then(|ext| ext.flush) {
-            events.given(|ins, outs| unsafe { flush(self.at(), ins, outs) });
-        }
-        events.moved().to_vec()
+        self.inner.tend()
     }
 
     /// How late it is, in frames. Asked again once it is started.
     pub fn latency(&self) -> u32 {
-        self.made
-            .extension::<clap_plugin_latency>(CLAP_EXT_LATENCY)
-            .and_then(|ext| ext.get)
-            .map_or(0, |get| unsafe { get(self.at()) })
+        self.inner.latency()
     }
 
     /// How long it rings on after its sound ends, in frames. `None` is
     /// for as long as it likes.
     pub fn tail(&self) -> Option<u32> {
-        let get = self
-            .made
-            .extension::<clap_plugin_tail>(CLAP_EXT_TAIL)
-            .and_then(|ext| ext.get);
-        let tail = get.map_or(0, |get| unsafe { get(self.at()) });
-        (tail < i32::MAX as u32).then_some(tail)
+        self.inner.tail()
     }
 
     /// Says whether it is rendered to a file or played. One that is
     /// later in a render asks to be started again. Whether it took it.
     pub fn rendering(&self, on: bool) -> bool {
-        let mode = match on {
-            true => CLAP_RENDER_OFFLINE,
-            false => CLAP_RENDER_REALTIME,
-        };
-        self.made
-            .extension::<clap_plugin_render>(CLAP_EXT_RENDER)
-            .and_then(|ext| ext.set)
-            .is_some_and(|set| unsafe { set(self.at(), mode) })
+        self.inner.rendering(on)
     }
 
     /// Says which track it is on.
     pub fn on_track(&self, name: &str) {
-        self.made.host.name_track(name);
-        let changed = self
-            .made
-            .extension::<clap_plugin_track_info>(CLAP_EXT_TRACK_INFO)
-            .or_else(|| self.made.extension(CLAP_EXT_TRACK_INFO_COMPAT))
-            .and_then(|ext| ext.changed);
-        if let Some(changed) = changed {
-            unsafe { changed(self.at()) };
-        }
-    }
-
-    fn params(&self) -> Option<&clap_plugin_params> {
-        self.made.extension(CLAP_EXT_PARAMS)
+        self.inner.on_track(name);
     }
 
     /// Every setting it tells a host of, in its own order.
     pub fn settings(&self) -> Vec<Setting> {
-        let Some((count, get)) = self.params().and_then(|ext| ext.count.zip(ext.get_info)) else {
-            return Vec::new();
-        };
-        (0..unsafe { count(self.at()) })
-            .filter_map(|k| {
-                let mut info: clap_param_info = unsafe { std::mem::zeroed() };
-                unsafe { get(self.at(), k, &mut info) }.then(|| setting(&info))
-            })
-            .collect()
+        self.inner.settings()
     }
 
     /// Where a setting is, in its own units.
     pub fn value(&self, id: u32) -> Option<f64> {
-        let get = self.params()?.get_value?;
-        let mut value = 0.0;
-        unsafe { get(self.at(), id, &mut value) }.then_some(value)
+        self.inner.value(id)
     }
 
     /// What the plugin calls a value of one of its settings.
     pub fn words(&self, id: u32, value: f64) -> Option<String> {
-        let say = self.params()?.value_to_text?;
-        let mut room = [0 as c_char; 256];
-        let said = unsafe { say(self.at(), id, value, room.as_mut_ptr(), room.len() as u32) };
-        said.then(|| words(&room))
+        self.inner.words(id, value)
     }
 
     /// The value it makes of what a person wrote for a setting.
     pub fn read(&self, id: u32, written: &str) -> Option<f64> {
-        let read = self.params()?.text_to_value?;
-        let written = CString::new(written).ok()?;
-        let mut value = 0.0;
-        unsafe { read(self.at(), id, written.as_ptr(), &mut value) }.then_some(value)
+        self.inner.read(id, written)
+    }
+
+    /// A value of a setting as `Runs::set` is given it, and a Hand moves
+    /// between two of. A CLAP plays in the units it shows. A VST3 plays
+    /// everything from 0 to 1, and only this half knows what that is in
+    /// its own.
+    pub fn to_play(&self, id: u32, value: f64) -> f64 {
+        self.inner.to_play(id, value)
+    }
+
+    /// What `Runs::moved` tells of, in the plugin's own units.
+    pub fn from_play(&self, moved: Moved) -> Moved {
+        let what = match moved.what {
+            What::To(told) => What::To(self.inner.own(moved.id, told)),
+            other => other,
+        };
+        Moved { what, ..moved }
+    }
+
+    /// The steps a stepped setting plays in, from one to the next.
+    pub fn step_in_play(&self, setting: &Setting) -> f64 {
+        let at = |value| self.to_play(setting.id, value);
+        (at(setting.hi) - at(setting.lo)) / (setting.hi - setting.lo).max(1.0)
     }
 
     /// What it would have a project keep.
     pub fn save(&self) -> Result<Vec<u8>, Refused> {
-        let save = self
-            .made
-            .extension::<clap_plugin_state>(CLAP_EXT_STATE)
-            .and_then(|ext| ext.save)
-            .ok_or(Refused::WouldNotSave)?;
-        let mut kept: Vec<u8> = Vec::new();
-        let stream = clap_ostream {
-            ctx: &mut kept as *mut Vec<u8> as *mut c_void,
-            write: Some(write),
-        };
-        match unsafe { save(self.at(), &stream) } {
-            true => Ok(kept),
-            false => Err(Refused::WouldNotSave),
-        }
+        self.inner.save()
     }
 
     /// Opens it as it was when `kept` was saved.
     pub fn open(&self, kept: &[u8]) -> Result<(), Refused> {
-        let load = self
-            .made
-            .extension::<clap_plugin_state>(CLAP_EXT_STATE)
-            .and_then(|ext| ext.load)
-            .ok_or(Refused::NotItsState)?;
-        let mut left = kept;
-        let stream = clap_istream {
-            ctx: &mut left as *mut &[u8] as *mut c_void,
-            read: Some(read),
-        };
-        match unsafe { load(self.at(), &stream) } {
-            true => Ok(()),
-            false => Err(Refused::NotItsState),
+        self.inner.open(kept)
+    }
+
+    /// Whether it has an editor that can be put in a window.
+    pub fn has_editor(&self) -> bool {
+        self.inner.has_editor()
+    }
+
+    /// Its editor, made for a screen that shows things `scale` times
+    /// their size, and in no window yet.
+    pub fn editor(&self, scale: f64) -> Result<Editor, Refused> {
+        if !self.has_editor() {
+            return Err(Refused::NoEditor);
         }
+        if self.shown.borrow().as_ref().is_some_and(|s| s.is_open()) {
+            return Err(Refused::Showing);
+        }
+        let shown = self.inner.editor()?;
+        *self.shown.borrow_mut() = Some(shown.clone());
+        let editor = Editor::new(shown);
+        editor.scaled(scale);
+        Ok(editor)
     }
 }
 
 impl Drop for Held {
+    // Before the plugin itself goes.
     fn drop(&mut self) {
-        if let Some(shown) = self.shown() {
+        if let Some(shown) = self.shown.take() {
             shown.close();
         }
-        if !self.rest() {
-            // Its other half is still in the audio thread's hands: it
-            // is left alive for good, which costs what it holds. To
-            // free it would be to free what is being played.
-            std::mem::forget(self.made.clone());
-            return;
-        }
-        if let Some(destroy) = self.raw().destroy {
-            unsafe { destroy(self.at()) };
-        }
     }
-}
-
-fn setting(info: &clap_param_info) -> Setting {
-    let has = |flag: u32| info.flags & flag != 0;
-    Setting {
-        id: info.id,
-        title: words(&info.name),
-        group: words(&info.module),
-        lo: info.min_value,
-        hi: info.max_value,
-        default: info.default_value,
-        stepped: has(CLAP_PARAM_IS_STEPPED),
-        can_be_moved: has(CLAP_PARAM_IS_AUTOMATABLE) && !has(CLAP_PARAM_IS_READONLY),
-        hidden: has(CLAP_PARAM_IS_HIDDEN),
-        bypass: has(CLAP_PARAM_IS_BYPASS),
-    }
-}
-
-unsafe extern "C" fn write(stream: *const clap_ostream, from: *const c_void, size: u64) -> i64 {
-    let kept = unsafe { &mut *((*stream).ctx as *mut Vec<u8>) };
-    if size > 0 {
-        kept.extend_from_slice(unsafe { std::slice::from_raw_parts(from.cast(), size as usize) });
-    }
-    size as i64
-}
-
-unsafe extern "C" fn read(stream: *const clap_istream, into: *mut c_void, size: u64) -> i64 {
-    let left = unsafe { &mut *((*stream).ctx as *mut &[u8]) };
-    let take = (size as usize).min(left.len());
-    let (now, later) = left.split_at(take);
-    unsafe { std::ptr::copy_nonoverlapping(now.as_ptr(), into.cast(), take) };
-    *left = later;
-    take as i64
 }

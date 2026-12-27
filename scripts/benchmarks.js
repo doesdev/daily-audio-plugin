@@ -55,6 +55,22 @@ export const longSince = (entries, now) => entries
   .filter(({ looked }) => Date.parse(now) - Date.parse(looked) > LONG)
   .sort((a, b) => Date.parse(a.looked) - Date.parse(b.looked))
 
+// What a claim to exceed must have, past what one to meet must: nothing
+// missing, leaders who were looked up and not remembered, and each
+// thing none of them does with a test that shows it.
+const exceedingProblems = (at, { gap, leaders, past }, tests) => {
+  const extras = Array.isArray(past) ? past : []
+  const all = leaders ?? []
+  return [
+    [filled(gap), 'nothing its leaders do can be missing, and it has a gap'],
+    [all.length < 2, 'needs at least two leaders'],
+    [!all.every(({ source }) => filled(source)), 'needs a source for each leader'],
+    [!extras.length, 'needs `past`, what it does that none of them does'],
+    [!extras.every(({ what, proof }) => filled(what) && tests.includes(proof)),
+      'each thing in `past` needs a test of its own']
+  ].filter(([wrong]) => wrong).map(([, why]) => `${at}: to exceed, ${why}`)
+}
+
 // Everything wrong with the kit's register, in words.
 export const registerProblems = (register, built, tests) => {
   const entries = register.entries ?? []
@@ -81,6 +97,9 @@ export const registerProblems = (register, built, tests) => {
         : []),
       ...proof.filter((name) => !tests.includes(name))
         .map((name) => `${at}: no test is named "${name}"`),
+      ...(entry.verdict === 'exceeds'
+        ? exceedingProblems(at, entry, tests)
+        : []),
       ...(entry.verdict === 'under' && !(filled(entry.gap) && filled(entry.next))
         ? [`${at}: under the bar, so it must say the gap and what is next`]
         : [])
@@ -188,6 +207,10 @@ const read = (file) => readFileSync(join(ROOT, file), 'utf8')
 // The kit's Rust tests a benchmark may name as proof.
 const RUST = [
   'kit/core/tests/sends.rs', 'kit/core/src/board.rs',
+  'kit/core/src/made.rs',
+  'kit/core/src/everywhere.rs', 'kit/core/src/past.rs',
+  'kit/core/src/song.rs', 'kit/core/src/glance.rs',
+  'kit/webui/src/window.rs',
   'kit/core/src/send.rs', 'kit/webui/src/bridge.rs',
   'kit/store/tests/store.rs', 'kit/store-client/tests/front.rs',
   'setup/src/install.rs', 'kit/webui/src/choices.rs',
@@ -198,7 +221,9 @@ const RUST = [
   'kit/test/src/heard.rs', 'kit/test/src/words.rs',
   'kit/core/src/runner.rs', 'kit/core/src/scope.rs',
   'kit/webui/src/presets.rs', 'kit/webui/src/feed.rs',
-  'kit/vst3/src/connect.rs', 'kit/core/src/learn.rs', 'kit/core/src/state.rs',
+  'kit/webui/tests/brought.rs',
+  'kit/vst3/src/connect.rs', 'kit/vst3/src/editor.rs',
+  'kit/core/src/learn.rs', 'kit/core/src/state.rs',
   'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/level_match.rs', 'kit/dsp/src/mid_side.rs',
   'kit/dsp/src/tube.rs', 'kit/dsp/src/transformer.rs',
@@ -207,13 +232,15 @@ const RUST = [
   'kit/test/tests/teeth.rs', 'kit/test/tests/again.rs', 'kit/test/src/lib.rs',
   'kit/core/src/look.rs', 'kit/probe/src/against.rs',
   'kit/probe/src/sweep.rs', 'kit/probe/src/tones.rs',
+  'kit/probe/src/scan.rs',
   'kit/dsp/src/oversample.rs', 'kit/hold/tests/held.rs',
   'kit/core/src/defaults.rs', 'kit/dsp/src/smooth.rs',
   'kit/dsp/src/mid_side.rs', 'kit/dsp/src/correlation.rs',
   'kit/core/src/param.rs', 'kit/dsp/src/bands.rs', 'kit/core/src/runner.rs',
   'kit/core/src/scope.rs', 'kit/vst3/tests/host.rs', 'kit/clap/tests/host.rs',
   'kit/dsp/src/svf.rs', 'kit/webui/src/spread.rs', 'kit/dsp/src/follow.rs', 'kit/dsp/src/pitch.rs', 'kit/dsp/src/reverb.rs', 'kit/dsp/src/shift.rs',
-  'kit/dsp/src/loudness.rs', 'kit/dsp/src/stillness.rs',
+  'kit/dsp/src/still_pitch.rs', 'plugins/stillroom/tests/sound.rs',
+  'kit/dsp/src/loudness.rs', 'kit/dsp/src/course.rs', 'kit/dsp/src/stillness.rs',
   'kit/dsp/src/least.rs', 'kit/dsp/src/held.rs', 'kit/dsp/src/wait.rs',
   'kit/dsp/src/eq.rs', 'kit/dsp/src/eq/linear.rs', 'kit/dsp/src/inductor.rs',
   'kit/core/src/eq.rs', 'kit/dsp/src/valve_loop.rs',
@@ -221,18 +248,25 @@ const RUST = [
   'kit/dsp/src/transient_reference.rs', 'kit/dsp/src/transient_ongoing.rs',
   'kit/dsp/src/transient_fit.rs', 'kit/dsp/src/ceiling.rs',
   'kit/dsp/src/band_ride.rs', 'kit/dsp/src/follower.rs',
-  'kit/dsp/src/dither.rs', 'kit/dsp/src/frames.rs', 'kit/dsp/src/partials.rs',
+  'kit/dsp/src/dither.rs', 'kit/dsp/src/frames.rs',
+  'kit/dsp/src/two_lengths.rs', 'kit/dsp/src/partials.rs',
   'kit/dsp/src/habit.rs', 'kit/core/src/round.rs',
   'kit/clap/src/menu.rs', 'kit/vst3/src/menu.rs', 'kit/webui/src/hosted.rs',
   'kit/clap/src/gui.rs', 'kit/webui/src/drag.rs', 'kit/webui/src/sizes.rs',
-  'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs'
+  'kit/clap/tests/sized.rs', 'kit/vst3/tests/sized.rs',
+  'kit/hold/tests/awkward.rs', 'kit/webui/src/songs/tests.rs',
+  'plugins/kit-chain/tests/looked.rs', 'plugins/kit-chain/tests/sound.rs',
+  'plugins/kit-chain/tests/crew.rs', 'plugins/kit-chain/tests/plays.rs',
+  'plugins/kit-introspect/tests/sound.rs',
+  'plugins/seating-plan/tests/sound.rs'
 ]
 
 export const allProblems = () => {
   const register = JSON.parse(read('kit/benchmarks.json'))
   const tests = [
-    ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/gallery.test.js',
-      'scripts/benchmarks.test.js']
+    ...['kit/ui/test.js', 'kit/ui/limit.test.js', 'kit/ui/tone.test.js',
+      'kit/ui/gallery.test.js', 'scripts/benchmarks.test.js', 'plugins/kit-chain/ui/test.js',
+      'plugins/kit-introspect/ui/test.js']
       .flatMap((file) => testNames(read(file))),
     ...RUST.flatMap((file) => rustTestNames(read(file)))
   ]

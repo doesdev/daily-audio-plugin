@@ -63,6 +63,10 @@ windows_link::link!("user32.dll" "system" fn SetWindowPos(
     hwnd: Hwnd, after: Hwnd, x: i32, y: i32, w: i32, h: i32, flags: u32
 ) -> i32);
 windows_link::link!("user32.dll" "system" fn SetFocus(hwnd: Hwnd) -> Hwnd);
+windows_link::link!("user32.dll" "system" fn SetParent(hwnd: Hwnd, parent: Hwnd) -> Hwnd);
+windows_link::link!("user32.dll" "system" fn GetAncestor(hwnd: Hwnd, which: u32) -> Hwnd);
+windows_link::link!("user32.dll" "system" fn IsWindowVisible(hwnd: Hwnd) -> i32);
+windows_link::link!("user32.dll" "system" fn MonitorFromWindow(hwnd: Hwnd, or: u32) -> *mut c_void);
 windows_link::link!("kernel32.dll" "system" fn GetModuleHandleExW(
     flags: u32, name: *const u16, module: *mut *mut c_void
 ) -> i32);
@@ -91,17 +95,30 @@ const NEAREST: u32 = 2;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 const WS_CLIPCHILDREN: u32 = 0x0200_0000;
+const WS_POPUP: u32 = 0x8000_0000;
+const GA_ROOT: u32 = 2;
+const GWL_STYLE: i32 = -16;
+const GWLP_HWNDPARENT: i32 = -8;
 const GWLP_USERDATA: i32 = -21;
 const WM_TIMER: u32 = 0x0113;
+const WM_CLOSE: u32 = 0x0010;
 const WM_NCDESTROY: u32 = 0x0082;
 const SWP_NOZORDER: u32 = 0x0004;
 const SWP_NOMOVE: u32 = 0x0002;
 const SWP_NOACTIVATE: u32 = 0x0010;
+const SWP_FRAMECHANGED: u32 = 0x0020;
 const FROM_ADDRESS: u32 = 0x4;
 const UNCHANGED_REFCOUNT: u32 = 0x2;
 const TIMER_ID: usize = 1;
 
 type Tick = Box<dyn Fn()>;
+
+// What a window of ours does: on its timer, and when it is asked to
+// shut, which only one on a screen of its own can be.
+struct Does {
+    tick: Tick,
+    shut: Tick,
+}
 
 pub(crate) fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
@@ -121,17 +138,22 @@ pub(crate) fn module() -> *mut c_void {
 }
 
 unsafe extern "system" fn wndproc(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> isize {
-    let tick = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Tick;
+    let does = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut Does;
 
     match msg {
-        WM_TIMER if !tick.is_null() => {
-            unsafe { (*tick)() };
+        WM_TIMER if !does.is_null() => {
+            unsafe { ((*does).tick)() };
+            0
+        }
+        // The window is the host's to shut and not a key's.
+        WM_CLOSE if !does.is_null() => {
+            unsafe { ((*does).shut)() };
             0
         }
         WM_NCDESTROY => {
-            if !tick.is_null() {
+            if !does.is_null() {
                 unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) };
-                drop(unsafe { Box::from_raw(tick) });
+                drop(unsafe { Box::from_raw(does) });
             }
             unsafe { DefWindowProcW(hwnd, msg, w, l) }
         }
@@ -156,8 +178,16 @@ pub fn unregister() {
     crate::apart::unregister();
 }
 
-/// A child window of `parent` that calls `tick` every `ms`.
-pub fn create(parent: Hwnd, width: i32, height: i32, ms: u32, tick: Tick) -> Option<Hwnd> {
+/// A child window of `parent` that calls `tick` every `ms`, and `shut`
+/// when it is asked to shut while it covers a screen (`cover`).
+pub fn create(
+    parent: Hwnd,
+    width: i32,
+    height: i32,
+    ms: u32,
+    tick: Tick,
+    shut: Tick,
+) -> Option<Hwnd> {
     register();
     let style = WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN;
     let title = wide("");
@@ -181,9 +211,9 @@ pub fn create(parent: Hwnd, width: i32, height: i32, ms: u32, tick: Tick) -> Opt
         return None;
     }
 
-    let tick = Box::into_raw(Box::new(tick));
+    let does = Box::into_raw(Box::new(Does { tick, shut }));
     unsafe {
-        SetWindowLongPtrW(hwnd, GWLP_USERDATA, tick as isize);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, does as isize);
         SetTimer(hwnd, TIMER_ID, ms, std::ptr::null());
     }
     Some(hwnd)
@@ -192,6 +222,54 @@ pub fn create(parent: Hwnd, width: i32, height: i32, ms: u32, tick: Tick) -> Opt
 pub fn resize(hwnd: Hwnd, width: i32, height: i32) {
     let flags = SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE;
     unsafe { SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, width, height, flags) };
+}
+
+/// Whether a person can see `hwnd`: it and all it is in are shown.
+pub fn shown(hwnd: Hwnd) -> bool {
+    unsafe { IsWindowVisible(hwnd) != 0 }
+}
+
+/// Takes `hwnd` out of `parent` and over the whole of the screen that
+/// is on. It belongs to the host's window still, so it stays over it,
+/// and goes when that goes. In a window nobody can see it is not shown
+/// either. The size it now has, or nothing where it stayed as it was.
+pub fn cover(hwnd: Hwnd, parent: Hwnd) -> Option<(i32, i32)> {
+    let mut info = MonitorInfo {
+        size: size_of::<MonitorInfo>() as u32,
+        ..MonitorInfo::default()
+    };
+    let owner = unsafe { GetAncestor(parent, GA_ROOT) };
+    let monitor = unsafe { MonitorFromWindow(owner, NEAREST) };
+    if owner.is_null() || unsafe { GetMonitorInfoW(monitor, &mut info) } == 0 {
+        return None;
+    }
+    let [left, top, right, bottom] = info.whole;
+    let size = (right - left, bottom - top);
+    let seen = if shown(parent) { WS_VISIBLE } else { 0 };
+    unsafe {
+        // In this order: it is a child until it has no parent.
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_CHILD | WS_CLIPCHILDREN) as isize);
+        SetParent(hwnd, std::ptr::null_mut());
+        let style = WS_POPUP | WS_CLIPCHILDREN | seen;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style as isize);
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner as isize);
+        let flags = SWP_FRAMECHANGED;
+        SetWindowPos(hwnd, std::ptr::null_mut(), left, top, size.0, size.1, flags);
+    }
+    Some(size)
+}
+
+/// Puts `hwnd` back in `parent`, `size` large.
+pub fn uncover(hwnd: Hwnd, parent: Hwnd, size: (i32, i32)) {
+    unsafe {
+        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, (WS_CHILD | WS_CLIPCHILDREN) as isize);
+        SetParent(hwnd, parent);
+        let style = WS_CHILD | WS_VISIBLE | WS_CLIPCHILDREN;
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style as isize);
+        let flags = SWP_NOZORDER | SWP_FRAMECHANGED;
+        SetWindowPos(hwnd, std::ptr::null_mut(), 0, 0, size.0, size.1, flags);
+    }
 }
 
 /// The room on the screen the pointer is on, which is where a window
@@ -222,5 +300,69 @@ pub fn destroy(hwnd: Hwnd) {
     unsafe {
         KillTimer(hwnd, TIMER_ID);
         DestroyWindow(hwnd);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::HostWindow;
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    windows_link::link!("user32.dll" "system" fn GetParent(hwnd: Hwnd) -> Hwnd);
+    windows_link::link!("user32.dll" "system" fn GetWindowRect(hwnd: Hwnd, to: *mut [i32; 4]) -> i32);
+    windows_link::link!("user32.dll" "system" fn IsWindow(hwnd: Hwnd) -> i32);
+    windows_link::link!("user32.dll" "system" fn SendMessageW(hwnd: Hwnd, msg: u32, w: usize, l: isize) -> isize);
+
+    fn size_of_window(hwnd: Hwnd) -> (i32, i32) {
+        let mut at = [0; 4];
+        assert!(unsafe { GetWindowRect(hwnd, &mut at) } != 0);
+        (at[2] - at[0], at[3] - at[1])
+    }
+
+    #[test]
+    fn a_window_covers_the_screen_its_host_is_on_and_goes_back_where_it_was() {
+        let host = HostWindow::open();
+        let asked = Rc::new(Cell::new(0));
+        let count = asked.clone();
+        let shut = Box::new(move || count.set(count.get() + 1));
+        let hwnd = create(host.hwnd(), 480, 300, 1000, Box::new(|| {}), shut).unwrap();
+        assert_eq!(unsafe { GetAncestor(hwnd, GA_ROOT) }, host.hwnd());
+
+        let size = cover(hwnd, host.hwnd()).expect("a screen to cover");
+        assert!(size.0 >= 640 && size.1 >= 480, "{size:?}");
+        assert_eq!(size_of_window(hwnd), size);
+        // A window of its own that the host's owns, and as unseen as
+        // that is.
+        assert_eq!(unsafe { GetAncestor(hwnd, GA_ROOT) }, hwnd);
+        assert_eq!(unsafe { GetParent(hwnd) }, host.hwnd());
+        assert!(!shown(hwnd));
+        // Asked to shut by a key it says so, and stays.
+        unsafe { SendMessageW(hwnd, WM_CLOSE, 0, 0) };
+        assert_eq!((asked.get(), unsafe { IsWindow(hwnd) } != 0), (1, true));
+
+        uncover(hwnd, host.hwnd(), (500, 320));
+        assert_eq!(size_of_window(hwnd), (500, 320));
+        assert_eq!(unsafe { GetAncestor(hwnd, GA_ROOT) }, host.hwnd());
+        destroy(hwnd);
+    }
+
+    #[test]
+    fn a_window_over_the_screen_goes_with_its_host_s() {
+        let host = HostWindow::open();
+        let hwnd = create(
+            host.hwnd(),
+            480,
+            300,
+            1000,
+            Box::new(|| {}),
+            Box::new(|| {}),
+        )
+        .unwrap();
+        cover(hwnd, host.hwnd()).expect("a screen to cover");
+
+        drop(host);
+        assert_eq!(unsafe { IsWindow(hwnd) }, 0);
     }
 }

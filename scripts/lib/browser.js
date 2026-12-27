@@ -320,6 +320,22 @@ export const withBrowser = async (fn) => {
   }
 }
 
+// `fn` for each of `list` in turn, all in one browser and each with a
+// context of its own: what an editor remembers of how it is looked at,
+// a sheet given the whole window for one, is not there for the next.
+export const eachAlone = async (list, fn) => {
+  const kept = keptBrowser()
+  try {
+    const done = []
+    for (const item of list) {
+      done.push(await kept.withBrowser((browser) => fn(browser, item)))
+    }
+    return done
+  } finally {
+    await kept.close()
+  }
+}
+
 // One browser for many uses, started at the first: `withBrowser` as
 // above, but each `fn` is given a context of its own in it, which
 // keeps nothing of the last one's (storage, tabs) and costs a few

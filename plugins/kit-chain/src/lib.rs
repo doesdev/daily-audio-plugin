@@ -6,8 +6,10 @@
 //! arrangement becomes another, `crew` who is held and `side` what a
 //! project and the page can do with it all.
 
+pub mod channel;
 pub mod copies;
 pub mod crew;
+pub mod guests;
 pub mod layout;
 pub mod missed;
 pub mod parts;
@@ -160,6 +162,11 @@ impl Plugin for KitChain {
             "/panels.js",
             "text/javascript",
             include_str!("../ui/panels.js"),
+        ),
+        (
+            "/whole.js",
+            "text/javascript",
+            include_str!("../ui/whole.js"),
         ),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];

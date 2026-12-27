@@ -62,6 +62,10 @@ A character is a kind of core to start from; it sets those three. At rest puts t
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. A coil bends the sound, and at a higher rate what it adds does not fold back into hearing.
 
+**Filters**, in Settings beside them, is for playing through Henry live. **In step**, where it starts, is Henry as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Henry adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
+**When playing**, beside them, is what you hear while playing. **Light**, where it starts, goes by the settings above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: sixteen times the rate whatever Oversampling says, and the steeper filters. It is heavy, and meant for a listen and not to be left on. On the machine it was measured on it took 19% of a core at 48 kHz, where Light takes 3%, and 39% at 96 kHz and 79% at 192. It is 26 samples later than In step, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
+
 The output never goes past 18 dB over full scale.
 
 ## What it cannot do
@@ -86,9 +90,23 @@ What you hear from Henry is not changed. **Send level** is how loud it is sent, 
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Henry". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Henry's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Henry's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Henry start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Henry alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Henry's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

@@ -32,6 +32,14 @@ Under the bars, **Range** is how far the loudness moved between the quiet passag
 
 ![Too loud and too high](images/hot.png)
 
+Between the bars and those figures is **the whole song so far**, from where the count began at the left to now at the right, however long it is. Its height is Short term, with the loudest moments as a darker edge over it. The dashed line across it is the Target, and what is over the Target is the brightest, so the passages that push a song over are plain to see. At its right, **How often** says how much of the song was at each loudness: a tall narrow heap is a song that stays put, and a long one a song that moves.
+
+Point at the song to read when that was and how loud.
+
+![Reading a place in the song](images/at.png)
+
+The song is kept with the editor shut, and stays after you stop. So you can render a song, open Kit Meters and look at how all of it went. Silence with the song stopped is left out.
+
 Before any sound has come in, each says **Nothing yet**, and there is no highest.
 
 ![Before any sound](images/empty.png)
@@ -54,13 +62,13 @@ At the top right, the arrows undo and redo, and **A B** flips between two sets o
 
 **Target**, from -36 to -6 LUFS in whole units, is the loudness you are aiming for. It changes nothing but where the line is drawn and what Integrated is told against. It opens at -14.
 
-**Restart** counts again from now: Integrated, Range, True peak, PLR and both highest. It is a switch, and it is the flip that counts: on to off restarts just as off to on does. Starting to play counts again too, and stopping keeps what was read. A host can automate Restart, so a point at the start of a chorus counts the song from there.
+**Restart** counts again from now: Integrated, Range, True peak, PLR, both highest and the picture of the song. It is a switch, and it is the flip that counts: on to off restarts just as off to on does. Starting to play counts again too, and stopping keeps what was read. A host can automate Restart, so a point at the start of a chorus counts the song from there.
 
 Kit Meters has no bypass, no Mix and no levels of its own: it changes nothing, so there is nothing to switch off, blend or trim. It adds no latency.
 
 ## How it measures
 
-To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a left and a right. Integrated uses both of the standard's gates. Range is to EBU Tech 3342. True peak fills the wave in at four points to a sample. It is tested against the EBU's own test signals: a tone at -23 reads -23.0, quiet either side of a programme does not move its figure, and a wave whose top falls between samples is found. A tone as long as the window is the highest wherever it starts, for Momentary and for Short term. Every one of the EBU's cases that can be made is tried; the four that are recorded programmes and the one in five channels are not, and it measures stereo only.
+To ITU-R BS.1770 and EBU R 128, the standards the figures are named in, for a left and a right. Integrated uses both of the standard's gates. Range is to EBU Tech 3342. True peak fills the wave in at four points to a sample. It is tested against the EBU's own test signals: a tone at -23 reads -23.0, quiet either side of a programme does not move its figure, and a wave whose top falls between samples is found. A tone as long as the window is the highest wherever it starts, for Momentary and for Short term. Every one of the EBU's cases that can be made is tried; the four that are recorded programmes are not. Kit Meters measures stereo only. The picture of the song has 256 to 512 stretches: each is a tenth of a second at first and twice as long every time the song doubles, and keeps the highest there was in it.
 
 ## Troubleshooting
 
@@ -82,9 +90,23 @@ What you hear from Kit Meters is not changed. **Send level** is how loud it is s
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Meters". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Kit Meters's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Kit Meters's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Kit Meters start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Kit Meters alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Kit Meters's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

@@ -14,8 +14,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    CoilBand, CoilKind, CoilShape, Coils, Delay, Follow, Match, Need, Oversampled, Smooth, Winding,
-    coil_fill,
+    CoilBand, CoilKind, CoilShape, Coils, Delay, Filters, Follow, Match, Need, Oversampled, Smooth,
+    Winding, coil_fill,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -47,6 +47,8 @@ pub const KEY_OF: usize = 28;
 pub const KEY_FROM: usize = 29;
 pub const KEY_TO: usize = 30;
 pub const KEY_HEAR: usize = 31;
+pub const FILTERS: usize = 32;
+pub const PLAYED: usize = 33;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -135,6 +137,12 @@ const TOP: [Param; 4] = band(
 pub struct Ballast {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // The three bands on their core, one set a side, each run at
     // whatever rate the bend needs.
     cores: [Oversampled<Coils<BANDS>>; 2],
@@ -235,6 +243,8 @@ impl Plugin for Ballast {
         kit::key_from(34),
         kit::key_to(35),
         kit::key_hear(36),
+        kit::filters(37),
+        kit::play_best(38),
     ];
 
     const METERS: &'static [Param] = &[
@@ -262,6 +272,8 @@ impl Plugin for Ballast {
         Self {
             rate,
             rendering: false,
+            soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Coils::new(rate))),
             needs: [Need::new(rate); 2],
             windings: [Winding::new(rate); 2],
@@ -281,6 +293,16 @@ impl Plugin for Ballast {
         self.rendering = on;
     }
 
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
+    }
+
     // The oversampler is late by the same at every rate.
     fn latency(&self) -> u32 {
         self.cores[0].delay() as u32
@@ -289,8 +311,13 @@ impl Plugin for Ballast {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.cores =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Coils::new(rate)));
+        self.cores = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering || self.played, self.soon),
+                Coils::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         self.windings = [Winding::new(rate); 2];
         self.follow = Follow::new(rate);
@@ -322,7 +349,8 @@ impl Plugin for Ballast {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let coil = CoilShape {
             drive: block.value(DRIVE) / 100.0,
             size: block.value(SIZE),
@@ -357,7 +385,7 @@ impl Plugin for Ballast {
         // What is followed is set and left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            block.choice(KEY_OF),
+            block.followed_part(block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );

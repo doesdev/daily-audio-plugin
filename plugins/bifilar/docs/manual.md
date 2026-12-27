@@ -72,13 +72,17 @@ Coil, at the foot, opens the core by itself: Drive, Size and Iron, the same thre
 
 ### Listening, levels and quality
 
-**Listen**, the three pills over the knob, plays both halves, the middle alone or the sides alone. The Stereo sheet, from the header, has **Sides from**: below that pitch the sides are taken away, to keep bass in the middle.
+**Listen**, the three pills over the knob, plays both halves, the middle alone or the sides alone. The Stereo sheet, from the header, has **Sides from**: below that pitch the sides are taken away, to keep bass in the middle. **Sides slope**, beside it, has them fall away faster, at 24 or 48 dB an octave in place of 12. **Sides makeup**, Makeup in the sheet, puts what the sides lose into the middle: at 100% the bass is as strong over both speakers as it was, wherever it stood, and a bass that is opposite on the two sides, which one speaker alone would lose, is kept. At 0% what is taken is gone. The headphones beside it play only what is taken from the sides: a click and it stays, or hold them for a quick listen. It is never part of the sound you save or render.
 
 Under the pills **Alike** says how alike the left and the right are, from -1 to +1, over the last third of a second. Below 0 they work against each other, and it turns red: on a single speaker some of the sound will vanish. **Leans** says which side is louder and by how much: L 2.0 is the left by 2 dB. Both only read the sound.
 
 **Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in. **Bypass** is the power button.
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. Both halves always run at the same rate, so neither is later than the other.
+
+**Filters**, in Settings beside them, is for playing through Bifilar live. **In step**, where it starts, is Bifilar as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Bifilar adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
+**When playing**, beside them, is what you hear while playing. **Light**, where it starts, goes by the settings above. **As rendered** plays what a render at Best gets, so you can hear it before you make it: sixteen times the rate whatever Oversampling says, and the steeper filters. It is heavy, and meant for a listen and not to be left on. On the machine it was measured on it took 19% of a core at 48 kHz, where Light takes 2%, and 39% at 96 kHz; at 192 kHz a block of it can take longer than the block lasts, so it may crackle there. It is 26 samples later than In step, and your host is told. With it on, a render is what you heard, whichever way When rendering is set. Your host may leave a short gap in the sound when you change it.
 
 The output never goes past 18 dB over full scale.
 
@@ -102,9 +106,23 @@ What you hear from Bifilar is not changed. **Send level** is how loud it is sent
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Bifilar". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Bifilar's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Bifilar's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Bifilar start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Bifilar alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Bifilar's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

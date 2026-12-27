@@ -4,7 +4,7 @@
 use crate::controller::Handler;
 use crate::strings::read_wstring;
 use kit::Spec;
-use kit_webui::hosted::{HostMenu, Offered, named};
+use kit_webui::hosted::{HostMenu, Offered, plain, within};
 use std::cell::RefCell;
 use vst3::ComPtr;
 use vst3::Steinberg::Vst::IContextMenuItem_::Flags_;
@@ -52,7 +52,8 @@ impl Menu {
                 groups.pop();
             } else if !has(Flags_::kIsSeparator as i32) && !target.is_null() {
                 offered.push(Offered {
-                    name: named(&groups, &name),
+                    name: plain(&name),
+                    groups: within(&groups),
                     can: !has(Flags_::kIsDisabled as i32),
                     on: has(Flags_::kIsChecked as i32),
                 });
@@ -288,8 +289,8 @@ mod tests {
         };
         let want = [
             ("Show Automation", true, false),
-            ("Learn: CC 1", true, true),
-            ("Learn: CC 2", false, false),
+            ("CC 1", true, true),
+            ("CC 2", false, false),
             ("Remove", true, false),
         ]
         .map(|(name, can, on)| (name.to_string(), can, on));

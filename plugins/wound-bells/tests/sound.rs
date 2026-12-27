@@ -3,8 +3,8 @@
 
 use kit::{Event, Param, Plugin, Runner};
 use wound_bells::{
-    BAR, BEND_SPAN, BENDS, BODY, COILS, DRIVE, IRON, KEYS, KEYS_AT, MALLET, OVERSAMPLING, PLAIN,
-    PLAYED, RELEASE, RENDER, RING, RINGS, SHARE, WoundBells,
+    BAR, BELL, BEND_SPAN, BENDS, BODY, COILS, DRIVE, IRON, KEYS, KEYS_AT, MALLET, OVERSAMPLING,
+    PLAIN, PLAYED, RELEASE, RENDER, RING, RINGS, SHARE, SIZE, WoundBells,
 };
 
 const RATE: f32 = 48_000.0;
@@ -356,4 +356,81 @@ fn a_render_at_as_playing_is_what_is_heard() {
         heard == rendered,
         "a render at As playing is not what is heard"
     );
+}
+
+// How loud each pitch up to 20 kHz is in the first 20 ms of a note,
+// through a window with skirts 140 dB down.
+fn pitches(x: &[f32]) -> Vec<f32> {
+    const N: usize = 1024;
+    let bessel = |x: f64| {
+        let part = |term: &mut f64, k: i32| {
+            *term *= (x / 2.0 / k as f64).powi(2);
+            Some(*term)
+        };
+        1.0 + (1..60).scan(1.0, part).sum::<f64>()
+    };
+    let window: Vec<f64> = (0..N)
+        .map(|i| {
+            let u = 2.0 * i as f64 / (N - 1) as f64 - 1.0;
+            bessel(14.0 * (1.0 - u * u).max(0.0).sqrt())
+        })
+        .collect();
+    let whole: f64 = window.iter().sum();
+    let part: Vec<f64> = (x[100..100 + N].iter().zip(&window))
+        .map(|(v, w)| *v as f64 * w)
+        .collect();
+    (10..N * 20 / 48)
+        .map(|b| {
+            let turn = std::f64::consts::TAU * b as f64 / N as f64;
+            let (re, im) = part
+                .iter()
+                .enumerate()
+                .fold((0.0, 0.0), |(re, im), (i, v)| {
+                    let at = turn * i as f64;
+                    (re + v * at.cos(), im + v * at.sin())
+                });
+            (2.0 * f64::hypot(re, im) / whole).max(1e-12) as f32
+        })
+        .collect()
+}
+
+// What folds in a hard note at the rate Auto picks, in dB: the loudest
+// there is at a pitch where, at sixteen times the rate, there is next to
+// nothing.
+fn folds(settings: &[(usize, f64)], key: u8) -> f32 {
+    let at = |rate: f64| {
+        let set = [settings, &[(RING, 10.0), (OVERSAMPLING, rate)]].concat();
+        pitches(&struck(&set, key, 127, 0.03))
+    };
+    let (auto, most) = (at(0.0), at(5.0));
+    let loudest = (auto.iter().zip(&most))
+        .filter(|(_, most)| **most < 2e-6)
+        .fold(0.0f32, |m, (auto, _)| m.max(*auto));
+    20.0 * loudest.log10()
+}
+
+// Auto picks its rate from the settings, and takes a coil for a smooth
+// curve, which steel is not. The notes here are the ones that folded
+// most of two thousand made at random, when steel's lag was worked at
+// the samples: 93 to 99 dB down, over the kit's floor of 100.
+#[test]
+fn a_hard_note_on_steel_folds_nothing_heard_at_the_rate_auto_picks() {
+    let (bell, plain) = (BELL as f64, PLAIN as f64);
+    for (body, iron, drive, size, mallet, key) in [
+        (plain, 11.7, 64.0, 89.0, 0.3, 105),
+        (plain, 3.3, 66.0, 104.0, 0.3, 107),
+        (bell, 5.4, 38.0, 95.0, 0.2, 105),
+        (plain, 2.0, 73.0, 239.0, 0.2, 107),
+        (plain, 100.0, 100.0, 1000.0, 0.2, 108),
+    ] {
+        let set = [
+            (BODY, body),
+            (IRON, iron),
+            (DRIVE, drive),
+            (SIZE, size),
+            (MALLET, mallet),
+        ];
+        let left = folds(&set, key);
+        assert!(left < -101.0, "iron {iron}, key {key}: {left:.0} dB");
+    }
 }

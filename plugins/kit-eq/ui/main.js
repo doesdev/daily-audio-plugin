@@ -9,7 +9,7 @@
 
 import {
   mount, glass, header, stage, column, readouts, meter, sheet, foot,
-  equaliser, listen, value, h, icon, kept, keep
+  equaliser, listen, value, h, icon, kept, keep, helped
 } from './kit/kit.js'
 
 // A band of a preset: its settings by name, for band `n` from 1.
@@ -20,6 +20,7 @@ const band = (n, settings) => Object.fromEntries(
 const PRESETS = [
   {
     name: 'A low cut and some air',
+    tags: ['Voice', 'Bright'],
     values: {
       ...band(1, { shape: 'Low cut', hz: 80, slope: '24 dB/oct' }),
       ...band(2, { shape: 'High shelf', hz: 9000, gain: 3 })
@@ -27,6 +28,7 @@ const PRESETS = [
   },
   {
     name: 'Less mud, more presence',
+    tags: ['Mix'],
     values: {
       ...band(1, { hz: 280, gain: -3, q: 1.2 }),
       ...band(2, { hz: 3200, gain: 2.5, q: 0.9 })
@@ -34,22 +36,26 @@ const PRESETS = [
   },
   {
     name: 'The sides have no bass',
+    tags: ['Wide', 'Mix'],
     values: band(1, {
       shape: 'Low cut', hz: 160, slope: '12 dB/oct', place: 'Side'
     })
   },
   {
     name: 'Tames a harsh top when it is loud',
+    tags: ['Bright', 'Follows'],
     values: band(1, {
       hz: 4500, q: 2, follows: 'On', threshold: -32, range: -6
     })
   },
   {
     name: 'A tilt toward the top',
+    tags: ['Bright', 'Gentle'],
     values: band(1, { shape: 'Tilt', hz: 1000, gain: 2 })
   },
   {
     name: 'Telephone',
+    tags: ['Effect'],
     values: {
       ...band(1, { shape: 'Low cut', hz: 400, slope: '36 dB/oct' }),
       ...band(2, { shape: 'High cut', hz: 3200, slope: '36 dB/oct' }),
@@ -99,9 +105,10 @@ mount((ui) => {
   const eq = equaliser(ui, { key: true, grow: true })
   // The column beside the picture can be put away: the picture takes
   // its width and the levels stay as two thin bars.
-  const fold = h('button.eq-fold', { type: 'button' })
+  const fold = helped(h('button.eq-fold', { type: 'button' }), 'The column',
+    'Put away, the picture has its width. The levels stay as two thin bars.')
   const side = column(
-    fold,
+    h('div.eq-top', {}, fold, eq.gain),
     h('div.eq-shown', {},
       listen(ui.p.listen, { ui }),
       half('Middle', ui.m.mid_in, ui.m.mid),

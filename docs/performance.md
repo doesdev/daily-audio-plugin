@@ -119,6 +119,8 @@ Built on 2026-11-28 (`docs/quality.md`). One valve, mono, at 48 kHz, as a share 
 
 The steeper filters for rendering cost within a tenth of these. The valve is three quarters of the cost at every rate: it is a `tanh` for every sample, and a faster stand-in for `tanh` is a trade of quality for speed that is not made here. Auto is what keeps the cost down: a bass, or anything gently driven, runs at the plain rate.
 
+The filters with the least delay (`docs/quality.md`, "The least delay") cost about a third less than those with no turn of phase. Both timed in the same run on 27 December 2026 on another machine, the filters alone: 0.16% of a core for 0.23% at 2 times, 0.32% for 0.45% at 4, 0.60% for 0.95% at 8 and 1.3% for 1.8% at 16.
+
 Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16. The same for the other two that have it, on a 55 Hz note with noise in both channels: Ironside from 0.52% to 0.59% as it opens and 3.4% to 4.0% in a render at its best, and Small Hours from 1.0% to 1.2% and 15.5% to 18.2%. Yoke EQ, for its shelves, goes from 1.3% to 1.4% and 20.1% to 21.3%.
 
 Steel costs more at Auto since 26 December 2026, when Auto began to give it the rate it needs (`docs/quality.md`, "Auto"). One channel of a loud made mix at 48 kHz, release build, the old code and the new timed by turns on a machine with other work on it, the best of many runs:
@@ -171,17 +173,31 @@ On 18 December 2026 that block stopped a check: on CI's Windows machine Cleave, 
 
 The room is no longer the cost to chase: the velvet feedback matrix `docs/reverb.md` names was wanted to halve it, and it is under half already. The pitch reading's worst block is no longer near the line either; spreading one reading's sums over the samples of the 5 ms before it would bring it down again, if a plugin needs a lower note.
 
+Listening for a chord, or for a note struck again (`kit_dsp::StillPitch`), measured on 27 December 2026 in a release build on a current Windows machine with other builds running: from G2, 0.16% of a core for one note at 48 kHz, 0.18% with strikes told and 0.35% for chords; 0.22, 0.23 and 0.42% at 96 kHz, where the worst block of 16 took 14% of its length for chords and 7% for one note. The frames a chord is read in are made of what the pitch reading had already brought down to 24 kHz, so they cost the same at any rate. Print them again with `cargo test --release -p kit-dsp what_listening_costs -- --ignored --nocapture`.
+
 ## The inductor
 
 `kit_dsp::Inductor` is 71 ns a sample: 0.34% of a core at 48 kHz for one band on one channel, with its core and steel's lag worked out twice a sample (58 ns before the lag). Through the oversampler at four times the rate that is about 1.4% a band a channel.
 
+Since 26 December 2026 steel's lag is worked between the samples in a coil too, which costs a coil on steel more at any one rate and lets Auto pick a lower one. Three coils (80 Hz, 700 Hz and 5 kHz, Drive 70%) on one channel of a made mix at 48 kHz, release build, the best of many runs on a machine with other work on it:
+
+| | Before | Now |
+| --- | --- | --- |
+| Nickel, either mix | 0.77% | the same, to within the noise |
+| Iron 30%, a mix with little on top | 0.77%, at 1x | 1.6%, at 1x |
+| Iron 30%, with a tone at 5.1 kHz | 5.4%, at 8x | 5.4%, at 4x |
+| Steel, a mix with little on top | 0.8%, at 1x | 1.1%, at 1x |
+| Steel, with a tone at 5.1 kHz | 1.5%, at 2x | 1.5%, at 1x |
+
+So it is dearer by up to twice where the plain rate did before and still does, and costs the same where it is pushed. A little iron costs more than all of it: its play is small, so the lag is always letting go. Print them again with `cargo test --release -p kit-dsp what_three_coils_cost -- --ignored --nocapture`.
+
 ## The equaliser
 
-`kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at 48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles; 0.05% of each is the one section that puts the top right. Making a bell's sections is about 110 ns, so a band set once a block is free; one set anew every sample is 1.09% a band, nearly all of it the making. A band that follows the level is 0.36%, and eight of them 2.8%. In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever the bands, twice that with a band on the middle or sides, and about 3% more while a change is worked out; the slowest 16 samples are within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that the long filter's largest pieces are summed a little every block (`docs/eq.md`, "Linear phase"). A band that follows the level in linear phase costs as much again: 1.0% at 85 ms. Making a steep high cut put high takes 6 microseconds, against half of one lower down. Running a whole block through one band before the next was tried and was no quicker, so there is one way in, a sample at a time. `docs/eq.md` has the table.
+`kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at 48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles; 0.05% of each is the one section that puts the top right. Making a bell's sections is about 110 ns, so a band set once a block is free; one set anew every sample is 1.09% a band, nearly all of it the making. A band that follows the level is 0.36%, and eight of them 2.8%. In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever the bands, twice that with a band on the middle or sides, and about 3% more while a change is worked out; the slowest 16 samples are within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that the long filter's largest pieces are summed a little every block (`docs/eq.md`, "Linear phase"). A band that follows the level in linear phase costs as much again: 1.0% at 85 ms. A band that turns only what stands out is 1.8%, nearly all of it the frames, and twenty-four are 4.7%, the slowest block of 64 within 28% of its time. Making a steep high cut put high takes 6 microseconds, against half of one lower down. Running a whole block through one band before the next was tried and was no quicker, so there is one way in, a sample at a time. `docs/eq.md` has the table.
 
 ## The sound round an equaliser
 
-What the picture of an equaliser draws of the sound (`docs/eq.md`, "The sound behind the curve"), measured on 26 December 2026 in a release build on a current Windows machine that was busy with other builds, so these are on the high side. On the audio thread, copying what goes in and comes out into rings: 0.006% of a core for each equaliser at 48 kHz, with nothing allocated and nothing waited on. On the editor's thread, one reading of pitch is 0.19 to 0.25 ms at 48 kHz, 0.33 to 0.37 at 96 and 0.51 to 0.63 at 192; there are two for each picture, before and after, about thirty times a second, so about 1.2% of a core at 48 kHz while an editor is up and none otherwise. The page used to work out a coarser one itself, for the sound after alone, in 0.57 ms. The rings are 256 KB for each equaliser to 48 kHz, 512 at 96 and 1 MB at 192.
+What the picture of an equaliser draws of the sound (`docs/eq.md`, "The sound behind the curve"), measured on 26 December 2026 in a release build on a current Windows machine that was busy with other builds, so these are on the high side. On the audio thread, copying what goes in and comes out into rings: 0.006% of a core for each equaliser at 48 kHz, with nothing allocated and nothing waited on. On the editor's thread, one reading of pitch is 0.19 to 0.25 ms at 48 kHz, 0.33 to 0.37 at 96 and 0.51 to 0.63 at 192; there are two for each picture, before and after, about thirty times a second, so about 1.2% of a core at 48 kHz while an editor is up and none otherwise. The page used to work out a coarser one itself, for the sound after alone, in 0.57 ms. The rings are 256 KB for each equaliser to 48 kHz, 512 at 96 and 1 MB at 192. An equaliser that is the whole plugin and has a sidechain has a third pair for that, half as much again, and one more reading a picture while there is sound on it.
 
 To see it again: `DAP_MEASURE=1 cargo test --release -p kit-webui what_a_reading -- --ignored --nocapture`.
 
@@ -199,6 +215,36 @@ Measured on 24 December 2026, when Hindsight, Stillroom, Second Wind, Kit Room a
 | Kit EQ, eight bands in linear phase at 85 ms, four following the level | 1.7% (2%) | 4.1% (5%) | 3.8% (5%) | 11.0% (19%) | 8.0% (11%) | 25.8% (48%) |
 
 In blocks of 64 the averages are within half a percent of a core of these but for Hindsight's at 192 kHz, 8.6% at Light and 14.2% As rendered, and the worst block is up to a third of the buffer, with one exception: the last row at 192 kHz, where a block took 107% of the time it had. Everything else plays on this machine with a great deal to spare. How late each is moves by about a millisecond at most: Second Wind and Hindsight are 1 ms sooner at 96 kHz, and Kit EQ as filters is 53 samples later at 44.1 and 48 kHz.
+
+Every plugin that oversamples has the setting too, from 27 December 2026: As rendered is sixteen times the rate and the 130 dB filters, which nothing played had before. Measured that night in a release build on the same machine, one instance over the suite's phrase in blocks of 512. Other builds were running beside some of it, so take a figure as good to about a fifth and a worst block as the most it can have been.
+
+| | Light, 48 kHz | As rendered, 48 kHz | Light, 96 kHz | As rendered, 96 kHz | Light, 192 kHz | As rendered, 192 kHz |
+| --- | --- | --- | --- | --- | --- | --- |
+| Ballast | 1.1% (2%) | 12.4% (14%) | 2.4% (3%) | 28.5% (32%) | 6.5% (8%) | 74.8% (127%) |
+| Bifilar | 1.8% (3%) | 18.9% (26%) | 3.2% (6%) | 38.6% (56%) | 5.7% (6%) | 78.8% (156%) |
+| Cleave | 1.5% (2%) | 11.6% (18%) | 2.8% (4%) | 22.7% (30%) | 5.1% (7%) | 45.5% (92%) |
+| Cone Rider | 0.4% (0%) | 5.8% (6%) | 0.8% (1%) | 10.7% (12%) | 2.5% (3%) | 22.2% (24%) |
+| Grit Iron | 1.0% (1%) | 9.8% (10%) | 1.2% (2%) | 19.3% (20%) | 3.9% (4%) | 38.5% (39%) |
+| Henry | 2.9% (5%) | 19.4% (20%) | 5.2% (12%) | 39.2% (40%) | 10.1% (22%) | 79.3% (83%) |
+| Inrush | 1.7% (2%) | 6.0% (8%) | 1.2% (2%) | 10.0% (16%) | 1.0% (2%) | 24.8% (32%) |
+| Ironside | 0.7% (1%) | 6.0% (6%) | 1.4% (1%) | 9.4% (12%) | 2.7% (3%) | 22.5% (24%) |
+| Kindling | 1.3% (2%) | 15.9% (24%) | 2.4% (4%) | 31.2% (48%) | 4.8% (8%) | 64.2% (100%) |
+| Kit Iron | 1.9% (3%) | 10.4% (12%) | 1.9% (4%) | 20.1% (23%) | 3.5% (7%) | 39.3% (48%) |
+| Kit Valve | 1.2% (3%) | 9.8% (13%) | 3.2% (7%) | 25.2% (27%) | 6.5% (15%) | 52.5% (54%) |
+| Lamina | 1.1% (1%) | 13.3% (14%) | 2.3% (2%) | 26.9% (27%) | 4.2% (4%) | 52.2% (55%) |
+| Lodestone | 1.2% (2%) | 12.3% (13%) | 1.8% (2%) | 25.1% (26%) | 4.1% (5%) | 47.3% (52%) |
+| Quench | 1.7% (5%) | 19.5% (33%) | 4.3% (12%) | 31.6% (68%) | 6.9% (19%) | 63.9% (162%) |
+| Rough Patch | 1.6% (4%) | 8.7% (10%) | 1.8% (4%) | 18.2% (21%) | 4.2% (9%) | 36.7% (41%) |
+| Shiver | 1.6% (2%) | 10.9% (12%) | 2.5% (3%) | 23.2% (25%) | 3.8% (5%) | 41.3% (50%) |
+| Small Hours | 3.1% (5%) | 30.3% (31%) | 6.1% (10%) | 60.0% (63%) | 10.6% (19%) | 122.3% (130%) |
+| Stillglow | 0.9% (1%) | 9.7% (10%) | 2.7% (4%) | 14.7% (19%) | 5.1% (8%) | 36.7% (39%) |
+| Switchgear | 1.3% (2%) | 13.4% (14%) | 3.5% (5%) | 24.7% (28%) | 7.0% (11%) | 51.6% (56%) |
+| Tickler | 0.9% (1%) | 11.2% (11%) | 1.8% (2%) | 22.0% (22%) | 3.6% (4%) | 43.2% (48%) |
+| Undertow | 0.7% (1%) | 4.8% (5%) | 0.7% (1%) | 9.4% (10%) | 2.2% (3%) | 17.4% (20%) |
+| Yoke EQ | 3.2% (3%) | 38.7% (42%) | 6.4% (7%) | 81.1% (89%) | 9.7% (13%) | 155.7% (161%) |
+| Wound Bells | 4.9% (7%) | 38.5% (57%) | 4.5% (7%) | 75.1% (109%) | 7.9% (13%) | 107.0% (186%) |
+
+All of them play as rendered at 48 kHz, for 5% to 39% of a core. At 96 kHz Wound Bells is over the time it has in its worst blocks and Yoke EQ is close to it. At 192 kHz Small Hours, Wound Bells and Yoke EQ need more than a core, and Ballast, Bifilar and Quench can miss a block (Kindling is at the edge). That is what the setting is for: a listen before a render, and Light to play by. Each is 26 samples later than Light.
 
 To see a plugin's own: `DAP_MEASURE=1 cargo test --release -p NAME what_playing_as -- --ignored --nocapture`. Kit EQ starts with no bands, so its figures are from its own test, `what_eight`.
 
@@ -314,9 +360,12 @@ What Kit Chain costs beside the plugins in it (`docs/decisions/0021-changing-a-c
 
 So a step is about 0.15% whatever is in it, and all but a little of that is the plugin's own runner, which it pays on a track too. A step that is moved runs twice for about four seconds, and what would be missed runs the whole chain through a few seconds of sound once for each step and twice more, on a thread of its own.
 
+Kit Chain holds up to 64 from 27 December 2026. That day the same machine had other programs building, and there was no quiet hour to time it in: twelve steps read 6.2%, where the table has 1.97%, 24 read 13.0% and 64 read 46.7%. So 64 are about seven and a half times twelve, for a little over five times as many, and by the table's measure about 15% of a core with nothing worth hearing in any of them. A step holds what lately went by it, which is about 1.3 MB at 48 kHz and 4.3 MB at 192 kHz. Laying out 64 plugins of ours took the host's own thread 0.6 s, a hundredth of a second each. What it would take to play lanes on several cores, and why they are not, is in `docs/decisions/0025-one-core-for-a-chain.md`.
+
 ## Open
 
 - Hindsight on the budget's line on CI's Windows machine (10 December 2026): three pull requests that did not touch it failed on its budget at 44.1 kHz, one block size of the four reading 10.05% to 11.5% of a core while the others read 6% to 7.5%. Timing noise on a plugin too near the line, so the plugin was made lighter and no check was touched. Counted under callgrind over the check's own pass (the sung sound on every input, from a cold start, in the check's build), a sample cost 16,330 instructions at 44.1 kHz and now costs 13,090; 17,920 and 14,250 at 48 kHz; 10,620 and 8,770 at 96 kHz, where it works at half the rate. A fifth less, and on the daily machine 3.75% of a core became 3.1%. All of it is in the fit of keys to a mix (`kit_dsp` `transient_fit`), and all of it gives the same sound to the last bit, each change held to the code as first written by a test: a band's taps read from one ring holding every key's two sides at each place; the sums added a row at a time, both sides in one visit; what is due counted, where it was divided for at every sample; and a lag's look searching for the runner-up only when the strongest lag stands out. Tried and not kept: reading each lag as it is added to, which cost more than the look it saved. What is left is spread evenly: ten bands' fits (29%), the six ladders (12%), the two lags (12%, and an eighth of that once four seconds have gone by, which the check never reaches), the sums a band keeps for the squeeze, and Hindsight's own. If CI's noise reaches past this, the next lever is not free: the lag finder's first four seconds at full pace, which is how soon a key that arrives early is found.
+- Kit Limiter on the same machine (27 December 2026): 6.0 to 7.8% of a core at every rate and block but three measured one after the other, which read 10.2 to 11.7%, and the ones either side of them did not. Something else had the machine for two seconds, and it cost a check of forty minutes. What is over is now measured again after all the rest, twice at most, against the same ceilings, and is over only if it is every time: another program can only add to what is measured.
 - Closed 9 December 2026: the loudness meter (`kit_dsp::Loudness`) read its true peak through a ring of the last twelve samples, with a remainder for every tap. It now keeps each sample twice, twelve apart, so the last twelve are always side by side: 198 ns a sample at 44.1 kHz in a release build on the daily machine, now 56, and the same reading to the bit (a test reads it both ways). And its integrated figure and range, each a walk over 751 bins (the range with a power for each), were worked out whenever asked: a plugin that sends them every block paid that 6,000 times a second at 96 kHz in 16-sample blocks. They change only when a 100 ms step ends, so they are worked out then and kept, again the same to the bit (a test reads them both ways at every 97th sample). Found when Brimful took the meter on its output and ran 10% to 13% of a core at 96 kHz in 16-sample blocks against 6.6% in long ones.
 - Brimful 0.1.3, with its loudness reading and 16-bit Strong dither on: 15,617 instructions a sample at 48 kHz in 512-sample blocks under callgrind, from 14,594 before them (7.0% more; 5.0% with dither off), and 15,984 from 14,903 in 16-sample blocks (7.3%): about 0.4% of a core. Its timings in the budget check on the daily machine ran from 5% to 11% of a core across runs of the same build, the noise noted above, so the count is the figure to trust here.
 - A render to a file is not held to the budget, and gets what playing makes cheaper at high rates whole, at the owner's word on 9 December 2026: the rooms (Kit Room, Stillroom) run at the host's own rate, Hindsight and Second Wind find what they find at the full rate, and Brimful's ceiling keeps the design of the plain rates (`docs/quality.md`, Rendering). Playing keeps every boundary below.

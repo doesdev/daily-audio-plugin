@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, values,
-  value, choice, foot, follows, h, stillness, tubeCurve
+  value, foot, follows, stands, h, stillness, tubeCurve
 } from './kit/kit.js'
 import { PHRASE_SECS, ladder, leanAt, modelPhrase, pushAt } from './glow.js'
 
@@ -186,10 +186,12 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Lead line: runs clear, long notes bloom',
+    tags: ['Lead'],
     values: { moving: 0, held: 12, lean: 50, settle: 600, let_go: 120 }
   },
   {
     name: 'Vocal: a warm swell on held vowels',
+    tags: ['Voice'],
     values: {
       moving: 3,
       held: 9,
@@ -204,6 +206,7 @@ const PRESETS = [
   },
   {
     name: 'Held notes burn',
+    tags: ['Strong'],
     values: {
       moving: 6,
       held: 22,
@@ -216,6 +219,7 @@ const PRESETS = [
   },
   {
     name: 'A guitar glows with the singer',
+    tags: ['Guitar', 'Follows'],
     values: { key: 1, moving: 0, held: 15, lean: 60, settle: 500 }
   }
 ]
@@ -257,5 +261,5 @@ mount((ui) => [
       value(ui.p.let_go, { ui }),
       value(ui.p.steady, { ui }),
       value(ui.p.mix, { ui })),
-    foot(ui, choice(ui.p.rests, { ui }), follows(ui)))
+    foot(ui, ...stands(ui), follows(ui)))
 ], { presets: PRESETS })

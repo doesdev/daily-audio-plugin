@@ -3,9 +3,11 @@
 //! `block` itself never allocates and an allocation counted across it
 //! is the plugin's.
 
+use crate::instance::Core;
 use crate::place::{PLACE, Placed, Step};
 use crate::{Descriptor, create};
 use clap_sys::audio_buffer::clap_audio_buffer;
+use clap_sys::color::clap_color;
 use clap_sys::events::*;
 use clap_sys::ext::audio_ports::*;
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_plugin_latency};
@@ -21,6 +23,7 @@ use clap_sys::version::CLAP_VERSION;
 use kit::{Event, Plugin, Spec};
 use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 // An event the host hands in: each starts with its header.
@@ -28,6 +31,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 enum In {
     Value(clap_event_param_value),
     Midi(clap_event_midi),
+    Note(clap_event_note),
+    Expression(clap_event_note_expression),
 }
 
 /// Something the plugin sent out of a block.
@@ -58,6 +63,8 @@ unsafe extern "C" fn in_get(
     match lists.input.get(index as usize) {
         Some(In::Value(e)) => &e.header,
         Some(In::Midi(e)) => &e.header,
+        Some(In::Note(e)) => &e.header,
+        Some(In::Expression(e)) => &e.header,
         None => std::ptr::null(),
     }
 }
@@ -121,6 +128,14 @@ unsafe extern "C" fn callback_asked(host: *const clap_host) {
     }
 }
 
+/// The colour it has every track in.
+const TRACK_COLOUR: clap_color = clap_color {
+    alpha: 255,
+    red: 0xE0,
+    green: 0x40,
+    blue: 0x7F,
+};
+
 // A host that names the plugin's track: `host_data` is the name.
 static TRACKS: clap_host_track_info = clap_host_track_info {
     get: Some(track_of),
@@ -135,7 +150,8 @@ unsafe extern "C" fn track_of(host: *const clap_host, info: *mut clap_track_info
     if name.is_empty() {
         return false;
     }
-    info.flags = CLAP_TRACK_INFO_HAS_TRACK_NAME;
+    info.flags = CLAP_TRACK_INFO_HAS_TRACK_NAME | CLAP_TRACK_INFO_HAS_TRACK_COLOR;
+    info.color = TRACK_COLOUR;
     let room = info.name.len() - 1;
     for (slot, byte) in info.name.iter_mut().zip(name.bytes().take(room)) {
         *slot = byte as c_char;
@@ -239,12 +255,21 @@ pub struct Host {
 impl Host {
     /// Makes plugin `P` at `rate`, promised blocks of at most `block`.
     pub fn load<P: Plugin>(rate: f32, block: usize) -> Self {
-        Self::load_promised::<P>(rate, block, block)
+        Self::load_in::<P>(c"kit test host", rate, block)
+    }
+
+    /// The same in a host that goes by `name`.
+    pub fn load_in<P: Plugin>(name: &'static CStr, rate: f32, block: usize) -> Self {
+        Self::load_as::<P>(name, rate, block, block)
     }
 
     /// Makes plugin `P` promised blocks of at most `promised`, with
     /// room to hand it up to `block` all the same.
     pub fn load_promised<P: Plugin>(rate: f32, promised: usize, block: usize) -> Self {
+        Self::load_as::<P>(c"kit test host", rate, promised, block)
+    }
+
+    fn load_as<P: Plugin>(name: &'static CStr, rate: f32, promised: usize, block: usize) -> Self {
         kit::send::alone();
         let spec = Spec::of::<P>();
         let desc = Box::new(Descriptor::of::<P>());
@@ -254,6 +279,7 @@ impl Host {
             get_extension: Some(names_tracks),
             request_restart: Some(restart_asked),
             request_callback: Some(callback_asked),
+            name: name.as_ptr(),
             ..no_host()
         });
         let plugin = create::<P>(desc.raw(), &*host);
@@ -296,6 +322,14 @@ impl Host {
 
     fn raw(&self) -> &clap_plugin {
         unsafe { &*self.plugin }
+    }
+
+    /// What the instance shares with its editor.
+    pub fn scope(&self) -> Arc<kit::Scope> {
+        unsafe { Core::from(self.plugin) }
+            .expect("an instance")
+            .shared
+            .scope()
     }
 
     /// As a host does before it renders to a file, or goes back to
@@ -402,6 +436,40 @@ impl Host {
             port_index: 0,
             data: midi.data,
         }));
+    }
+
+    /// The same in the format's own words, as a host sends notes and
+    /// pressure on them that does not send MIDI.
+    pub fn send_in_words(&mut self, midi: Event) {
+        let [status, key, much] = midi.data;
+        let (channel, key) = (i16::from(status & 0x0F), i16::from(key));
+        let much = f64::from(much) / 127.0;
+        let note = |kind| {
+            In::Note(clap_event_note {
+                header: header::<clap_event_note>(midi.offset, kind),
+                note_id: -1,
+                port_index: 0,
+                channel,
+                key,
+                velocity: much,
+            })
+        };
+        self.lists.input.push(match status & 0xF0 {
+            0x90 => note(CLAP_EVENT_NOTE_ON),
+            0x80 => note(CLAP_EVENT_NOTE_OFF),
+            _ => In::Expression(clap_event_note_expression {
+                header: header::<clap_event_note_expression>(
+                    midi.offset,
+                    CLAP_EVENT_NOTE_EXPRESSION,
+                ),
+                expression_id: CLAP_NOTE_EXPRESSION_PRESSURE,
+                note_id: -1,
+                port_index: 0,
+                channel,
+                key,
+                value: much,
+            }),
+        });
     }
 
     /// Plays `frames` of `input` into `output`. No allocation.

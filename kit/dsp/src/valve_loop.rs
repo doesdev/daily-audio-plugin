@@ -6,6 +6,11 @@
 //! driven past cutoff, the swing dies and builds again out of
 //! whatever is in the tank: squegging.
 //!
+//! It can be quenched from outside as well (`set_quench`), as a
+//! superregenerative receiver with a separate quench is: cut off and
+//! let go again in time, so that when it swings is the clock's and how
+//! far is the sound's.
+//!
 //! Quench was built on it, where every note is two of these; it came
 //! to the kit when a second plugin wanted the same loop with a sound
 //! going into its tank (Tickler).
@@ -35,6 +40,11 @@ const TRIM_PULL: f64 = 0.3;
 /// The valve's own hiss into the tank: what a quenched swing builds
 /// out of again, about 100 dB under a full swing.
 pub const HISS: f64 = 1e-5;
+
+/// How far down a separate quench pushes the valve's resting point at
+/// its deepest, on the valve's own scale: far enough that the edge is
+/// out of reach however hard the tank drives it.
+pub const QUENCHED: f64 = 5.0;
 
 // Where the tank is tuned before it is told.
 const FIRST_HZ: f32 = 220.0;
@@ -124,6 +134,17 @@ pub struct ValveLoop {
     emission: f64,
     // What the plate last gave the tank, held under the emission.
     plate: f64,
+    // How far down a separate quench holds the valve now.
+    quench: f64,
+}
+
+/// How far down a separate quench holds the valve `turn` of the way
+/// through its round, from 0 to 1: least at the middle, where the
+/// valve is as it would be with none, and most at the ends. A raised
+/// cosine, so nothing it does is a click of its own.
+#[inline]
+pub fn quench_at(turn: f64) -> f64 {
+    QUENCHED * 0.5 * (1.0 + (std::f64::consts::TAU * turn).cos())
 }
 
 impl ValveLoop {
@@ -152,6 +173,7 @@ impl ValveLoop {
             tube: Tube::new(rate),
             emission: f64::INFINITY,
             plate: 0.0,
+            quench: 0.0,
         };
         made.tune();
         made
@@ -191,6 +213,17 @@ impl ValveLoop {
         };
     }
 
+    /// How far down a quench from outside holds the valve's resting
+    /// point, beside what its own grid does: `quench_at` a clock's turn,
+    /// told every sample or few. A receiver quenched so builds afresh
+    /// each round out of what is in its tank, and how far it gets before
+    /// the round is over is what it heard. Nought, where it starts, is
+    /// no such quench, and the loop as it always was.
+    #[inline]
+    pub fn set_quench(&mut self, down: f64) {
+        self.quench = down.clamp(0.0, QUENCHED);
+    }
+
     #[inline]
     pub fn set_tube(&mut self, shape: TubeShape, turns: u8) {
         self.tube.set(shape);
@@ -221,6 +254,7 @@ impl ValveLoop {
 
     pub fn reset(&mut self) {
         (self.s1, self.s2, self.v, self.charge) = (0.0, 0.0, 0.0, 0.0);
+        self.quench = 0.0;
         self.plate = 0.0;
         (self.since, self.crossed, self.swung) = (0.0, None, 0.0);
         if self.trim != 1.0 {
@@ -285,7 +319,14 @@ impl ValveLoop {
     #[inline]
     pub fn reach(&self, regen: f32) -> f32 {
         self.tube
-            .reach((regen as f64 * self.v) as f32, self.charge as f32)
+            .reach((regen as f64 * self.v) as f32, self.rests() as f32)
+    }
+
+    // Where the grid's charge and a quench from outside have put the
+    // valve's resting point.
+    #[inline]
+    fn rests(&self) -> f64 {
+        self.charge - self.quench
     }
 
     // The valve's hiss: a seeded noise, so two runs are the same.
@@ -305,7 +346,7 @@ impl ValveLoop {
     #[inline]
     pub fn next(&mut self, into: f64, regen: f64) -> f64 {
         let grid = regen * self.v;
-        let plate = self.tube.plate(grid as f32, self.charge as f32) as f64;
+        let plate = self.tube.plate(grid as f32, self.rests() as f32) as f64;
         let plate = match self.emission.is_finite() {
             true => held_under(plate, self.emission),
             false => plate,
@@ -322,7 +363,7 @@ impl ValveLoop {
         self.listen(was);
         // The grid draws once it is pushed past where it conducts,
         // and the charge leaks away whatever it does.
-        let drawn = (grid + self.charge + self.rest - CONDUCTS).max(0.0);
+        let drawn = (grid + self.rests() + self.rest - CONDUCTS).max(0.0);
         let dt = 1.0 / self.rate as f64;
         self.charge += (-drawn / self.charge_s - self.charge / self.leak_s) * dt;
         self.charge = self.charge.clamp(-DEEPEST, 0.0);
@@ -450,6 +491,56 @@ mod tests {
             (twice - here).abs() <= here * 0.2,
             "{twice} a second at twice the rate, {here} here"
         );
+    }
+
+    // Four seconds of a loop quenched from outside `hz` times a second,
+    // with a tone at `tone` as loud as `level` put into its tank and its
+    // grid quick to recover: the most its swing came to in each round,
+    // the first second left out.
+    fn rounds(hz: f64, tone: f64, level: f64) -> Vec<f64> {
+        let mut lp = pushed(RATE);
+        lp.set_grid(0.005, 0.002, 0.0);
+        let n = (RATE * 4.0) as usize;
+        let mut most = vec![0.0f64; (4.0 * hz) as usize + 1];
+        for i in 0..n {
+            let at = i as f64 / RATE as f64;
+            lp.set_quench(quench_at((at * hz).fract()));
+            let x = level * (std::f64::consts::TAU * tone * at).sin();
+            let round = &mut most[(at * hz) as usize];
+            *round = round.max(lp.next(x, 1.5).abs());
+        }
+        most[hz as usize..(4.0 * hz) as usize].to_vec()
+    }
+
+    #[test]
+    fn quenched_from_outside_it_builds_once_a_round_as_far_as_what_it_hears() {
+        let mean = |v: Vec<f64>| v.iter().sum::<f64>() / v.len() as f64;
+        for hz in [8.0, 20.0] {
+            let alone = mean(rounds(hz, 220.0, 0.0));
+            let quiet = mean(rounds(hz, 220.0, 1e-3));
+            let louder = mean(rounds(hz, 220.0, 1e-2));
+            let far = mean(rounds(hz, 880.0, 1e-3));
+            // Out of its hiss alone it gets nowhere before the round is
+            // over; a tone 60 dB down at its pitch brings it hundreds of
+            // times as far, one ten times as loud further yet, and as
+            // loud a tone two octaves off next to nothing.
+            assert!(quiet > 300.0 * alone, "{hz} Hz: {quiet} against {alone}");
+            assert!(louder > 2.0 * quiet, "{hz} Hz: {louder} against {quiet}");
+            assert!(quiet > 50.0 * far, "{hz} Hz: {quiet} against {far} far off");
+        }
+    }
+
+    #[test]
+    fn a_quench_that_is_not_there_is_the_loop_as_it_was_to_the_bit() {
+        let mut was = pushed(RATE);
+        let mut now = pushed(RATE);
+        for i in 0..20_000 {
+            let x = 0.01 * (i as f64 * 0.03).sin();
+            now.set_quench(0.0);
+            assert_eq!(was.next(x, 5.0).to_bits(), now.next(x, 5.0).to_bits());
+        }
+        assert_eq!(quench_at(0.5), 0.0);
+        assert_eq!(quench_at(0.0), QUENCHED);
     }
 
     // A steady loop at Regeneration `regen` with its plate held under

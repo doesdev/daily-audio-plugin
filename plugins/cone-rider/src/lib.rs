@@ -10,8 +10,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Delay, FLOOR, Follow, MOST, Match, MidSide, OF_MIDDLE, Oversampled,
-    Smooth, Svf, pole,
+    BandMix, Bands, Bend, Delay, FLOOR, Filters, Follow, MOST, Match, MidSide, OF_MIDDLE,
+    Oversampled, Smooth, Svf, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -37,6 +37,10 @@ pub const KEY_OF: usize = 29;
 pub const KEY_FROM: usize = 30;
 pub const KEY_TO: usize = 31;
 pub const KEY_HEAR: usize = 32;
+pub const SLOPE: usize = 33;
+pub const SIDES_MAKEUP: usize = 34;
+pub const FILTERS: usize = 35;
+pub const PLAYED: usize = 36;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -287,9 +291,9 @@ pub struct ConeRider {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
-    // The corner of the guard for bass on the sides, where a render at
+    // The corner and the slope of the guard for bass on the sides, where a render at
     // its best does it with no turn of phase; nought where not.
-    guard_start: f32,
+    guard_start: (f32, usize),
     gain_in: Smooth,
     output: Smooth,
     ride_mid: Smooth,
@@ -298,6 +302,12 @@ pub struct ConeRider {
     follow: Follow,
     halves: MidSide,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     cone: Cone,
     sides: Oversampled<Rider>,
     middle: Oversampled<Rider>,
@@ -385,6 +395,10 @@ impl Plugin for ConeRider {
         kit::key_from(34),
         kit::key_to(35),
         kit::key_hear(36),
+        kit::sides_slope(37),
+        kit::sides_makeup(38),
+        kit::filters(39),
+        kit::play_best(40),
     ];
 
     // A sidechain: another track's bass can move the cone.
@@ -408,7 +422,7 @@ impl Plugin for ConeRider {
             rate,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
-            guard_start: 0.0,
+            guard_start: (0.0, 0),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             output: Smooth::new(1.0, EASE_MS, rate),
             ride_mid: Smooth::new(0.0, EASE_MS, rate),
@@ -417,6 +431,8 @@ impl Plugin for ConeRider {
             follow: Follow::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
+            soon: false,
+            played: false,
             cone: Cone::new(rate),
             sides: Oversampled::new(rate, false, Rider::new(rate)),
             middle: Oversampled::new(rate, false, Rider::new(rate)),
@@ -440,19 +456,28 @@ impl Plugin for ConeRider {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
         // done with no turn of phase, which costs latency: so it is
         // decided here, from the settings the render starts with.
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
-        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
-        self.guard_start = if best { at(GUARD) } else { 0.0 };
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering)
+            .as_rendered(self.played)
+            .best;
+        self.guard_start = match best {
+            true => (at(GUARD), choice(SLOPE)),
+            false => (0.0, 0),
+        };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -467,10 +492,19 @@ impl Plugin for ConeRider {
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
-        self.halves.straighten(self.guard_start);
+        let (guard, slope) = self.guard_start;
+        self.halves.straighten(guard, slope);
         self.cone = Cone::new(rate);
-        self.sides = Oversampled::new(rate, self.rendering, Rider::new(rate));
-        self.middle = Oversampled::new(rate, self.rendering, Rider::new(rate));
+        self.sides = Oversampled::new(
+            rate,
+            Filters::of(self.rendering || self.played, self.soon),
+            Rider::new(rate),
+        );
+        self.middle = Oversampled::new(
+            rate,
+            Filters::of(self.rendering || self.played, self.soon),
+            Rider::new(rate),
+        );
         self.side_rings = vec![0.0; 2 * ring_of(rate)];
         self.mid_rings = vec![0.0; 2 * ring_of(rate)];
         let late = self.sides.delay() + rest_of(rate) + 1;
@@ -511,12 +545,15 @@ impl Plugin for ConeRider {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What pushes the cone is set and left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            OF_MIDDLE + block.choice(KEY_OF),
+            block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
@@ -525,7 +562,8 @@ impl Plugin for ConeRider {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         // The cone is a filter on what pushes it, never on the sound,
         // so it is set once a block and a step in it is not heard.
         self.cone

@@ -7,7 +7,7 @@
 
 import {
   mount, h, glass, header, stage, column, listen, readouts, meter, picture,
-  sheet, groups, value, control, foot
+  sheet, groups, value, control, menu, foot
 } from './kit/kit.js'
 import {
   MOST_SEATS, exampleSeats, heardSeats, nameOf, pitchFraction
@@ -154,22 +154,27 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'A pad opens out',
+    tags: ['Pads', 'Wide'],
     values: { spread: 80, order: 'Low to high', glide: 400 }
   },
   {
     name: 'Bass in the middle, the rest either side',
+    tags: ['Bass', 'Wide'],
     values: { spread: 100, order: 'From the middle', glide: 300 }
   },
   {
     name: 'A choir across the stage',
+    tags: ['Voice', 'Wide'],
     values: { spread: 90, seats: 8, glide: 800, fit: 40 }
   },
   {
     name: 'Piano, stretched overtones',
+    tags: ['Keys', 'Wide'],
     values: { spread: 70, glide: 150, fit: 60 }
   },
   {
     name: 'Slow walk on every change',
+    tags: ['Slow'],
     values: { spread: 100, order: 'High to low', glide: 1500 }
   }
 ]
@@ -212,16 +217,19 @@ mount((ui) => [
       },
       {
         name: 'Notes',
-        handles: [ui.p.fit]
+        handles: [ui.p.fit, ui.p.frame]
       },
       {
         name: 'Output',
         handles: [ui.p.balance, ui.p.sides_from, ui.p.output]
       }
     ], {
-      render: (handle) => FROM_REST(ui).includes(handle)
-        ? value(handle, { ui, bipolar: true })
-        : control(handle, { ui })
+      render: (handle) => {
+        if (handle === ui.p.frame) return menu(handle, { ui })
+        return FROM_REST(ui).includes(handle)
+          ? value(handle, { ui, bipolar: true })
+          : control(handle, { ui })
+      }
     }),
     foot(ui, control(ui.p.order, { ui })))
 ], { presets: PRESETS })

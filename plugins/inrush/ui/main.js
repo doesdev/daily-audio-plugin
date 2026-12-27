@@ -161,25 +161,34 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Switched on', values: {} },
+  {
+    name: 'Switched on',
+    tags: ['Strong'],
+    values: {}
+  },
   {
     name: 'A long growl',
+    tags: ['Slow', 'Strong'],
     values: { inrush: 100, settle: 1500, fill: 55 }
   },
   {
     name: 'Hum, no inrush',
+    tags: ['Gentle'],
     values: { inrush: 0, memory: 0 }
   },
   {
     name: 'Full iron, loose plates',
+    tags: ['Strong'],
     values: { fill: 100, loose: 70, stack: 1200, stack_decay: 80 }
   },
   {
     name: 'Remembers how it was left',
+    tags: ['Slow'],
     values: { inrush: 40, memory: 100, touch: 0, release: 40 }
   },
   {
     name: 'Bright tight stack',
+    tags: ['Guitar', 'Bright'],
     values: { stack: 6000, stack_decay: 12, loose: 0, fill: 80 }
   }
 ]

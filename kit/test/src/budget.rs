@@ -17,6 +17,11 @@ pub const RATES: [f32; 3] = [44_100.0, 48_000.0, 96_000.0];
 /// runs: that is where a plugin's cost is felt first, as dropouts.
 pub const BLOCKS: [usize; 4] = [16, 32, 64, 4096];
 
+// How many more times one that is over is measured, after all the rest.
+// Something else on the machine can take its time for a second or two,
+// and only ever adds to it: what is over by itself is over every time.
+const AGAIN: usize = 2;
+
 // Timed passes after one warm-up; each block's time is the median.
 const RUNS: usize = 5;
 
@@ -139,29 +144,59 @@ pub fn over(at: impl FnMut(f32, usize) -> Cost) -> Vec<String> {
     over_a_mean_of(MEAN_CEILING, at)
 }
 
-/// The same against a mean of the caller's.
+/// The same against a mean of the caller's. One that is over is
+/// measured again once the rest have been, against the same ceilings,
+/// and is over only if it always is.
 pub fn over_a_mean_of(mean: f64, mut at: impl FnMut(f32, usize) -> Cost) -> Vec<String> {
-    let mut over = Vec::new();
-    for rate in RATES {
-        for block in BLOCKS {
-            let cost = at(rate, block);
-            let line = format!(
-                "{rate} Hz, {block} block: mean {:.2}%, worst block {:.1}%",
-                cost.mean * 100.0,
-                cost.worst * 100.0
-            );
-            eprintln!("{line}");
-            if !cost.within_a_mean_of(mean) {
-                over.push(line);
-            }
-        }
+    let mut measured = |(rate, block): (f32, usize), said: &str| {
+        let cost = at(rate, block);
+        let line = format!(
+            "{rate} Hz, {block} block: mean {:.2}%, worst block {:.1}%",
+            cost.mean * 100.0,
+            cost.worst * 100.0
+        );
+        eprintln!("{line}{said}");
+        (!cost.within_a_mean_of(mean)).then_some(line)
+    };
+    let every = RATES
+        .iter()
+        .flat_map(|rate| BLOCKS.map(|block| (*rate, block)));
+    let mut over: Vec<_> = every
+        .filter_map(|at| Some((at, measured(at, "")?)))
+        .collect();
+    for _ in 0..AGAIN {
+        over = over
+            .into_iter()
+            .filter_map(|(at, _)| Some((at, measured(at, ", measured again")?)))
+            .collect();
     }
-    over
+    over.into_iter().map(|(_, line)| line).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_that_is_over_is_over_only_if_it_is_when_measured_again() {
+        let (cheap, dear) = (0.06, 0.12);
+        // How many times 48 kHz in blocks of 16 comes out dear before it
+        // comes out as it is, and how many are then over.
+        for (times, want) in [(0, 0), (1, 0), (AGAIN, 0), (AGAIN + 1, 1), (99, 1)] {
+            let (mut seen, mut asked) = (0, 0);
+            let over = over(|rate, block| {
+                asked += 1;
+                let here = (rate, block) == (48_000.0, 16);
+                seen += usize::from(here);
+                let mean = if here && seen <= times { dear } else { cheap };
+                Cost { mean, worst: 0.2 }
+            });
+            assert_eq!(over.len(), want, "dear {times} times");
+            // Nothing that was within is asked again.
+            let every = RATES.len() * BLOCKS.len();
+            assert_eq!(asked, every + times.min(AGAIN), "dear {times} times");
+        }
+    }
 
     #[test]
     fn a_plugin_given_more_room_is_held_to_that_and_to_the_same_worst_block() {

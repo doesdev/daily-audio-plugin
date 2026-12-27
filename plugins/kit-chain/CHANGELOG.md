@@ -1,5 +1,40 @@
 # Kit Chain: what changed
 
+## 0.5.0 (2026-12-27)
+
+- VST3 effects can go in the chain beside CLAPs, with their own editors, their settings and what they save. A plugin you have as both is one row in the list: press it for the CLAP, or choose the VST3 from the button at its end.
+- A song or preset with a VST3 in it needs this version. An older one opens it without that plugin, and loses it if you save. Songs with only CLAPs are as they were.
+- Plugins in the chain are told where your loop is and which bar it is, so those that keep time by them do.
+- A plugin you have only in the other format says so, in place of only saying it is missing.
+- Star the plugins you reach for in the list of what is installed, and they come first from then on.
+- The list of installed plugins opens as quickly with hundreds of them as with ten.
+- Brings in a whole channel of another song as steps, with one undo.
+- What went wrong is said at the foot, where before only a screen reader had it.
+- A plugin by another maker in the chain can be looked at in Kit Introspect: its curve, silent tests, its settings, what it costs, and only what it changes to hear.
+- Fixed: Never run a copy of it now keeps to tests and to What would be missed too, which says so.
+- Every pill says what it does with help on: Hands, Add a plugin, What would be missed, Solo and the rest said nothing before.
+- A chain holds up to 64 plugins, where it held twelve. Songs and presets open as they did.
+- A chain too long for the picture goes on past its ends, with every plugin's name readable, and a strip underneath shows the whole of it, bright where a plugin does much. Press or drag the strip, or turn the wheel, to go along it.
+- Hold a plugin near the end of the picture while you move it and the chain goes by under it.
+- Rename a preset of your own where you tag it, and its tags go with its file when you send it to someone.
+- The sidechain can be a pulse at the tempo or the notes played to Kit Chain, with no track behind it: pick either where you choose which sender it takes.
+- A sidechain sent to Kit Chain can be waited for, in a render or always, so the two are on time whichever your host runs first. Your host is told. It works between programs at different sample rates too.
+- How loud the sidechain is taken can be set, by 24 dB either way, wherever it comes from.
+- Match catches up a second and a half after a big drop in level.
+- Fixed: with about thirty or more DAP plugins open at once on a busy Windows machine, one could bring the host down.
+- Every instance, in Settings and in the header where there is room, has all the DAP plugins that are open, up to 256, in the order of your tracks. Each has a small live picture of what goes in and what comes out, its level and its main settings: bypass one, or choose one to have all it has in front of you. Pin the ones you are working on, show them alone, and keep a set of them under a name.
+- A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. One of A and B can be copied to the other: right-click it, or press the button beside them where there is room.
+- Settings can have every DAP plugin render at Best, play at its lightest, or play with the least delay, whatever each one is set to, and each has its own choice back when you stop.
+- Teach your hardware once: in Settings, under Controllers, Keep these has every new instance start with the controllers this one follows. A button on your controller can turn a switch over, or go to the next in a list, with each press.
+- F11, or Full screen in Settings, gives the editor the whole screen. Escape brings it back.
+- Kit Chain can have a theme of its own while every other plugin keeps theirs: Theme is for, in Settings. You can make a theme there too, with each colour seen as you pick it, or drop a theme's file on the editor to keep it and wear it.
+- Move one end of a link without the others: drag it with Alt held, or choose Move this one alone from its menu. It keeps the distance you leave it at, and still follows the rest.
+- The menu of a setting you have moved since its preset offers to put it back to what the preset has. What your host offers in groups opens there under each group's name, and the arrow keys walk the menu.
+- The bars of In and Out carry a small mark where the average over a third of a second is, beside the peak. The input counts clipped samples as the output does.
+- With help on, every button says what it does. The presets, their stars and tags, links and a Mix by bands said nothing before.
+- A panel taller than the sheet opens over the foot of the picture and no longer moves it, and one you widen opens wide the next time. Shut it and the keyboard is back on what opened it. An arrow key held down is one step to undo.
+- The VST3 no longer lets an old tail ring on when your host stops and starts it again.
+
 ## 0.4.0 (2026-12-26)
 
 - The window opens as large as you last left it, in any host.

@@ -46,7 +46,7 @@ At the top right, the arrows undo and redo (Ctrl+Z and Ctrl+Shift+Z), and **A B*
 
 ![The light theme](images/light.png)
 
-Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are not saved.
+Drag the window's corner to make the whole editor bigger or smaller. Every setting can be automated by the host, and the host saves them with the project. A and B and the undo history are saved with it too.
 
 ## The settings
 
@@ -66,7 +66,12 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 ![In rests set to Held: the room goes on growing after the note](images/rests.png)
 
-Stillroom listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a baritone's lowest notes to a soprano's highest. A note under G2 is taken for no note, so it does what In rests says. It listens to one note at a time; a chord is heard as whichever note is clearest, or as no note.
+Stillroom listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a baritone's lowest notes to a soprano's highest. A note under G2 is taken for no note, so it does what In rests says. It listens to one note at a time unless you ask for chords; until then a chord is heard as whichever note is clearest, or as no note.
+
+Beside In rests is what Stillroom listens for, on a pill that says **One note** or **Chords** and opens two choices.
+
+- **Hears**: **One note** is told by its pitch. **Chords** is for a guitar, a piano or a pad: the chord counts as held while most of what sounds stays where it was. A note added on top leaves it held, and the next chord lets it go, even one that shares notes with it. It takes about a tenth of a second to tell.
+- **Struck again**: what a note played again on the same pitch does. **Holds on**, where it rests, takes it as the one note it was. **12 dB**, **6 dB** and **3 dB** take it as a new one when it comes that much louder than the sound had been: 12 for hard picking only, 3 for soft. The pill has a dot while one of them is chosen.
 
 ### Room
 
@@ -84,7 +89,9 @@ Stillroom listens to notes from G2 (100 Hz) to D6 (1.2 kHz): a baritone's lowest
 
 **Sidechain**, at the foot of the sheet, hands the listening to another track. Route that track to Stillroom's sidechain input in your host (the second input, named Sidechain), then switch it on. That track's notes now set how long the room is, and this track's own notes are not listened to. So a singer's held notes can lengthen the room on a pad. The sidechain itself is never heard and never goes into the room. With it on and nothing routed, no note is heard, and the room does what In rests says.
 
-Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
+Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
+
+The same list has two that need no other track at all. **A pulse at the tempo** beats with your song while it plays: pick how far apart the beats are, from a bar to a 1/16T, on the beat or off it, and then how much of the way to the next one each lasts. **Notes played to it** sounds for as long as a note is held, as hard as it was played: send MIDI to Stillroom in your host. Either can be filtered and heard like any other sidechain. **How loud it is taken**, in the list, turns what is taken up or down by as much as 24 dB, wherever it comes from. In a host's list that is **Sidechain level**. Given the whole window (the button by Done) the sheet has it as a number too.
 
 ![The sidechain's notes set the room](images/sidechain.png)
 
@@ -93,9 +100,9 @@ Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain she
 The round button set inside the Sidechain switch opens the Sidechain sheet, which narrows down what is listened to. The button is filled whenever something there has been changed, so that is seen with the sheet shut.
 
 - **Follows** chooses what is listened to: Input, Sidechain or Sent.
-- **Of it** (a host lists it as **Part followed**) is which half of that sound is listened to: its **Middle** or its **Sides**.
+- **Of it** (a host lists it as **Part followed**) is which half of that sound is listened to: its **Middle** or its **Sides**. **Left** or **Right** is that side alone, which a host lists as **Side followed**.
 - The strip runs from 20 Hz to 20 kHz, with how loud what is followed is at each pitch drawn behind it. Drag in from either end to set **Followed from** and **Followed to**: outside them less is heard the further out, by 24 dB an octave. Narrowing it is a way to listen to one part of a sound: a lead over a bass, say. Double-click the strip to put both back.
-- **Bands** opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as 96 dB an octave, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**, **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**, **Followed, band 3**, **Followed, band 3 shape**, **Followed, band 3 frequency**, **Followed, band 3 gain**, **Followed, band 3 width**, **Followed, band 3 slope**, **Followed, band 3 part**, **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**, **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**, **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**.
+- **Bands** opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as a wall, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. A cut has a slope of up to 96 dB an octave, or **Wall**: with that on, all that is three semitones past it is gone, and nothing it keeps is turned down. Press the plus or double-click the glass to add one, and drag its dot. The headphones play what is followed at that band's pitch alone, by a click or for as long as they are held. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**, **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**, **Followed, band 3**, **Followed, band 3 shape**, **Followed, band 3 frequency**, **Followed, band 3 gain**, **Followed, band 3 width**, **Followed, band 3 slope**, **Followed, band 3 part**, **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**, **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**, **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**, **Followed, band 1 wall**, **Followed, band 2 wall**, **Followed, band 3 wall**, **Followed, band 4 wall**, **Followed, band 5 wall**, **Followed, band 6 wall**.
 - **Hear it** (**Hear followed** in a host) plays what is listened to in place of what Stillroom makes, for setting the rest by ear.
 
 None of this filters the sound that goes into the room.
@@ -212,9 +219,23 @@ What you hear from Stillroom is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Stillroom". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Stillroom's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Stillroom's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Stillroom start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Stillroom alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Stillroom's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

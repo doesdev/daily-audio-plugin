@@ -23,21 +23,32 @@
 //! end's own value. So an end that has met the end of its range knows
 //! still how far off it belongs, and goes back there when there is
 //! room.
+//!
+//! An end can be moved alone (`Links::alone`): the others stay, and
+//! where it is put is its distance from then on.
 
+use crate::everywhere::{self, Everywhere, Rule};
+use crate::others::{self, Asking, Others, Telling};
 use crate::{BEGIN, END, SET, Shared};
 use crate::{Kind, Param, Spec};
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How many settings can each be linked.
 pub const LINKABLE: usize = 512;
 /// The ports instances take, one each: so at most this many at once.
 pub const FIRST_PORT: u16 = 47_310;
-pub const PORTS: u16 = 64;
+pub const PORTS: u16 = 256;
+// Those every instance says it is here to each time, whether or not
+// anyone is known to listen: all there were in builds from before there
+// were more, which know of one another in no other way. Of the rest so
+// many are tried each time, in turn, and whoever is known always.
+const ALWAYS: u16 = 64;
+const IN_TURN: u16 = 32;
 
 /// Set in the number of a group whose ends keep their distance. Every
 /// number `fresh` makes is under it, so no link made before this kind
@@ -107,6 +118,18 @@ fn placed(param: &Param, stands: f64, apart: f64) -> f64 {
 }
 
 const MAGIC: &str = "DAP1";
+
+// What every message starts with. A test run speaks to its own process
+// and to no other: a plugin open in someone's song on this machine
+// listens at the same ports, and a test that sets a default for every
+// plugin would set that one's.
+fn magic() -> &'static str {
+    static WORD: OnceLock<String> = OnceLock::new();
+    WORD.get_or_init(|| match std::env::var_os("CARGO_MANIFEST_DIR") {
+        Some(_) => format!("{MAGIC} {}", std::process::id()),
+        None => MAGIC.to_string(),
+    })
+}
 // How often each says it is here, and how long one unheard is kept.
 const SAYS: Duration = Duration::from_millis(1000);
 const KEPT: Duration = Duration::from_millis(3500);
@@ -120,6 +143,17 @@ const ASKED_FOR: Duration = Duration::from_secs(5);
 // How long a move is told again for, each time this instance says it
 // is here: twice more, in case the first telling was lost.
 const TOLD_FOR: Duration = Duration::from_millis(2500);
+
+// How long an end that was moved alone is waited for to be where it
+// was left, before it moves with the others again all the same. A host
+// brings a move round by way of its own, a block or more later.
+const COMES_ROUND: Duration = Duration::from_millis(1000);
+
+// How an end stands to its group: with it, moved alone, or moved alone
+// until it is where it was left.
+const WITH: u8 = 0;
+const ALONE: u8 = 1;
+const LEFT: u8 = 2;
 
 // Whether a move is told again: it was put at `put` this long ago, and
 // the setting is at `now` and in `group`. Only while it is fresh,
@@ -145,6 +179,11 @@ pub struct Peer {
     /// Whether it knows of links that keep their distance. One from
     /// before them says nothing of it, and is not asked.
     pub keeps: bool,
+    /// Where its track stands among the host's, from the first, if the
+    /// host has said.
+    pub order: Option<u32>,
+    /// The colour its host has that track in, as 0xRRGGBB, if it says.
+    pub colour: Option<u32>,
     /// Each setting it has, by key, and the group that is in.
     pub keys: Vec<(String, u64)>,
 }
@@ -191,19 +230,83 @@ pub enum Said {
         key: String,
         plain: f64,
     },
+    /// A person's standing word on quality has been given, or taken
+    /// back (`crate::everywhere`).
+    Rule {
+        rule: Rule,
+        on: bool,
+    },
     /// Let the one with this number be looked at (`crate::look`):
     /// yourself, or one that you hold.
     Look(u64),
+    /// Tell whoever listens at `port` what you have to set and where
+    /// it stands (`crate::others`). It has the first `have` of your
+    /// rows.
+    Watch {
+        port: u16,
+        have: usize,
+    },
+    /// Rows `from` on of the `of` that `uid` has, a line each, the
+    /// first `own` of its settings being its own.
+    Rows {
+        uid: u64,
+        from: usize,
+        of: usize,
+        own: usize,
+        lines: Vec<String>,
+    },
+    /// Where each setting of `uid` stands, from nought to one.
+    Values {
+        uid: u64,
+        values: Vec<f64>,
+    },
+    /// What each of its meters reads.
+    Levels {
+        uid: u64,
+        levels: Vec<f64>,
+    },
+    /// How loud it is at each pitch, going in and then coming out
+    /// (`crate::glance`).
+    Heard {
+        uid: u64,
+        heard: Vec<f64>,
+    },
+    /// Put your `key` at `norm`, as your own editor would.
+    Put {
+        key: String,
+        norm: f64,
+    },
+}
+
+// Numbers as finely as a setting is told, and no longer than need be.
+fn numbers(values: &[f64]) -> String {
+    let each: Vec<String> = values
+        .iter()
+        .map(|v| {
+            let text = format!("{v:.7}");
+            let short = text.trim_end_matches('0').trim_end_matches('.');
+            short.to_string()
+        })
+        .collect();
+    each.join(",")
+}
+
+fn numbered(text: &str) -> Option<Vec<f64>> {
+    text.split(',')
+        .filter(|one| !one.is_empty())
+        .map(|one| one.parse().ok().filter(|v: &f64| v.is_finite()))
+        .collect()
 }
 
 pub fn encode(said: &Said) -> String {
+    let magic = magic();
     match said {
         Said::Here(peer) => {
             let keys: Vec<String> = peer.keys.iter().map(|(k, g)| format!("{k}={g}")).collect();
             // What was added since comes last: an instance from before
             // it was told reads the rest and stops.
             format!(
-                "{MAGIC}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{magic}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 peer.uid,
                 peer.port,
                 peer.name.replace(['\t', '\n'], " "),
@@ -211,7 +314,9 @@ pub fn encode(said: &Said) -> String {
                 peer.track.replace(['\t', '\n'], " "),
                 peer.called.replace(['\t', '\n'], " "),
                 peer.id,
-                u8::from(peer.keeps)
+                u8::from(peer.keeps),
+                peer.order.map_or(String::new(), |at| at.to_string()),
+                peer.colour.map_or(String::new(), |rgb| rgb.to_string())
             )
         }
         Said::Set {
@@ -219,30 +324,56 @@ pub fn encode(said: &Said) -> String {
             key,
             plain,
             ago,
-        } => format!("{MAGIC}\tset\t{group}\t{key}\t{plain}\t{ago}"),
+        } => format!("{magic}\tset\t{group}\t{key}\t{plain}\t{ago}"),
         Said::Stands {
             group,
             key,
             stands,
             ago,
-        } => format!("{MAGIC}\tstands\t{group}\t{key}\t{stands}\t{ago}"),
+        } => format!("{magic}\tstands\t{group}\t{key}\t{stands}\t{ago}"),
         Said::Join { key, group, stands } => {
             let stands = stands.map_or(String::new(), |at| format!("\t{at}"));
-            format!("{MAGIC}\tjoin\t{key}\t{group}{stands}")
+            format!("{magic}\tjoin\t{key}\t{group}{stands}")
         }
-        Said::Leave { key } => format!("{MAGIC}\tleave\t{key}"),
+        Said::Leave { key } => format!("{magic}\tleave\t{key}"),
         Said::Take { plugin, key, plain } => {
             let plugin = plugin.replace(['\t', '\n'], " ");
-            format!("{MAGIC}\ttake\t{plugin}\t{key}\t{plain}")
+            format!("{magic}\ttake\t{plugin}\t{key}\t{plain}")
         }
-        Said::Look(uid) => format!("{MAGIC}\tlook\t{uid}"),
+        Said::Rule { rule, on } => {
+            format!("{magic}\trule\t{}\t{}", rule.name(), u8::from(*on))
+        }
+        Said::Look(uid) => format!("{magic}\tlook\t{uid}"),
+        Said::Watch { port, have } => format!("{magic}\twatch\t{port}\t{have}"),
+        Said::Rows {
+            uid,
+            from,
+            of,
+            own,
+            lines,
+        } => {
+            let lines = lines.join("\n");
+            format!("{magic}\trows\t{uid}\t{from}\t{of}\t{own}\n{lines}")
+        }
+        Said::Values { uid, values } => {
+            format!("{magic}\tvalues\t{uid}\t{}", numbers(values))
+        }
+        Said::Levels { uid, levels } => {
+            format!("{magic}\tlevels\t{uid}\t{}", numbers(levels))
+        }
+        Said::Heard { uid, heard } => {
+            format!("{magic}\theard\t{uid}\t{}", numbers(heard))
+        }
+        Said::Put { key, norm } => format!("{magic}\tput\t{key}\t{norm}"),
     }
 }
 
 /// `None` for anything that is not one of ours, whoever sent it.
 pub fn decode(text: &str) -> Option<Said> {
+    // Only a list of rows has more than one line.
+    let (text, lines) = text.split_once('\n').unwrap_or((text, ""));
     let mut parts = text.split('\t');
-    if parts.next()? != MAGIC {
+    if parts.next()? != magic() {
         return None;
     }
     let said = match parts.next()? {
@@ -264,6 +395,11 @@ pub fn decode(text: &str) -> Option<Said> {
             called: parts.next().unwrap_or("").to_string(),
             id: parts.next().and_then(|id| id.parse().ok()).unwrap_or(0),
             keeps: parts.next() == Some("1"),
+            order: parts.next().and_then(|at| at.parse().ok()),
+            colour: parts
+                .next()
+                .and_then(|rgb| rgb.parse().ok())
+                .filter(|rgb| *rgb <= 0xFF_FF_FF),
         }),
         "set" => Said::Set {
             group: parts.next()?.parse().ok()?,
@@ -293,7 +429,42 @@ pub fn decode(text: &str) -> Option<Said> {
             key: parts.next()?.to_string(),
             plain: parts.next()?.parse().ok()?,
         },
+        "rule" => Said::Rule {
+            rule: Rule::called(parts.next()?)?,
+            on: match parts.next()? {
+                "1" => true,
+                "0" => false,
+                _ => return None,
+            },
+        },
         "look" => Said::Look(parts.next()?.parse().ok()?),
+        "watch" => Said::Watch {
+            port: parts.next()?.parse().ok()?,
+            have: parts.next()?.parse().ok()?,
+        },
+        "rows" => Said::Rows {
+            uid: parts.next()?.parse().ok()?,
+            from: parts.next()?.parse().ok()?,
+            of: parts.next()?.parse().ok()?,
+            own: parts.next()?.parse().ok()?,
+            lines: lines.lines().map(String::from).collect(),
+        },
+        "values" => Said::Values {
+            uid: parts.next()?.parse().ok()?,
+            values: numbered(parts.next()?)?,
+        },
+        "levels" => Said::Levels {
+            uid: parts.next()?.parse().ok()?,
+            levels: numbered(parts.next()?)?,
+        },
+        "heard" => Said::Heard {
+            uid: parts.next()?.parse().ok()?,
+            heard: numbered(parts.next()?)?,
+        },
+        "put" => Said::Put {
+            key: parts.next()?.to_string(),
+            norm: parts.next()?.parse().ok().filter(|v: &f64| v.is_finite())?,
+        },
         _ => return None,
     };
     Some(said)
@@ -308,10 +479,17 @@ pub struct Links {
     // Both as the bits of a float.
     apart: Box<[AtomicU64]>,
     stands: Box<[AtomicU64]>,
+    // Whether it is being moved alone, and the value it was left at.
+    alone: Box<[AtomicU8]>,
+    left: Box<[AtomicU64]>,
     uid: AtomicU64,
     version: AtomicU64,
     peers: Mutex<Vec<Peer>>,
     track: Mutex<String>,
+    // Where that stands among the host's, plus one: nought until said.
+    order: AtomicU64,
+    // And its colour, plus one in the same way.
+    colour: AtomicU64,
     asks: Mutex<Vec<(u64, Said)>>,
     // What is to be said to every instance, and where defaults are
     // kept on this machine, if the instance was told.
@@ -319,6 +497,11 @@ pub struct Links {
     kept: Mutex<Option<PathBuf>>,
     // Whether the others are to know nothing of it.
     quiet: AtomicBool,
+    /// A person's standing word on quality, as this instance has heard
+    /// it.
+    pub everywhere: Everywhere,
+    /// The other instances, for as long as the editor shows them.
+    pub others: Others,
 }
 
 impl Default for Links {
@@ -328,14 +511,20 @@ impl Default for Links {
             groups: all(0),
             apart: all(0),
             stands: all(f64::NAN.to_bits()),
+            alone: (0..LINKABLE).map(|_| AtomicU8::new(WITH)).collect(),
+            left: all(0),
             uid: AtomicU64::new(0),
             version: AtomicU64::new(0),
             peers: Mutex::default(),
             track: Mutex::default(),
+            order: AtomicU64::new(0),
+            colour: AtomicU64::new(0),
             asks: Mutex::default(),
             tells: Mutex::default(),
             kept: Mutex::default(),
             quiet: AtomicBool::new(false),
+            everywhere: Everywhere::default(),
+            others: Others::default(),
         }
     }
 }
@@ -407,7 +596,12 @@ impl Links {
     /// (`crate::look`). One from before that was thought of does not
     /// answer.
     pub fn have_look(&self, peer: u64) {
-        self.ask(peer, Said::Look(peer));
+        self.have_look_in(peer, peer);
+    }
+
+    /// The same of `guest`, which `peer` holds (`look::Guest`).
+    pub fn have_look_in(&self, peer: u64, guest: u64) {
+        self.ask(peer, Said::Look(guest));
     }
 
     /// The group setting `index` is in: 0 for none.
@@ -442,6 +636,9 @@ impl Links {
         // The group last: whoever sees it sees the rest as it is.
         self.apart[index].store(tied.apart.to_bits(), Ordering::Relaxed);
         self.set_stands(index, tied.stands.unwrap_or(f64::NAN));
+        if tied.group == 0 {
+            self.alone[index].store(WITH, Ordering::Release);
+        }
         slot.store(tied.group, Ordering::Release);
         self.changed();
     }
@@ -470,6 +667,32 @@ impl Links {
 
     pub fn track(&self) -> String {
         self.track.lock().map(|t| t.clone()).unwrap_or_default()
+    }
+
+    /// Where that track stands among the host's, from the first.
+    pub fn set_order(&self, order: Option<u32>) {
+        let to = order.map_or(0, |at| u64::from(at) + 1);
+        if self.order.swap(to, Ordering::AcqRel) != to {
+            self.changed();
+        }
+    }
+
+    pub fn order(&self) -> Option<u32> {
+        let at = self.order.load(Ordering::Acquire);
+        at.checked_sub(1).and_then(|at| u32::try_from(at).ok())
+    }
+
+    /// The colour the host has that track in, as 0xRRGGBB.
+    pub fn set_colour(&self, colour: Option<u32>) {
+        let to = colour.map_or(0, |rgb| u64::from(rgb & 0xFF_FF_FF) + 1);
+        if self.colour.swap(to, Ordering::AcqRel) != to {
+            self.changed();
+        }
+    }
+
+    pub fn colour(&self) -> Option<u32> {
+        let at = self.colour.load(Ordering::Acquire);
+        at.checked_sub(1).and_then(|rgb| u32::try_from(rgb).ok())
     }
 
     /// Every other instance heard from lately.
@@ -518,6 +741,76 @@ impl Links {
         }
     }
 
+    /// From the editor: setting `index`, whose row is `param` and
+    /// which is at `norm`, is to be moved alone from now on. The
+    /// others stay where they are, and where it goes is its distance
+    /// from them. A group that stands at one value becomes one that
+    /// keeps its distance, so the others can.
+    pub fn go_alone(&self, index: usize, param: &Param, norm: f64) {
+        let group = self.group(index);
+        if group == 0 || !linkable(&param.kind) || param.is_list() {
+            return;
+        }
+        // Where it stands is as it is now, though the link's own thread
+        // has not come round to its last move yet; but at a limit it
+        // stands where the group does, which is further than it can go.
+        if keeps_distance(group) {
+            let tied = self.tied(index);
+            let there = tied.stands.map(|at| placed(param, at, tied.apart));
+            if there.is_none_or(|there| (there - norm).abs() > 1e-6) {
+                self.set_stands(index, stands(param, param.plain(norm), tied.apart));
+            }
+        }
+        // Before the group changes: what is moved from here on is no
+        // news to it.
+        self.alone[index].store(ALONE, Ordering::Release);
+        if !keeps_distance(group) {
+            let new = fresh(self as *const Self as usize + index) | KEEPS;
+            self.set_tied(
+                index,
+                Tied {
+                    group: new,
+                    apart: 0.0,
+                    stands: Some(param.plain(norm)),
+                },
+            );
+            let held = |peer: &Peer| peer.keys.iter().any(|(k, g)| k == param.key && *g == group);
+            for peer in self.peers().iter().filter(|peer| held(peer)) {
+                let key = param.key.to_string();
+                self.ask(
+                    peer.uid,
+                    Said::Join {
+                        key,
+                        group: new,
+                        stands: None,
+                    },
+                );
+            }
+        }
+        self.changed();
+    }
+
+    /// From the editor: it was left at `norm`, and moves with the
+    /// others again once it is there.
+    pub fn go_with(&self, index: usize, norm: f64) {
+        if self.is_alone(index) {
+            self.left[index].store(norm.to_bits(), Ordering::Relaxed);
+            self.alone[index].store(LEFT, Ordering::Release);
+            self.changed();
+        }
+    }
+
+    /// Whether setting `index` is linked and being moved alone.
+    pub fn is_alone(&self, index: usize) -> bool {
+        self.lone(index) == ALONE
+    }
+
+    fn lone(&self, index: usize) -> u8 {
+        self.alone
+            .get(index)
+            .map_or(WITH, |alone| alone.load(Ordering::Acquire))
+    }
+
     fn ask(&self, peer: u64, said: Said) {
         if let Ok(mut asks) = self.asks.lock() {
             asks.push((peer, said));
@@ -526,11 +819,39 @@ impl Links {
 
     /// Where defaults are kept on this machine. Until this is said
     /// none are written, which is how a test leaves the machine as it
-    /// found it.
+    /// found it. A person's standing word on quality is kept there too,
+    /// and is taken up here.
     pub fn keep_in(&self, dir: Option<PathBuf>) {
+        if let Some(dir) = &dir {
+            self.everywhere.read(dir);
+        }
         if let Ok(mut kept) = self.kept.lock() {
             *kept = dir;
         }
+    }
+
+    /// From the editor: gives or takes back a person's standing word on
+    /// quality, here, for every instance open now and for those yet to
+    /// be made. Reads and writes a file, so never on the audio thread.
+    /// `false` if it could not be kept.
+    pub fn rule(&self, rule: Rule, on: bool) -> bool {
+        let dir = self.kept.lock().ok().and_then(|kept| kept.clone());
+        let kept = dir.is_none_or(|dir| everywhere::keep(&dir, rule, on).is_ok());
+        self.ruled(rule, on);
+        if let Ok(mut tells) = self.tells.lock() {
+            tells.push(Said::Rule { rule, on });
+        }
+        kept
+    }
+
+    /// Where `keep_in` said they are, for what is kept beside them.
+    pub fn kept_in(&self) -> Option<PathBuf> {
+        self.kept.lock().ok()?.clone()
+    }
+
+    fn ruled(&self, rule: Rule, on: bool) {
+        self.everywhere.set(rule, on);
+        self.changed();
     }
 
     /// From the editor: `plain` is where setting `key` is to start
@@ -564,6 +885,8 @@ struct Station {
     // Each linked setting this instance moved a moment ago, where it
     // was put and when: told again until `TOLD_FOR` is up.
     moved: Vec<Option<(f64, Instant)>>,
+    // Since when each that was moved alone has been waited for.
+    left: Vec<Option<Instant>>,
     seen: Vec<(u64, Instant)>,
     // What the editor asked of a peer and has not yet seen done.
     asked: Vec<(u64, Said, Instant)>,
@@ -571,6 +894,10 @@ struct Station {
     // datagram went astray.
     told: Vec<Said>,
     said: Instant,
+    // Which of the ports are tried in turn next.
+    turn: u16,
+    asking: Asking,
+    telling: Telling,
 }
 
 fn to(port: u16) -> SocketAddrV4 {
@@ -598,6 +925,8 @@ impl Station {
             port: self.port,
             track: links.track(),
             keeps: true,
+            order: links.order(),
+            colour: links.colour(),
             keys: self
                 .spec
                 .params
@@ -608,12 +937,58 @@ impl Station {
         })
     }
 
-    fn announce(&mut self, links: &Links) {
+    // Says who this is: to `everyone`, whether or not anyone is there,
+    // as it starts, and from then on to whoever is known, to the ports
+    // always tried and to some of the rest in turn. A new one says so
+    // to everyone, so the turns only mend what was lost.
+    fn announce(&mut self, links: &Links, everyone: bool) {
         let here = self.here(links);
-        (FIRST_PORT..FIRST_PORT + PORTS)
-            .filter(|port| *port != self.port)
-            .for_each(|port| self.send(port, &here));
+        let known: Vec<u16> = links.peers().iter().map(|peer| peer.port).collect();
+        let rest = PORTS - ALWAYS;
+        let turn = self.turn;
+        let in_turn = |at: u16| at >= ALWAYS && (at - ALWAYS + rest - turn) % rest < IN_TURN;
+        (0..PORTS)
+            .map(|at| (at, FIRST_PORT + at))
+            .filter(|(at, port)| everyone || *at < ALWAYS || in_turn(*at) || known.contains(port))
+            .filter(|(_, port)| *port != self.port)
+            .for_each(|(_, port)| self.send(port, &here));
+        self.turn = (turn + IN_TURN) % rest;
         self.said = Instant::now();
+    }
+
+    // Shows this one to whoever looks at the others, and the others to
+    // whoever looks here (`crate::others`).
+    fn show(&mut self, shared: &Shared, links: &Links) {
+        let peers = links.peers();
+        let port_of = |uid: u64| peers.iter().find(|p| p.uid == uid).map(|p| p.port);
+        let uids: Vec<u64> = peers.iter().map(|p| p.uid).collect();
+        for (uid, have) in self.asking.due(&links.others, &uids) {
+            if let Some(port) = port_of(uid) {
+                let port_here = self.port;
+                self.send(
+                    port,
+                    &Said::Watch {
+                        port: port_here,
+                        have,
+                    },
+                );
+            }
+        }
+        for (uid, key, norm) in self.asking.puts(&links.others) {
+            if let Some(port) = port_of(uid) {
+                self.send(port, &Said::Put { key, norm });
+            }
+        }
+        let Some(due) = self.telling.due(shared) else {
+            return;
+        };
+        let uid = links.uid();
+        let values = due.values.map(|values| Said::Values { uid, values });
+        let levels = due.levels.map(|levels| Said::Levels { uid, levels });
+        let heard = due.heard.map(|heard| Said::Heard { uid, heard });
+        for said in values.iter().chain(&levels).chain(&heard) {
+            due.ports.iter().for_each(|port| self.send(*port, said));
+        }
     }
 
     // The plain value of setting `index` as a peer should take it: a
@@ -628,6 +1003,10 @@ impl Station {
     fn stands(&self, links: &Links, index: usize, norm: f64) -> f64 {
         let param = &self.spec.params[index];
         let tied = links.tied(index);
+        // One moved alone says nothing of where its group stands.
+        if let (true, Some(at)) = (links.lone(index) != WITH, tied.stands) {
+            return at;
+        }
         tied.stands
             .filter(|at| (placed(param, *at, tied.apart) - norm).abs() < 1e-9)
             .unwrap_or_else(|| stands(param, self.plain(index, norm), tied.apart))
@@ -780,15 +1159,61 @@ impl Station {
                         },
                     );
                 }
-                self.announce(links);
+                self.announce(links, false);
             }
-            Said::Look(uid) if uid == links.own() => shared.scope().looks.wanted(),
-            Said::Look(_) => {}
+            Said::Rule { rule, on } => links.ruled(rule, on),
+            Said::Look(uid) => shared.scope().looks.asked_for(uid, links.own()),
             Said::Leave { key } => {
                 if let Some(index) = self.index_of(&key) {
                     links.set_group(index, 0);
-                    self.announce(links);
+                    self.announce(links, false);
                 }
+            }
+            Said::Watch { port, have } => {
+                if !(FIRST_PORT..FIRST_PORT + PORTS).contains(&port) {
+                    return;
+                }
+                self.telling.asked(port, have == 0);
+                let (uid, of, own) = (links.uid(), others::rows_of(&self.spec), self.spec.own);
+                for (from, lines) in others::lacking(&self.spec, have) {
+                    self.send(
+                        port,
+                        &Said::Rows {
+                            uid,
+                            from,
+                            of,
+                            own,
+                            lines,
+                        },
+                    );
+                }
+            }
+            Said::Rows {
+                uid,
+                from,
+                of,
+                own,
+                lines,
+            } => links.others.listed(uid, from, of, own, &lines),
+            Said::Values { uid, values } => links.others.valued(uid, values),
+            Said::Levels { uid, levels } => links.others.levelled(uid, levels),
+            Said::Heard { uid, heard } => links.others.glanced(uid, heard),
+            Said::Put { key, norm } => {
+                let Some(index) = self.index_of(&key) else {
+                    return;
+                };
+                let norm = norm.clamp(0.0, 1.0);
+                if shared
+                    .value(index)
+                    .is_none_or(|now| (now - norm).abs() < 1e-9)
+                {
+                    return;
+                }
+                // Not noted as seen, as what a peer's link says is: it
+                // is a move made here, and news to whatever this
+                // setting is linked with.
+                shared.set(index, norm);
+                shared.edit(index, BEGIN | SET | END);
             }
             Said::Take { plugin, key, plain } => {
                 let meant = plugin.is_empty() || plugin == self.spec.info.name;
@@ -809,12 +1234,19 @@ impl Station {
     fn tell(&mut self, shared: &Shared, links: &Links) {
         let peers = links.peers();
         for index in 0..self.spec.params.len().min(LINKABLE) {
+            // Asked before the value is read: one left alone at a value
+            // is there or not yet, and never past it.
+            let lone = links.lone(index);
             let Some(norm) = shared.value(index) else {
                 continue;
             };
-            let moved = (norm - self.last[index]).abs() > 1e-9;
-            self.last[index] = norm;
+            let was = std::mem::replace(&mut self.last[index], norm);
+            let moved = (norm - was).abs() > 1e-9;
             let group = links.group(index);
+            if lone != WITH && group != 0 {
+                self.keep_apart(links, index, lone, was, norm);
+                continue;
+            }
             if !moved || group == 0 {
                 continue;
             }
@@ -823,6 +1255,43 @@ impl Station {
             }
             self.send_value(&peers, links, index, group, norm, 0);
             self.moved[index] = Some((norm, Instant::now()));
+        }
+    }
+
+    // Setting `index` is being moved alone, from `was` to `norm`: where
+    // it is now is how far it is from its group.
+    fn keep_apart(&mut self, links: &Links, index: usize, lone: u8, was: f64, norm: f64) {
+        let param = &self.spec.params[index];
+        if (norm - was).abs() > 1e-9 {
+            let tied = links.tied(index);
+            let from = tied
+                .stands
+                .unwrap_or_else(|| stands(param, param.plain(was), tied.apart));
+            links.set_tied(
+                index,
+                Tied {
+                    apart: apart(param, param.plain(norm), from),
+                    stands: Some(from),
+                    ..tied
+                },
+            );
+            self.moved[index] = None;
+        }
+        if lone != LEFT {
+            self.left[index] = None;
+            return;
+        }
+        let since = *self.left[index].get_or_insert_with(Instant::now);
+        let left = f64::from_bits(links.left[index].load(Ordering::Relaxed));
+        if (norm - left).abs() < 1e-6 || since.elapsed() > COMES_ROUND {
+            self.left[index] = None;
+            // Not if it has been taken alone again since.
+            let _ = links.alone[index].compare_exchange(
+                LEFT,
+                WITH,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            );
         }
     }
 
@@ -906,7 +1375,7 @@ impl Station {
             self.say(shared, links, &peers, uid, &said);
             self.asked.push((uid, said, now));
         }
-        self.announce(links);
+        self.announce(links, false);
     }
 
     fn say(&self, shared: &Shared, links: &Links, peers: &[Peer], uid: u64, said: &Said) {
@@ -1020,13 +1489,20 @@ impl Drop for Running {
     }
 }
 
+// The first port nobody has. Never one that waits for so long and no
+// longer: Windows may still finish a read that was given up on, and
+// writes how long it was to where the thread's stack was then, over
+// whatever is there now. It took a host down with many of ours open.
+fn listens() -> Option<(UdpSocket, u16)> {
+    (FIRST_PORT..FIRST_PORT + PORTS)
+        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
+        .filter(|(socket, _)| socket.set_nonblocking(true).is_ok())
+}
+
 /// Starts linking for one instance, and tending to what it sends and
 /// takes. Nothing is linked if every port is taken.
 pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
-    let found = (FIRST_PORT..FIRST_PORT + PORTS)
-        .find_map(|port| Some((UdpSocket::bind(to(port)).ok()?, port)))
-        .filter(|(socket, _)| socket.set_read_timeout(Some(TICK)).is_ok());
-    let Some((socket, port)) = found else {
+    let Some((socket, port)) = listens() else {
         // Nothing is linked, and it can send and take all the same.
         return tending(shared);
     };
@@ -1038,6 +1514,7 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
     let mut station = Station {
         last: shared.values(),
         moved: vec![None; shared.values().len()],
+        left: vec![None; shared.values().len()],
         spec,
         shared: weak,
         socket,
@@ -1046,11 +1523,14 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
         asked: Vec::new(),
         told: Vec::new(),
         said: Instant::now(),
+        turn: 0,
+        asking: Asking::default(),
+        telling: Telling::default(),
     };
     let run = move || {
         // Room for the longest there is: every setting of an equaliser,
         // each linked.
-        let mut buf = vec![0u8; 32_768];
+        let mut buf = vec![0u8; 65_536];
         let mut first = true;
         let mut trying = crate::look::Trying::default();
         let mut tended = Instant::now();
@@ -1064,15 +1544,15 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
             let scope = shared.scope();
             let links = &scope.links;
             if first || station.said.elapsed() >= SAYS {
+                station.announce(links, first);
                 first = false;
-                station.announce(links);
                 station.forget(links);
                 station.ask_again(&shared, links);
                 station.tell_again(&shared, links);
                 station.broadcast(links, true);
             }
-            // Waits up to a tick for the first, then takes what is
-            // already there.
+            // Takes what is already there, and where that is nothing
+            // waits a tick for some.
             let mut waited = false;
             let mut refused = 0;
             loop {
@@ -1080,12 +1560,17 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                     Ok(got) => got,
                     // Windows answers a datagram sent to a port no one
                     // holds by failing a later read here, once for
-                    // each, and saying it is here to sixty-three
+                    // each, and saying it is here to hundreds of
                     // ports leaves that many waiting in front of what
                     // the peers said. They are stepped over, not
                     // taken for an empty queue.
-                    Err(e) if e.kind() == ErrorKind::ConnectionReset && refused < 256 => {
+                    Err(e) if e.kind() == ErrorKind::ConnectionReset && refused < 1024 => {
                         refused += 1;
+                        continue;
+                    }
+                    Err(e) if e.kind() == ErrorKind::WouldBlock && !waited => {
+                        waited = true;
+                        std::thread::sleep(TICK);
                         continue;
                     }
                     Err(_) => break,
@@ -1095,18 +1580,13 @@ pub fn start(shared: &Arc<Shared>, spec: Spec) -> Option<Running> {
                 if let (true, Some(said)) = (ours, said) {
                     station.hear(said, &shared, links);
                 }
-                if !waited {
-                    waited = true;
-                    let _ = station.socket.set_nonblocking(true);
-                }
-            }
-            if waited {
-                let _ = station.socket.set_nonblocking(false);
+                waited = true;
             }
             station.ask(&shared, links);
             station.broadcast(links, false);
             station.settle(&shared, links);
             station.tell(&shared, links);
+            station.show(&shared, links);
             if tended.elapsed() >= TENDS || scope.sends.hurried() {
                 scope.sends.tend(&shared);
                 scope.looks.tend(&shared, &mut trying);
@@ -1172,7 +1652,7 @@ pub fn linkable(kind: &Kind) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{Info, Param, Role, list, range};
 
@@ -1204,7 +1684,27 @@ mod tests {
         range(9, "drive", "Drive", "", (0.0, 12.0, 0.0), "dB"),
     ];
 
-    fn spec(params: &'static [Param]) -> Spec {
+    // `text` as one in this test's own process would say it.
+    fn here(text: &str) -> String {
+        text.replacen(MAGIC, magic(), 1)
+    }
+
+    #[test]
+    fn a_test_speaks_to_no_plugin_that_a_person_has_open() {
+        let said = Said::Take {
+            plugin: String::new(),
+            key: "render".into(),
+            plain: 1.0,
+        };
+        // As a plugin in a host says it, and as this test does.
+        let live = "DAP1\ttake\t\trender\t1";
+        assert_eq!(decode(live), None);
+        assert_eq!(encode(&said), here(live));
+        assert_ne!(here(live), live);
+        assert_eq!(decode(&here(live)), Some(said));
+    }
+
+    pub(crate) fn spec(params: &'static [Param]) -> Spec {
         Spec {
             info: &INFO,
             params,
@@ -1281,6 +1781,14 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!asks.scope().looks.on(), "nobody looks at the one asking");
+        // And so is one that it holds, which has no ear of its own.
+        let guest = crate::look::Guest::new(Arc::new(|_, _| None));
+        asked.scope().looks.host_to(std::slice::from_ref(&guest));
+        while !guest.is_wanted() {
+            assert!(Instant::now() < until, "it was never passed on");
+            asks.scope().links.have_look_in(uid, guest.uid());
+            std::thread::sleep(Duration::from_millis(20));
+        }
     }
 
     #[test]
@@ -1294,6 +1802,8 @@ mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: true,
+                order: Some(4),
+                colour: Some(0xE0_40_7F),
                 keys: vec![("drive".into(), 0), ("bypass".into(), 901)],
             }),
             Said::Here(Peer {
@@ -1304,6 +1814,8 @@ mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: false,
+                order: None,
+                colour: None,
                 keys: vec![],
             }),
             Said::Set {
@@ -1329,6 +1841,33 @@ mod tests {
                 ago: 1010,
             },
             Said::Leave { key: "mix".into() },
+            Said::Watch {
+                port: 47_312,
+                have: 12,
+            },
+            Said::Rows {
+                uid: 5,
+                from: 12,
+                of: 14,
+                own: 3,
+                lines: vec!["setting\tdrive\tDrive".into(), "meter\tout".into()],
+            },
+            Said::Values {
+                uid: 5,
+                values: vec![0.0, 1.0, 0.1234567],
+            },
+            Said::Levels {
+                uid: 5,
+                levels: vec![],
+            },
+            Said::Heard {
+                uid: 5,
+                heard: vec![-12.0, -96.0],
+            },
+            Said::Put {
+                key: "drive".into(),
+                norm: 0.25,
+            },
         ];
         for said in cases {
             assert_eq!(decode(&encode(&said)), Some(said));
@@ -1342,12 +1881,16 @@ mod tests {
             "DAP1\tstands\t1\tdrive\tinf",
             "DAP1\tjoin\tdrive\t1\tNaN",
             "DAP2\tleave\tmix",
+            "DAP1\trule\tlouder\t1",
+            "DAP1\trule\trenders-best\tyes",
             "DAP1\there\t1\t2\tName\tdrive",
+            "DAP1\tvalues\t1\t0.5,NaN",
+            "DAP1\tput\tdrive\tinf",
         ] {
-            assert_eq!(decode(junk), None, "{junk:?}");
+            assert_eq!(decode(&here(junk)), None, "{junk:?}");
         }
         // An instance from before tracks were told is still heard.
-        let old = decode("DAP1\there\t5\t6\tOld\tmix=0").expect("heard");
+        let old = decode(&here("DAP1\there\t5\t6\tOld\tmix=0")).expect("heard");
         assert_eq!(
             old,
             Said::Here(Peer {
@@ -1358,9 +1901,26 @@ mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: false,
+                order: None,
+                colour: None,
                 keys: vec![("mix".into(), 0)],
             })
         );
+    }
+
+    #[test]
+    fn a_read_of_the_links_is_never_left_unfinished() {
+        let (socket, _) = listens().expect("a port is free");
+        // Every one of them has an answer at once: none is given up on.
+        for _ in 0..100 {
+            let began = Instant::now();
+            let got = socket.recv_from(&mut [0; 16]).map_err(|e| e.kind());
+            let nothing = matches!(got, Err(ErrorKind::WouldBlock));
+            if nothing && began.elapsed() < TICK / 4 {
+                return;
+            }
+        }
+        panic!("it waits for one");
     }
 
     #[test]
@@ -1491,6 +2051,120 @@ mod tests {
         put(&a, &WIDE, 0, 10.0);
         assert!(until(|| at(&b, &NARROW, 1) == 4.0));
         assert!(until(|| at(&c, &WIDE, 0) == 21.0));
+    }
+
+    #[test]
+    fn one_taken_alone_starts_from_where_it_is_though_no_thread_has_seen_it() {
+        let param = &WIDE[0];
+        let (low, high) = (param.plain(0.0), param.plain(1.0));
+        let group = KEEPS | 5;
+        // Where the group was last known to stand, how far from it this
+        // end is, where it is now, and where the group stands then.
+        let cases = [
+            (None, 2.0, low + 10.0, low + 8.0),
+            (Some(low + 1.0), 2.0, low + 10.0, low + 8.0),
+            (Some(low + 8.0), 2.0, low + 10.0, low + 8.0),
+            // At its limit the group is still where it was.
+            (Some(high), 3.0, high, high),
+        ];
+        for (stands, apart, now, want) in cases {
+            let scope = crate::scope::Scope::default();
+            scope.links.set_tied(
+                0,
+                Tied {
+                    group,
+                    apart,
+                    stands,
+                },
+            );
+            scope.links.go_alone(0, param, param.normalized(now));
+            let got = scope.links.tied(0).stands.unwrap();
+            assert!((got - want).abs() < 1e-3, "{got} from {stands:?}");
+            assert!(scope.links.is_alone(0));
+        }
+    }
+
+    #[test]
+    fn one_end_is_moved_alone_and_keeps_its_new_distance() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let (la, lb) = (a.scope(), b.scope());
+        let b_uid = met(&a, &b);
+        put(&a, &WIDE, 0, 10.0);
+        put(&b, &NARROW, 1, 4.0);
+        la.links.tie(0, "drive", b_uid, true);
+        assert!(until(|| lb.links.group(1) == la.links.group(0)));
+        let group = la.links.group(0);
+        let norm = |plain| WIDE[0].normalized(plain);
+
+        la.links.go_alone(0, &WIDE[0], norm(10.0));
+        put(&a, &WIDE, 0, 12.0);
+        assert!(until(|| la.links.tied(0).apart == 2.0));
+        // Taken alone, it follows the others all the same.
+        put(&b, &NARROW, 1, 5.0);
+        assert!(until(|| at(&a, &WIDE, 0) == 13.0));
+        // The host brings the last of it round after it is let go.
+        la.links.go_with(0, norm(14.0));
+        std::thread::sleep(Duration::from_millis(60));
+        put(&a, &WIDE, 0, 14.0);
+        assert!(until(|| la.links.lone(0) == WITH));
+        assert_eq!((la.links.group(0), at(&b, &NARROW, 1)), (group, 5.0));
+
+        // Nine apart now, either way.
+        put(&a, &WIDE, 0, 15.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 6.0));
+        put(&b, &NARROW, 1, 4.0);
+        assert!(until(|| at(&a, &WIDE, 0) == 13.0));
+
+        // One that is linked to nothing, or is a choice, has no others.
+        let (alone, one) = (Links::default(), &WIDE[0]);
+        alone.go_alone(0, one, 0.5);
+        assert!(!alone.is_alone(0));
+        // One let go at a value it never comes to is not left out.
+        la.links.go_alone(0, &WIDE[0], norm(13.0));
+        la.links.go_with(0, norm(20.0));
+        assert!(until(|| la.links.lone(0) == WITH));
+        // Unlinked while it is alone, it is not so when linked again.
+        la.links.go_alone(0, &WIDE[0], norm(13.0));
+        la.links.untie(0, "drive", None);
+        assert!(!la.links.is_alone(0));
+    }
+
+    #[test]
+    fn an_end_of_a_link_at_one_value_moved_alone_makes_it_one_that_keeps_distance() {
+        let (a, b, c) = (instance(&WIDE), instance(&NARROW), instance(&WIDE));
+        let (la, lb, lc) = (a.scope(), b.scope(), c.scope());
+        let (b_uid, c_uid) = (met(&a, &b), met(&a, &c));
+        put(&a, &WIDE, 0, 6.0);
+        la.links.tie(0, "drive", b_uid, false);
+        la.links.tie(0, "drive", c_uid, false);
+        assert!(until(
+            || at(&b, &NARROW, 1) == 6.0 && at(&c, &WIDE, 0) == 6.0
+        ));
+        // Each has to be known to be in it before it can be asked over.
+        let group = la.links.group(0);
+        let known = || {
+            let peers = la.links.peers();
+            let held = |peer: &&Peer| peer.keys.contains(&("drive".into(), group));
+            peers.iter().filter(held).count() == 2
+        };
+        assert!(until(known));
+
+        la.links.go_alone(0, &WIDE[0], WIDE[0].normalized(6.0));
+        put(&a, &WIDE, 0, 9.0);
+        la.links.go_with(0, WIDE[0].normalized(9.0));
+        let new = la.links.group(0);
+        assert!(keeps_distance(new));
+        assert!(until(
+            || lb.links.group(1) == new && lc.links.group(0) == new
+        ));
+        assert!(until(|| la.links.lone(0) == WITH));
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!((at(&b, &NARROW, 1), at(&c, &WIDE, 0)), (6.0, 6.0));
+
+        put(&c, &WIDE, 0, 4.0);
+        assert!(until(
+            || at(&a, &WIDE, 0) == 7.0 && at(&b, &NARROW, 1) == 4.0
+        ));
     }
 
     #[test]
@@ -1650,6 +2324,8 @@ mod tests {
                 called: String::new(),
                 id: 0,
                 keeps: true,
+                order: Some(4),
+                colour: Some(0xE0_40_7F),
                 keys: vec![("drive".into(), group)],
             });
             assert!(until(|| {
@@ -1766,7 +2442,7 @@ mod tests {
                 plain: 3.0,
                 ago,
             };
-            assert_eq!(decode(text), Some(said), "{text}");
+            assert_eq!(decode(&here(text)), Some(said), "{text}");
         }
     }
 
@@ -1850,6 +2526,68 @@ mod tests {
     }
 
     #[test]
+    fn a_rule_reaches_every_plugin_open_and_leaves_what_each_chose() {
+        use crate::{oversampling, render_best, render_quality};
+        const ONE: &[Param] = &[oversampling(1), render_quality(2)];
+        const TWO: &[Param] = &[render_best(7)];
+        let named = |name: &'static str, params: &'static [Param]| {
+            let info: &'static Info = Box::leak(Box::new(Info { name, ..INFO }));
+            let spec = Spec {
+                info,
+                ..spec(params)
+            };
+            let shared = Arc::new(Shared::new(&spec));
+            let running = start(&shared, spec).expect("a port");
+            (shared, running)
+        };
+        let ((a, _ra), (b, _rb)) = (named("One", ONE), named("Two", TWO));
+        // As playing, in both.
+        a.set(1, ONE[1].normalized(1.0));
+        b.set(0, TWO[0].normalized(1.0));
+        let (la, lb) = (a.scope(), b.scope());
+        assert!(until(|| la
+            .links
+            .peers()
+            .iter()
+            .any(|p| p.uid == lb.links.uid())));
+        let render = |shared: &Shared, params: &[Param], index: usize| {
+            let mut out = [0.0; 2];
+            shared.sounding(&mut out, true);
+            params[index].display(out[index])
+        };
+
+        let version = lb.links.version();
+        assert!(la.links.rule(Rule::RendersBest, true));
+        assert_eq!(render(&a, ONE, 1), "Best");
+        assert!(until(|| render(&b, TWO, 0) == "Best"));
+        assert!(lb.links.version() > version, "the page is told");
+        // Theirs are where they were, and nothing is said to a host.
+        assert_eq!((a.value(1), b.value(0)), (Some(1.0 / 6.0), Some(1.0)));
+        assert_eq!((a.take_edit(1), b.take_edit(0)), (0, 0));
+
+        lb.links.rule(Rule::RendersBest, false);
+        assert!(until(|| render(&a, ONE, 1) == "As playing"));
+        assert_eq!(render(&b, TWO, 0), "As playing");
+    }
+
+    #[test]
+    fn a_rule_holds_for_an_instance_made_after_it() {
+        let dir = std::env::temp_dir().join(format!("dap-link-rules-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let made = || {
+            let links = Links::default();
+            links.keep_in(Some(dir.clone()));
+            links
+        };
+        made().rule(Rule::PlaysLight, true);
+        assert!(made().everywhere.is_on(Rule::PlaysLight));
+        assert!(!made().everywhere.is_on(Rule::RendersBest));
+        made().rule(Rule::PlaysLight, false);
+        assert!(!made().everywhere.is_on(Rule::PlaysLight));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_default_is_kept_where_the_instance_was_told_to_keep_them() {
         let dir = std::env::temp_dir().join(format!("dap-link-defaults-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1897,5 +2635,192 @@ mod tests {
         }
         // That one: other tests' instances come and go beside this.
         assert!(until(|| !la.links.peers().iter().any(|p| p.uid == gone)));
+    }
+
+    // One of the others as `a` is told of it, once `done` holds of it.
+    fn seen(a: &Instance, uid: u64, done: impl Fn(&others::Other) -> bool) -> bool {
+        until(|| {
+            a.scope().links.others.watch(&[uid]);
+            let all = a.scope().links.others.all();
+            all.iter().any(|one| one.uid == uid && done(one))
+        })
+    }
+
+    #[test]
+    fn every_other_instance_can_be_seen_and_set_from_one() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        // Nothing is told until somebody looks.
+        assert!(a.scope().links.others.all().is_empty());
+        put(&b, &NARROW, 1, 3.0);
+        assert!(seen(&a, uid, |one| one.is_whole()
+            && (one.values[1] - 0.25).abs() < 1e-6));
+        let all = a.scope().links.others.all();
+        let one = all.iter().find(|one| one.uid == uid).unwrap();
+        let said: Vec<_> = one
+            .rows
+            .iter()
+            .zip(&one.values)
+            .map(|(row, at)| (row.title.as_str(), row.text(*at)))
+            .collect();
+        assert_eq!(
+            said,
+            [("Bypass", "Off".to_string()), ("Drive", "3.00 dB".into())]
+        );
+
+        // Put from here, it is there, and that one's host is told.
+        a.scope().links.others.put(uid, "drive", 0.5);
+        assert!(until(|| at(&b, &NARROW, 1) == 6.0));
+        assert_eq!(b.take_edit(1), BEGIN | SET | END);
+        assert!(seen(&a, uid, |one| (one.values[1] - 0.5).abs() < 1e-6));
+        // And what it is moved to there is told here.
+        put(&b, &NARROW, 1, 9.0);
+        assert!(seen(&a, uid, |one| (one.values[1] - 0.75).abs() < 1e-6));
+        // What it has not is nobody's to put.
+        a.scope().links.others.put(uid, "nothing", 0.5);
+        std::thread::sleep(Duration::from_millis(60));
+        assert_eq!(at(&b, &NARROW, 1), 9.0);
+    }
+
+    #[test]
+    fn what_is_set_from_another_moves_what_it_is_linked_with() {
+        let (a, b, c) = (instance(&WIDE), instance(&NARROW), instance(&WIDE));
+        let uid = met(&a, &b);
+        let far = met(&b, &c);
+        b.scope().links.tie(1, "drive", far, false);
+        assert!(until(|| c.scope().links.group(0) != 0));
+        a.scope().links.others.put(uid, "drive", 1.0);
+        assert!(until(|| at(&b, &NARROW, 1) == 12.0));
+        assert!(until(|| at(&c, &WIDE, 0) == 12.0));
+    }
+
+    #[test]
+    fn one_that_nobody_looks_at_any_longer_says_nothing_more() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        assert!(seen(&a, uid, others::Other::is_whole));
+        a.scope().links.others.stop();
+        assert!(until(|| a.scope().links.others.all().is_empty()));
+        put(&b, &NARROW, 1, 7.0);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(a.scope().links.others.all().is_empty());
+    }
+
+    #[test]
+    fn a_list_too_long_for_one_datagram_comes_whole() {
+        let rows: Vec<Param> = (0..LINKABLE as u32)
+            .map(|id| {
+                let key: &'static str = Box::leak(format!("setting_{id}").into_boxed_str());
+                range(id, key, key, "A group with a name", (0.0, 24.0, 0.0), "dB")
+            })
+            .collect();
+        let rows: &'static [Param] = Box::leak(rows.into_boxed_slice());
+        let (a, b) = (instance(&WIDE), instance(rows));
+        let uid = met(&a, &b);
+        put(&b, rows, LINKABLE - 1, 12.0);
+        assert!(seen(&a, uid, |one| one.is_whole()
+            && one.values[LINKABLE - 1] == 0.5));
+        let all = a.scope().links.others.all();
+        let one = all.iter().find(|one| one.uid == uid).unwrap();
+        assert!(
+            one.rows
+                .iter()
+                .zip(rows)
+                .all(|(row, own)| row.key == own.key)
+        );
+        assert!(others::lacking(&spec(rows), 0).len() > 1, "in pieces");
+    }
+
+    #[test]
+    fn an_editor_is_told_what_is_new_and_the_whole_of_one_it_lacks() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        assert!(seen(&a, uid, others::Other::is_whole));
+        let links = &a.scope().links;
+        let of = |from: u64| {
+            let (to, news) = links.others.since(from);
+            (to, news.into_iter().find(|one| one.uid == uid))
+        };
+        let (to, whole) = of(0);
+        assert_eq!(whole.unwrap().rows.unwrap().len(), 2);
+        // Nothing has moved: there is nothing to say.
+        links.others.watch(&[uid]);
+        assert_eq!(of(to).1, None);
+        // A move is told without the list.
+        put(&b, &NARROW, 1, 3.0);
+        assert!(seen(&a, uid, |one| (one.values[1] - 0.25).abs() < 1e-6));
+        let (to, moved) = of(to);
+        let moved = moved.unwrap();
+        assert_eq!((moved.rows, moved.values.unwrap().len()), (None, 2));
+        // One that opened since has none of it, and says so.
+        links.others.watch(&[]);
+        assert!(of(to).1.unwrap().rows.is_some());
+    }
+
+    #[test]
+    fn more_than_sixty_four_can_be_open_and_all_know_one_another() {
+        let all: Vec<Instance> = (0..80).map(|_| instance(&NARROW)).collect();
+        let uids: Vec<u64> = all.iter().map(|one| one.scope().links.uid()).collect();
+        for one in [&all[0], &all[79]] {
+            let own = one.scope().links.uid();
+            let knows = |uid: &u64| {
+                let peers = one.scope().links.peers();
+                *uid == own || peers.iter().any(|peer| peer.uid == *uid)
+            };
+            assert!(until(|| uids.iter().all(knows)));
+        }
+    }
+
+    #[test]
+    fn where_a_track_stands_in_the_host_is_told() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        let heard = || {
+            let peers = a.scope().links.peers();
+            peers.into_iter().find(|p| p.uid == uid)?.order
+        };
+        assert_eq!(heard(), None);
+        b.scope().links.set_order(Some(0));
+        assert!(until(|| heard() == Some(0)));
+    }
+
+    #[test]
+    fn the_colour_a_host_has_a_track_in_is_told() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        let heard = || {
+            let peers = a.scope().links.peers();
+            peers.into_iter().find(|p| p.uid == uid)?.colour
+        };
+        assert_eq!(heard(), None);
+        // Black is a colour, and is not none.
+        for rgb in [0xE0_40_7F, 0] {
+            b.scope().links.set_colour(Some(rgb));
+            assert!(until(|| heard() == Some(rgb)));
+        }
+    }
+
+    #[test]
+    fn how_another_sounds_is_told_while_it_is_looked_at() {
+        let (a, b) = (instance(&WIDE), instance(&NARROW));
+        let uid = met(&a, &b);
+        b.scope().set_rate(48_000.0);
+        assert!(seen(&a, uid, others::Other::is_whole));
+        let plays = |level: f32| {
+            for i in 0..crate::SCOPE {
+                let turn = std::f32::consts::TAU * 1000.0 / 48_000.0 * i as f32;
+                b.scope().push(level * turn.sin(), 0.0, 0.0);
+            }
+        };
+        let steps = crate::glance::STEPS;
+        let loudest = |heard: &[f64]| heard.iter().copied().fold(f64::MIN, f64::max);
+        plays(1.0);
+        assert!(seen(&a, uid, |one| one.heard.len() == 2 * steps
+            && loudest(&one.heard[..steps]).abs() <= 1.0
+            && loudest(&one.heard[steps..]) == crate::glance::NOTHING));
+        // And in what is new of it, for a page to draw.
+        let (_, news) = a.scope().links.others.since(0);
+        let one = news.iter().find(|one| one.uid == uid).expect("of it");
+        assert_eq!(one.heard.as_ref().map(Vec::len), Some(2 * steps));
     }
 }

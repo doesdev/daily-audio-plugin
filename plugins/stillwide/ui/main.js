@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, column, listen, readouts, meter, picture,
-  sheet, groups, value, control, choice, foot, follows, h, stillness
+  sheet, groups, value, control, foot, follows, stands, h, stillness
 } from './kit/kit.js'
 import { PHRASE_SECS, WIDEST, hzOfNote, modelPhrase } from './wide.js'
 
@@ -211,18 +211,21 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Lead vocal: long notes open out',
+    tags: ['Voice'],
     values: {
       moving: 0, held: 60, settle: 600, let_go: 150, steady: 70, spread: 9
     }
   },
   {
     name: 'Solo line: tight runs, wide holds',
+    tags: ['Lead'],
     values: {
       moving: 10, held: 85, settle: 350, let_go: 60, steady: 40, spread: 6
     }
   },
   {
     name: 'Slow bloom, smeared wide',
+    tags: ['Slow'],
     values: {
       moving: 0, held: 100, settle: 2500, let_go: 400, spread: 28,
       sides_from: 150
@@ -230,10 +233,12 @@ const PRESETS = [
   },
   {
     name: 'Always a little wide, more when held',
+    tags: ['Gentle'],
     values: { moving: 30, held: 80, settle: 800, rests: 'Held' }
   },
   {
     name: 'A pad opens with the singer',
+    tags: ['Pads', 'Follows'],
     values: { key: 1, moving: 5, held: 90, settle: 500, spread: 18 }
   }
 ]
@@ -283,5 +288,5 @@ mount((ui) => [
         ? value(handle, { ui, bipolar: true })
         : control(handle, { ui })
     }),
-    foot(ui, choice(ui.p.rests, { ui }), follows(ui)))
+    foot(ui, ...stands(ui), follows(ui)))
 ], { presets: PRESETS })

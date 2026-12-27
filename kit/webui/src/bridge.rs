@@ -10,8 +10,10 @@
 //! page: `ready`, `blur`, and a gesture on a setting as `begin`, `set`
 //! and `end`.
 
+use crate::spread::Band;
+use kit::made;
 use kit::send::Stands;
-use kit::{Kind, Param, Spec};
+use kit::{Kind, Param, Rule, Spec};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
@@ -46,6 +48,25 @@ pub fn zoom(text: &str) -> Option<f64> {
     }
     let value = msg.get("value")?.as_f64().filter(|v| v.is_finite())?;
     Some(value.clamp(ZOOMS.0, ZOOMS.1))
+}
+
+/// Whether the page asks for the folder of a person's own themes to be
+/// opened. It never says which folder: only the plugin knows that.
+pub fn opens_themes(text: &str) -> bool {
+    serde_json::from_str::<Value>(text)
+        .is_ok_and(|msg| msg.get("type").and_then(Value::as_str) == Some("themes-open"))
+}
+
+/// Whether the page asks for the whole screen, or to be put back.
+pub fn full(text: &str) -> Option<bool> {
+    let msg: Value = serde_json::from_str(text).ok()?;
+    (msg.get("type")?.as_str()? == "full").then_some(())?;
+    msg.get("on")?.as_bool()
+}
+
+/// Says that the page can have the whole screen, and whether it does.
+pub fn told_full(on: bool) -> String {
+    json!({ "type": "full", "on": on }).to_string()
 }
 
 /// An action from the page, or `None` for anything malformed or aimed
@@ -137,6 +158,12 @@ pub fn hello(spec: &Spec, values: &[f64]) -> String {
     .to_string()
 }
 
+/// What the page before this one left for it (`kit::Steps`), as it
+/// was given.
+pub fn steps(kept: &str) -> String {
+    format!(r#"{{"type":"steps","data":{kept}}}"#)
+}
+
 /// Settings changed outside the page, by automation or the host.
 pub fn state(spec: &Spec, values: &[f64]) -> String {
     json!({
@@ -161,6 +188,42 @@ pub fn meters(spec: &Spec, values: &[f64], at: u64) -> String {
     .to_string()
 }
 
+/// What the meters were before the page was there to be told
+/// (`kit::past`), oldest first: when each was, in ms after the editor
+/// opened, which for these is mostly before it. `None` where nothing
+/// was kept.
+pub fn before(was: &[kit::past::Was], at: u64) -> Option<String> {
+    if was.is_empty() {
+        return None;
+    }
+    let when: Vec<i64> = was.iter().map(|w| at as i64 - i64::from(w.ago)).collect();
+    // As near as a hundredth of a decibel.
+    let near = |v: &f32| (f64::from(*v) * 10_000.0).round() / 10_000.0;
+    let levels: Vec<Vec<f64>> = was
+        .iter()
+        .map(|w| w.meters.iter().map(near).collect())
+        .collect();
+    Some(json!({ "type": "before", "at": when, "levels": levels }).to_string())
+}
+
+/// Where the host's song is, for a page that shows it. `heard` is
+/// whether the host still runs the plugin: one that has stopped doing
+/// so is not playing, whatever it last said.
+pub fn song(now: &kit::song::Now, heard: bool) -> String {
+    json!({
+        "type": "song",
+        "playing": now.playing && heard,
+        "recording": now.recording && heard,
+        "looping": now.looping,
+        "tempo": now.tempo,
+        "beats": now.beats,
+        "bar": now.bar,
+        "bars": now.bars,
+        "signature": now.signature.map(|(top, under)| [top, under]),
+    })
+    .to_string()
+}
+
 /// What the plugin's own side said, for its page: the JSON it gave,
 /// or its words as text if they were not JSON.
 pub fn side(said: &str) -> String {
@@ -180,7 +243,9 @@ pub fn says(words: &[(String, String)]) -> String {
 }
 
 /// Which controller each setting has learned, by the setting's id, and
-/// the id of the one waiting for a controller to be moved.
+/// the id of the one waiting for a controller to be moved, those a
+/// press of theirs turns over, and what a new instance starts with:
+/// by id, a controller and whether it is pressed.
 pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
     let map: serde_json::Map<String, Value> = spec
         .params
@@ -188,18 +253,33 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
         .enumerate()
         .filter_map(|(index, p)| Some((p.id.to_string(), json!(learn.cc(index)?))))
         .collect();
+    let presses: Vec<u32> = (spec.params.iter().enumerate())
+        .filter(|&(index, _)| learn.presses(index))
+        .map(|(_, p)| p.id)
+        .collect();
     let waiting = learn
         .waiting()
         .and_then(|index| spec.params.get(index))
         .map(|p| p.id);
-    json!({ "type": "learn", "waiting": waiting, "map": map }).to_string()
+    let start = |(index, cc): (usize, u8)| {
+        let said = json!([cc & !kit::PRESSES, cc & kit::PRESSES != 0]);
+        Some((spec.params.get(index)?.id.to_string(), said))
+    };
+    let starts: serde_json::Map<String, Value> =
+        learn.starts().into_iter().filter_map(start).collect();
+    json!({
+        "type": "learn", "waiting": waiting, "map": map, "presses": presses, "starts": starts,
+    })
+    .to_string()
 }
 
 /// Linking as the page shows it: this instance's number, the group
 /// of each of its linked settings by id, and every other instance
-/// with the group of each of its settings by key. `keeps` is the ids of
+/// with the group of each of its settings by key. `everywhere` is which
+/// of a person's standing rules hold. `keeps` is the ids of
 /// those whose link keeps its distance, and of a peer whether it knows
-/// of such links. Numbers this large go as text, since a page's numbers
+/// of such links; `alone` is those being moved without the others.
+/// Numbers this large go as text, since a page's numbers
 /// cannot hold them all.
 pub fn links(spec: &Spec, links: &kit::Links) -> String {
     let groups: serde_json::Map<String, Value> = spec
@@ -218,6 +298,13 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         .filter(|(i, _)| kit::link::keeps_distance(links.group(*i)))
         .map(|(_, p)| p.id)
         .collect();
+    let alone: Vec<u32> = spec
+        .params
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| links.is_alone(*i))
+        .map(|(_, p)| p.id)
+        .collect();
     let peers: Vec<Value> = links
         .peers()
         .into_iter()
@@ -232,22 +319,113 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
                 "name": peer.name,
                 "track": peer.track,
                 "keeps": peer.keeps,
+                "called": peer.called,
+                "order": peer.order,
+                "colour": peer.colour.map(|rgb| format!("#{rgb:06x}")),
                 "keys": keys,
             })
         })
         .collect();
+    let rules =
+        Rule::ALL.map(|rule| (rule.name().to_string(), json!(links.everywhere.is_on(rule))));
+    let rules: serde_json::Map<String, Value> = rules.into_iter().collect();
     json!({
         "type": "links",
         "me": links.uid().to_string(),
         "groups": groups,
         "keeps": keeps,
+        "alone": alone,
         "peers": peers,
+        "everywhere": rules,
     })
     .to_string()
 }
 
+// A row of another instance, as `describe` has one of this one's, but
+// that its default is in its own terms.
+fn told_row(row: &kit::look::Row) -> Value {
+    let mut said = json!({
+        "key": row.key,
+        "title": row.title,
+        "group": row.group,
+        "default": row.default,
+        "floor": row.floor,
+    });
+    let more = match row.number() {
+        None => json!({ "kind": "list", "choices": row.choices }),
+        Some(Kind::Range {
+            lo,
+            hi,
+            step,
+            decimals,
+            skew,
+            ..
+        }) => json!({
+            "kind": "range",
+            "lo": lo,
+            "hi": hi,
+            "step": step,
+            "decimals": decimals,
+            "unit": row.unit,
+            "skew": skew,
+        }),
+        Some(Kind::Level) => json!({ "kind": "level" }),
+        Some(_) => json!({ "kind": "fraction" }),
+    };
+    if let (Some(said), Some(more)) = (said.as_object_mut(), more.as_object()) {
+        said.extend(more.clone());
+    }
+    said
+}
+
+/// What is new of the other instances (`kit::others`), for a page that
+/// shows them: of each its number, and of what has changed its rows
+/// (settings, then meters), where each setting stands and what each
+/// meter reads.
+pub fn others(news: &[kit::others::News]) -> String {
+    let list: Vec<Value> = news
+        .iter()
+        .map(|one| {
+            let mut said = json!({ "uid": one.uid.to_string() });
+            if let Some(rows) = &one.rows {
+                let (meters, settings): (Vec<_>, Vec<_>) = rows.iter().partition(|row| row.meter);
+                said["own"] = json!(one.own);
+                said["rows"] = settings.into_iter().map(told_row).collect();
+                said["meters"] = meters.into_iter().map(told_row).collect();
+            }
+            if let Some(values) = &one.values {
+                said["values"] = json!(values);
+            }
+            if let Some(levels) = &one.levels {
+                said["levels"] = json!(levels);
+            }
+            // In two halves, as they are drawn; whole numbers.
+            if let Some(heard) = &one.heard {
+                let whole: Vec<i64> = heard.iter().map(|db| *db as i64).collect();
+                let (came, went) = whole.split_at(whole.len() / 2);
+                said["heard"] = json!([came, went]);
+            }
+            said
+        })
+        .collect();
+    json!({ "type": "others", "list": list }).to_string()
+}
+
 fn named(of: &kit::Named) -> Value {
     json!({ "called": of.name, "track": of.track, "name": of.plugin })
+}
+
+// What a sidechain can take that no plugin sends.
+fn made_here() -> Value {
+    let all = made::all();
+    let words = |ids: &[u64]| ids.iter().map(u64::to_string).collect::<Vec<_>>();
+    json!({
+        "notes": all.notes.to_string(),
+        "lengths": all.lengths,
+        "pulses": all.pulses.iter()
+            .map(|(name, ids)| json!({ "name": name, "ids": words(ids) }))
+            .collect::<Vec<_>>(),
+    })
 }
 
 /// What this instance sends and takes as the page shows it: what it is
@@ -271,6 +449,7 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
                 Stands::Taking => "taking",
             });
             row["late"] = json!((ms * 10.0).round() / 10.0);
+            row["made"] = json!(made::is(one.id));
             row
         })
         .collect();
@@ -293,6 +472,7 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
         "takers": told.taken_by.iter().map(named).collect::<Vec<_>>(),
         "taken": taken,
         "offered": offered,
+        "made": (!told.taken.is_empty()).then(made_here),
     })
     .to_string()
 }
@@ -300,6 +480,21 @@ pub fn sends(told: &kit::send::Told, rate: f32) -> String {
 /// A sample is sent as a whole number of this many to full scale: it
 /// is shorter to write than a fraction, and fine enough to draw.
 pub const SIGNAL_SCALE: f32 = 16384.0;
+
+/// How many samples have clipped: coming in and going out since the
+/// editor opened, and going out before it did. With it how loud the two
+/// are on average (`Scope::averages`).
+#[derive(Clone, Copy, Default)]
+pub struct Clips {
+    pub means: [f32; 2],
+    pub came: u64,
+    pub went: u64,
+    pub shut: u64,
+}
+
+/// How much of each step of pitch is on the sides, the bands under it,
+/// and what was there before a guard, where one works.
+pub type Spread<'a> = (&'a [i32], &'a [Band], Option<&'a [i32]>);
 
 /// The sound itself: the latest samples that came in and went out,
 /// oldest first, at `rate`, each mixed to one channel, and `side`,
@@ -310,9 +505,12 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// alike the left and the right are as the plugin measured it from
 /// every sample (`Scope::alike`), where it has two channels out, with
 /// how far the sound leans to the right, in dB (`Scope::leans`), and
-/// `clipped` how many samples have clipped since the editor opened.
+/// `clipped` how many samples have clipped (`Clips`).
 /// `spread`, when it is given, how much of each step of pitch is on
-/// the sides (`spread::Spread`). `followed`, when it is given, is how
+/// the sides (`spread::Spread`), and with it, for each of its wider
+/// bands, how alike the two sides are and how far they lean
+/// (`Spread::bands`), and `before`, where there is a guard for bass on
+/// the sides at work, how much was on them going into it. `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
 /// same steps, in dB (`Spread::levels`).
 #[allow(clippy::too_many_arguments)]
@@ -323,10 +521,10 @@ pub fn signal(
     output: &[f32],
     apart: &[f32],
     alike: Option<[f32; 2]>,
-    clipped: u64,
-    spread: Option<&[i32]>,
+    clipped: Clips,
+    spread: Option<Spread>,
     followed: Option<&[i32]>,
-    around: &[(&str, [Vec<i32>; 2])],
+    around: &[(&str, Vec<Vec<i32>>)],
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -342,15 +540,21 @@ pub fn signal(
         "input": whole(input),
         "output": whole(output),
         "side": whole(apart),
-        "clipped": clipped,
+        "clipped": clipped.went,
+        "clippedIn": clipped.came,
+        "clippedShut": clipped.shut,
+        "means": clipped.means.map(|db| (db as f64 * 10.0).round() / 10.0),
     });
+    // To a thousandth: finer than either is read.
+    let fine = |both: [f32; 2]| both.map(|v| (v as f64 * 1000.0).round() / 1000.0);
     if let Some(both) = alike {
-        // To a thousandth: finer than either is read.
-        let [alike, leans] = both.map(|v| json!((v as f64 * 1000.0).round() / 1000.0));
-        (told["alike"], told["leans"]) = (alike, leans);
+        let [alike, leans] = fine(both);
+        (told["alike"], told["leans"]) = (json!(alike), json!(leans));
     }
-    if let Some(spread) = spread {
+    if let Some((spread, bands, before)) = spread {
         told["spread"] = json!(spread);
+        told["before"] = json!(before);
+        told["bands"] = bands.iter().map(|band| json!(band.map(fine))).collect();
     }
     if let Some(followed) = followed {
         told["followed"] = json!(followed);
@@ -358,7 +562,7 @@ pub fn signal(
     if !around.is_empty() {
         told["around"] = around
             .iter()
-            .map(|(set, [before, after])| (set.to_string(), json!([before, after])))
+            .map(|(set, ways)| (set.to_string(), json!(ways)))
             .collect::<serde_json::Map<_, _>>()
             .into();
     }
@@ -366,7 +570,7 @@ pub fn signal(
 }
 
 /// The kit's own page, the same for every plugin.
-const KIT: [kit::Asset; 6] = [
+const KIT: [kit::Asset; 8] = [
     (
         "/index.html",
         "text/html",
@@ -382,6 +586,11 @@ const KIT: [kit::Asset; 6] = [
         "text/css",
         include_str!("../../ui/look.css"),
     ),
+    (
+        "/kit/page.css",
+        "text/css",
+        include_str!("../../ui/page.css"),
+    ),
     ("/kit/kit.css", "text/css", include_str!("../../ui/kit.css")),
     (
         "/kit/kit.js",
@@ -392,6 +601,11 @@ const KIT: [kit::Asset; 6] = [
         "/kit/limit.js",
         "text/javascript",
         include_str!("../../ui/limit.js"),
+    ),
+    (
+        "/kit/tone.js",
+        "text/javascript",
+        include_str!("../../ui/tone.js"),
     ),
 ];
 
@@ -457,6 +671,22 @@ mod tests {
         try_out: |_, _| None,
         carries: None,
     };
+
+    #[test]
+    fn a_page_is_told_what_the_meters_were_before_it_and_when() {
+        let was = |ago, meters: &[f32]| kit::past::Was {
+            ago,
+            meters: meters.to_vec(),
+        };
+        let told = before(&[was(1500, &[0.123_456, 1.0]), was(40, &[0.5, 0.0])], 60);
+        let told: serde_json::Value = serde_json::from_str(&told.unwrap()).unwrap();
+        assert_eq!(told["type"], "before");
+        // By the clock the meters go by, on which most of it is less
+        // than nothing: before the editor opened.
+        assert_eq!(told["at"], json!([-1440, 20]));
+        assert_eq!(told["levels"], json!([[0.1235, 1.0], [0.5, 0.0]]));
+        assert_eq!(before(&[], 60), None);
+    }
 
     #[test]
     fn parses_actions_by_host_id() {
@@ -545,6 +775,33 @@ mod tests {
     }
 
     #[test]
+    fn a_page_may_ask_for_the_themes_folder_and_names_no_other() {
+        assert!(opens_themes(r#"{"type":"themes-open"}"#));
+        assert!(opens_themes(
+            r#"{"type":"themes-open","dir":"C:\\elsewhere"}"#
+        ));
+        for text in [r#"{"type":"themes"}"#, "themes-open", "", "[]"] {
+            assert!(!opens_themes(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_page_asks_for_the_whole_screen_and_to_be_put_back() {
+        let cases = [
+            (r#"{"type":"full","on":true}"#, Some(true)),
+            (r#"{"type":"full","on":false}"#, Some(false)),
+            (r#"{"type":"full"}"#, None),
+            (r#"{"type":"full","on":1}"#, None),
+            (r#"{"type":"zoom","on":true}"#, None),
+            ("full", None),
+        ];
+        for (text, want) in cases {
+            assert_eq!(full(text), want, "{text}");
+        }
+        assert_eq!(told_full(true), r#"{"on":true,"type":"full"}"#);
+    }
+
+    #[test]
     fn a_page_may_ask_its_view_to_be_zoomed_and_only_within_reason() {
         let cases = [
             (r#"{"type":"zoom","value":1.25}"#, Some(1.25)),
@@ -567,8 +824,10 @@ mod tests {
             ("/index.html", Some("text/html")),
             ("/kit/kit.js", Some("text/javascript")),
             ("/kit/kit.css", Some("text/css")),
+            ("/kit/page.css", Some("text/css")),
             ("/kit/look.css", Some("text/css")),
             ("/kit/limit.js", Some("text/javascript")),
+            ("/kit/tone.js", Some("text/javascript")),
             ("/kit/fonts.css", Some("text/css")),
             ("/main.js", Some("text/javascript")),
             ("/test.js", None),
@@ -614,5 +873,30 @@ mod tests {
         assert_eq!(said["offered"][0]["called"], "The kick");
         assert_eq!(said["track"], "Bass");
         assert_eq!(said["sending"], false);
+        assert_eq!(said["taken"][0]["made"], false);
+    }
+
+    #[test]
+    fn a_page_with_a_sidechain_is_told_what_can_be_made_for_it() {
+        use kit::send::{Taken, Told};
+        let say = |told: &Told| -> Value { serde_json::from_str(&sends(told, 48_000.0)).unwrap() };
+        assert_eq!(say(&Told::default())["made"], Value::Null);
+        let one = kit::made::all().pulses[3].1[1];
+        let told = Told {
+            taken: vec![Taken {
+                owner: one,
+                id: one,
+                ..Taken::default()
+            }],
+            ..Told::default()
+        };
+        let said = say(&told);
+        assert_eq!(said["taken"][0]["made"], true);
+        let made = &said["made"];
+        assert_eq!(made["notes"], kit::made::NOTES.to_string());
+        assert_eq!(made["lengths"], json!(kit::made::all().lengths));
+        assert_eq!(made["pulses"][3]["name"], "1/4");
+        // Numbers in words, as a sender's are, and the same ones.
+        assert_eq!(made["pulses"][3]["ids"][1], said["taken"][0]["uid"]);
     }
 }

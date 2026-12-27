@@ -14,7 +14,7 @@
 use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Inductor, Need, Oversampled, Smooth,
+    Bend, COIL_FLOOR, CoilBand, CoilKind, CoilShape, Filters, Inductor, Need, Oversampled, Smooth,
     coil_fill, coil_push,
 };
 
@@ -32,6 +32,7 @@ pub const BYPASS: usize = 9;
 pub const OVERSAMPLING: usize = 10;
 pub const RENDER: usize = 11;
 pub const PLAYED: usize = 12;
+pub const FILTERS: usize = 13;
 // Indexes into METERS: the level, how full the core is, then each
 // voice's bend off its key, how loud it rings, how many coils are
 // ringing, and each voice's key.
@@ -363,6 +364,9 @@ struct Settings {
 pub struct WoundBells {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     // Where When rendering and When playing stood when the plugin was
     // last started: what the filters were made for.
     render: usize,
@@ -628,6 +632,7 @@ impl Plugin for WoundBells {
         kit::render_quality(11),
         // 12 to 38 are the meters'.
         kit::play_best(39),
+        kit::filters(40),
     ];
 
     const METERS: &'static [Param] = &[
@@ -674,6 +679,7 @@ impl Plugin for WoundBells {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
             render: 0,
             played: 0,
             bank: Oversampled::new(48_000.0, false, Bank::new(48_000.0)),
@@ -695,20 +701,26 @@ impl Plugin for WoundBells {
     // The steeper filters are later, so where When rendering and When
     // playing stand decides how late it is.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |index: usize| Self::PARAMS[index].plain(settings[index]).round() as usize;
         (self.render, self.played) = (at(RENDER), at(PLAYED));
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |index: usize| Self::PARAMS[index].plain(settings[index]).round() as u32;
-        (at(RENDER) == 0) as u32 + 2 * at(PLAYED)
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * ((at(RENDER) == 0) as u32 + 2 * at(PLAYED)) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         let steep = kit::takes_best(self.render, self.rendering, self.played);
-        self.bank = Oversampled::new(rate, steep, Bank::new(rate));
+        self.bank = Oversampled::new(
+            rate,
+            Filters::of(steep, self.soon && !self.rendering),
+            Bank::new(rate),
+        );
         self.auto_for = None;
         self.voices = [Voice::default(); VOICES];
         self.sustain = false;

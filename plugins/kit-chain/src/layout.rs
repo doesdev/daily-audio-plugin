@@ -8,6 +8,7 @@ use crate::parts::Kind;
 use crate::plan::{LANES, Place, SPLITS, STEPS};
 use crate::worn::Wear;
 use kit_dsp::{BandMix, MOST_BANDS};
+use kit_hold::Format;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -17,11 +18,12 @@ pub const HANDS: usize = 16;
 pub const GRIPS: usize = 32;
 const LONGEST: usize = 200;
 
-/// Which plugin: the name of its file, which is how it is found on
-/// another machine, and what it goes by inside.
+/// Which plugin: the name of its file and the format it is in, which is
+/// how it is found on another machine, and what it goes by inside.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Which {
     pub file: String,
+    pub format: Format,
     pub id: String,
     pub name: String,
     pub maker: String,
@@ -125,10 +127,23 @@ fn read_wear(value: &Value) -> Wear {
     }
 }
 
+/// What a step's id is under. A CLAP's is where it was before there was
+/// another, so that a chain of CLAPs is written as it always was.
+pub fn id_key(format: Format) -> &'static str {
+    match format {
+        Format::Clap => "clap",
+        Format::Vst3 => "vst3",
+    }
+}
+
 fn read_step(value: &Value) -> Option<Step> {
+    let both = [Format::Clap, Format::Vst3];
+    let ids = both.map(|format| (words(value, id_key(format)), format));
+    let (id, format) = ids.into_iter().find(|(id, _)| !id.is_empty())?;
     let which = Which {
         file: words(value, "file"),
-        id: words(value, "clap"),
+        format,
+        id,
         // Ours are `plugin` in a chain, and anybody else's `name`.
         name: match words(value, "plugin") {
             name if name.is_empty() => words(value, "name"),
@@ -138,8 +153,7 @@ fn read_step(value: &Value) -> Option<Step> {
         version: words(value, "version"),
     };
     // One a person described by hand is not one to be held.
-    let is_one = !which.file.is_empty() && !which.id.is_empty();
-    is_one.then(|| Step {
+    (!which.file.is_empty()).then(|| Step {
         key: whole(&value["key"]),
         which,
         wear: read_wear(value),
@@ -187,7 +201,7 @@ fn write_step(step: &Step) -> Value {
         "kind": if ours { "ours" } else { "other" },
         if ours { "plugin" } else { "name" }: which.name,
         "file": which.file,
-        "clap": which.id,
+        id_key(which.format): which.id,
         "maker": which.maker,
         "version": which.version,
         "key": step.key,
@@ -454,5 +468,34 @@ impl Layout {
             }
         });
         places.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // As a song has a step that was kept before there was any format
+    // but the one.
+    const OLDER: &str = r#"{"end":{"kind":"itself"},"form":1,"hands":[],"last":3,"solo":null,"steps":[{"alone":false,"clap":"com.somebody.one","file":"One","hears":0,"key":3,"kind":"other","maker":"Somebody","match":true,"mix":{"at":[1000.0,1000.0,1000.0,1000.0,1000.0],"bands":1,"much":[1.0,1.0,1.0,1.0,1.0,1.0]},"name":"One","on":true,"trim":0.0,"version":"1.0"}]}"#;
+
+    #[test]
+    fn a_chain_from_before_there_were_two_formats_is_read_and_written_as_it_was() {
+        let layout = Layout::parse(OLDER);
+        let step = layout.steps().next().expect("it has one");
+        assert_eq!(step.which.format, Format::Clap);
+        assert_eq!(layout.write().to_string(), OLDER);
+    }
+
+    #[test]
+    fn a_vst3_is_kept_as_one_and_what_has_no_format_we_know_is_passed_by() {
+        let words = OLDER.replace("\"clap\"", "\"vst3\"");
+        let layout = Layout::parse(&words);
+        let step = layout.steps().next().expect("it has one");
+        assert_eq!(step.which.format, Format::Vst3);
+        let words: Value = serde_json::from_str(&words).unwrap();
+        assert_eq!(layout.write(), words);
+        let words = OLDER.replace("\"clap\"", "\"lv2\"");
+        assert_eq!(Layout::parse(&words).steps().count(), 0);
     }
 }

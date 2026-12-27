@@ -6,8 +6,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, MidSide, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
-    RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
+    BandMix, Bands, Delay, Filters, Follow, Match, MidSide, Need, OF_MIDDLE, Oversampled,
+    PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, Tube, TubeShape,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -39,6 +39,10 @@ pub const KEY_OF: usize = 35;
 pub const KEY_FROM: usize = 36;
 pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
+pub const SLOPE: usize = 39;
+pub const SIDES_MAKEUP: usize = 40;
+pub const FILTERS: usize = 41;
+pub const PLAYED: usize = 42;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -84,9 +88,9 @@ pub struct Undertow {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
-    // The corner of the guard for bass on the sides, where a render at
+    // The corner and the slope of the guard for bass on the sides, where a render at
     // its best does it with no turn of phase; nought where not.
-    guard_start: f32,
+    guard_start: (f32, usize),
     matcher: Match,
     follow: Follow,
     // The valve itself, as the tube window sets it, and which of the
@@ -97,6 +101,12 @@ pub struct Undertow {
     tube: Oversampled<Tube>,
     need: Need,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     waiting: [Delay; 3],
     halves: MidSide,
     output: Smooth,
@@ -190,6 +200,10 @@ impl Plugin for Undertow {
         kit::key_from(40),
         kit::key_to(41),
         kit::key_hear(42),
+        kit::sides_slope(43),
+        kit::sides_makeup(44),
+        kit::filters(45),
+        kit::play_best(46),
     ];
 
     // A sidechain: another track can do the pushing.
@@ -217,12 +231,14 @@ impl Plugin for Undertow {
             drive: Smooth::new(1.0, EASE_MS, rate),
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
-            guard_start: 0.0,
+            guard_start: (0.0, 0),
             matcher: Match::new(rate),
             follow: Follow::new(rate),
             tube: Oversampled::new(rate, false, Tube::new(rate)),
             need: Need::new(rate),
             rendering: false,
+            soon: false,
+            played: false,
             waiting: std::array::from_fn(|_| Delay::new(1)),
             halves: MidSide::new(rate),
             output: Smooth::new(1.0, EASE_MS, rate),
@@ -243,19 +259,28 @@ impl Plugin for Undertow {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
         // done with no turn of phase, which costs latency: so it is
         // decided here, from the settings the render starts with.
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
-        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
-        self.guard_start = if best { at(GUARD) } else { 0.0 };
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering)
+            .as_rendered(self.played)
+            .best;
+        self.guard_start = match best {
+            true => (at(GUARD), choice(SLOPE)),
+            false => (0.0, 0),
+        };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -268,12 +293,17 @@ impl Plugin for Undertow {
         self.bands.start(self.band_start);
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
-        self.tube = Oversampled::new(rate, self.rendering, Tube::new(rate));
+        self.tube = Oversampled::new(
+            rate,
+            Filters::of(self.rendering || self.played, self.soon),
+            Tube::new(rate),
+        );
         self.need = Need::new(rate);
         let late = self.tube.delay() + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));
         self.halves = MidSide::new(rate);
-        self.halves.straighten(self.guard_start);
+        let (guard, slope) = self.guard_start;
+        self.halves.straighten(guard, slope);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.lean = 0.0;
@@ -304,14 +334,17 @@ impl Plugin for Undertow {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What pushes is set and left: once a block. Of this sound's
         // own it is the half that Steer names, which is the effect;
         // of a sidechain it is the half that is asked for. Either is
         // followed only between the two pitches.
         let part = match keyed {
-            true => OF_MIDDLE + block.choice(KEY_OF),
+            true => block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             false => OF_MIDDLE,
         };
         self.follow.shape(&block.followed_bands());
@@ -324,7 +357,8 @@ impl Plugin for Undertow {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,

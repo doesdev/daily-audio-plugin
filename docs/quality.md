@@ -17,9 +17,11 @@ A valve or a transformer bends the sound. Bending makes harmonics, and those abo
 
 ## What a person sees
 
-Two settings, in Settings, under the plugin's own tab, of any plugin that bends the sound, under a line that says they are that plugin's own and saved with the project:
+Four settings, in Settings, under the plugin's own tab, of any plugin that bends the sound, under a line that says they are that plugin's own and saved with the project:
 
 - **Oversampling**, while playing: Auto, Off, 2x, 4x, 8x, 16x.
+- **Filters**, while playing: In step, or Least delay for playing it live (`kit::filters`; "The least delay" below).
+- **When playing**: Light, which goes by the two above, or As rendered, which plays what a render at Best gets ("Playing it" below).
 - **When rendering**, to a file: Best, As playing, Off, 2x to 16x.
 - **Keep as default**: For this plugin, or For every DAP plugin. Pressing one does two things at once. Every instance open now that it reaches is set to match, and every instance made from now on starts there. A project saved before keeps what it was saved with.
 
@@ -28,10 +30,29 @@ Two settings, in Settings, under the plugin's own tab, of any plugin that bends 
 ### The oversampler (`kit_dsp::Oversampled`)
 
 - Rates of 2, 4, 8 and 16, each doubling one half-band filter. Every other tap of a half-band is nought, so a doubling costs one sum on the way up and one on the way down.
-- Two sets of filters. When playing, they hold what they stop 80 dB down and the sound is 39 samples late. When rendering they hold it 130 dB down and it is 65 samples late.
+- Three sets of filters. When playing, they hold what they stop 80 dB down and the sound is 39 samples late. When rendering they hold it 130 dB down and it is 65 samples late. The third is for playing with the least delay, 5 samples, and has a section of its own.
 - **The delay is the same whole number of samples at every rate**, Off included. A plugin tells its host that number once for playing and once for rendering, and moving between rates never moves the sound in time. Everything the bend is mixed with waits as long.
 - **Changing rate is not heard.** The new rate runs beside the old until its filters are full, then the two are crossed over 32 samples. At every rate the bend stands at the same moment of the sound, and once the new rate's way up is full the bend itself is handed over there, at the edge of a step. So a core that sums the sound up is neither given a stretch of it twice nor made to miss one, which it would carry for most of a second. The kit's tests change every rate for every other under a transformer, coils, a valve and a ringing tank.
 - A second signal that steers the bend (Undertow's bias) is carried up to the high rate and held back to meet the sound there.
+
+### The least delay (`kit_dsp::Filters::Soon`)
+
+A filter with no turn of phase is late by half its length, and there is no way round that. One with the least delay there is turns the phase of what goes through it, most toward the top. The leaders offer a choice of the two, and with theirs the whole of the bent sound goes through the filter: mixed with a dry sound that has not, half and half, a turn of 60 degrees at 15 kHz is 1.2 dB gone and half a turn at 20 kHz is a hole, with nothing bent at all. The other way out is to send the dry sound through the same filters, and then nothing that goes through the plugin is left alone.
+
+Here neither is needed. Only what the bend adds goes through the filters, and the sound goes round them and waits a whole number of samples, whichever set it is. So a bend that does nothing still gives back the very samples, at every rate, the dry side of a Mix lines up to the sample with the sound inside the wet, and what is turned is only what was added. Each doubling is two chains of all-passes a sample apart, the elliptic half-band, five links for the first and two or three for each after, 80 dB down as the others for playing are. They are late by parts of a sample, and a link before them and one after make that up to a whole one, so that the delay is one number, 5, at every rate and at any sample rate, and a change of rate is handed over at the same moment of the sound as with the others.
+
+How far round what is added comes, at 48 kHz, against the sound:
+
+| | 1 kHz | 2 kHz | 5 kHz | 8 kHz | 10 kHz | 12 kHz | 15 kHz | 20 kHz |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2x | 0 | 0.1 | 1.6 | 7 | 15 | 27 | 59 | 186 |
+| 4x | 0 | 0 | 0.8 | 4 | 10 | 20 | 48 | 170 |
+| 8x | 0 | 0.1 | 1.7 | 8 | 16 | 29 | 64 | 203 |
+| 16x | 0 | 0.1 | 2.3 | 10 | 20 | 35 | 75 | 222 |
+
+It is at its own level to 20 kHz at every rate. What that comes to in the sound: a full tone driven half as far again over a `tanh`, mixed half and half, is within a hundredth of a dB of what the other filters give to 5 kHz, a tenth or so at 10 kHz, about 1 dB off at 15 and 2.8 at 20. At Off nothing is turned at all. What folds is held as far down as with the others for playing, and it costs less than they do: about a third less (`docs/performance.md`).
+
+It is a setting and not the way it always is because it does change the top. It starts at In step, which is what every song made before it has. A render has the time, so it never uses these. Chosen while it plays, the host is asked to start the plugin again, as for anything that moves its delay. The suite holds every plugin that oversamples to all of that (`the_least_delay_is_told_and_the_sound_stays_in_line`).
 
 ### Auto (`kit_dsp::Need`)
 
@@ -53,7 +74,20 @@ A curve as smooth as a valve's makes harmonics that fall away by a steady ratio 
 
 So it was folding and not a difference of steps, and Auto chose 1x. A rate alone could not have mended it: 16 times did not reach the floor. The lag is now worked between the samples (`kit/dsp/src/lag.rs`): where the flux turned and where the lag let go are found on a curve through its samples, and the corner is rounded off over two samples either side. That needs the next two samples, which are guessed at from how the flux has been going. A guess that does not come true leaves a small bump, and is counted as if it folded. At 16 times a steel core sounds as it did: on a loud mix what changed is 108 dB under full scale or more on the whole and 79 at its worst instant. Nickel is the same to the bit, and so is every rate it is given.
 
-**How the rate is chosen for it.** The core counts the jumps it has lately made and how large, and what they fold at each rate follows from that: about 30 dB less for the first doubling and 20 or more for each after. The coils have the same lag, but there it goes into the current, so it makes a corner in the sound and not a jump. They only count theirs; their lag is still worked at the samples, and gains 12 to 14 dB a doubling. Over 640 cores and coils set at random, half of each, the rate chosen was the lowest that would do in 548. Where it was too low the loudest fold was 88 dB down, on a coil; five cores were left out of that, which had not settled enough to be measured.
+**How the rate is chosen for it.** The core counts the jumps it has lately made and how large, and what they fold at each rate follows from that: about 30 dB less for the first doubling and 20 or more for each after. Over 320 cores set at random the rate chosen was mostly the lowest that would do; five were left out of that, which had not settled enough to be measured.
+
+**A coil on steel** has the same lag, but there it goes into the current, and the current is the sound: where the lag lets go the sound turns a corner and does not jump. Since later on 26 December 2026 it is worked between the samples too, by the same code. A coil's lag is fed back round the band, so what is found between the samples is held to a fifth of a step from what the samples alone say: without that a wrong guess on a wild sound rang up without end. A bell of 15 dB, Q 3, on steel with the coil's Size at 100 Hz, in dB:
+
+| | 1x | 2x | 4x | 8x | 16x | Auto |
+| --- | --- | --- | --- | --- | --- | --- |
+| Band at 1 kHz, Drive 30%, a tone at 1,025 Hz, before | -68 | -76 | -93 | -103 | -116 | 8x |
+| now | -83 | -106 | -126 | -140 | -141 | 2x |
+| Band at 5 kHz, full Drive, a tone at 5,025 Hz, before | -47 | -59 | -69 | -82 | -100 | 16x |
+| now | -51 | -83 | -99 | -116 | -135 | 8x |
+| Band at 8 kHz, full Drive, a tone at 6,025 Hz, before | -48 | -59 | -71 | -81 | -91 | 16x |
+| now | -41 | -72 | -90 | -112 | -130 | 8x |
+
+Auto counts a corner rounded off that way for the little it folds, so it asks for half or a quarter of the rate it did. Over 533 coils set at random (bells and shelves, any size, Drive and Iron) the rate chosen was the lowest that would do in 468, higher in 60 and lower in 5, and where it was too low the loudest fold was 82 dB down. At 16 times a coil on steel sounds as it did: what changed is 121 dB under full scale or more on a made mix. On nickel nothing is changed.
 
 What is left between 4 times and 16 on a mix through steel (57 dB down at its worst instant, where the old Auto was 30) is level and timing at the very top and not folding: with the hiss made of harmonics, so that a fold can be told, what folds is at the floor.
 
@@ -71,13 +105,23 @@ So far: a room runs at the host's own rate however high (`Reverb::whole`; Kit Ro
 
 ### Playing it
 
-A render that is better than what was played is a render nobody has heard until it is made. Where the full path is a rate that is no trouble: the Oversampling setting plays at any rate a render takes. Where it is something else, a plugin ships the kit's When playing setting as well (`kit::play_best`, Light or As rendered, Light where it starts, beside When rendering in Settings), and takes the full path whenever `kit::takes_best` says: in a render at Best, and playing or rendering alike at As rendered, so that a render is then what was played. As rendered may be as late and as heavy as it must; the manual says how late and how heavy, measured. Brimful had it first and has since taken both settings to its face, as four depths for Playing and for Rendering with a link between them: the owner judged that what a mastering limiter plays and what it puts in a file is too much of the sound to sit in Settings (`docs/limiter.md`, "On the face"). That is Brimful's own and not the kit's way: a plugin whose full path is a small matter keeps the two settings in Settings. Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ have it that way since 24 December 2026, Kit EQ in its phase panel too, where its When rendering is. Measured, their full paths turned out light enough to play anywhere (`docs/performance.md`, "The full paths, played"). The suite holds every plugin with it to what it says: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played, and the host is asked to start it again when it is moved. Playing keeps its boundaries, and As playing renders what is heard.
+A render that is better than what was played is a render nobody has heard until it is made. So a plugin with a fuller path in a render ships the kit's When playing setting as well (`kit::play_best`, Light or As rendered, Light where it starts, beside When rendering in Settings), and takes the full path whenever `kit::takes_best` says: in a render at Best, and playing or rendering alike at As rendered, so that a render is then what was played. As rendered may be as late and as heavy as it must; the manual says how late and how heavy, measured. Brimful had it first and has since taken both settings to its face, as four depths for Playing and for Rendering with a link between them: the owner judged that what a mastering limiter plays and what it puts in a file is too much of the sound to sit in Settings (`docs/limiter.md`, "On the face"). That is Brimful's own and not the kit's way: a plugin whose full path is a small matter keeps the two settings in Settings. Every plugin that oversamples has it since 27 December 2026. Oversampling plays at any rate a render takes, and until then that was held to be enough, but at 16 times it still played by the filters for playing (80 dB down, 39 samples) and the shorter solve of a valve, and a render at Best has the steeper ones (130 dB, 65 samples) and the whole solve. At As rendered it is the render's own, whatever Oversampling and Filters say, and the page says so on their rows; `Quality::as_rendered` is all a plugin needs for it, with `Filters::of`. Hindsight, Stillroom, Second Wind, Kit Room and Kit EQ have it that way since 24 December 2026, Kit EQ in its phase panel too, where its When rendering is. Measured, their full paths turned out light enough to play anywhere (`docs/performance.md`, "The full paths, played"). The suite holds every plugin with it to what it says: at As rendered it plays what a render at Best gets to the last bit, a render is then what was played, and the host is asked to start it again when it is moved. Playing keeps its boundaries, and As playing renders what is heard.
 
 A plugin with the guard for bass on the sides also does that with no turn of phase in a render at Best, where playing it turns the middle to match the sides (`docs/mid-side.md`). It adds latency to the render, told to the host.
 
 ### Defaults (`kit::defaults`, and linking's `take`)
 
 Two small files beside the presets, one for the plugin and one for every DAP plugin: a setting's key and its value on each line. A new instance reads them when it is made, the plugin's own after the one for all. Saying a default for all takes that setting out of every plugin's own file, so the last thing said is what holds. Instances open now are told over the same loopback channel linking uses.
+
+### Everywhere (`kit::everywhere`)
+
+A default is where an instance starts, and setting one moves the instances there are. A person may instead give a standing word over them all, in Settings: **when rendering, everywhere, Best**, or **while playing, everywhere, Lightest** (no oversampling, and Light where a plugin has When playing), or **delay, everywhere, Least delay** (the soonest filters, and Light where a plugin has When playing, for playing a part live through a finished project). It is put over an instance's own choices only where the sound reads them (`Shared::sounding`), so the host, the page, presets and projects go on having the instance's own, and have it again the moment the word is taken back. The row of a setting it is over says so.
+
+- Lightest never touches a render: one at As playing gets what was chosen for playing.
+- Lightest is the least work and Least delay is the least delay: a plugin that oversamples is as late at Off as at any rate, so the two are given apart, and both may hold. Least delay asks the host to start each plugin again, as choosing it in one does, and never touches a render.
+- It speaks for the kit's own settings of quality. The four depths Brimful, Kit Limiter and Kit Ceiling have on their faces are left alone, since there the choice is one of sound.
+- It is kept as a file that is there or is not beside the defaults, read when an instance is made, and told to those open now as a default is.
+- A test run's instances speak only to their own process (`link::magic`), so that no test can move a plugin open in someone's song.
 
 ## Doubles
 
@@ -128,11 +172,11 @@ It is not a path in doubles from end to end, and the register says so (`doubles`
 
 ## Where it is under
 
-- **No setting has next to no delay.** The leaders' "zero latency" modes use filters that are not the same shape either side of the middle; the kit's are, so even Off is 39 samples late. Next: a minimum-phase set for playing.
+- **The least delay is 5 samples and not none**, Off included, since the delay is the same at every rate and Auto may choose any. And the highest rate is 16 times, where two leaders go to 32.
 - **A sudden brightening is caught a moment late.** Auto takes up a rate at once, but the new rate's filters take about two milliseconds to fill and cross in, and until then the old rate is heard. A render at Best is not affected. Next: look ahead by that much.
 - **The top of the band at 44.1 kHz.** The filters leave everything up to 0.417 of the sample rate alone: 20 kHz at 48 kHz, 18.4 kHz at 44.1 kHz. Above that what the bend adds starts to fall, and what folds lands there too, out of hearing. The sound itself no longer meets the filters at all: only what the bend adds does (`docs/mid-side.md`), so its own level holds to the top.
 - **A hard grid, lifted and driven at the very top of the band** still leaves 80 dB down at 16 times, not 100: the curve has a join in it there that no rate here cures.
-- **Coils on steel in a high band.** A band at 5 kHz and up, on steel and pushed, is given 16 times and still folds 86 to 100 dB down. Wound Bells picks its rate from its settings alone and takes its coils for smooth ones, so on steel its high keys fold more than Auto promises. Next for both: the coil's lag worked between the samples, as the transformer's is.
+- **A rate picked from the settings alone does not know of steel.** Wound Bells picks its rate so, and takes its coils for smooth ones. It was to be told they are steel, and measured first: over 2,000 hard notes at random settings, what folds at the rate it picks was up to 93 dB down where the lag was the cause, and with the lag worked between the samples it is 100 or better everywhere the lag is the cause. A struck coil on steel loses its swing to the lag within a few turns and is then inside its play, where it makes no corner. So nothing is asked for that would not be heard, and its rate and cost are what they were.
 - **A render at Best is not sample for sample what was heard.** It is the same sound with less folded into it, and the editor's row says "Best". As playing is there for whoever wants the two alike.
 - **Only Undertow uses it so far**: it is the one plugin with a valve. The transformer can be run through it and has a test, and no plugin has one yet.
 - Not verified: any of this in a real host. That a host re-reads the lateness when it starts a render is the format's rule, and is what the kit's own test hosts do.

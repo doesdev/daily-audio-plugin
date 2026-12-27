@@ -141,28 +141,34 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'A detuned pad goes round',
+    tags: ['Pads'],
     values: { swing: 80, swell: 0, slowest: 0.25, fastest: 8, reach: 5 }
   },
   {
     name: 'The throb becomes movement',
+    tags: ['Slow'],
     values: { swing: 100, swell: -100, reach: 3 }
   },
   {
     name: 'Twelve strings, top only',
+    tags: ['Guitar', 'Bright'],
     values: { swing: 100, move_from: 500, hold: 120, reach: 4 }
   },
   {
     name: 'Six slow parts, one way',
+    tags: ['Slow'],
     values: {
       swing: 100, parts: '6', way: 'All one way', slowest: 0.1, fastest: 4
     }
   },
   {
     name: 'Hits thrown left and right',
+    tags: ['Drums'],
     values: { swing: 100, hold: 0, reach: 8, fastest: 15 }
   },
   {
     name: 'Another track turns it',
+    tags: ['Follows'],
     values: { key: 1, swing: 100, parts: '12' }
   }
 ]

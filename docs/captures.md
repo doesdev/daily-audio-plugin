@@ -29,9 +29,9 @@ npm run captures -- brief [NAME]     # write what of it may go in the repo
 | `made`, `by`, `note`, `rate`, `frames` | When, with what, what the person wrote, and the sound's rate and length |
 | `points_hz` | The pitches every curve by pitch is read at |
 | `what` | What was looked at: `plugin`, `version`, `clap_id`, `state` (its file), `said_late` in frames, and every setting with its `key`, `title`, `text`, and whether it is `moved` from where it starts |
-| `chain` | Null, or the `steps` in order and where it `end`s. A step of `kind` `ours` has what `what` has, and its `cost` and `louder_db`; one of `kind` `other` is as a person described it. `whole` says the readings are of all of it |
+| `chain` | Null, or the `steps` in order and where it `end`s. A step of `kind` `ours` has what `what` has, and its `cost` and `louder_db`; one of `kind` `other` is as a person described it, or, where a Kit Chain holds it, has all that one of ours has and its `maker`. So does `what`, when that is what was looked at. `whole` says the readings are of all of it |
 | `live` | Read from the music: loudness, true peaks, how late it was heard to be, cost, and `curves` by pitch for each half |
-| `test` | Read from test sounds: `swept`, `tones` with their harmonics and what folds back, `steps` of level, a `burst`, and what it says to silence. `aloud` says whether they were played through the track or to a copy nobody heard |
+| `test` | Read from test sounds: `swept`, `tones` with their harmonics and what folds back, `steps` of level, a `burst`, and what it says to silence. `shapes` is one turn of each steady note as it came out, 128 readings as shares of its height `amp`, with how far the note was turned taken out. `powers` is the bend as the 2nd to the 7th power of the wave, by the pitch that comes out. `pair` is a low and a high note together: `sides` are the ten pitches either side the high one was moved to, `heard` all that came out. `map` (harmonics at eleven levels) and `scan` (all that comes out for each note, with what `folded`) are there only if they were on the glass. `aloud` says whether they were played through the track or to a copy nobody heard |
 | `held` | What was being held against, if anything |
 | `moves` | Each setting moved, from what to what, what that `did`, and the `frame` of the sound it was made at, null where it cannot be placed |
 | `found` | What Kit Introspect made of it: a `kind`, whether it is `wrong` or only worth knowing, and what it `said` |
@@ -47,12 +47,12 @@ npm run captures -- brief [NAME]     # write what of it may go in the repo
 
 A finding can be wrong too. If one is, the reading or its threshold is what wants a test and a fix, in `kit/probe` or in `plugins/kit-introspect/src/found.rs`.
 
-What a replay cannot do: a sidechain is not in a capture, nor are notes or the song's tempo and place, so a plugin that follows any of those comes out otherwise. A whole chain is not run again, since what is not ours cannot be: capture the step by itself.
+What a replay cannot do: a sidechain is not in a capture, nor are notes or the song's tempo and place, so a plugin that follows any of those comes out otherwise. A plugin that is not ours is not run again at all. A whole chain is not run again, since what is not ours cannot be: capture the step by itself.
 
 ## What may leave the computer
 
 A capture has a person's sound in it, the names of their tracks, and pictures of their screen. **None of it is ever committed, attached to an issue or sent anywhere.** This repo is public.
 
-What may be committed is a brief: `npm run captures -- brief` writes one to `ideas/captures`, as a page to read and the readings beside it. It holds only what our plugins say of themselves: which they are, their settings, the readings, the moves and the findings. The parts are named one by one in `scripts/captures.js`, so something new in a capture stays out until it is let in there. The note and the plugins of other makers are a person's own words, so they are left out unless `--words` asks for them, which is for the person to decide. Read a brief before it is committed.
+What may be committed is a brief: `npm run captures -- brief` writes one to `ideas/captures`, as a page to read and the readings beside it. It holds only what our plugins say of themselves: which they are, their settings, the readings, the moves and the findings. The parts are named one by one in `scripts/captures.js`, so something new in a capture stays out until it is let in there. The note is a person's own words, and which plugins of other makers they have is theirs to tell, described or held, so both are left out unless `--words` asks for them, which is for the person to decide. Read a brief before it is committed.
 
 The daily run reads the briefs that are waiting (`docs/daily-run.md`, "Read"). One that has been dealt with is deleted in the pull request that deals with it, and the changelog says what changed.

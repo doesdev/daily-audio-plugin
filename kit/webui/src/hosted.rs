@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offered {
     pub name: String,
+    /// The groups it is in, the outermost first.
+    pub groups: Vec<String>,
     /// Whether it can be chosen now.
     pub can: bool,
     /// Whether it is ticked.
@@ -34,9 +36,9 @@ pub enum Wish {
     Shut,
 }
 
-/// More than this and a menu is no longer one: a host may offer every
-/// controller of every channel.
-pub const MOST: usize = 200;
+/// More than this is not told: room for every controller of every
+/// channel, in the groups a host puts them in, and for what else it has.
+pub const MOST: usize = 3000;
 
 pub fn wish(spec: &Spec, text: &str) -> Option<Wish> {
     let msg: Value = serde_json::from_str(text).ok()?;
@@ -58,7 +60,13 @@ pub fn grant(spec: &Spec, menu: &dyn HostMenu, wish: Wish) -> Option<String> {
         Wish::Items(index) => {
             let mut all = menu.items(index);
             all.truncate(MOST);
-            let row = |one: Offered| json!({ "name": one.name, "can": one.can, "on": one.on });
+            let row = |one: Offered| {
+                let mut row = json!({ "name": one.name, "can": one.can, "on": one.on });
+                if !one.groups.is_empty() {
+                    row["in"] = json!(one.groups);
+                }
+                row
+            };
             let items: Vec<Value> = all.into_iter().map(row).collect();
             let id = spec.params.get(index)?.id;
             Some(json!({ "type": "host-menu", "id": id, "items": items }).to_string())
@@ -74,20 +82,18 @@ pub fn grant(spec: &Spec, menu: &dyn HostMenu, wish: Wish) -> Option<String> {
     }
 }
 
-/// A name inside a group of a host's, on one line. Names come with
-/// marks for a key to press, which mean nothing here.
-pub fn named(groups: &[String], name: &str) -> String {
-    let plain = |words: &str| {
-        words
-            .replace("&&", "\0")
-            .replace('&', "")
-            .replace('\0', "&")
-    };
-    let all = groups.iter().map(String::as_str).chain([name]);
-    all.map(|words| plain(words).trim().to_string())
-        .filter(|words| !words.is_empty())
-        .collect::<Vec<_>>()
-        .join(": ")
+/// A name as it is shown. Names come with marks for a key to press,
+/// which mean nothing here.
+pub fn plain(name: &str) -> String {
+    let name = name.replace("&&", "\0").replace('&', "");
+    name.replace('\0', "&").trim().to_string()
+}
+
+/// The groups something is in, as they are shown: one with no name is
+/// no group to open.
+pub fn within(groups: &[String]) -> Vec<String> {
+    let groups = groups.iter().map(|name| plain(name));
+    groups.filter(|name| !name.is_empty()).collect()
 }
 
 #[cfg(test)]
@@ -105,6 +111,11 @@ mod tests {
             (0..MOST + 5)
                 .map(|n| Offered {
                     name: format!("Lane {n}"),
+                    groups: if n == 3 {
+                        vec!["More".into()]
+                    } else {
+                        Vec::new()
+                    },
                     can: n != 1,
                     on: n == 2,
                 })
@@ -196,15 +207,17 @@ mod tests {
             items[2],
             json!({ "name": "Lane 2", "can": true, "on": true })
         );
+        assert_eq!(items[3]["in"], json!(["More"]));
         assert_eq!(grant(&spec, &menu, Wish::Run(2)), None);
         assert_eq!(grant(&spec, &menu, Wish::Shut), None);
         assert_eq!(*menu.0.borrow(), ["items 1", "run 2", "shut"]);
     }
 
     #[test]
-    fn a_name_says_its_group_and_drops_the_mark_of_a_key() {
-        let group = ["&Controllers ".to_string(), String::new()];
-        assert_eq!(named(&group, "CC &1"), "Controllers: CC 1");
-        assert_eq!(named(&[], "Drums && bass"), "Drums & bass");
+    fn a_name_and_its_groups_drop_the_mark_of_a_key() {
+        let groups = ["&Controllers ".to_string(), String::new()];
+        assert_eq!(within(&groups), ["Controllers"]);
+        assert_eq!(plain("CC &1"), "CC 1");
+        assert_eq!(plain("Drums && bass"), "Drums & bass");
     }
 }

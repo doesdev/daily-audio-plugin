@@ -9,13 +9,15 @@ Kit Ceiling is a level nothing goes past, between the samples either. That is al
 1. Put Kit Ceiling last, or last but for a dither.
 2. Set **Ceiling** to where the sound may reach. -1.0 dB is what streaming services ask for. It opens at 0 dB, full scale, and does nothing to what stays under it but take off the very top, above 20 kHz, which is how it holds between the samples.
 3. If the sound is not yet loud enough, turn up the **Level** knob. With its rings linked it drives harder and brings the ceiling down by as much, so you hear what it does at one loudness. Unlink them to drive harder and keep the ceiling where it is.
-4. If you hear the bass or a held note roughen, lengthen **Release**, or move **Playing** off Light.
+4. If you hear the bass or a held note roughen, turn on **Auto release**, or move **Playing** off Light.
 
 ### The picture
 
 The glass is the last few seconds, newest at the right. The dim columns are the peaks as they come to the ceiling, after the drive, and the solid ones in front of them the same peaks as they go on. The dashed line is the ceiling. Under them **Taken** hangs from its line by as much as each moment went on lower than it came, down to 9 dB, with how much that is now, and at the right the highest true peak since play started. The thin line across it is the most that was taken since you opened the editor, which is also in words beside **Taken**: "1.1 dB at most". Press the words to start again, or tab to them and press Enter or Space. Over it all is where the ceiling is, what it holds by, and how it is held, playing and in a file.
 
-**4 s**, **10 s** and **30 s** at the foot of the glass are how long the picture is. In the longer two each column is the most of a few readings, so nothing brief is lost. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+**4 s**, **10 s**, **30 s** and **All** at the foot of the glass are how long the picture is. All is everything since you opened the editor, and up to two minutes before. In the longer ones each column is the most of a few readings, so nothing brief is lost. The wheel over the picture goes closer to the moment you point at, or further out, and the word beside them, **1x**, looks closer at the levels: 2x, then 4x. The choice changes nothing in the sound and is kept for every plugin of ours with this picture.
+
+In Settings, under **Look**, **Levels drawn** is whether the picture has what came in and what went out, one of them, or only what was taken, and **What was taken** puts away what hangs from the ceiling.
 
 Point at the picture to read a moment of it: it stands still, a line marks the place, and the foot of the glass says how far back it is, how high the peak was as it came and as it went on, and what was taken. Take the pointer off it and it goes on from now. From the keyboard, tab to the picture and use the left and right arrows, with Shift for ten at a time, and up and down for the lane; Escape goes back to now.
 
@@ -38,6 +40,12 @@ Drag a number up or down to change it; hold Shift for fine moves; double-click i
 **Release** is how long the gain takes to come back after a peak, from None to 500 ms. At **None**, where it opens, it comes back as fast as it fell. That keeps the most level, but on a loud held bass the gain moves with every wave of it, which bends it. Longer leaves the bass clean and the sound lower for as long. On a steady 50 Hz tone 3 dB over the ceiling, what is added to it stands 23 dB under it at None, 42 dB under at 100 ms and 54 dB under at 500 ms. It is for Light. Past Light the ceiling's own gain is left with next to nothing to do, and Release with it.
 
 ![Release at 150 ms: what is taken is let go slowly](images/release.png)
+
+**Auto release**, beside it and off as it opens, lets the gain come back by itself, and Release rests while it is on. A lone peak is let go at once, in a few milliseconds. Where the sound keeps the gain down it comes back slowly, up to a fifth of a second, so a held bass stays clean: on the same 50 Hz tone what is added stands 45 dB under it. A strike over a loud passage is let go at once as far as the passage, and slowly from there. It too is for Light.
+
+**Link sides** is how far a peak on one side turns the other down with it. At 100%, where it opens, both sides are always turned down alike and the picture between the speakers holds still. At 0% each is turned down for its own peaks alone, which keeps more of a drum that is off to one side and lets the picture lean away from it for as long as it is held. The ceiling holds on both sides at any setting. Past Light each side is held for itself already, and there is little left for it to do.
+
+![Auto release on, and the sides linked half way](images/auto.png)
 
 ### How it is held
 
@@ -94,9 +102,23 @@ What you hear from Kit Ceiling is not changed. **Send level** is how loud it is 
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Ceiling". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Kit Ceiling's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Kit Ceiling's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Kit Ceiling start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Kit Ceiling alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Kit Ceiling's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

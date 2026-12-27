@@ -38,7 +38,7 @@
 //! It bends the sound, so a plugin runs it through the kit's
 //! oversampler (`docs/quality.md`).
 
-use crate::{Breaks, Coupling, Reach};
+use crate::{Breaking, Breaks, Coupling, Lag, Reach};
 use std::f64::consts::PI;
 
 /// How the coil is set. `size` is in hertz; the rest 0 to 1.
@@ -163,16 +163,15 @@ pub struct Inductor {
     charge: f64,
     // How full the core was at the last sample.
     full: f64,
-    // Where steel's magnetisation has got to, lagging the flux.
+    // Where steel's magnetisation has got to, lagging the flux, and
+    // where that put it at the last sample.
+    steel: Lag,
     lag: f64,
     // The flux as it stood at the last sample, and how far up its
     // curve the core stood, with whatever was beside it.
     at: f64,
     reach: f64,
-    // Which way the magnetisation is being dragged: up, down, or
-    // nought for not. And the corners that starting and stopping has
-    // lately made in the sound.
-    way: f64,
+    // The corners that has lately made in the sound.
     breaks: Breaks,
     // The band and the coil as last set, to be set again at
     // another rate.
@@ -196,11 +195,11 @@ impl Inductor {
             flux: 0.0,
             charge: 0.0,
             full: 0.0,
+            steel: Lag::default(),
             lag: 0.0,
             at: 0.0,
             reach: 0.0,
-            way: 0.0,
-            breaks: Breaks::new(rate),
+            breaks: Breaks::new(rate, Breaking::Corners),
             band: CoilBand::default(),
             coil: CoilShape::default(),
         };
@@ -212,10 +211,10 @@ impl Inductor {
         self.flux = 0.0;
         self.charge = 0.0;
         self.full = 0.0;
+        self.steel = Lag::default();
         self.lag = 0.0;
         self.at = 0.0;
         self.reach = 0.0;
-        self.way = 0.0;
         self.breaks.reset();
         self.coupling.reset();
     }
@@ -268,7 +267,6 @@ impl Inductor {
         self.iron = coil.iron.clamp(0.0, 1.0);
         if self.iron <= 0.0 {
             // Nickel makes none, and is not held to what steel did.
-            self.way = 0.0;
             self.breaks.reset();
         }
     }
@@ -337,7 +335,7 @@ impl Inductor {
         let mut lag = self.lag;
         let mut flux = 0.0;
         let mut current = 0.0;
-        for _ in 0..2 {
+        for settled in [false, true] {
             // How hard the core is to magnetise: once at rest, and
             // one over the floor when full. The current is the flux
             // times that, and what the lag holds back, which opposes
@@ -346,10 +344,21 @@ impl Inductor {
             let hard = (1.0 + (1.0 / floor - 1.0) * full + stiff) / (1.0 + stiff);
             let held = -stiff * lag / (1.0 + stiff);
             let k = self.k + STEEL_LOSS * iron * full;
-            flux =
-                (g * (x - self.charge - (k + g) * held) + self.flux) / (1.0 + g * hard * (k + g));
+            let whole = 1.0 + g * hard * (k + g);
+            flux = (g * (x - self.charge - (k + g) * held) + self.flux) / whole;
+            if iron > 0.0 {
+                // Where it let go between the samples is only looked for
+                // once, and is dear. What that moves the lag by is then
+                // felt by the flux as well: left out, a coil in a high
+                // band folds 15 dB more.
+                let was = lag;
+                lag = match settled {
+                    true => self.steel.bounded(self.at, flux, play),
+                    false => self.steel.about(flux, play),
+                };
+                flux += g * (k + g) * stiff / (1.0 + stiff) * (lag - was) / whole;
+            }
             full = self.fill(flux, beside, around);
-            lag = self.lag.clamp(flux - play, flux + play);
             current = hard * flux - stiff * lag / (1.0 + stiff);
         }
         let across = g * current + self.charge;
@@ -361,21 +370,18 @@ impl Inductor {
         self.full = full;
         if iron > 0.0 {
             self.breaks.ease();
-            let way = match lag == self.lag {
-                true => 0.0,
-                false => (lag - self.lag).signum(),
-            };
-            if way != 0.0 && self.way != way {
+            if let Some((corner, bend)) = self.steel.broke() {
                 // The lag has let go, and is off as fast as the flux
                 // moves: a corner in the current, and so in the sound.
                 // Counted twice over, for what the ring adds to it: a
                 // high band under a busy sound folds more than the
                 // corner alone, by as much as that or a little over.
-                let speed = (flux - self.at) * self.rate;
-                let corner = 2.0 * self.lift * stiff / (1.0 + stiff) * speed;
-                self.breaks.add(0.0, corner * corner);
+                let sound = self.lift.abs() + self.low.abs() * g;
+                let heard = 2.0 * sound * stiff / (1.0 + stiff) * self.rate;
+                let steep = heard * self.rate;
+                self.breaks
+                    .add(corner * heard * heard, bend * steep * steep);
             }
-            self.way = way;
         }
         self.lag = lag;
         self.at = flux;
@@ -431,7 +437,9 @@ impl crate::Bend for Inductor {
     // The band is set again for the new rate; the flux and the
     // charge are the sound's own and stay.
     fn retune(&mut self, rate: f32) {
+        let rate_was = self.rate;
         self.rate = (rate as f64).max(1.0);
+        self.steel.retune(rate_was / self.rate);
         self.coupling.retune(rate);
         self.breaks.retune(rate);
         let (band, coil) = (self.band, self.coil);

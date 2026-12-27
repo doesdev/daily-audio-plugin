@@ -17,10 +17,33 @@ const OVER = 24
 // is under it is on one line.
 const LANE_OVER = 20
 const SHORT = 24
+// The least a step is wide, for its name to be read. A chain of more
+// than there is room for goes on past the glass, and under it is the
+// whole of it, this tall.
+export const LEAST = 108
+export const WHOLE = 26
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 
 // ---- where everything lies
+
+const long = (item) => isSplit(item)
+  ? 0.5 + Math.max(1, ...item.lanes.map(({ steps }) => steps.length))
+  : 1
+const unitsOf = ({ steps }) => steps.reduce((sum, item) => sum + long(item), 0)
+
+// How wide the roads of `chain` are where the glass is `width`.
+export const wideFor = (chain, width) =>
+  Math.max(width, unitsOf(chain) * LEAST)
+
+// Where the glass begins along a road `wide` for `x` to `x + w` to be
+// on it, with some of what is beside them: as little further than
+// `along` as it takes.
+export const alongTo = (along, { x, w }, width, wide) => {
+  const more = LEAST / 3
+  const [least, most] = [x + w + more - width, x - more]
+  return clamp(Math.min(most, Math.max(least, along)), 0, wide - width)
+}
 
 // The roads of `chain` in a box `width` by `height`. `steps` are the
 // boxes of steps, `gaps` where something may be put, `splits` where
@@ -28,11 +51,7 @@ const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v))
 // from one joint to another, `key` the step that lies between them.
 // A joint is `{ after, lane }`.
 export const laid = (chain, width, height) => {
-  const long = (item) => isSplit(item)
-    ? 0.5 + Math.max(1, ...item.lanes.map(({ steps }) => steps.length))
-    : 1
-  const unit = width / Math.max(1, chain.steps.reduce((sum, item) =>
-    sum + long(item), 0))
+  const unit = width / Math.max(1, unitsOf(chain))
   const over = chain.steps.some(isSplit) ? OVER : 0
   const main = { y: over, h: height - over - NAMES, under: NAMES }
   const out = { steps: [], gaps: [], splits: [], runs: [] }
@@ -202,11 +221,20 @@ const ribbon = (ctx, { x, w }, mid, wide) => {
   ctx.fill()
 }
 
+// How much a step does, from nought to one, where it is only a mark:
+// over all the pitches it has any of.
+export const muchOf = (from, to) => {
+  if (!from || !to) return 0
+  const by = between(from, to).map(Math.abs)
+  return clamp(by.reduce((sum, db) => sum + db, 0) / by.length / 6)
+}
+
 // The river of `lay` as `shown` has the joints. `rests` says whether a
 // step is not heard, `held` which is in hand. A stream is as wide as it
 // is loud, and in the stretch of a step it is as bright as that step
-// has made more of it, or as dim as it has taken it away.
-export const flow = (pen, lay, shown, { rests, held }) => {
+// has made more of it, or as dim as it has taken it away. Only what is
+// on the glass is drawn, which begins `along` the road.
+export const flow = (pen, lay, shown, { rests, held, along = 0 }) => {
   const { ctx } = pen
   const top = topOf(shown)
   const first = shown['0:']
@@ -221,6 +249,7 @@ export const flow = (pen, lay, shown, { rests, held }) => {
   lay.runs.forEach((run) => {
     const from = joint(run.from)
     const to = joint(run.to, from)
+    if (run.x > along + pen.width || run.x + run.w < along) return
     const still = from === to || !run.key || rests(run.key)
     const by = still ? null : between(from, to)
     const ends = run.ends ?? run

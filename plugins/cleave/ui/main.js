@@ -201,10 +201,12 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'A voice parted: octave one side, hollow the other',
+    tags: ['Voice', 'Strong'],
     values: { split: 100, valve: 6, glide: 20, iron_drive: 35, mix: 100 }
   },
   {
     name: 'Bass: iron under the note, glass above it',
+    tags: ['Bass', 'Strong'],
     values: {
       split: 80,
       valve: 9,
@@ -216,6 +218,7 @@ const PRESETS = [
   },
   {
     name: 'Lead pushed hard',
+    tags: ['Lead', 'Strong'],
     values: {
       split: 100,
       valve: 18,
@@ -226,10 +229,12 @@ const PRESETS = [
   },
   {
     name: 'A pad parted by the melody',
+    tags: ['Pads'],
     values: { key: 1, split: 100, glide: 60, valve: 3, iron_drive: 25 }
   },
   {
     name: 'A light touch',
+    tags: ['Mix', 'Gentle'],
     values: { split: 35, valve: 0, iron_drive: 15, mix: 60 }
   }
 ]

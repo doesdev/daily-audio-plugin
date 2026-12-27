@@ -28,24 +28,30 @@ export const acrossOf = (hz) =>
 export const hzAt = (across) => FROM * (TO / FROM) ** across
 
 // How many times a second a trail of the tank's swing, read 30 times
-// a second, built past half its most from under a tenth of it. A
+// a second, came up out of a tenth of the one before: each pulse is
+// held to its own height, so a quiet one counts as a loud one does. A
 // swing already up when the trail starts is not a build.
 export const buildsOf = (trail, perSecond = 30) => {
-  const most = Math.max(0, ...trail)
-  if (most < 0.02 || trail.length < 2) return 0
-  const { builds } = trail.reduce(({ builds, up }, v) => (
-    !up && v > 0.5 * most
-      ? { builds: builds + 1, up: true }
-      : up && v < 0.1 * most ? { builds, up: false } : { builds, up }
-  ), { builds: 0, up: true })
+  if (trail.length < 2) return 0
+  const { builds } = trail.reduce(({ builds, top }, v) => {
+    if (top > 0) {
+      return { builds, top: v < 0.1 * top ? 0 : Math.max(top, v) }
+    }
+    return v > 0.02 ? { builds: builds + 1, top: v } : { builds, top }
+  }, { builds: 0, top: Math.max(trail[0], 0.02) })
   return builds / (trail.length / perSecond)
 }
 
-// What the picture says of the pulses, in words.
-export const said = (builds) => {
-  if (builds <= 0) return 'not pulsing: the track holds it, or it rests'
+// What the picture says of the pulses, in words. By a clock one comes
+// each round, if there is anything at its pitch to build from.
+export const said = (builds, timed = false) => {
+  if (builds <= 0) {
+    return timed
+      ? 'not pulsing: too little at its pitch'
+      : 'not pulsing: the track holds it, or it rests'
+  }
   const each = builds >= 10 ? Math.round(builds) : builds.toFixed(1)
-  return `building ${each} times a second`
+  return `building ${each} times a second${timed ? ', in time' : ''}`
 }
 export const saidShort = (builds) => builds <= 0
   ? 'not pulsing'

@@ -82,6 +82,24 @@ impl Stillness {
         self.still as f32
     }
 
+    /// What is held starts to be held again from here: a note struck.
+    pub fn again(&mut self) {
+        self.held_secs = 0.0;
+    }
+
+    /// One sample of something held, or of a rest, for what tells by other
+    /// means than one pitch when it has moved, and says so with `again`.
+    #[inline]
+    pub fn count(&mut self, sounds: bool) -> f32 {
+        match sounds {
+            true => {
+                self.held_secs += 1.0 / self.rate;
+                self.go()
+            }
+            false => self.next(None),
+        }
+    }
+
     /// One sample, with the latest reading: the stillness now.
     #[inline]
     pub fn next(&mut self, read: Option<PitchRead>) -> f32 {
@@ -105,6 +123,11 @@ impl Stillness {
                 _ => return self.still as f32,
             },
         }
+        self.go()
+    }
+
+    #[inline]
+    fn go(&mut self) -> f32 {
         // It grows as the note holds, along a straight line to one
         // over Settle, and falls toward that line over Let go when the
         // note moves, so a new note lets go quickly but not with a

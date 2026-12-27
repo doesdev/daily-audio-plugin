@@ -2,19 +2,22 @@
 //! what the page can ask. Everything that touches a held plugin is
 //! done on the host's own thread, by way of `Hand::on_main`.
 
+use crate::channel;
 use crate::copies::{self, Kept};
 use crate::crew::{Crew, Shop, Stands};
-use crate::layout::{Layout, Which};
+use crate::guests::{choices, shown};
+use crate::layout::{Layout, Which, id_key};
 use crate::missed;
 use crate::river::Eye;
 use crate::stage::{Post, Stage};
 use crate::tripwire::Tripwire;
 use crate::windows::Windows;
 use kit::look::{CHAIN, Copier};
-use kit::{Carries, Common, Hand, Home, Parts, Side};
-use kit_hold::{Held, Library, Refused, Setting, What};
+use kit::{Carries, Common, Hand, Home, Parts, Plugin, Side};
+use kit_hold::{Format, Held, Installed, Library, Refused, Setting, What};
 use serde_json::{Value, json};
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread::JoinHandle;
@@ -44,6 +47,7 @@ pub fn shop() -> Shop {
     Shop {
         folders: kit_hold::folders(),
         wire: home.map(|home| Arc::new(Tripwire::new(home))),
+        songs: kit_webui::songs::dir(),
     }
 }
 
@@ -64,6 +68,8 @@ pub struct Shared {
     pub closed: AtomicBool,
     // The copy that is kept for the next test.
     pub(crate) kept: Home<Kept>,
+    // And of each step that is tried by itself.
+    pub(crate) kept_steps: Home<BTreeMap<u32, Kept>>,
     // Copies someone is using, to be ended here once they are not; and
     // whether anyone is, of one that is such a copy itself.
     used: Mutex<Vec<Arc<Shared>>>,
@@ -91,6 +97,7 @@ impl Shared {
             parked: Mutex::default(),
             closed: AtomicBool::new(false),
             kept: Home::new(Kept::default()),
+            kept_steps: Home::new(BTreeMap::new()),
             used: Mutex::default(),
             over: AtomicBool::new(false),
         }
@@ -103,6 +110,11 @@ impl Shared {
         self.lets_go_of_stage();
         self.windows.with(Windows::clear);
         self.kept.with(Kept::end);
+        let steps = self.kept_steps.with(std::mem::take);
+        steps
+            .into_iter()
+            .flatten()
+            .for_each(|(_, mut kept)| kept.end());
         let used = std::mem::take(&mut *locked(&self.used));
         used.iter().for_each(|copy| copy.end());
         self.crew.with(Crew::clear);
@@ -119,6 +131,8 @@ impl Shared {
 
     fn tend_copies(&self) {
         self.kept.with(Kept::tend);
+        self.kept_steps
+            .with(|steps| steps.values_mut().for_each(Kept::tend));
         let mut done = Vec::new();
         locked(&self.used).retain(|copy| {
             let over = copy.over.load(Ordering::Acquire);
@@ -203,12 +217,15 @@ impl Shared {
 
 /// The side itself. The page says `{open: true}` when it opens and
 /// something at least each second. It says `{chain}`, the whole of it
-/// as it now is; `{pick}`, a file it would have a plugin from; `{list:
-/// true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
+/// as it now is; `{pick, format}`, a file it would have a plugin from;
+/// `{list: true}`; `{settings}` of a step; `{set: {step, id, to}}`; and
 /// `{again}`, a step to be tried once more; `{edit}`, one whose own
 /// editor is to be opened; and `{missed: true}`, to be told what each
-/// step is worth. It is told `laid`, a preset's chain, ready for it to
-/// lay; and `chain`, `there`, `picked`, `settings`,
+/// step is worth; `{songs: true}`, for every channel something is kept
+/// of; and `{channel, past}`, to have one of those, `past` being the
+/// last number the page has given a step. It is told `laid`, a preset's
+/// chain, ready for it to lay; `channels` and `brought`, a channel as a
+/// chain, ready to be put in; and `chain`, `there`, `picked`, `settings`,
 /// `said`, `opened`, `moved`, `missed` and `river`.
 pub struct Keeper {
     shared: Arc<Shared>,
@@ -218,6 +235,7 @@ pub struct Keeper {
     drawn: Option<Instant>,
     said: Arc<Mutex<Option<String>>>,
     eye: Eye,
+    songs: Option<PathBuf>,
     // What would be missed, being found.
     finds: Option<(Arc<AtomicBool>, JoinHandle<()>)>,
 }
@@ -240,7 +258,7 @@ pub const CARRIES: Carries = Carries {
     },
 };
 
-fn read(parts: &Parts) -> (Layout, Vec<(u32, Vec<u8>)>) {
+pub(crate) fn read(parts: &Parts) -> (Layout, Vec<(u32, Vec<u8>)>) {
     let words = parts.get(CHAIN).unwrap_or_default();
     let layout = Layout::parse(&String::from_utf8_lossy(words));
     let state = |key: u32| Some((key, parts.get(&part(key))?.to_vec()));
@@ -260,30 +278,58 @@ fn put_layout(layout: &Layout, hand: &Hand) {
     }
 }
 
+// Whether that is a Kit Chain, in either format.
+pub(crate) fn is_own(id: &str) -> bool {
+    let [a, b, c, d] = crate::KitChain::INFO.vst3_processor;
+    id == OWN_ID || id == format!("{a:08X}{b:08X}{c:08X}{d:08X}")
+}
+
+// What is installed, each name once with the formats it is there in.
+fn there(all: Vec<Installed>) -> Value {
+    let own = |one: &Installed| {
+        one.name.eq_ignore_ascii_case("kit-chain") || one.name.eq_ignore_ascii_case("Kit Chain")
+    };
+    let mut rows: Vec<(String, Vec<&str>)> = Vec::new();
+    for one in all.into_iter().filter(|one| !own(one)) {
+        let format = one.format.name();
+        match rows.iter_mut().find(|(name, _)| *name == one.name) {
+            Some((_, formats)) if formats.contains(&format) => (),
+            Some((_, formats)) => formats.push(format),
+            None => rows.push((one.name, vec![format])),
+        }
+    }
+    let row = |(name, formats)| json!({ "name": name, "formats": formats });
+    let rows: Vec<Value> = rows.into_iter().map(row).collect();
+    json!({ "kind": "there", "all": rows })
+}
+
 // What is in a file, for a person to pick from.
-fn inside(crew: &Crew, name: &str) -> Value {
+pub(crate) fn inside(crew: &Crew, name: &str, format: Format) -> Value {
     let which = Which {
         file: name.to_string(),
+        format,
         ..Which::default()
     };
     let Some(file) = crew.shop().find(&which) else {
         return json!({ "trouble": "It is not on this computer" });
     };
-    let opened = crew.shop().over(name, || Library::open(Path::new(&file)));
+    let opened = crew
+        .shop()
+        .over(name, format, || Library::open(Path::new(&file)));
     let library = match opened {
         Ok(library) => library,
         Err(why) => return json!({ "trouble": why.to_string() }),
     };
     let effects = library.plugins().iter().filter(|one| one.is_effect());
     let all: Vec<Value> = effects
-        .filter(|one| one.id != OWN_ID)
+        .filter(|one| !is_own(&one.id))
         .map(|one| {
             let ours = one.maker == kit::VENDOR;
             json!({
                 "kind": if ours { "ours" } else { "other" },
                 if ours { "plugin" } else { "name" }: one.name,
                 "file": name,
-                "clap": one.id,
+                id_key(format): one.id,
                 "maker": one.maker,
                 "version": one.version,
             })
@@ -295,24 +341,10 @@ fn inside(crew: &Crew, name: &str) -> Value {
     }
 }
 
-// The most a setting has to choose from and be told as a list.
-const CHOICES: f64 = 40.0;
-
-// The words of each step of a setting that has few.
-fn choices(held: &Held, setting: &Setting) -> Option<Vec<String>> {
-    let many = setting.hi - setting.lo;
-    if !setting.stepped || !(1.0..CHOICES).contains(&many) {
-        return None;
-    }
-    let words = |k: usize| held.words(setting.id, setting.lo + k as f64);
-    (0..=many as usize).map(words).collect()
-}
-
 fn settings(crew: &Crew, key: u32) -> Value {
     let rows = crew.with(key, |held| {
         let all = held.settings();
-        let shown = all.iter().filter(|s| !s.hidden && s.can_be_moved);
-        let row = |s: &Setting| {
+        let row = |s: Setting| {
             let at = held.value(s.id).unwrap_or(s.default);
             json!({
                 "id": s.id,
@@ -324,11 +356,13 @@ fn settings(crew: &Crew, key: u32) -> Value {
                 "stepped": s.stepped,
                 "at": at,
                 "words": held.words(s.id, at).unwrap_or_default(),
-                "choices": choices(held, s),
+                "choices": choices(held, &s),
             })
         };
-        let rows: Vec<Value> = shown.take(700).map(row).collect();
-        json!({ "in_all": all.len(), "rows": rows })
+        let rows: Vec<Value> = shown(held).map(row).collect();
+        // Its meters and what it would rather hide are not its settings.
+        let in_all = all.iter().filter(|s| !s.hidden && !s.shows).count();
+        json!({ "in_all": in_all, "rows": rows })
     });
     let mut said = rows.unwrap_or(json!({ "in_all": 0, "rows": [] }));
     said["kind"] = json!("settings");
@@ -367,6 +401,7 @@ fn told(crew: &Crew) -> Value {
 impl Keeper {
     pub fn new(shop: Shop) -> Self {
         Self {
+            songs: shop.songs.clone(),
             shared: Arc::new(Shared::new(shop)),
             asked: Arc::default(),
             page: None,
@@ -436,6 +471,11 @@ impl Side for Keeper {
     }
 
     fn copier(&self, hand: &Hand) -> Option<Copier> {
+        let (shared, main) = (Arc::downgrade(&self.shared), hand.main());
+        let of_step = move |key| copies::copier_of(shared.clone(), main.clone(), key);
+        self.shared
+            .crew
+            .with(|crew| crew.shows_guests(Box::new(of_step)));
         Some(copies::copier(&self.shared, hand))
     }
 
@@ -456,28 +496,35 @@ impl Side for Keeper {
         }
         if said["list"] == true {
             self.with(hand, |crew, hand| {
-                let own = |one: &kit_hold::Installed| {
-                    one.name.eq_ignore_ascii_case("kit-chain")
-                        || one.name.eq_ignore_ascii_case("Kit Chain")
-                };
                 let all = kit_hold::installed(&crew.shop().folders);
-                let names: Vec<String> = all
-                    .into_iter()
-                    .filter(|one| !own(one))
-                    .map(|one| one.name)
-                    .collect();
-                hand.say(&json!({ "kind": "there", "all": names }).to_string());
+                hand.say(&there(all).to_string());
             });
         }
         if let Some(name) = said["pick"].as_str().map(str::to_string) {
             let on = said["for"].clone();
+            let format = match said["format"] == Format::Vst3.name() {
+                true => Format::Vst3,
+                false => Format::Clap,
+            };
             self.with(hand, move |crew, hand| {
-                let mut found = inside(crew, &name);
+                let mut found = inside(crew, &name, format);
                 (found["kind"], found["for"]) = (json!("picked"), on);
                 hand.say(&found.to_string());
             });
         }
         let step = |value: &Value| value.as_u64().and_then(|n| u32::try_from(n).ok());
+        // Read here and not on the host's thread: there may be many.
+        if said["songs"] == true {
+            hand.say(&channel::told(self.songs.as_deref()).to_string());
+        }
+        if let Some(id) = said["channel"].as_str() {
+            let past = step(&said["past"]).unwrap_or(0);
+            if let Some(found) = channel::find(self.songs.as_deref(), id) {
+                self.with(hand, move |crew, hand| {
+                    hand.say(&channel::brought(crew, &found, past).to_string());
+                });
+            }
+        }
         if let Some(key) = step(&said["settings"]) {
             self.with(hand, move |crew, hand| {
                 hand.say(&settings(crew, key).to_string());
@@ -576,8 +623,10 @@ impl Side for Keeper {
                     hand.later(late as u32);
                 }
                 if let Some(words) = crew.made_of() {
+                    hand.host_to(&crew.guests());
                     hand.made_of(&words);
                 }
+                crew.tend_guests();
                 let moved = crew.moved();
                 for key in crew.touched() {
                     if let Some(Ok(state)) = crew.with(key, Held::save)
@@ -623,5 +672,23 @@ impl Drop for Keeper {
             let _ = thread.join();
         }
         self.shared.end();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_chain_is_not_offered_to_a_chain_in_either_format() {
+        let package = env!("CARGO_PKG_NAME");
+        let file = kit::built::library(package, &kit_hold::file_of(package));
+        for format in [Format::Clap, Format::Vst3] {
+            let library = Library::open_as(&file, format).unwrap();
+            let ids: Vec<_> = library.plugins().iter().map(|one| &one.id).collect();
+            assert_eq!(ids.len(), 1, "{format:?}");
+            assert!(ids.iter().all(|id| is_own(id)), "{format:?}: {ids:?}");
+        }
+        assert!(!is_own("dev.kit.chain-step"));
     }
 }

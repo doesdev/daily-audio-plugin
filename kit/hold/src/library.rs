@@ -7,18 +7,14 @@
 //! file that cannot be replaced until the host is closed, which is so
 //! in any host.
 
-use crate::{Held, Refused, text};
-use clap_sys::entry::clap_plugin_entry;
-use clap_sys::factory::plugin_factory::{CLAP_PLUGIN_FACTORY_ID, clap_plugin_factory};
-use clap_sys::plugin::clap_plugin_descriptor;
-use clap_sys::version::clap_version_is_compatible;
-use std::ffi::CString;
+use crate::{Format, Held, Refused, clap, vst3};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// What a plugin is, as its library lists it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Listed {
+    pub format: Format,
     /// What it goes by in a project: never changed by its maker.
     pub id: String,
     pub name: String,
@@ -31,14 +27,25 @@ pub struct Listed {
 impl Listed {
     /// Whether it takes a sound in and gives one out.
     pub fn is_effect(&self) -> bool {
-        self.features.iter().any(|word| word == "audio-effect")
+        let is = |word: &str| self.features.iter().any(|has| has == word);
+        match self.format {
+            Format::Clap => is("audio-effect"),
+            // Some say nothing of what they are, and are effects.
+            Format::Vst3 => is("Fx") || !is("Instrument"),
+        }
     }
+}
+
+enum Inside {
+    Clap(clap::Inside),
+    Vst3(vst3::Inside),
 }
 
 /// An open file of plugins.
 pub struct Library {
     file: PathBuf,
-    factory: *const clap_plugin_factory,
+    format: Format,
+    inside: Inside,
     plugins: Vec<Listed>,
     alone: Option<unsafe extern "C" fn()>,
 }
@@ -75,11 +82,18 @@ unsafe fn load(file: &Path) -> Result<libloading::Library, libloading::Error> {
 impl Library {
     /// Opens a file, or gives the one that is open already. This runs
     /// what is in the file: only for one that was asked for by name.
+    /// What it is opened as goes by its name too.
     pub fn open(file: &Path) -> Result<&'static Self, Refused> {
+        Self::open_as(file, Format::of(file).unwrap_or(Format::Clap))
+    }
+
+    /// The same as one format or the other, whatever it is called: ours
+    /// are both in one library.
+    pub fn open_as(file: &Path, format: Format) -> Result<&'static Self, Refused> {
         let file = std::path::absolute(file).map_err(|_| Refused::Missing)?;
         // Held while it opens, so two that ask at once open it once.
         let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(found) = open.iter().find(|one| one.file == file) {
+        if let Some(found) = open.iter().find(|one| one.is(&file, format)) {
             return Ok(found);
         }
         if !file.exists() {
@@ -87,36 +101,49 @@ impl Library {
         }
 
         let why = |e: libloading::Error| Refused::NotALibrary(e.to_string());
-        let library = unsafe { load(&file) }.map_err(why)?;
-        let entry = unsafe { library.get::<*const clap_plugin_entry>(b"clap_entry\0") }
-            .ok()
-            .and_then(|entry| unsafe { entry.as_ref() })
-            .ok_or(Refused::NotAPlugin)?;
-        if !clap_version_is_compatible(entry.clap_version) {
+        let inner = match format {
+            Format::Clap => file.clone(),
+            Format::Vst3 => vst3::inner(&file)?,
+        };
+        let library = unsafe { load(&inner) }.map_err(why)?;
+        let is_one = match format {
+            Format::Clap => clap::Inside::is_in(&library),
+            Format::Vst3 => vst3::Inside::is_in(&library),
+        };
+        if !is_one {
             return Err(Refused::NotAPlugin);
         }
         let alone = unsafe { library.get::<unsafe extern "C" fn()>(b"dap_alone\0") }
             .ok()
             .map(|f| *f);
         // From here its own code runs, and it stays.
-        std::mem::forget(library);
-
-        let path = CString::new(file.to_string_lossy().as_bytes()).unwrap_or_default();
-        let init = entry.init.ok_or(Refused::NotAPlugin)?;
-        if !unsafe { init(path.as_ptr()) } {
-            return Err(Refused::WouldNotStart);
-        }
-        let get = entry.get_factory.ok_or(Refused::NotAPlugin)?;
-        let factory = unsafe { get(CLAP_PLUGIN_FACTORY_ID.as_ptr()) } as *const clap_plugin_factory;
-        let plugins = unsafe { listed(factory) }.ok_or(Refused::NotAPlugin)?;
+        let library: &'static libloading::Library = Box::leak(Box::new(library));
+        let (inside, plugins) = match format {
+            Format::Clap => {
+                let inside = clap::Inside::open(library, &inner)?;
+                let listed = inside.listed();
+                (Inside::Clap(inside), listed)
+            }
+            Format::Vst3 => {
+                let inside = vst3::Inside::open(library, &inner, alone.is_some())?;
+                let listed = inside.listed();
+                (Inside::Vst3(inside), listed)
+            }
+        };
+        let plugins = plugins.ok_or(Refused::NotAPlugin)?;
         let made: &'static Self = Box::leak(Box::new(Self {
             file,
-            factory,
+            format,
+            inside,
             plugins,
             alone,
         }));
         open.push(made);
         Ok(made)
+    }
+
+    fn is(&self, file: &Path, format: Format) -> bool {
+        self.file == file && self.format == format
     }
 
     pub fn file(&self) -> &Path {
@@ -145,7 +172,10 @@ impl Library {
         self.made(id, false)
     }
 
-    /// The same as a copy of one there already is (`Held::copy_of`).
+    /// The same as a copy of one there already is, which it stands in for
+    /// or is tried in place of: one of ours then says nothing to the
+    /// others and sends them no sound. Another maker's knows no
+    /// difference.
     pub fn copy(&self, id: &str) -> Result<Held, Refused> {
         self.made(id, true)
     }
@@ -154,47 +184,9 @@ impl Library {
         if !self.plugins.iter().any(|one| one.id == id) {
             return Err(Refused::Unknown);
         }
-        let id = CString::new(id).map_err(|_| Refused::Unknown)?;
-        let create = unsafe { &*self.factory }
-            .create_plugin
-            .ok_or(Refused::NotAPlugin)?;
-        let make = |host| unsafe { create(self.factory, host, id.as_ptr()) };
-        match copy {
-            true => Held::copy_of(make),
-            false => Held::of(make),
-        }
-    }
-}
-
-unsafe fn listed(factory: *const clap_plugin_factory) -> Option<Vec<Listed>> {
-    let functions = unsafe { factory.as_ref() }?;
-    let (count, get) = (
-        functions.get_plugin_count?,
-        functions.get_plugin_descriptor?,
-    );
-    let all: Vec<Listed> = (0..unsafe { count(factory) })
-        .filter_map(|k| unsafe { get(factory, k).as_ref() })
-        .map(|one| unsafe { said(one) })
-        .filter(|one| !one.id.is_empty())
-        .collect();
-    (!all.is_empty()).then_some(all)
-}
-
-unsafe fn said(one: &clap_plugin_descriptor) -> Listed {
-    let mut features = Vec::new();
-    let mut at = one.features;
-    // A list that ends at the first null.
-    while !at.is_null() && !unsafe { *at }.is_null() {
-        features.push(unsafe { text(*at) });
-        at = unsafe { at.add(1) };
-    }
-    unsafe {
-        Listed {
-            id: text(one.id),
-            name: text(one.name),
-            maker: text(one.vendor),
-            version: text(one.version),
-            features,
+        match &self.inside {
+            Inside::Clap(inside) => inside.make(id, copy).map(Held::new),
+            Inside::Vst3(inside) => inside.make(id, copy).map(Held::new),
         }
     }
 }

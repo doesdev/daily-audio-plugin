@@ -218,35 +218,46 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Eighths in the chord', values: {} },
+  {
+    name: 'Eighths in the chord',
+    tags: ['Rhythm', 'Keys'],
+    values: {}
+  },
   {
     name: 'Hardly moved',
+    tags: ['Gentle'],
     values: { beats: 'Nearest', meet: 75, tone: 40, attack: 400, release: 2400 }
   },
   {
     name: 'Left, right, left',
+    tags: ['Wide', 'Rhythm'],
     values: { apart: 100, meet: 90, beats: '1/4', tone: 35 }
   },
   {
     name: 'Off the beat',
+    tags: ['Rhythm'],
     values: { lands: 50, beats: '1/4', meet: 100, apart: 0, tone: 55 }
   },
   {
     name: 'Each twice as fast',
+    tags: ['Quick'],
     values: { beats: '1/2', above: 'Double', reach: 30, meet: 85 }
   },
   {
     name: 'Triplets from note to note',
+    tags: ['Rhythm'],
     values: {
       beats: '1/8T', against: 'The note below', reach: 35, meet: 80
     }
   },
   {
     name: 'One key is enough',
+    tags: ['Quick'],
     values: { twin: 100, beats: '1/8', reach: 50, tone: 62, apart: 50 }
   },
   {
     name: 'Slow drone',
+    tags: ['Slow'],
     values: {
       beats: '1/1',
       twin: 60,

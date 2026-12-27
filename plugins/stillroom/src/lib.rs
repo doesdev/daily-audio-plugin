@@ -10,8 +10,8 @@ use kit::{
     joined, list, meter, range,
 };
 use kit_dsp::{
-    BandMix, Bands, Eq, EqBand, Follow, Match, OF_MIDDLE, Pitch, PitchRead, Predelay, REST_HELD,
-    REST_KEEP, REST_MOVING, Reverb, Room, STILL_SURE, Smooth,
+    BandMix, Bands, Eq, EqBand, Follow, Match, OF_MIDDLE, Predelay, REST_HELD, REST_KEEP,
+    REST_MOVING, Reverb, Room, Smooth, StillPitch,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -35,6 +35,8 @@ pub const BANDS: usize = 15;
 pub const RENDER: usize = 303;
 // When playing: Light, or As rendered, the render's full path played.
 pub const PLAYED: usize = 304;
+pub const HEARS: usize = 305;
+pub const STRUCK: usize = 306;
 pub const KEY_OF: usize = 27;
 pub const KEY_FROM: usize = 28;
 pub const KEY_TO: usize = 29;
@@ -61,7 +63,6 @@ pub const MOVED_AFTER: usize = MOVED_BEFORE + EQ_EACH;
 pub const KEEP: usize = REST_KEEP;
 pub const AS_HELD: usize = REST_HELD;
 pub const AS_MOVING: usize = REST_MOVING;
-pub use kit_dsp::Stillness;
 
 /// The decays a person can set, shortest and longest, in seconds.
 pub const SHORTEST: f32 = 0.2;
@@ -107,9 +108,6 @@ fn every(rate: f32) -> usize {
 
 // How fast a moved setting is followed, in ms.
 const EASE_MS: f32 = 20.0;
-
-// A reading less sure than this is no note.
-const SURE: f32 = STILL_SURE;
 
 /// How much louder a held room is than a moving one, as a power of
 /// the ratio of their decays. A room's tail carries energy in
@@ -235,12 +233,17 @@ const fn after() -> [Param; EQ_SETTINGS] {
 }
 // And last, what a render gets and what playing gets, each after every
 // setting that shipped before it, so none of theirs moves.
-static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 2] = joined(
+static ALL: [Param; EQ_BEFORE + 2 * EQ_SETTINGS + 4] = joined(
     joined::<EQ_BEFORE, { 2 * EQ_SETTINGS }, { EQ_BEFORE + 2 * EQ_SETTINGS }>(
         OWN,
         joined::<EQ_SETTINGS, EQ_SETTINGS, { 2 * EQ_SETTINGS }>(before(), after()),
     ),
-    [kit::render_best(36), kit::play_best(37)],
+    [
+        kit::render_best(36),
+        kit::play_best(37),
+        kit::hears(60),
+        kit::struck(61),
+    ],
 );
 static METERS: [Param; 5 + 2 * EQ_EACH] = joined(
     [
@@ -279,8 +282,7 @@ pub struct Stillroom {
     output: Smooth,
     feed: Smooth,
     follow: Follow,
-    pitch: Pitch,
-    stillness: Stillness,
+    still: StillPitch,
     reverb: Reverb,
     // What is let into the room and what is let out of it, and their
     // bands as they stood when the plugin was last started.
@@ -292,8 +294,6 @@ pub struct Stillroom {
     // the readings' spacing.
     since: usize,
     every: usize,
-    // The latest reading, for the Note meter.
-    reading: Option<PitchRead>,
     // The room as last set: its decay, and its size, Dark and Wander,
     // or none, to have it set on the next sample.
     decay: f32,
@@ -354,8 +354,7 @@ impl Plugin for Stillroom {
             output: Smooth::new(1.0, EASE_MS, rate),
             feed: Smooth::new(1.0, EASE_MS, rate),
             follow: Follow::new(rate),
-            pitch: Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
-            stillness: Stillness::new(rate),
+            still: StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
             rendering: false,
             render: 0,
             played: 0,
@@ -366,7 +365,6 @@ impl Plugin for Stillroom {
             predelay: Predelay::new(48_000.0),
             since: 0,
             every: every(rate),
-            reading: None,
             decay: 0.8,
             shape: None,
             tail_secs: 15.0,
@@ -414,8 +412,7 @@ impl Plugin for Stillroom {
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.feed = Smooth::new(feed(at(MOVING)), EASE_MS, rate);
         self.follow = Follow::new(rate);
-        self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
-        self.stillness = Stillness::new(rate);
+        self.still = StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
         self.reverb = match kit::takes_best(self.render, self.rendering, self.played) {
             true => Reverb::whole(rate),
             false => Reverb::new(rate),
@@ -434,7 +431,6 @@ impl Plugin for Stillroom {
         self.predelay = Predelay::new(rate);
         self.since = 0;
         self.every = every(rate);
-        self.reading = None;
         self.decay = at(MOVING);
         self.shape = None;
     }
@@ -442,14 +438,12 @@ impl Plugin for Stillroom {
     fn reset(&mut self) {
         self.bands.reset();
         self.follow.reset();
-        self.pitch.reset();
-        self.stillness.reset();
+        self.still.reset();
         self.reverb.reset();
         self.before.reset();
         self.after.reset();
         self.predelay.reset();
         self.since = 0;
-        self.reading = None;
         self.shape = None;
     }
 
@@ -475,16 +469,17 @@ impl Plugin for Stillroom {
         // What is listened to is set and left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            OF_MIDDLE + block.choice(KEY_OF),
+            block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
-        self.stillness.set(
+        self.still.set(
             block.value(SETTLE),
             block.value(LET_GO),
             block.value(STEADY),
             block.choice(RESTS),
         );
+        self.still.listen(block.choice(HEARS), block.choice(STRUCK));
         let (moving, held) = (block.value(MOVING), block.value(HELD));
         let dark = block.value(DARK) / 100.0;
         let size = block.value(SIZE) / 100.0;
@@ -510,8 +505,7 @@ impl Plugin for Stillroom {
                 false => self.follow.next(ins[0], ins[1]),
             };
             block.follow(i, listened.raw);
-            self.reading = self.pitch.next(listened.one);
-            let still = self.stillness.next(self.reading);
+            let still = self.still.next(listened.one);
             // The room is set again on a count of samples, half way
             // between two readings.
             let decay = decay_at(moving, held, still);
@@ -568,11 +562,11 @@ impl Plugin for Stillroom {
         }
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(loudest));
-        block.meter(STILL, self.stillness.get() as f64);
+        block.meter(STILL, self.still.get() as f64);
         block.meter(
             NOTE,
-            self.reading
-                .filter(|r| r.sure >= SURE)
+            self.still
+                .pitch()
                 .map_or(0.0, |r| note_fraction(r.hz) as f64),
         );
         block.meter(ROOM, room_fraction(self.decay) as f64);

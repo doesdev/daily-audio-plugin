@@ -10,11 +10,14 @@ publish.workspace = true
 [dependencies]
 clap-sys = "0.5"
 libloading = "0.8"
+vst3 = "0.3"
 
 [dev-dependencies]
 kit = { workspace = true }
 kit-clap = { workspace = true }
 kit-test = { workspace = true }
+kit-vst3 = { workspace = true }
+vst3 = "0.3"
 
 # A plugin in a file of its own, for the tests to open.
 [[example]]

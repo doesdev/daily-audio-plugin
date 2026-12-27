@@ -6,11 +6,15 @@
 mod common;
 
 use common::{BLOCK, Looker, RATE, Seat, plays};
-use kit::{Block, Info, Param, Plugin, Role, Runner, Spec};
+use kit::look::{Guest, GuestIs, GuestSetting, Trial, Tried};
+use kit::{Block, Info, Param, Plugin, Role, Runner, Spec, Wants};
 use kit_introspect::KitIntrospect;
 use kit_test::signals;
 use serde_json::{Value, json};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 /// Turns it up or down, and can bend it.
 struct Louder;
@@ -216,6 +220,261 @@ fn what_it_says_of_another_is_what_that_one_does() {
     );
 }
 
+// Kit Introspect, looking at one that is on `track` and is run by
+// `run`, once all of the tests are in.
+fn looks_at(
+    looker: &mut Looker,
+    at: &mut usize,
+    uid: &str,
+    run: &mut impl FnMut(usize, &mut [Vec<f32>; 2]),
+) {
+    plays(looker, at, &mut *run, |l| {
+        let all = l.told("who")["all"].as_array().cloned();
+        all.is_some_and(|all| all.iter().any(|one| one["uid"] == uid))
+    });
+    looker.tells(json!({ "look": uid }));
+    plays(looker, at, &mut *run, |l| {
+        l.told("live")["told"] == true
+            && l.told("test")["now"].is_null()
+            && l.told("test")["swept"].is_array()
+    });
+}
+
+#[test]
+fn a_bend_is_shown_as_a_shape_as_powers_by_level_and_note_by_note() {
+    let mut other = Seat::<Louder>::new("Drums");
+    other.set(BEND, 1.0);
+    let uid = other.uid();
+    let mut looker = Looker::new();
+    looker.seat.set(kit_introspect::TEST_LEVEL, -6.0);
+    let mut at = 0;
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| other.run(at, sound);
+    looks_at(&mut looker, &mut at, &uid, &mut run);
+
+    // It takes x and gives x - x^3, at every height of the wave.
+    let test = looker.told("test");
+    let shape = test["shapes"]
+        .as_array()
+        .and_then(|all| all.iter().find(|one| number(&one["hz"]) > 900.0))
+        .expect("a note at 1 kHz");
+    let amp = number(&shape["amp"]);
+    let out = shape["out"].as_array().unwrap();
+    for (i, share) in out.iter().enumerate() {
+        let x = amp * (i as f64 / out.len() as f64 * std::f64::consts::TAU).sin();
+        let want = x - x.powi(3);
+        assert!((number(share) * amp - want).abs() < 2e-4, "{i}: {share}");
+    }
+    // Which is one power, the third, as strong at every pitch.
+    let first = 1.0 - 0.75 * amp * amp;
+    let want = 20.0 * (amp * amp / first).log10();
+    let powers = &test["powers"];
+    let middle = |line: &Value| number(&line.as_array().unwrap()[130]);
+    assert!(
+        (middle(&powers[1]) - want).abs() < 0.6,
+        "{} {want}",
+        powers[1]
+    );
+    assert!(middle(&powers[0]) < -60.0, "{}", powers[0]);
+
+    // What takes longest has not been run: nobody is looking at it.
+    assert_eq!(looker.told("deep")["map"], json!([]));
+    looker.tells(json!({ "deep": "map" }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("deep")["map"]
+            .as_array()
+            .is_some_and(|all| all.len() == 11)
+    });
+    for level in looker.told("deep")["map"].as_array().unwrap() {
+        let amp = 10f64.powf(number(&level["level_db"]) / 20.0);
+        let third = 20.0 * (0.25 * amp * amp / (1.0 - 0.75 * amp * amp)).log10();
+        let read = number(&level["harmonics"][1].as_array().unwrap()[30]);
+        // The softest are under what a sound in singles can tell.
+        if third > -90.0 {
+            assert!((read - third).abs() < 1.5, "at {amp}: {read} {third}");
+        }
+    }
+
+    looker.tells(json!({ "deep": "scan" }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("deep")["scan"]
+            .as_array()
+            .is_some_and(|all| all.len() > 60)
+    });
+    let scan = looker.told("deep")["scan"].as_array().unwrap();
+    // The third of nine thousand is past the top of this rate.
+    let folds = |note: &&Value| !note["folded"].as_array().unwrap().is_empty();
+    assert!(scan.iter().filter(folds).count() > 5);
+    assert!(
+        scan.iter()
+            .filter(folds)
+            .all(|note| number(&note["hz"]) > 8000.0)
+    );
+}
+
+#[test]
+fn how_much_a_low_note_moves_a_high_one_is_told_with_every_pitch_it_moves_it_to() {
+    let mut other = Seat::<Louder>::new("Drums");
+    other.set(BEND, 1.0);
+    let uid = other.uid();
+    let mut looker = Looker::new();
+    looker.seat.set(kit_introspect::TEST_LEVEL, -6.0);
+    let mut at = 0;
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| other.run(at, sound);
+    looks_at(&mut looker, &mut at, &uid, &mut run);
+    let pair = &looker.told("test")["pair"];
+    let sides = pair["sides"].as_array().expect("either side of it");
+    assert_eq!(sides.len(), 20);
+    // Cubed, two of the low one go with the high one and no other
+    // number of them: 0.75 a^2, against 1 less 1.5 a^2 and 0.75 b^2.
+    let (low, high) = (0.8 * 0.501_187, 0.2 * 0.501_187);
+    let want = 0.75 * low * low / (1.0 - 1.5 * low * low - 0.75 * high * high);
+    let want = 20.0 * f64::log10(want);
+    for (i, db) in sides.iter().enumerate() {
+        match i == 8 || i == 11 {
+            true => assert!((number(db) - want).abs() < 0.2, "{i}: {db} {want}"),
+            false => assert!(number(db) < -80.0, "{i}: {db}"),
+        }
+    }
+    let both = want + 20.0 * 2f64.sqrt().log10();
+    assert!((number(&pair["high_hz"]) - 7000.0).abs() < 5.0);
+    assert!((number(&looker.told("test")["pair_db"]) - both).abs() < 0.2);
+}
+
+// A file as the page hands it over, in as many pieces.
+fn hands_over(looker: &Looker, name: &str, sound: &[Vec<f32>; 2], pieces: usize) {
+    let frames = sound[0].len();
+    looker.tells(json!({
+        "mine": { "name": name, "rate": RATE, "frames": frames, "from": 1.0, "of": 30.0 },
+        "reads_mine": true
+    }));
+    for from in (0..frames).step_by(frames.div_ceil(pieces)) {
+        let to = (from + frames.div_ceil(pieces)).min(frames);
+        let bytes: Vec<u8> = (from..to)
+            .flat_map(|i| [sound[0][i].to_le_bytes(), sound[1][i].to_le_bytes()].concat())
+            .collect();
+        looker.tells(json!({ "mine_part": kit_probe::pictures::packed(&bytes) }));
+    }
+}
+
+// Loud in the first half, quiet in the second, and like nothing that
+// is played.
+fn own_sound() -> [Vec<f32>; 2] {
+    let noise = signals::white(RATE, 3.0);
+    let side = |from: usize| {
+        let long = RATE as usize;
+        let level = |i: usize| if i < long / 2 { 0.5 } else { 0.05 };
+        (0..long).map(|i| noise[from + i] * level(i)).collect()
+    };
+    [side(0), side(RATE as usize)]
+}
+
+#[test]
+fn a_sound_of_ones_own_is_tried_on_a_copy_read_as_the_music_is_and_never_heard() {
+    let mut other = Seat::<Louder>::new("Drums");
+    other.set(DB, 6.0);
+    let uid = other.uid();
+    let mut looker = Looker::new();
+    let mut at = 0;
+    // The music is noise at a fifth, twice as loud once it has been
+    // through: with the file heard it would be more.
+    let mut loudest = 0.0f32;
+    {
+        let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| {
+            other.run(at, sound);
+            loudest = sound[0].iter().fold(loudest, |m, x| m.max(x.abs()));
+        };
+        looks_at(&mut looker, &mut at, &uid, &mut run);
+        assert_eq!(looker.told("live")["mine"], false);
+        hands_over(&looker, "loop.wav", &own_sound(), 7);
+        plays(&mut looker, &mut at, &mut run, |l| {
+            l.told("live")["mine"] == true && l.told("mine")["read"] == true
+        });
+    }
+    assert!(loudest < 0.41, "{loudest}");
+    let said = &looker.told("mine")["mine"];
+    assert_eq!(said["name"], "loop.wav");
+    assert_eq!((&said["from"], &said["long"]), (&json!(1.0), &json!(1.0)));
+
+    // Its curve, its levels from end to end, its wave and how loud it
+    // is are of the file, though the music goes on.
+    let live = looker.told("live");
+    assert_eq!(live["told"], true);
+    assert!(over_all(&live["curves"][0]["gain"], 6.0, 0.05));
+    let louder = number(&live["loudness"][1]) - number(&live["loudness"][0]);
+    assert!((louder - 6.0).abs() < 0.1, "{louder}");
+    looker.seat.set(kit_introspect::VIEW, 1.0);
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| other.run(at, sound);
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("live")["levels"].is_array()
+    });
+    let levels = looker.told("live")["levels"].as_array().unwrap().clone();
+    assert_eq!(levels.len(), 100);
+    let fell = number(&levels[20][0]) - number(&levels[80][0]);
+    assert!((fell - 20.0).abs() < 1.5, "{fell}");
+
+    // A setting that moves has it tried again, and let go it is the
+    // music that is read.
+    other.set(DB, -3.0);
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| other.run(at, sound);
+    plays(&mut looker, &mut at, &mut run, |l| {
+        let live = l.told("live");
+        let louder = number(&live["loudness"][1]) - number(&live["loudness"][0]);
+        live["mine"] == true && (louder + 3.0).abs() < 0.1
+    });
+    looker.seat.set(kit_introspect::VIEW, 0.0);
+    looker.tells(json!({ "reads_mine": false }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("live")["mine"] == false && l.told("live")["curves"].is_array()
+    });
+    looker.tells(json!({ "mine": null }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("mine")["mine"].is_null()
+    });
+}
+
+#[test]
+fn a_sound_of_ones_own_is_never_played_for_all_to_hear() {
+    // A chain that can only be tested out loud, and one that was.
+    let mut head = Seat::<Head>::new("Bus");
+    let chain = json!({ "form": 1, "end": { "kind": "here" }, "steps": [
+        { "kind": "other", "name": "Somebody's delay" }
+    ] });
+    head.keep
+        .put(kit::look::CHAIN, chain.to_string().as_bytes());
+    let uid = head.uid();
+    let mut looker = Looker::new();
+    looker.seat.set(kit_introspect::TEST_LEVEL, -30.0);
+    let mut at = 0;
+    let own = own_sound();
+    let mut loudest = 0.0f32;
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| {
+        head.run(at, sound);
+        loudest = sound[0].iter().fold(loudest, |m, x| m.max(x.abs()));
+    };
+    plays(&mut looker, &mut at, &mut run, |l| {
+        let all = l.told("who")["all"].as_array().cloned();
+        all.is_some_and(|all| all.iter().any(|one| one["uid"] == uid.as_str()))
+    });
+    looker.tells(json!({ "look": uid }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("live")["told"] == true
+    });
+    hands_over(&looker, "loop.wav", &own, 1);
+    looker.tells(json!({ "do": "aloud" }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.told("test")["now"].is_null() && l.told("test")["burst"].is_object()
+    });
+    // Given again once Kit Send is there to play one.
+    hands_over(&looker, "loop.wav", &own, 1);
+    let until = std::time::Instant::now() + Duration::from_secs(2);
+    plays(&mut looker, &mut at, &mut run, |_| {
+        std::time::Instant::now() > until
+    });
+    assert_eq!(looker.told("mine")["read"], false);
+    // The music is at a fifth and the tests under it. The file is not.
+    assert!(loudest < 0.21, "{loudest}");
+}
+
 #[test]
 fn a_chain_with_another_makers_in_it_is_read_between_its_ends_and_tested_out_loud() {
     let (mut head, mut ours) = (Seat::<Head>::new("Bus"), Seat::<Louder>::new("Bus"));
@@ -226,6 +485,7 @@ fn a_chain_with_another_makers_in_it_is_read_between_its_ends_and_tested_out_lou
     ] });
     head.keep
         .put(kit::look::CHAIN, chain.to_string().as_bytes());
+    let uid = head.uid();
     let mut looker = Looker::new();
     looker.seat.set(kit_introspect::TEST_LEVEL, -20.0);
     let mut at = 0;
@@ -239,13 +499,11 @@ fn a_chain_with_another_makers_in_it_is_read_between_its_ends_and_tested_out_lou
             *sound = held.drain(..BLOCK).collect();
         }
     };
-    let bus = |l: &Looker| {
-        let all = l.told("who")["all"].as_array().cloned().unwrap_or_default();
-        let head = all.iter().find(|one| one["plugin"] == "Head");
-        head.map(|one| one["uid"].clone())
-    };
-    plays(&mut looker, &mut at, &mut run, |l| bus(l).is_some());
-    let uid = bus(&looker).unwrap();
+    // By its own number: other tests have one on a bus too.
+    plays(&mut looker, &mut at, &mut run, |l| {
+        let all = l.told("who")["all"].as_array().cloned();
+        all.is_some_and(|all| all.iter().any(|one| one["uid"] == uid.as_str()))
+    });
     looker.tells(json!({ "look": uid }));
 
     plays(&mut looker, &mut at, &mut run, |l| {
@@ -317,6 +575,218 @@ fn a_chain_of_nothing_but_ours_is_tested_with_nobody_hearing_it() {
         over_all(&test["swept"][0]["gain"], -4.0, 0.05),
         "{}",
         test["swept"][0]["gain"]
+    );
+}
+
+/// One that holds another maker's plugin, which halves the sound where
+/// its one setting is half way, and says so of it as Kit Chain does.
+struct Holds {
+    seat: Seat<Louder>,
+    guest: Arc<Guest>,
+    is: GuestIs,
+    at: f64,
+}
+
+impl Holds {
+    fn new(track: &str) -> Self {
+        let guest = Guest::new(Arc::new(|trial: &Trial, _: &AtomicBool| {
+            let much = trial.values[0] as f32;
+            Some(Tried {
+                sound: trial
+                    .sound
+                    .clone()
+                    .map(|ch| ch.iter().map(|x| x * much).collect()),
+                late: 0,
+                took: Duration::from_micros(40),
+            })
+        }));
+        let seat = Seat::<Louder>::new(track);
+        let chain = json!({ "form": 1, "end": { "kind": "itself" }, "steps": [{
+            "kind": "other", "name": "Old Faithful", "maker": "Somebody",
+            "uid": guest.uid().to_string(), "key": 3,
+        }] });
+        seat.keep
+            .put(kit::look::CHAIN, chain.to_string().as_bytes());
+        seat.shared
+            .scope()
+            .looks
+            .host_to(std::slice::from_ref(&guest));
+        let is = GuestIs {
+            name: "Old Faithful".into(),
+            maker: "Somebody".into(),
+            version: "3.1".into(),
+            known_by: "com.somebody.faithful".into(),
+            kept_as: 3,
+            wide: [2, 2],
+            settings: vec![GuestSetting {
+                key: "40".into(),
+                title: "Much".into(),
+                hi: 1.0,
+                words: vec![(0.5, "half of it".into()), (0.25, "a quarter".into())],
+                ..GuestSetting::default()
+            }],
+            ..GuestIs::default()
+        };
+        Self {
+            seat,
+            guest,
+            is,
+            at: 0.5,
+        }
+    }
+
+    fn run(&mut self, at: usize, sound: &mut [Vec<f32>; 2]) {
+        self.seat.run(at, sound);
+        let settings = [self.at];
+        self.guest
+            .tend(&self.is, &settings, RATE, || b"its own".to_vec());
+        let came = sound.clone();
+        let much = self.at as f32;
+        sound.iter_mut().flatten().for_each(|x| *x *= much);
+        let took = Duration::from_micros(107);
+        self.guest.write(
+            RATE,
+            Some(at as i64),
+            0,
+            took,
+            [&came[0], &came[1]],
+            [&sound[0], &sound[1]],
+        );
+    }
+
+    // Has `looker` look at what it holds, by way of the chain.
+    fn picked(&mut self, looker: &mut Looker, at: &mut usize) {
+        let holder = self.seat.uid();
+        plays(
+            looker,
+            at,
+            |at, sound| self.run(at, sound),
+            |l| {
+                let all = l.told("who")["all"].as_array().cloned();
+                all.is_some_and(|all| all.iter().any(|one| one["uid"] == holder.as_str()))
+            },
+        );
+        looker.tells(json!({ "look": holder }));
+        let there = |l: &mut Looker| l.told("chain")["steps"][0]["here"] == true;
+        plays(looker, at, |at, sound| self.run(at, sound), there);
+        let step = looker.told("chain")["steps"][0]["uid"].clone();
+        assert_eq!(step, self.guest.uid().to_string());
+        looker.tells(json!({ "look": step, "of": holder }));
+    }
+}
+
+#[test]
+fn one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is() {
+    let mut chain = Holds::new("Bass");
+    let mut looker = Looker::new();
+    let mut at = 0;
+    chain.picked(&mut looker, &mut at);
+    let read = |l: &mut Looker| {
+        l.told("who")["stands"] == "on"
+            && l.told("live")["told"] == true
+            && l.told("test")["now"].is_null()
+            && l.told("test")["blocks"]
+                .as_array()
+                .is_some_and(|all| all.len() == 7)
+            && number(&l.told("chain")["steps"][0]["cost"]) > 0.0
+    };
+    plays(&mut looker, &mut at, |at, sound| chain.run(at, sound), read);
+    let who = looker.told("who");
+    assert_eq!(who["picked"]["label"], "Old Faithful on Bass");
+    assert_eq!(who["picked"]["maker"], "Somebody");
+    assert_eq!(
+        (&who["silent"], &who["whole"]),
+        (&json!(true), &json!(false))
+    );
+    let set = &who["picked"]["settings"][0];
+    assert_eq!(
+        (&set["title"], &set["text"]),
+        (&json!("Much"), &json!("half of it"))
+    );
+    let gain = &looker.told("live")["curves"][0]["gain"];
+    assert!(over_all(gain, -6.02, 0.1), "{gain}");
+    // What it costs, as it plays and in a test: 107 of the 10667
+    // microseconds there are.
+    let step = &looker.told("chain")["steps"][0];
+    assert!((number(&step["cost"]) - 0.01).abs() < 0.001, "{step}");
+    assert!((number(&step["louder"]) + 6.0).abs() < 0.2, "{step}");
+    let test = looker.told("test");
+    assert_eq!(test["aloud"], false);
+    let gain = &test["swept"][0]["gain"];
+    assert!(over_all(gain, -6.02, 0.05), "{gain}");
+
+    chain.at = 0.25;
+    let moved = |l: &mut Looker| l.told("moves")["moves"][0]["did"].is_object();
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| chain.run(at, sound),
+        moved,
+    );
+    let one = &looker.told("moves")["moves"][0];
+    assert_eq!(
+        (&one["who"], &one["from_text"], &one["to_text"]),
+        (
+            &json!("Old Faithful"),
+            &json!("half of it"),
+            &json!("a quarter")
+        )
+    );
+    assert!(
+        (number(&one["did"]["louder_db"]) + 6.0).abs() < 0.1,
+        "{one}"
+    );
+
+    // Another has the project open: the number it is looked at by is
+    // not what it was.
+    let kept = looker.seat.keep.get("looking").expect("what was picked");
+    let kept = String::from_utf8(kept).unwrap();
+    assert!(kept.contains("Old Faithful"), "{kept}");
+    drop((looker, chain));
+    let mut again = Holds::new("Bass");
+    let mut picked: Value = serde_json::from_str(&kept).unwrap();
+    picked["of"]["uid"] = json!(again.seat.uid());
+    let mut looker = Looker::opened(&picked.to_string());
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| again.run(at, sound),
+        |l| l.told("who")["stands"] == "on",
+    );
+}
+
+#[test]
+fn only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it() {
+    let mut chain = Holds::new("Drums");
+    let mut looker = Looker::new();
+    let mut at = 0;
+    chain.picked(&mut looker, &mut at);
+    let on = |l: &mut Looker| l.told("who")["stands"] == "on";
+    plays(&mut looker, &mut at, |at, sound| chain.run(at, sound), on);
+    for (as_loud, wants) in [(true, Wants::AsLoud), (false, Wants::AsItIs)] {
+        looker.tells(json!({ "differs": true, "as_loud": as_loud }));
+        let guest = chain.guest.clone();
+        plays(
+            &mut looker,
+            &mut at,
+            |at, sound| chain.run(at, sound),
+            |_| guest.differs() == Some(wants),
+        );
+    }
+    // All of a chain that holds its own is one place to do it.
+    looker.tells(json!({ "look": chain.seat.uid(), "differs": true, "as_loud": true }));
+    let quiet = std::cell::Cell::new(false);
+    plays(
+        &mut looker,
+        &mut at,
+        |at, sound| {
+            chain.seat.run(at, sound);
+            quiet.set(sound[0].iter().all(|x| x.abs() < 1e-4));
+        },
+        |l| {
+            l.tells(json!({ "differs": true, "as_loud": true }));
+            l.told("chain")["whole"] == true && quiet.get()
+        },
     );
 }
 
@@ -412,5 +882,32 @@ fn a_capture_holds_all_that_was_there_and_can_be_run_again() {
     );
     let summary = std::fs::read_to_string(dir.join("summary.md")).unwrap();
     assert!(summary.contains("- Gain: 12.00 dB (`gain`)"), "{summary}");
+
+    // One of another maker's that is held is in it as what it is, with
+    // what it would save, so nobody takes it for one of ours.
+    let mut chain = Holds::new("Bass");
+    drop((looker, other));
+    let mut looker = Looker::new();
+    chain.picked(&mut looker, &mut at);
+    let mut run = |at: usize, sound: &mut [Vec<f32>; 2]| chain.run(at, sound);
+    plays(&mut looker, &mut at, &mut run, |l| settled(l));
+    looker.tells(json!({ "do": "capture", "note": "" }));
+    plays(&mut looker, &mut at, &mut run, |l| {
+        l.said.contains_key("captured")
+    });
+    let dir = PathBuf::from(looker.told("captured")["folder"].as_str().unwrap());
+    let text = std::fs::read_to_string(dir.join("capture.json")).unwrap();
+    let said: Value = serde_json::from_str(&text).unwrap();
+    let step = &said["chain"]["steps"][0];
+    for one in [&said["what"], step] {
+        assert_eq!(one["maker"], "Somebody", "{one}");
+        assert_eq!(one["settings"][0]["text"], "half of it");
+        let state = std::fs::read(dir.join(one["state"].as_str().unwrap())).unwrap();
+        assert_eq!(state, b"its own");
+    }
+    assert_eq!(
+        (&step["kind"], &step["name"]),
+        (&json!("other"), &json!("Old Faithful"))
+    );
     std::fs::remove_dir_all(home).unwrap();
 }

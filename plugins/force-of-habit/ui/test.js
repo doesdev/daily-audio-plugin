@@ -3,7 +3,7 @@
 
 import test from 'mvt'
 import {
-  COLUMNS, columnsOf, gainDb, modelled, movedSaid, said
+  COLUMNS, columnsOf, gainDb, hitsOf, modelled, movedSaid, said, slipSaid
 } from './round.js'
 
 const near = (a, b, by = 1e-9) => Math.abs(a - b) <= by
@@ -57,4 +57,18 @@ test('what it is doing is said in words', (assert) => {
   assert.is(movedSaid(-4.25), 'Down 4.3 dB')
   assert.is(movedSaid(2), 'Up 2.0 dB')
   assert.is(movedSaid(0.04), 'As usual')
+})
+
+test('how early or late the last hit came is said in words', (assert) => {
+  const told = { hits: [[0.5, 9.5], [0, -4], [0.75, null], [0.9, 1]] }
+  const hits = (place) => hitsOf(told, place)
+  assert.deepEqual(hits(0.6).map(({ at, reached }) => [at, reached]),
+    [[0, true], [0.5, true], [0.9, false]])
+  assert.is(slipSaid(hits(0.1)), '4 ms early')
+  assert.is(slipSaid(hits(0.6)), '10 ms late')
+  assert.is(slipSaid(hits(0.95)), null)
+  // One from before there was any such thing to tell.
+  assert.is(slipSaid(hitsOf({}, 1)), null)
+  assert.is(movedSaid(-4.25, '10 ms late'), 'Down 4.3 dB, 10 ms late')
+  assert.is(movedSaid(0, '10 ms late'), '10 ms late')
 })

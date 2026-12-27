@@ -9,8 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Coupling, Delay, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE,
-    Oversampled, Smooth, Transformer, pole,
+    BandMix, Bands, Bend, Coupling, Delay, Filters, Follow, IronShape, Match, MidSide, Need,
+    OF_MIDDLE, Oversampled, Smooth, Transformer, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -42,6 +42,10 @@ pub const KEY_OF: usize = 35;
 pub const KEY_FROM: usize = 36;
 pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
+pub const SLOPE: usize = 39;
+pub const SIDES_MAKEUP: usize = 40;
+pub const FILTERS: usize = 41;
+pub const PLAYED: usize = 42;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -161,15 +165,21 @@ pub struct Ironside {
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
     band_start: BandMix,
-    // The corner of the guard for bass on the sides, where a render at
+    // The corner and the slope of the guard for bass on the sides, where a render at
     // its best does it with no turn of phase; nought where not.
-    guard_start: f32,
+    guard_start: (f32, usize),
     output: Smooth,
     gain_in: Smooth,
     matcher: Match,
     follow: Follow,
     halves: MidSide,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // The middle's own core, heard, and the same core again read by
     // the sides' winding at the plain rate.
     heard: Oversampled<Transformer>,
@@ -269,6 +279,10 @@ impl Plugin for Ironside {
         kit::key_from(39),
         kit::key_to(40),
         kit::key_hear(41),
+        kit::sides_slope(42),
+        kit::sides_makeup(43),
+        kit::filters(44),
+        kit::play_best(45),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -291,13 +305,15 @@ impl Plugin for Ironside {
             rate,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
-            guard_start: 0.0,
+            guard_start: (0.0, 0),
             output: Smooth::new(1.0, EASE_MS, rate),
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             follow: Follow::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
+            soon: false,
+            played: false,
             heard: Oversampled::new(rate, false, Transformer::new(rate)),
             core: Transformer::new(rate),
             choke: Oversampled::new(rate, false, Choke::new(rate)),
@@ -320,19 +336,28 @@ impl Plugin for Ironside {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
         // done with no turn of phase, which costs latency: so it is
         // decided here, from the settings the render starts with.
         let choice = |i: usize| Self::PARAMS[i].plain(settings[i]).round() as usize;
-        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering).best;
-        self.guard_start = if best { at(GUARD) } else { 0.0 };
+        let best = quality(choice(OVERSAMPLING), choice(RENDER), self.rendering)
+            .as_rendered(self.played)
+            .best;
+        self.guard_start = match best {
+            true => (at(GUARD), choice(SLOPE)),
+            false => (0.0, 0),
+        };
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -345,10 +370,19 @@ impl Plugin for Ironside {
         self.matcher = Match::new(rate);
         self.follow = Follow::new(rate);
         self.halves = MidSide::new(rate);
-        self.halves.straighten(self.guard_start);
-        self.heard = Oversampled::new(rate, self.rendering, Transformer::new(rate));
+        let (guard, slope) = self.guard_start;
+        self.halves.straighten(guard, slope);
+        self.heard = Oversampled::new(
+            rate,
+            Filters::of(self.rendering || self.played, self.soon),
+            Transformer::new(rate),
+        );
         self.core = Transformer::new(rate);
-        self.choke = Oversampled::new(rate, self.rendering, Choke::new(rate));
+        self.choke = Oversampled::new(
+            rate,
+            Filters::of(self.rendering || self.played, self.soon),
+            Choke::new(rate),
+        );
         self.needs = [Need::new(rate); 2];
         let late = self.heard.delay() + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));
@@ -383,12 +417,15 @@ impl Plugin for Ironside {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let keyed = block.on(KEY);
         // What fills the core is set and left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            OF_MIDDLE + block.choice(KEY_OF),
+            block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
@@ -397,7 +434,8 @@ impl Plugin for Ironside {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         // The core is set once a block from the transformer window:
         // it is the same core heard on the middle and read by the
         // sides' winding.

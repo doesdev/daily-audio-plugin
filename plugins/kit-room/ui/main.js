@@ -207,27 +207,36 @@ const times = (...secs) =>
   Object.fromEntries(TIMES.map(([key], i) => [key, secs[i]]))
 
 const PRESETS = [
-  { name: 'A hall', values: { size: 100, ...times(2.6, 2.2, 2, 1.6, 0.8) } },
+  {
+    name: 'A hall',
+    tags: ['Large'],
+    values: { size: 100, ...times(2.6, 2.2, 2, 1.6, 0.8) }
+  },
   {
     name: 'A small bright room',
+    tags: ['Small', 'Bright'],
     values: { size: 40, ...times(0.5, 0.6, 0.6, 0.6, 0.5) }
   },
   {
     name: 'A plate, more or less',
+    tags: ['Bright'],
     values: { size: 60, wander: 30, ...times(1.2, 1.8, 2.2, 2.2, 1.4) }
   },
   {
     name: 'Long and dark',
+    tags: ['Large', 'Dark'],
     values: { size: 160, predelay: 25, ...times(5, 4, 3, 1.2, 0.5) }
   },
   {
     name: 'A stone church',
+    tags: ['Large', 'Dark'],
     values: {
       size: 200, wander: 70, predelay: 45, ...times(7, 6, 5, 3, 1.2)
     }
   },
   {
     name: 'Only the top rings',
+    tags: ['Bright', 'Effect'],
     values: { size: 80, ...times(0.3, 0.4, 1, 3, 4) }
   }
 ]

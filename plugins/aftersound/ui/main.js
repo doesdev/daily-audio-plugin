@@ -173,18 +173,22 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Grand unison',
+    tags: ['Keys', 'Wide'],
     values: { prompt: 0.6, after: 7, mistune: 0.5, strike: 0, bright: 60 }
   },
   {
     name: 'Wide and slow',
+    tags: ['Pads', 'Slow'],
     values: { prompt: 0.3, after: 25, mistune: 0.4, release: 1.5 }
   },
   {
     name: 'Beating pair',
+    tags: ['Rhythm'],
     values: { prompt: 1.2, after: 9, mistune: 2.5, bright: 70 }
   },
   {
     name: 'Felt, off centre',
+    tags: ['Bass', 'Subtle'],
     values: { prompt: 0.8, mistune: 0.3, strike: 60, bright: 25 }
   }
 ]

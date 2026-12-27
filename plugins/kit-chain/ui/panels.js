@@ -2,9 +2,11 @@
 // put in, the settings of a step in its own words, and the Hands.
 
 import {
-  drawer, ownFind, ownHandle, ownList, ownOptions, ownRow, tellSide
+  ago, drawer, ownFind, ownHandle, ownList, ownOptions, ownRow, tellSide
 } from './kit/kit.js'
-import { HANDS, gripped, itemOf, letGo, nameOf } from './chain.js'
+import {
+  HANDS, channelsOf, gripped, itemOf, letGo, nameOf, onChannel
+} from './chain.js'
 
 const has = (text, words) => words.toLowerCase().split(/\s+/)
   .every((word) => text.toLowerCase().includes(word))
@@ -16,15 +18,21 @@ const closeOn = (el) => el.closest('.kit-drawer')?.querySelector('.kit-done')
 
 // Opens the list of what is installed, and has `take(plugin)` called
 // with the one that is picked. A file may hold several, and what is in
-// it is not known until it has been asked.
-export const adder = (ui, take) => {
-  const seen = { all: null, find: '', asked: '', inside: null, trouble: '' }
+// it is not known until it has been asked. One that is there in both
+// formats is one row: they are the same plugin, and the CLAP is taken
+// unless the other is asked for. The other page of it has the channels
+// of every song there is anything kept of, and `bring(channel)` is
+// called with the one that is picked.
+export const adder = (ui, take, bring) => {
+  const fresh = { find: '', asked: '', format: '', inside: null, trouble: '', came: '' }
+  const seen = { all: null, channels: null, song: '', ...fresh }
   let again = () => {}
   const close = () => closeOn(document.querySelector('.kit-drawer .kit-done') ??
     document.body)
-  const pick = (name) => {
-    Object.assign(seen, { asked: name, trouble: '' })
-    tellSide({ pick: name, for: name })
+  const askedFor = () => `${seen.format} ${seen.asked}`
+  const pick = (name, format) => {
+    Object.assign(seen, { asked: name, format, trouble: '' })
+    tellSide({ pick: name, format, for: askedFor() })
     again()
   }
   const use = (one) => {
@@ -36,18 +44,19 @@ export const adder = (ui, take) => {
       ...ownOptions([['Back', false, () => {
         seen.inside = null
         again()
-      }]])),
+      }, 'The list of every plugin again.']])),
     ownList(seen.inside.map((one) => [
       nameOf(one), one.maker, false, () => use(one)
     ]), { label: seen.asked })
   ]
   const all = () => {
-    const found = (seen.all ?? []).filter((name) => has(name, seen.find))
+    const found = (seen.all ?? []).filter(({ name, formats }) =>
+      has(`${name} ${formats.join(' ')}`, seen.find))
     const none = !seen.all
       ? 'Looking for what is installed'
       : seen.all.length
         ? `No plugin here goes by "${seen.find.trim()}"`
-        : 'No CLAP plugin is installed on this computer'
+        : 'No CLAP or VST3 is installed on this computer'
     return [
       ownFind('Find a plugin', {
         said: () => seen.find,
@@ -56,9 +65,42 @@ export const adder = (ui, take) => {
           again()
         }
       }),
-      ownList(found.map((name) => [
-        name, name === seen.asked && seen.trouble, false, () => pick(name)
-      ]), { label: 'Plugins', empty: none })
+      ownList(found.map(({ name, formats: [first, ...others] }) => [
+        name,
+        name === seen.asked && seen.trouble,
+        false,
+        () => pick(name, first),
+        [first, ...others].join(', '),
+        others.map((format) => [`Use the ${format}`, () => pick(name, format)])
+      ]), {
+        label: 'Plugins', empty: none, favourites: ui.favourites('plugins')
+      })
+    ]
+  }
+  const channels = () => {
+    const none = !seen.channels
+      ? 'Looking for what your songs used'
+      : seen.channels.length
+        ? `No channel here goes by "${seen.song.trim()}"`
+        : 'Nothing is kept yet. What each song used is kept as you save it'
+    const now = Date.now() / 1000
+    const left = ({ left }) => left
+      ? `. ${left} more had gone by its last save`
+      : ''
+    return [
+      ownFind('Find a song, a channel or a plugin', {
+        said: () => seen.song,
+        heard: (words) => {
+          seen.song = words
+          again()
+        }
+      }),
+      ...(seen.came ? [ownRow(seen.came, null)] : []),
+      ownList(channelsOf(seen.channels ?? [], seen.song).map((one) => [
+        `${one.channel}, ${one.song}`, onChannel(one) + left(one), false,
+        () => bring(one),
+        ago(one.at, now)
+      ]), { label: 'Channels of your songs', empty: none })
     ]
   }
   const show = drawer(ui, 'Add a plugin', [{
@@ -67,22 +109,38 @@ export const adder = (ui, take) => {
       again = redraw
       return seen.inside ? inside() : all()
     }
+  }, {
+    name: 'A whole channel',
+    own: (redraw) => {
+      again = redraw
+      return channels()
+    }
   }])
   const here = () => document.querySelector(
     '.kit-drawer[data-panel="add a plugin"]')
   return {
     open: () => {
-      Object.assign(seen, { find: '', asked: '', inside: null, trouble: '' })
-      if (!here()) tellSide({ list: true })
+      Object.assign(seen, fresh)
+      if (!here()) tellSide({ list: true, songs: true })
       show()
+    },
+    // What came of bringing a channel in, in the list it was picked
+    // from, which stays: some of it may not be here.
+    came: (words) => {
+      seen.came = words
+      if (here()) again()
     },
     hear: {
       there: (said) => {
         seen.all = said.all
         if (here()) again()
       },
+      channels: (said) => {
+        seen.channels = said.all
+        if (here()) again()
+      },
       picked: (said) => {
-        if (said.for !== seen.asked || !here()) return
+        if (said.for !== askedFor() || !here()) return
         if (said.trouble) seen.trouble = said.trouble
         else if (said.all.length === 1) return use(said.all[0])
         else seen.inside = said.all
@@ -191,7 +249,7 @@ export const inner = (ui, chain) => {
                 waits = null
                 tell()
                 again()
-              }]]))
+              }, 'It waits no longer, and moves only what it did.']]))
             : null,
           said ? ownRow(said, null) : null
         ].filter(Boolean)
@@ -246,7 +304,8 @@ export const inner = (ui, chain) => {
                 waits = going ? null : hand
                 tell()
                 again()
-              }]])),
+              }, 'Waits for you to move a setting of any step, and has the ' +
+                'Hand move it from then on.']])),
             ...mine().map(({ grip, at }) => {
               const { now } = chain
               const step = itemOf(now(), grip.step)
@@ -256,7 +315,7 @@ export const inner = (ui, chain) => {
                 ...ownOptions([['Let go', false, () => {
                   chain.change(letGo(now(), at))
                   again()
-                }]]))
+                }, 'The Hand moves it no longer. It stays where it is.']]))
             })
           ]
         }

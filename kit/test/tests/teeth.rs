@@ -559,6 +559,212 @@ fn a_guard_that_guards_nothing_is_caught() {
     checks::the_guard_keeps_the_bass_in_the_middle::<Unguarded>();
 }
 
+#[test]
+#[should_panic(expected = "not how fast it falls")]
+fn a_guard_with_no_choice_of_slope_is_caught() {
+    checks::the_guard_falls_as_fast_as_it_says::<Unguarded>();
+}
+
+// Has the guard and says it has three slopes: 0 has the first at all, 1
+// takes the second from the sides and leaves the middle unturned.
+struct Sloped<const F: u8>(kit_dsp::MidSide, kit_dsp::MidSide);
+
+impl<const F: u8> Plugin for Sloped<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.sloped", 342);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::sides_from(2), kit::sides_slope(3)];
+
+    fn new() -> Self {
+        Self(
+            kit_dsp::MidSide::new(48_000.0),
+            kit_dsp::MidSide::new(48_000.0),
+        )
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        (self.0, self.1) = (kit_dsp::MidSide::new(rate), kit_dsp::MidSide::new(rate));
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let (hz, steep) = (block.value(1), block.choice(2) > 0);
+        self.0.guard(hz, 0);
+        self.1.guard(hz, 1);
+        for i in 0..block.frames() {
+            let (mid, side) = kit_dsp::encode(block.input(0)[i], block.input(1)[i]);
+            let gentle = self.0.weigh(mid, side, 0.0, 0);
+            let twice = self.1.weigh(mid, side, 0.0, 0);
+            let (mid, side) = match (steep, F) {
+                (true, 1) => (gentle.0, twice.1),
+                _ => gentle,
+            };
+            (block.output(0)[i], block.output(1)[i]) = kit_dsp::decode(mid, side);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "at 24 dB/oct an octave under the guard")]
+fn a_steeper_slope_that_is_no_steeper_is_caught() {
+    checks::the_guard_falls_as_fast_as_it_says::<Sloped<0>>();
+}
+
+#[test]
+#[should_panic(expected = "degrees apart")]
+fn a_steeper_slope_that_turns_one_half_alone_is_caught() {
+    checks::the_guard_falls_as_fast_as_it_says::<Sloped<1>>();
+}
+
+#[test]
+#[should_panic(expected = "no makeup for what it takes")]
+fn a_guard_that_makes_nothing_up_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Unguarded>();
+}
+
+// Says it puts what the guard takes into the middle: 0 does not, 1 puts
+// it in as it is, so that a bass on the left comes back twice over, and
+// 2 does it right and has no way to hear what is taken.
+struct Made<const F: u8>(kit_dsp::MidSide);
+
+impl<const F: u8> Plugin for Made<F> {
+    const CATEGORY: kit::Category = kit::Category::Tools;
+    const INFO: &'static Info = &info("dev.kit.made", 343);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::sides_from(2), kit::sides_makeup(3)];
+
+    fn new() -> Self {
+        Self(kit_dsp::MidSide::new(48_000.0))
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        self.0 = kit_dsp::MidSide::new(rate);
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let made = block.value(2) / 100.0;
+        self.0.make_up(if F == 2 { made } else { 0.0 }, false);
+        self.0.guard(block.value(1), 0);
+        for i in 0..block.frames() {
+            let (mid, side) = kit_dsp::encode(block.input(0)[i], block.input(1)[i]);
+            let (a, b) = self.0.weigh(mid, side, 0.0, 0);
+            let more = if F == 1 { made * (side - b) } else { 0.0 };
+            (block.output(0)[i], block.output(1)[i]) = kit_dsp::decode(a + more, b);
+        }
+    }
+}
+
+#[test]
+#[should_panic(expected = "a bass on the left is -3")]
+fn a_makeup_that_adds_nothing_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Made<0>>();
+}
+
+#[test]
+#[should_panic(expected = "a bass on the left is")]
+fn a_makeup_that_falls_in_with_the_middle_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Made<1>>();
+}
+
+#[test]
+#[should_panic(expected = "what is taken, heard alone")]
+fn a_guard_whose_taking_cannot_be_heard_is_caught() {
+    checks::the_guard_gives_back_what_it_takes::<Made<2>>();
+}
+
+#[test]
+#[should_panic(expected = "what goes into the guard is not seen")]
+fn a_guard_that_cannot_be_looked_into_is_caught() {
+    checks::what_the_guard_takes_can_be_seen::<Made<2>>();
+}
+
+// Bends the sound and says it has the soonest filters: 0 never takes
+// them, 1 takes them and the host never hears of it, 2 has the sound
+// itself wait as long as the others would have it, and 3 is right.
+struct Sooner<const F: u8> {
+    bend: [kit_dsp::Oversampled<Plain>; 2],
+    dry: [kit_dsp::Delay; 2],
+    soon: bool,
+    rendering: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Plain;
+
+impl kit_dsp::Bend for Plain {
+    fn retune(&mut self, _rate: f32) {}
+}
+
+impl<const F: u8> Plugin for Sooner<F> {
+    const CATEGORY: kit::Category = kit::Category::Distortion;
+    const INFO: &'static Info = &info("dev.kit.sooner", 344);
+    const PARAMS: &'static [Param] = &[kit::mix(1), kit::oversampling(2), kit::filters(3)];
+
+    fn new() -> Self {
+        Self {
+            bend: [kit_dsp::Oversampled::new(48_000.0, false, Plain); 2],
+            dry: std::array::from_fn(|_| kit_dsp::Delay::new(80)),
+            soon: false,
+            rendering: false,
+        }
+    }
+
+    fn rendering(&mut self, on: bool) {
+        self.rendering = on;
+    }
+
+    fn latency(&self) -> u32 {
+        self.bend[0].delay() as u32
+    }
+
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = settings[2] > 0.5 && F > 0;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        (settings[2] > 0.5 && F != 1) as u32
+    }
+
+    fn prepare(&mut self, rate: f32, _max_block: usize) {
+        let filters = kit_dsp::Filters::of(self.rendering, self.soon);
+        self.bend = [kit_dsp::Oversampled::new(rate, filters, Plain); 2];
+    }
+
+    fn process(&mut self, block: &mut Block) {
+        let mix = block.value(0) / 100.0;
+        let late = if F == 2 { 39 } else { self.bend[0].delay() };
+        for i in 0..block.frames() {
+            for ch in 0..2 {
+                let x = block.input(ch)[i];
+                let bent = self.bend[ch].next(x, 0.0, 1, |_, x, _| x.tanh());
+                self.dry[ch].write(x);
+                let dry = self.dry[ch].read(late as f32 + 1.0);
+                block.output(ch)[i] = dry + (bent - dry) * mix;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_plugin_that_can_be_sooner_passes() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<3>>();
+}
+
+#[test]
+#[should_panic(expected = "with the least delay it is 39 samples late")]
+fn a_least_delay_that_is_no_less_is_caught() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<0>>();
+}
+
+#[test]
+#[should_panic(expected = "the host never hears of it")]
+fn a_least_delay_the_host_never_hears_of_is_caught() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<1>>();
+}
+
+#[test]
+#[should_panic(expected = "not as late as it says")]
+fn a_least_delay_the_dry_sound_does_not_keep_to_is_caught() {
+    checks::the_least_delay_is_told_and_the_sound_stays_in_line::<Sooner<2>>();
+}
+
 // Offers a Mix by band and has only the plain Mix: half as loud wet,
 // whatever the bands say.
 struct Unbanded;
@@ -750,6 +956,12 @@ fn when_playing_that_plays_light_all_the_same_is_caught() {
 }
 
 #[test]
+#[should_panic(expected = "no way to play what a render at Best gets")]
+fn oversampling_that_cannot_be_played_as_it_renders_is_caught() {
+    checks::played_as_rendered_is_what_a_render_gets::<Sooner<3>>();
+}
+
+#[test]
 #[should_panic(expected = "not asked to start it again")]
 fn when_playing_that_the_host_never_hears_of_is_caught() {
     checks::played_as_rendered_is_what_a_render_gets::<Played<2>>();
@@ -758,7 +970,8 @@ fn when_playing_that_the_host_never_hears_of_is_caught() {
 // A sidechain with the kit's settings for it. `F` 1 follows what they
 // say through `kit_dsp::Follow`, as every plugin should; 0 has the
 // settings and follows the whole sidechain whatever they are set to; 2
-// follows all but the bands the kit puts in front.
+// follows all but the bands the kit puts in front; 3 has the bands and
+// leaves out the left and the right alone.
 struct Keyed<const F: u8> {
     follow: kit_dsp::Follow,
 }
@@ -786,11 +999,16 @@ impl<const F: u8> Plugin for Keyed<F> {
     }
 
     fn process(&mut self, block: &mut Block) {
-        if F == 1 {
+        if F == 1 || F == 3 {
             self.follow.shape(&block.followed_bands());
         }
         match F {
-            1 | 2 => self
+            1 => self.follow.set(
+                block.followed_part(block.choice(1)),
+                block.value(2),
+                block.value(3),
+            ),
+            2 | 3 => self
                 .follow
                 .set(block.choice(1), block.value(2), block.value(3)),
             _ => self
@@ -822,6 +1040,7 @@ impl<const F: u8> Plugin for Keyed<F> {
 #[test]
 fn a_sidechain_that_follows_what_it_is_set_to_passes() {
     checks::hearing_what_is_followed_plays_it::<Keyed<1>>();
+    checks::hearing_one_band_of_what_is_followed_plays_it_alone::<Keyed<1>>();
     checks::only_what_it_is_set_to_follow_works_it::<Keyed<1>>();
 }
 
@@ -838,9 +1057,27 @@ fn hearing_something_other_than_what_is_followed_is_caught() {
 }
 
 #[test]
+#[should_panic(expected = "Left: what is played is")]
+fn a_sidechain_that_leaves_out_one_side_alone_is_caught() {
+    checks::hearing_what_is_followed_plays_it::<Keyed<3>>();
+}
+
+#[test]
+#[should_panic(expected = "following the left, a sidechain all on the other side")]
+fn a_sidechain_worked_by_the_side_not_followed_is_caught() {
+    checks::only_what_it_is_set_to_follow_works_it::<Keyed<3>>();
+}
+
+#[test]
 #[should_panic(expected = "off what is followed")]
 fn a_sidechain_that_leaves_out_its_bands_is_caught() {
     checks::hearing_what_is_followed_plays_it::<Keyed<2>>();
+}
+
+#[test]
+#[should_panic(expected = "a band at 1 kHz heard alone")]
+fn a_sidechain_whose_bands_cannot_be_heard_alone_is_caught() {
+    checks::hearing_one_band_of_what_is_followed_plays_it_alone::<Keyed<2>>();
 }
 
 // A sidechain with a switch of its own and none of the kit's settings

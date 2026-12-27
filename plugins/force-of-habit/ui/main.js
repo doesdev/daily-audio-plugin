@@ -5,14 +5,14 @@
 // met, what was taken off a column is drawn dashed above it and what
 // was put on stands on its top, parted from it, so a stray hit is seen
 // against the same hit every other time, and an accent as no stray at
-// all.
+// all. Under each hit is how early or late it came.
 
 import {
   mount, h, glass, header, stage, readouts, meter, picture, sheet, groups,
   value, menu, flag, follows, foot, tellSide, onSide
 } from './kit/kit.js'
 import {
-  COLUMNS, columnsOf, modelled, movedSaid, said
+  COLUMNS, SLIP, columnsOf, hitsOf, modelled, movedSaid, said, slipSaid
 } from './round.js'
 
 // What each part of the picture is shaped by: holding one of these
@@ -45,6 +45,7 @@ const draw = (ui, latest) => (pen) => {
   const columns = told
     ? columnsOf(told, place)
     : modelled(settingsOf(ui.p))
+  const hits = hitsOf(told, place)
   const inkOf = (keys, rest) => keys.includes(pen.touched) ? pen.accent : rest
   const font = fontOf()
 
@@ -64,7 +65,8 @@ const draw = (ui, latest) => (pen) => {
   ctx.textAlign = 'right'
   ctx.fillStyle = pen.soft
   if (told && !told.stopped) {
-    ctx.fillText(movedSaid((ui.m.moved.value - 0.5) * 48), right, 14)
+    ctx.fillText(movedSaid((ui.m.moved.value - 0.5) * 48, slipSaid(hits)),
+      right, 14)
   }
 
   // Levels across, and a line a beat.
@@ -125,6 +127,17 @@ const draw = (ui, latest) => (pen) => {
     ctx.fillRect(x(k), at - 2, step, 2)
   })
 
+  // Under each hit, how early or late it came: a line from where it
+  // usually lands, to the left or the right, two pixels a millisecond.
+  hits.forEach(({ at, late, reached }) => {
+    const from = left + at * (right - left)
+    ctx.fillStyle = reached ? pen.ink : pen.soft
+    ctx.fillRect(from - 0.75, bottom + 3, 1.5, 6)
+    if (Math.abs(late) < SLIP) return
+    const long = Math.min(30, Math.max(-30, late * 2))
+    ctx.fillRect(Math.min(from, from + long), bottom + 5, Math.abs(long), 2)
+  })
+
   // Where the song stands.
   if (told && !told.stopped) {
     const at = left + place * (right - left)
@@ -137,26 +150,32 @@ const draw = (ui, latest) => (pen) => {
 const PRESETS = [
   {
     name: 'Even drummer',
+    tags: ['Drums'],
     values: { tame: 100, lift: 70, memory: 4 }
   },
   {
     name: 'Peaks only',
+    tags: ['Drums', 'Gentle'],
     values: { tame: 100, lift: 0, range: 8 }
   },
   {
     name: 'Steady bass',
+    tags: ['Bass'],
     values: { tame: 80, lift: 80, memory: 8, ease: 12, slack: 12 }
   },
   {
     name: 'Ride the part',
+    tags: ['Mix'],
     values: { tame: 70, lift: 70, ease: 120, memory: 8, round: '2 bars' }
   },
   {
     name: 'Fills forward',
+    tags: ['Drums'],
     values: { tame: -60, lift: 60, new_hits: 40, range: 5 }
   },
   {
     name: 'Restless',
+    tags: ['Slow'],
     values: { tame: -100, lift: -100, range: 9 }
   }
 ]
@@ -192,8 +211,9 @@ mount((ui) => [
         meter(ui.m.level, { title: 'Out' })),
       picture(ui, draw(ui, listening()), {
         label: 'One time round the part: a cap at the level usual at ' +
-          'each place, a column as tall as it came out this time, and ' +
-          'what was taken off or put on. Drag up for Tame, across for ' +
+          'each place, a column as tall as it came out this time, ' +
+          'what was taken off or put on, and how early or late each hit ' +
+          'came. Drag up for Tame, across for ' +
           'Lift',
         drag: { x: ui.p.lift, y: ui.p.tame }
       }))),

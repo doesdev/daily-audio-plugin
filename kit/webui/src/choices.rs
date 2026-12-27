@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The file's name, in this machine's own folder of ours.
 pub const FILE: &str = "choices.json";
@@ -128,12 +128,36 @@ pub(crate) fn kept(file: &Path) -> Vec<(String, String)> {
 // Told apart from every other writer's, in this process and outside.
 static WRITES: AtomicU32 = AtomicU32::new(0);
 
+// An empty file beside the choices, held while they are read, changed
+// and written, so that two editors at once both have their say. It is
+// let go of when it is dropped, or when whoever held it dies.
+const HELD: &str = "choices.lock";
+// How long to wait for another to be done, which takes it a moment.
+// After that the choice is made without: one editor that hangs must
+// not keep every other from keeping anything.
+const WAIT: Duration = Duration::from_millis(500);
+
+fn hold(dir: &Path) -> Option<std::fs::File> {
+    let lock = std::fs::File::create(dir.join(HELD)).ok()?;
+    let until = Instant::now() + WAIT;
+    while lock.try_lock().is_err() {
+        if Instant::now() > until {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    Some(lock)
+}
+
 // The file is never written where it lies: the whole of it is written
 // beside and then given its name, so a reader finds the old file or
-// the new one and never half of either. Two editors that write in the
-// same instant leave one of the two whole files, and the choice the
-// other made is made again in a click.
+// the new one and never half of either.
 fn keep(file: &Path, choice: &Choice) {
+    let Some(dir) = file.parent() else { return };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let _held = hold(dir);
     let mut all = kept(file);
     match all.iter().position(|(key, _)| *key == choice.key) {
         Some(at) => all[at].1 = choice.value.clone(),
@@ -141,10 +165,6 @@ fn keep(file: &Path, choice: &Choice) {
         // there is room.
         None if all.len() < MOST => all.push((choice.key.clone(), choice.value.clone())),
         None => return,
-    }
-    let Some(dir) = file.parent() else { return };
-    if std::fs::create_dir_all(dir).is_err() {
-        return;
     }
     let n = WRITES.fetch_add(1, Ordering::Relaxed);
     let beside = dir.join(format!("{FILE}.{}.{n}.tmp", std::process::id()));
@@ -337,7 +357,6 @@ impl Drop for Choices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
 
     fn fresh(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("kit-choices-{name}-{}", std::process::id()));
@@ -547,7 +566,7 @@ mod tests {
     }
 
     #[test]
-    fn editors_writing_at_once_leave_a_whole_file_and_nothing_beside_it() {
+    fn editors_writing_at_once_each_have_their_choice_kept() {
         let file = fresh("at-once");
         let editors: Vec<_> = (0..4).map(|_| editor(&file)).collect();
         for round in 0..25 {
@@ -556,20 +575,17 @@ mod tests {
             }
         }
         drop(editors);
-        // Whichever wrote last, what is there reads, and every value
-        // in it is one that was chosen.
-        let all = on_disk(&file);
-        let all = all.as_object().unwrap();
-        assert!(!all.is_empty());
-        assert!(
-            all.values()
-                .all(|v| v.as_str().is_some_and(|v| v.starts_with('v')))
-        );
-        let left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
+        // Whichever wrote last, the last that each of them chose is
+        // there.
+        let last = json!({ "k0": "v24", "k1": "v24", "k2": "v24", "k3": "v24" });
+        assert_eq!(on_disk(&file), last);
+        // Nothing half written is left, only the file that is held.
+        let mut left: Vec<_> = std::fs::read_dir(file.parent().unwrap())
             .unwrap()
             .map(|e| e.unwrap().file_name())
             .collect();
-        assert_eq!(left, [std::ffi::OsString::from(FILE)]);
+        left.sort();
+        assert_eq!(left, [FILE, HELD].map(std::ffi::OsString::from));
     }
 
     #[test]

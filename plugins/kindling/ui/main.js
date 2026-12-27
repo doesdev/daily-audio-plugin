@@ -155,25 +155,34 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Switched on', values: {} },
+  {
+    name: 'Switched on',
+    tags: ['Slow'],
+    values: {}
+  },
   {
     name: 'Slow to warm, starved',
+    tags: ['Slow', 'Strong'],
     values: { warm: 2, heater: 85, plate: 100 }
   },
   {
     name: 'One supply for all',
+    tags: ['Mix'],
     values: { supply: 100, warm: 1, touch: 100 }
   },
   {
     name: 'Lingers as it cools',
+    tags: ['Slow'],
     values: { cool: 8, regen: 240, warm: 0.3 }
   },
   {
     name: 'Run hot',
+    tags: ['Strong'],
     values: { heater: 125, regen: 260, warm: 0.2, plate: 40 }
   },
   {
     name: 'Never quite warm',
+    tags: ['Gentle'],
     values: { heater: 72, plate: 90, touch: 80 }
   }
 ]

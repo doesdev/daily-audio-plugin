@@ -226,18 +226,22 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'The drum marks the bass',
+    tags: ['Drums', 'Bass'],
     values: { memory: 80, sense: 9, wipe: 25, hold: 8, iron_drive: 70 }
   },
   {
     name: 'Kept through the rests',
+    tags: ['Slow'],
     values: { memory: 100, wipe: 0, hold: 60, iron_drive: 60 }
   },
   {
     name: 'Wiped as it rings',
+    tags: ['Quick'],
     values: { memory: 100, wipe: 90, hold: 4, iron_drive: 70 }
   },
   {
     name: 'Steel remembers',
+    tags: ['Strong'],
     values: { memory: 90, wipe: 20, iron_material: 100, iron_drive: 60 }
   }
 ]

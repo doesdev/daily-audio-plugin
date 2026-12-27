@@ -8,7 +8,7 @@
 
 import {
   mount, glass, header, stage, levelled, meter, picture, sheet, groups,
-  value, foot, choice, spectrum
+  value, menu, foot, choice, spectrum
 } from './kit/kit.js'
 import {
   acrossOf, buildsOf, hzAt, passes, said, saidShort, tankQ
@@ -17,7 +17,9 @@ import {
 // What tunes the tank, and what sets its pace: holding one turns that
 // part of the picture purple.
 const TUNING = ['tuned', 'ring']
-const PACE = ['regen', 'leak', 'charge', 'spread', 'tie', 'gain_in']
+const PACE = [
+  'regen', 'leak', 'charge', 'quench', 'rounds', 'spread', 'tie', 'gain_in'
+]
 // The spectrum's floor and top, in dB.
 const LOW_DB = -84
 const HIGH_DB = -6
@@ -146,7 +148,7 @@ const draw = (ui) => (pen) => {
   // What it comes to, in words, between the two.
   const builds = buildsOf(swings)
   ctx.font = `500 12px ${font}`
-  const whole = said(builds)
+  const whole = said(builds, ui.p.quench.plain > 0)
   const text = ctx.measureText(whole).width <= (right - left) / 2
     ? whole
     : saidShort(builds)
@@ -161,23 +163,38 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Tickled by the A',
+    tags: ['Keys'],
     values: { tuned: 110, regen: 500, leak: 150, charge: 2, ring: 15 }
   },
   {
     name: 'Slow swell',
+    tags: ['Slow'],
     values: { regen: 400, leak: 400, ring: 40, mix: 40 }
   },
   {
     name: 'Motorboat',
+    tags: ['Strong'],
     values: { regen: 600, leak: 60, charge: 1, ring: 10 }
   },
   {
     name: 'Rings with it, never alone',
+    tags: ['Keys', 'Gentle'],
     values: { regen: 80, ring: 120, mix: 35 }
   },
   {
     name: 'Walking sides',
+    tags: ['Wide'],
     values: { tie: 0, spread: 100, leak: 250 }
+  },
+  {
+    name: 'Eighths, when it is played',
+    tags: ['Rhythm', 'Keys'],
+    values: { quench: '1/8', regen: 150, leak: 10, tuned: 110, mix: 60 }
+  },
+  {
+    name: 'Sixteenths across the sides',
+    tags: ['Rhythm', 'Wide'],
+    values: { quench: '1/16', regen: 250, leak: 10, tie: 0, spread: 100 }
   }
 ]
 
@@ -202,10 +219,15 @@ mount((ui) => [
         name: 'Tank',
         handles: [ui.p.tuned, ui.p.regen, ui.p.ring, ui.p.mix]
       },
-      { name: 'Grid', handles: [ui.p.leak, ui.p.charge] },
+      {
+        name: 'Grid',
+        handles: [ui.p.leak, ui.p.charge, ui.p.quench, ui.p.rounds]
+      },
       { name: 'Sides', handles: [ui.p.spread, ui.p.tie] }
     ], {
-      render: (handle) => value(handle, { ui })
+      render: (handle) => (handle.row.kind === 'list'
+        ? menu(handle, { ui })
+        : value(handle, { ui }))
     }),
     foot(ui, choice(ui.p.tube_stage, { ui })))
 ], { presets: PRESETS })

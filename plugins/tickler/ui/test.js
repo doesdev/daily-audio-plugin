@@ -34,6 +34,10 @@ test('pulses are counted by how often they build again', (assert) => {
   const held = Array.from({ length: 120 }, () => 0.8)
   assert.is(buildsOf(held), 0)
   assert.is(buildsOf([]), 0)
+  // Quiet ones among loud ones are as many.
+  const mixed = pulsing.map((v, i) => v * (i < 60 ? 0.06 : 0.9))
+  assert.true(near(buildsOf(mixed), 5, 0.3))
+  assert.is(buildsOf(pulsing.map((v) => v * 0.01)), 0)
 })
 
 test('the words say the pace, and short when there is no room', (assert) => {
@@ -41,4 +45,6 @@ test('the words say the pace, and short when there is no room', (assert) => {
   assert.is(said(12.4), 'building 12 times a second')
   assert.is(saidShort(0), 'not pulsing')
   assert.true(said(0).startsWith('not pulsing'))
+  assert.is(said(8, true), 'building 8.0 times a second, in time')
+  assert.is(said(0, true), 'not pulsing: too little at its pitch')
 })

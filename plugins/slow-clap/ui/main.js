@@ -191,10 +191,12 @@ const draw = (ui) => {
 const PRESETS = [
   {
     name: 'Slow clap',
+    tags: ['Drums', 'Slow'],
     values: { voices: 8, scatter: 70, pull: 60, pace: 2, gather: 60 }
   },
   {
     name: 'Settles into threes',
+    tags: ['Rhythm'],
     values: {
       camps: 'Threes',
       voices: 12,
@@ -207,22 +209,26 @@ const PRESETS = [
   },
   {
     name: 'Comes undone',
+    tags: ['Slow'],
     values: {
       scatter: 5, pull: -40, pace: 4, lead: 0, beat: 250, repeats: 10
     }
   },
   {
     name: 'Quick flurry',
+    tags: ['Quick'],
     values: {
       beat: 120, scatter: 90, pull: 80, repeats: 6, fall: -3, width: 100
     }
   },
   {
     name: 'Never quite agrees',
+    tags: ['Slow'],
     values: { pull: 20, pace: 6, scatter: 60, gather: 0, fall: -2.5 }
   },
   {
     name: 'Rolling fours, in time',
+    tags: ['Drums', 'Rhythm'],
     values: {
       sync: '1/4',
       camps: 'Fours',

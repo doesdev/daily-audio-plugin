@@ -1,7 +1,7 @@
-//! What a held plugin is told of its host, and what it asks of it.
-//! Asking only leaves a mark: it may be done from any thread, and is
-//! seen to when the plugin is next tended.
+//! What a held CLAP is told of its host, and what it asks of it
+//! (`crate::marks`).
 
+use crate::marks::{CALLBACK, DIRTY, FLUSH, LATENCY, Marks, RESTART, SETTINGS, VALUES};
 use clap_sys::ext::gui::{CLAP_EXT_GUI, clap_host_gui};
 use clap_sys::ext::latency::{CLAP_EXT_LATENCY, clap_host_latency};
 use clap_sys::ext::params::*;
@@ -14,15 +14,7 @@ use clap_sys::plugin::clap_plugin;
 use clap_sys::version::CLAP_VERSION;
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
-
-pub const RESTART: u32 = 1;
-pub const CALLBACK: u32 = 1 << 1;
-pub const LATENCY: u32 = 1 << 2;
-pub const DIRTY: u32 = 1 << 3;
-pub const VALUES: u32 = 1 << 4;
-pub const SETTINGS: u32 = 1 << 5;
-pub const FLUSH: u32 = 1 << 6;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// What only a host and a plugin of ours say to each other, as
 /// `kit_clap::held` has it: that it is a copy, and which one it is.
@@ -50,11 +42,8 @@ pub struct Host {
     main: usize,
     // The thread that is in one of its audio calls now, or nought.
     audio: AtomicUsize,
-    asked: AtomicU32,
+    pub marks: Marks,
     track: Mutex<String>,
-    /// Whether its editor has gone by itself.
-    pub gone: AtomicBool,
-    size: Mutex<Option<(u32, u32)>>,
     // Whether what it holds is a copy of another.
     copy: bool,
 }
@@ -76,10 +65,8 @@ impl Host {
             },
             main: here(),
             audio: AtomicUsize::new(0),
-            asked: AtomicU32::new(0),
+            marks: Marks::default(),
             track: Mutex::default(),
-            gone: AtomicBool::new(false),
-            size: Mutex::default(),
             copy,
         });
         host.raw.host_data = &*host as *const Self as *mut c_void;
@@ -98,28 +85,8 @@ impl Host {
         done
     }
 
-    /// What has been asked since this was last called.
-    pub fn take(&self) -> u32 {
-        self.asked.swap(0, Ordering::AcqRel)
-    }
-
     pub fn name_track(&self, name: &str) {
         *self.track.lock().unwrap_or_else(|e| e.into_inner()) = name.to_string();
-    }
-
-    /// The size its editor has asked for since this was last called.
-    pub fn wants(&self) -> Option<(u32, u32)> {
-        self.size.lock().unwrap_or_else(|e| e.into_inner()).take()
-    }
-
-    /// Lets go of what an editor before this one asked for.
-    pub fn forget_editor(&self) {
-        self.wants();
-        self.gone.store(false, Ordering::Release);
-    }
-
-    pub fn ask(&self, what: u32) {
-        self.asked.fetch_or(what, Ordering::AcqRel);
     }
 
     unsafe fn from<'a>(host: *const clap_host) -> Option<&'a Self> {
@@ -129,7 +96,7 @@ impl Host {
 
 unsafe fn ask(host: *const clap_host, what: u32) {
     if let Some(host) = unsafe { Host::from(host) } {
-        host.ask(what);
+        host.marks.ask(what);
     }
 }
 
@@ -219,7 +186,7 @@ unsafe extern "C" fn resize(host: *const clap_host, w: u32, h: u32) -> bool {
     let Some(host) = (unsafe { Host::from(host) }).filter(|_| w > 0 && h > 0) else {
         return false;
     };
-    *host.size.lock().unwrap_or_else(|e| e.into_inner()) = Some((w, h));
+    host.marks.ask_size((w, h));
     true
 }
 
@@ -230,7 +197,7 @@ unsafe extern "C" fn not_by_itself(_: *const clap_host) -> bool {
 
 unsafe extern "C" fn closed(host: *const clap_host, _: bool) {
     if let Some(host) = unsafe { Host::from(host) } {
-        host.gone.store(true, Ordering::Release);
+        host.marks.goes();
     }
 }
 

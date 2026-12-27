@@ -6,40 +6,49 @@
 
 /* The colours, type and sizes named below are in `look.css`. */
 
-* { box-sizing: border-box; }
+/* What a button, a box or a list of the kit's needs of the page it is
+   on, asked of nothing but the kit's own: a page a product brings has
+   its own ways with the rest. The kit's own page says the same of
+   everything in `page.css`. */
+:where([class^='kit-'], [class^='kit-'] *) { box-sizing: border-box; }
 
-html, body {
-  margin: 0;
-  height: 100%;
-  overflow: hidden;
-  background: var(--ground);
+:where([class^='kit-'], [class^='kit-'] *):is(button, input, select) {
+  font: inherit;
+  color: inherit;
 }
 
-body {
-  font-family: var(--font);
-  font-size: 13px;
-  line-height: 1.3;
-  color: var(--ink);
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: default;
-}
+:where([class^='kit-'], [class^='kit-'] *):is(button) { cursor: pointer; }
 
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; }
-
-:focus-visible {
+:where([class^='kit-'], [class^='kit-'] *):focus-visible {
   outline: 2px solid var(--touch);
   outline-offset: 3px;
 }
 
 .kit-glass :focus-visible { outline-color: var(--g-touch); }
 
-#app {
+/* What the kit lays over a page is laid over this. */
+[data-kit-home] { position: relative; }
+
+/* A strip of the glass, for the kit's tools on a page that has none. */
+.kit-bar > * { flex: none; }
+
+.kit-bar {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: clip;
   display: flex;
-  flex-direction: column;
-  padding: 18px;
-  transform-origin: 0 0;
+  align-items: center;
+  gap: 12px;
+  padding: 8px;
+  border-radius: calc(var(--target) / 2 + 8px);
+  background: var(--glass);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+  color: var(--g-ink);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.3;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 /* ---- the glass */
@@ -64,13 +73,20 @@ button { cursor: pointer; }
   gap: 12px;
 }
 
-.kit-header[data-fold~='steps'] .kit-preset-step,
-.kit-header[data-fold~='density'] .kit-density,
-.kit-header[data-fold~='theme'] .kit-theme { display: none; }
-.kit-header[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }
-.kit-header[data-fold~='tight'] { gap: 6px; }
-.kit-header[data-fold~='tight']:not([data-fold~='steps']) .kit-preset { width: 118px; }
-.kit-header[data-fold~='tight'] .kit-tools { gap: 4px; }
+[data-fold~='steps'] .kit-preset-step,
+[data-fold~='copy'] .kit-copy,
+[data-fold~='full'] .kit-full,
+[data-fold~='density'] .kit-density,
+.kit-tool[hidden],
+[data-fold~='theme'] .kit-theme,
+[data-fold~='others'] .kit-tool.kit-others { display: none; }
+.kit-short,
+[data-fold~='own'] :is(.kit-long, .kit-clock-place) { display: none; }
+[data-fold~='own'] .kit-short { display: inline; }
+[data-fold~='undo'] .kit-capsule:has(.kit-undo) { display: none; }
+[data-fold~='tight'] { gap: 6px; }
+[data-fold~='tight']:not([data-fold~='steps']) .kit-preset { width: 118px; }
+[data-fold~='tight'] .kit-tools { gap: 4px; }
 
 .kit-heading { min-width: 0; }
 
@@ -118,7 +134,7 @@ button { cursor: pointer; }
 .kit-by { font-size: 12px; color: var(--g-soft); }
 
 /* A task that takes the window: what was there waits, hidden. */
-#app > [hidden] { display: none !important; }
+[data-kit-home] > [hidden] { display: none !important; }
 
 .kit-task-header { align-items: center; justify-content: flex-start; }
 
@@ -142,6 +158,8 @@ button { cursor: pointer; }
   color: var(--g-ink);
   white-space: nowrap;
 }
+
+.kit-task-tabs { display: flex; gap: 18px; }
 
 .kit-task-extra {
   flex: 1 1 0;
@@ -169,7 +187,90 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+/* What an effect steered by a held note listens for: the pill that says
+   it, with a dot where a note struck again starts again, and its panel. */
+.kit-stands {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 12px;
+}
+.kit-stands .kit-icon { width: 12px; height: 12px; }
+.kit-stands[data-on='true']::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.kit-pop.kit-stands-panel {
+  gap: 14px;
+  width: max-content;
+  padding: 14px 16px 16px;
+  overflow: visible;
+}
+.kit-stands-panel .kit-title { color: var(--g-soft); }
+/* One number, opened from the list of what a sidechain takes. */
+.kit-pop.kit-key-level {
+  --ink: var(--g-ink);
+  --soft: var(--g-soft);
+  --track: var(--g-edge);
+  --touch: var(--g-touch);
+  --num: 26px;
+  min-width: 0;
+  width: 170px;
+  padding: 14px 16px 16px;
+}
+.kit-pop.kit-key-level span { flex: none; }
+.kit-stands-panel .kit-option {
+  height: var(--target);
+  padding: 0 14px;
+  border: 1px solid var(--g-edge);
+  border-radius: calc(var(--target) / 2);
+  font-size: 13px;
+}
+.kit-stands-panel .kit-option[aria-pressed='true'] {
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+}
+
 /* Play and record, for a product that keeps time of its own. */
+/* The tempo and the place in the song: numbers that change where they
+   stand, so nothing beside them moves. */
+.kit-clock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--target);
+  padding: 0 14px 0 8px;
+  border-radius: calc(var(--target) / 2);
+  background: var(--g-pill);
+  color: var(--g-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.kit-clock-tempo { min-width: 5ch; text-align: right; }
+.kit-clock-tempo input { width: 5ch; }
+.kit-clock-word {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+.kit-clock button.kit-clock-word { height: var(--target); min-width: 28px; }
+.kit-clock-word[aria-pressed='true'] { color: var(--g-ink); }
+.kit-clock-place { min-width: 5ch; text-align: right; color: var(--g-soft); }
+.kit-clock[data-playing='true'] .kit-clock-place { color: var(--g-ink); }
+
 .kit-round {
   flex: none;
   width: var(--target);
@@ -415,6 +516,19 @@ button { cursor: pointer; }
   width: calc(var(--fill, 0) * 100%);
   height: 100%;
   background: var(--z);
+}
+
+/* Where the average is: a notch of the ground with a line of ink in it,
+   seen on the lit part and past it. */
+.kit-segment { position: relative; }
+.kit-segment[data-mean]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: clamp(0px, calc(var(--mean) * 100% - 2.5px), calc(100% - 5px));
+  width: 5px;
+  background: linear-gradient(90deg, var(--glass) 1.5px, var(--z-ink) 1.5px 3.5px, var(--glass) 3.5px);
 }
 
 /* The top of the scale is stretched: the last 12 dB get half the bar. */
@@ -704,14 +818,34 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   border-bottom: 3px solid var(--ink);
   border-radius: 0;
   background: transparent;
-  font-size: calc(var(--num) * 0.72);
+  font-size: calc(var(--num) * 0.72 * var(--fit, 1));
   font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1;
   text-align: left;
 }
 
+.kit-chooser[data-one-line] .kit-chosen { white-space: nowrap; }
+/* Its words give way to its column, not the columns to its words. */
+.kit-menu:has(> [data-one-line]) { min-width: 0; }
+
 .kit-chooser .kit-icon { align-self: center; flex: none; }
+
+/* Beside numbers it stands as they do: its words where theirs are and
+   its line on a level with theirs, over the room their ends take. */
+.kit-values:has(> .kit-setting) > .kit-menu > .kit-chooser {
+  flex: 1 0 auto;
+  align-items: flex-end;
+  padding-bottom: calc(var(--gap) + 1px);
+  margin-bottom: 18px;
+}
+.kit-values:has(> .kit-setting) > .kit-menu .kit-icon {
+  align-self: flex-end;
+}
+:root[data-density='dense']
+  .kit-values:has(> .kit-setting) > .kit-menu > .kit-chooser {
+  margin-bottom: 0;
+}
 
 /* Something said on the glass stands in for what was there. */
 .kit-stage[data-noticed] > :not(.kit-notice) { display: none; }
@@ -806,7 +940,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   font-weight: 500;
 }
 
-.kit-header[data-fold~='steps'] .kit-preset { padding: 0 10px 0 16px; }
+[data-fold~='steps'] .kit-preset { padding: 0 10px 0 16px; }
 
 .kit-preset-at {
   flex: 1 1 auto;
@@ -897,8 +1031,6 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--g-ink);
 }
 
-#app { position: relative; }
-
 .kit-pop button {
   flex: none;
   display: flex;
@@ -942,6 +1074,18 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-pop button:disabled { opacity: 0.4; background: transparent; }
 
+/* A group of the host's, opened under its name. */
+.kit-pop-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  margin-left: 20px;
+}
+
+.kit-pop-group[hidden] { display: none; }
+.kit-pop kbd .kit-icon { display: block; }
+.kit-pop [aria-expanded='true'] kbd .kit-icon { transform: rotate(90deg); }
+
 /* ---- panels over the sheet */
 
 .kit-sheet[data-panel] > :not(.kit-panel) { display: none; }
@@ -953,8 +1097,12 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   gap: 10px;
 }
 
+/* Lifted off the page while a panel is open, where it was. */
+.kit-sheet[data-panel] { position: absolute; z-index: 3; margin: 0; }
+
 /* In the sheet a panel is never cut short: the sheet is at least the
-   height it had, and grows for a panel that needs more. Only widened,
+   height it had, and grows up over the glass for a panel that needs
+   more. Only widened,
    where the room is the whole editor and fixed, does what a panel
    holds scroll. */
 .kit-sheet[data-wide] .kit-panel {
@@ -968,8 +1116,19 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   overflow: hidden auto;
 }
 
-/* Widened, the sheet is laid over the whole editor, and this is left
-   where it was, at its size, so the glass keeps its own. */
+/* Lent to a page that has no sheet, for as long as a panel is open. */
+.kit-sheet[data-lent] {
+  inset: auto 18px 18px;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13px;
+  line-height: 1.3;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Left where the sheet was, at its size, while a panel lifts it off the
+   page, so the glass keeps its own. */
 .kit-sheet-hold {
   flex: none;
   margin: calc(-1 * var(--lap)) 26px 2px;
@@ -977,7 +1136,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-sheet[data-wide] {
   position: absolute;
-  inset: 18px;
+  inset: 18px !important;
   z-index: 6;
   min-height: 0 !important;
   margin: 0;
@@ -1009,7 +1168,8 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--ink);
 }
 
-.kit-widen[hidden] { display: none; }
+.kit-widen[hidden],
+.kit-drawer [hidden] { display: none; }
 .kit-widen:hover { background: var(--hover, rgba(127, 127, 140, 0.14)); }
 
 .kit-panel-bar {
@@ -1384,6 +1544,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--ink);
 }
 
+/* The same tabs on the glass, which is dark in both themes. */
+.kit-task-tabs .kit-drawer-tab { color: var(--g-soft); }
+.kit-task-tabs .kit-drawer-tab[aria-selected='true'] {
+  border-bottom-color: var(--g-ink);
+  color: var(--g-ink);
+}
+
 .kit-themes-left {
   display: flex;
   flex-direction: column;
@@ -1399,6 +1566,38 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-themes-left b { font-weight: 500; color: var(--ink); }
 
+/* A theme being made. */
+.kit-theme-keep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0 12px;
+}
+.kit-theme-keep .kit-find { flex: 1 1 0; width: auto; min-width: 0; }
+.kit-theme-says { margin: 0 0 10px; color: var(--alert); font-size: 14px; }
+.kit-theme-well {
+  flex: none;
+  width: 44px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: transparent;
+  overflow: hidden;
+}
+.kit-theme-well::-webkit-color-swatch-wrapper { padding: 0; }
+.kit-theme-well::-webkit-color-swatch { border: 0; }
+.kit-themes-do { flex: none; display: flex; gap: 8px; }
+
+.kit-themes-where {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.kit-themes-where .kit-option { flex: none; height: 32px; font-size: 14px; }
+
 /* Settings in rows, for a drawer of a product's own. */
 .kit-drawer-rows {
   flex: 1 1 0;
@@ -1412,6 +1611,31 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 /* On a sheet they take its width and what height they need. */
 .kit-own-rows { flex: none; grid-column: 1 / -1; }
+
+.kit-row-title { display: flex; align-items: center; gap: 2px; }
+
+/* A setting moved since its preset: a dot by its name that puts it
+   back. The dot is small and what is pressed is not. */
+.kit-row-back {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+}
+
+.kit-row-back::after {
+  content: '';
+  position: absolute;
+  inset: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.kit-row-back:hover::after { inset: 6px; }
 
 .kit-rows .kit-slider-track { flex: none; width: 130px; }
 
@@ -1455,6 +1679,42 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   min-height: 0;
   padding: 6px 0;
 }
+.kit-own-list:focus { outline: none; }
+
+/* One of thousands has only what is in sight drawn, every row the same
+   height, and room above and below for as many as are not. */
+.kit-own-list[data-long] {
+  --step: calc(var(--target) + 14px);
+  padding-top: calc(6px + var(--before) * var(--step));
+  padding-bottom: calc(6px + var(--after) * var(--step));
+  overflow-anchor: none;
+}
+.kit-own-list[data-long] .kit-own-line { height: calc(var(--step) - 4px); }
+.kit-own-list[data-long] b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kit-own-box { min-width: 0; }
+.kit-own-tags { padding: 8px 0 2px; }
+.kit-own-typing { flex: 1 1 0; width: 0; outline-offset: -2px; }
+.kit-own-typing[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--alert); }
+
+/* What can be done to those picked, over the foot of the list: it moves
+   no row as it comes. */
+.kit-own-several {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--track);
+  font-size: 14px;
+}
+.kit-own-several[hidden] { display: none; }
 
 /* A row and, where there is more to do to it, the button for that
    at its end, outside what a press on the row takes in. */
@@ -1479,6 +1739,22 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-own-more:hover { background: var(--track); color: inherit; }
+
+/* Faint until it is given, as on a preset. */
+.kit-own-star {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: var(--target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  opacity: 0.3;
+}
+.kit-own-star:is(:hover, :focus-visible, [aria-pressed='true']) { opacity: 1; }
+.kit-own-star[aria-pressed='true'] .kit-icon path { fill: currentColor; }
 .kit-own-more svg { width: 20px; height: 20px; stroke-width: 2.4; }
 
 .kit-own-item {
@@ -1498,6 +1774,11 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-own-item:hover { background: var(--track); }
+
+.kit-own-item[aria-checked='true'] {
+  background: var(--track);
+  box-shadow: inset 4px 0 0 var(--ink);
+}
 
 .kit-own-item[aria-selected='true'] {
   background: var(--chosen);
@@ -1694,6 +1975,25 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 /* Among values it takes the room of two: its words need it. */
 .kit-values > .kit-slider { grid-column: span 2; min-width: 0; }
+
+/* The number is there to be read once the slider is touched. */
+.kit-slider-head { display: flex; align-items: baseline; gap: 8px; }
+
+.kit-slider-said {
+  position: relative;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  opacity: 0;
+  cursor: text;
+}
+
+.kit-glass .kit-slider-said { color: var(--g-ink); }
+
+.kit-slider:is(:hover, :focus-within, [data-held]) .kit-slider-said,
+.kit-slider-said[data-editing] { opacity: 1; }
+.kit-slider[data-held] .kit-slider-said { color: var(--touch); }
+.kit-glass .kit-slider[data-held] .kit-slider-said { color: var(--g-touch); }
 
 .kit-slider-row {
   display: flex;
@@ -1906,7 +2206,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background-image: radial-gradient(var(--g-line) 1px, transparent 1.5px);
   background-size: 14.28% 14.28%;
   background-position: center;
-  cursor: crosshair;
+  cursor: grab;
   touch-action: none;
 }
 
@@ -1942,6 +2242,16 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 :root {
   --link-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M8.6 11.4a2.8 2.8 0 0 0 4 0l2.2-2.2a2.8 2.8 0 0 0-4-4l-.9.9M11.4 8.6a2.8 2.8 0 0 0-4 0l-2.2 2.2a2.8 2.8 0 0 0 4 4l.9-.9'/%3E%3C/svg%3E");
+}
+
+/* While it moves without the others, its mark is struck through. */
+.kit-control[data-alone] .kit-title::after {
+  -webkit-mask-image: var(--alone-mark);
+  mask-image: var(--alone-mark);
+}
+
+:root {
+  --alone-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M13.4 10.6l1.4-1.4a2.8 2.8 0 0 0-4-4l-1.4 1.4M6.6 9.4l-1.4 1.4a2.8 2.8 0 0 0 4 4l1.4-1.4M4 4l12 12'/%3E%3C/svg%3E");
 }
 
 /* A tool or a window's button that is: a dot, as for a moved window. */
@@ -2020,6 +2330,172 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-peer:disabled { opacity: 0.35; }
+
+/* ---- every instance: a row each on the glass, and all of one in the
+   sheet */
+
+div.kit-others {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.kit-other {
+  flex: none;
+  display: grid;
+  grid-template-columns: 34px minmax(100px, 1fr) minmax(72px, 0.8fr) 3.6fr 30px;
+  align-items: center;
+  gap: 16px;
+  min-height: 56px;
+  padding: 0 10px 0 6px;
+  border-radius: 14px;
+}
+
+.kit-other[data-chosen='true'] { background: var(--g-pill); }
+.kit-other[data-bypassed] > :not(.kit-other-power) { opacity: 0.45; }
+
+.kit-other-power { width: 34px; height: 34px; border-radius: 50%; }
+
+.kit-other-name {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  height: 100%;
+  min-height: var(--target);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--g-ink);
+  text-align: left;
+}
+
+.kit-other-name > * {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit-other-name b { font-size: 15px; font-weight: 500; }
+.kit-other-name small, .kit-other-none, .kit-others-count {
+  color: var(--g-soft);
+  font-size: 13px;
+}
+
+.kit-others-count { flex: none; white-space: nowrap; }
+.kit-other-none { margin: 0; }
+.kit-others > .kit-other-none { margin: auto; }
+.kit-other-level .kit-segments { margin: 0; }
+.kit-other-level {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.kit-glance { height: 34px; }
+.kit-glance canvas { display: block; width: 100%; height: 100%; }
+
+/* The colour the host has the track in, and no other. */
+.kit-other-colour {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.kit-other-pin {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--g-soft);
+}
+.kit-other-pin[aria-pressed='true'] { background: transparent; color: var(--g-ink); }
+.kit-other-pin[aria-pressed='true'] .kit-icon path { fill: currentColor; }
+.kit-other-pin:hover { color: var(--g-ink); }
+
+.kit-pins { flex: none; display: flex; align-items: center; gap: 2px; }
+.kit-others-count .kit-find { margin: 0; width: 170px; border-color: var(--g-line); color: var(--g-ink); }
+
+.kit-other-main {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+/* Where there is little room, the two that matter most by name and not
+   four without, and one column of settings in the sheet. */
+.kit-others[data-narrow] .kit-other { gap: 12px; }
+.kit-others[data-narrow] .kit-other-main {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.kit-others[data-narrow] .kit-other-main > :nth-child(n + 3) { display: none; }
+.kit-others[data-narrow] .kit-other-name b { font-size: 14px; }
+
+.kit-small {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 8px;
+  align-items: baseline;
+  padding: 8px 0;
+  color: var(--g-ink);
+  font-size: 13px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.kit-small .kit-title {
+  overflow: hidden;
+  color: var(--g-soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kit-small-said { font-weight: 500; white-space: nowrap; }
+.kit-small-said .kit-entry { width: 64px; font-size: 13px; }
+.kit-small .kit-line { grid-column: 1 / -1; background: var(--g-line); }
+.kit-small .kit-line i { background: var(--g-ink); }
+.kit-small[data-held] :is(.kit-title, .kit-small-said) { color: var(--g-touch); }
+.kit-small[data-held] .kit-line i { background: var(--g-touch); }
+
+.kit-others-all {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: calc(var(--target) * 4);
+}
+
+.kit-others-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  box-shadow: inset 0 -1px var(--track);
+}
+
+.kit-others-bar .kit-drawer-tabs { flex: 0 1 auto; min-width: 0; box-shadow: none; }
+.kit-others-bar .kit-others-count { margin-left: auto; color: var(--soft); }
+
+.kit-others-all .kit-rows {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 34px;
+  align-content: start;
+}
+
+.kit-others-all[data-narrow] .kit-rows { grid-template-columns: minmax(0, 1fr); }
+
+.kit-task-extra .kit-find { margin: 0; flex: 0 1 190px; width: 190px; min-width: 0; border-color: var(--g-line); color: var(--g-ink); }
 
 /* ---- beside the picture, and the solo for mid and side */
 
@@ -2481,8 +2957,77 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-strip-ends { font-size: 11px; }
 
 .kit-strip-room { position: relative; height: 64px; }
-.kit-stereo-spread .kit-strip-room { height: 86px; }
+.kit-stereo-spread .kit-strip-room { height: 72px; }
 .kit-strip-room[data-drag] { cursor: ew-resize; touch-action: none; }
+
+/* How alike and which is louder, each under its own part of the strip,
+   with a line that is dragged where two of them part. */
+.kit-spread-by { position: relative; }
+.kit-spread-bands {
+  display: grid;
+  height: 32px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.kit-spread-bands > span {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-content: center;
+  gap: 1px 7px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+/* The furthest each went, under where it is. */
+.kit-spread-bands small { font-size: 11px; opacity: 0.75; }
+.kit-spread-border {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 15px;
+  margin-left: -7.5px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.kit-spread-border::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--soft);
+}
+.kit-spread-border:hover::before, .kit-spread-border:focus-visible::before { width: 2px; background: var(--ink); }
+.kit-spread-border[data-held]::before { width: 2px; background: var(--touch); }
+/* Where it is, over the line of pitches while it is held. */
+.kit-spread-border > span {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--touch);
+  background: var(--sheet);
+  visibility: hidden;
+}
+.kit-spread-border[data-held] > span { visibility: visible; }
+
+/* What the dashes are, once a guard has something before it: by then it
+   has been found. */
+.kit-spread-before, .kit-stereo-spread[data-before] .kit-spread-drag { display: none; }
+.kit-stereo-spread[data-before] .kit-spread-before { display: inline; }
+.kit-spread-before i {
+  display: inline-block;
+  width: 14px;
+  margin-right: 5px;
+  vertical-align: middle;
+  border-top: 1.5px dashed var(--soft);
+}
+.kit-band-alike[data-under] { color: var(--z-red); }
+.kit-band-leans { color: var(--soft); }
 
 .kit-strip-room canvas {
   position: absolute;
@@ -2494,7 +3039,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 /* All of that is for the sheet given the whole window. As it sits,
    the sheet is the picture and its figures and nothing is squeezed
    in beside them. */
-.kit-sheet:not([data-wide]) .kit-stereo-more { display: none; }
+.kit-sheet:not([data-wide]) .kit-stereo-more.kit-stereo-more { display: none; }
 
 .kit-sheet[data-wide] .kit-stereo { gap: 30px; }
 
@@ -2515,6 +3060,24 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-figure .kit-value { font-variant-numeric: tabular-nums; }
+
+/* The guard's three settings, each under a figure, and the headphones
+   under the last. */
+.kit-stereo .kit-stereo-guard { align-items: start; }
+.kit-stereo-guard .kit-chooser.kit-chooser { min-height: calc(var(--target) + 5px); }
+.kit-stereo-guard .kit-eq-round { justify-self: start; margin-top: 18px; }
+
+/* With the strips under them in the whole window there are two rows of
+   figures in the room of one and a half. */
+.kit-sheet[data-wide] .kit-stereo-read { gap: 13px; }
+.kit-sheet[data-wide] .kit-stereo-read .kit-values { --num: 22px; }
+.kit-sheet[data-wide] .kit-stereo-trace .kit-strip-room { height: 48px; }
+.kit-sheet[data-wide] .kit-stereo-guard { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 0.8fr); }
+.kit-stereo-traces {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
 
 /* ---- the sidechain: its switch with the way into its sheet set
    inside it, and the sheet (`follows`) */
@@ -2606,7 +3169,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-follow-row {
   display: flex;
   align-items: flex-end;
-  gap: 26px;
+  gap: 22px;
 }
 
 .kit-follow-of {
@@ -2615,12 +3178,20 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   gap: 6px;
 }
 
+/* A sender with a long name gives way: its name is cut short, and none
+   of the parts leaves the sheet. */
+.kit-follow-of { flex: none; }
+.kit-follow-from { flex: 0 1 auto; min-width: 0; }
+.kit-follow-from .kit-options { min-width: 0; }
+.kit-follow-from .kit-option { flex: none; }
+.kit-follow-from .kit-sender-pick { flex: 0 1 auto; min-width: 64px; }
+
 .kit-follow-of .kit-title { font-size: 12px; color: var(--soft); }
 .kit-follow-of .kit-control > .kit-title { display: none; }
 
 .kit-follow-sheet .kit-option {
   height: calc(var(--target) - 8px);
-  padding: 0 14px;
+  padding: 0 11px;
 }
 
 .kit-follow-own {
@@ -2633,7 +3204,9 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-follow-row .kit-values {
   flex: 1 1 0;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   column-gap: 18px;
   align-items: end;
 }
@@ -2646,8 +3219,8 @@ button.kit-zone-lamp { padding: 0; border: 0; }
    row of their own where there is not. */
 .kit-sheet[data-wide] .kit-follow-row { flex-wrap: wrap; row-gap: 14px; }
 .kit-sheet[data-wide] .kit-follow-row .kit-values {
-  flex-basis: 230px;
-  max-width: 360px;
+  flex-basis: 300px;
+  max-width: 480px;
 }
 
 .kit-follow-strip .kit-strip-room { height: 44px; }
@@ -2672,6 +3245,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 .kit-follow-bands .kit-values { flex: none; }
 /* A choice stands on the numbers' line, and is ruled where they are. */
+.kit-stereo-guard .kit-chooser,
 .kit-follow-bands .kit-chooser {
   align-items: flex-end;
   min-height: calc(var(--target) + 9px);
@@ -3076,24 +3650,78 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   color: var(--g-soft);
 }
 .kit-eq-grow:hover, .kit-eq-grow[aria-pressed='true'] { color: var(--g-ink); }
+/* What is done to the sound in the picture, as words on the glass with
+   no ground of their own. Each takes a press a little past what is
+   seen of it. */
+.kit-eq-words {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 14px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--g-soft);
+  white-space: nowrap;
+}
+.kit-eq-words button {
+  position: relative;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+/* As wide pressed as not, so the word after it stays where it is. */
+.kit-eq-words button:nth-child(1) { min-width: 37px; }
+.kit-eq-words button:nth-child(2) { min-width: 65px; }
+.kit-eq-words button:nth-child(3) { min-width: 66px; }
+.kit-eq-words button::before {
+  content: '';
+  position: absolute;
+  inset: -6px -7px;
+}
+.kit-eq-words button:hover:not(:disabled) { color: var(--g-ink); }
+.kit-eq-words button:disabled { opacity: 0.45; cursor: default; }
+.kit-eq-words button[aria-pressed='true'] {
+  color: var(--g-ink);
+  font-weight: 600;
+}
+.kit-title[data-note]::after {
+  content: attr(data-note);
+  margin-left: 8px;
+  opacity: 0.8;
+}
+
 /* With the picture as large as the window the sheet is its row and
    the band's numbers, small, in a line under it: still there to read
    and to drag. */
-#app[data-full='true'] .kit-sheet .kit-foot { display: none; }
-#app[data-full='true'] .kit-eq-values { flex: none; }
-#app[data-full='true'] .kit-eq-values .kit-setting,
-#app[data-full='true'] .kit-eq-values .kit-scrub { gap: 4px; }
-#app[data-full='true'] .kit-eq-values .kit-value {
+[data-kit-home][data-full='true'] .kit-sheet .kit-foot { display: none; }
+[data-kit-home][data-full='true'] .kit-eq-values { flex: none; }
+[data-kit-home][data-full='true'] .kit-eq-values .kit-setting,
+[data-kit-home][data-full='true'] .kit-eq-values .kit-scrub { gap: 4px; }
+[data-kit-home][data-full='true'] .kit-eq-values .kit-value {
   height: 24px;
   line-height: 24px;
 }
-#app[data-full='true'] .kit-eq-values .kit-number { font-size: 22px; }
-#app[data-full='true'] .kit-eq-values .kit-chooser {
+[data-kit-home][data-full='true'] .kit-eq-values .kit-number { font-size: 22px; }
+/* No ends are said under a number here, so a list keeps no room for them
+   and has its line where theirs is. */
+[data-kit-home][data-full='true'] .kit-eq-values > .kit-menu > .kit-chooser {
+  flex: none;
+  height: 31px;
+  min-height: 0;
+  margin-bottom: 0;
+  padding-bottom: 8px;
   font-size: 22px;
   border-bottom-width: 2px;
 }
-#app[data-full='true'] .kit-eq-values .kit-unit { font-size: 12px; }
-#app[data-full='true'] .kit-eq-values .kit-range { display: none; }
+[data-kit-home][data-full='true'] .kit-eq-values .kit-unit { font-size: 12px; }
+[data-kit-home][data-full='true'] .kit-eq-values .kit-range { display: none; }
 
 /* A band's power button is filled while the band is on, and its
    listen button wears the colour of a thing held while it listens. */
@@ -3129,6 +3757,8 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background: var(--ink);
   color: var(--sheet);
 }
+/* As wide for one band as for several, so nothing beside it moves. */
+.kit-eq-which { min-width: 140px; justify-content: space-between; }
 .kit-eq-part { display: flex; align-items: center; gap: 8px; }
 
 /* On the glass, the pill that says how the equaliser runs. */
@@ -3227,6 +3857,39 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-eq-values[data-view='level'] .kit-chooser {
   font-size: calc(var(--num) * 0.62);
 }
+/* A shelf with a width of its own is five. */
+.kit-eq-values[data-many='true'] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.kit-eq-values[data-many='true'] .kit-number {
+  font-size: calc(var(--num) * 0.9);
+}
+.kit-eq-values[data-many='true'] .kit-chooser {
+  font-size: calc(var(--num) * 0.54);
+  white-space: nowrap;
+}
+/* A band that goes by what stands out in it hears itself, and no key. */
+.kit-eq-foot-level > [data-away='true'] { display: none; }
+/* What a wall or a straight line comes to, beside its switch. */
+.kit-eq-comes { color: var(--soft); white-space: nowrap; }
+.kit-eq-gain { font-variant-numeric: tabular-nums; }
+/* While a tone is matched: what has been heard of each sound, with what
+   hears it under it where a number has its line. */
+.kit-eq-heard .kit-options { align-self: flex-start; }
+.kit-eq-heard .kit-option { height: 28px; padding: 0 12px; font-size: 12px; }
+.kit-eq-tone-name { font-weight: 600; }
+.kit-eq-tone-said {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-eq-place:not(:disabled) {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
+}
 .kit-eq-empty {
   grid-column: 1 / -1;
   align-self: center;
@@ -3244,6 +3907,13 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 /* What a control is and does is said first; the band's switches stand
    at the end of the foot, as on the board. */
 .kit-eq-foot { order: 2; }
+/* How a band follows the level is up to five switches in a row: closer, as
+   a foot with the kit's follow pills is. */
+.kit-foot:has(.kit-eq-foot-level:not([hidden])),
+.kit-foot:has(.kit-eq-foot-level:not([hidden])) .kit-eq-foot,
+.kit-foot .kit-eq-foot-level { gap: 10px; }
+.kit-foot:has(.kit-eq-foot-level:not([hidden]))
+  .kit-option:not(.kit-follow) { padding: 0 15px; }
 .kit-chooser .kit-unit { font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .kit-eq-phase { min-width: 0; flex: 0 1 auto; }
 .kit-eq-phase span { overflow: hidden; text-overflow: ellipsis; }
@@ -3311,11 +3981,14 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-limit-lengths button {
   position: relative;
   height: 12px;
-  min-width: 36px;
+  min-width: 34px;
   font-size: 11px;
   line-height: 12px;
   text-align: right;
 }
+.kit-limit-lengths .kit-limit-zoom { margin-right: 8px; }
+.kit-limit-lengths button:first-child,
+.kit-limit-lengths button:last-child { min-width: 24px; }
 
 .kit-limit-lengths button::before {
   content: '';

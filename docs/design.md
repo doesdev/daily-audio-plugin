@@ -43,7 +43,7 @@ interaction in the kit as well, one entry each in
 |---|---|
 | A picture | `picture(ui, draw)`: the glass to draw on, redrawn as settings and meters move or are taken hold of. What to draw is the plugin's job, and its main one. |
 | Precision | Drag a number, Shift to go a tenth as fast, wheel and arrow keys by a step, double-click its line for the default, double-click the number (or Enter) to type one: `8k`, `1.2k Hz`, `-6`, a note for a pitch (`A4`), `x2` or `++3` for a multiple or a sum of what is there, the name of a choice. While it is held, the ends of its range and its default are shown. |
-| Compare and recover | Undo and redo (the buttons, Ctrl+Z, Ctrl+Shift+Z) and an A/B switch, in every header. Each step goes to the host as a proper gesture. |
+| Compare and recover | Undo and redo (the buttons, Ctrl+Z, Ctrl+Shift+Z) and an A/B switch that can copy one to the other, in every header. They are still there when the editor is opened again, and when the project is. Each step goes to the host as a proper gesture. |
 | Explains itself | The foot of the sheet says what the control under the pointer is and does, from the spec's `about`. Write an `about` for every setting. |
 | Fits the screen | The page is scaled by as much as the window allows and then laid out to fill it, whatever its shape: the glass and its picture take the room. Density (Roomy, Regular, Dense) trades the size of the numbers for room on the glass, and a plugin whose controls are too many for the roomier ones offers only those they fit in. |
 | A character | The house look, below. |
@@ -52,8 +52,6 @@ interaction in the kit as well, one entry each in
 
 Be plain about these in `NOVELTY.md` until they are fixed:
 
-- **A and B and the undo history are forgotten** when the editor is
-  closed; only the settings themselves are saved.
 - **No modulation**, which the leading synths have.
 
 ## The design, and what of it is built
@@ -149,15 +147,15 @@ may invent another in the same hand.
 
 What is deep and used beside the editor opens in a drawer from the right: Settings in every plugin. It sits under the header, so undo, compare, bypass and the tools stay in reach, and neither the glass nor the sheet moves for it. It has tabs where it holds more than a screen of one kind of thing (Settings: Look, Feel, then the plugin's own), and each row is a name, one line on what it does, and the choice. Done, the tool that opened it, or Escape puts it away.
 
-A product may have a drawer of its own for its deeper settings (`drawer`), where there are more than a sheet of large numbers could hold: there they are one to a row (`rows`), a name, a line on what it does, and a line with a thumb, pills or a list. A tab may also hold rows of the product's own (`ownRow`), for what is neither a setting nor the host's: a pick the product keeps, how something of its own stands. They look as a setting's row does and come first, since a person should not have to know which kind a row is. Tabs that do not all fit slide under the strip's edge, which fades where there are more; they are never made smaller to fit. Where the product has a list of its own things to pick from (`ownList`), a row is a thing, and the chosen one is lifted the way a chosen pill is. A long list has a field over it to type in (`ownFind`). What else can be done to a row (delete it, rename it) is behind one small button at the row's end, never an icon for each thing on every line.
+A product may have a drawer of its own for its deeper settings (`drawer`), where there are more than a sheet of large numbers could hold: there they are one to a row (`rows`), a name, a line on what it does, and a line with a thumb, pills or a list. A tab may also hold rows of the product's own (`ownRow`), for what is neither a setting nor the host's: a pick the product keeps, how something of its own stands. They look as a setting's row does and come first, since a person should not have to know which kind a row is. Tabs that do not all fit slide under the strip's edge, which fades where there are more; they are never made smaller to fit. Where the product has a list of its own things to pick from (`ownList`), a row is a thing, and the chosen one is lifted the way a chosen pill is. A long list has a field over it to type in (`ownFind`). What else can be done to a row (delete it, rename it) is behind one small button at the row's end, never an icon for each thing on every line. The one exception is a star, where the list has favourites (`ui.favourites('takes')`, given to `ownList`): it shows on the row being looked at and on those that have one, and those come first the next time the list is drawn. A list whose things can be heard gives `hear` and `quiet`, and one is heard by pointing at it, as a preset is. `rename` has a row named where it stands, `tags` and `tag` put the line of tags over the list and let a person write them, `several` is what can be done to many at once, and `out` drags one off: give those that make sense for the things listed, and `kept`, an object made once, so that what is picked and narrowed to outlives the list being drawn again. The bar for those picked lies over the list's foot, so no row moves under a pointer as it comes.
 
-A panel that belongs to one control (a preset list, a band's Mix) still opens in the sheet, where that control is. The drawer is for what belongs to the whole editor.
+A panel that belongs to one control (a preset list, a band's Mix) still opens in the sheet, where that control is. One that needs more height than the sheet has goes up over the foot of the glass, and nothing under it moves; one that would cover more than half of the picture is laid over the whole editor. Whatever is put away gives the keyboard back to what opened it. The drawer is for what belongs to the whole editor.
 
 The owner chose this on the design canvas on 20 December 2026, over the settings panel that lay across the sheet: it reads better, and a product with more depth than a daily plugin (an Advanced with a hundred rows, a list of takes) needs it.
 
 ## A task that takes the window
 
-Some work wants the whole window for a while and then gives it back: editing what was played, a calibration in steps. A task is still a glass over a sheet, with its own picture and its own settings, and a header that has Back, the task's name, and whatever the task puts beside that. What was there waits under it and is as it was left. Back, or Escape once nothing else is open, puts it away (`openTask`, `taskHeader`, `closeTask`).
+Some work wants the whole window for a while and then gives it back: editing what was played, a calibration in steps. A task is still a glass over a sheet, with its own picture and its own settings, and a header that has Back, the task's name, and whatever the task puts beside that. What was there waits under it and is as it was left. Back, or Escape once nothing else is open, puts it away (`openTask`, `taskHeader`, `closeTask`). Work that is several such pages goes a tab apart in one task (`openTasks`): the tabs stand where the name would, each page waits as it was left, and what the task puts beside them, a transport say, is one and stays.
 
 Three kinds of window, then, and which to use: the editor itself; the drawer, for what is deep and used beside the editor; a task, for work that needs all of it.
 

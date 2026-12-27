@@ -11,17 +11,32 @@
 //! follow, or asked for no change, what comes out is what went in,
 //! `late()` samples on.
 //!
-//! This is the plain method and a base on purpose. It takes a ratio
-//! and nothing else: what the ratio should be (a scale, a note to pull
-//! to, how fast to get there) is the plugin's to decide, as is
-//! anything done to the grains themselves. Nothing here allocates
-//! after `new`.
+//! The throat can be moved by itself: what is inside each grain is read
+//! faster or slower than it was sung, which takes the bumps of the
+//! spectrum up or down and leaves the note where the spacing puts it.
+//!
+//! `soon` is for playing through. A grain is begun before the pulse it
+//! will be cut round has come, where the last one says it will be, so
+//! the sound is three quarters of the longest period late and not two
+//! of them: 11 ms for a voice down to 70 Hz, 5 ms for one down to 165.
+//!
+//! This is a base on purpose. What the ratio should be (a scale, a note
+//! to pull to, how fast to get there) is the plugin's to decide, and
+//! `heard` is the note to decide it by. Nothing here allocates after
+//! `new`.
 
-use crate::Pitch;
+use crate::{Pitch, PitchRead};
 
 /// The least and the most the pitch is moved, as a ratio: an octave
 /// either way.
 pub const SHIFT: (f32, f32) = (0.5, 2.0);
+/// The least and the most the throat is moved, as a ratio: from half as
+/// large again to two thirds of it, and as far again.
+pub const THROAT: (f32, f32) = (0.5, 2.0);
+// How much of the longest period the sound is late by when it is to
+// come soon: a grain reaches this far past its middle before the sound
+// it needs has come.
+const SOON: f64 = 0.75;
 // The most grains sounding at once: four at an octave up, and room
 // for a period that shortens while long grains are still sounding.
 const GRAINS: usize = 12;
@@ -36,12 +51,16 @@ struct Grain {
     cut: f64,
     half: f64,
     level: f32,
+    // How fast what is in it is read.
+    throat: f64,
 }
 
 pub struct Shift {
     rate: f32,
     pitch: Pitch,
     late: usize,
+    soon: bool,
+    heard: Option<PitchRead>,
     buf: Vec<f32>,
     // How many samples have come in.
     now: u64,
@@ -65,6 +84,8 @@ impl Shift {
             rate,
             pitch,
             late,
+            soon: false,
+            heard: None,
             buf: vec![0.0; (late + 4 * longest + 64).next_power_of_two()],
             now: 0,
             grains: [Grain::default(); GRAINS],
@@ -74,8 +95,26 @@ impl Shift {
         }
     }
 
+    /// The same, for playing through: later by three quarters of the
+    /// longest period and no more, whatever the note, and following it
+    /// by the reading that is soonest (`Pitch::soon`).
+    pub fn soon(mut self) -> Self {
+        let longest = self.late as f64 / 2.0;
+        self.late = (SOON * longest).ceil() as usize;
+        self.pitch = self.pitch.soon();
+        self.soon = true;
+        self.last_cut = -(self.late as f64);
+        self
+    }
+
+    /// The note it hears, for a plugin to choose the ratio by.
+    pub fn heard(&self) -> Option<PitchRead> {
+        self.heard
+    }
+
     pub fn reset(&mut self) {
         self.pitch.reset();
+        self.heard = None;
         self.buf.fill(0.0);
         self.now = 0;
         self.grains = [Grain::default(); GRAINS];
@@ -98,11 +137,47 @@ impl Shift {
         let mask = self.buf.len() - 1;
         let whole = at as u64;
         let part = (at - whole as f64) as f32;
-        let a = self.buf[whole as usize & mask];
+        let near = |i: usize| self.buf[(whole as usize).wrapping_add(i).wrapping_sub(1) & mask];
         if part == 0.0 {
-            return a;
+            return near(1);
         }
-        a + (self.buf[(whole as usize + 1) & mask] - a) * part
+        // A curve through the four round it (Hermite's), and not a line
+        // between two, which dulls the top.
+        let (a, b, c, d) = (near(0), near(1), near(2), near(3));
+        let slope = 0.5 * (c - a);
+        let bend = a - 2.5 * b + 2.0 * c - 0.5 * d;
+        let twist = 0.5 * (d - a) + 1.5 * (b - c);
+        ((twist * part + bend) * part + slope) * part + b
+    }
+
+    // Where the pulse near `even` will be, by the last one: the sound
+    // round it has not all come yet, so it is not looked for past what
+    // has.
+    fn expected(&self, even: f64, period: f64) -> f64 {
+        let steps = ((even - self.last_cut) / period).round();
+        let at = self.last_cut + steps * period;
+        let reach = period * 0.125;
+        let known = self.now as f64;
+        match at + reach <= known {
+            true => self.strongest(at, reach),
+            false => at,
+        }
+    }
+
+    // Set right on the pulse of a period that has all come: what the
+    // next ones are counted from.
+    fn settled(&self, cut: f64, period: f64) -> f64 {
+        let back = ((cut + 0.5 * period - self.now as f64) / period)
+            .ceil()
+            .max(0.0);
+        let at = cut - back * period;
+        let level = |at: f64| self.read(at).abs();
+        let pulse = self.strongest(at, period * 0.5);
+        let kept = self.strongest(at, period * 0.125);
+        match level(kept) >= 0.7 * level(pulse) {
+            true => kept + back * period,
+            false => pulse + back * period,
+        }
     }
 
     // The moment the sound is furthest from nought within `reach` of
@@ -123,21 +198,31 @@ impl Shift {
     /// `ratio` times what it was: 2 is an octave up, 1 is as it was.
     #[inline]
     pub fn next(&mut self, x: f32, ratio: f32) -> f32 {
+        self.next_with(x, ratio, 1.0)
+    }
+
+    /// The same with the throat moved as well, by a ratio of its own: 1
+    /// leaves it, more makes it smaller and brighter and less larger and
+    /// darker, and the note is where `ratio` puts it either way.
+    #[inline]
+    pub fn next_with(&mut self, x: f32, ratio: f32, throat: f32) -> f32 {
         let mask = self.buf.len() - 1;
         self.buf[self.now as usize & mask] = x;
         let read = self.pitch.next(x);
+        self.heard = read;
         let n = self.now as f64;
         // A grain reaches a period either side of its mark, so it is
         // begun a period before it.
         if n >= self.next_mark - self.period {
             // With no note there is nothing to move: the grains are
             // laid as they were cut, which is the sound again.
-            let (period, ratio) = match read {
+            let (period, ratio, throat) = match read {
                 Some(read) => (
                     (self.rate / read.hz) as f64,
                     ratio.clamp(SHIFT.0, SHIFT.1) as f64,
+                    throat.clamp(THROAT.0, THROAT.1) as f64,
                 ),
-                None => (self.period, 1.0),
+                None => (self.period, 1.0, 1.0),
             };
             // Where it would be cut were nothing moved. Asked for no
             // change, that is where it is cut, and the grains are
@@ -149,8 +234,10 @@ impl Shift {
             // middle keeps the throat's shape when it is laid down
             // at a new spacing. One cut off its pulse does not.
             let even = self.next_mark - self.late as f64;
-            let cut = if ratio == 1.0 {
+            let cut = if ratio == 1.0 && throat == 1.0 {
                 even
+            } else if self.soon {
+                self.expected(even, period)
             } else {
                 // The strongest moment of the period round where it
                 // would be cut: the pulse. But where the wave has two
@@ -175,7 +262,10 @@ impl Shift {
                 *slot = Grain {
                     mark: self.next_mark,
                     cut,
-                    half: period,
+                    // Read faster, a grain as long would reach the
+                    // pulses either side and be two notes.
+                    half: period / throat.max(1.0),
+                    throat,
                     // Closer together they add up to more. Each note of
                     // the sound keeps its strength at one over the
                     // ratio, but there are then fewer or more of them
@@ -184,7 +274,11 @@ impl Shift {
                     level: (1.0 / ratio.sqrt()) as f32,
                 };
             }
-            (self.last_cut, self.period) = (cut, period);
+            let counted = match self.soon && read.is_some() {
+                true => self.settled(cut, period),
+                false => cut,
+            };
+            (self.last_cut, self.period) = (counted, period);
             self.next_mark += period / ratio;
         }
         let mut out = 0.0;
@@ -192,7 +286,8 @@ impl Shift {
             let from_mark = n - grain.mark;
             if grain.half > 0.0 && from_mark.abs() < grain.half {
                 let window = 0.5 * (1.0 + (std::f64::consts::PI * from_mark / grain.half).cos());
-                out += self.read(grain.cut + from_mark) * window as f32 * grain.level;
+                out +=
+                    self.read(grain.cut + from_mark * grain.throat) * window as f32 * grain.level;
             }
         }
         self.now += 1;
@@ -367,5 +462,167 @@ mod tests {
         });
         shift.reset();
         assert!((0..4800).all(|_| shift.next(0.0, 1.5) == 0.0));
+    }
+
+    // The level at `hz` of the second half of `sound`, in dB.
+    fn power(sound: &[f32], hz: f32) -> f64 {
+        let part = &sound[sound.len() / 2..];
+        let (mut re, mut im) = (0.0f64, 0.0f64);
+        for (i, x) in part.iter().enumerate() {
+            let turn = (TAU * hz * i as f32 / RATE) as f64;
+            re += *x as f64 * turn.cos();
+            im += *x as f64 * turn.sin();
+        }
+        10.0 * (re * re + im * im).log10()
+    }
+
+    #[test]
+    fn the_throat_moves_by_itself_and_the_note_stays() {
+        // Its bump is near 1 kHz: smaller by a half it is near 1.5 kHz,
+        // larger by as much near 670 Hz, the note where it was.
+        let sound = voice(200.0, RATE, RATE as usize);
+        for (throat, over, under) in [(1.5, 1600.0, 1000.0), (0.667, 600.0, 1200.0)] {
+            for soon in [false, true] {
+                let mut shift = Shift::new(RATE, 70.0, 1100.0);
+                if soon {
+                    shift = shift.soon();
+                }
+                let out: Vec<f32> = sound
+                    .iter()
+                    .map(|x| shift.next_with(*x, 1.0, throat))
+                    .collect();
+                let off = cents(note_of(&out[RATE as usize / 4..], RATE), 200.0);
+                assert!(off.abs() < 10.0, "throat {throat}: {off} cents");
+                let (was, is) = (
+                    power(&sound, over) - power(&sound, under),
+                    power(&out, over) - power(&out, under),
+                );
+                assert!(
+                    is > was + 6.0,
+                    "throat {throat}, soon {soon}: {is} from {was}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn for_playing_through_it_is_a_few_milliseconds_late_and_as_true() {
+        for (lowest, ms) in [(70.0, 11.0), (165.0, 4.7)] {
+            let late = Shift::new(RATE, lowest, 1100.0).soon().late();
+            assert!(late as f32 <= ms * RATE / 1000.0, "{lowest} Hz: {late}");
+        }
+        for rate in [44_100.0, 48_000.0, 96_000.0] {
+            for hz in [82.4, 110.0, 220.0, 440.0] {
+                for ratio in [0.5, 0.75, 0.9439, 1.0595, 1.5, 2.0] {
+                    let mut shift = Shift::new(rate, 70.0, 1100.0).soon();
+                    let out: Vec<f32> = voice(hz, rate, rate as usize)
+                        .iter()
+                        .map(|x| shift.next(*x, ratio))
+                        .collect();
+                    let off = cents(note_of(&out[rate as usize / 4..], rate), hz * ratio);
+                    assert!(
+                        off.abs() < 10.0,
+                        "{hz} Hz by {ratio} at {rate}: {off} cents"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn for_playing_through_no_change_is_still_the_sound_again() {
+        let sound = voice(196.0, RATE, RATE as usize);
+        let mut shift = Shift::new(RATE, 70.0, 1100.0).soon();
+        let late = shift.late();
+        let out: Vec<f32> = sound.iter().map(|x| shift.next(*x, 1.0)).collect();
+        let from = RATE as usize / 4;
+        let off: Vec<f32> = (from..sound.len())
+            .map(|i| out[i] - sound[i - late])
+            .collect();
+        let under = 20.0 * (loud(&off) / loud(&sound[from..])).log10();
+        assert!(under < -60.0, "{under} dB off");
+    }
+
+    #[test]
+    fn for_playing_through_it_keeps_the_throat_and_adds_no_roughness() {
+        // What is not on the moved note's own harmonics, against what
+        // is: a grain laid off its pulse puts sound between them.
+        let sound = voice(200.0, RATE, RATE as usize);
+        for soon in [false, true] {
+            let mut shift = Shift::new(RATE, 70.0, 1100.0);
+            if soon {
+                shift = shift.soon();
+            }
+            let out: Vec<f32> = sound.iter().map(|x| shift.next(*x, 1.5)).collect();
+            assert!(
+                power(&out, 900.0) > power(&out, 1500.0) + 6.0,
+                "soon {soon}"
+            );
+            for hz in [450.0, 750.0, 1050.0] {
+                let between = power(&out, hz) - power(&out, 300.0);
+                assert!(between < -40.0, "soon {soon}, {hz} Hz: {between} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn a_very_high_sound_keeps_its_top_when_the_note_is_moved() {
+        // Its 40th harmonic, near 10 kHz: read between samples along a
+        // line it would lose a decibel and more.
+        let hz = 250.0;
+        let sound: Vec<f32> = (0..RATE as usize)
+            .map(|i| {
+                let at = |k: f32| (TAU * hz * k * i as f32 / RATE).cos();
+                0.3 * at(1.0) + 0.1 * at(39.0) + 0.1 * at(40.0) + 0.1 * at(41.0)
+            })
+            .collect();
+        // How sharply it bends, which at these pitches is all top.
+        let top = |s: &[f32]| {
+            let bends: Vec<f32> = s[s.len() / 2..]
+                .windows(3)
+                .map(|w| w[0] - 2.0 * w[1] + w[2])
+                .collect();
+            loud(&bends)
+        };
+        let change = 20.0 * (top(&moved(&sound, RATE, 1.0595)) / top(&sound)).log10();
+        assert!(change.abs() < 0.5, "{change} dB");
+    }
+
+    #[test]
+    fn the_note_it_hears_is_given_for_a_ratio_to_be_chosen_by() {
+        // Pulled to 220 Hz from a little under it, by what it hears.
+        let sound = voice(208.0, RATE, RATE as usize);
+        let mut shift = Shift::new(RATE, 70.0, 1100.0).soon();
+        let out: Vec<f32> = sound
+            .iter()
+            .map(|x| {
+                let ratio = shift.heard().map_or(1.0, |read| 220.0 / read.hz);
+                shift.next(*x, ratio)
+            })
+            .collect();
+        let off = cents(note_of(&out[RATE as usize / 4..], RATE), 220.0);
+        assert!(off.abs() < 10.0, "{off} cents");
+        shift.reset();
+        assert_eq!(shift.heard(), None);
+    }
+
+    // What moving a note costs: `DAP_MEASURE=1 cargo test --release -p
+    // kit-dsp what_moving_costs -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn what_moving_costs() {
+        let sound = voice(110.0, RATE, RATE as usize * 10);
+        for soon in [false, true] {
+            let mut shift = Shift::new(RATE, 70.0, 1100.0);
+            if soon {
+                shift = shift.soon();
+            }
+            let at = std::time::Instant::now();
+            for x in &sound {
+                std::hint::black_box(shift.next_with(*x, 1.26, 1.1));
+            }
+            let share = at.elapsed().as_secs_f64() * 10.0;
+            println!("moving, soon {soon}: {share:.2}% of a core");
+        }
     }
 }

@@ -130,14 +130,24 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'A 24 bit file', values: { dither: '24 bits' } },
-  { name: 'A 16 bit file', values: { dither: '16 bits' } },
+  {
+    name: 'A 24 bit file',
+    tags: ['Master'],
+    values: { dither: '24 bits' }
+  },
+  {
+    name: 'A 16 bit file',
+    tags: ['Master'],
+    values: { dither: '16 bits' }
+  },
   {
     name: 'A 16 bit file, to be worked on again',
+    tags: ['Working'],
     values: { dither: '16 bits', dither_shape: 'Flat' }
   },
   {
     name: 'Hear what 16 bits adds',
+    tags: ['Listening'],
     values: { dither: '16 bits', hear: 'Hiss' }
   }
 ]

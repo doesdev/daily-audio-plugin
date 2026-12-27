@@ -44,6 +44,34 @@ test('each way a register falls short is said', (assert) => {
   ))
 })
 
+test('exceeding is claimed only with nothing missing and each extra shown', (
+  assert
+) => {
+  const from = { ...leader, source: 'https://maker.example/manual' }
+  const best = {
+    ...good,
+    verdict: 'exceeds',
+    leaders: [from, { ...from, who: 'The other one' }],
+    past: [{ what: 'It hums as well', proof: 'it hums' }]
+  }
+  const tests = ['it works', 'it hums']
+  const said = (entry) => problems(entry, ['value'], tests).join()
+  const cases = [
+    [{ ...best, gap: 'It has no x' }, 'nothing its leaders do can be missing'],
+    [{ ...best, leaders: [from] }, 'at least two leaders'],
+    [{ ...best, leaders: [from, leader] }, 'a source for each leader'],
+    [{ ...best, past: undefined }, 'what it does that none of them does'],
+    [{ ...best, past: [{ what: 'It hums' }] }, 'a test of its own'],
+    [{ ...best, past: [{ what: 'It hums', proof: 'it sings' }] },
+      'a test of its own']
+  ]
+
+  assert.is(said(best), '')
+  cases.forEach(([entry, want]) => assert.true(
+    said(entry).includes(want), want
+  ))
+})
+
 test('one thing has one entry', (assert) => {
   const twice = { entries: [good, { ...good, covers: [] }] }
 

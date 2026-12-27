@@ -12,8 +12,8 @@ import {
   control, menu, foot
 } from './kit/kit.js'
 import {
-  RIDDEN, footWords, laneRead, limitPicture, rideLane, takenHang, tookOf,
-  wordsAt
+  RIDDEN, footWords, laneRead, limitPicture, rideLane, takenHang,
+  takingSaid, tookOf, wordsAt
 } from './kit/limit.js'
 
 // The most over the ceiling that is told, in dB (`OVER_DB`).
@@ -42,7 +42,8 @@ const overStand = (pen, box, over) => {
   over.forEach((share, i) => {
     const db = share * OVER_DB
     if (!(db > 0.05)) return
-    const tall = Math.min(1, db / SHOWN_DB) * (box.bottom - box.top)
+    const tall = Math.min(1, db * pen.zoom / SHOWN_DB) *
+      (box.bottom - box.top)
     ctx.fillRect(box.right - (over.length - i) * step, box.bottom - tall,
       wide, tall)
   })
@@ -100,10 +101,9 @@ const draw = (ui) => (pen) => {
   strip(ui, pen, { left: 0, right: width, top, bottom: top + stripTall },
     playing)
   footWords(pen, playing
-    ? (pen.touched === 'ride'
-        ? 'Purple: what Ride takes off each band.'
-        : 'Dim: each band as it comes in. Solid: as it goes on. ' +
-          'Dashed: its mark.')
+    ? (takingSaid(pen.touched) ??
+        ('Dim: each band as it comes in. Solid: as it goes on. ' +
+          'Dashed: its mark.'))
     : 'Play something: each band and what is caught are drawn here.')
 }
 
@@ -112,14 +112,44 @@ const draw = (ui) => (pen) => {
 const LOUD = { push_low: 4.1, push_middle: -0.5, push_top: 2.2, output: -1 }
 
 const PRESETS = [
-  { name: 'A loud mix, ridden', values: { ...LOUD } },
-  { name: 'Ridden gently', values: { ...LOUD, rise: 1 } },
-  { name: 'Ridden hard, nothing round', values: { ...LOUD, ride: 90, round: 0 } },
-  { name: 'The balance held', values: { ...LOUD, hold: 100 } },
-  { name: 'The low end kept down', values: { ...LOUD, push_low: 6, fall: 200 } },
-  { name: 'A drum bus held in', values: { ride: 60, rise: 3, fall: 80 } },
+  {
+    name: 'A loud mix, ridden',
+    tags: ['Mix', 'Loud'],
+    values: { ...LOUD }
+  },
+  {
+    name: 'Ridden gently',
+    tags: ['Mix', 'Gentle'],
+    values: { ...LOUD, rise: 1 }
+  },
+  {
+    name: 'Ridden hard, nothing round',
+    tags: ['Mix', 'Loud'],
+    values: { ...LOUD, ride: 90, round: 0 }
+  },
+  {
+    name: 'The balance held',
+    tags: ['Mix', 'Loud'],
+    values: { ...LOUD, hold: 100 }
+  },
+  {
+    name: 'The bands as one',
+    tags: ['Mix', 'Clean'],
+    values: { ...LOUD, together: 100 }
+  },
+  {
+    name: 'The low end kept down',
+    tags: ['Mix', 'Bass'],
+    values: { ...LOUD, push_low: 6, fall: 200 }
+  },
+  {
+    name: 'A drum bus held in',
+    tags: ['Drums'],
+    values: { ride: 60, rise: 3, fall: 80 }
+  },
   {
     name: 'Before another ceiling',
+    tags: ['Mix', 'Clean'],
     values: { ...LOUD, catch: 'Off' }
   }
 ]
@@ -132,7 +162,12 @@ mount((ui) => {
       name: 'Bands',
       handles: [p.push_low, p.push_middle, p.push_top, p.low_to, p.middle_to,
         p.hold]
-    }
+    },
+    {
+      name: 'Timing',
+      handles: [p.pace_low, p.pace_middle, p.pace_top, p.together]
+    },
+    { name: 'Ceiling', handles: [p.link_sides, p.auto_release] }
   ], {
     render: (handle) => handle === p.catch
       ? menu(handle, { ui })

@@ -7,7 +7,7 @@ mod strict;
 
 use held::{GAIN, Gain, INVERT, LATE_IN_A_RENDER};
 use kit_clap::testing::Host;
-use kit_hold::{Held, Library, Moved, Refused, Runs, What};
+use kit_hold::{Format, Held, Library, Moved, Refused, Runs, What};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -31,14 +31,23 @@ fn built(name: &str) -> PathBuf {
     file
 }
 
-fn library() -> &'static Library {
-    let library = Library::open(&built("kit-hold-held")).unwrap();
+// What a plugin of ours does is asked of it in each.
+const BOTH: [Format; 2] = [Format::Clap, Format::Vst3];
+
+fn library(format: Format) -> &'static Library {
+    let library = Library::open_as(&built("kit-hold-held"), format).unwrap();
     assert!(library.alone(), "ours can be told to keep to itself");
     library
 }
 
-fn gain() -> Held {
-    library().make(&library().plugins()[0].id).unwrap()
+fn gain(format: Format) -> Held {
+    let library = library(format);
+    library.make(&library.plugins()[0].id).unwrap()
+}
+
+// Has a setting moved with the next block, in its own units.
+fn set(held: &Held, runs: &mut Runs, id: u32, value: f64, at: u32) {
+    assert!(runs.set(id, held.to_play(id, value), at));
 }
 
 fn sound() -> Vec<Vec<f32>> {
@@ -75,26 +84,33 @@ fn a_plugin_held_from_its_own_file_does_to_a_sound_what_it_does_run_directly() {
     let both: Vec<Vec<f32>> = sound.iter().chain(&key).cloned().collect();
     let wanted = direct.render(&both, 4096, BLOCK);
 
-    let mut held = gain();
-    let mut runs = held.start(RATE as f64, BLOCK).unwrap();
-    assert!(runs.set(GAIN, 0.6, 0));
-    assert_eq!(play(&mut runs, &sound, &key), wanted);
+    for format in BOTH {
+        let mut held = gain(format);
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        set(&held, &mut runs, GAIN, 0.6, 0);
+        assert!(play(&mut runs, &sound, &key) == wanted, "{format:?}");
+    }
 }
 
 #[test]
 fn a_library_says_what_is_in_it() {
-    let all = library().plugins();
-    assert_eq!(all.len(), 1);
-    let (one, words) = (&all[0], ["Held Gain", "kit", "0.3.0"]);
-    assert_eq!([&*one.name, &*one.maker, &*one.version], words);
-    assert_eq!(one.id, "dev.kit.held-gain");
-    assert!(one.is_effect());
+    let ids = ["dev.kit.held-gain", "11110101222201023333010344440104"];
+    for (format, id) in BOTH.into_iter().zip(ids) {
+        let all = library(format).plugins();
+        assert_eq!(all.len(), 1);
+        let (one, words) = (&all[0], ["Held Gain", "kit", "0.3.0"]);
+        assert_eq!([&*one.name, &*one.maker, &*one.version], words);
+        assert_eq!((&*one.id, one.format), (id, format));
+        assert!(one.is_effect());
+    }
 }
 
 #[test]
 fn a_library_is_opened_once_however_often_it_is_asked_for() {
-    let again = Library::open(&built("kit-hold-held")).unwrap();
-    assert!(std::ptr::eq(library(), again));
+    for format in BOTH {
+        let again = Library::open_as(&built("kit-hold-held"), format).unwrap();
+        assert!(std::ptr::eq(library(format), again));
+    }
 }
 
 #[test]
@@ -104,16 +120,20 @@ fn what_is_no_plugin_is_refused_in_words() {
     let text = folder.join("Not one.clap");
     std::fs::write(&text, "This is not a plugin").unwrap();
 
-    let refused = |file: PathBuf| Library::open(&file).err().unwrap();
-    assert_eq!(refused(folder.join("Gone.clap")), Refused::Missing);
-    assert!(matches!(refused(text), Refused::NotALibrary(_)));
-    assert_eq!(refused(built("kit-hold-plain")), Refused::NotAPlugin);
-    assert!(matches!(refused(folder.clone()), Refused::NotALibrary(_)));
-    let unknown = library().make("nobody.has.this").err().unwrap();
-    assert_eq!(unknown, Refused::Unknown);
+    for format in BOTH {
+        let refused = |file: &PathBuf| Library::open_as(file, format).err().unwrap();
+        assert_eq!(refused(&folder.join("Gone.clap")), Refused::Missing);
+        assert!(matches!(refused(&text), Refused::NotALibrary(_)));
+        assert_eq!(refused(&built("kit-hold-plain")), Refused::NotAPlugin);
+        assert!(matches!(refused(&folder), Refused::NotALibrary(_)));
+        for id in ["nobody.has.this", &"0".repeat(32)] {
+            let unknown = library(format).make(id).err();
+            assert_eq!(unknown, Some(Refused::Unknown));
+        }
+    }
     std::fs::remove_dir_all(&folder).unwrap();
 
-    for refused in [Refused::Missing, Refused::NotAPlugin, unknown] {
+    for refused in [Refused::Missing, Refused::NotAPlugin, Refused::Unknown] {
         let words = refused.to_string();
         assert!(words.len() > 10 && !words.ends_with('.'), "{words}");
     }
@@ -121,86 +141,106 @@ fn what_is_no_plugin_is_refused_in_words() {
 
 #[test]
 fn a_setting_is_named_and_read_in_the_plugins_own_words() {
-    let held = gain();
-    let all = held.settings();
-    let gain = all.iter().find(|s| s.id == GAIN).unwrap();
-    assert_eq!((&*gain.title, &*gain.group), ("Gain", "Level"));
-    assert_eq!((gain.lo, gain.hi, gain.default), (0.0, 2.0, 1.0));
-    assert!(gain.can_be_moved && !gain.stepped);
-    let invert = all.iter().find(|s| s.id == INVERT).unwrap();
-    assert!(invert.stepped);
-    assert_eq!(held.words(INVERT, 1.0).as_deref(), Some("On"));
-    assert_eq!(held.read(INVERT, "On"), Some(1.0));
-    assert_eq!(held.value(GAIN), Some(1.0));
-    assert_eq!(held.value(987_654), None);
+    for format in BOTH {
+        let held = gain(format);
+        let all = held.settings();
+        let gain = all.iter().find(|s| s.id == GAIN).unwrap();
+        // Ours says nothing of its groups as a VST3.
+        let group = ["Level", ""][format as usize];
+        assert_eq!((&*gain.title, &*gain.group), ("Gain", group));
+        assert_eq!((gain.lo, gain.hi, gain.default), (0.0, 2.0, 1.0));
+        assert!(gain.can_be_moved && !gain.stepped);
+        let invert = all.iter().find(|s| s.id == INVERT).unwrap();
+        assert!(invert.stepped);
+        assert_eq!(held.words(INVERT, 1.0).as_deref(), Some("On"));
+        assert_eq!(held.read(INVERT, "On"), Some(1.0));
+        assert_eq!(held.value(GAIN), Some(1.0));
+        assert_eq!(held.value(987_654), None);
+        for shown in [0.0, 0.7, 2.0] {
+            let what = What::To(held.to_play(GAIN, shown));
+            let back = held.from_play(Moved { id: GAIN, what }).what;
+            assert!(matches!(back, What::To(x) if (x - shown).abs() < 1e-9));
+        }
+        assert_eq!(held.step_in_play(invert), 1.0);
+    }
 }
 
 #[test]
 fn what_one_saves_another_opens_with() {
-    let mut held = gain();
-    let mut runs = held.start(RATE as f64, BLOCK).unwrap();
-    runs.set(GAIN, 0.25, 0);
-    runs.set(INVERT, 1.0, 0);
-    assert!(runs.block(BLOCK, None));
-    let saved = held.save().unwrap();
+    for format in BOTH {
+        let mut held = gain(format);
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        set(&held, &mut runs, GAIN, 0.25, 0);
+        set(&held, &mut runs, INVERT, 1.0, 0);
+        assert!(runs.block(BLOCK, None));
+        let saved = held.save().unwrap();
 
-    let another = gain();
-    another.open(&saved).unwrap();
-    assert_eq!(another.value(GAIN), Some(0.25));
-    assert_eq!(another.value(INVERT), Some(1.0));
-    assert_eq!(another.save().unwrap(), saved);
-    assert_eq!(another.open(b"no state at all"), Err(Refused::NotItsState));
-    assert_eq!(another.value(GAIN), Some(0.25), "and is as it was");
+        let another = gain(format);
+        another.open(&saved).unwrap();
+        assert_eq!(another.value(GAIN), Some(0.25));
+        assert_eq!(another.value(INVERT), Some(1.0));
+        assert_eq!(another.save().unwrap(), saved);
+        assert_eq!(another.open(b"no state at all"), Err(Refused::NotItsState));
+        assert_eq!(another.value(GAIN), Some(0.25), "and is as it was");
+    }
 }
 
 #[test]
 fn one_told_it_is_rendered_asks_to_be_started_again_and_is_later() {
-    let mut held = gain();
-    let runs = held.start(RATE as f64, BLOCK).unwrap();
-    assert_eq!(held.latency(), 0);
-    held.tend();
-    assert!(held.rendering(true));
-    assert!(held.tend().restart, "it asked");
-    assert!(!held.tend().restart, "once");
+    for format in BOTH {
+        let mut held = gain(format);
+        let runs = held.start(RATE as f64, BLOCK).unwrap();
+        assert_eq!(held.latency(), 0);
+        held.tend();
+        assert!(held.rendering(true));
+        assert!(held.tend().restart, "it asked");
+        assert!(!held.tend().restart, "once");
 
-    drop(runs);
-    let runs = held.start(RATE as f64, BLOCK).unwrap();
-    assert_eq!(held.latency(), LATE_IN_A_RENDER);
-    drop(runs);
+        drop(runs);
+        let runs = held.start(RATE as f64, BLOCK).unwrap();
+        assert_eq!(held.latency(), LATE_IN_A_RENDER);
+        drop(runs);
+    }
 }
 
 #[test]
 fn it_is_not_started_twice_at_once() {
-    let mut held = gain();
-    let runs = held.start(RATE as f64, BLOCK).unwrap();
-    assert_eq!(held.start(RATE as f64, BLOCK).err(), Some(Refused::Running));
-    drop(runs);
-    assert!(held.start(RATE as f64, BLOCK).is_ok());
+    for format in BOTH {
+        let mut held = gain(format);
+        let runs = held.start(RATE as f64, BLOCK).unwrap();
+        assert_eq!(held.start(RATE as f64, BLOCK).err(), Some(Refused::Running));
+        drop(runs);
+        assert!(held.start(RATE as f64, BLOCK).is_ok());
+    }
 }
 
 #[test]
 fn a_block_allocates_nothing() {
-    let mut held = gain();
-    let mut runs = held.start(RATE as f64, BLOCK).unwrap();
-    runs.block(BLOCK, None);
-    let count = kit_test::allocations(|| {
-        for k in 0..50 {
-            for at in [90, 10, 50] {
-                runs.set(GAIN, k as f64 / 50.0, at);
+    for format in BOTH {
+        let mut held = gain(format);
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        runs.block(BLOCK, None);
+        let count = kit_test::allocations(|| {
+            for k in 0..50 {
+                for at in [90, 10, 50] {
+                    runs.set(GAIN, k as f64 / 50.0, at);
+                }
+                runs.midi([0xB0, 1, k], 5);
+                runs.block(BLOCK, None);
             }
-            runs.midi([0xB0, 1, k], 5);
-            runs.block(BLOCK, None);
-        }
-    });
-    assert_eq!(count, 0);
+        });
+        assert_eq!(count, 0);
+    }
 }
 
 #[test]
 fn more_than_it_was_started_for_is_not_run() {
-    let mut held = gain();
-    let mut runs = held.start(RATE as f64, BLOCK).unwrap();
-    assert!(!runs.block(BLOCK + 1, None));
-    assert!(runs.output(0).iter().all(|x| *x == 0.0));
+    for format in BOTH {
+        let mut held = gain(format);
+        let mut runs = held.start(RATE as f64, BLOCK).unwrap();
+        assert!(!runs.block(BLOCK + 1, None));
+        assert!(runs.output(0).iter().all(|x| *x == 0.0));
+    }
 }
 
 fn strict(seen: &Arc<Seen>) -> Result<Held, Refused> {
@@ -454,18 +494,21 @@ fn one_says_which_it_is_and_a_copy_of_it_says_nothing_to_the_others() {
         let peers = other.scope().links.peers();
         peers.iter().any(|peer| peer.uid == uid)
     };
-    let copy = library().copy(&library().plugins()[0].id).unwrap();
-    let real = gain();
-    let (real_uid, copy_uid) = (real.uid().unwrap(), copy.uid().unwrap());
-    assert_ne!(real_uid, copy_uid);
-    let until = Instant::now() + Duration::from_secs(10);
-    while !here(real_uid) {
-        assert!(Instant::now() < until, "it never said it was here");
-        std::thread::sleep(Duration::from_millis(10));
+    for format in BOTH {
+        let library = library(format);
+        let copy = library.copy(&library.plugins()[0].id).unwrap();
+        let real = gain(format);
+        let (real_uid, copy_uid) = (real.uid().unwrap(), copy.uid().unwrap());
+        assert_ne!(real_uid, copy_uid);
+        let until = Instant::now() + Duration::from_secs(10);
+        while !here(real_uid) {
+            assert!(Instant::now() < until, "it never said it was here");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        // Made first, it would have been heard of first.
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!here(copy_uid));
     }
-    // Made first, it would have been heard of first.
-    std::thread::sleep(Duration::from_millis(300));
-    assert!(!here(copy_uid));
 }
 
 #[test]

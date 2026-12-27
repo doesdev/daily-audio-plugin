@@ -101,26 +101,31 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'A little warm',
+    tags: ['Gentle'],
     values: {
       tube_stage: 'Triode', tube_bias: 25, tube_grid: 30, tube_bloom: 10
     }
   },
   {
     name: 'Open pentode',
+    tags: ['Strong'],
     values: { tube_stage: 'Pentode', tube_bias: 0, tube_grid: 15, gain_in: 6 }
   },
   {
     name: 'Starved',
+    tags: ['Strong'],
     values: {
       tube_stage: 'Triode', tube_bias: -60, tube_grid: 70, tube_sag: 40
     }
   },
   {
     name: 'Held straight',
+    tags: ['Clean'],
     values: { tube_stage: 'Strapped', tube_feedback: 60, gain_in: 9 }
   },
   {
     name: 'Pushed and blooming',
+    tags: ['Strong', 'Slow'],
     values: {
       tube_stage: 'Pentode',
       tube_grid: 30,

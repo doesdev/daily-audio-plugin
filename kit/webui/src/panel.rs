@@ -4,12 +4,13 @@
 
 use crate::bridge::{self, Action};
 use crate::carried::{self, Shelves};
-use crate::choices::{Choice, Choices};
+use crate::choices::{self, Choice, Choices};
 use crate::drag;
-use crate::feed::{Feed, Hear, ScopeLink, said};
+use crate::feed::{Feed, Hear, ScopeLink, SongFeed, before, said, steps};
 use crate::hosted::{self, HostMenu, Wish};
 use crate::presets::{self, Deleted};
 use crate::songs::Shelf;
+use crate::themes;
 use crate::window::{self, Hwnd};
 use kit::{Ask, Parts, Spec};
 use serde_json::Value;
@@ -56,18 +57,33 @@ struct Link {
     pull: Pull,
     view: RefCell<Option<WebView>>,
     want_hello: Cell<bool>,
+    // Whether the page has still to be told what the one before left.
+    owes_steps: Cell<bool>,
     sent: RefCell<Vec<f64>>,
     // What else there is to tell the page each tick: the sound itself.
     feed: RefCell<Option<Feed>>,
     // The way to the plugin's own side, if it has one: what it says
     // goes to the page as it comes.
     side: RefCell<Option<ScopeLink>>,
+    // Where the host's song is, for a page that shows it.
+    song: SongFeed,
     // Who else may answer a message from the page, before the bridge.
     hear: RefCell<Option<Hear>>,
     // The host's own menu for a setting, and what the page has asked
     // of it, done on the timer: a host may open windows of its own.
     menu: RefCell<Option<Box<dyn HostMenu>>>,
     wishes: RefCell<Vec<Wish>>,
+    // Whether the themes folder is to be opened: on the timer too, for
+    // the shell runs a message loop of its own.
+    wants_themes: Cell<bool>,
+    // Whether the page has the whole screen, whether the host's window
+    // was to be seen as it took it, and what has been asked of that,
+    // done on the timer: a window is not moved inside the webview's
+    // own message event.
+    full: Cell<Option<bool>>,
+    wants_full: Cell<Option<bool>>,
+    // The size the host gives the page, which it goes back to.
+    size: Cell<(i32, i32)>,
     // What the person has chosen for every editor, where there is
     // somewhere to keep it.
     choices: Choices,
@@ -158,6 +174,35 @@ impl Link {
         }
     }
 
+    // Covers the screen or goes back into the host's window, as asked,
+    // and goes back unasked when the host puts its window away.
+    fn cover(&self) {
+        let gone = self.full.get() == Some(true) && !window::shown(self.parent);
+        let Some(on) = self.wants_full.take().or(gone.then_some(false)) else {
+            return;
+        };
+        if on == self.full.get().is_some() {
+            return;
+        }
+        let size = if on {
+            let seen = window::shown(self.parent);
+            let Some(size) = window::cover(self.hwnd.get(), self.parent) else {
+                return;
+            };
+            self.full.set(Some(seen));
+            size
+        } else {
+            self.full.set(None);
+            window::uncover(self.hwnd.get(), self.parent, self.size.get());
+            self.size.get()
+        };
+        if let Some(view) = self.view.borrow().as_ref() {
+            let _ = view.set_bounds(bounds(size));
+            let _ = view.focus();
+        }
+        self.send(&bridge::told_full(on));
+    }
+
     // Keeps the size the window was given, once it has stood at it, or
     // at once as it shuts.
     fn keep_size(&self, at_once: bool) {
@@ -177,6 +222,12 @@ impl Link {
     fn tick(&self) {
         self.answer();
         self.wish();
+        self.cover();
+        if self.wants_themes.take()
+            && let Some(file) = choices::file()
+        {
+            let _ = drag::show_folder(&file.with_file_name(themes::FOLDER));
+        }
         self.keep_size(false);
         (self.pull)();
         let now: Vec<f64> = self.values.iter().map(Cell::get).collect();
@@ -186,6 +237,7 @@ impl Link {
         let hello = self.want_hello.replace(false);
         if hello {
             self.send(&bridge::hello(&self.spec, &now));
+            self.send(&bridge::told_full(self.full.get().is_some()));
             // The person's own presets, from their files.
             if let Some(dir) = presets::dir(&self.spec) {
                 self.send(&presets::message(&self.spec, &dir));
@@ -200,6 +252,28 @@ impl Link {
             }
         }
         *sent = now;
+        // In VST3 the way to what is kept may come after the hello.
+        if hello {
+            self.owes_steps.set(true);
+        }
+        if self.owes_steps.get()
+            && let Some(left) = self.side.borrow().as_ref().and_then(steps)
+        {
+            self.owes_steps.set(false);
+            if let Some(left) = left {
+                self.send(&left);
+            }
+            // And what the meters were while there was no page.
+            let at = self.opened.elapsed().as_millis() as u64;
+            let was = self
+                .side
+                .borrow()
+                .as_ref()
+                .and_then(|link| before(link, at));
+            if let Some(was) = was.flatten() {
+                self.send(&was);
+            }
+        }
         // After the hello, so the page is there to hear it.
         for kept in self.choices.tell(hello) {
             self.send(&kept);
@@ -223,6 +297,14 @@ impl Link {
                  catch (ex) {{ console.error(ex) }} }}",
                 words.join(",")
             ));
+        }
+        let song = self
+            .side
+            .borrow()
+            .as_ref()
+            .and_then(|link| self.song.tell(link));
+        if let Some(msg) = song {
+            self.send(&msg);
         }
         let more = self.feed.borrow().as_ref().and_then(|feed| feed());
         if let Some(msg) = more {
@@ -312,11 +394,17 @@ impl Panel {
             pull,
             view: RefCell::new(None),
             want_hello: Cell::new(false),
+            owes_steps: Cell::new(false),
             feed: RefCell::new(None),
             side: RefCell::new(None),
+            song: SongFeed::default(),
             hear: RefCell::new(None),
             menu: RefCell::new(None),
             wishes: RefCell::default(),
+            wants_themes: Cell::new(false),
+            full: Cell::new(None),
+            wants_full: Cell::new(None),
+            size: Cell::new(size),
             choices: Choices::installed(spec.themes),
             opened: Instant::now(),
             sized: RefCell::new(None),
@@ -328,12 +416,14 @@ impl Panel {
         // Each tick holds its own count on the link: a host closing the
         // editor during a tick frees this closure while it runs.
         let ticker = link.clone();
+        let shuts = link.clone();
         let hwnd = window::create(
             parent,
             size.0,
             size.1,
             TICK_MS,
             Box::new(move || Rc::clone(&ticker).tick()),
+            Box::new(move || shuts.wants_full.set(Some(false))),
         )?;
         link.hwnd.set(hwnd);
         let ipc = Rc::downgrade(&link);
@@ -351,8 +441,21 @@ impl Panel {
                     .borrow()
                     .as_ref()
                     .is_some_and(|hear| hear(req.body()));
-                let heard = heard || link.shelf.hear(req.body());
+                let heard = heard || link.shelf.hear(req.body()) || link.song.hear(req.body());
                 if heard || link.choices.hear(req.body()) || link.give(req.body()) {
+                    return;
+                }
+                if bridge::opens_themes(req.body()) {
+                    link.wants_themes.set(true);
+                    return;
+                }
+                if let Some(on) = bridge::full(req.body()) {
+                    link.wants_full.set(Some(on));
+                    return;
+                }
+                let folder = choices::file().map(|file| file.with_file_name(themes::FOLDER));
+                if let Some(all) = themes::handle(folder.as_deref(), link.spec.themes, req.body()) {
+                    all.iter().for_each(|msg| link.send(msg));
                     return;
                 }
                 if let Some(wish) = hosted::wish(&link.spec, req.body()) {
@@ -418,6 +521,11 @@ impl Panel {
         let size = (size.0 as i32, size.1 as i32);
         if let Some(choice) = keep {
             *self.link.sized.borrow_mut() = Some((choice, SETTLED));
+        }
+        self.link.size.set(size);
+        // Over the whole screen it is what it goes back to.
+        if self.link.full.get().is_some() {
+            return;
         }
         window::resize(self.hwnd, size.0, size.1);
         if let Some(view) = self.link.view.borrow().as_ref() {

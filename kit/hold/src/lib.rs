@@ -1,7 +1,8 @@
 //! Holds plugins that are installed on this machine and runs them, as
 //! a host does: ours and any other maker's, each from its own file, as
-//! a CLAP. It knows nothing of the kit, since what it holds may be
-//! nobody's we know.
+//! a CLAP or as a VST3. It knows nothing of the kit, since what it holds
+//! may be nobody's we know. What a held plugin is and does is said once
+//! here, and `clap` and `vst3` are two ways of doing it.
 //!
 //! A `Library` is a file of plugins, opened. A `Held` is one plugin
 //! made from it, and belongs to the thread that made it: its settings,
@@ -15,19 +16,22 @@
 //! }
 //! ```
 
+mod clap;
 mod editor;
 mod held;
-mod host;
 mod installed;
 mod library;
+mod marks;
 mod runs;
+mod song;
+mod vst3;
 
-pub use clap_sys as sys;
 pub use editor::Editor;
 pub use held::{Asked, Held, Setting};
-pub use installed::{Installed, folders, installed};
+pub use installed::{Format, Installed, folders, installed};
 pub use library::{Library, Listed, file_of};
 pub use runs::{Moved, Runs, What};
+pub use song::Song;
 
 /// Why a plugin is not held, in words for whoever asked for it.
 #[derive(Debug, Clone, PartialEq)]

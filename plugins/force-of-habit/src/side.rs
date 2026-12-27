@@ -3,7 +3,7 @@
 //! what was learned with the project while Keep is on.
 
 use kit::{Built, Hand, Parts, Side};
-use kit_dsp::{CELLS, COLUMNS, FLOOR_DB};
+use kit_dsp::{CELLS, COLUMNS, FLOOR_DB, HITS};
 use std::fmt::Write;
 
 /// The name what was learned is kept under.
@@ -14,9 +14,13 @@ const LEARNED: u8 = 1;
 
 /// A picture as `process` sends it: the kind, how many rounds are
 /// learned, how it stands (0 at work, 1 with the song stopped, 2 with
-/// what is kept waiting for its own round), the beats in a round, and
-/// each column's usual level, level now and gain.
-pub const PICTURE_BYTES: usize = 4 + COLUMNS * 3;
+/// what is kept waiting for its own round), the beats in a round, each
+/// column's usual level, level now and gain, and the hits there usually
+/// are: how many, then where each is in the round and how late it was
+/// the last time it came, in halves of a millisecond.
+pub const PICTURE_BYTES: usize = 4 + COLUMNS * 3 + 1 + HITS * 3;
+// A hit nothing can be said of yet.
+const UNSAID: i8 = i8::MIN;
 /// What was learned, as it is sent and kept: the kind, the length of
 /// its round in quarter notes, and a byte a cell.
 pub const LEARNED_BYTES: usize = 5 + CELLS;
@@ -40,13 +44,15 @@ fn byte_level(byte: u8) -> Option<f32> {
 }
 
 /// Puts a picture in `into`: `column` gives a column's usual level,
-/// its level this time round and its gain, in dB.
+/// its level this time round and its gain, in dB, and `hits` where in
+/// the round each usual hit is and how late it was, in milliseconds.
 pub fn write_picture(
     into: &mut [u8; PICTURE_BYTES],
     rounds: u8,
     stands: u8,
     beats: u8,
     column: impl Fn(usize) -> (Option<f32>, f32, f32),
+    hits: impl Iterator<Item = (f64, Option<f32>)>,
 ) {
     into[..4].copy_from_slice(&[PICTURE, rounds, stands, beats]);
     for k in 0..COLUMNS {
@@ -55,6 +61,14 @@ pub fn write_picture(
         into[at] = level_byte(usual);
         into[at + 1] = level_byte(Some(now));
         into[at + 2] = (gain * 5.0 + 128.0).round().clamp(0.0, 255.0) as u8;
+    }
+    let (many, places) = into[4 + COLUMNS * 3..].split_at_mut(1);
+    many[0] = 0;
+    for ((at, late), said) in hits.zip(places.as_chunks_mut::<3>().0) {
+        let place = ((at * 65_535.0) as u16).to_le_bytes();
+        let late = late.map_or(UNSAID, |ms| (ms * 2.0).round().clamp(-127.0, 127.0) as i8);
+        *said = [place[0], place[1], late as u8];
+        many[0] += 1;
     }
 }
 
@@ -70,7 +84,8 @@ pub fn picture_json(bytes: &[u8]) -> Option<String> {
         bytes[2] == 2,
         bytes[3]
     );
-    for (k, at) in bytes[4..].as_chunks::<3>().0.iter().enumerate() {
+    let (columns, hits) = bytes[4..].split_at(COLUMNS * 3);
+    for (k, at) in columns.as_chunks::<3>().0.iter().enumerate() {
         let comma = if k > 0 { "," } else { "" };
         let gain = (at[2] as f32 - 128.0) / 5.0;
         let now = byte_level(at[1]).unwrap_or(FLOOR_DB);
@@ -78,6 +93,16 @@ pub fn picture_json(bytes: &[u8]) -> Option<String> {
         let _ = match byte_level(at[0]) {
             Some(usual) => write!(json, "{comma}[{usual},{now},{gain}]"),
             None => write!(json, "{comma}[null,{now},{gain}]"),
+        };
+    }
+    json.push_str(r#"],"hits":["#);
+    let (many, places) = (hits[0] as usize, hits[1..].as_chunks::<3>().0);
+    for (k, [low, high, late]) in places.iter().take(many).enumerate() {
+        let comma = if k > 0 { "," } else { "" };
+        let at = u16::from_le_bytes([*low, *high]) as f32 / 65_535.0;
+        let _ = match *late as i8 {
+            UNSAID => write!(json, "{comma}[{at:.4},null]"),
+            late => write!(json, "{comma}[{at:.4},{}]", late as f32 / 2.0),
         };
     }
     json.push_str("]}");

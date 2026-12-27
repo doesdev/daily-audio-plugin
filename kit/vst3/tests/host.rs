@@ -203,6 +203,23 @@ fn controllers_pressure_and_bend_reach_a_plugin_with_their_channel_and_sample() 
 }
 
 #[test]
+fn pressure_on_a_key_and_how_fast_it_is_let_go_are_carried_in_and_out() {
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    let midi = |offset: u32, data: [u8; 3]| Event { offset, data };
+    let played = [
+        midi(0, [0x93, 60, 100]),
+        midi(9, [0xA3, 60, 45]),
+        midi(30, [0x83, 60, 88]),
+        midi(31, [0x83, 62, 0]),
+    ];
+    for one in played {
+        host.send(one);
+    }
+    host.block(64);
+    assert_eq!(host.sent_notes(), played);
+}
+
+#[test]
 fn a_controller_played_on_any_channel_still_moves_the_setting_that_learned_it() {
     let spec = kit::Spec::of::<Gain>();
     let mut host = Host::load::<Gain>(48_000.0, 64);
@@ -308,6 +325,11 @@ fn a_plugin_says_what_kind_it_is_in_steinbergs_own_words() {
 // Another instance on the machine, listening: what it hears of this
 // one's track is what a person linking would be shown.
 fn heard_track(of: &str) -> impl Fn() -> Option<String> {
+    let heard = heard_peer(of);
+    move || heard().map(|p| p.track)
+}
+
+fn heard_peer(of: &str) -> impl Fn() -> Option<kit::link::Peer> {
     use std::sync::Arc;
     let spec = kit::Spec::of::<Gain>();
     let shared = Arc::new(kit::Shared::new(&spec));
@@ -319,7 +341,7 @@ fn heard_track(of: &str) -> impl Fn() -> Option<String> {
         (0..600).find_map(|_| {
             std::thread::sleep(std::time::Duration::from_millis(5));
             let peers = shared.scope().links.peers();
-            peers.into_iter().find(|p| p.track == of).map(|p| p.track)
+            peers.into_iter().find(|p| p.track == of)
         })
     }
 }
@@ -335,6 +357,35 @@ fn the_track_a_host_names_is_what_other_instances_hear() {
     // And when the track is renamed.
     assert!(host.name_track("Kit"));
     assert_eq!(renamed().as_deref(), Some("Kit"));
+}
+
+#[test]
+fn the_colour_a_host_has_the_track_in_is_what_other_instances_hear() {
+    let host = Host::load::<Gain>(48_000.0, 64);
+    // A name no other test here gives a track: each hears them all.
+    let heard = heard_peer("Painted");
+    assert!(host.colour_track("Painted", 0xFF_E0_40_7F));
+    assert_eq!(heard().and_then(|p| p.colour), Some(0xE0_40_7F));
+}
+
+#[test]
+fn where_the_host_puts_a_track_is_what_other_instances_hear() {
+    let host = Host::load::<Gain>(48_000.0, 64);
+    let spec = kit::Spec::of::<Gain>();
+    let shared = std::sync::Arc::new(kit::Shared::new(&spec));
+    let running = kit::link::start(&shared, spec);
+    assert!(running.is_some(), "a port to link on");
+    let order = || {
+        let peers = shared.scope().links.peers();
+        peers.into_iter().find(|p| p.track == "Third bus")?.order
+    };
+    // The format counts channels from one.
+    assert!(host.place_track("Third bus", Some(3)));
+    let from = std::time::Instant::now();
+    while order() != Some(2) {
+        assert!(from.elapsed().as_secs() < 5, "it was never told");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 #[test]
@@ -535,6 +586,32 @@ fn a_latency_that_follows_a_setting_is_asked_for_and_then_told() {
     assert_eq!(out[0][30..], ramp[0][..226]);
     host.tell_controller(20, 0.3);
     assert_eq!(host.restarts_asked(), 1, "it has what it asked for");
+}
+
+#[test]
+fn a_sidechain_that_is_waited_for_has_the_host_told_how_long() {
+    let (sent, wait) = (kit::send::SEND_IDS + 0x80, kit::send::SEND_IDS + 0x90);
+    let ramp: Vec<f32> = (1..=256).map(|i| i as f32).collect();
+    let sound = [ramp.clone(), ramp.clone()];
+    let mut host = Host::load::<Gain>(48_000.0, 64);
+    for (id, norm) in [(sent, 1.0), (wait, 1.0)] {
+        host.set(id, norm);
+        host.block(64);
+        host.tell_controller(id, norm);
+    }
+    assert_eq!(host.restarts_asked(), 1);
+    assert_eq!(host.restart(), 64, "a block");
+    let out = host.render(&sound, 256, 64);
+    assert_eq!(out[0][64..], ramp[..192]);
+
+    // Set to wait in a render alone, only a render is later.
+    host.set(wait, 0.5);
+    host.block(64);
+    host.tell_controller(wait, 0.5);
+    assert_eq!(host.restarts_asked(), 2);
+    assert_eq!(host.restart(), 0);
+    host.offline(true);
+    assert_eq!(host.latency(), 8192 + 5);
 }
 
 #[test]
@@ -796,4 +873,54 @@ fn what_waits_for_the_hosts_thread_is_done_when_the_host_saves() {
     std::thread::sleep(std::time::Duration::from_millis(100));
     host.save();
     assert_eq!(host.restart(), 30);
+}
+
+// Takes no notes of its own, and puts out its sidechain.
+struct Deaf;
+
+impl Plugin for Deaf {
+    const INFO: &'static Info = &Info {
+        name: "Deaf",
+        clap_id: "dev.kit.deaf",
+        vst3_processor: [0x1111_0021, 0x2222_0022, 0x3333_0023, 0x4444_0024],
+        vst3_controller: [0x5555_0025, 0x6666_0026, 0x7777_0027, 0x8888_0028],
+        midi_in: false,
+        midi_out: false,
+        ..*Gain::INFO
+    };
+    const PARAMS: &'static [Param] = &[];
+    const KEY_IN: u32 = 2;
+
+    fn new() -> Self {
+        Self
+    }
+
+    fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+    fn process(&mut self, block: &mut Block) {
+        assert!(block.events.is_empty(), "it never asked for notes");
+        for ch in 0..2 {
+            let (_, key, output) = block.keyed_io(ch);
+            output.copy_from_slice(key);
+        }
+    }
+}
+
+#[test]
+fn notes_played_to_an_effect_that_takes_none_can_be_its_sidechain() {
+    let mut host = Host::load::<Deaf>(48_000.0, 64);
+    host.set(kit::send::SEND_IDS + 0x80, 1.0);
+    let scope = host.scope();
+    scope.sends.choose(0, kit::made::NOTES, &scope.links);
+    host.block(64);
+    assert!(host.output(0).iter().all(|x| *x == 0.0));
+    host.send(Event {
+        offset: 9,
+        data: [0x90, 60, 100],
+    });
+    host.block(64);
+    assert!(host.output(0)[..9].iter().all(|x| *x == 0.0));
+    assert!(host.output(0)[9] != 0.0, "on its own sample");
+    host.block(64);
+    assert!(host.output(0).iter().any(|x| *x != 0.0), "while it is held");
 }

@@ -10,7 +10,7 @@
 
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, groups,
-  value, control, choice, foot, follows, h, stillness, eitherSide
+  value, control, foot, follows, stands, h, stillness, eitherSide
 } from './kit/kit.js'
 import {
   PHRASE_SECS, hzOfNote, modelPhrase, roomFraction
@@ -195,12 +195,14 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Voice: runs dry, long notes bloom',
+    tags: ['Voice'],
     values: {
       mix: 30, moving: 0.6, held: 6, settle: 600, let_go: 150, steady: 70
     }
   },
   {
     name: 'Lead line halo',
+    tags: ['Lead'],
     values: {
       mix: 35, moving: 0.4, held: 12, settle: 400, let_go: 80, steady: 40,
       dark: 50
@@ -208,16 +210,19 @@ const PRESETS = [
   },
   {
     name: 'Held notes hang in the air',
+    tags: ['Slow'],
     values: {
       mix: 40, moving: 1, held: 60, settle: 1500, let_go: 300, steady: 60
     }
   },
   {
     name: 'Send: rests bloom too',
+    tags: ['Send'],
     values: { mix: 100, moving: 1.2, held: 20, settle: 2000, rests: 'Held' }
   },
   {
     name: 'A pad follows the singer',
+    tags: ['Pads', 'Follows'],
     values: { key: 1, mix: 40, moving: 0.8, held: 25, settle: 500 }
   }
 ]
@@ -259,12 +264,12 @@ mount((ui) => {
       ? value(handle, { ui, bipolar: true })
       : control(handle, { ui })
   })
-  const rests = choice(ui.p.rests, { ui })
+  const still = stands(ui)
   const followed = follows(ui)
   // The kit's two equalisers, either side of the room: one open takes
   // the room's picture and settings' place.
   const eqs = eitherSide(ui, {
-    around: 'the room', own: [room, own, rests, followed]
+    around: 'the room', own: [room, own, ...still, followed]
   })
   return [
     glass(
@@ -277,6 +282,6 @@ mount((ui) => {
         room,
         eqs.pictures)),
     sheet(eqs.rows, own, eqs.values,
-      foot(ui, rests, followed, eqs.foots, eqs.done))
+      foot(ui, ...still, followed, eqs.foots, eqs.done))
   ]
 }, { presets: PRESETS })

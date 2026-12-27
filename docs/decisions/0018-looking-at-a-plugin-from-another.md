@@ -32,6 +32,23 @@ A send (`0017`) is one sound: the part of a track that something else is to foll
 
 - What is playing can only tell about the pitches and levels that are in it. Where it cannot, the page draws nothing sure, and a test can be run.
 - A copy hears no sidechain and starts from silence. What a plugin has learned from the sound so far is not in it unless it keeps it with the project.
-- How much of the computer another maker's plugin takes cannot be seen from here.
+- How much of the computer another maker's plugin takes cannot be seen from here, unless one of ours holds it (below).
 - A plugin released before this cannot be looked at. It can still be one of a chain, described by hand.
 - What went out is what the plugin's own mix, match and trim made it, as it is heard.
+
+## Added 2026-12-27: more pictures, and a sound of one's own
+
+- **No new choice in Show or Read from.** A host keeps where a list stands as a share of its length, so a list that grew would move in a song's automation. The new pictures are ways of drawing Distortion and Wave, picked on the page.
+- **A long test is only run while its picture is up.** Harmonics by pitch and level are eleven glides, and every pitch out for every pitch in is a hundred and twenty notes. The page says which it shows, and that is not saved.
+- **What folded back is worked out and not guessed.** Each note is a whole, odd number of turns in the stretch it is read over, so a harmonic that folds lands where none that did not can. One that would land on another is left out.
+- **A sound of a person's own is read by the page**, which can decode what a browser can, at the plugin's rate, so there is no decoder of ours to keep. The loudest ten seconds go to the side as they are and through the copy. They are never played: not through the track, not where a chain is tested out loud. They are not in the project or a capture.
+
+## Added 2026-12-27: guests
+
+Kit Chain holds plugins that are not ours. What it holds it runs, times and can copy, so points 5 and 6 need not part ours from another's there.
+
+- **A guest is a look kept by whoever holds the plugin** (`kit::look::Guest`). It has a number and a memory of its own and is written and read as any other, so everything that reads a look works on it unchanged. It cannot be asked for over the links, since it is no instance of ours: it is asked for by way of its holder, which says the numbers of its guests in what it tells of its chain (point 7).
+- **What is read of it is the plugin alone**, before the mix, the match and the trim its holder puts round it. That differs from one of ours, whose own mix is in it, because those are not its settings.
+- **A copy is only ever made where the person allows one.** Never run a copy of it, in Kit Chain, holds for tests too.
+- **The difference can be heard as loud** (`kit::Wants::AsLoud`). What came in is scaled by how much of it is in what goes out, over the last 0.4 s, before it is taken away, so a change of level leaves nothing. The scale is held between nought and sixteen, so a plugin that turns the sound upside down is still heard to change it.
+- **Which plugins a person has is theirs.** A brief (point 10) leaves out what a guest is called, who made it and its settings, as it does for one described by hand.

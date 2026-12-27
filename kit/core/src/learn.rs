@@ -3,18 +3,34 @@
 //! that knob is that setting. The editor asks, the audio thread hears
 //! the controller and binds it, and neither waits for the other.
 
-use std::sync::atomic::{AtomicI16, AtomicI32, AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicI16, AtomicI32, AtomicU64, Ordering};
 
 /// How many settings can each have a controller.
 pub const LEARNABLE: usize = 512;
 
+/// Beside a controller's number, in what is saved: a press of it turns
+/// the setting over, where without it the setting follows.
+pub const PRESSES: u8 = 0x80;
+
 const NONE: i16 = -1;
+
+/// Which settings have a controller: each one's index, and what
+/// `Learn::bound` says of it.
+pub type Map = Vec<(usize, u8)>;
 
 pub struct Learn {
     // The controller of each setting, by the setting's index.
     ccs: Box<[AtomicI16]>,
+    // Which settings a press turns over, by the setting's index, and
+    // which controllers are held down now.
+    presses: Box<[AtomicBool]>,
+    held: [AtomicBool; 128],
     // The setting waiting for a controller to be moved.
     waiting: AtomicI32,
+    // What a new instance starts with, as last read or kept here: for
+    // an editor to say, and never the audio thread's.
+    starts: Mutex<Map>,
     // Moves whenever anything above does, for an editor to notice.
     version: AtomicU64,
 }
@@ -23,7 +39,10 @@ impl Default for Learn {
     fn default() -> Self {
         Self {
             ccs: (0..LEARNABLE).map(|_| AtomicI16::new(NONE)).collect(),
+            presses: (0..LEARNABLE).map(|_| AtomicBool::new(false)).collect(),
+            held: [const { AtomicBool::new(false) }; 128],
             waiting: AtomicI32::new(-1),
+            starts: Mutex::default(),
             version: AtomicU64::new(0),
         }
     }
@@ -53,6 +72,70 @@ impl Learn {
         u8::try_from(cc).ok()
     }
 
+    /// The same, with `PRESSES` where a press turns the setting over.
+    pub fn bound(&self, index: usize) -> Option<u8> {
+        let press = if self.presses(index) { PRESSES } else { 0 };
+        Some(self.cc(index)? | press)
+    }
+
+    /// Whether a press of its controller turns setting `index` over: a
+    /// button that sends its number only while it is held would else
+    /// have a switch on only while it is held.
+    pub fn presses(&self, index: usize) -> bool {
+        self.presses
+            .get(index)
+            .is_some_and(|slot| slot.load(Ordering::Relaxed))
+    }
+
+    /// From the editor: whether a press of its controller turns setting
+    /// `index` over, or the setting follows it. It stays as it is when
+    /// another controller is learned, and goes with the last one.
+    pub fn press(&self, index: usize, on: bool) {
+        if let Some(slot) = self.presses.get(index) {
+            slot.store(on, Ordering::Relaxed);
+            self.changed();
+        }
+    }
+
+    /// Every setting that has a controller, with it.
+    pub fn map(&self) -> Map {
+        let bound = |at| Some((at, self.bound(at)?));
+        (0..self.ccs.len()).filter_map(bound).collect()
+    }
+
+    /// Has these settings follow these controllers, and no other
+    /// setting any.
+    pub fn take(&self, map: &[(usize, u8)]) {
+        (0..self.ccs.len())
+            .filter(|&at| self.cc(at).is_some())
+            .for_each(|at| self.bind(at, None));
+        for &(at, cc) in map {
+            self.bind(at, Some(cc & !PRESSES));
+            self.press(at, cc & PRESSES != 0);
+        }
+    }
+
+    /// What a new instance starts with.
+    pub fn starts(&self) -> Map {
+        self.starts.lock().map_or(Map::new(), |map| map.clone())
+    }
+
+    pub fn start_with(&self, map: Map) {
+        if let Ok(mut starts) = self.starts.lock() {
+            *starts = map;
+        }
+        self.changed();
+    }
+
+    /// From the audio thread, before `heard`: whether `value` is the
+    /// moment controller `cc` is pressed.
+    pub fn pressed(&self, cc: u8, value: u8) -> bool {
+        let down = value >= 64;
+        self.held
+            .get(usize::from(cc))
+            .is_some_and(|held| !held.swap(down, Ordering::Relaxed) && down)
+    }
+
     /// Binds setting `index` to `cc`, or frees it with `None`. A
     /// controller moves one setting: binding it takes it from any other.
     pub fn bind(&self, index: usize, cc: Option<u8>) {
@@ -66,6 +149,9 @@ impl Learn {
             } else if cc != NONE && slot.load(Ordering::Relaxed) == cc {
                 slot.store(NONE, Ordering::Relaxed);
             }
+        }
+        if cc == NONE {
+            self.presses[index].store(false, Ordering::Relaxed);
         }
         self.changed();
     }
@@ -121,6 +207,40 @@ mod tests {
         assert_eq!((learn.cc(1), learn.cc(2)), (None, Some(20)));
         learn.bind(2, None);
         assert_eq!(learn.heard(20), None);
+    }
+
+    #[test]
+    fn a_press_is_kept_for_the_next_controller_and_goes_with_the_last() {
+        let learn = Learn::default();
+        learn.bind(1, Some(20));
+        learn.press(1, true);
+        assert_eq!(learn.bound(1), Some(20 | PRESSES));
+
+        learn.listen(Some(1));
+        learn.heard(21);
+        assert_eq!(
+            (learn.cc(1), learn.bound(1)),
+            (Some(21), Some(21 | PRESSES))
+        );
+        learn.bind(1, None);
+        learn.bind(1, Some(21));
+        assert_eq!(learn.bound(1), Some(21));
+    }
+
+    #[test]
+    fn a_press_is_the_moment_it_goes_down() {
+        let learn = Learn::default();
+        let cases = [
+            (127, true),
+            (127, false),
+            (100, false),
+            (0, false),
+            (64, true),
+        ];
+        for (value, want) in cases {
+            assert_eq!(learn.pressed(20, value), want, "{value}");
+        }
+        assert!(!learn.pressed(200, 127));
     }
 
     #[test]

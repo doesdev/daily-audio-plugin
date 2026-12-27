@@ -1,6 +1,6 @@
 # Kit Chain
 
-Kit Chain holds other plugins, up to twelve of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP you have installed. It is free, and it stays free.
+Kit Chain holds other plugins, up to 64 of them, and plays them as one. You can move them, rest them, part the sound between them and take them out while the music plays, and the whole chain is drawn as one picture: your sound on its way through every plugin, by pitch. It holds DAP plugins and any other CLAP or VST3 effect you have installed. It is free, and it stays free.
 
 ![A chain of four plugins with a band playing through it](images/editor.png)
 
@@ -14,7 +14,11 @@ Press **Add a plugin** and pick one from the list. It goes at the end of the cha
 
 ![What there is to put in](images/add.png)
 
-The list is of the CLAP plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. VST3 plugins cannot be held yet. Nor can instruments: notes are not passed on.
+The list is of the CLAP and VST3 plugins installed on this computer, by the names of their files. Nothing is opened to make it, so it is there at once, and a file with several plugins in it asks which when you pick it. Instruments cannot be held: notes are not passed on.
+
+Each row says at its end which format the plugin is there in. One that is there as both is one row, and pressing it puts the CLAP in. For the VST3, press the button at the row's end, or the right arrow key and Enter, and choose Use the VST3. Nearly always the two are one plugin and sound the same, so there is seldom a reason to. A step stays the one it was put in as, and what it was set to is kept for that one: on a computer that has only the other, the step is gone by and says so.
+
+A song or a preset with a VST3 in its chain needs this version of Kit Chain or a later one. An earlier one opens it without that step.
 
 ## The river
 
@@ -33,11 +37,21 @@ The river is worked by hand:
 
 With the keyboard, Tab goes from one to the next, the left and right arrows move it, down rests it, up has it play and Delete takes it out. All of it can be undone.
 
+### A long chain
+
+About eight plugins fit side by side with their names. A longer chain goes on past the ends of the glass, and a strip under it shows the whole of it in little: a mark for each plugin, bright where it does much to the sound and dim where it does little, an outline where it rests. The frame on the strip is the part you are looking at.
+
+![Twenty plugins, with the whole chain in little under them](images/long.png)
+
+Press or drag on the strip to go there, or turn the wheel over the river. With the keyboard, Tab to the strip and use the arrows, Home and End. Hold a plugin near either end of the glass while you move it and the chain goes by under it, and one you move with the arrow keys is followed.
+
+![The same in the light theme, with one of them picked](images/long-light.png)
+
 ### Changing it while it plays
 
 Nothing you do to the chain stops the music. A plugin that is moved is stood in for by a copy of itself that has already heard the last two seconds of what it will hear in its new place, so that a room comes in with the room already sounding and a compressor already holding. You hear a short fade from one to the other. Then the real one takes over from its copy, so what you see in its editor is what you hear.
 
-A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved.
+A few plugins do not take well to being copied. For one of those choose **More** and **Never run a copy of it**: the sound then dips for a moment when it is moved. It is left out of What would be missed, which says so, and Kit Introspect does not test it.
 
 A plugin that needs time to look ahead makes the chain later. Your host is told, and keeps the track in time with the rest. Some hosts only take that in when they next start the plugin, and until then the foot of the glass says **It changes when the host next starts it**.
 
@@ -61,7 +75,9 @@ A plugin that needs time to look ahead makes the chain later. Your host is told,
 
 A plugin with a sidechain has one more list in its foot. It can hear the track's sidechain, what comes into the chain, or what comes out of any plugin before it. A compressor late in the chain can be worked by the sound as it was at the start, say.
 
-Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**.
+Where it hears the track's sidechain, the list beside that says whose sound that is: the track your host routes to Kit Chain, or any other DAP plugin that sends. That is one choice for the whole chain. In a host's list it is **Sidechain source**. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
+
+The same list has two that need no other track at all. **A pulse at the tempo** beats with your song while it plays: pick how far apart the beats are, from a bar to a 1/16T, on the beat or off it, and then how much of the way to the next one each lasts. **Notes played to it** sounds for as long as a note is held, as hard as it was played: send MIDI to Kit Chain in your host. Either can be filtered and heard like any other sidechain. **How loud it is taken**, in the list, turns what is taken up or down by as much as 24 dB, wherever it comes from. In a host's list that is **Sidechain level**.
 
 ## Parting the sound
 
@@ -132,7 +148,7 @@ A preset that has no plugins in it, **Init** among them, changes Kit Chain's own
 
 ## Seen from outside
 
-Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere.
+Kit Introspect can look at Kit Chain as one plugin and measure it with everything in it, and it is told what the chain is made of. DAP plugins inside the chain can be looked at and linked one by one, as they can anywhere. A plugin by another maker in the chain can be looked at too: pick this Kit Chain in Kit Introspect and press the plugin in the row at the top. What it does to each pitch, what it is set to, what it costs and only what it changes are there as for one of ours, and its tests are run on a copy nobody hears.
 
 ## What to know
 
@@ -140,7 +156,7 @@ Kit Introspect can look at Kit Chain as one plugin and measure it with everythin
 
 **A plugin that goes wrong is left out.** If one gives out something that is not a sound, or something forty decibels over full scale, it is gone by from that moment and says so.
 
-**It costs next to nothing of its own**: about a seventh of a percent of one core, and as much again for each plugin on top of what that plugin itself costs. Parting the sound into hits and the rest costs about two percent.
+**It costs next to nothing of its own**: about a seventh of a percent of one core, and as much again for each plugin on top of what that plugin itself costs, or a little more each in a very long chain. Parting the sound into hits and the rest costs about two percent. All of it is done on one core, lanes side by side included, so a chain of heavy plugins is as heavy as they are together. Each plugin also takes a little over 1 MB of memory at 48 kHz, four times that at 192 kHz, beside its own.
 
 **What renders is what each plugin renders.** Every plugin inside is told when your host is rendering.
 
@@ -148,7 +164,7 @@ Kit Introspect can look at Kit Chain as one plugin and measure it with everythin
 
 ## Troubleshooting
 
-**A plugin I have is not in the list.** Only CLAPs are listed, from the two folders the format names and any in `CLAP_PATH`. Many makers put the CLAP beside the VST3 only if you ask their installer to.
+**A plugin I have is not in the list.** CLAPs and VST3s are listed, from the folders each format names and any in `CLAP_PATH`. Plugins of any other format are not, and instruments are listed but cannot be put in.
 
 **A plugin seems to do nothing.** See whether it is resting, whether another is on Solo, and whether its Mix is up. If it is there to change the level, switch **Matched** off.
 
@@ -164,9 +180,23 @@ What you hear from Kit Chain is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Kit Chain". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by the chain's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Kit Chain start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Kit Chain alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Kit Chain's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 
@@ -177,6 +207,10 @@ Each time you save a project, how Kit Chain stands on each of its channels is ke
 Press one to load it, with every plugin that was in the chain as it was set, and one undo takes you back. One that had no plugins in it is played when you point at it. **Keep** puts it among your own presets, called after its channel and its song.
 
 **Every plugin** also shows what the other DAP plugins on those channels were set to, in words. Load theirs from the presets of the plugin itself.
+
+**A whole channel** brings every DAP plugin that was on a channel of another song. Press **Add a plugin**, choose **A whole channel** and pick one. Each goes in at the end of the chain as a step, set as it was when that song was last saved and not matched in level, so that it does what it did there. What was in a Kit Chain on that channel comes as steps of its own, plugins by other makers with it. One undo takes them all out again. The list then says how many went in, what was left out and why: a plugin that is not on this computer, or more than the 64 a chain holds.
+
+A host does not tell a plugin what stands before it. The steps are in the order they were added there or, once that song has been opened again, the order its host opened them in. Where even that is not known, as for what an earlier version kept, the list says so and has them by name. A Kit Chain's own Mix, levels and Hands stay behind, and so does how each plugin was sent and whose sound it took. Plugins by other makers that were on the channel itself, and not in a Kit Chain, are not kept and so are not brought.
 
 There is one for each Kit Chain in a song, as it was at the last save. If you save the project under another name, that is another song, and the first keeps what it had. A copy that you took off a channel stays in the list until it is taken out.
 

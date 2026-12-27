@@ -66,6 +66,21 @@ fn files(dir: &Path) -> Vec<String> {
     all
 }
 
+/// What a page could undo is the project's, and in no preset nor in
+/// what is kept of what a song used.
+#[track_caller]
+fn undone_is_saved_with_the_project_alone(host: &Host, preset: impl Fn() -> Vec<u8>) {
+    let plain = host.save();
+    let spec = kit::Spec::of::<Gain>();
+    let mut parts = kit::Parts::new();
+    parts.put("kit.steps", br#"{"slot":"B"}"#);
+    let opened = kit::state::encode_whole(&spec, &spec.defaults(), &[], &[], &parts);
+    assert!(host.restore(&opened));
+    let has = |bytes: &[u8]| kit::state::parts(bytes).get("kit.steps").is_some();
+    assert!(has(&host.save()));
+    assert_eq!(preset(), plain);
+}
+
 #[test]
 fn a_project_saved_keeps_what_it_used_and_a_preset_saved_does_not() {
     let home = home();
@@ -86,6 +101,10 @@ fn a_project_saved_keeps_what_it_used_and_a_preset_saved_does_not() {
     }
     drop(host);
     assert!(files(&home).is_empty(), "{:?}", files(&home));
+    let host = Host::load::<Gain>(48000.0, 64);
+    undone_is_saved_with_the_project_alone(&host, || host.save_for(PRESET));
+    drop(host);
+    let _ = std::fs::remove_dir_all(&home);
 
     let host = Host::load::<Gain>(48000.0, 64);
     host.place("Slow Water");
@@ -100,5 +119,21 @@ fn a_project_saved_keeps_what_it_used_and_a_preset_saved_does_not() {
     host.save();
     drop(host);
     assert_eq!(files(&home).len(), 2);
+
+    // One that Kit Chain holds is marked as inside another: what holds
+    // it has it as well.
+    let marked = || {
+        let bytes = files(&home)
+            .into_iter()
+            .map(|at| std::fs::read(at).unwrap());
+        let has = |file: &Vec<u8>| file.windows(9).any(|part| part == b"DapWithin");
+        bytes.filter(has).count()
+    };
+    assert_eq!(marked(), 0);
+    let host = Host::load_in::<Gain>(c"Daily Audio Plugin", 48000.0, 64);
+    host.place("Slow Water 3");
+    host.save();
+    drop(host);
+    assert_eq!(marked(), 1);
     let _ = std::fs::remove_dir_all(&home);
 }

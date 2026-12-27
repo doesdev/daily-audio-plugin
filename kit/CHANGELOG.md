@@ -2,6 +2,110 @@
 
 What changed in the kit every plugin is built on, for whoever writes one. An entry a day, newest first. What a person using a plugin sees is in that plugin's own `CHANGELOG.md`.
 
+## 2026-12-27
+
+- **A band that turns down only what stands out:** with **Stands out** on, a band that follows the level listens to each pitch in it by itself, and turns only those that stand clear of what is round them, so a ringing note comes down and the sound it rings in stays. It is about 100 ms late while any band is set so, and the header says so.
+- **Where a key comes from is shown with Key on:** the list of senders at the foot of an equaliser is there for a band that listens to the sidechain and not for one that does not, so the foot has room for what it says.
+- **For a plugin with bands:** `kit_dsp::EqStands`, run after `Eq`, is what turns what stands out, and `kit::eq_stands` its switch for each band.
+- **Auto gain for an equaliser:** it turns the sound back by as much as the bands make it louder or quieter, worked out from the bands and not from the sound, so it is there at once and never moves while the song plays. Its button says how much that is. Match, which measures, can be on with it. `kit::auto_gain` and `kit_dsp::EqMakeUp` are it for a plugin with bands.
+- **A wall for a cut:** a low or high cut in Kit EQ can be a **Wall**, where all that is three semitones past it is over 90 dB down, whatever its slope says. It rings at its pitch, and the foot says for how long. In linear phase it is as steep as the length has room for.
+- **A tilt that is one straight line:** **Straight line** makes a tilt the same number of dB for every octave, from the bottom of hearing to the top. The foot says how many.
+- **A shelf as wide or as narrow as you like:** a 12 dB an octave shelf has a **Width** of its own beside its slope, from a long slide to a sharp step with a dip and a rise either side of it. Where it starts it is the shelf it always was.
+- **For a plugin with bands:** `kit::eq_mores` is those three for each band, read back with `EqBand::with`. They are settings of their own and no new choices in the ones that shipped, so a saved song opens as it was.
+- **Make one sound stand like another:** **Match tone**, over the picture of an equaliser that is the whole plugin, hears what you want it to sound like, from the sidechain or from what comes in here, then hears this sound, and works out the bands that bring the one to the other. What is asked is drawn as a dotted line with the bands' own curve over it. Choose how many bands and how much of the difference, and place them: they are bands like any other, and one undo takes them all away. How loud the two are is left out of it. What was heard is kept, so it can be heard in one song and matched in another.
+- **The sidechain in an equaliser's picture is drawn as finely as the sound,** 160 steps where it was 48, and one that is only between its two sides is seen.
+- Teach your hardware once: in Settings, under Controllers, **Keep these** has every new instance of that plugin start with the controllers this one follows. **Use those** brings what you kept to an instance that has others, and **None** has new ones start with none. Songs you have saved keep their own.
+- A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. A preset saved from it has only what you hear.
+- **A sidechain with no track behind it:** Sent, in the Sidechain sheet, now offers a pulse at the tempo, as far apart and as long as you pick, and the notes played to the plugin. Both can be filtered and heard like any other, in every plugin with a sidechain.
+- **How loud a sidechain is taken** can be set in the plugin, by 24 dB either way, whether it is routed, sent, a pulse or notes.
+- **Hear a render before you make it, in every plugin that oversamples:** When playing, in Settings, has As rendered beside Light. It plays the steeper filters, the 16 times and the whole solve a render at Best gets, and a render is then what you heard. It is heavier and a little later, and starts at Light, as before.
+- **For plugins to come:** a pitch can be followed sooner (a note over 280 Hz in about 10 ms) and through a breathy voice, and moved with its throat left alone or moved by itself, 5 to 11 ms late. No plugin sounds different for it yet.
+- **Every instance shows how each one sounds:** a small live picture in every row, what goes in over what comes out, with its equaliser's curve where it has one, and beside its name the colour your host has its track in.
+- **Pin the ones you are working on** in Every instance, one by one, in a run with Shift, or all of a colour, show them alone, and keep a set of them under a name to have again, in any song that names its tracks the same.
+- **Tickler can keep time:** Quench on its Grid tab cuts the tank off at a pace set by hand or on a note of the song's tempo, so when each pulse comes is the clock's and how loud it gets is what the track has at its pitch. `kit_dsp::ValveLoop` has `set_quench` for it, with `quench_at` for where in a round it is, and is what it was where none is given.
+- A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs, and keeps to one line, a little smaller where its words are long.
+- A number too wide for its column is drawn smaller on every tab, not only on the one the editor opens at.
+- **A product with a page of its own can have the kit's tools on it:** undo, the two states, presets, level matching, Settings, every instance and help, placed where the page likes, and any control of the kit's beside its own. `attach({ pieces })` hands it the `ui` a page of the kit's is built from, `bar` is a strip of the glass for them that folds, and nothing of the kit's look reaches the page's own elements.
+- **Freeze the sound in an equaliser's picture:** a word at the top of it holds the sound still while you look and set bands by it.
+- **Grab a peak:** the pitches that stand out are ringed; press one and a narrow band is put there, and drag as you press to pull it down.
+- **A piano under an equaliser, and pitches as notes:** each key stands at its own pitch, the chosen band's is lit, and its note is said beside its Hz. The keys can be put away in Settings, under Look.
+- **How fine and how quick the sound behind an equaliser is** can be chosen in Settings, under Look, for every editor.
+- **See the sidechain:** while a band that listens to it is chosen, Kit EQ draws it in the picture as a stepped line, or says that it is silent.
+- **Choose several bands of an equaliser at once:** draw a box round their dots, or Shift-click them. Drag one and all of them go, with how far apart they are kept, and the numbers, the shape, the part, the power button and the bin are for all of them. Each is one step to undo.
+- **An equaliser's picture works from the keyboard:** click it or tab to it, and the arrows move the band, Ctrl with an arrow goes to the next, Shift with that chooses one more, Ctrl+A chooses all, Enter switches off and Delete takes away.
+- **An equaliser draws a curve for each part of the sound:** where bands work on the middle, the sides, the left or the right alone, each part has its own whole curve with its name by it, and the one the chosen band works on is the brightest. Where every part gets the same there is one curve, as before.
+- **The ridden bands take their own time:** in Brimful and Kit Limiter, a Timing tab gives the low, middle and top bands a longer or shorter Rise and Fall than the two that are set, and Together says how far the bands go down with the one ridden hardest, from each by itself to all alike. As they open nothing has changed.
+- **Play live through a finished song:** in Settings, Delay, everywhere, Least delay has every plugin that oversamples play 5 samples late in place of 39, over what each is set to, until you take it back. A render never uses it.
+- **An effect steered by a held note can listen for chords,** and take a note struck again on the same pitch as a new one. `kit_dsp::StillPitch` does it, with `kit::hears`, `kit::struck` and `stands(ui)` in the foot. Stillroom, Stillglow and Stillwide have it, and sound as they did until it is asked for.
+- A foot with little room left says how the controls work in fewer words again, whole, where it used to stop part way.
+- **Drop a theme's file on any editor** and it is kept with your own and put on.
+- **The Stereo sheet remembers further:** a faint line stays round all the sound has done since you opened it, and given the whole window each of its five bands says the furthest it went in the last ten seconds under where it is now. Settings chooses how far back **Alike** and **Leans** look, from a tenth of a second to three.
+- **The In and Out meters show the average as well as the peak:** a small mark in each bar is how loud it is over a third of a second, so how far the peaks stand over it is seen.
+- **A picture of a limiter can be simpler:** Settings puts away what hangs from the ceiling, and in Brimful the loudness too, whose room the bands take.
+- **With help on, going from a small thing to what it sits in says what that is.** Before, nothing was said until the pointer had left both.
+- **A linked setting moved alone the moment after it was moved keeps the right distance.** On a busy computer it could measure it from where it had been before.
+- The Stereo sheet, given the whole window, shows how much bass was on the sides before **Sides from** as well as after it, so what the guard takes is seen. A plugin with the guard gives `MidSide::watch` its `Block::guarded`, and the suite holds it to that.
+- The five bands under it part where you drag them, and stay there for every editor. Which side was the louder is drawn over the last ten seconds beside how alike they were.
+- The input's meter counts clipped samples as the output's does, each put back by itself, and the help on the output's lamp says how many had clipped before the window opened.
+- Pictures of an editor no longer remember a sheet laid over the whole window from the picture before, which had every second one of them shut it again.
+- `kit_dsp::Habit` says how early or late each hit of a round came, against where that hit usually lands (`hits`), to a millisecond. Force of Habit draws it under every hit.
+- With help on, every button says what it does: the presets and their stars and tags, a Mix by bands, links, a list of a product's own, and the pills of Kit Chain, Kit Introspect and Kit Send that said nothing. No editor's pictures are taken any more while one of its buttons is without its words. `starts` takes them last, `picker` and a list as `about`, a pill of `ownOptions` fourth, and `helped` gives them to anything else.
+- See and set every DAP plugin that is open from any one of them: Every instance, in the header, lists them in the order of your tracks, each with its bypass, its level and its main settings. Type a few letters to find one, and choose it to have all of its settings in front of you. Undo takes back what you moved.
+- Two hundred and fifty-six plugins can be open at once and know of one another, where it was sixty-four.
+- With many of these plugins open at once on a busy Windows machine, about thirty or more, one could bring the host down. The part that has them hear of one another waited for word in a way Windows does not stand by. It waits another way now.
+- More can be read from what comes back of a test sound (`kit-probe`): the shape a wave is bent into, a bend told apart into the powers that make it, how much a low note moves a high one and to where, and every pitch that comes out for every pitch that goes in, with what folded back marked.
+- The loudness meter says how often each loudness was heard, and measures five channels as the broadcasters' standard weighs them. A new piece, `Course`, keeps how loud a song was from beginning to end in a fixed size, whatever its length. Kit Meters is the first to show it.
+- A plugin that takes its sidechain from Kit Send or another plugin can wait for it, in a render or always, so the two are on time whichever the host runs first. The host is told how long.
+- A sent sidechain works between programs at different sample rates, and where the host works tracks far ahead, where it was silent.
+- One that holds another maker's plugin can show it to whoever looks (`kit::look::Guest`), and what a plugin changes can be heard with the level matched first (`kit::Wants::AsLoud`).
+- A product can have a clock in its header: the host's tempo and the bar and beat it is at, or a tempo of its own typed over it. Its play and record buttons can light with the host's.
+- A header with little room has a plugin's own buttons say themselves in fewer words before a tool is put away.
+- A list of a product's own things can be heard by pointing at a row, renamed where a row stands, narrowed by tags, picked from by the handful with Ctrl and Shift, and dragged from. One of thousands opens as quickly as one of ten.
+- The presets a plugin comes with are tagged by what they are for: Bass, Drums, Voice, Gentle. Where there are enough of them the tags stand over the list to narrow it.
+- Sort your presets into folders on disk and each folder is one more thing to narrow the list by.
+- Rename a preset of your own where you tag it. Its star, its tags and its being what new ones open with go with it.
+- Copy all of a plugin's settings from the menu on the preset's name, or with Ctrl C on it, and paste them into another or into a message. Drop a preset's file on the editor to try it.
+- A limiter's picture goes further back: All shows everything since you opened it, and the wheel goes closer to the moment you point at, down to a thirtieth of a second, or out to two minutes.
+- An editor opens on what was heard in the two minutes before you opened it, and no longer on an empty picture.
+- Settings has which levels a limiter's picture draws: in and out, one of them, or only what was taken.
+- The tab that is open in a task can be read in the light theme.
+- A list or a range may grow without moving anyone's song: projects and presets now keep each setting in its own terms too, six decibels or the choice called Tape, and open at that.
+- Settings has a word for every DAP plugin at once: every render at Best, or everything playing at its lightest, whatever each one is set to. Each keeps its own choice and has it back when you take the word away.
+- A slider says its number while you point at it, hold it or have the keyboard on it, and the number can be typed.
+- Kit: tasks can stand a tab apart in one window (`openTasks`), each waiting as it was left, with one transport beside them.
+- Kit: a live picture places each meter's reading at the moment it was read, breaks its line where the sound stopped, and asks for nothing while it is off the page.
+- Kit: a test's instances speak only to their own process, so a test can no longer reach a plugin open in a song on the same machine.
+- Coils on steel fold far less: where the core lets go is found between the samples, so a band at 5 kHz pushed hard folds less at 8 times the rate than it did at 16, and Auto picks a lower rate for it. With a little iron and nothing bright playing it costs up to twice what it did.
+- Match has the new answer a second and a half after a passage goes very quiet, where it took five seconds or more. Echoes and rooms that ring on are still left alone.
+- `kit::sides_slope(id)`: Steep, under Sides from in the Stereo sheet, has the sides fall at 24 dB an octave in place of 12, with the middle turned to match. `MidSide::guard` and `straighten` take the slope, and the suite holds every plugin with the guard to both.
+- What a sidechain plugin follows can be the left or the right alone, and a cut in front of it can be a wall: `Block::followed_part`, which every plugin that calls `Follow::set` puts its part through, and `EQ_WALL`. The settings are the kit's own and come after all that had shipped.
+- The Stereo sheet, given the whole window, says how alike the sides are and which is louder in five bands.
+- Full screen: F11, a button in the header where it has room, or a row in Settings gives an editor the whole screen, and Escape puts it back. Things stay near the size they were and the picture takes the room, or everything is drawn larger: choose which in Settings, for every plugin.
+- What a host offers for a setting in groups, such as every controller of every channel, opens in the setting's menu under each group's name. It was one long list, cut off at 200. The arrow keys walk any menu, right opens a group and left shuts it.
+- A button on a controller can turn a switch over, or take a list on to its next, with each press. Before, a button that sends its number only while it is held had a switch on only while it was held. Choose it in the setting's menu, or under Controllers in Settings, which can also let go of every controller at once.
+- The pad is dragged from where its point stands, wherever it is taken hold of, finely with Shift, by the four arrows, and back by a double-click or Delete. It jumped to the press before. The number on a fader's cap is typed over by a double-click, either number over an opposed line can be typed, and the stretch between a span's ends is moved by the keys.
+- `kit/benchmarks.json`: `exceeds` needs `past`, a list of what ours does that none of its leaders does, each with a test, and no gap, two leaders and a source for each.
+- A test that opens a library from a folder of its own takes the folder from `kit::built::scratch`, among what cargo builds. In the system's temporary folder each stayed behind for good on Windows, some megabytes a run. Those already there can be deleted: `kit-chain-*` and `kit-hold-*`.
+- A plugin is told where the host's loop starts and ends, where the bar began and which bar it is, and from a VST3 the frame rate of a picture and the host's clock. Each is there only when the host says it.
+- Pressure on one key and how fast a key is let go come into a VST3 and go out of it, as in a CLAP. A CLAP no longer loses how fast a key was let go.
+- A VST3 of ours forgets what was still ringing when a host stops it and starts it again.
+- `kit-hold` holds VST3s as it holds CLAPs, behind the same `Held` and `Runs`. Settings are moved with `Held::to_play`. A VST3 of ours that is run as a copy keeps to itself.
+- The suite holds every plugin, opened from the file that ships as a CLAP and as a VST3, to being itself to the last bit.
+- The budget check measures again what comes out over it, once the rest have been measured, and fails only what is over every time. The ceilings are the same. Kit Limiter may take 15% of a core on average, as Brimful may.
+- A limiter's picture can be looked at closer: a word at its foot goes from 1x to 2x and 4x, kept for every editor (`ui.zoom`, `pen.zoom`).
+- Two editors that choose something in the same instant both have it kept, where one of the two was lost.
+- A theme can be made on the page: Make a theme, in Settings under Look, has every job with its colour, picked or typed and seen at once, and Keep it writes the file. One that could not be read says why. A drawer's last button can say something else than Done (`shut`).
+- The tags on a preset of a person's own are in its file, so they go with it to whoever it is sent to.
+- A theme can be for one plugin alone (Theme is for, in Settings), and Open the folder makes the folder of a person's own themes and shows it.
+- A panel that needs more height than the sheet goes up over the foot of the glass, which no longer moves for it. Which panels are kept wide is remembered between sessions and hosts.
+- What is put away (a panel, a drawer, a task) gives the keyboard back to what opened it.
+- A list of a product's own can have favourites: `ownList(items, { favourites: ui.favourites('takes') })` puts a star on each row and those starred first, kept beside the plugin's presets.
+- A row of a drawer that has been moved since its preset has a dot by its name, which puts it back; a setting's menu can do the same anywhere, and one press at the top of the drawer puts back all of it as one step (`presets.away`). Which preset is loaded is remembered when the editor is shut and opened again.
+- `ownValue` can be typed over, where it is given `typed`.
+- One end of a link can be moved without the others, and keeps the distance it is left at: a drag with Alt, or Move this one alone in its menu until it is told to move with the others again. It still follows them. A link at one value becomes one that keeps its distance for it (`Links::go_alone`, `go_with`).
+- An arrow key held down is one step to undo and one gesture for the host, as a run of the wheel is (`handle.press`). A percentage typed for a setting that is no share of anything is of what is there: "50%" halves it.
+- One of A and B can be copied to the other, by a button beside them or by a right-click where the header is full, and undo on that side brings back what it was. Undo, redo and both sides are still there when an editor is opened again, for as long as the instance lives (`Scope::steps`). A page that keeps something of its own with them gives `session.also` a `key`.
+
 ## 2026-12-26
 
 - What playing As rendered costs is measured with an instrument played, not silent: the tenfold difference was all in the notes (`cost_of_playing_as_rendered`).

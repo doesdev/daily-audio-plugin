@@ -128,14 +128,24 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Room on the kick', values: { push: 80, follow: 90, drive: 9 } },
+  {
+    name: 'Room on the kick',
+    tags: ['Drums'],
+    values: { push: 80, follow: 90, drive: 9 }
+  },
   {
     name: 'Sheen on the doubles',
+    tags: ['Voice', 'Bright'],
     values: { push: 35, follow: 400, drive: 12, mix: 70 }
   },
-  { name: 'Gentle undertow', values: { push: 40, follow: 160, drive: 4 } },
+  {
+    name: 'Gentle undertow',
+    tags: ['Gentle'],
+    values: { push: 40, follow: 160, drive: 4 }
+  },
   {
     name: 'Sides on the middle',
+    tags: ['Wide'],
     values: { steer: 'Side on mid', push: 70, follow: 200, drive: 6 }
   }
 ]

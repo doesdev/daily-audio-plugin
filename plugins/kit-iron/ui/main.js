@@ -100,22 +100,27 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'A little iron',
+    tags: ['Gentle'],
     values: { iron_drive: 25, iron_size: 60, iron_material: 25 }
   },
   {
     name: 'Big nickel, pushed',
+    tags: ['Strong'],
     values: { iron_drive: 60, iron_size: 40, iron_material: 10, gain_in: 6 }
   },
   {
     name: 'Small steel',
+    tags: ['Bright'],
     values: { iron_drive: 50, iron_size: 200, iron_material: 100 }
   },
   {
     name: 'Gapped',
+    tags: ['Clean'],
     values: { iron_drive: 40, iron_grip: 60, iron_material: 40 }
   },
   {
     name: 'Old line input',
+    tags: ['Voice'],
     values: {
       iron_drive: 30,
       iron_source: 40,

@@ -255,10 +255,12 @@ const dragged = (ui) => (el) => {
 const PRESETS = [
   {
     name: 'A voice that opens the sides',
+    tags: ['Voice', 'Wide'],
     values: { mid_hz: 300, mid_gain: -4, side_gain: 6, coil_drive: 60 }
   },
   {
     name: 'Bass in the middle, air on the sides',
+    tags: ['Bass', 'Wide'],
     values: {
       mid_shape: 'Low shelf',
       mid_hz: 110,
@@ -271,14 +273,17 @@ const PRESETS = [
   },
   {
     name: 'Each on a core of its own',
+    tags: ['Mix', 'Gentle'],
     values: { coil_share: 0 }
   },
   {
     name: 'Only the sides, on steel',
+    tags: ['Mix', 'Strong'],
     values: { mid_on: 'Off', coil_iron: 100, side_gain: 8 }
   },
   {
     name: 'Sides that tuck in under a loud middle',
+    tags: ['Mix', 'Voice'],
     values: {
       side_shape: 'Bell',
       side_hz: 2500,

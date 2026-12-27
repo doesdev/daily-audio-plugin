@@ -9,7 +9,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 const BUILT_IN: [&str; 3] = ["deps", "build", "examples"];
 
@@ -52,6 +52,34 @@ pub fn folder() -> PathBuf {
     folder.unwrap_or_else(|| panic!("{program:?} is not where cargo builds"))
 }
 
+// What `each` was last touched more than `AN_HOUR` ago goes, as far as
+// it will.
+const AN_HOUR: Duration = Duration::from_secs(60 * 60);
+
+fn clear_old(folder: &Path, now: SystemTime) {
+    let each = fs::read_dir(folder).into_iter().flatten().flatten();
+    let old = each.map(|one| one.path()).filter(|one| {
+        let since = made(one).and_then(|at| now.duration_since(at).ok());
+        since.is_some_and(|since| since > AN_HOUR)
+    });
+    for one in old {
+        let _ = fs::remove_dir_all(one);
+    }
+}
+
+/// A new folder called `name`, for a test to put a library in and open
+/// it from there. It is among what cargo builds and not with the
+/// system's own, since Windows lets go of an open library only when the
+/// program ends, and each would be left behind for good. Those of an
+/// hour ago and more go when the next is asked for.
+pub fn scratch(name: &str) -> PathBuf {
+    let all = folder().join("scratch");
+    clear_old(&all, SystemTime::now());
+    let folder = all.join(format!("{name}-{}", std::process::id()));
+    fs::create_dir_all(&folder).expect("a folder among what cargo builds");
+    folder
+}
+
 /// The library `file` of `package`, as it was built for this test of
 /// that package.
 pub fn library(package: &str, file: &str) -> PathBuf {
@@ -63,7 +91,6 @@ pub fn library(package: &str, file: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     #[test]
     fn the_profiles_folder_is_found_from_wherever_cargo_runs_a_program() {
@@ -84,6 +111,28 @@ mod tests {
                 folder.map(Path::new),
                 "{program}"
             );
+        }
+    }
+
+    #[test]
+    fn a_tests_folder_stays_an_hour_and_goes_when_the_next_is_asked_for() {
+        let folder = scratch("kit-built-old");
+        fs::write(folder.join("a.dll"), "x").unwrap();
+        let all = folder.parent().unwrap();
+        assert!(all.ends_with("scratch"));
+        // Another folder of the same kind, so no other test's is cleared.
+        let root = all.join(format!("kit-built-root-{}", std::process::id()));
+        let one = root.join("one");
+        fs::create_dir_all(&one).unwrap();
+        let now = SystemTime::now();
+        for (minutes, stays) in [(0, true), (59, true), (61, false)] {
+            clear_old(&root, now + Duration::from_secs(60 * minutes));
+            assert_eq!(one.exists(), stays, "after {minutes} minutes");
+        }
+        // A folder that is not there yet is nothing to clear.
+        clear_old(&root.join("none"), now);
+        for one in [folder, root] {
+            fs::remove_dir_all(one).unwrap();
         }
     }
 

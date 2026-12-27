@@ -23,9 +23,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf, plainOf, sidesOf
+  EQ_STRAIGHT, EQ_WALL, alikeOf, clips, eqCurve, eqDb, eqLive, eqMoved,
+  leansOf, plainOf, sidesOf
 } from '../kit/ui/kit.js'
-import { withBrowser } from './lib/browser.js'
+import { eachAlone } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
 
 const PAD = 8
@@ -168,6 +169,9 @@ const at = async (tab, spec) => {
   return point
 }
 
+const settles = `new Promise((done) => requestAnimationFrame(() =>
+  requestAnimationFrame(() => setTimeout(done, 20))))`
+
 const mouse = (tab, type, point, button = 'left') =>
   tab.send('Input.dispatchMouseEvent', {
     type, ...point, button, buttons: button === 'left' ? 1 : 0, clickCount: 1
@@ -250,14 +254,28 @@ export const soundRun = (mid, side, from = side, more = {}) => {
   ends.left.forEach((l, i) => counts.push(counts[i] +
     clips(l / whole.scale) + clips(ends.right[i] / whole.scale)))
   const clippedBy = (end) => counts[end]
-  const spread = (end) => {
+  const spread = (end, cut = guard) => {
     const now = swell(end - 1)
     const share = now * now / (mid * mid + now * now || 1)
     return Array.from({ length: 48 }, (_, k) => {
       const hz = 20 * Math.pow(1000, (k + 0.5) / 48)
       const bass = 0.3 * Math.exp(-Math.pow(Math.log(hz / 70) / 0.45, 2))
       const shaped = share * (0.6 + 0.8 * k / 48) + bass
-      return Math.round(1000 * Math.min(1, hz < guard ? 0.02 : shaped))
+      return Math.round(1000 * Math.min(1, hz < cut ? 0.02 : shaped))
+    })
+  }
+  // How alike the two are in each of the five bands and which way they
+  // lean, as the plugin works it out from the same transforms: here
+  // from the middle's share, with the lean of the whole.
+  const bands = (end) => {
+    const all = spread(end)
+    return Array.from({ length: 5 }, (_, band) => {
+      const steps = all.slice(Math.round(band * 9.6),
+        Math.round((band + 1) * 9.6))
+      const share = steps.reduce((sum, v) => sum + v, 0) /
+        steps.length / 1000
+      return [Math.round((1 - 2 * share) * 1000) / 1000,
+        (leans ?? 0) * band / 2]
     })
   }
   return Array.from({ length: count }, (_, k) => {
@@ -283,8 +301,23 @@ export const soundRun = (mid, side, from = side, more = {}) => {
       alike: told(alikeOf),
       leans: told(leansOf),
       clipped: clippedBy(end),
+      // How loud each is on average, in dB, as the plugin measures it.
+      means: [
+        [heard(whole.input), []], [heard(whole.output), heard(whole.side)]
+      ].map(([both, apart]) => {
+        const power = both.reduce((sum, v, i) =>
+          sum + v * v + (apart[i] ?? 0) ** 2, 0) / (both.length || 1)
+        const db = 10 * Math.log10(Math.max(power / whole.scale ** 2, 1e-12))
+        return Math.round(db * 10) / 10
+      }),
       ...(k % 3 === 2 || k === count - 1
-        ? { spread: spread(end), ...(followed ? { followed: drum } : {}) }
+        ? {
+            spread: spread(end),
+            // What was there before the guard, while there is one.
+            ...(guard ? { before: spread(end, 0) } : {}),
+            bands: bands(end),
+            ...(followed ? { followed: drum } : {})
+          }
         : {})
     }
   })
@@ -303,14 +336,29 @@ const NOTES = [
 ]
 const PITCHES = Array.from({ length: 160 }, (_, i) =>
   20 * Math.pow(1000, (i + 0.5) / 160))
+const goesUnder = (hz) => -43 - 5 * Math.abs(Math.log2(hz / 70)) ** 0.9 +
+  2.5 * Math.sin(hz ** 0.45 * 5) + 1.5 * Math.sin(hz ** 0.3 * 23)
 const goesIn = (hz) => {
   const wide = 3.5 * Math.max(1, hz / 200)
-  const under = -43 - 5 * Math.abs(Math.log2(hz / 70)) ** 0.9 +
-    2.5 * Math.sin(hz ** 0.45 * 5) + 1.5 * Math.sin(hz ** 0.3 * 23)
-  return Math.max(under, ...NOTES.map(([at, db]) =>
+  return Math.max(goesUnder(hz), ...NOTES.map(([at, db]) =>
     db - 6 * ((hz - at) / wide) ** 2))
 }
-export const soundAround = ({ params, meters, values, levels }) => {
+// What bands that go by what stands out take from it at a pitch: as much
+// as each has moved by, where a note is clear of what is under it.
+const standsBy = (bands, hz) => {
+  const clear = Math.min(1, Math.max(0, (goesIn(hz) - goesUnder(hz)) / 6))
+  return bands.reduce((all, { stands, moved, ...band }) => all + (stands
+    ? clear * (eqDb({ ...band, gain: band.gain + moved }, hz) -
+        eqDb(band, hz))
+    : 0), 0)
+}
+// What is on the sidechain, where there is something: another take of
+// it, louder, with more under it and over it and less between.
+const goesOver = (hz) => goesIn(hz) + 3 +
+  4 * Math.exp(-((Math.log2(hz / 60) / 0.8) ** 2)) -
+  4 * Math.exp(-((Math.log2(hz / 420) / 1.1) ** 2)) +
+  7 * Math.exp(-((Math.log2(hz / 9000) / 1.6) ** 2))
+export const soundAround = ({ params, meters, values, levels }, keyed) => {
   const plain = (key) => {
     const i = params.findIndex((row) => row.key === key)
     return i < 0 ? undefined : plainOf(params[i], values[i])
@@ -321,13 +369,23 @@ export const soundAround = ({ params, meters, values, levels }) => {
     .map((key) => {
       const follows = plain(`${key}follows`) === 1
       const at = meters.findIndex((row) => row.key === `${key}moved`)
+      const shape = plain(`${key}shape`)
+      const stands = follows && plain(`${key}stands`) === 1
+      const moved = follows ? eqMoved(levels[at]) : 0
       return {
+        stands,
+        moved,
         on: plain(`${key}on`) === 1,
-        shape: plain(`${key}shape`),
+        shape,
         hz: plain(`${key}hz`),
-        gain: plain(`${key}gain`) + (follows ? eqMoved(levels[at]) : 0),
+        gain: plain(`${key}gain`) + (stands ? 0 : moved),
         q: plain(`${key}q`),
-        slope: (plain(`${key}slope`) + 1) * 6,
+        slope: plain(`${key}wall`) === 1 && [3, 4].includes(shape)
+          ? EQ_WALL
+          : plain(`${key}straight`) === 1 && shape === 7
+            ? EQ_STRAIGHT
+            : (plain(`${key}slope`) + 1) * 6,
+        bend: plain(`${key}shelf`),
         bypass: plain(`${key}bypass`) === 1
       }
     })
@@ -336,7 +394,11 @@ export const soundAround = ({ params, meters, values, levels }) => {
     .filter(([, bands]) => bands.length)
   return Object.fromEntries(sets.map(([set, bands]) => [set, [
     PITCHES.map((hz) => tenths(goesIn(hz))),
-    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz)))
+    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz) +
+      standsBy(eqLive(bands), hz))),
+    ...(keyed && set === 'eq'
+      ? [PITCHES.map((hz) => tenths(goesOver(hz)))]
+      : [])
   ]]))
 }
 
@@ -349,6 +411,9 @@ export const STEPS = {
     await mouse(tab, 'mouseMoved', point, 'none')
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseReleased', point)
+    // The page's own header is back, and fits its tools again a frame
+    // later: what is pressed next is found where it then is.
+    if (spec === '.kit-back') await tab.evaluate(settles)
   },
   // Press on an element, move `dy` pixels up, and let go.
   drag: async (tab, [spec, dy]) => {
@@ -394,6 +459,16 @@ export const STEPS = {
     await mouse(tab, 'mouseMoved', point, 'none')
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y + dy })
+  },
+  // The same, and let go: a box drawn on a picture.
+  boxAt: async (tab, args) => {
+    const [spec, [fx, fy], dx, dy] = args
+    await STEPS.pressAt(tab, args)
+    const [x, y] = await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      return [r.left + ${fx} * r.width, r.top + ${fy} * r.height]
+    })()`)
+    await mouse(tab, 'mouseReleased', { x: x + dx, y: y + dy })
   },
   // The pointer over a share of an element's box, for what is read by
   // pointing. It is told and not moved: taking the shot moves the
@@ -481,7 +556,7 @@ export const STEPS = {
     const around = soundAround(await tab.evaluate(`(() => {
       const { params, meters, values, levels } = window.kit.store.get()
       return { params, meters, values, levels }
-    })()`))
+    })()`), more?.followed)
     const run = soundRun(mid, side, from ?? side, more)
       .map((msg) => (Object.keys(around).length ? { ...msg, around } : msg))
     return tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>
@@ -594,6 +669,18 @@ export const crowded = `(() => {
   }).map((el) => el.className)
 })()`
 
+// What can be pressed or moved and says nothing of itself with help on,
+// by its words: nothing, in an editor that is finished. A menu's items
+// and what puts a thing away say what they are.
+export const unhelped = `import('./kit/kit.js').then(({ tipFor }) =>
+  [...document.querySelectorAll('#app button, #app [role=slider]')]
+    .filter((el) => el.checkVisibility({ visibilityProperty: true }) &&
+      !el.closest('.kit-pop') &&
+      !el.matches('.kit-done, .kit-back, .kit-widen, .kit-follow-back, ' +
+        '.kit-eq-done') && !tipFor(el))
+    .map((el) => (el.getAttribute('aria-label') || el.textContent).trim() +
+      ' (' + el.className + ')'))`
+
 const shoot = async (browser, url, scene, size) => {
   const tab = await openScene(browser, url, scene, size)
   try {
@@ -609,6 +696,14 @@ const shoot = async (browser, url, scene, size) => {
     if (out.length) {
       throw fail('CROWDED', `${scene.name}: the glass has no room for ` +
         `${out.join(', ')}: its window is too short for what it holds`)
+    }
+
+    // Nor of anything to press that help has no word on.
+    const mute = await tab.evaluate(unhelped)
+    if (mute.length) {
+      throw fail('UNHELPED', `${scene.name}: help says nothing of ` +
+        `${mute.join(', ')}: give it its words (helped, or the last ` +
+        'argument of starts and picker)')
     }
 
     const clip = scene.crop ? await tab.evaluate(clipOf(scene.crop)) : null
@@ -652,17 +747,13 @@ export const takeShots = async (plugin, names = [], out = null) => {
   mkdirSync(images, { recursive: true })
 
   return withSite(plugin, chosen, ({ site, dumped }) =>
-    withBrowser(async (browser) => {
-      const taken = []
-      for (const scene of chosen) {
-        const url = writeScene(
-          site, scene.name, dumped.scenes[scene.name], scene.theme
-        )
-        const png = await shoot(browser, url, scene, dumped.size)
-        writeFileSync(join(images, `${scene.name}.png`), png)
-        taken.push(scene.name)
-      }
-      return taken
+    eachAlone(chosen, async (browser, scene) => {
+      const url = writeScene(
+        site, scene.name, dumped.scenes[scene.name], scene.theme
+      )
+      const png = await shoot(browser, url, scene, dumped.size)
+      writeFileSync(join(images, `${scene.name}.png`), png)
+      return scene.name
     }))
 }
 

@@ -219,6 +219,7 @@ mod tests {
             phase: vec![0.0; POINTS],
             delay_ms: vec![0.0; POINTS],
             harmonics_db: vec![vec![-120.0; POINTS]; 6],
+            powers_db: vec![vec![-120.0; POINTS]; 6],
             late: 0.0,
             upside_down: false,
         }

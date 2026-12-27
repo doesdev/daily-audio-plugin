@@ -4,10 +4,10 @@
 use kit::level::{PEAK_SPAN, db_to_gain, read};
 use kit::{Param, Plugin, Runner, Transport};
 use kit_ceiling::{
-    AHEAD, CAME, FILE, FOLLOW, GAIN_IN, HEAR, HIGHEST, KitCeiling, MATCH, OUTPUT, PLAYING, RELEASE,
-    TONES, TRUE_PEAK, WENT, release_of,
+    AHEAD, AUTO, CAME, FILE, FOLLOW, GAIN_IN, HEAR, HIGHEST, KitCeiling, MATCH, OUTPUT, PLAYING,
+    RELEASE, SIDES, TONES, TRUE_PEAK, WENT, release_of,
 };
-use kit_dsp::{Depth, Held, Loudness};
+use kit_dsp::{Depth, Held, Loudness, Release};
 use kit_test::signals;
 
 const RATE: f32 = 48_000.0;
@@ -78,13 +78,16 @@ fn bent(x: &[f32], hz: f64) -> f64 {
 #[test]
 fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
     let x = mix(RATE, 1.0, 6.0);
-    for (way, true_peak, ahead, release) in [
-        (0, true, 3.0, 0.0),
-        (0, false, 1.5, 0.0),
-        (0, true, 3.0, 80.0),
-        (1, true, 3.0, 0.0),
-        (2, false, 3.0, 0.0),
-        (3, true, 5.0, 0.0),
+    for (way, true_peak, ahead, release, auto, sides) in [
+        (0, true, 3.0, 0.0, false, 100.0),
+        (0, false, 1.5, 0.0, false, 100.0),
+        (0, true, 3.0, 80.0, false, 100.0),
+        (0, true, 3.0, 80.0, true, 40.0),
+        (0, false, 3.0, 0.0, true, 100.0),
+        (1, true, 3.0, 0.0, false, 100.0),
+        (1, true, 3.0, 0.0, false, 0.0),
+        (2, false, 3.0, 0.0, false, 100.0),
+        (3, true, 5.0, 0.0, false, 100.0),
     ] {
         let out = render(
             &mut with(&[
@@ -92,6 +95,8 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
                 (TRUE_PEAK, true_peak as u8 as f64),
                 (AHEAD, ahead),
                 (RELEASE, release),
+                (AUTO, auto as u8 as f64),
+                (SIDES, sides),
                 (OUTPUT, -1.0),
                 (TONES, 9.0),
             ]),
@@ -100,9 +105,11 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
         let mut kits = Held::new(RATE, ahead as f32, true_peak, Depth::of_way(way), true);
         kits.set_ceiling(db_to_gain(-1.0));
         kits.set_tone(9.0);
-        if release > 0.0 {
-            kits.set_release(release_of(release as f32));
-        }
+        kits.set_release(match auto {
+            true => Some(Release::FOLLOWS),
+            false => release_of(release as f32),
+        });
+        kits.set_link(sides as f32 / 100.0);
         for (i, v) in x.iter().enumerate() {
             let want = kits.next(*v, v * 0.8);
             assert_eq!((out[0][i], out[1][i]), want, "way {way}, at {i}");
@@ -113,12 +120,14 @@ fn it_is_the_kits_ceiling_to_the_last_bit_each_way_it_is_held() {
 #[test]
 fn nothing_passes_the_ceiling_whatever_holds_it_and_however_hard_it_is_driven() {
     for rate in [44_100.0, 96_000.0] {
-        for (way, drive, ceiling, release) in [
-            (0, 12.0, -1.0, 0.0),
-            (0, 18.0, -6.0, 200.0),
-            (0, 6.0, 0.0, 5.0),
-            (1, 12.0, -1.0, 0.0),
-            (3, 12.0, -0.3, 100.0),
+        for (way, drive, ceiling, release, auto, sides) in [
+            (0, 12.0, -1.0, 0.0, 0.0, 100.0),
+            (0, 18.0, -6.0, 200.0, 0.0, 100.0),
+            (0, 6.0, 0.0, 5.0, 0.0, 100.0),
+            (0, 18.0, -6.0, 0.0, 1.0, 100.0),
+            (0, 12.0, -1.0, 0.0, 1.0, 0.0),
+            (1, 12.0, -1.0, 0.0, 0.0, 100.0),
+            (3, 12.0, -0.3, 100.0, 0.0, 0.0),
         ] {
             let mut runner = started(
                 rate,
@@ -128,6 +137,8 @@ fn nothing_passes_the_ceiling_whatever_holds_it_and_however_hard_it_is_driven() 
                     (GAIN_IN, drive),
                     (OUTPUT, ceiling),
                     (RELEASE, release),
+                    (AUTO, auto),
+                    (SIDES, sides),
                 ],
             );
             let out = render(&mut runner, &mix(rate, 1.5, 0.0));
@@ -157,8 +168,8 @@ fn it_opens_at_light_as_heard_with_the_ceiling_at_full_scale() {
         p.display(p.default_norm())
     };
     assert_eq!(
-        [PLAYING, FOLLOW, OUTPUT, TRUE_PEAK, RELEASE].map(shown),
-        ["Light", "On", "0.0 dB", "On", "None"]
+        [PLAYING, FOLLOW, OUTPUT, TRUE_PEAK, RELEASE, AUTO, SIDES].map(shown),
+        ["Light", "On", "0.0 dB", "On", "None", "Off", "100 %"]
     );
 }
 
@@ -207,6 +218,56 @@ fn a_longer_release_leaves_a_steady_bass_cleaner() {
     println!("{fell:.1} dB as it fell, {tenth:.1} at 100 ms, {half:.1} at 500 ms");
     assert!(tenth < fell - 10.0, "{fell:.1} then {tenth:.1} dB");
     assert!(half < tenth - 10.0, "{tenth:.1} then {half:.1} dB");
+}
+
+#[test]
+fn auto_release_leaves_a_steady_bass_clean_and_lets_a_lone_strike_go_at_once() {
+    let n = 3 * RATE as usize;
+    let bass: Vec<f32> = (0..n)
+        .map(|i| (1.4 * (std::f64::consts::TAU * 50.0 * i as f64 / RATE as f64).sin()) as f32)
+        .collect();
+    let left = |settings: &[(usize, f64)]| {
+        bent(
+            &render(&mut with(settings), &bass)[0][n - RATE as usize..],
+            50.0,
+        )
+    };
+    let (fell, tenth, auto) = (left(&[]), left(&[(RELEASE, 100.0)]), left(&[(AUTO, 1.0)]));
+    println!("{fell:.1} dB as it fell, {tenth:.1} at 100 ms, {auto:.1} on auto");
+    assert!(auto < tenth - 3.0, "{tenth:.1} then {auto:.1} dB");
+    // A held note, and one strike 12 dB over it: 20 ms later the note
+    // is back to within a decibel, where 100 ms has it still down.
+    let struck = |settings: &[(usize, f64)]| {
+        let mut x = signals::sine(RATE, 1.0, 1000.0, 0.5);
+        let at = RATE as usize / 2;
+        x[at..at + 48].iter_mut().for_each(|v| *v *= 8.0);
+        let mut runner = with(settings);
+        let late = runner.latency() as usize;
+        let out = render(&mut runner, &x);
+        let from = at + late + 48 + 960;
+        let top = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        20.0 * (top(&out[0][from..from + 96]) / 0.5).log10()
+    };
+    let (auto, tenth) = (struck(&[(AUTO, 1.0)]), struck(&[(RELEASE, 100.0)]));
+    assert!(
+        auto > -1.0 && tenth < -4.0,
+        "{auto:.1} dB, {tenth:.1} at 100 ms"
+    );
+}
+
+// A peak on the left alone, 6 dB over, under a note on the right.
+#[test]
+fn a_peak_on_one_side_turns_the_other_down_by_as_much_as_the_sides_are_linked() {
+    let left = signals::sine(RATE, 1.0, 100.0, 2.0);
+    let right = signals::sine(RATE, 1.0, 1000.0, 0.25);
+    for (sides, want) in [(100.0, -6.0), (50.0, -3.0), (0.0, 0.0)] {
+        let mut runner = with(&[(SIDES, sides), (RELEASE, 500.0), (TRUE_PEAK, 0.0)]);
+        let out = runner.render(&[left.clone(), right.clone()], left.len(), BLOCK);
+        let top = |x: &[f32]| x[24_000..].iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        assert!((top(&out[0]) - 1.0).abs() < 0.001);
+        let got = 20.0 * (top(&out[1]) / 0.25).log10();
+        assert!((got - want).abs() < 0.3, "{sides}%: {got:.2} dB for {want}");
+    }
 }
 
 #[test]

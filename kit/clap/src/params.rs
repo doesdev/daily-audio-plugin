@@ -6,8 +6,8 @@ use clap_sys::events::{clap_input_events, clap_output_events};
 use clap_sys::ext::params::*;
 use clap_sys::ext::state::{CLAP_EXT_STATE, clap_plugin_state};
 use clap_sys::ext::state_context::{
-    CLAP_EXT_STATE_CONTEXT, CLAP_STATE_CONTEXT_FOR_PROJECT, clap_plugin_state_context,
-    clap_plugin_state_context_type,
+    CLAP_EXT_STATE_CONTEXT, CLAP_STATE_CONTEXT_FOR_PRESET, CLAP_STATE_CONTEXT_FOR_PROJECT,
+    clap_plugin_state_context, clap_plugin_state_context_type,
 };
 use clap_sys::id::clap_id;
 use clap_sys::plugin::clap_plugin;
@@ -172,7 +172,12 @@ unsafe extern "C" fn save_for(
         return false;
     };
 
-    let bytes = state::save(&core.spec, &core.shared, &core.keep);
+    let mut bytes = state::save(&core.spec, &core.shared, &core.keep);
+    // A preset is one set of settings, and what a song used is too.
+    let alone = state::without_steps(&bytes);
+    if what_for == CLAP_STATE_CONTEXT_FOR_PRESET {
+        bytes.clone_from(&alone);
+    }
     let mut at = 0;
     while at < bytes.len() {
         let rest = &bytes[at..];
@@ -183,7 +188,7 @@ unsafe extern "C" fn save_for(
         at += n as usize;
     }
     if what_for == CLAP_STATE_CONTEXT_FOR_PROJECT {
-        core.songs.saved(&core.shared, core.songs.song(), &bytes);
+        core.songs.saved(&core.shared, core.songs.song(), &alone);
     }
     true
 }

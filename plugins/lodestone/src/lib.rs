@@ -9,7 +9,7 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Follower, IronShape, Match, Need, Oversampled, Smooth,
+    BandMix, Bands, Delay, Filters, Follow, Follower, IronShape, Match, Need, Oversampled, Smooth,
     Transformer,
 };
 
@@ -39,6 +39,8 @@ pub const KEY_OF: usize = 32;
 pub const KEY_FROM: usize = 33;
 pub const KEY_TO: usize = 34;
 pub const KEY_HEAR: usize = 35;
+pub const FILTERS: usize = 36;
+pub const PLAYED: usize = 37;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -241,6 +243,12 @@ pub struct Lodestone {
     gain_in: Smooth,
     matcher: Match,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     cores: [Oversampled<Transformer>; 2],
     needs: [Need; 2],
     memories: [Memory; 2],
@@ -328,6 +336,8 @@ impl Plugin for Lodestone {
         kit::key_from(36),
         kit::key_to(37),
         kit::key_hear(38),
+        kit::filters(39),
+        kit::play_best(40),
     ];
 
     // A sidechain: another track's hits can magnetise the core.
@@ -354,6 +364,8 @@ impl Plugin for Lodestone {
             gain_in: Smooth::new(1.0, EASE_MS, rate),
             matcher: Match::new(rate),
             rendering: false,
+            soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Transformer::new(rate))),
             needs: [Need::new(rate); 2],
             memories: [Memory::new(rate); 2],
@@ -373,13 +385,17 @@ impl Plugin for Lodestone {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -390,8 +406,13 @@ impl Plugin for Lodestone {
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.gain_in = Smooth::new(db_to_gain(at(GAIN_IN)), EASE_MS, rate);
         self.matcher = Match::new(rate);
-        self.cores =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Transformer::new(rate)));
+        self.cores = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering || self.played, self.soon),
+                Transformer::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         self.memories = [Memory::new(rate); 2];
         self.follow = Follow::new(rate);
@@ -420,7 +441,7 @@ impl Plugin for Lodestone {
         // What the hits are heard in is set and left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            block.choice(KEY_OF),
+            block.followed_part(block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
@@ -429,7 +450,8 @@ impl Plugin for Lodestone {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let shape = IronShape {
             drive: block.value(IRON_DRIVE) / 100.0,
             size: block.value(IRON_SIZE),

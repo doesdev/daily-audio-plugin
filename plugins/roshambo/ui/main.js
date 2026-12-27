@@ -228,37 +228,47 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Nobody wins', values: {} },
+  {
+    name: 'Nobody wins',
+    tags: ['Keys'],
+    values: {}
+  },
   {
     name: 'Melting into each other',
+    tags: ['Slow'],
     values: {
       turn: 1800, overlap: 100, strike: 15, release: 3000, width: 100, tone: 40
     }
   },
   {
     name: 'Eighths, one at a time',
+    tags: ['Rhythm'],
     values: {
       sync: '1/8', overlap: 5, losers: -60, strike: 0, overtones: 0, tone: 62
     }
   },
   {
     name: 'With two rests',
+    tags: ['Rhythm'],
     values: {
       turn: 140, overlap: 10, rests: 2, losers: -60, strike: 35, tone: 60
     }
   },
   {
     name: 'The hard key holds on',
+    tags: ['Strong'],
     values: { turn: 300, weight: 60, overlap: 25 }
   },
   {
     name: 'One key is enough',
+    tags: ['Quick'],
     values: {
       overtones: 100, inner: 480, tone: 72, losers: -18, drift: 9, turn: 900
     }
   },
   {
     name: 'Nearly an organ',
+    tags: ['Slow'],
     values: {
       losers: -9, overlap: 100, turn: 700, strike: 10, overtones: 25, inner: 2400
     }

@@ -4,7 +4,8 @@
 // looks. Anything else is described by hand, and with pictures.
 
 import {
-  glass, sheet, h, taskHeader, openTask, picker, starts, tellSide, onSide
+  glass, sheet, h, taskHeader, openTask, picker, starts, tellSide, onSide,
+  helped
 } from './kit/kit.js'
 import {
   MOST, MOST_PICTURES, endSaid, isOpen, labelOf, moved, put, same, underOf,
@@ -78,7 +79,7 @@ export const chainTask = () => {
   const refreshCards = () => cards.replaceChildren(
     h('li', {}, h('div.chain-card', { 'data-end': true },
       h('b', {}, 'This Kit Send'), h('small', {}, 'It starts here'))),
-    ...seen.steps.map((step, i) => h('li', {}, h('button.chain-card', {
+    ...seen.steps.map((step, i) => h('li', {}, helped(h('button.chain-card', {
       type: 'button',
       'aria-pressed': String(i === seen.at),
       'data-away': (step.kind === 'ours' && !isOpen(step, seen.all)) || null,
@@ -87,7 +88,8 @@ export const chainTask = () => {
         refresh()
         cards.querySelector('[aria-pressed="true"]')?.focus()
       }
-    }, h('b', {}, labelOf(step)), h('small', {}, underOf(step, seen.all))))),
+    }, h('b', {}, labelOf(step)), h('small', {}, underOf(step, seen.all))),
+    labelOf(step), 'Press to say more of it, to move it or to take it out.'))),
     h('li', {}, ends))
 
   // A line or a box to type in, which writes into the step picked.
@@ -133,35 +135,41 @@ export const chainTask = () => {
     })
     file.addEventListener('change', () => take(file.files[0]))
     const drop = names.length < MOST_PICTURES
-      ? h('button.chain-drop', { type: 'button', onclick: () => file.click() },
-        seen.trouble || 'Paste a picture, drop one here, or press to find one')
+      ? helped(h('button.chain-drop', {
+        type: 'button', onclick: () => file.click()
+      }, seen.trouble || 'Paste a picture, drop one here, or press to find one'),
+      'A picture of it', 'How it is set, for whoever looks at the chain in ' +
+        'Kit Introspect.')
       : null
     return h('div.chain-pictures', {},
       h('span.kit-title', {}, 'How it looks'),
       h('div.chain-shown', {},
-        names.map((name) => h('button.chain-picture', {
+        names.map((name) => helped(h('button.chain-picture', {
           type: 'button',
           'aria-label': 'Take this picture away',
           onclick: () => change(put(seen.steps, seen.at, {
             ...step, pictures: names.filter((one) => one !== name)
           }))
-        }, picture(name))),
+        }, picture(name)), 'A picture of it', 'Press to take it away.')),
         drop, file))
   }
 
   const does = () => {
     const at = seen.at
-    const press = (name, on, run) => {
-      const button = starts(name, run)
+    const press = (name, on, run, about) => {
+      const button = starts(name, run, about)
       button.disabled = !on
       return button
     }
     return h('div.kit-foot', {},
       press('Earlier', at > 0, () =>
-        change(moved(seen.steps, at, at - 1), at - 1)),
+        change(moved(seen.steps, at, at - 1), at - 1),
+      'It comes one sooner in the chain.'),
       press('Later', at < seen.steps.length - 1, () =>
-        change(moved(seen.steps, at, at + 1), at + 1)),
-      press('Take it out', true, () => change(without(seen.steps, at))))
+        change(moved(seen.steps, at, at + 1), at + 1),
+      'It comes one later in the chain.'),
+      press('Take it out', true, () => change(without(seen.steps, at)),
+        'Off this list alone. The plugin stays on its track.'))
   }
 
   const nothing = () => [h('p.chain-words', {},
@@ -210,6 +218,8 @@ export const chainTask = () => {
   }
 
   const ends = picker('Where the chain ends', {
+    about: 'Where the sound is after all of it: at Kit Introspect, or as it ' +
+      'comes out of one of ours.',
     said: () => endSaid(seen.end),
     items: () => [
       ['Kit Introspect, wherever it is', seen.end?.kind !== 'ours', () => {
@@ -226,6 +236,7 @@ export const chainTask = () => {
   })
 
   const addOurs = picker('Add one of ours', {
+    about: 'One that is open now. It says its own settings.',
     said: () => 'Add ours',
     items: () => {
       const free = seen.all.filter((one) =>
@@ -246,7 +257,7 @@ export const chainTask = () => {
       pictures: []
     })
     body.querySelector('input')?.focus()
-  })
+  }, 'One you describe yourself: its name, how it is set and how it looks.')
 
   body.addEventListener('dragover', (event) => event.preventDefault())
   body.addEventListener('drop', (event) => {
@@ -269,7 +280,8 @@ export const chainTask = () => {
       sheet(body)
     ])
     refresh()
-  })
+  }, 'Say what comes after this on the track, so that Kit Introspect can ' +
+    'show what each of them does.')
 
   const HEARD = {
     // What the project holds: told on opening, and when a project is.

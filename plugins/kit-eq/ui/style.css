@@ -16,7 +16,29 @@
 .eq-side[data-away='true'] .eq-shown,
 .eq-side:not([data-away='true']) .eq-away { display: none; }
 
-/* The fold is a mark with no ground, above everything in the column. */
+/* The fold is a mark with no ground, above everything in the column, with
+   Auto gain at the other end of its line. */
+.eq-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.eq-top .kit-option {
+  height: 28px;
+  padding: 0 12px;
+  border-color: var(--g-edge);
+  color: var(--g-ink);
+  font-size: 12px;
+}
+.eq-top .kit-option:hover { border-color: var(--g-ink); }
+.eq-top .kit-option[aria-pressed='true'] {
+  border-color: var(--g-chosen);
+  background: var(--g-chosen);
+  color: var(--on-g-chosen);
+}
+.eq-side[data-away='true'] .eq-top > :not(.eq-fold) { display: none; }
+
 .eq-fold {
   flex: none;
   width: 36px;

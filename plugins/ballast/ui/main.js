@@ -246,24 +246,29 @@ const dragged = (ui) => (el) => {
 const PRESETS = [
   {
     name: 'A presence band that makes way',
+    tags: ['Voice'],
     values: { mid_hz: 2500, mid_gain: 6, mid_q: 1.5, coil_key: 70 }
   },
   {
     name: 'Low end that steps aside for the kick',
+    tags: ['Bass', 'Drums'],
     values: {
       low_on: 'On', mid_on: 'Off', low_gain: 6, low_hz: 110, coil_key: 85
     }
   },
   {
     name: 'All three, pushed',
+    tags: ['Mix', 'Strong'],
     values: { low_on: 'On', top_on: 'On', coil_key: 90, coil_drive: 30 }
   },
   {
     name: 'A cut that eases while the key sounds',
+    tags: ['Mix', 'Gentle'],
     values: { mid_gain: -8, mid_q: 2.5, coil_key: 80 }
   },
   {
     name: 'On steel, slow to give',
+    tags: ['Drums', 'Strong'],
     values: { low_on: 'On', top_on: 'On', coil_iron: 100, coil_key: 80 }
   }
 ]

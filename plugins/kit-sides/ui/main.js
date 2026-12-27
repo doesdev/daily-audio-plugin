@@ -19,11 +19,14 @@ const draw = (ui) => (pen) => {
   const { ctx, width, height } = pen
   const [left, right] = [44, width - 12]
   const font = fontOf()
-  const { balance, listen, sides_from: from, output, bypass } = ui.p
+  const {
+    balance, listen, sides_from: from, sides_makeup: makeup, output, bypass
+  } = ui.p
   const moved = changed({
     balance: balance.plain,
     listen: listen.plain,
     sides_from: from.plain,
+    sides_makeup: makeup.plain,
     output: output.plain,
     bypass: bypass.plain
   })
@@ -102,10 +105,26 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Bass in the middle', values: { sides_from: 120 } },
-  { name: 'A little narrower', values: { balance: -30 } },
-  { name: 'A little wider', values: { balance: 30, sides_from: 100 } },
-  { name: 'Mono', values: { balance: -100 } }
+  {
+    name: 'Bass in the middle',
+    tags: ['Bass'],
+    values: { sides_from: 120 }
+  },
+  {
+    name: 'A little narrower',
+    tags: ['Narrow'],
+    values: { balance: -30 }
+  },
+  {
+    name: 'A little wider',
+    tags: ['Wide'],
+    values: { balance: 30, sides_from: 100 }
+  },
+  {
+    name: 'Mono',
+    tags: ['Narrow'],
+    values: { balance: -100 }
+  }
 ]
 
 mount((ui) => [

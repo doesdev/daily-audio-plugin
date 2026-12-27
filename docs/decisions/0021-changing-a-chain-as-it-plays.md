@@ -2,7 +2,7 @@
 
 2026-12-25
 
-Kit Chain holds up to twelve plugins (`0019`, `0020`) and a person moves them about while the music plays. Most plugins that hold others fade out, change and fade in, or let it click. This is how it is done here without either, and what it costs.
+Kit Chain holds up to 64 plugins, twelve when this was written (`0019`, `0020`), and a person moves them about while the music plays. Most plugins that hold others fade out, change and fade in, or let it click. This is how it is done here without either, and what it costs.
 
 ## Decided
 
@@ -16,7 +16,7 @@ Kit Chain holds up to twelve plugins (`0019`, `0020`) and a person moves them ab
 
 5. **Where there can be no copy, the sound dips.** A person can say so of a plugin that takes being copied badly, and one that cannot be copied is treated so.
 
-6. **What is round a step is the chain's and not the plugin's**: on or off, the kit's Mix by band, matching and a trim, against what came into it held back as long as the plugin is late. So a plugin that has no Mix gets one, and all twelve work alike.
+6. **What is round a step is the chain's and not the plugin's**: on or off, the kit's Mix by band, matching and a trim, against what came into it held back as long as the plugin is late. So a plugin that has no Mix gets one, and all of them work alike.
 
 7. **What a project keeps is words, and beside them what each plugin saves, never looked into.** A plugin that is not on the machine keeps its place and all it saved, and the sound goes by it.
 

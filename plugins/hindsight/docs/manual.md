@@ -68,7 +68,9 @@ What the chain takes is read from a bus that holds, which dips under whatever th
 
 **Key 1 Level** and **Key 2 Level**, from -12 to +6 dB: the bus louder or quieter where it sits in the mix, after everything else. Nothing else in the mix moves with it.
 
-**Key 1 from** and **Key 2 from**, the pill in the foot while that bus's tab is open: where the bus comes from, the host's routing or the sound another DAP plugin sends, picked by name. In a host's list these are **Sidechain source** and **Sidechain 2 source**, each Routed or Sent. A bus sent this way has to arrive on time for its lane to be right, so send it from a plugin with one band in its Send mix.
+**Key 1 from** and **Key 2 from**, the pill in the foot while that bus's tab is open: where the bus comes from, the host's routing or the sound another DAP plugin sends, picked by name. In a host's list these are **Sidechain source** and **Sidechain 2 source**, each Routed or Sent. A bus sent this way has to arrive on time for its lane to be right, so send it from a plugin with one band in its Send mix. At the foot of that list, **Wait for it in a render** and **Always wait for it** hold this plugin's own sound back until what is sent is there, so the two are on time whichever your host runs first, and your host is told how long. In a host's list that is **Wait for a sent sidechain**: Never, In a render or Always.
+
+**How loud it is taken**, in the list, turns what is taken up or down by as much as 24 dB, wherever it comes from. In a host's list that is **Sidechain level**, and **Sidechain 2 level** for the second bus. The list also has a pulse at the tempo and the notes played to it, for plugins that follow a beat. Neither is a bus to measure.
 
 **Key 1 Hear** and **Key 2 Hear**, in the foot while that bus's tab is open:
 
@@ -139,9 +141,23 @@ What you hear from Hindsight is not changed. **Send level** is how loud it is se
 
 **Name** is what the others see it as. Left empty it goes by its track and its plugin, as in "Drum Bus, Hindsight". Beside Send the sheet says who takes it.
 
-What is sent lines up with the song by itself. It can arrive a little late, by Hindsight's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Both have to be open at the same sample rate. A host that rests a silent track, or renders one track alone, sends nothing from it.
+What is sent lines up with the song by itself. It can arrive a little late, by Hindsight's own latency or by a block where the host runs the other plugin first, and the other plugin's sheet says by how much. Its sheet can have it wait for the sound, in a render or always, so that the two are on time. A host that rests a silent track, or renders one track alone, sends nothing from it.
 
 In a host's list the bands are **Send bands**, **Send border 1**, **Send border 2**, **Send border 3**, **Send border 4** and **Send border 5**, and **Send band 1 mix**, **Send band 2 mix**, **Send band 3 mix**, **Send band 4 mix**, **Send band 5 mix** and **Send band 6 mix**. Presets leave all of this as it is.
+
+## What every DAP plugin has
+
+**Every instance**, in Settings under **Instances** and in the header where there is room, lists the DAP plugins that are open, up to 256, in the order of your tracks. Each row has a small live picture of what goes in and what comes out, its level and its main settings, and its bypass. Type a few letters to find one, and choose it to have all of its settings in front of you. The pin at the end of a row keeps it among those you are working on, **Pinned** shows those alone, and a set of them can be kept under a name.
+
+**A and B** and what you can undo are saved with your project, so B and the steps back are there the next time you open it. The button beside them, or a right-click on them, copies one to the other. A preset holds only what you hear when you save it.
+
+**Full screen** is F11, or its row in Settings under **Look**. Escape brings the window back.
+
+**Controllers**, in Settings, lists what each controller moves. **Keep these** has every new Hindsight start with them, **Use those** brings what you kept to this one, and **None** has new ones start with nothing. A button on a controller can turn a switch over, or take a list on to its next, with each press.
+
+**Theme is for**, in Settings under **Look**, is whether the theme you choose is for every DAP plugin or for Hindsight alone. **Make a theme** has a colour for each job, seen as you pick it, and a theme's file dropped on the editor is kept and put on.
+
+**When rendering, everywhere**, **While playing, everywhere** and **Delay, everywhere**, in Settings under Hindsight's own name, hold for every DAP plugin at once, whatever each is set to. Choose **As each is set** and each has its own again.
 
 ## Songs
 

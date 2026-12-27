@@ -19,6 +19,14 @@
 //! an id it does not know, so there the setting opens where it was and
 //! linked to nothing.
 //!
+//! A range or a list has one more: its id with `MEANT` set, and its
+//! value in its own terms, a number of decibels or a choice's place. A
+//! list has its id with `NAMED` set too, and a sum of the choice's name.
+//! From 0 to 1 a value says where it was between the ends there were
+//! then, so a release that widens the range or puts in a choice would
+//! move it. Where they no longer agree it opens at what it was
+//! (`Param::meant`). A build from before reads past those too.
+//!
 //! After the pairs come the parts a plugin keeps beyond its settings
 //! (`Keep`), if it has any: `PART`, the length of what follows, then
 //! for each part its name's length and name, its length, a sum of
@@ -35,7 +43,7 @@
 //! out, and every other part still loads.
 
 use crate::link::{self, Tied};
-use crate::{Adopted, Keep, Parts, Shared, Spec};
+use crate::{Adopted, Keep, PRESSES, Parts, Shared, Spec};
 
 const MAGIC: &[u8; 4] = b"KIT1";
 const PAIR: usize = 12;
@@ -55,6 +63,12 @@ pub const LINKED: u32 = 0x3100_0000;
 pub const APART: u32 = 0x0200_0000;
 pub const STANDS: u32 = 0x2200_0000;
 const TOP: u32 = 0xFF00_0000;
+
+/// Set in the ids of the pairs that hold a setting's value in its own
+/// terms, and what its choice is called. Neither has a bit of `LEARNT`
+/// or every bit of `LINKED`, and no setting's own id may have them.
+pub const MEANT: u32 = 0x0100_0000;
+pub const NAMED: u32 = 0x0300_0000;
 
 /// The fourth byte of every row of parts: no bit of `LEARNT`, and not
 /// every bit of `LINKED`.
@@ -85,9 +99,29 @@ pub fn encode_whole(
     parts: &Parts,
 ) -> Vec<u8> {
     let mut out = encode_linked(spec, values, ccs, ties);
+    let mut count = u32::from_le_bytes([out[4], out[5], out[6], out[7]]);
+    let mut pair = |id: u32, value: f64| {
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&value.to_le_bytes());
+        count += 1;
+    };
+    for (param, value) in spec.params.iter().zip(values) {
+        if param.has_terms() {
+            pair(param.id | MEANT, param.plain(*value));
+        }
+        if let Some(named) = param.choice_sum(*value) {
+            pair(param.id | NAMED, named as f64);
+        }
+    }
+    out[4..8].copy_from_slice(&count.to_le_bytes());
+    put_parts(&mut out, parts);
+    out
+}
+
+fn put_parts(out: &mut Vec<u8>, parts: &Parts) {
     if parts.is_empty() {
         // A plugin that keeps nothing saves what it always saved.
-        return out;
+        return;
     }
     let mut body = Vec::new();
     for (name, bytes) in parts.iter() {
@@ -108,7 +142,6 @@ pub fn encode_whole(
         row[4..4 + tail.len()].copy_from_slice(tail);
         out.extend_from_slice(&row);
     }
-    out
 }
 
 // Where the pairs end in a state, by its own count: the parts' rows
@@ -201,6 +234,17 @@ pub struct Loaded {
     pub parts: Parts,
     /// What the kit keeps of sending and taking (`send::Sends::save`).
     pub sends: Option<Vec<u8>>,
+    /// What its page could undo, and its A and B (`Steps`).
+    pub steps: Option<String>,
+}
+
+// The kit's own part for what a page could undo.
+const STEPS: &str = "kit.steps";
+
+fn steps_of(parts: &mut Parts) -> Option<String> {
+    let mine = parts.get(STEPS).map(<[u8]>::to_vec);
+    parts.remove(STEPS);
+    String::from_utf8(mine?).ok()
 }
 
 /// Reads what a host hands back, as far as it reads: a state of the
@@ -213,6 +257,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
     if let Some(mut values) = decode(spec, bytes) {
         let mut parts = parts(bytes);
         let sends = crate::send::part_of(&mut parts);
+        let steps = steps_of(&mut parts);
         (spec.reopened)(&mut values, &parts);
         // Whatever the plugin made of them, they are settings.
         let shipped = spec.defaults();
@@ -229,6 +274,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
             links: linked(spec, bytes),
             parts,
             sends,
+            steps,
         });
     }
     let old = adopt(bytes)?;
@@ -239,6 +285,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
         links: vec![Tied::default(); spec.params.len()],
         parts: old.parts,
         sends: None,
+        steps: None,
     })
 }
 
@@ -247,6 +294,7 @@ pub fn load(spec: &Spec, adopt: Adopt, bytes: &[u8]) -> Option<Loaded> {
 pub fn kept(bytes: &[u8]) -> Parts {
     let mut parts = parts(bytes);
     crate::send::part_of(&mut parts);
+    steps_of(&mut parts);
     parts
 }
 
@@ -258,6 +306,7 @@ pub fn take(shared: &Shared, keep: &Keep, loaded: Loaded) {
         shared.set_learnt(&loaded.learnt);
         shared.set_links(&loaded.links);
         shared.scope().sends.load(loaded.sends.as_deref());
+        shared.scope().steps.load(loaded.steps);
         keep.load(loaded.parts);
     };
     match shared.scope().side() {
@@ -282,6 +331,9 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
     if let Some(sends) = shared.scope().sends.save(shared) {
         parts.put(crate::send::PART, &sends);
     }
+    if let Some(steps) = shared.scope().steps.saved() {
+        parts.put(STEPS, steps.as_bytes());
+    }
     encode_whole(
         spec,
         &shared.values(),
@@ -289,6 +341,51 @@ pub fn save(spec: &Spec, shared: &Shared, keep: &Keep) -> Vec<u8> {
         &shared.links(),
         &parts,
     )
+}
+
+/// A state with nothing in it of what its page could undo, nor the
+/// other of its A and B: for a preset, which is one set of settings
+/// and may be given to somebody.
+pub fn without_steps(bytes: &[u8]) -> Vec<u8> {
+    let Some(rows) = past_the_pairs(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut parts = parts(bytes);
+    if steps_of(&mut parts).is_none() {
+        return bytes.to_vec();
+    }
+    let mut out = bytes[..bytes.len() - rows.len()].to_vec();
+    put_parts(&mut out, &parts);
+    out
+}
+
+/// A state with nothing in it of what was sent or whose sound was
+/// taken, nor of what its page could undo: for one that goes to another song, where neither is so. Of
+/// any plugin of ours, known here or not.
+pub fn without_sending(bytes: &[u8]) -> Vec<u8> {
+    let Some(rows) = past_the_pairs(bytes) else {
+        return bytes.to_vec();
+    };
+    let pairs = &bytes[MAGIC.len() + 4..bytes.len() - rows.len()];
+    // What a setting has learned and is linked to is under its own id,
+    // with only the top byte another.
+    let sent = |pair: &&[u8; PAIR]| {
+        let id = u32::from_le_bytes([pair[0], pair[1], pair[2], pair[3]]);
+        id & !TOP & !0xff == crate::send::SEND_IDS
+    };
+    let kept: Vec<u8> = pairs
+        .as_chunks::<PAIR>()
+        .0
+        .iter()
+        .filter(|pair| !sent(pair))
+        .flatten()
+        .copied()
+        .collect();
+    let mut out = MAGIC.to_vec();
+    out.extend_from_slice(&((kept.len() / PAIR) as u32).to_le_bytes());
+    out.extend(kept);
+    put_parts(&mut out, &self::kept(bytes));
+    out
 }
 
 pub fn encode(spec: &Spec, values: &[f64]) -> Vec<u8> {
@@ -357,11 +454,13 @@ pub fn linked(spec: &Spec, bytes: &[u8]) -> Vec<Tied> {
 
 /// As `encode`, with the controller each setting has learned.
 pub fn encode_learnt(spec: &Spec, values: &[f64], ccs: &[Option<u8>]) -> Vec<u8> {
-    let learnt = spec
-        .params
-        .iter()
-        .zip(ccs)
-        .filter_map(|(p, cc)| Some((p.id | LEARNT, f64::from((*cc)?))));
+    let learnt = spec.params.iter().zip(ccs).filter_map(|(p, cc)| {
+        let cc = (*cc)?;
+        // A half on top says a press turns it over. A build from
+        // before that drops the half and follows the controller.
+        let press = if cc & PRESSES == 0 { 0.0 } else { 0.5 };
+        Some((p.id | LEARNT, f64::from(cc & !PRESSES) + press))
+    });
     let pairs: Vec<(u32, f64)> = spec
         .params
         .iter()
@@ -380,7 +479,8 @@ pub fn encode_learnt(spec: &Spec, values: &[f64], ccs: &[Option<u8>]) -> Vec<u8>
     out
 }
 
-/// The controller each setting had learned when `bytes` was saved:
+/// The controller each setting had learned when `bytes` was saved,
+/// with `PRESSES` for one a press turns over:
 /// none, for a state that is not one or says nothing of it.
 pub fn learnt(spec: &Spec, bytes: &[u8]) -> Vec<Option<u8>> {
     let mut ccs = vec![None; spec.params.len()];
@@ -397,7 +497,7 @@ pub fn learnt(spec: &Spec, bytes: &[u8]) -> Vec<Option<u8>> {
             .filter(|id| id & LEARNT != 0)
             .and_then(|id| spec.setting_of(id & !LEARNT));
         if let Some(index) = index.filter(|_| (0.0..128.0).contains(&cc)) {
-            ccs[index] = Some(cc as u8);
+            ccs[index] = Some(cc as u8 | if cc.fract() == 0.0 { 0 } else { PRESSES });
         }
     }
     ccs
@@ -416,12 +516,22 @@ pub fn decode(spec: &Spec, bytes: &[u8]) -> Option<Vec<f64>> {
     let pairs = &rest[..count.saturating_mul(PAIR).min(rest.len())];
 
     let mut values = spec.defaults();
+    let mut meant = vec![(None, None); values.len()];
     for pair in pairs.as_chunks::<PAIR>().0 {
         let id = u32::from_le_bytes(pair[..4].try_into().ok()?);
         let value = f64::from_le_bytes(pair[4..].try_into().ok()?);
         if let Some(index) = spec.setting_of(id).filter(|_| value.is_finite()) {
             values[index] = value.clamp(0.0, 1.0);
+        } else if let Some(index) = spec.setting_of(id & !TOP) {
+            match id & TOP {
+                MEANT => meant[index].0 = Some(value),
+                NAMED if value >= 0.0 => meant[index].1 = Some(value as u64),
+                _ => {}
+            }
         }
+    }
+    for ((value, param), (plain, named)) in values.iter_mut().zip(spec.params).zip(meant) {
+        *value = param.meant(*value, plain, named);
     }
     Some(values)
 }
@@ -476,6 +586,81 @@ mod tests {
         let bytes = encode(&spec, &[0.8, 1.0]);
 
         assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0]));
+    }
+
+    #[test]
+    fn a_setting_opens_at_what_it_was_when_its_range_has_grown_or_its_list_is_longer() {
+        const GAIN: Param = range(1, "gain", "Gain", "dB", (-12.0, 12.0, 0.0), "");
+        const WIDER: Param = range(1, "gain", "Gain", "dB", (-24.0, 36.0, 0.0), "");
+        const LESS: Param = range(1, "gain", "Gain", "dB", (-3.0, 3.0, 0.0), "");
+        const LONGER: Param = list(7, "mode", "Mode", "", &["A", "B", "C", "D", "E"], 1);
+        let was = spec(&[GAIN, MODE]);
+        let shown = |spec: &Spec, bytes: &[u8]| -> Vec<f64> {
+            let values = load(spec, |_| None, bytes).unwrap().values;
+            let plain = spec.params.iter().zip(values).map(|(p, v)| p.plain(v));
+            plain.map(|v| (v * 1e9).round() / 1e9).collect()
+        };
+        // Six decibels and the last choice.
+        let saved = encode_whole(&was, &[0.75, 1.0], &[], &[], &Parts::new());
+
+        assert_eq!(shown(&was, &saved), [6.0, 2.0]);
+        assert_eq!(shown(&spec(&[WIDER, LONGER]), &saved), [6.0, 2.0]);
+        assert_eq!(
+            shown(&spec(&[LESS, MODE]), &saved),
+            [3.0, 2.0],
+            "as near as it goes"
+        );
+        // A choice put in among the others moves none of them, and one
+        // that is called something else now is the one in its place.
+        for (choices, want) in [
+            (&["A", "New", "B", "C"][..], 3.0),
+            (&["C", "B", "A"], 0.0),
+            (&["A", "B", "See"], 2.0),
+            (&["A", "B", "See", "D"], 2.0),
+        ] {
+            let mode = list(7, "mode", "Mode", "", choices, 1);
+            let now = spec(Box::leak(Box::new([GAIN, mode])));
+            assert_eq!(shown(&now, &saved), [6.0, want], "{choices:?}");
+        }
+        // Saved before this was kept, it is where it was between the
+        // ends, as it always has been.
+        let older = encode(&was, &[0.75, 1.0]);
+        assert_eq!(shown(&spec(&[WIDER, MODE]), &older), [21.0, 2.0]);
+    }
+
+    #[test]
+    fn a_setting_whose_range_is_as_it_was_comes_back_to_the_bit() {
+        const HZ: Param = range(1, "hz", "Hz", "Hz", (20.0, 20_000.0, 440.0), "Hz").skew(3.0);
+        let spec = spec(&[HZ, MODE, MIX]);
+        for step in 0..=1000 {
+            let at = f64::from(step) / 1000.0;
+            let values = vec![at, at, at];
+            let saved = encode_whole(&spec, &values, &[], &[], &Parts::new());
+            assert_eq!(decode(&spec, &saved), Some(values));
+            // Spoiled where it says from 0 to 1, what it was still says.
+            let mut spoiled = saved.clone();
+            spoiled[12..20].copy_from_slice(&f64::NAN.to_le_bytes());
+            let read = decode(&spec, &spoiled).unwrap();
+            assert!((read[0] - at).abs() < 1e-9, "{at}: {}", read[0]);
+        }
+        // What an older build looks for by its bits, it does not find.
+        for ours in [MEANT, NAMED] {
+            assert_eq!(ours & LEARNT, 0);
+            assert!(ours & LINKED != LINKED && ours != APART && ours != STANDS);
+        }
+    }
+
+    #[test]
+    fn a_setting_whose_id_or_choices_a_project_could_not_tell_apart_is_a_problem() {
+        const FAR: Param = range(0x0100_0000, "far", "Far", "", (0.0, 1.0, 0.5), "");
+        const TWICE: Param = list(4, "twice", "Twice", "", &["A", "B", "A"], 0);
+        let found = |params| {
+            let all = spec(params).problems();
+            let of = |key: &str| all.iter().filter(|why| why.starts_with(key)).count();
+            (of("far"), of("twice"), of("mode"))
+        };
+        assert_eq!(found(&[MODE, TWICE, FAR]), (1, 1, 0));
+        assert_eq!(found(&[MODE]), (0, 0, 0));
     }
 
     #[test]
@@ -549,6 +734,60 @@ mod tests {
         other.set_learnt(&shared.learnt());
         other.controller(74, 127);
         assert_eq!(other.value(0), Some(1.0));
+    }
+
+    #[test]
+    fn a_press_of_a_controller_turns_a_choice_on_to_its_next() {
+        use crate::{BEGIN, END, SET, Shared};
+        const ON: Param = list(9, "on", "On", "", &["Off", "On"], 0);
+        let spec = spec(&[MIX, MODE, ON]);
+        let shared = Shared::new(&spec);
+        let learn = &shared.scope().learn;
+        learn.bind(1, Some(20));
+        learn.bind(2, Some(21));
+        learn.press(1, true);
+        learn.press(2, true);
+        shared.take_edit(2);
+
+        // Held, let go and held again, as a button that sends its
+        // number only while it is held does: one press, one turn.
+        for (value, want) in [(127, 1.0), (0, 1.0), (127, 0.0), (90, 0.0), (0, 0.0)] {
+            shared.controller(21, value);
+            assert_eq!(shared.value(2), Some(want), "{value}");
+        }
+        assert_eq!(shared.take_edit(2), BEGIN | SET | END);
+        // One of several goes on to the next, and round.
+        for want in [1.0, 0.0, 0.5] {
+            shared.controller(20, 127);
+            shared.controller(20, 0);
+            assert_eq!(shared.value(1), Some(want));
+        }
+
+        // It is kept with what was learned, and an older build, which
+        // reads whole numbers, finds the controller it would follow.
+        let saved = encode_learnt(&spec, &spec.defaults(), &shared.learnt());
+        assert_eq!(learnt(&spec, &saved), shared.learnt());
+        let older = saved[8..].as_chunks::<PAIR>().0.last().unwrap();
+        let read = f64::from_le_bytes(older[4..].try_into().unwrap());
+        assert_eq!((read as u8, read), (21, 21.5));
+        let other = Shared::new(&spec);
+        other.set_learnt(&learnt(&spec, &saved));
+        other.controller(21, 127);
+        other.controller(21, 0);
+        assert_eq!(other.value(2), Some(1.0));
+    }
+
+    #[test]
+    fn a_number_follows_its_controller_whatever_is_asked_of_a_press() {
+        use crate::Shared;
+        let spec = spec(&[MIX]);
+        let shared = Shared::new(&spec);
+        shared.scope().learn.bind(0, Some(7));
+        shared.scope().learn.press(0, true);
+
+        shared.controller(7, 127);
+        shared.controller(7, 0);
+        assert_eq!(shared.value(0), Some(0.0));
     }
 
     #[test]
@@ -651,21 +890,51 @@ mod tests {
         assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0, 0.1]));
         assert_eq!(learnt(&spec, &bytes), [Some(74), None, Some(0)]);
         assert_eq!(linked(&spec, &bytes)[1], Tied::to(9));
-        // A plugin that keeps nothing saves, to the byte, what it
-        // saved before there were parts.
-        let plain = encode_linked(
-            &spec,
-            &[0.8, 1.0, 0.1],
-            &[Some(74), None, Some(0)],
-            &[Tied::default(), Tied::to(9), Tied::default()],
-        );
-        assert_eq!(whole(&spec, &Parts::new()), plain);
+        // A plugin that keeps nothing saves the pairs and no more.
+        let plain = whole(&spec, &Parts::new());
+        assert_eq!(past_the_pairs(&plain), Some(&[][..]));
         assert!(parts(&plain).is_empty());
         assert!(parts(b"junk").is_empty() && parts(b"").is_empty());
     }
 
     // A build from before parts reads past the pairs for controllers
     // and links, which is what `learnt` and `linked` still do.
+    #[test]
+    fn what_a_page_could_undo_is_in_a_project_and_in_no_preset() {
+        let spec = spec(&[MIX]);
+        let keep = Keep::new(|_| None);
+        keep.load(kept());
+        let shared = Shared::new(&spec);
+        let bare = save(&spec, &shared, &keep);
+        let steps = &shared.scope().steps;
+        steps.keep("all".into(), Some("{\"slot\":\"B\"}".into()));
+        let project = save(&spec, &shared, &keep);
+        assert_ne!(project, bare);
+        assert_eq!(without_steps(&project), bare);
+        assert_eq!(without_steps(&bare), bare);
+        assert_eq!(super::kept(&project), kept(), "no part of the plugin's");
+        assert_eq!(super::kept(&without_sending(&project)), kept());
+
+        let opened = |bytes: &[u8]| load(&spec, |_| None, bytes).unwrap();
+        let other = Shared::new(&spec);
+        let said = || other.scope().steps.kept();
+        take(&other, &keep, opened(&project));
+        assert_eq!(said().as_deref(), Some("{\"slot\":\"B\"}"));
+        assert_eq!(save(&spec, &other, &keep), project, "and saved again");
+        take(&other, &keep, opened(&bare));
+        assert!(said().is_some(), "a preset has none to put there");
+
+        // What a page has said since is newer than any project.
+        other.scope().steps.keep("mine".into(), None);
+        take(&other, &keep, opened(&project));
+        assert_eq!(said().as_deref(), Some("mine"));
+        assert_eq!(save(&spec, &other, &keep), bare);
+
+        let much = "x".repeat(crate::MOST_SAVED + 1);
+        other.scope().steps.keep("mine".into(), Some(much));
+        assert_eq!(save(&spec, &other, &keep), bare, "more than is saved");
+    }
+
     #[test]
     fn nothing_a_plugin_keeps_is_taken_for_a_controller_or_a_link() {
         let spec = spec(&[MIX, TONE, MODE]);

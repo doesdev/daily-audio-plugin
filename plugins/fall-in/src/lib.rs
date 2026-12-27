@@ -29,6 +29,8 @@ pub const BYPASS: usize = 10;
 pub const BALANCE: usize = 11;
 pub const LISTEN: usize = 12;
 pub const GUARD: usize = 13;
+pub const SLOPE: usize = 14;
+pub const SIDES_MAKEUP: usize = 15;
 // Indexes into METERS: the level, the last note struck, and two for
 // each of its overtones.
 pub const LEVEL: usize = 0;
@@ -204,6 +206,8 @@ impl Plugin for FallIn {
         kit::balance(11),
         kit::listen(12),
         kit::sides_from(13),
+        kit::sides_slope(14),
+        kit::sides_makeup(15),
         // Ids 40 to 69 are the meters'.
     ];
 
@@ -287,7 +291,10 @@ impl Plugin for FallIn {
         let output = db_to_gain(block.value(OUTPUT));
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        self.halves.guard(block.value(GUARD));
+        let makeup = block.value(SIDES_MAKEUP) / 100.0;
+        self.halves.make_up(makeup, block.hearing_guard());
+        self.halves.watch(block.guarded());
+        self.halves.guard(block.value(GUARD), block.choice(SLOPE));
         let frames = block.frames();
         let (mut loudest, mut mids, mut sides) = (0.0f32, 0.0f32, 0.0f32);
         let mut next_event = 0;

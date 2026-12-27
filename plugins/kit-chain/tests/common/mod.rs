@@ -34,12 +34,18 @@ pub struct Open {
 impl Open {
     /// One that finds its plugins in `folder`.
     pub fn new(folder: &Path) -> Self {
+        Self::beside(folder, None)
+    }
+
+    /// The same where what each song used is kept in `songs`.
+    pub fn beside(folder: &Path, songs: Option<&Path>) -> Self {
         let spec = Spec::of::<KitChain>();
         let shared = Arc::new(Shared::new(&spec));
         let keep = Arc::new(Keep::of::<KitChain>());
         let shop = Shop {
             folders: vec![folder.to_path_buf()],
             wire: None,
+            songs: songs.map(Path::to_path_buf),
         };
         let desk = Desk::start(Box::new(Keeper::new(shop)), &shared, &keep, 0);
         shared.scope().set_rate(RATE);
@@ -72,6 +78,13 @@ impl Open {
         looks.wanted();
         self.linking = kit::link::start(&self.shared, spec);
         Look::into(room)
+    }
+
+    /// Asks for one that it holds to be looked at, as another of ours
+    /// does by way of it.
+    pub fn have_look(&self, uid: u64) {
+        let scope = self.shared.scope();
+        scope.looks.asked_for(uid, scope.links.own());
     }
 
     /// Where every setting stands, as whoever looks at it is told.

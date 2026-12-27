@@ -69,3 +69,4 @@ impl Plugin for Gain {
 }
 
 kit_clap::export!(Gain);
+kit_vst3::export!(Gain);

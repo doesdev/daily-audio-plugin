@@ -5,7 +5,7 @@ use kit::{Param, Plugin, Runner};
 use kit_test::signals;
 use seating_plan::seats::seat_of;
 use seating_plan::{
-    FIT, FROM_THE_MIDDLE, GLIDE, HIGH_TO_LOW, LOW_TO_HIGH, MATCH, MIX, ORDER, SEATS, SPREAD,
+    FIT, FRAME, FROM_THE_MIDDLE, GLIDE, HIGH_TO_LOW, LOW_TO_HIGH, MATCH, MIX, ORDER, SEATS, SPREAD,
     SeatingPlan, pitch_fraction,
 };
 
@@ -344,4 +344,48 @@ fn a_pitch_is_read_on_the_page_as_it_is_sent() {
         let got = pitch_fraction(hz);
         assert!((got - want).abs() < 1e-6, "{hz} Hz reads {got}");
     }
+}
+
+// A chord of `root` and the note `steps` semitones over it, read in
+// frames of each length: whether the low one goes left and the high one
+// right.
+fn parted(frame: usize, root: f32, steps: f32) -> bool {
+    let other = root * (steps / 12.0).exp2();
+    let out = both(&[(FRAME, frame as f64)], &chord(&[root, other], 3.0));
+    leans_left(&out, root) > 9.0 && leans_left(&out, other) < -9.0
+}
+
+#[test]
+fn a_longer_frame_parts_notes_an_octave_lower_and_a_shorter_one_is_sooner() {
+    // A tone and a major third, each at its lowest root in every frame:
+    // what one parts there the next shorter runs together.
+    let lowest = [[392.0, 196.0], [196.0, 92.5], [98.0, 46.2]];
+    for (frame, roots) in lowest.into_iter().enumerate() {
+        for (root, steps) in roots.into_iter().zip([2.0, 4.0]) {
+            assert!(parted(frame, root, steps), "frame {frame} at {root} Hz");
+            assert!(
+                frame == 0 || !parted(frame - 1, root, steps),
+                "frame {} parts {root} Hz as well",
+                frame - 1
+            );
+        }
+    }
+    let late = [0, 1, 2].map(|frame| with(&[(FRAME, frame as f64)]).latency());
+    assert_eq!(late, [2_176, 4_352, 8_704]);
+}
+
+#[test]
+fn it_opens_reading_as_it_always_did_and_the_host_hears_of_another_frame() {
+    let mut settings: Vec<f64> = SeatingPlan::PARAMS
+        .iter()
+        .map(Param::default_norm)
+        .collect();
+    assert_eq!(with(&[]).latency(), 4_352);
+    let mut keys = vec![];
+    for frame in 0..3 {
+        settings[FRAME] = SeatingPlan::PARAMS[FRAME].normalized(frame as f64);
+        keys.push(SeatingPlan::latency_key(&settings));
+    }
+    keys.dedup();
+    assert_eq!(keys.len(), 3, "{keys:?}");
 }

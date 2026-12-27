@@ -10,7 +10,9 @@
 
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
-use kit_dsp::{CoilBand, CoilKind, CoilShape, Coils, Delay, Match, Need, Oversampled, Smooth};
+use kit_dsp::{
+    CoilBand, CoilKind, CoilShape, Coils, Delay, Filters, Match, Need, Oversampled, Smooth,
+};
 
 // Indexes into PARAMS, for `Block`.
 pub const GAIN_IN: usize = 0;
@@ -28,6 +30,8 @@ pub const MATCH: usize = 11;
 pub const OVERSAMPLING: usize = 12;
 pub const RENDER: usize = 13;
 pub const LEVEL_LINK: usize = 14;
+pub const FILTERS: usize = 15;
+pub const PLAYED: usize = 16;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -50,6 +54,12 @@ const CEILING: f32 = 8.0;
 pub struct Henry {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // The two peaks on their core, one pair a side, each run at
     // whatever rate the bend needs.
     cores: [Oversampled<Coils<PEAKS>>; 2],
@@ -132,6 +142,8 @@ impl Plugin for Henry {
         kit::oversampling(15),
         kit::render_quality(16),
         kit::level_link(17),
+        kit::filters(18),
+        kit::play_best(19),
     ];
 
     const METERS: &'static [Param] = &[
@@ -155,6 +167,8 @@ impl Plugin for Henry {
         Self {
             rate,
             rendering: false,
+            soon: false,
+            played: false,
             cores: std::array::from_fn(|_| Oversampled::new(rate, false, Coils::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -170,6 +184,16 @@ impl Plugin for Henry {
         self.rendering = on;
     }
 
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
+    }
+
     // The oversampler is late by the same at every rate.
     fn latency(&self) -> u32 {
         self.cores[0].delay() as u32
@@ -178,8 +202,13 @@ impl Plugin for Henry {
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.cores =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Coils::new(rate)));
+        self.cores = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering || self.played, self.soon),
+                Coils::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         let late = self.cores[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
@@ -205,7 +234,8 @@ impl Plugin for Henry {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let coil = CoilShape {
             drive: block.value(DRIVE) / 100.0,
             size: block.value(SIZE),

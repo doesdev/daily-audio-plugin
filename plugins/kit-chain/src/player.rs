@@ -1,8 +1,10 @@
 //! A held plugin as a stage plays it: the sound and its sidechain put
 //! where it looks for them, and its settings moved on the way.
 
+use crate::guests::Beside;
 use crate::layout::{GRIPS, HANDS};
 use crate::stage::{Plays, Song};
+use kit::Transport;
 use kit_hold::{Moved, Runs};
 use std::sync::{Arc, Mutex};
 
@@ -10,21 +12,23 @@ use std::sync::{Arc, Mutex};
 // than this between two blocks has the rest told in the next.
 const MOST: usize = 512;
 
-/// One setting as a Hand moves it.
+/// One setting as a Hand moves it, between two values as the plugin is
+/// played them (`kit_hold::Held::to_play`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Held {
     pub hand: usize,
     pub id: u32,
     pub from: f64,
     pub to: f64,
-    /// Whether it is whole numbers only.
-    pub stepped: bool,
+    /// How far it is from one of its steps to the next, for one that
+    /// has steps.
+    pub step: Option<f64>,
 }
 
 /// What goes between a plugin that plays and whoever looks after it.
 /// The audio thread tries each and never waits.
 pub struct Moves {
-    /// Settings to be moved, in their own units.
+    /// Settings to be moved, to values as they are played.
     to: Mutex<Vec<(u32, f64)>>,
     /// Those that moved by themselves, as its own editor does it.
     from: Mutex<Vec<Moved>>,
@@ -75,6 +79,25 @@ impl Moves {
     }
 }
 
+// Where the song is, as a held plugin is told it: which bar it is by
+// the time signature where our own host does not say.
+fn told(at: &Transport) -> kit_hold::Song {
+    kit_hold::Song {
+        playing: at.playing,
+        recording: at.recording,
+        tempo: at.tempo,
+        beats: at.beats,
+        sample: at.sample,
+        signature: at.signature,
+        bar: at.bar_start(),
+        bars: at.bars(),
+        looping: at.looping,
+        cycle: at.cycle,
+        frames: at.frames.map(|f| (f.a_second, f.pulled_down, f.drops)),
+        clock: at.clock,
+    }
+}
+
 /// How many channels of sound it has each way, and of its sidechain.
 #[derive(Debug, Clone, Copy)]
 pub struct Wide {
@@ -86,22 +109,23 @@ pub struct Wide {
 pub struct Player {
     runs: Runs,
     wide: Wide,
-    rate: f32,
     moves: Arc<Moves>,
     held: Vec<Held>,
     // Where each Hand was when what it holds was last moved.
     hands: [f32; HANDS],
+    // Whoever looks at it, where it cannot show itself.
+    beside: Option<Beside>,
 }
 
 impl Player {
-    pub fn new(runs: Runs, wide: Wide, rate: f32, moves: Arc<Moves>) -> Self {
+    pub fn new(runs: Runs, wide: Wide, moves: Arc<Moves>, beside: Option<Beside>) -> Self {
         Self {
             runs,
             wide,
-            rate,
             moves,
             held: Vec::with_capacity(HANDS * GRIPS),
             hands: [f32::NAN; HANDS],
+            beside,
         }
     }
 
@@ -120,7 +144,10 @@ impl Player {
                 continue;
             }
             let value = one.from + (one.to - one.from) * at as f64;
-            let value = if one.stepped { value.round() } else { value };
+            let value = match one.step {
+                Some(step) if step > 0.0 => (value / step).round() * step,
+                _ => value,
+            };
             self.runs.set(one.id, value, 0);
         }
         self.hands = *hands;
@@ -160,12 +187,19 @@ impl Plays for Player {
                 runs.key(0, 1)[..n].copy_from_slice(key[1]);
             }
         }
-        let song = kit_clap::transport::write(&song.at, self.rate);
+        let place = &song.at;
+        let song = told(place);
+        if let Some(beside) = &mut self.beside {
+            beside.before([&*l, &*r]);
+        }
         // One that would not play leaves the sound as it was.
         if runs.block(n, Some(&song)) && self.wide.outs > 0 {
             let right = (self.wide.outs - 1).min(1);
             l.copy_from_slice(&runs.output(0)[..n]);
             r.copy_from_slice(&runs.output(right)[..n]);
+        }
+        if let Some(beside) = &mut self.beside {
+            beside.after([l, r], place);
         }
         if !self.runs.moved().is_empty()
             && let Ok(mut from) = self.moves.from.try_lock()

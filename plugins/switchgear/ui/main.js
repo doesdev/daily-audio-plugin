@@ -146,18 +146,22 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Weight on every hit',
+    tags: ['Drums', 'Strong'],
     values: { inrush: 100, settle: 400, iron_drive: 60 }
   },
   {
     name: 'Gone before the next',
+    tags: ['Drums', 'Quick'],
     values: { inrush: 90, settle: 60, iron_drive: 60 }
   },
   {
     name: 'The kick leans the bass',
+    tags: ['Bass', 'Drums'],
     values: { inrush: 85, settle: 900, iron_drive: 50 }
   },
   {
     name: 'Only a little of it',
+    tags: ['Drums', 'Gentle'],
     values: { inrush: 50, settle: 250, mix: 35 }
   }
 ]

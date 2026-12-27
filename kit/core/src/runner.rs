@@ -3,14 +3,16 @@
 //! so a plugin's input and output never alias, and it cuts a block
 //! longer than the host promised into pieces that fit.
 
-use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS};
+use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS, KEY_SIDE_AT, KEY_WALL_AT};
 use crate::keep::{Keep, Made};
 use crate::level;
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
-use crate::{Around, BANDS, EqSet, Param, Plugin, Scope, Spec};
-use kit_dsp::{Alone, BandMix, EqBand, Part};
+use crate::{Around, BANDS, EqSet, KEY_HEAR, Less, Param, Plugin, Scope, Spec, Wants};
+use kit_dsp::{
+    Alone, BandMix, EQ_WALL, EqBand, EqShape, FollowBands, OF_LEFT, OF_RIGHT, Part, Tap,
+};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -38,6 +40,16 @@ pub struct Transport {
     /// Where the bar the block begins in began, in quarter notes from
     /// the project's start.
     pub bar: Option<f64>,
+    /// How many bars the song had before that one, by the host's own
+    /// count: only a CLAP is ever told. `bars` has the best there is
+    /// to be had either way.
+    pub bar_number: Option<i32>,
+    /// Whether the host goes round its loop.
+    pub looping: bool,
+    /// Where the loop starts and ends, in quarter notes from the
+    /// project's start, whether or not the host goes round it. Never
+    /// one that ends where it starts or before.
+    pub cycle: Option<(f64, f64)>,
     /// Whether the host is recording, which is how a plugin that
     /// keeps takes knows one began.
     pub recording: bool,
@@ -46,6 +58,37 @@ pub struct Transport {
     /// last sent holds until another is, from the start of the block it
     /// came in.
     pub scale: Option<Scale>,
+    /// How many pictures a second the project is at, for sound that
+    /// goes to one. Only a VST3 is ever told.
+    pub frames: Option<Frames>,
+    /// The clock of the machine at the block's first sample, in
+    /// nanoseconds from no moment in particular. Only a VST3 is ever
+    /// told.
+    pub clock: Option<i64>,
+}
+
+/// How many pictures there are to a second, as a host tells of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Frames {
+    pub a_second: u32,
+    /// Whether it is a thousandth part slower than that, as 24 is
+    /// 23.976.
+    pub pulled_down: bool,
+    /// Whether two numbers are left out each minute, so that the count
+    /// keeps up with the clock.
+    pub drops: bool,
+}
+
+impl Frames {
+    /// The rate as it runs.
+    pub fn rate(&self) -> f64 {
+        let slower = if self.pulled_down {
+            1000.0 / 1001.0
+        } else {
+            1.0
+        };
+        self.a_second as f64 * slower
+    }
 }
 
 /// A scale as a host tells of one.
@@ -59,11 +102,47 @@ pub struct Scale {
 }
 
 impl Transport {
+    // How long a bar is, in quarter notes.
+    fn bar_long(&self) -> Option<f64> {
+        let (top, under) = self.signature?;
+        (top > 0 && under > 0).then(|| top as f64 * 4.0 / under as f64)
+    }
+
+    /// How many bars the song has had before this one: the host's own
+    /// count where it gives one, and otherwise what it would be had
+    /// the time signature been the same all along, which is wrong in a
+    /// song where it changed. For which bar of a phrase this is, that
+    /// is often still enough.
+    pub fn bars(&self) -> Option<i32> {
+        self.bar_number.or_else(|| {
+            let long = self.bar_long()?;
+            Some((self.bar_start()? / long).round() as i32)
+        })
+    }
+
+    /// Where this bar began: as the host says, and otherwise by the
+    /// time signature, with the same caution as `bars`.
+    pub fn bar_start(&self) -> Option<f64> {
+        self.bar.or_else(|| {
+            let long = self.bar_long()?;
+            Some((self.beats? / long).floor() * long)
+        })
+    }
+
     /// Where it stands `frames` later at `rate`: what a piece of a
     /// block is told when the block is longer than the host promised.
     /// A host that gives its place but no tempo is taken at its word
     /// for the whole block.
     fn after(self, frames: usize, rate: f32) -> Self {
+        self.moved(frames as i64, rate)
+    }
+
+    /// Where it stood `frames` ago, had it been playing until now.
+    fn before(self, frames: usize, rate: f32) -> Self {
+        self.moved(-(frames as i64), rate)
+    }
+
+    fn moved(self, frames: i64, rate: f32) -> Self {
         let on = match (self.playing, self.tempo) {
             (true, Some(tempo)) if tempo.is_finite() => {
                 frames as f64 * tempo / (60.0 * rate as f64)
@@ -71,18 +150,28 @@ impl Transport {
             _ => 0.0,
         };
         let beats = self.beats.map(|beats| beats + on);
-        // On into the next bar, if it is known how long one is.
-        let bar = self.bar.map(|bar| match (beats, self.signature) {
-            (Some(beats), Some((top, under))) if top > 0 && under > 0 => {
-                let long = top as f64 * 4.0 / under as f64;
-                bar + ((beats - bar) / long).floor().max(0.0) * long
+        // On into the next bar or back into one before, if it is known
+        // how long one is.
+        let more = match (beats, self.bar, self.bar_long()) {
+            (Some(beats), Some(bar), Some(long)) => {
+                let bars = ((beats - bar) / long).floor();
+                let bars = if frames < 0 {
+                    bars.min(0.0)
+                } else {
+                    bars.max(0.0)
+                };
+                (bars, bars * long)
             }
-            _ => bar,
-        });
+            _ => (0.0, 0.0),
+        };
         Self {
-            sample: self.sample.map(|s| s + frames as i64),
+            sample: self.sample.map(|s| s + frames),
             beats,
-            bar,
+            bar: self.bar.map(|bar| bar + more.1),
+            bar_number: self.bar_number.map(|n| n.saturating_add(more.0 as i32)),
+            clock: self
+                .clock
+                .map(|at| at + (frames as f64 * 1e9 / rate as f64) as i64),
             ..self
         }
     }
@@ -104,6 +193,7 @@ pub struct Block<'a> {
     around: [Option<&'a Around>; 2],
     written: u64,
     hearing: u32,
+    guarded: Option<&'a Arc<Tap>>,
     // Where the bands in front of what is followed start, if it has
     // them.
     bands: Option<usize>,
@@ -180,7 +270,25 @@ impl Block<'_> {
     /// whole sound. Never a setting (`Scope::hear`).
     pub fn hearing(&self, set: EqSet) -> Option<usize> {
         let (which, band) = ((self.hearing >> 8) & 0xff, (self.hearing & 0xff) as usize);
-        (which == set as u32 + 1 && band >= 1).then(|| band - 1)
+        let own = match set {
+            EqSet::Key => HEARS_KEY,
+            other => other as u32 + 1,
+        };
+        (which == own && band >= 1).then(|| band - 1)
+    }
+
+    /// Whether the editor wants to hear only what the guard for bass on
+    /// the sides takes from them, for `kit_dsp::MidSide::make_up`.
+    /// Never a setting (`Scope::hear`).
+    pub fn hearing_guard(&self) -> bool {
+        (self.hearing >> 8) & 0xff == HEARS_GUARD
+    }
+
+    /// Where an editor sees the two halves as they go into the guard for
+    /// bass on the sides, for `kit_dsp::MidSide::watch`: nothing in a
+    /// render, which nobody is looking at.
+    pub fn guarded(&self) -> Option<&Arc<Tap>> {
+        self.guarded
     }
 
     /// Whether what the editor wants heard is not the sound round
@@ -191,17 +299,43 @@ impl Block<'_> {
     }
 
     /// The bands the person has put in front of what the plugin
-    /// follows, for `kit_dsp::Follow::shape`. They are the kit's own
-    /// settings, there for any plugin with `kit::key_from`.
-    pub fn followed_bands(&self) -> [EqBand; KEY_BANDS] {
-        std::array::from_fn(|n| {
+    /// follows, for `kit_dsp::Follow::shape`, and the one of them their
+    /// editor wants heard alone. They are the kit's own settings, there
+    /// for any plugin with `kit::key_from`.
+    pub fn followed_bands(&self) -> FollowBands {
+        let bands: [EqBand; KEY_BANDS] = std::array::from_fn(|n| {
             let first = self.bands.map(|bands| bands + n * KEY_BAND_SETTINGS);
             let at = |k: usize| match (first, k < KEY_BAND_SETTINGS) {
                 (Some(first), true) => self.value(first + k),
                 _ => 0.0,
             };
-            EqBand::read(at, 0, 0.0)
-        })
+            let band = EqBand::read(at, 0, 0.0);
+            // Only a cut can be a wall: left on under another shape, it
+            // is nothing to it.
+            let cut = matches!(band.shape, EqShape::LowCut | EqShape::HighCut);
+            let walled = cut && self.bands.is_some_and(|b| self.on(b + KEY_WALL_AT + n));
+            EqBand {
+                slope: if walled { EQ_WALL } else { band.slope },
+                ..band
+            }
+        });
+        FollowBands {
+            bands,
+            alone: self.hearing(EqSet::Key),
+        }
+    }
+
+    /// The part of what it follows that the plugin is to listen to, for
+    /// `kit_dsp::Follow::set`: `chosen`, which is what the plugin's own
+    /// setting says (`kit::key_of`, `kit::key_half`), or one side alone
+    /// where the person has asked for that. The setting for it is the
+    /// kit's own, there for any plugin with `kit::key_from`.
+    pub fn followed_part(&self, chosen: usize) -> usize {
+        match self.bands.map_or(0, |b| self.choice(b + KEY_SIDE_AT)) {
+            1 => OF_LEFT,
+            2 => OF_RIGHT,
+            _ => chosen,
+        }
     }
 
     /// For a plugin with a sidechain: sample `i` of the one sound it
@@ -305,8 +439,11 @@ impl Block<'_> {
             .map_or(0, |p| p.index(self.norm(index)))
     }
 
+    /// Whether a switch is on. Hear (`kit::key_hear`) is for as long as
+    /// one of the bands in front of what is followed is heard alone.
     pub fn on(&self, index: usize) -> bool {
-        self.choice(index) > 0
+        let hears = |p: &Param| p.key == KEY_HEAR && self.hearing(EqSet::Key).is_some();
+        self.choice(index) > 0 || self.spec.get(index).is_some_and(hears)
     }
 
     /// Sends a MIDI message out at `offset`. Past `EVENTS` in a block
@@ -363,10 +500,17 @@ pub struct Runner<P: Plugin> {
     /// that what is faded to in bypass lines up with what it made.
     lag: Vec<Vec<f32>>,
     lag_at: usize,
+    /// The sound that came in, and what was played with it, kept as
+    /// long as a sidechain another sends is waited for (`send`).
+    held: Vec<Vec<f32>>,
+    held_at: usize,
+    held_notes: Vec<(u64, Event)>,
+    heard: u64,
     /// For a host that gives its sound in doubles (`run_fine`): the
     /// block as it came, held back as `lag` is, and what goes out.
     fine: Vec<Vec<f64>>,
     fine_lag: Vec<Vec<f64>>,
+    fine_held: Vec<Vec<f64>>,
     fine_out: Vec<Vec<f64>>,
     rendering: bool,
     /// What decided its latency when it was last prepared
@@ -379,15 +523,21 @@ pub struct Runner<P: Plugin> {
     /// them, and what one of them heard alone is made with.
     bands: Option<usize>,
     alone: Alone,
-    /// How much of the sound that came in is taken from what goes out,
-    /// for only what the plugin changes to be heard.
-    less: f32,
+    /// Takes the sound that came in from what goes out, for only what
+    /// the plugin changes to be heard.
+    less: Less,
 }
 
 /// What stands for the bands of the Mix in what an editor asks to hear
 /// alone (`Scope::hear`), after the three equalisers.
 pub const HEARS_MIX: u32 = 4;
-/// Put with it, only what is changed is wanted: of the band, or of the
+/// And for the bands in front of what a plugin follows. One of them
+/// asked for turns Hear on for as long, since it is played by it.
+pub const HEARS_KEY: u32 = 5;
+/// And for what the guard for bass on the sides takes from them, which
+/// has no bands: any band asked for is all of it.
+pub const HEARS_GUARD: u32 = 6;
+/// Put with the Mix's, only what is changed is wanted: of the band, or of the
 /// whole sound where no band is asked for.
 pub const HEARS_CHANGE: u32 = 0x1_0000;
 
@@ -442,6 +592,18 @@ pub fn source(input: &[Vec<f32>], main: usize, ch: usize) -> Option<&Vec<f32>> {
     }
 }
 
+// Swaps each block with what was put in its ring as long ago as the
+// ring is long.
+fn swap<T>(rings: &mut [Vec<T>], blocks: &mut [Vec<T>], from: usize, n: usize) {
+    for (ring, buf) in rings.iter_mut().zip(blocks.iter_mut()) {
+        let mut at = from;
+        for sample in buf[..n].iter_mut() {
+            std::mem::swap(&mut ring[at], sample);
+            at = if at + 1 == ring.len() { 0 } else { at + 1 };
+        }
+    }
+}
+
 /// How long going into and out of bypass takes: long enough not to
 /// click, short enough to feel like a switch.
 pub const BYPASS_FADE_SECONDS: f32 = 0.01;
@@ -491,14 +653,19 @@ impl<P: Plugin> Runner<P> {
             kept_is_new: false,
             lag: Vec::new(),
             lag_at: 0,
+            held: Vec::new(),
+            held_at: 0,
+            held_notes: Vec::with_capacity(EVENTS),
+            heard: 0,
             fine: buffers(P::INFO.audio_in, max),
             fine_lag: Vec::new(),
+            fine_held: Vec::new(),
             fine_out: buffers(P::INFO.audio_out, max),
             rendering: false,
             post: None,
             bands: P::PARAMS.iter().position(|p| p.key == BANDS),
             alone: Alone::new(rate, P::INFO.audio_out as usize),
-            less: 0.0,
+            less: Less::new(rate),
         }
         .lagged()
     }
@@ -537,9 +704,7 @@ impl<P: Plugin> Runner<P> {
         self.plugin.later(later);
         self.plugin.settle(&self.params);
         self.plugin.prepare(self.rate, self.max);
-        self.settled = Scope::asks(P::latency_key(&self.params), later);
         self.keep_lag();
-        self.tell_latency();
         self.settle_post();
     }
 
@@ -548,16 +713,46 @@ impl<P: Plugin> Runner<P> {
         self.scope.as_ref().map_or(0, |scope| scope.is_later())
     }
 
+    // What is sent and taken, made ready for the settings as they are,
+    // and with it how long the sound that comes in is held back for a
+    // sidechain to come.
     fn settle_post(&mut self) {
+        let mut waits = 0;
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
-            post.settle(&self.params, self.plugin.latency(), &scope.sends);
+            let sends = &scope.sends;
+            waits = post.reckon(&self.params, self.rendering, self.max, sends);
+            post.settle(&self.params, waits + self.plugin.latency(), sends);
         }
+        self.held = self.ins.iter().map(|_| vec![0.0; waits as usize]).collect();
+        self.fine_held = self.ins.iter().map(|_| vec![0.0; waits as usize]).collect();
+        self.held_at = 0;
+        self.held_notes.clear();
+        self.settled = Scope::asks(self.latency_key(), self.is_later() + waits);
+        self.tell_latency();
+    }
+
+    // What the settings ask for that only a fresh start can give: the
+    // plugin's own, and whether a sidechain is waited for at all.
+    fn latency_key(&self) -> u32 {
+        let sends = self.scope.as_ref().map(|scope| &scope.sends);
+        let waits = self.post.as_ref().zip(sends).is_some_and(|(post, sends)| {
+            // Asked of each block.
+            post.is_waiting(&self.params, self.rendering, sends)
+        });
+        P::latency_key(&self.params) ^ (waits as u32) << 31
+    }
+
+    // How long the sound that comes in is held back before the plugin
+    // has it.
+    fn waits(&self) -> usize {
+        self.held.first().map_or(0, Vec::len)
     }
 
     /// Whether the settings, or the plugin's side, now ask for a latency
     /// the plugin has to be prepared again for (`Scope::is_due`).
     pub fn unsettled(&self) -> bool {
-        let wanted = Scope::asks(P::latency_key(&self.params), self.is_later());
+        let waits = self.scope.as_ref().map_or(0, |s| s.sends.waits());
+        let wanted = Scope::asks(self.latency_key(), self.is_later() + waits);
         Scope::is_due(wanted, self.settled)
     }
 
@@ -566,12 +761,18 @@ impl<P: Plugin> Runner<P> {
     /// too when it changes `params` between blocks.
     pub fn tell_latency(&self) {
         if let Some(scope) = &self.scope {
-            scope.latency(P::latency_key(&self.params), self.settled);
+            scope.latency(self.latency_key(), self.settled);
         }
     }
 
     pub fn rendering(&self) -> bool {
         self.rendering
+    }
+
+    /// Takes every setting as the sound is to have it
+    /// (`Shared::sounding`).
+    pub fn hear(&mut self, shared: &crate::Shared) {
+        shared.sounding(&mut self.params, self.rendering);
     }
 
     // Swaps the block that came in for the one that came in as long
@@ -582,20 +783,43 @@ impl<P: Plugin> Runner<P> {
         if late == 0 {
             return;
         }
-        fn swap<T>(rings: &mut [Vec<T>], blocks: &mut [Vec<T>], from: usize, n: usize) {
-            for (ring, buf) in rings.iter_mut().zip(blocks.iter_mut()) {
-                let mut at = from;
-                for sample in buf[..n].iter_mut() {
-                    std::mem::swap(&mut ring[at], sample);
-                    at = if at + 1 == ring.len() { 0 } else { at + 1 };
-                }
-            }
-        }
         swap(&mut self.lag, &mut self.ins, self.lag_at, n);
         if fine {
             swap(&mut self.fine_lag, &mut self.fine, self.lag_at, n);
         }
         self.lag_at = (self.lag_at + n) % late;
+    }
+
+    // The same for a sidechain that is waited for, before the plugin
+    // has any of it.
+    fn wait_for_the_key(&mut self, n: usize, fine: bool) {
+        let waits = self.waits();
+        if waits == 0 {
+            return;
+        }
+        swap(&mut self.held, &mut self.ins, self.held_at, n);
+        if fine {
+            swap(&mut self.fine_held, &mut self.fine, self.held_at, n);
+        }
+        self.held_at = (self.held_at + n) % waits;
+    }
+
+    // Puts aside what is played in this block until its sound is
+    // there. One there is no room for goes at once: early, and not
+    // lost.
+    fn hold_notes(&mut self) {
+        let waits = self.waits() as u64;
+        if waits == 0 {
+            return;
+        }
+        let (heard, held) = (self.heard, &mut self.held_notes);
+        self.pending.retain(|e| {
+            let room = held.len() < held.capacity();
+            if room {
+                held.push((heard + waits + u64::from(e.offset), *e));
+            }
+            !room
+        });
     }
 
     /// Has what `process` sends back go to `back`, which the plugin's
@@ -620,7 +844,6 @@ impl<P: Plugin> Runner<P> {
         scope.set_rate(self.rate);
         self.scope = Some(scope);
         self.post = Some(Post::new(&Spec::of::<P>(), self.rate, self.max));
-        self.tell_latency();
         self.settle_post();
     }
 
@@ -650,6 +873,14 @@ impl<P: Plugin> Runner<P> {
                 around.write(at + k as u64, pair(&self.ins, k), pair(&self.outs, k));
             });
         }
+        // And its sidechain, where it has one: the first of them.
+        if let Some(rings) = scope.key() {
+            let width = Spec::of::<P>().key_in as usize;
+            let key = &self.keys[..width.min(self.keys.len())];
+            let of = |ch: usize, k: usize| key.get(ch).or(key.last()).map_or(0.0, |buf| buf[k]);
+            let at = scope.written();
+            (0..n).for_each(|k| rings.write(at + k as u64, [of(0, k), of(1, k)]));
+        }
         let follows = !self.followed.is_empty();
         (0..n).for_each(|k| {
             if follows {
@@ -657,12 +888,20 @@ impl<P: Plugin> Runner<P> {
             }
             scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k))
         });
-        let clipped = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
-        scope.clip(self.outs.iter().map(clipped).sum::<usize>() as u64);
+        let clipped = |bufs: &[Vec<f32>]| {
+            let of = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
+            bufs.iter().map(of).sum::<usize>() as u64
+        };
+        scope.clip(clipped(&self.ins), clipped(&self.outs));
+        let square = |bufs: &[Vec<f32>], k: usize| {
+            let sum: f32 = bufs.iter().map(|buf| buf[k] * buf[k]).sum();
+            sum / bufs.len().max(1) as f32
+        };
+        scope.average((0..n).map(|k| [square(&self.ins, k), square(&self.outs, k)]));
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
-        scope.latency(P::latency_key(&self.params), self.settled);
+        scope.latency(self.latency_key(), self.settled);
     }
 
     pub fn rate(&self) -> f32 {
@@ -674,11 +913,11 @@ impl<P: Plugin> Runner<P> {
     }
 
     pub fn latency(&self) -> u32 {
-        self.plugin.latency()
+        self.plugin.latency() + self.waits() as u32
     }
 
     pub fn tail(&self) -> u32 {
-        self.plugin.tail()
+        self.plugin.tail().saturating_add(self.waits() as u32)
     }
 
     pub fn reset(&mut self) {
@@ -713,6 +952,7 @@ impl<P: Plugin> Runner<P> {
         // dying away must not cost more than the sound did.
         let _flushed = crate::denormal::Flushed::new();
         self.pending.sort_unstable_by_key(|e| e.offset);
+        self.hold_notes();
         let mut start = 0;
         let mut transport = transport;
         while start < frames {
@@ -752,6 +992,7 @@ impl<P: Plugin> Runner<P> {
     ) {
         let _flushed = crate::denormal::Flushed::new();
         self.pending.sort_unstable_by_key(|e| e.offset);
+        self.hold_notes();
         let mut start = 0;
         let mut transport = transport;
         while start < frames {
@@ -826,6 +1067,16 @@ impl<P: Plugin> Runner<P> {
             let offset = (e.offset as usize - start).min(n - 1) as u32;
             self.piece.push(Event { offset, ..*e });
         }
+        let until = self.heard + n as u64;
+        let due = self.held_notes.iter().take_while(|(at, _)| *at < until);
+        let due = due.count();
+        for (at, e) in self.held_notes.drain(..due) {
+            if self.piece.len() < self.piece.capacity() {
+                let offset = at.saturating_sub(self.heard) as u32;
+                self.piece.push(Event { offset, ..e });
+            }
+        }
+        self.heard = until;
 
         // One pointer swapped. The one read until now is let go by
         // counting down: the host's side still holds it, and frees it.
@@ -834,10 +1085,35 @@ impl<P: Plugin> Runner<P> {
             self.kept_is_new = true;
         }
         let at = send::where_it_stands(&transport);
+        let waits = self.waits();
+        // What it hears was played that long ago.
+        let place = match waits {
+            0 => transport,
+            _ => transport.before(waits, self.rate),
+        };
+        if let Some(scope) = &self.scope {
+            scope.song.note(&transport);
+        }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
             let width = Spec::of::<P>().key_in as usize;
-            post.take(n, at, &self.params, &mut self.keys, width, &scope.sends);
+            post.take(
+                n,
+                at,
+                &self.params,
+                &mut self.keys,
+                width,
+                waits,
+                &scope.sends,
+                &place,
+                &self.piece,
+            );
+            post.level(n, &self.params, &mut self.keys, width);
         }
+        // Notes played to an effect are for its sidechain alone.
+        if !Spec::of::<P>().info.midi_in {
+            self.piece.clear();
+        }
+        self.wait_for_the_key(n, fine);
         // Timed only while someone is looking.
         let began = self.scope.as_ref().and_then(|s| s.looks.clock());
         self.plugin.process(&mut Block {
@@ -857,6 +1133,10 @@ impl<P: Plugin> Runner<P> {
             written: self.scope.as_ref().map_or(0, |scope| scope.written()),
             // A render to a file is the whole sound, whatever an
             // editor left open is listening to.
+            guarded: match (&self.scope, self.rendering) {
+                (Some(scope), false) => Some(&scope.guarded),
+                _ => None,
+            },
             hearing: match (&self.scope, self.rendering) {
                 (Some(scope), false) => scope.hearing(),
                 _ => 0,
@@ -866,7 +1146,7 @@ impl<P: Plugin> Runner<P> {
             kept_is_new: self.kept_is_new,
             back: self.back.as_deref(),
             events: &self.piece,
-            transport,
+            transport: place,
             rate: self.rate,
         });
         self.kept_is_new = false;
@@ -881,9 +1161,12 @@ impl<P: Plugin> Runner<P> {
                     scope.level(i, row, *told);
                 }
             }
+            if !self.rendering {
+                scope.past.note(n, self.rate, P::METERS, &self.meters);
+            }
         }
         if let (Some(post), Some(scope)) = (self.post.as_mut(), &self.scope) {
-            let late = self.lag.first().map_or(0, Vec::len) as u32;
+            let late = (self.lag.first().map_or(0, Vec::len) + waits) as u32;
             post.send(
                 n,
                 at,
@@ -925,34 +1208,15 @@ impl<P: Plugin> Runner<P> {
     /// looks at it. What came in is as late as what goes out by now. An
     /// instrument is all change.
     fn leave_the_change(&mut self, n: usize) {
-        let wanted = self.scope.as_ref().is_some_and(|scope| {
+        if self.rendering {
+            return self.less.stop();
+        }
+        let wants = self.scope.as_ref().and_then(|scope| {
             let hearing = scope.hearing();
             let own = hearing >> 8 & 0xff == HEARS_MIX && hearing & HEARS_CHANGE != 0;
-            own || scope.looks.differs()
+            own.then_some(Wants::AsItIs).or(scope.looks.differs())
         });
-        if self.rendering {
-            self.less = 0.0;
-            return;
-        }
-        if !wanted && self.less == 0.0 {
-            return;
-        }
-        let (from, fade) = (self.less, self.fade);
-        let step = |less: f32| match wanted {
-            true => (less + fade).min(1.0),
-            false => (less - fade).max(0.0),
-        };
-        for (ch, out) in self.outs.iter_mut().enumerate() {
-            let Some(input) = self.ins.get(ch).or(self.ins.last()) else {
-                return;
-            };
-            let mut less = from;
-            for (sample, came) in out[..n].iter_mut().zip(input) {
-                less = step(less);
-                *sample -= came * less;
-            }
-        }
-        self.less = (0..n).fold(from, |less, _| step(less));
+        self.less.take(n, wants, &self.ins, &mut self.outs);
     }
 
     /// The band of the Mix the editor wants heard alone, by its edges:
@@ -1122,6 +1386,36 @@ mod tests {
     }
 
     #[test]
+    fn what_the_meters_were_is_kept_for_an_editor_and_a_render_is_not() {
+        let mut runner = Runner::<Double>::new(48_000.0, 480);
+        let scope = Arc::new(Scope::default());
+        scope.know(&Spec::of::<Double>());
+        runner.watch(scope.clone());
+        let second = |runner: &mut Runner<Double>| {
+            for _ in 0..100 {
+                runner.run(
+                    480,
+                    Transport::default(),
+                    |_, _, into| into.fill(0.25),
+                    |_, _, _| {},
+                    |_| {},
+                );
+            }
+        };
+
+        second(&mut runner);
+        let kept = scope.past.all();
+        assert!((29..=30).contains(&kept.len()), "{}", kept.len());
+        let last = kept.last().unwrap();
+        let told: Vec<f32> = runner.meters().iter().map(|m| *m as f32).collect();
+        assert_eq!(last.meters, told);
+
+        runner.set_rendering(true);
+        second(&mut runner);
+        assert_eq!(scope.past.all().len(), kept.len());
+    }
+
+    #[test]
     fn a_long_block_goes_through_in_pieces_with_its_notes_in_place() {
         let mut runner = Runner::<Double>::new(48_000.0, 16);
         let input: Vec<f32> = (0..40).map(|i| i as f32).collect();
@@ -1169,6 +1463,7 @@ mod tests {
         const METERS: &'static [Param] = &[
             meter(1, "beats", "Beats").fraction(),
             meter(2, "bar", "Bar").fraction(),
+            meter(3, "bars", "Bars").fraction(),
         ];
 
         fn new() -> Self {
@@ -1181,6 +1476,7 @@ mod tests {
             let t = block.transport;
             block.meter(0, t.beats.unwrap_or(0.0) / 100.0);
             block.meter(1, t.bar.unwrap_or(0.0) / 100.0);
+            block.meter(2, t.bar_number.unwrap_or(0) as f64 / 100.0);
         }
     }
 
@@ -1197,17 +1493,17 @@ mod tests {
                 sample: Some(0),
                 signature,
                 bar: Some(8.0),
-                recording: false,
-                scale: None,
+                bar_number: Some(2),
+                ..Transport::default()
             };
             runner.run(1_100, transport, |_, _, _| {}, |_, _, _| {}, |_| {});
-            [runner.meters()[0] * 100.0, runner.meters()[1] * 100.0]
+            [0, 1, 2].map(|k| runner.meters()[k] * 100.0)
         };
         let cases = [
-            (true, Some((4, 4)), [13.0, 12.0]),
-            (true, Some((3, 4)), [13.0, 11.0]),
-            (true, None, [13.0, 8.0]),
-            (false, Some((4, 4)), [11.0, 8.0]),
+            (true, Some((4, 4)), [13.0, 12.0, 3.0]),
+            (true, Some((3, 4)), [13.0, 11.0, 3.0]),
+            (true, None, [13.0, 8.0, 2.0]),
+            (false, Some((4, 4)), [11.0, 8.0, 2.0]),
         ];
         for (playing, signature, want) in cases {
             let got = told(playing, signature);
@@ -1216,6 +1512,66 @@ mod tests {
                 "{playing} {signature:?}: {got:?} for {want:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_later_piece_is_told_a_later_time_and_a_rate_as_it_runs() {
+        let at = Transport {
+            clock: Some(1_000),
+            ..Transport::default()
+        };
+        assert_eq!(at.after(480, 48_000.0).clock, Some(10_001_000));
+        let film = Frames {
+            a_second: 24,
+            pulled_down: true,
+            drops: false,
+        };
+        assert!((film.rate() - 23.976).abs() < 1e-3);
+    }
+
+    #[test]
+    fn bars_are_counted_by_the_host_or_else_by_the_time_signature() {
+        let at = |bar_number, signature, bar, beats| Transport {
+            bar_number,
+            signature,
+            bar,
+            beats,
+            ..Transport::default()
+        };
+        let four = Some((4, 4));
+        let cases = [
+            (
+                "the host's own",
+                at(Some(7), four, Some(16.0), None),
+                Some(7),
+            ),
+            (
+                "by where it began",
+                at(None, four, Some(16.0), None),
+                Some(4),
+            ),
+            (
+                "in six eight",
+                at(None, Some((6, 8)), Some(12.0), None),
+                Some(4),
+            ),
+            ("by the place", at(None, four, None, Some(18.5)), Some(4)),
+            (
+                "before the start",
+                at(None, four, None, Some(-0.5)),
+                Some(-1),
+            ),
+            ("no signature", at(None, None, Some(16.0), Some(18.5)), None),
+            ("no place", at(None, four, None, None), None),
+        ];
+        for (what, at, want) in cases {
+            assert_eq!(at.bars(), want, "{what}");
+        }
+        assert_eq!(at(None, four, None, Some(18.5)).bar_start(), Some(16.0));
+        assert_eq!(
+            at(None, four, Some(17.0), Some(18.5)).bar_start(),
+            Some(17.0)
+        );
     }
 
     #[test]
@@ -1485,6 +1841,26 @@ mod tests {
     }
 
     #[test]
+    fn least_delay_everywhere_is_asked_of_the_host_and_never_of_a_render() {
+        // `Follows` is as many samples late as its one setting says.
+        const LIST: &[Param] = &[crate::filters(0)];
+        let shared = crate::Shared::new(&crate::link::tests::spec(LIST));
+        let scope = shared.scope();
+        for rendering in [false, true] {
+            let mut runner = Runner::<Follows>::new(48_000.0, 64);
+            runner.watch(scope.clone());
+            runner.set_rendering(rendering);
+            for on in [true, false] {
+                scope.links.everywhere.set(crate::Rule::PlaysSoon, on);
+                runner.hear(&shared);
+                assert_eq!(runner.unsettled(), on && !rendering, "{on} {rendering}");
+            }
+        }
+        // The instance's own is where it was.
+        assert_eq!(shared.value(0), Some(0.0));
+    }
+
+    #[test]
     fn the_two_quality_settings_come_to_a_rate() {
         use crate::{Quality, Rate, quality};
         let cases = [
@@ -1503,6 +1879,17 @@ mod tests {
                 quality(playing, render, rendering),
                 Quality { rate, best },
                 "{playing} {render} {rendering}"
+            );
+            // Played as rendered, it is the whole of it whatever is
+            // chosen, and playing or rendering alike.
+            let whole = Quality {
+                rate: Rate::Fixed(4),
+                best: true,
+            };
+            assert_eq!(quality(playing, render, rendering).as_rendered(true), whole);
+            assert_eq!(
+                quality(playing, render, rendering).as_rendered(false),
+                Quality { rate, best }
             );
         }
     }
@@ -1602,6 +1989,53 @@ mod tests {
             }
         }
         assert!(around(&scope, EqSet::Before, 4).is_none());
+    }
+
+    // One equaliser with a sidechain it does nothing with.
+    struct Listens;
+
+    impl Plugin for Listens {
+        const INFO: &'static Info = Equalises::INFO;
+        const PARAMS: &'static [Param] = &MAIN;
+        const KEY_IN: u32 = 2;
+
+        fn new() -> Self {
+            Self
+        }
+
+        fn prepare(&mut self, _rate: f32, _max_block: usize) {}
+
+        fn process(&mut self, _block: &mut Block) {}
+    }
+
+    #[test]
+    fn the_sidechain_of_an_equaliser_is_kept_both_sides_of_it() {
+        let shared = crate::Shared::new(&Spec::of::<Listens>());
+        let scope = shared.scope();
+        let mut key = <[Vec<f32>; 2]>::default();
+        assert!(!scope.heard_key(4, &mut key), "no rate is known");
+        for rate in [48_000.0, 192_000.0] {
+            let mut runner = Runner::<Listens>::new(rate, 64);
+            runner.watch(scope.clone());
+            let quiet = vec![0.0; 1000];
+            let input = [vec![0.5; 1000], vec![0.5; 1000], quiet.clone(), quiet];
+            runner.render(&input, 1000, 64);
+            assert!(!scope.heard_key(100, &mut key), "nothing is on it");
+            let input: Vec<Vec<f32>> = [0.0, 0.0, 1.0, -3.0]
+                .map(|by| (1..=1000).map(|i| i as f32 * by).collect())
+                .into();
+            runner.render(&input, 1000, 64);
+            assert!(scope.heard_key(100, &mut key), "{rate}");
+            assert_eq!(key[0], input[2][900..], "{rate}");
+            assert_eq!(key[1], input[3][900..], "{rate}");
+        }
+        // One with no sidechain keeps none.
+        let shared = crate::Shared::new(&Spec::of::<Equalises>());
+        let scope = shared.scope();
+        let mut runner = Runner::<Equalises>::new(48_000.0, 64);
+        runner.watch(scope.clone());
+        runner.render(&[vec![1.0; 100], vec![1.0; 100]], 100, 64);
+        assert!(!scope.heard_key(4, &mut key));
     }
 
     #[test]
@@ -1844,9 +2278,34 @@ mod tests {
             assert_eq!(scope.clipped(), 0);
             runner.render(&[left.clone(), right.clone()], 1000, block);
             assert_eq!(scope.clipped(), 4, "in blocks of {block}");
+            // One of them was over as it came in.
+            assert_eq!(scope.clipped_in(), 1, "in blocks of {block}");
             // And on from there.
             runner.render(&[left.clone(), right.clone()], 1000, block);
             assert_eq!(scope.clipped(), 8, "in blocks of {block}");
+            assert_eq!(scope.clipped_in(), 2, "in blocks of {block}");
+        }
+    }
+
+    #[test]
+    fn how_loud_it_is_on_average_is_measured_both_ways_from_every_sample() {
+        // A tone at half of full scale is 9 dB under a square wave at
+        // it, and one side alone 3 less. `Double` puts 6 on.
+        let tone: Vec<f32> = (0..96_000).map(|i| 0.5 * (i as f32 * 0.05).sin()).collect();
+        let quiet = vec![0.0; 96_000];
+        for (right, want) in [(&tone, -9.03), (&quiet, -12.04)] {
+            for block in [16, 64] {
+                let scope = Arc::new(Scope::default());
+                let mut runner = Runner::<Double>::new(48_000.0, 64);
+                runner.watch(scope.clone());
+                runner.render(&[tone.clone(), right.clone()], 96_000, block);
+                let [came, went] = scope.averages();
+                assert!((came - want).abs() < 0.1, "{came} coming in");
+                assert!((went - want - 6.02).abs() < 0.1, "{went} going out");
+                // And silence is as far down as is told.
+                runner.render(&[quiet.clone(), quiet.clone()], 96_000, block);
+                assert!(scope.averages().iter().all(|db| *db < -30.0));
+            }
         }
     }
 

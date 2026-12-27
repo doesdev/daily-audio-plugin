@@ -3,12 +3,12 @@
 //! at its pitch, is held up by enough of it, and stops when the track
 //! does. Written before the code that keeps each promise.
 
-use kit::{Param, Plugin, Runner};
+use kit::{Param, Plugin, Runner, Transport};
 use kit_dsp::{TubeShape, ValveLoop};
 use kit_test::signals;
 use tickler::{
-    AERIAL, CHARGE, GAIN_IN, HEARD, HEARD_AT, LEAK, MATCH, MIX, OUTPUT, OVERSAMPLING, REGEN, RING,
-    SPREAD, TIE, TUNED, Tickler, tuned_q,
+    AERIAL, CHARGE, GAIN_IN, HEARD, HEARD_AT, LEAK, MATCH, MIX, ON_THE_NOTE, OUTPUT, OVERSAMPLING,
+    QUENCH, REGEN, RING, ROUNDS, SPREAD, TIE, TUNED, Tickler, rounds_hz, tuned_q, turn_at,
 };
 
 const RATE: f32 = 48_000.0;
@@ -293,5 +293,126 @@ fn ring_and_leak_and_charge_are_quenchs_own() {
         (RING, "ring"),
     ] {
         assert_eq!(Tickler::PARAMS[index].key, key);
+    }
+}
+
+// What Quench has: a clock of its own, and an eighth of the host's.
+const TIMED: f64 = 1.0;
+const EIGHTH: f64 = 3.0;
+
+#[test]
+fn timed_it_pulses_at_the_clocks_pace_whatever_is_played() {
+    for (hz, db) in [(220.0, -20.0), (220.0, -45.0), (660.0, -20.0)] {
+        for pace in [4.0, 7.0] {
+            let set = [(QUENCH, TIMED), (ROUNDS, pace), (LEAK, 10.0)];
+            let (builds, least) = pace_of(&set, hz, db);
+            assert!(
+                (builds - pace).abs() < 0.2,
+                "{hz} Hz at {db} dB: {builds} a second, told {pace}"
+            );
+            assert!(least < 0.1, "it falls to {least} of its most");
+        }
+    }
+}
+
+#[test]
+fn timed_and_only_just_over_the_edge_each_pulse_is_as_loud_as_its_note_is() {
+    let loud = |hz: f64, db: f64| {
+        let set = [(QUENCH, TIMED), (ROUNDS, 8.0), (LEAK, 10.0), (REGEN, 150.0)];
+        let out = both(&mut with(&wet(&set)), &tone(hz, db, 4.0));
+        20.0 * rms(&out[0][RATE as usize..]).max(1e-9).log10()
+    };
+    let (note, quieter, other) = (loud(220.0, -40.0), loud(220.0, -60.0), loud(880.0, -40.0));
+    assert!(note > quieter + 6.0, "{note} dB, 20 dB down {quieter}");
+    assert!(note > other + 20.0, "{note} dB, two octaves up {other}");
+}
+
+#[test]
+fn a_note_of_the_hosts_tempo_sets_the_pace_and_the_rounds_by_hand_where_none_is_told() {
+    let cases = [
+        (0, Some(120.0), None),
+        (1, Some(120.0), Some(3.0)),
+        (2, Some(120.0), Some(2.0)),
+        (3, Some(120.0), Some(4.0)),
+        (4, Some(120.0), Some(6.0)),
+        (5, Some(90.0), Some(6.0)),
+        (7, Some(120.0), Some(16.0)),
+        (3, None, Some(3.0)),
+        (3, Some(f64::NAN), Some(3.0)),
+    ];
+    for (quench, tempo, want) in cases {
+        let got = rounds_hz(quench, 3.0, tempo);
+        assert_eq!(
+            got.map(|hz| (hz * 1e6).round()),
+            want.map(|hz: f64| (hz * 1e6).round()),
+            "{quench} at {tempo:?}"
+        );
+    }
+    // The same on every note of the song, and nothing by hand.
+    for beats in [1.0, 7.5, -0.5] {
+        let turn = turn_at(3, beats).expect("a note");
+        assert!((turn - ON_THE_NOTE).abs() < 1e-9, "{beats}: {turn}");
+    }
+    assert_eq!(turn_at(1, 1.0), None);
+}
+
+#[test]
+fn in_time_with_the_song_a_pulse_comes_on_each_note_wherever_it_is_played_from() {
+    // Played from two places in the song, an eighth at 120: the pulse
+    // comes with each eighth of the song in both, driven hard or little.
+    for (from, regen) in [(0.0, 500.0), (5.37, 500.0), (0.0, 200.0)] {
+        let set = [(QUENCH, EIGHTH), (LEAK, 10.0), (REGEN, regen)];
+        let mut runner = with(&wet(&set));
+        let input = tone(220.0, -30.0, 4.0);
+        let mut out = vec![0.0f32; input.len()];
+        for start in (0..input.len()).step_by(BLOCK) {
+            let n = BLOCK.min(input.len() - start);
+            let host = Transport {
+                playing: true,
+                tempo: Some(120.0),
+                beats: Some(from + start as f64 / RATE as f64 * 2.0),
+                ..Transport::default()
+            };
+            runner.run(
+                n,
+                host,
+                |_, at, to: &mut [f32]| to.copy_from_slice(&input[start + at..][..to.len()]),
+                |ch, at, made: &[f32]| {
+                    if ch == 0 {
+                        out[start + at..][..made.len()].copy_from_slice(made);
+                    }
+                },
+                |_| (),
+            );
+        }
+        // How loud it is at each sixteenth of an eighth, after a second.
+        let mut at = [0.0f64; 16];
+        for (i, x) in out.iter().enumerate().skip(RATE as usize) {
+            let eighths = (from + i as f64 / RATE as f64 * 2.0) / 0.5;
+            at[(eighths.fract() * 16.0) as usize] += (*x as f64).powi(2);
+        }
+        let whole: f64 = at.iter().sum();
+        let first: f64 = at[..6].iter().sum();
+        let rest: f64 = at[8..].iter().sum();
+        assert!(first > 0.95 * whole, "from {from} at {regen}: {at:?}");
+        assert!(rest < 0.01 * whole, "from {from} at {regen}: {at:?}");
+    }
+}
+
+#[test]
+fn turned_to_the_clock_and_back_while_it_plays_it_does_not_click() {
+    let mut runner = with(&wet(&[(LEAK, 10.0), (REGEN, 90.0)]));
+    let input = tone(220.0, -30.0, 0.5);
+    let step = |x: &[f32]| {
+        x.windows(3)
+            .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
+            .fold(0.0, f32::max)
+    };
+    let still = step(&both(&mut runner, &input)[0]);
+    let p: &Param = &Tickler::PARAMS[QUENCH];
+    for to in [TIMED, 0.0] {
+        runner.params[QUENCH] = p.normalized(to);
+        let moved = step(&both(&mut runner, &input)[0]);
+        assert!(moved < 3.0 * still, "to {to}: {moved} against {still}");
     }
 }

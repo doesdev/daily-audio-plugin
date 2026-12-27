@@ -15,6 +15,25 @@ use std::f64::consts::{PI, TAU};
 /// How many harmonics are read, the sound itself the first.
 pub const HARMONICS: usize = 7;
 
+type Complex = (f64, f64);
+
+fn times((a, b): Complex, (c, d): Complex) -> Complex {
+    (a * c - b * d, a * d + b * c)
+}
+
+// How much of the `n`th harmonic, as a sine, a sine to the `m`th power
+// has in it.
+fn within(m: usize, n: usize) -> Complex {
+    if n > m || !(m - n).is_multiple_of(2) {
+        return (0.0, 0.0);
+    }
+    let k = (m - n) / 2;
+    let ways = (0..k).fold(1.0, |ways, i| ways * (m - i) as f64 / (i + 1) as f64);
+    let sign = if k.is_multiple_of(2) { 1.0 } else { -1.0 };
+    // Over 2i, as often as the power is more than one.
+    (1..m).fold((ways * sign, 0.0), |c, _| times(c, (0.0, -0.5)))
+}
+
 // What is quiet before the glide, and rings after it, in seconds.
 const BEFORE: f64 = 0.05;
 const AFTER: f64 = 0.6;
@@ -42,6 +61,11 @@ pub struct Swept {
     /// The second harmonic up to the seventh, in dB against the sound
     /// itself coming out, by the pitch that was played.
     pub harmonics_db: Vec<Vec<f32>>,
+    /// The same bend as a sum of powers of the wave, the square up to
+    /// the seventh, each through a filter of its own (Hammerstein's
+    /// model): what each power puts out at each pitch that comes out,
+    /// at the level it was played at, in dB against the sound itself.
+    pub powers_db: Vec<Vec<f32>>,
     /// How late it is, in frames, as it was heard to be.
     pub late: f64,
     /// Whether it comes out upside down.
@@ -199,29 +223,89 @@ impl Sweep {
             let frames = -run * size as f64 / (TAU * (hi - lo).max(1) as f64) + more;
             delay_ms.push((frames * 1000.0 / self.rate) as f32);
         }
+        let echoes: Vec<(Vec<f64>, Vec<f64>)> = (2..=HARMONICS).map(cut).collect();
         let harmonics_db = (2..=HARMONICS)
-            .map(|n| {
-                let echo = cut(n);
+            .zip(&echoes)
+            .map(|(n, echo)| {
                 (0..POINTS)
                     .map(|k| match point_hz(k) * n as f64 {
                         // Past what the glide reached there is no telling.
                         hz if hz >= self.to_hz * 0.95 => SILENCE_DB as f32,
                         _ => {
                             let out = gains[k].max(1e-20);
-                            power_db(power(&echo, k, n as f64) / out).max(SILENCE_DB) as f32
+                            power_db(power(echo, k, n as f64) / out).max(SILENCE_DB) as f32
                         }
                     })
                     .collect()
             })
             .collect();
+        let powers_db = self.powers(&first, &echoes, &gains, size);
         Swept {
             gain_db: gains.iter().map(|p| power_db(*p) as f32).collect(),
             phase,
             delay_ms,
             harmonics_db,
+            powers_db,
             late: peak as f64,
             upside_down: around(peak) < 0.0,
         }
+    }
+
+    // The harmonics as powers. Each harmonic is made by its own power
+    // and by every second one over it, so they are told apart from the
+    // highest down.
+    fn powers(
+        &self,
+        first: &(Vec<f64>, Vec<f64>),
+        echoes: &[(Vec<f64>, Vec<f64>)],
+        gains: &[f64],
+        size: usize,
+    ) -> Vec<Vec<f32>> {
+        let hz_per_bin = self.rate / size as f64;
+        // An echo was cut at the nearest sample to where it is, and
+        // turned by the rest of the way.
+        let rest = |n: usize| {
+            let ahead = (n as f64).ln() * self.slow * self.rate;
+            TAU * (ahead.round() - ahead) / size as f64
+        };
+        let harmonic = |n: usize, b: usize| {
+            let (re, im) = if n == 1 { first } else { &echoes[n - 2] };
+            let (sin, cos) = (rest(n) * b as f64).sin_cos();
+            times((re[b], im[b]), (cos, sin))
+        };
+        let mut out = vec![vec![SILENCE_DB as f32; POINTS]; HARMONICS - 1];
+        for k in 0..POINTS {
+            let (from, to) = bins(k, hz_per_bin, size / 2);
+            let hz = point_hz(k);
+            if hz >= self.to_hz * 0.95 {
+                continue;
+            }
+            let mut sums = [0.0; HARMONICS + 1];
+            for b in from..=to {
+                let mut made = [(0.0, 0.0); HARMONICS + 1];
+                for n in (2..=HARMONICS).rev() {
+                    // One that would have been played lower than the
+                    // glide goes was not.
+                    if hz < self.from_hz * 1.5 * n as f64 {
+                        continue;
+                    }
+                    let mut left = harmonic(n, b);
+                    for m in (n + 2..=HARMONICS).step_by(2) {
+                        let (re, im) = times(within(m, n), made[m]);
+                        left = (left.0 - re, left.1 - im);
+                    }
+                    let (re, im) = within(n, n);
+                    let much = re * re + im * im;
+                    made[n] = times(left, (re / much, -im / much));
+                    sums[n] += made[n].0.powi(2) + made[n].1.powi(2);
+                }
+            }
+            for (line, sum) in out.iter_mut().zip(&sums[2..]) {
+                let mean = sum / (to - from + 1) as f64;
+                line[k] = power_db(mean / gains[k].max(1e-20)).max(SILENCE_DB) as f32;
+            }
+        }
+        out
     }
 }
 
@@ -308,5 +392,38 @@ mod tests {
         }
         // One that would be past the highest is not made up.
         assert_eq!(read.harmonics_db[1][point_of(12_000.0)], SILENCE_DB as f32);
+    }
+
+    #[test]
+    fn a_bend_is_told_apart_into_the_powers_that_make_it() {
+        // Each through nothing but itself, so each is as strong at every
+        // pitch: a sine of 0.5 to the nth, against what comes out of
+        // the sine itself.
+        let (two, three, five, amp) = (0.1, -0.3, 0.4, 0.5f64);
+        let read = swept(48_000.0, crate::amp_db(amp), || {
+            Box::new(move |x| x + two * x.powi(2) + three * x.powi(3) + five * x.powi(5))
+        });
+        let first = 1.0 + 0.75 * three * amp.powi(2) + 0.625 * five * amp.powi(4);
+        let want = [
+            two * amp,
+            three * amp.powi(2),
+            0.0,
+            five * amp.powi(4),
+            0.0,
+            0.0,
+        ];
+        for hz in [300.0, 1000.0, 4000.0] {
+            let k = point_of(hz);
+            for (i, want) in want.iter().enumerate() {
+                let got = read.powers_db[i][k] as f64;
+                match *want == 0.0 {
+                    true => assert!(got < -55.0, "{hz}, power {}: {got}", i + 2),
+                    false => {
+                        let want = crate::amp_db(want.abs() / first);
+                        assert!((got - want).abs() < 0.6, "{hz}, {}: {got} {want}", i + 2);
+                    }
+                }
+            }
+        }
     }
 }

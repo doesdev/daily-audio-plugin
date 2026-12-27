@@ -9,14 +9,18 @@
 //! comes, the same loudness elsewhere changes nothing, and enough of
 //! it holds the tank up through the quench into a steady tone.
 //!
+//! Or the tank is quenched from outside, in time: a clock cuts the
+//! valve off and lets it go again, so when each pulse comes is the
+//! clock's, and how loud it gets before the next is the track's.
+//!
 //! The loop bends, so it runs through the kit's oversampler; the
 //! track is mixed with it as late as the oversampler is.
 
 use kit::level::{db_to_gain, peak, to_fraction};
-use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
+use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    Delay, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, TubeShape,
-    ValveLoop, tank_q,
+    Delay, Filters, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf,
+    TubeShape, ValveLoop, quench_at, tank_q,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -42,6 +46,10 @@ pub const TUBE_BLOOM: usize = 18;
 pub const TUBE_FEEDBACK: usize = 19;
 pub const TUBE_SAG: usize = 20;
 pub const TUBE_GLOW: usize = 21;
+pub const FILTERS: usize = 22;
+pub const PLAYED: usize = 23;
+pub const QUENCH: usize = 24;
+pub const ROUNDS: usize = 25;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -75,6 +83,40 @@ pub const MOST_SPREAD: f32 = 0.5;
 /// 50%, in ms. At 100% they are one capacitor; at 0% two.
 pub const TIE_MS: f32 = 30.0;
 
+/// What quenches the tank: its own grid, a clock of so many rounds a
+/// second, or a note of the host's tempo, each as long in quarter notes.
+pub const NOTES: [f64; 8] = [0.0, 0.0, 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125];
+pub const ITS_OWN: usize = 0;
+
+/// The slowest and the quickest a clock quenches, in rounds a second.
+const SLOWEST: f64 = 0.25;
+const QUICKEST: f64 = 60.0;
+
+/// How many rounds a second the tank is quenched from outside: by a
+/// note of the host's tempo, or with none told by `by_hand`; nothing
+/// where it is left to its own grid.
+pub fn rounds_hz(quench: usize, by_hand: f64, tempo: Option<f64>) -> Option<f64> {
+    let note = NOTES[quench.min(NOTES.len() - 1)];
+    let hz = match tempo {
+        _ if quench == ITS_OWN => return None,
+        Some(bpm) if note > 0.0 && bpm.is_finite() && bpm > 0.0 => bpm / 60.0 / note,
+        _ => by_hand,
+    };
+    Some(hz.clamp(SLOWEST, QUICKEST))
+}
+
+/// How far through its round the clock is on the note itself: a valve
+/// driven as hard as Tickler starts comes over its edge about a sixth of
+/// a round before it is let go furthest, so the pulse begins on the note.
+pub const ON_THE_NOTE: f64 = 0.35;
+
+/// How far through its round a clock is `beats` quarter notes into the
+/// song.
+pub fn turn_at(quench: usize, beats: f64) -> Option<f64> {
+    let note = NOTES[quench.min(NOTES.len() - 1)];
+    (note > 0.0 && beats.is_finite()).then(|| (beats / note + ON_THE_NOTE).rem_euclid(1.0))
+}
+
 /// With nothing coming in for this long, the valve is let go, and it
 /// takes as long again to cool: a track that stops leaves no pulse
 /// running on its own.
@@ -97,6 +139,12 @@ pub fn tuned_q(ring_ms: f32, hz: f32) -> f32 {
 pub struct Tickler {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     // A tank a side, each run at whatever rate the valve needs.
     sides: [Oversampled<ValveLoop>; 2],
     needs: [Need; 2],
@@ -112,6 +160,12 @@ pub struct Tickler {
     // come in, in samples.
     power: f32,
     idle: f32,
+    // How far through its round the clock is, and how far the clock has
+    // taken over from the grid's own quench: eased, so turning to it and
+    // back is no click.
+    turn: f64,
+    clocked: Smooth,
+    rounds: f64,
 }
 
 impl Tickler {
@@ -202,6 +256,22 @@ impl Plugin for Tickler {
         kit::tube_feedback(19),
         kit::tube_sag(20),
         kit::tube_glow(21),
+        kit::filters(27),
+        kit::play_best(28),
+        list(
+            29,
+            "quench",
+            "Quench",
+            "Grid",
+            &["Its own", "Timed", "1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"],
+            ITS_OWN,
+        )
+        .about("What cuts each pulse off: its own grid, or a clock, so the pulses keep time and how loud each gets is the track's doing"),
+        range(30, "rounds", "Rounds", "Grid", (0.5, 60.0, 8.0), "Hz")
+            .skew(2.5)
+            .step(0.1)
+            .decimals(1)
+            .about("How many times a second the clock cuts it off, with Quench at Timed, or at a note while the host tells no tempo"),
     ];
 
     const METERS: &'static [Param] = &[
@@ -226,6 +296,8 @@ impl Plugin for Tickler {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
+            played: false,
             sides: std::array::from_fn(|_| {
                 Oversampled::new(48_000.0, false, ValveLoop::new(48_000.0, 1))
             }),
@@ -238,6 +310,9 @@ impl Plugin for Tickler {
             output: Smooth::new(1.0, EASE_MS, 48_000.0),
             power: 0.0,
             idle: 0.0,
+            turn: 0.0,
+            clocked: Smooth::new(0.0, EASE_MS, 48_000.0),
+            rounds: 8.0,
         };
         me.prepare(48_000.0, 512);
         me
@@ -247,16 +322,26 @@ impl Plugin for Tickler {
         self.rendering = on;
     }
 
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        let on = |i: usize| (Self::PARAMS[i].plain(settings[i]) > 0.5) as u32;
+        2 * on(PLAYED) + on(FILTERS)
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let rendering = self.rendering;
+        let filters = Filters::of(self.rendering || self.played, self.soon);
         // Each side hears its own hiss, so two sides set alike still
         // build a little apart until Tie joins them.
         self.sides = std::array::from_fn(|side| {
             Oversampled::new(
                 rate,
-                rendering,
+                filters,
                 ValveLoop::new(rate, 0x9E37_79B9u32.wrapping_mul(side as u32 + 1)),
             )
         });
@@ -270,6 +355,8 @@ impl Plugin for Tickler {
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);
         self.power = 0.0;
         self.idle = 0.0;
+        self.turn = 0.0;
+        self.clocked = Smooth::new(0.0, EASE_MS, rate);
     }
 
     // The oversampler is late by the same at every rate.
@@ -286,6 +373,7 @@ impl Plugin for Tickler {
         self.ears.iter_mut().for_each(Svf::reset);
         self.power = 0.0;
         self.idle = 0.0;
+        self.turn = 0.0;
     }
 
     fn tail(&self) -> u32 {
@@ -303,7 +391,8 @@ impl Plugin for Tickler {
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,
@@ -323,6 +412,19 @@ impl Plugin for Tickler {
                 1.0 - (-1.0 / (ms * 1e-3 * rate)).exp() as f64
             }
         };
+        // The clock, in step with the song where it is one of its notes.
+        let quench = block.choice(QUENCH);
+        let rounds = rounds_hz(quench, block.value(ROUNDS) as f64, block.transport.tempo);
+        let clocked = rounds.is_some() as u8 as f32;
+        self.rounds = rounds.unwrap_or(self.rounds);
+        if let Some(turn) = block.transport.beats.and_then(|at| turn_at(quench, at))
+            && block.transport.playing
+        {
+            self.turn = turn;
+        }
+        let on = self.rounds / rate as f64;
+        // Spread has the right side's round come later as well.
+        let later = [0.0, (MOST_SPREAD * spread) as f64];
         for (side, lane) in self.sides.iter_mut().enumerate() {
             let leak = leak_s * (1.0 + (MOST_SPREAD * spread * side as f32) as f64);
             lane.each(|tank| {
@@ -366,6 +468,14 @@ impl Plugin for Tickler {
                 }
             }
             let regen = (regen * self.power as f64) as f32;
+            let clocked = self.clocked.next(clocked) as f64;
+            if clocked > 0.0 {
+                self.turn = (self.turn + on).fract();
+                for (lane, later) in self.sides.iter_mut().zip(later) {
+                    let down = clocked * quench_at(self.turn - later);
+                    lane.each(|tank| tank.set_quench(down));
+                }
+            }
             let (mut into_match, mut made) = (0.0, 0.0);
             let mut outs = [0.0f32; 2];
             for (ch, out) in outs.iter_mut().enumerate().take(sides) {

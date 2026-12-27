@@ -2,14 +2,14 @@
 //! What it gives depends on what came before, how late it is on a
 //! setting, and how loud a sidechain is counts.
 
-use kit::{Block, Info, Param, Plugin, Role, range};
+use kit::{Block, Hand, Info, Param, Plugin, Role, Side, Transport, range};
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[path = "../tests/step/mod.rs"]
 mod step;
 
-use step::{DRIVE, KEYED, LATE, SLOW};
+use step::{BAR, BARS, DRIVE, KEYED, LATE, LOOP_END, LOOP_START, LOOPING, SAYS, SLOW};
 
 static ALIVE: AtomicUsize = AtomicUsize::new(0);
 
@@ -20,10 +20,42 @@ pub extern "C" fn steps_alive() -> usize {
     ALIVE.load(Ordering::SeqCst)
 }
 
+static NUDGED: AtomicBool = AtomicBool::new(false);
+
+/// Has one of them turn its own Drive up to 6, as a person does in its
+/// editor.
+#[unsafe(no_mangle)]
+pub extern "C" fn step_nudged() {
+    NUDGED.store(true, Ordering::SeqCst);
+}
+
+struct Turns;
+
+impl Side for Turns {
+    fn tick(&mut self, hand: &Hand) {
+        if NUDGED.swap(false, Ordering::SeqCst) {
+            hand.set(0, Step::PARAMS[0].normalized(6.0));
+        }
+    }
+}
+
 pub struct Step {
     low: [f32; 2],
     late: usize,
     kept: VecDeque<[f32; 2]>,
+}
+
+// What was asked of where the song is, or `None` for the sound.
+fn said(song: &Transport, what: f64) -> Option<f64> {
+    let cycle = song.cycle.unwrap_or_default();
+    Some(match what {
+        LOOP_START => cycle.0,
+        LOOP_END => cycle.1,
+        LOOPING => f64::from(song.looping),
+        BAR => song.bar.unwrap_or(-1.0),
+        BARS => song.bars().map_or(-1.0, f64::from),
+        _ => return None,
+    })
 }
 
 impl Plugin for Step {
@@ -49,6 +81,7 @@ impl Plugin for Step {
         range(LATE, "late", "Late", "Sound", (0.0, 1000.0, 0.0), "smp"),
         range(SLOW, "slow", "Slow", "Sound", (0.0, 0.99, 0.0), ""),
         range(KEYED, "keyed", "Keyed", "Sound", (0.0, 1.0, 0.0), ""),
+        range(SAYS, "says", "Says", "Sound", (0.0, 9.0, 0.0), ""),
     ];
     const KEY_IN: u32 = 2;
 
@@ -59,6 +92,10 @@ impl Plugin for Step {
             late: 0,
             kept: VecDeque::new(),
         }
+    }
+
+    fn side() -> Option<Box<dyn Side>> {
+        Some(Box::new(Turns))
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
@@ -80,6 +117,12 @@ impl Plugin for Step {
 
     fn process(&mut self, block: &mut Block) {
         let (drive, slow, keyed) = (block.value(0), block.value(2), block.value(3));
+        if let Some(says) = said(&block.transport, block.value(4).round() as f64) {
+            for ch in 0..block.outputs() {
+                block.output(ch).fill(says as f32 / 1000.0);
+            }
+            return;
+        }
         for i in 0..block.frames() {
             let mut out = [0.0; 2];
             for (ch, out) in out.iter_mut().enumerate() {
@@ -109,3 +152,4 @@ impl Drop for Step {
 }
 
 kit_clap::export!(Step);
+kit_vst3::export!(Step);

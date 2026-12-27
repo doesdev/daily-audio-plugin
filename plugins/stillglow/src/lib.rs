@@ -11,9 +11,9 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS, Pitch,
-    PitchRead, RENDERING_TURNS, REST_HELD, REST_KEEP, REST_MOVING, STILL_SURE, Smooth, Stillness,
-    Tube, TubeShape, tube_curve,
+    BandMix, Bands, Delay, Filters, Follow, Match, Need, OF_MIDDLE, Oversampled, PLAYING_TURNS,
+    RENDERING_TURNS, REST_HELD, REST_KEEP, REST_MOVING, Smooth, StillPitch, Tube, TubeShape,
+    tube_curve,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -45,6 +45,10 @@ pub const KEY_OF: usize = 35;
 pub const KEY_FROM: usize = 36;
 pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
+pub const HEARS: usize = 39;
+pub const STRUCK: usize = 40;
+pub const FILTERS: usize = 41;
+pub const PLAYED: usize = 42;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -161,6 +165,12 @@ const EASE_MS: f32 = 20.0;
 pub struct Stillglow {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
+    // Whether what a render at Best gets is what is played, as that
+    // setting stood then.
+    played: bool,
     valves: [Oversampled<Tube>; 2],
     needs: [Need; 2],
     // What the valve is mixed with waits as long as the valve is late.
@@ -177,10 +187,7 @@ pub struct Stillglow {
     held: Smooth,
     lean: Smooth,
     follow: Follow,
-    pitch: Pitch,
-    stillness: Stillness,
-    // The latest reading, for the Note meter.
-    reading: Option<PitchRead>,
+    still: StillPitch,
 }
 
 impl Plugin for Stillglow {
@@ -283,6 +290,10 @@ impl Plugin for Stillglow {
         kit::key_from(36),
         kit::key_to(37),
         kit::key_hear(38),
+        kit::hears(60),
+        kit::struck(61),
+        kit::filters(43),
+        kit::play_best(62),
     ];
 
     // A sidechain: another track's notes can be the ones listened to.
@@ -305,6 +316,8 @@ impl Plugin for Stillglow {
         Self {
             rate,
             rendering: false,
+            soon: false,
+            played: false,
             valves: std::array::from_fn(|_| Oversampled::new(rate, false, Tube::new(rate))),
             needs: [Need::new(rate); 2],
             waiting: std::array::from_fn(|_| Delay::new(1)),
@@ -318,9 +331,7 @@ impl Plugin for Stillglow {
             held: Smooth::new(12.0, EASE_MS, rate),
             lean: Smooth::new(50.0, EASE_MS, rate),
             follow: Follow::new(rate),
-            pitch: Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
-            stillness: Stillness::new(rate),
-            reading: None,
+            still: StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ),
         }
     }
 
@@ -335,20 +346,29 @@ impl Plugin for Stillglow {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        self.played = Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        let played = (Self::PARAMS[PLAYED].plain(settings[PLAYED]) > 0.5) as u32;
+        4 * (BandMix::read(at, MIX, BANDS).latency_ms()) + 2 * played + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        self.valves =
-            std::array::from_fn(|_| Oversampled::new(rate, self.rendering, Tube::new(rate)));
+        self.valves = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(self.rendering || self.played, self.soon),
+                Tube::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         let late = self.valves[0].delay();
         self.waiting = std::array::from_fn(|_| Delay::new(late + 1));
@@ -362,9 +382,7 @@ impl Plugin for Stillglow {
         self.held = Smooth::new(at(HELD), EASE_MS, rate);
         self.lean = Smooth::new(at(LEAN), EASE_MS, rate);
         self.follow = Follow::new(rate);
-        self.pitch = Pitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
-        self.stillness = Stillness::new(rate);
-        self.reading = None;
+        self.still = StillPitch::new(rate, LOWEST_HZ, HIGHEST_HZ);
     }
 
     fn reset(&mut self) {
@@ -373,9 +391,7 @@ impl Plugin for Stillglow {
         self.ups.reset();
         self.bands.reset();
         self.follow.reset();
-        self.pitch.reset();
-        self.stillness.reset();
-        self.reading = None;
+        self.still.reset();
     }
 
     fn process(&mut self, block: &mut Block) {
@@ -390,21 +406,23 @@ impl Plugin for Stillglow {
         // left: once a block.
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            OF_MIDDLE + block.choice(KEY_OF),
+            block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );
-        self.stillness.set(
+        self.still.set(
             block.value(SETTLE),
             block.value(LET_GO),
             block.value(STEADY),
             block.choice(RESTS),
         );
+        self.still.listen(block.choice(HEARS), block.choice(STRUCK));
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),
             self.rendering,
-        );
+        )
+        .as_rendered(self.played);
         let turns = match quality.best {
             true => RENDERING_TURNS,
             false => PLAYING_TURNS,
@@ -450,8 +468,7 @@ impl Plugin for Stillglow {
                 false => self.follow.next(ins[0], ins[1]),
             };
             block.follow(i, listened.raw);
-            self.reading = self.pitch.next(listened.one);
-            let still = self.stillness.next(self.reading);
+            let still = self.still.next(listened.one);
             // How hard the valve is pushed and where it rests follow
             // how still the note is; what that adds to a quiet sound
             // is taken off again as it comes out, as late as the
@@ -512,11 +529,11 @@ impl Plugin for Stillglow {
         }
         block.meter(INPUT, to_fraction(heard));
         block.meter(LEVEL, to_fraction(loudest));
-        block.meter(STILL, self.stillness.get() as f64);
+        block.meter(STILL, self.still.get() as f64);
         block.meter(
             NOTE,
-            self.reading
-                .filter(|r| r.sure >= STILL_SURE)
+            self.still
+                .pitch()
                 .map_or(0.0, |r| note_fraction(r.hz) as f64),
         );
     }

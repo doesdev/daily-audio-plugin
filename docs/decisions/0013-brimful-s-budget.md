@@ -46,3 +46,10 @@ Hindsight and Second Wind have reached the line on the same noise
 (`docs/performance.md`). They are not given more room by this. How
 the budget is measured on a shared machine, the best of several
 passes or a quieter place to run it, is still open.
+
+## Since: Kit Limiter, and measured again
+
+2026-12-26, the owner's word on both.
+
+- Kit Limiter's is 15% as well. It is Brimful's bands and ceiling taken out as a plugin of its own, it measures 4% to 8%, and in CI on Windows on 27 December three rows one after the other read 10.2% to 11.7% while the other nine read 6.0% to 7.8%. The two are given the same room for the same reason.
+- What is over its ceiling, for any plugin, is measured again once the rest have been, twice at most, and fails only if it is over every time. The ceilings are the same. Other work on the machine only adds to what is measured, so a plugin that costs too much is over each time and one that was unlucky is not. That is the answer to the question left open above.

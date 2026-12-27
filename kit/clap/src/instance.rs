@@ -12,8 +12,8 @@ use clap_sys::ext::render::{
     CLAP_EXT_RENDER, CLAP_RENDER_OFFLINE, clap_plugin_render, clap_plugin_render_mode,
 };
 use clap_sys::ext::track_info::{
-    CLAP_EXT_TRACK_INFO, CLAP_EXT_TRACK_INFO_COMPAT, CLAP_TRACK_INFO_HAS_TRACK_NAME,
-    clap_host_track_info, clap_plugin_track_info, clap_track_info,
+    CLAP_EXT_TRACK_INFO, CLAP_EXT_TRACK_INFO_COMPAT, CLAP_TRACK_INFO_HAS_TRACK_COLOR,
+    CLAP_TRACK_INFO_HAS_TRACK_NAME, clap_host_track_info, clap_plugin_track_info, clap_track_info,
 };
 use clap_sys::host::clap_host;
 use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
@@ -90,7 +90,16 @@ impl Core {
             return;
         };
         let mut info: clap_track_info = unsafe { std::mem::zeroed() };
-        if !unsafe { get(host, &mut info) } || info.flags & CLAP_TRACK_INFO_HAS_TRACK_NAME == 0 {
+        if !unsafe { get(host, &mut info) } {
+            return;
+        }
+        if info.flags & CLAP_TRACK_INFO_HAS_TRACK_COLOR != 0 {
+            let [red, green, blue] =
+                [info.color.red, info.color.green, info.color.blue].map(u32::from);
+            let links = &self.shared.scope().links;
+            links.set_colour(Some(red << 16 | green << 8 | blue));
+        }
+        if info.flags & CLAP_TRACK_INFO_HAS_TRACK_NAME == 0 {
             return;
         }
         // Whatever the host wrote, it ends inside the buffer.
@@ -234,6 +243,12 @@ unsafe extern "C" fn init(plugin: *const clap_plugin) -> bool {
     if core.host_extension::<c_void>(crate::held::COPY).is_some() {
         core.shared.scope().links.keep_quiet();
     }
+    if let Some(name) = unsafe { core.host.as_ref() }.map(|host| host.name)
+        && !name.is_null()
+    {
+        let name = unsafe { std::ffi::CStr::from_ptr(name) };
+        core.songs.is_held_by(&name.to_string_lossy());
+    }
     core.linking
         .get_or_init(|| kit::link::start(&core.shared, core.spec));
     let Some(desk) = &core.desk else { return true };
@@ -281,9 +296,10 @@ unsafe extern "C" fn activate<P: Plugin>(
     // for them, playing or rendering, and not for its defaults. A host
     // asked to start it again for a new latency does it here.
     this.core.shared.scope().sends.tend(&this.core.shared);
-    this.core.shared.snapshot(&mut runner.params);
+    let rendering = this.core.rendering.load(Ordering::Acquire);
+    this.core.shared.sounding(&mut runner.params, rendering);
     runner.watch(this.core.shared.scope());
-    match this.core.rendering.load(Ordering::Acquire) {
+    match rendering {
         true => runner.set_rendering(true),
         false => runner.settle(),
     }
@@ -457,14 +473,21 @@ fn headers<'a>(in_events: *const clap_input_events) -> impl Iterator<Item = &'a 
 }
 
 /// A keyboard's notes and messages from the host's events, as MIDI 1.0
-/// bytes at their sample offsets: CLAP notes and raw MIDI.
+/// bytes at their sample offsets: CLAP notes, pressure on one of them
+/// and raw MIDI.
 fn keys<'a>(in_events: *const clap_input_events) -> impl Iterator<Item = Event> + 'a {
     headers(in_events).filter_map(|head| {
         let offset = head.time;
         let note = |status: u8| {
             let n = unsafe { &*(head as *const clap_event_header as *const clap_event_note) };
             let velocity = (n.velocity.clamp(0.0, 1.0) * 127.0).round() as u8;
-            let velocity = if status == 0x90 { velocity.max(1) } else { 0 };
+            // At nought a note that starts would read as one that ends,
+            // and one that is cut off was not let go of at any speed.
+            let velocity = match head.type_ {
+                CLAP_EVENT_NOTE_ON => velocity.max(1),
+                CLAP_EVENT_NOTE_OFF => velocity,
+                _ => 0,
+            };
             let data = [
                 status | (n.channel.max(0) as u8 & 0x0F),
                 n.key.clamp(0, 127) as u8,
@@ -475,6 +498,22 @@ fn keys<'a>(in_events: *const clap_input_events) -> impl Iterator<Item = Event> 
         match head.type_ {
             CLAP_EVENT_NOTE_ON => note(0x90),
             CLAP_EVENT_NOTE_OFF | CLAP_EVENT_NOTE_CHOKE => note(0x80),
+            CLAP_EVENT_NOTE_EXPRESSION => {
+                let e = unsafe {
+                    &*(head as *const clap_event_header as *const clap_event_note_expression)
+                };
+                // On a note told only by the host's number for it there
+                // is no key to say.
+                let on_key = e.expression_id == CLAP_NOTE_EXPRESSION_PRESSURE && e.key >= 0;
+                on_key.then(|| Event {
+                    offset,
+                    data: [
+                        0xA0 | (e.channel.max(0) as u8 & 0x0F),
+                        e.key.min(127) as u8,
+                        (e.value.clamp(0.0, 1.0) * 127.0).round() as u8,
+                    ],
+                })
+            }
             CLAP_EVENT_MIDI => {
                 let m = unsafe { &*(head as *const clap_event_header as *const clap_event_midi) };
                 Some(Event {
@@ -649,9 +688,11 @@ unsafe extern "C" fn process<P: Plugin>(
         core.shared.controller(midi.data[1], midi.data[2]);
     }
     exchange(core, process.in_events, process.out_events);
-    core.shared.snapshot(&mut runner.params);
-    // Notes are only for a plugin that asked for them.
-    for midi in keys(process.in_events).filter(|_| core.spec.info.midi_in) {
+    runner.hear(&core.shared);
+    // Notes are only for a plugin that asked for them, or one whose
+    // sidechain can be made of them.
+    let hears = core.spec.info.midi_in || core.spec.keys > 0;
+    for midi in keys(process.in_events).filter(|_| hears) {
         runner.push(midi);
     }
 

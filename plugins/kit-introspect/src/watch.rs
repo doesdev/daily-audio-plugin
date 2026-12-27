@@ -11,14 +11,15 @@ use crate::capture::{self, Capture, State};
 use crate::ends::{Ends, Tap};
 use crate::found::{Found, Heard, found};
 use crate::live::Live;
+use crate::mine::{self, Coming, Mine};
 use crate::moves::{Listened, Moves, Stand};
 use crate::said;
-use crate::trials::{ALOUD, Copied, How, Trials, all};
+use crate::trials::{ALOUD, Copied, Deep, How, Job, Trials, all};
 use crate::{FOLLOW, HALVES, KitIntrospect, LEVELS, LOOK_BACK, TEST_LEVEL, TONE};
 use crate::{VIEW, WAVE};
 use kit::look::{About, Cost, Look};
-use kit::{Ask, Hand, Others, Peer, Plugin, Side};
-use kit_probe::chain::{Chain, End, Ours, Step};
+use kit::{Ask, Hand, Others, Peer, Plugin, Side, Wants};
+use kit_probe::chain::{Chain, End, Other, Ours, Step};
 use kit_probe::pictures;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -91,7 +92,14 @@ struct Wishes {
     due: Vec<Do>,
     /// Only what it changes is to be heard of what is looked at. The
     /// page says so for as long as it is wanted.
-    differs: bool,
+    differs: Option<Wants>,
+    /// Which of the longest tests the page shows.
+    deep: Option<Deep>,
+    /// A sound of the person's own, one on its way, and whether what is
+    /// read is read of it and not of the music.
+    coming: Option<Coming>,
+    mine: Option<Arc<Mine>>,
+    reads_mine: bool,
 }
 
 #[derive(Default)]
@@ -176,7 +184,34 @@ impl Side for Watch {
                 .as_bool()
                 .or(said["open"].as_bool().map(|_| false))
             {
-                wishes.differs = on;
+                let as_loud = said["as_loud"] == true;
+                let how = if as_loud {
+                    Wants::AsLoud
+                } else {
+                    Wants::AsItIs
+                };
+                wishes.differs = on.then_some(how);
+            }
+            if let Some(deep) = said.get("deep") {
+                wishes.deep = match deep.as_str() {
+                    Some("map") => Some(Deep::Map),
+                    Some("scan") => Some(Deep::Scan),
+                    _ => None,
+                };
+            }
+            if let Some(mine) = said.get("mine") {
+                wishes.coming = Coming::of(mine);
+                if mine.is_null() {
+                    wishes.mine = None;
+                }
+            }
+            if let Some(part) = said["mine_part"].as_str()
+                && let Some(mine) = wishes.coming.as_mut().and_then(|all| all.more(part))
+            {
+                (wishes.mine, wishes.coming) = (Some(Arc::new(mine)), None);
+            }
+            if let Some(on) = said["reads_mine"].as_bool() {
+                wishes.reads_mine = on;
             }
             if let Some(it) = said.get("look") {
                 wishes.pick = Some((uid(it).unwrap_or(0), uid(&said["of"]).unwrap_or(0)));
@@ -226,7 +261,8 @@ impl Side for Watch {
 
 // ---- the thread
 
-/// A step of the chain that is one of ours, looked at.
+/// A step of the chain that can be looked at: one of ours, or one that
+/// whoever holds it shows (`kit::look::Guest`).
 struct Linked {
     uid: u64,
     look: Arc<Look>,
@@ -272,6 +308,8 @@ struct Target {
     was_late: Option<f64>,
     // Whether it was last asked to play only what it changes.
     differs: bool,
+    // What became of the person's own sound.
+    mine: Option<mine::Heard>,
 }
 
 impl Target {
@@ -295,6 +333,7 @@ impl Target {
             moves: Moves::default(),
             was_late: None,
             differs: false,
+            mine: None,
         })
     }
 }
@@ -332,6 +371,8 @@ struct Eye {
     home: Option<PathBuf>,
     picked: Option<Picked>,
     held: Option<Value>,
+    mine: Option<Arc<Mine>>,
+    reads_mine: bool,
     target: Option<Target>,
     strip: Option<Strip>,
     // What was last said of each thing, so as not to say it again.
@@ -349,6 +390,8 @@ impl Eye {
             home,
             picked: None,
             held: None,
+            mine: None,
+            reads_mine: false,
             target: None,
             strip: None,
             told: HashMap::new(),
@@ -369,12 +412,12 @@ impl Eye {
 
     /// One turn. Gives back how long to rest before the next.
     fn turn(&mut self) -> Duration {
-        let (settings, pick, due, differs) = {
+        let (settings, pick, due, differs, deep) = {
             let mut wishes = held(&self.common.wishes);
             let open = wishes.page.is_some_and(|at| at.elapsed() < SHUT);
             if !open {
                 drop(wishes);
-                self.hear_change(false);
+                self.hear_change(None);
                 self.target = None;
                 self.strip = None;
                 self.told.clear();
@@ -385,6 +428,8 @@ impl Eye {
             }
             self.picked.clone_from(&wishes.picked);
             self.held.clone_from(&wishes.held);
+            self.mine.clone_from(&wishes.mine);
+            self.reads_mine = wishes.reads_mine;
             let settings = match wishes.settings.is_empty() {
                 true => KitIntrospect::PARAMS
                     .iter()
@@ -397,9 +442,12 @@ impl Eye {
                 wishes.pick.take(),
                 std::mem::take(&mut wishes.due),
                 wishes.differs,
+                wishes.deep,
             )
         };
-        let here: Vec<Ours> = self.others.here().iter().map(ours).collect();
+        let mut here: Vec<Ours> = self.others.here().iter().map(ours).collect();
+        let open = here.len();
+        here.extend(self.guests(&here));
         if let Some(pick) = pick {
             self.pick(pick, &here);
         }
@@ -419,8 +467,9 @@ impl Eye {
         for one in due {
             self.act(one, &set);
         }
-        self.test(&set);
-        self.tell_who(&here, it.as_ref());
+        self.keep_mine(set(HALVES) > 0.5);
+        self.test(&set, deep);
+        self.tell_who(&here[..open], it.as_ref());
         if self.last_strip.elapsed() >= TELLS * 3 {
             self.last_strip = Instant::now();
             self.tell_strip();
@@ -432,19 +481,52 @@ impl Eye {
         TURN
     }
 
-    // Of all of a chain there is no one place to do it.
-    fn hear_change(&mut self, on: bool) {
-        let on = on && !self.whole();
-        if let Some(target) = &mut self.target
-            && (on || target.differs)
-        {
-            target.look.hear_change(on);
-            target.differs = on;
+    // Of a chain that nobody holds whole there is no one place to do
+    // it.
+    fn hear_change(&mut self, wants: Option<Wants>) {
+        let whole = self.whole();
+        let Some(target) = &mut self.target else {
+            return;
+        };
+        let parted = whole && target.look.about().sender;
+        let wants = wants.filter(|_| !parted);
+        if wants.is_some() || target.differs {
+            target.look.hear_change(wants);
+            target.differs = wants.is_some();
         }
+    }
+
+    // The steps of the chain that are not ours and that whoever holds
+    // them shows, each as one of `here` is known.
+    fn guests(&self, here: &[Ours]) -> Vec<Ours> {
+        let Some(strip) = &self.strip else {
+            return Vec::new();
+        };
+        let holder = here.iter().find(|one| one.uid == strip.holder);
+        let track = holder.map_or(String::new(), |one| one.track.clone());
+        let steps = strip.steps.iter().filter_map(|(step, _)| match step {
+            Step::Other(other) if other.uid != 0 => Some(other),
+            _ => None,
+        });
+        let known = |other: &Other| Ours {
+            id: other.key,
+            uid: other.uid,
+            plugin: other.name.clone(),
+            track: track.clone(),
+            called: String::new(),
+        };
+        steps.map(known).collect()
     }
 
     fn pick(&mut self, (it, of): (u64, u64), here: &[Ours]) {
         let by = |uid: u64| here.iter().find(|one| one.uid == uid).cloned();
+        // One that is held is found by way of whoever holds it.
+        let held_by = |uid: u64| {
+            let strip = self.strip.as_ref()?;
+            let is = |(step, _): &(Step, _)| matches!(step, Step::Other(o) if o.uid == uid);
+            strip.steps.iter().any(is).then_some(strip.holder)
+        };
+        let of = held_by(it).unwrap_or(of);
         self.picked = by(it).map(|it| Picked { it, of: by(of) });
         held(&self.common.wishes).picked.clone_from(&self.picked);
         let text = self.picked.as_ref().map(Picked::write);
@@ -459,7 +541,14 @@ impl Eye {
             .get(&uid)
             .is_some_and(|at| at.elapsed() < Duration::from_millis(300));
         if !look.here() && !waits {
-            self.others.have_look(uid);
+            let guest = self.strip.as_ref().filter(|strip| {
+                let is = |(step, _): &(Step, _)| matches!(step, Step::Other(o) if o.uid == uid);
+                strip.steps.iter().any(is)
+            });
+            match guest {
+                Some(strip) => self.others.have_look_in(strip.holder, uid),
+                None => self.others.have_look(uid),
+            }
             self.asked.insert(uid, Instant::now());
         }
     }
@@ -467,12 +556,12 @@ impl Eye {
     fn keep_target(&mut self, it: Option<&Ours>) {
         let uid = it.map_or(0, |it| it.uid);
         if self.target.as_ref().map_or(0, |target| target.uid) != uid {
-            self.hear_change(false);
+            self.hear_change(None);
             if let Some(target) = &mut self.target {
                 target.trials.stop();
             }
             self.target = (uid != 0).then(|| Target::new(uid)).flatten();
-            for kind in ["live", "test", "moves", "found"] {
+            for kind in ["live", "test", "deep", "moves", "found", "mine"] {
                 self.told.remove(kind);
             }
         }
@@ -486,8 +575,8 @@ impl Eye {
         let tells = |about: &About| about.sender || about.chain.is_some();
         let holder = match &self.target {
             Some(target) if tells(&target.look.about()) => Some(target.uid),
-            Some(_) => of.map(|of| of.uid),
-            None => None,
+            // Or that it is to be found in.
+            _ => of.map(|of| of.uid),
         };
         let Some(holder) = holder else {
             self.strip = None;
@@ -515,8 +604,7 @@ impl Eye {
             },
         };
         let mut links: Vec<Linked> = was.steps.drain(..).filter_map(|(_, link)| link).collect();
-        let mut linked = |ours: &Ours| -> Option<Linked> {
-            let uid = found_here(ours, here)?.uid;
+        let mut linked = |uid: u64| -> Option<Linked> {
             if let Some(at) = links.iter().position(|link| link.uid == uid) {
                 return Some(links.swap_remove(at));
             }
@@ -533,7 +621,8 @@ impl Eye {
             .into_iter()
             .map(|step| {
                 let link = match &step {
-                    Step::Ours(ours) => linked(ours),
+                    Step::Ours(ours) => found_here(ours, here).and_then(|one| linked(one.uid)),
+                    Step::Other(other) if other.uid != 0 => linked(other.uid),
                     _ => None,
                 };
                 (step, link)
@@ -671,6 +760,44 @@ impl Eye {
         }
     }
 
+    // The person's own sound: tried when there is a new one, read once
+    // it has been, and told of.
+    fn keep_mine(&mut self, halves: bool) {
+        let mine = self.mine.clone();
+        let mut said = json!({ "mine": mine.as_ref().map(|mine| mine.said()) });
+        if let Some(target) = &mut self.target {
+            // A copy runs at the rate the host does.
+            let rate = target.look.rate() as f64;
+            let other = mine.as_ref().is_some_and(|mine| mine.rate != rate);
+            let mine = mine.filter(|_| !other);
+            let is = |a: &Option<Arc<Mine>>, b: &Option<Arc<Mine>>| match (a, b) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            };
+            if !is(&target.trials.mine, &mine) {
+                target.trials.try_mine(mine.clone());
+                target.mine = None;
+            }
+            if let Some((of, back, late)) = target.trials.came.take() {
+                target.mine = Some(mine::Heard::new(of, &back, late, halves));
+            }
+            if let Some(heard) = &mut target.mine {
+                heard.halves(halves);
+            }
+            said["read"] = json!(target.mine.is_some());
+            said["rate"] = json!(rate);
+            said["other_rate"] = json!(other);
+        }
+        self.tell("mine", said);
+    }
+
+    // What is read of: the music, or the person's own sound.
+    fn reads(&self) -> Option<&Live> {
+        let target = self.target.as_ref()?;
+        let mine = target.mine.as_ref().filter(|_| self.reads_mine);
+        mine.map(|heard| &heard.live).or(target.live.as_ref())
+    }
+
     // What the tests can be put through: a copy of the one, of each of
     // a chain that is all ours, or nothing without being heard.
     fn copies(&self) -> Option<Vec<Copied>> {
@@ -678,7 +805,7 @@ impl Eye {
         let copy = |look: &Arc<Look>| {
             let about = look.about();
             let settings = about.settings();
-            (look.here() && about.inputs > 0 && settings > 0).then(|| Copied {
+            (look.here() && about.inputs > 0 && !about.named.plugin.is_empty()).then(|| Copied {
                 look: look.clone(),
                 values: look.values().into_iter().take(settings).collect(),
             })
@@ -718,8 +845,9 @@ impl Eye {
             }
             _ => None,
         };
+        let mine = target.trials.mine.as_ref().map(|_| Job::Mine);
         let jobs = match &how {
-            How::Copies(_) => all(),
+            How::Copies(_) => mine.into_iter().chain(all()).collect(),
             How::Aloud(_) => ALOUD.to_vec(),
         };
         target.trials.start(how, &jobs, rate, set(TEST_LEVEL));
@@ -729,8 +857,9 @@ impl Eye {
         (target.began, target.stood, target.moved) = (Instant::now(), false, None);
     }
 
-    fn test(&mut self, set: &impl Fn(usize) -> f64) {
+    fn test(&mut self, set: &impl Fn(usize) -> f64, deep: Option<Deep>) {
         let copies = self.copies();
+        let whole = copies.clone();
         let Some(target) = &mut self.target else {
             return;
         };
@@ -756,6 +885,9 @@ impl Eye {
             if stale && rested && !aloud {
                 due = Some(copies);
             }
+        } else if target.trials.mine.is_some() && !target.trials.began() {
+            // Nothing tests by itself, but a sound was given to be.
+            due = whole;
         }
         if let Some(copies) = due {
             self.start(How::Copies(copies), set);
@@ -766,6 +898,9 @@ impl Eye {
         let Some(live) = &mut target.live else {
             return;
         };
+        if let Some(deep) = deep {
+            target.trials.want(deep);
+        }
         let news = target.trials.tend(live);
         let mut moves = false;
         if !target.stood
@@ -847,7 +982,7 @@ impl Eye {
     // Keeps the lines as they are now, to hold others against.
     fn hold(&mut self, on: bool) {
         let now = self.target.as_ref().filter(|_| on).map(|target| {
-            let live = target.live.as_ref().filter(|live| live.told());
+            let live = self.reads().filter(|live| live.told());
             json!({
                 "label": self.label(),
                 "gain": live.map(|live| said::all(2, live.gain())),
@@ -870,7 +1005,7 @@ impl Eye {
             return "away";
         };
         let about = target.look.about();
-        if !target.look.here() || about.rows.is_empty() {
+        if !target.look.here() || about.named.plugin.is_empty() {
             return "asking";
         }
         if about.inputs == 0 {
@@ -903,6 +1038,7 @@ impl Eye {
             if let Some(target) = &self.target {
                 let about = target.look.about();
                 said["version"] = json!(about.version);
+                said["maker"] = json!(about.maker);
                 said["sender"] = json!(about.sender);
                 said["settings"] = said::settings(&about, &target.look);
             }
@@ -964,6 +1100,8 @@ impl Eye {
             "steps": steps,
             "of": strip.holder.to_string(),
             "whole": whole,
+            // Whether the one that tells of it has all of it inside.
+            "held": !sender && strip.chain.ends(sender) == End::Itself,
             "end": said::end(&strip.chain, sender),
             "ended": strip.end.as_ref().is_some_and(|(_, look)| look.here())
                 || strip.chain.ends(sender) == End::Itself,
@@ -971,10 +1109,12 @@ impl Eye {
         self.tell("chain", said);
     }
 
-    // What it takes to run: of a chain, all of it that is ours.
+    // What it takes to run: of a chain that nobody holds whole, all of
+    // it that is ours.
     fn cost(&self) -> Cost {
         let own = self.target.as_ref().map_or(Cost::default(), |t| t.cost);
-        let Some(strip) = self.strip.as_ref().filter(|_| self.whole()) else {
+        let parted = |strip: &&Strip| self.whole() && strip.look.about().sender;
+        let Some(strip) = self.strip.as_ref().filter(parted) else {
             return own;
         };
         let costs = || {
@@ -994,11 +1134,13 @@ impl Eye {
         let Some(target) = &self.target else {
             return;
         };
-        let Some(live) = &target.live else {
+        let Some(live) = self.reads() else {
             return;
         };
+        let mine = self.reads_mine && target.mine.is_some();
         let (ends, cost) = (target.ends.as_ref(), self.cost());
         let mut said = json!({
+            "mine": mine,
             "loudness": live.loudness().map(|db| said::to(1, db as f64)),
             "true_peaks": live.true_peaks().map(|db| said::to(1, db as f64)),
             "said_late_ms": said::to(3, target.look.late() as f64 * 1000.0 / live.rate),
@@ -1032,7 +1174,7 @@ impl Eye {
         let Some(target) = &self.target else {
             return Vec::new();
         };
-        let heard = target.live.as_ref().map(|live| Heard {
+        let heard = self.reads().map(|live| Heard {
             loudness: live.loudness(),
             true_peaks: live.true_peaks(),
             no_number: live.no_number,
@@ -1053,6 +1195,9 @@ impl Eye {
         said["now"] = json!(now);
         said["trouble"] = json!(target.trials.trouble);
         self.tell("test", said);
+        let test = &self.target.as_ref().expect("as above").trials.readings;
+        let deep = json!({ "map": said::map(&test.map), "scan": said::scan(&test.scan) });
+        self.tell("deep", deep);
     }
 
     fn tell_moves(&mut self) {
@@ -1125,7 +1270,8 @@ impl Eye {
                         return said::step(step);
                     };
                     let mut said = said::about(&link.look.about(), &link.look, &step.label());
-                    said["kind"] = json!("ours");
+                    said["kind"] = step.write()["kind"].clone();
+                    said["name"] = json!(step.label());
                     said["uid"] = json!(link.uid.to_string());
                     said["state"] = json!(files.get(&link.uid));
                     said["cost"] = json!([link.cost.mean, link.cost.worst]);
@@ -1191,7 +1337,12 @@ impl Eye {
                 "curves": live.told()
                     .then(|| live.curves().iter().map(said::curve).collect::<Vec<_>>()),
             })),
-            "test": test.swept.as_ref().map(|_| said::readings(test)),
+            "test": test.swept.as_ref().map(|_| {
+                let mut said = said::readings(test);
+                said["map"] = said::map(&test.map);
+                said["scan"] = said::scan(&test.scan);
+                said
+            }),
             "held": self.held,
             "moves": moves,
             "found": said::found(&self.found()),

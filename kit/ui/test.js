@@ -9,20 +9,23 @@ import { join } from 'node:path'
 import {
   DENSITIES, EMPTY, HOLD_MS, NO_HISTORY, clamp, countered, densitiesFor,
   densityFor, describe,
-  differences, dragFrom, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
+  differences, dragFrom, dragged, fitScale, fitted, held, screenScale, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
   alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
   eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
-  sweep, heardSince, foldsFor,
-  ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
+  sweep, makeReadings, heardTo, foldsFor, packed, unpacked, startsWith,
+  themeIn, furthest, furthestBands, roundOf, zoneAt, ALIKE_REMEMBERS, alikeTrace, bandSaid, borderAt, bordersFrom, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
   bandsMean, FOLLOW_FROM, FOLLOW_TO, followEdgeAt, followEdges, followHeight,
   followNarrowed, followSays, followSnap, stillness,
+  followedDb,
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
-  eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
+  EQ_STRAIGHT, EQ_WALL, eqCanFollow, eqMakeUp, eqWallSays, eqNew, eqOrder,
+  eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqColumns, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
+  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -242,6 +245,11 @@ test('a multiple or a sum is of what is there, and one sign is the value\'s own'
     [hz, 1000, '\u00d7 2', 2000],
     [hz, 1000, '/2', 500],
     [hz, 1000, '/0', null],
+    [hz, 1000, '50%', 500],
+    [hz, 1000, '150 %', 1500],
+    [db, -6, '50%', -3],
+    [{ ...range, hi: 100, unit: '%' }, 80, '50%', 50],
+    [hz, 1000, '1.2.3%', null],
     [hz, 1000, '++1k', 2000],
     [hz, 1000, '--200 Hz', 800],
     // Out of range it stops at the end, as a number typed does.
@@ -421,7 +429,9 @@ test.after(close)
 const PLUGIN = 'template'
 const MIX = '[data-key="mix"]'
 const DRIVE = '[data-key="drive"]'
-const posted = (tab) => tab.evaluate('window.posted.slice(1)')
+// But for the steps it leaves for the next page, a moment after each.
+const posted = (tab) => tab.evaluate(
+  "window.posted.slice(1).filter(({ type }) => type !== 'steps')")
 const text = (tab, sel) => tab.evaluate(
   `document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`
 )
@@ -1135,6 +1145,66 @@ test('what has clipped is counted from where it was last put back', (assert) => 
   assert.is(clippedSince(heard(back, 2)), 2)
   // One who says nothing of it has clipped nothing.
   assert.is(clippedSince(heard(EMPTY, undefined)), 0)
+  // What comes in is counted and put back apart from what goes out.
+  const both = reduce(EMPTY, {
+    type: 'signal', rate: 1, scale: 1, input: [], output: [], clipped: 4, clippedIn: 9
+  })
+  const put = reduce(both, { type: 'unclip', key: 'input' })
+  assert.deepEqual([clippedSince(both, 'input'), clippedSince(put, 'input'),
+    clippedSince(put)], [9, 0, 4])
+})
+
+test('the line round all the sound has done holds every bit of it', (assert) => {
+  // The middle alone, then one side alone: from a line up and down to
+  // the whole of the diamond.
+  const up = furthest(null, [0, 0, 1, 0, 0], 0.8)
+  assert.deepEqual(up, [0, 0, 0.8, 0, 0])
+  const both = furthest(up, [4, 0, 0, 0, 1], 0.5)
+  assert.deepEqual(both, [1, 0, 0.8, 0, 0.5])
+  const line = roundOf(both)
+  assert.is(line.length, 4)
+  const has = (x, y) => line.some(([a, b]) =>
+    Math.abs(a - x) < 1e-9 && Math.abs(b - y) < 1e-9)
+  ;[[0, 0.8], [0, -0.8], [1, 0], [-1, 0]].forEach(([x, y]) =>
+    assert.true(has(x, y), `${x}, ${y}`))
+})
+
+test('a theme is told from a preset by what its file says', (assert) => {
+  const theme = { name: 'Night', base: 'dark', colours: {} }
+  const cases = [
+    [JSON.stringify(theme), theme],
+    ['{"name":"Night","values":{}}', null],
+    ['{"colours":{}}', null], ['[1]', null], ['not one', null], [null, null]
+  ]
+  cases.forEach(([text, want]) => assert.deepEqual(themeIn(text), want))
+})
+
+test('the furthest a band went is its least alike and its most to one side', (assert) => {
+  const past = [
+    { at: 0, bands: [[1, 0], [0.5, -3], null, null, [0.2, 1]] },
+    { at: 1, bands: [[0.9, 0.2], [-0.4, 2], [0.1, -60], null, null] },
+    { at: 2, bands: null }
+  ]
+  assert.deepEqual(furthestBands(past),
+    [[0.9, 0.2], [-0.4, -3], [0.1, -60], null, [0.2, 1]])
+  assert.deepEqual(furthestBands([]), [null, null, null, null, null])
+})
+
+test('a mark stands in the segment its level is in, and nowhere for silence', (assert) => {
+  const at = (db) => zoneAt((db + 60) / 60)
+  const cases = [
+    [-42, [0, 0.5]], [-18, [1, 0.5]], [-9, [2, 0.5]], [-1.5, [4, 0.5]],
+    [-60, null], [-80, null]
+  ]
+  cases.forEach(([db, want]) => {
+    const got = at(db)
+    if (!want) return assert.is(got, null, `${db} dB`)
+    assert.is(got[0], want[0], `${db} dB`)
+    assert.true(Math.abs(got[1] - want[1]) < 1e-3, `${db} dB: ${got[1]}`)
+  })
+  // Over the top it is at the end of the last, and never in the lamp.
+  assert.is(zoneAt(1.2)[0], 4)
+  assert.is(zoneAt(null), null)
 })
 
 test('a count of clipped samples is said in few letters however long it is', (assert) => {
@@ -1220,6 +1290,12 @@ test('how much of each pitch is on the sides comes now and then, and is kept', (
   // was last said stands until the next.
   assert.deepEqual(reduce(told, msg).signal.spread, [0, 0.25, 1, null])
   assert.deepEqual(reduce(told, { ...msg, spread: [500] }).signal.spread, [0.5])
+  // How alike the sides are in each band comes and stands with it.
+  assert.false('bands' in told.signal)
+  const bands = [[0.9, -1.5], null]
+  const banded = reduce(told, { ...msg, spread: [500], bands })
+  assert.deepEqual(banded.signal.bands, bands)
+  assert.deepEqual(reduce(banded, msg).signal.bands, bands)
 })
 
 test('the number is remembered for ten seconds of sound', (assert) => {
@@ -1234,6 +1310,47 @@ test('the number is remembered for ten seconds of sound', (assert) => {
   assert.deepEqual(alikeTrace(two, 0.2, 1), [{ at: 0.2, alike: 1 }])
   // Nothing measured is nothing kept.
   assert.is(alikeTrace(two, 2, null), two)
+  // Which way it leaned is kept with it, where that is said.
+  assert.deepEqual(alikeTrace([], 1, 0.5, -3),
+    [{ at: 1, alike: 0.5, leans: -3 }])
+})
+
+test('the bands of the Stereo sheet part where they were left, or as they come', (assert) => {
+  const come = bordersFrom(null)
+  assert.deepEqual(come.map(Math.round), [80, 317, 1262, 5024])
+  const cases = [
+    ['[60,200,2000,8000]', [60, 200, 2000, 8000]],
+    // Too few, out of order, too near, or no list at all.
+    ['[60,200,2000]', come],
+    ['[200,60,2000,8000]', come],
+    ['[60,80,2000,8000]', come],
+    ['{"a":1}', come],
+    ['not kept by us', come]
+  ]
+  cases.forEach(([kept, want]) =>
+    assert.deepEqual(bordersFrom(kept), want, kept))
+})
+
+test('a border of the Stereo sheet stops an octave from the next', (assert) => {
+  const from = [100, 400, 2000, 8000]
+  const cases = [
+    [1, spreadT(500), [100, 500, 2000, 8000]],
+    [1, spreadT(90), [100, 200, 2000, 8000]],
+    [1, spreadT(9000), [100, 1000, 2000, 8000]],
+    [0, -1, [40, 400, 2000, 8000]],
+    [3, 2, [100, 400, 2000, 10000]]
+  ]
+  cases.forEach(([k, t, want]) =>
+    assert.deepEqual(borderAt(from, k, t), want, `${k} to ${t}`))
+})
+
+test('a band is said in words to two figures', (assert) => {
+  const cases = [
+    [20, 79.6, '20 to 80 hertz'],
+    [317, 1262, '320 hertz to 1.3 kilohertz'],
+    [5024, 20000, '5 to 20 kilohertz']
+  ]
+  cases.forEach(([lo, hi, want]) => assert.is(bandSaid(lo, hi), want))
 })
 
 test('a fan is how far the sound reaches each way', (assert) => {
@@ -1569,6 +1686,20 @@ const eqBand = (more = {}) => ({
   follows: false, range: -6, ...more
 })
 
+test('a whole screen goes to the picture, unless everything is to be larger', (assert) => {
+  const base = [800, 500]
+  const cases = [
+    // A large screen: somewhat larger than it was, and the rest is room.
+    [[2560, 1600], 1, 'Picture', 1.92],
+    [[2560, 1600], 1, 'Everything', 3.2],
+    // Never smaller than it was in the window, nor too large to fit.
+    [[1600, 1000], 1.5, 'Picture', 1.5],
+    [[1600, 1000], 3, 'Picture', 2]
+  ]
+  cases.forEach(([size, before, goes, want]) =>
+    assert.is(Number(screenScale(size, base, before, goes).toFixed(3)), want))
+})
+
 test('the curve drawn is the analog one the engine is fitted to', (assert) => {
   // The same bands and the same figures as the engine's own test
   // (the_analog_curve_is_the_one_the_page_draws in kit/dsp/src/eq.rs).
@@ -1585,21 +1716,80 @@ test('the curve drawn is the analog one the engine is fitted to', (assert) => {
     [4, 9000, 0, 0.71, 96, 10000, -14.7726],
     [5, 1000, 0, 4, 12, 1100, -4.3375],
     [7, 1000, 3, 0.71, 6, 4000, 1.3206],
-    [6, 500, 0, 2, 12, 1000, -10.0]
+    [6, 500, 0, 2, 12, 1000, -10.0],
+    [4, 1000, 0, 0.71, EQ_WALL, 1000, -3.0103],
+    [4, 1000, 0, 9, EQ_WALL, 1100, -50.8842],
+    [3, 1000, 0, 0.71, EQ_WALL, 1000 / 1.05, -27.6394],
+    [3, 1000, 0, 0.71, EQ_WALL, 500, -96.7309],
+    // A tilt in a straight line, and shelves with a width of their own,
+    // whose own Q says nothing to them.
+    [7, 1000, 3, 0.71, EQ_STRAIGHT, 4000, 1.2],
+    [7, 1000, -5, 0.71, EQ_STRAIGHT, 62.5, 4.0],
+    [2, 1000, 9, 0.71, 12, 4000, 7.3349, 0.3],
+    [2, 1000, 9, 0.71, 12, 700, -2.4167, 1.6],
+    [1, 200, -6, 0.71, 12, 140, -7.8731, 1.6],
+    [2, 1000, 9, 0.71, 12, 1000, 4.5]
   ]
 
-  cases.forEach(([shape, hz, gain, q, slope, at, db]) => assert.true(
-    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope }), at) - db) < 0.001,
+  cases.forEach(([shape, hz, gain, q, slope, at, db, bend]) => assert.true(
+    Math.abs(eqDb(eqBand({ shape, hz, gain, q, slope, bend }), at) - db) <
+      0.001,
     `shape ${shape} at ${at}`
   ))
   assert.is(eqDb(eqBand({ on: false, gain: 12 }), 1000), 0)
   assert.is(eqDb(eqBand({ shape: 8 }), 500), 0)
 })
 
+test('the gain that makes up for bands is the one the engine turns by', (assert) => {
+  // The same bands and figures as the engine's own test
+  // (the_gain_that_makes_up_for_bands_is_the_one_the_page_says in
+  // kit/dsp/src/eq/make_up.rs).
+  const cases = [
+    [[], 0],
+    [[{ gain: 6, q: 1 }], -1.3947],
+    [[{ shape: 1, hz: 200, gain: -6 }], 1.5630],
+    [[{ shape: 2, hz: 4000, gain: 9 }, { hz: 300, gain: 4, q: 0.7, place: 3 }],
+      -3.4566],
+    [[{ gain: 12, q: 0.5, place: 4 }], -1.7897],
+    [[{ shape: 3, hz: 500, slope: EQ_WALL }], 3.4303],
+    [[{ gain: 24, on: false }], 0]
+  ]
+  cases.forEach(([bands, want]) => {
+    const got = eqMakeUp(bands.map(eqBand))
+    assert.true(Math.abs(got - want) < 0.001, `${got}, not ${want}`)
+  })
+})
+
+test('a wall says how long it rings', (assert) => {
+  assert.is(eqWallSays(60, false), 'Rings for 943 ms')
+  assert.is(eqWallSays(40, false), 'Rings for 1.4 s')
+  assert.is(eqWallSays(8000, false), 'Rings for 7.1 ms')
+  assert.is(eqWallSays(1000, true), 'Rings before and after')
+})
+
 test('bands add up to one curve', (assert) => {
   const bands = [eqBand({ gain: 6 }), eqBand({ gain: -2 }), eqBand({ on: false })]
 
   assert.true(Math.abs(eqCurve(bands, 1000) - 4) < 1e-9)
+})
+
+test('a band in front of what is followed counts for as much of the part followed as it works on', (assert) => {
+  const place = { both: 0, left: 1, right: 2, middle: 3, sides: 4 }
+  const cut = (on) => ({
+    on: true, shape: 0, hz: 1000, gain: -30, q: 1, slope: 12, place: place[on]
+  })
+  const at = (on, part) => followedDb([cut(on)], part)(1000)
+  const cases = [
+    // All of it, none of it, and half its power.
+    ['both', 'Stereo', -30], ['both', 'Sides', -30],
+    ['left', 'Left', -30], ['left', 'Right', 0], ['left', 'Stereo', -3],
+    ['left', 'Middle', -3], ['right', 'Sides', -3],
+    ['middle', 'Middle', -30], ['middle', 'Sides', 0],
+    ['middle', 'Left', -3], ['sides', 'Stereo', -3], ['sides', 'Middle', 0]
+  ]
+  cases.forEach(([on, part, want]) => assert.true(
+    Math.abs(at(on, part) - want) < 0.1, `${on}, ${part}: ${at(on, part)}`))
+  assert.is(followedDb([], 'Stereo')(1000), 0)
 })
 
 test('each shape shows the numbers it is set by', (assert) => {
@@ -1612,11 +1802,28 @@ test('each shape shows the numbers it is set by', (assert) => {
 
   cases.forEach(([shape, want]) => assert.deepEqual(eqShows(shape), want))
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8].filter(eqHasGain), [0, 1, 2, 7])
+  // A cut that can be a wall offers it, and one that is has nothing
+  // else to set.
+  assert.deepEqual(eqShows(3, false), ['hz', 'slope', 'ring', 'wall'])
+  assert.deepEqual(eqShows(4, true), ['hz', 'wall'])
+  assert.deepEqual(eqShows(0, false), ['hz', 'gain', 'q'])
+  // A tilt that is a straight line has no slope, and a shelf that can be
+  // as wide as asked says so last.
+  assert.deepEqual(eqShows(7, false, { straight: true }), ['hz', 'gain'])
+  assert.deepEqual(eqShows(2, false, { bend: true }),
+    ['hz', 'gain', 'slope', 'bend'])
+  assert.deepEqual(eqShows(7, false, { bend: true }), ['hz', 'gain', 'slope'])
+  // And a straight line cannot follow the level.
+  assert.deepEqual([[7, 12], [7, EQ_STRAIGHT], [2, 12], [3, 12]]
+    .map(([shape, slope]) => eqCanFollow({ shape, slope })),
+  [true, false, true, false])
 })
 
 test('a cut is any slope in sixes, a shelf 6 or 12, the rest 12', (assert) => {
   const cases = [
-    [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12]
+    [3, 96, 96], [4, 200, 96], [3, 20, 18], [1, 48, 12], [7, 6, 6], [0, 48, 12],
+    [3, EQ_WALL, EQ_WALL], [1, EQ_WALL, 12], [7, EQ_STRAIGHT, EQ_STRAIGHT],
+    [1, EQ_STRAIGHT, 6]
   ]
 
   cases.forEach(([shape, slope, want]) =>
@@ -1682,7 +1889,10 @@ test('a band says what it is in a few words', (assert) => {
   assert.is(eqSays(eqBand({ gain: 4 })), '+4.0 dB')
   assert.is(eqSays(eqBand({ follows: true })), 'follows level')
   assert.is(eqSays(eqBand({ shape: 3, slope: 24 })), '24 dB/oct')
+  assert.is(eqSays(eqBand({ shape: 3, slope: EQ_WALL })), 'wall')
   assert.is(eqSays(eqBand({ shape: 5 })), 'notch')
+  assert.is(eqSays(eqBand({ shape: 7, gain: 3, slope: EQ_STRAIGHT })),
+    '+3.0 dB, straight')
 })
 
 test('a bypassed band is on the glass and not in the curve', (assert) => {
@@ -1898,9 +2108,160 @@ test('a band\'s meter says how far it has moved', (assert) => {
   assert.is(eqMoved(1), 30)
 })
 
+test('where bands work on different parts each part has its own whole curve', (assert) => {
+  const hzs = [60, 300, 1000, 8000]
+  const parts = (bands) => eqParts(bands, eqLines(bands, hzs))
+  const said = (bands) => parts(bands).map(({ place }) => EQ_PLACES[place])
+  const both = eqBand({ hz: 1000, gain: 6 })
+  const mid = eqBand({ hz: 300, gain: -4, place: 3 })
+  const side = eqBand({ hz: 60, gain: 5, place: 4 })
+  const left = eqBand({ hz: 8000, gain: 3, place: 1 })
+  const cases = [
+    [[], ['Both']],
+    [[both], ['Both']],
+    [[both, mid], ['Mid', 'Side']],
+    [[both, left], ['Left', 'Right']],
+    [[left, side], ['Left', 'Right', 'Mid', 'Side']],
+    // The same on each half is the same for all of it.
+    [[mid, { ...mid, place: 4 }], ['Both']],
+    [[left, { ...left, place: 2 }, side], ['Mid', 'Side']],
+    // One that is off, or does nothing, parts nothing.
+    [[both, { ...mid, on: false }], ['Both']],
+    [[both, { ...mid, gain: 0 }], ['Both']]
+  ]
+  cases.forEach(([bands, want]) => assert.deepEqual(said(bands), want))
+
+  // Each is the bands on that part with those on both, and no other's.
+  const [middle, sides] = parts([both, mid, side])
+  hzs.forEach((hz, i) => {
+    const near = (a, b) => assert.true(Math.abs(a - b) < 1e-9, `${a} ${b}`)
+    near(middle.db[i], eqDb(both, hz) + eqDb(mid, hz))
+    near(sides.db[i], eqDb(both, hz) + eqDb(side, hz))
+  })
+  // What is the same on the left and the right is in the middle too.
+  const [m] = parts([left, { ...left, place: 2 }, side])
+  assert.true(Math.abs(m.db[3] - eqDb(left, 8000)) < 1e-9)
+})
+
+test('the name of a curve stands where it is furthest from the others', (assert) => {
+  const flat = [0, 0, 0, 0, 0, 0]
+  const bump = [0, 0, 0, 9, 2, 0]
+  // Which column, and over its curve or under it.
+  assert.deepEqual(eqNamesAt([flat, bump]), [[3, -1], [3, 1]])
+  // Somewhere something else is drawn is passed over.
+  assert.deepEqual(eqNamesAt([flat, bump], (k, i) => i !== 3),
+    [[4, -1], [4, 1]])
+  assert.deepEqual(eqNamesAt([flat, bump], () => false), [null, null])
+})
+
+test('bands moved together keep how far apart they are', (assert) => {
+  const hz = { lo: 10, hi: 30000, skew: 4 }
+  const gain = { lo: -30, hi: 30, skew: 1 }
+  const cases = [
+    // Pitches by the same ratio, so the distance heard is the same.
+    ['up an octave', hz, [100, 1000], 100, 200, [200, 2000]],
+    ['from one not among them', hz, [100, 1000], 50, 25, [50, 500]],
+    // Gains by the same dB.
+    ['up 3 dB', gain, [-2, 5], 5, 8, [1, 8]],
+    // One at the end of its range stops them all.
+    ['past the top', hz, [1000, 20000], 1000, 4000, [1500, 30000]],
+    ['past the bottom', gain, [-28, 5], 5, -5, [-30, 3]],
+    ['none', gain, [], 5, 8, []]
+  ]
+  cases.forEach(([said, row, froms, from, to, want]) =>
+    eqShifted(row, froms, from, to).forEach((v, i) =>
+      assert.true(Math.abs(v - want[i]) < 1e-6, `${said}: ${v}`)))
+})
+
+test('a box drawn on the picture holds the bands whose dots are in it', (assert) => {
+  const bands = [
+    eqBand({ hz: 200, gain: 6 }), eqBand({ hz: 2000, gain: -6 }),
+    eqBand({ hz: 2000, gain: 6 }), eqBand({ hz: 2000, on: false })
+  ]
+  const inside = (from, to) => eqInBox(bands, 21, from, to, [300, 200])
+  assert.deepEqual(inside([0, 0], [300, 200]), [0, 1, 2])
+  // Drawn either way round.
+  assert.deepEqual(inside([300, 100], [150, 0]), [2])
+  assert.deepEqual(inside([0, 0], [20, 20]), [])
+})
+
+test('the sound in an equaliser goes as quickly as a person chose', (assert) => {
+  // Quick: up at once, and down no faster than the eye follows.
+  assert.is(eqGoes('Quick', 0.2, 0.8, 0.03), 0.8)
+  assert.is(eqGoes('Quick', 0.8, 0.2, 0.03), 0.77)
+  // The slower, the less of the way it goes in the same time.
+  const by = (pace) => eqGoes(pace, 0, 1, 0.1)
+  assert.true(by('Medium') > by('Slow') && by('Slow') > 0)
+  // However many times it is drawn in that time.
+  const twice = eqGoes('Slow', eqGoes('Slow', 0, 1, 0.05), 1, 0.05)
+  assert.true(Math.abs(twice - by('Slow')) < 1e-9)
+  // The first there is of it stands where it is.
+  assert.is(eqGoes('Slow', undefined, 0.6, 0.1), 0.6)
+})
+
+test('a pitch is said as a note, which can be typed as it is said', (assert) => {
+  const cases = [
+    [440, 'A4'], [261.63, 'C4'], [41.2, 'E1'], [220, 'A3'],
+    [2400, 'D7 +37'], [450, 'A4 +39'], [430, 'A4 -40'], [20, 'D#0 +49'],
+    [415.3, 'G#4']
+  ]
+  cases.forEach(([hz, want]) => {
+    assert.is(eqNote(hz), want)
+    const back = noteHz(want.toLowerCase().replace(' ', ''))
+    assert.true(Math.abs(1200 * Math.log2(back / hz)) < 2, want)
+  })
+})
+
+test('the keys of the piano stand at their own pitches', (assert) => {
+  const keys = eqKeys()
+  const at = (hz) => keys.filter(({ from, to }) =>
+    eqAcross(hz) >= from && eqAcross(hz) < to)
+  // A black key lies over two white ones, which leave no gap.
+  assert.deepEqual(at(440).map(({ black }) => black), [false])
+  assert.is(at(440)[0].name, 'A4')
+  assert.true(at(466.16).some(({ name }) => name === 'A#4'))
+  const white = keys.filter(({ black }) => !black)
+  white.slice(1).forEach(({ from }, i) =>
+    assert.true(Math.abs(from - white[i].to) < 1e-9))
+  assert.is(white[0].from, 0)
+  assert.is(white.at(-1).to, 1)
+  // Seven white and five black to an octave.
+  assert.is(keys.filter(({ name }) => /4$/.test(name)).length, 12)
+  assert.is(keys.filter(({ name, black }) => black && /4$/.test(name)).length,
+    5)
+})
+
+test('the peaks of a sound are where it stands clear of what is round it', (assert) => {
+  const step = (hz) => Math.round(eqAcross(hz) * 160 - 0.5)
+  const levels = Array.from({ length: 160 }, () => -60)
+  const note = (hz, db, beside = db - 10) => {
+    levels[step(hz)] = db
+    levels[step(hz) - 1] = levels[step(hz) + 1] = beside
+  }
+  note(110, -20)
+  note(440, -30)
+  note(3000, -57)
+  const found = eqPeaks(levels)
+  assert.is(found.length, 2, 'three dB is no peak')
+  found.forEach(({ hz }, i) => {
+    const off = 12 * Math.log2(hz / [110, 440][i])
+    assert.true(Math.abs(off) < 0.5, `${off} semitones off`)
+  })
+  assert.is(found[0].db, -20)
+  // Louder on one side, it is toward that side.
+  levels[step(440) + 1] = -33
+  assert.true(eqPeaks(levels)[1].hz > found[1].hz)
+  // The loudest are kept where there are many, and silence has none.
+  assert.deepEqual(eqPeaks(levels, 1).map(({ db }) => db), [-20])
+  assert.deepEqual(eqPeaks(levels.map(() => null)), [])
+  assert.deepEqual(eqPeaks(undefined), [])
+})
+
 test('the phase pill says how the equaliser runs and what it costs', (assert) => {
   assert.is(eqPhaseSays(false, 85), 'As filters')
   assert.is(eqPhaseSays(true, 85), 'Linear, 85 ms')
+  assert.is(eqPhaseSays(false, 85, true), 'As filters, 100 ms')
+  assert.is(eqPhaseSays(true, 85, true), 'Linear, 185 ms')
 })
 
 test('a plugin\'s page and its own side have words of their own', async (
@@ -2170,18 +2531,114 @@ test('readings that carry their time are swept across at a steady speed', (
     assert.deepEqual(sweep(readings, opts), want, name))
 })
 
-test('a reading is kept with its time for as long as it is on the picture', (
+test('a reading is placed at the moment it was read, not when it came', (
   assert
 ) => {
-  const one = heardSince([], 0.25, 1, 4)
-  assert.deepEqual(one, [{ at: 1, value: 0.25 }])
-  const two = heardSince(one, 0.5, 2, 4)
-  assert.deepEqual(two.map((r) => r.at), [1, 2])
-  // Older than the picture is wide is let go, with a little kept past
-  // the edge so the line runs off it and does not stop short.
-  const later = heardSince(two, 0.75, 6.2, 4)
-  assert.deepEqual(later.map((r) => r.at), [2, 6.2])
-  assert.deepEqual(one, [{ at: 1, value: 0.25 }], 'what was given is not changed')
+  const readings = makeReadings(4)
+  // Read a thirtieth of a second apart by the host side's clock, and
+  // come late by as much as another reading.
+  const cases = [[1000, 51.02], [1033, 51.033], [1067, 51.1], [1100, 51.13]]
+  cases.forEach(([told, now], i) => readings.hear([i / 4], told, now))
+  const at = readings.all().slice(1).map((one) => one.at.toFixed(3))
+  assert.deepEqual(at, ['51.033', '51.067', '51.100'])
+  // Never back past the one before it.
+  const all = readings.all()
+  assert.true(all.every((one, i) => !i || one.at >= all[i - 1].at))
+})
+
+test('a level that stood holds, and sound that stopped is a break', (assert) => {
+  const readings = makeReadings(4)
+  readings.hear([0.2], 0, 10)
+  readings.hear([0.8], 2000, 12)
+  // Nothing was said for two seconds, as nothing moved: no slope.
+  assert.deepEqual(readings.all().map(({ at, value }) =>
+    [Number(at.toFixed(2)), value[0]]), [[10, 0.2], [11.97, 0.2], [12, 0.8]])
+
+  readings.hear([0.5], 3000, 13, false)
+  const { lines } = sweep(heardTo(readings.all(), 13.5, 4).map(
+    ({ at, value }) => ({ at, value: value && value[0] })),
+  { now: 13.5, head: 400, speed: 100, y: (v) => v })
+  assert.is(lines.length, 2)
+  // The last one holds until now.
+  assert.deepEqual(lines.at(-1), [[350, 0.5], [400, 0.5]])
+})
+
+test('a picture has what it is wide enough for, and a little past its edge', (
+  assert
+) => {
+  const readings = [1, 2, 3, 6].map((at) => ({ at, value: [at] }))
+  assert.deepEqual(heardTo(readings, 6.2, 4).map((r) => r.at), [2, 3, 6, 6.2])
+  assert.deepEqual(heardTo([], 6, 4), [])
+})
+
+test('what a new one starts with is told beside what this one follows', (
+  assert
+) => {
+  const ways = (map, starts, presses = []) =>
+    startsWith({ map, starts, presses })?.ways.length ?? 0
+  // [follows, starts with, those pressed, how many ways there are on]
+  const cases = [
+    [{}, {}, [], 0],
+    [{ 4: 20 }, {}, [], 1],
+    [{ 4: 20 }, { 4: [20, false] }, [], 1],
+    [{ 4: 20 }, { 4: [20, true] }, [4], 1],
+    [{ 4: 20 }, { 4: [20, true] }, [], 3],
+    [{ 4: 21 }, { 4: [20, false] }, [], 3],
+    [{ 5: 20 }, { 4: [20, false] }, [], 3],
+    [{}, { 4: [20, false] }, [], 2]
+  ]
+  cases.forEach(([map, starts, presses, want]) =>
+    assert.is(ways(map, starts, presses), want))
+  // A host from before says nothing of it.
+  assert.is(startsWith({ map: { 4: 20 } }), null)
+  assert.is(startsWith(null), null)
+})
+
+test('steps are kept as plain data, a product\'s own by its name', (assert) => {
+  const put = () => {}
+  const lost = () => {}
+  const names = new Map([[put, 'chain']])
+  const nameOf = (fn) => names.get(fn)
+  const putOf = (name) => name === 'chain' ? put : undefined
+  const one = { index: 1, before: 0, after: 0.5 }
+  const own = { before: { a: 1 }, after: { a: 2 }, put }
+  const history = {
+    past: [one, { batch: [{ ...one, index: 2 }, own] }, own],
+    future: [{ before: 1, after: 2, put: lost }, one]
+  }
+  const back = (kept, from = putOf) =>
+    unpacked(JSON.parse(JSON.stringify(kept)), from)
+  // One with no name of its own cannot be brought back, and is not kept.
+  assert.deepEqual(back(packed(history, nameOf)),
+    { past: history.past, future: [one] })
+  assert.deepEqual(back(packed(history, nameOf), () => undefined),
+    { past: [one, { ...one, index: 2 }], future: [one] })
+  assert.deepEqual(unpacked(undefined, putOf), { past: [], future: [] })
+
+  // By their ids, for a build that has them in another order, or no
+  // longer has one.
+  const ids = [7, 8, 9]
+  const byId = packed(history, nameOf, Infinity, (index) => ids[index])
+  const later = [9, 6, 8]
+  assert.deepEqual(unpacked(byId, putOf, (id) => later.indexOf(id)), {
+    past: [{ ...one, index: 2 }, { batch: [{ ...one, index: 0 }, own] }, own],
+    future: [{ ...one, index: 2 }]
+  })
+  assert.deepEqual(unpacked(byId, putOf, (id) => [9].indexOf(id)), {
+    past: [{ batch: [{ ...one, index: 0 }, own] }, own],
+    future: []
+  })
+
+  // The oldest go first where there is too much to keep.
+  const many = {
+    past: Array.from({ length: 100 }, (_, index) => ({ ...one, index })),
+    future: []
+  }
+  const some = packed(many, nameOf, 1000)
+  assert.true(JSON.stringify(some).length <= 1000)
+  assert.deepEqual(some.past.at(-1), [{ ...one, index: 99 }])
+  assert.deepEqual(packed({ past: [], future: many.past }, nameOf, 1000),
+    NO_HISTORY)
 })
 
 test('a header folds by the fewest steps that make it fit', (assert) => {
