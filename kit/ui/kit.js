@@ -7091,7 +7091,7 @@ const settingsPanel = (ui) => () => {
               setPref('before', pick)
               window.dispatchEvent(new Event('kit-touch'))
             }],
-          ['Detail of the sound', 'How narrow its columns are there',
+          ['Detail of the sound', 'How narrow its columns are',
             PREFS.grain, prefs.grain, (pick) => {
               setPref('grain', pick)
               window.dispatchEvent(new Event('kit-touch'))

@@ -1899,7 +1899,8 @@
         "the piano under an equaliser says the note of the band and can be put away",
         "the sidechain is drawn while a band that listens to it is chosen",
         "the peaks of a sound are where it stands clear of what is round it",
-        "a peak of the sound is grabbed to put a band there, as one step to undo"
+        "a peak of the sound is grabbed to put a band there, as one step to undo",
+        "a peak is chosen and taken from the keyboard, and the sound goes on after"
       ]
     },
     {

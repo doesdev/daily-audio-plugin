@@ -5727,6 +5727,33 @@ test('a peak of the sound is grabbed to put a band there, as one step to undo', 
   })
 })
 
+test('a peak is chosen and taken from the keyboard, and the sound goes on after', async (assert) => {
+  const grab = '.kit-eq-words button:nth-child(2)'
+  const freeze = '.kit-eq-words button:first-child'
+  // Two notes, the one at 440 Hz standing out furthest.
+  const two = noted(-60, -20)
+  two.around.eq[1] = two.around.eq[1].map((v, i) => (i === 120 ? -300 : v))
+  await onEq([], async (tab) => {
+    await hearIt(tab, two)
+    await click(tab, grab)
+    await STEPS.key(tab, ['ArrowRight'])
+    await STEPS.key(tab, ['Enter'])
+    const [hz] = await eqPlains(tab, 'hz', [6])
+    const at = 20 * 1000 ** (120.5 / 160)
+    assert.true(Math.abs(12 * Math.log2(hz / at)) < 0.6, `at ${hz} Hz`)
+    assert.is(await pressed(tab, grab), 'false')
+    assert.is(await pressed(tab, freeze), 'false')
+    await undo(tab)
+    assert.is(await eqValue(tab, 'eq6_on'), 0, 'one step')
+    // Held still before, it is held still after.
+    await click(tab, freeze)
+    await click(tab, grab)
+    await STEPS.key(tab, ['Enter'])
+    assert.true(await eqValue(tab, 'eq6_on') === 1)
+    assert.is(await pressed(tab, freeze), 'true')
+  })
+})
+
 test('bands put where there were none are shown', async (assert) => {
   await onGallery('sides', [], async (tab) => {
     await click(tab, { sel: '.kit-eq-side', text: 'After the room' })

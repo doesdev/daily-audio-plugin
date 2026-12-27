@@ -708,6 +708,12 @@ export const SCENES = [
       ['away']
     ]
   },
+  {
+    name: 'eq-settings',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-settings'], ['away'], ['wait', 200]]
+  },
   // Broader columns and no piano, as it can be set.
   {
     name: 'eq-broad',
