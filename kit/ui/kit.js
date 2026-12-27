@@ -8380,9 +8380,7 @@ const hearPill = (ui, hear, name) => {
 // edges of what the effect listens to. Either is dragged; outside
 // them the strip is dimmed, since the effect does not hear it.
 // The bands in front of what is followed (`kit::KEY_BANDS`), and what
-// they do together to the part the effect listens to. One on another
-// part than that is not in it: with all of it followed the picture is
-// of the middle.
+// they do together to the part the effect listens to.
 const KEY_EQ = 'key'
 const followBands = (ui) => Array.from({ length: eqCount(ui, KEY_EQ) },
   (_, n) => eqRead(ui, KEY_EQ, n))
@@ -8395,10 +8393,27 @@ const followPart = (ui) => {
     ? side.row.choices[side.plain]
     : part.row.choices[part.plain]
 }
-const FOLLOW_PLACES = { Stereo: 3, Left: 1, Right: 2, Middle: 3, Sides: 4 }
-const followBandsDb = (ui, hz) => eqCurve(followBands(ui)
-  .filter(({ place }) => place === 0 ||
-    place === FOLLOW_PLACES[followPart(ui)]), hz)
+// What `bands` do to `part` of the sound at each pitch, in dB. A band
+// on both sides, or on that part, does all it does. One on a part that
+// is half of it (the left, where the middle is followed or all of it)
+// is counted for half its power, the two halves taken to be as loud
+// and unlike: the page knows how loud what is followed is and not how
+// it is spread. One on the other half of a pair does nothing.
+export const followedDb = (bands, part) => {
+  const sets = [0, 1, 2, 3, 4]
+    .map((place) => bands.filter((band) => band.place === place))
+  const half = (a, b) => a === b
+    ? a
+    : 10 * Math.log10((10 ** (a / 10) + 10 ** (b / 10)) / 2)
+  return (hz) => {
+    const [both, left, right, middle, sides] = sets
+      .map((set) => set.length ? eqCurve(set, hz) : 0)
+    const across = { Left: left, Right: right }[part] ?? half(left, right)
+    const over = { Middle: middle, Sides: sides }[part] ?? half(middle, sides)
+    return both + across + over
+  }
+}
+const followCurve = (ui) => followedDb(followBands(ui), followPart(ui))
 const partPills = (ui) => {
   const { key_of: part, key_side: side } = ui.p
   const names = side
@@ -8442,7 +8457,7 @@ const followStrip = (ui, from, to) => {
   const bandsOn = () => followBands(ui).some(({ on }) => on)
   const ask = drawn(el, canvas, (ctx, w, high, ink) => {
     const y = (v) => high - 2 - v * (high - 8)
-    const banded = bandsOn()
+    const curve = bandsOn() && followCurve(ui)
     const [lo, hi] = [spreadT(from.plain) * w, spreadT(to.plain) * w]
     ctx.lineWidth = 1
     ctx.strokeStyle = ink('--track')
@@ -8479,8 +8494,8 @@ const followStrip = (ui, from, to) => {
     ctx.beginPath()
     ctx.rect(lo, 0, hi - lo, high)
     ctx.clip()
-    shape(0.2, 1, banded
-      ? (across) => followBandsDb(ui, spreadHz(across)) / FOLLOW_DB
+    shape(0.2, 1, curve
+      ? (across) => curve(spreadHz(across)) / FOLLOW_DB
       : undefined)
     ctx.restore()
     // An edge that is off is not drawn: there is nothing at the end
@@ -8583,17 +8598,20 @@ const followBandsPanel = (ui, back) => () => {
       set: KEY_EQ,
       sound: (signal) => {
         const before = signal?.followed
+        const curve = followCurve(ui)
         return before && {
           before,
           after: before.map((v, i) => (v === null
             ? null
-            : v + followBandsDb(ui, spreadHz((i + 0.5) / before.length))))
+            : v + curve(spreadHz((i + 0.5) / before.length))))
         }
       },
       label: 'Bands in front of what is followed: how loud it is at each ' +
         'pitch, the curve over it, and a dot for each band. Drag a dot to ' +
         'move its band, double-click the glass to add one there'
     }))
+    // Its bands are heard from here alone, so they are let go with it.
+    window.addEventListener('kit-panel', () => keyEqs.get(ui).hear(-1))
   }
   const eq = keyEqs.get(ui)
   return [
@@ -10097,7 +10115,8 @@ export const equaliser = (ui, opts = {}) => {
   const row = h('div.kit-eq-row', {},
     before, bandPill, after, adder, remover,
     h('span.kit-eq-gap'), tabGroup,
-    ...(hasSwitches ? [listener, switcher] : []), partPill)
+    ...(hasSwitches || set === KEY_EQ ? [listener] : []),
+    ...(hasSwitches ? [switcher] : []), partPill)
 
   // ---- the numbers: the band's own, and how it follows the level
   const made = {

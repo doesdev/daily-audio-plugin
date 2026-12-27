@@ -411,7 +411,7 @@ pub const fn eq_bands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
 
 /// How many bands the kit puts in front of what a plugin follows, for
 /// one that can narrow it (`KEY_FROM`).
-pub const KEY_BANDS: usize = 6;
+pub const KEY_BANDS: usize = kit_dsp::FOLLOW_BANDS;
 /// How many settings each is: the first of a band's, down to the part
 /// it works on. None of them follows a level: what they shape is
 /// itself what is followed.

@@ -779,7 +779,8 @@
       "id": "sidechain-filter",
       "what": "Choosing what of a sidechain or an input an effect follows: which part, between which pitches, and hearing it",
       "covers": [
-        "follows"
+        "follows",
+        "followedDb"
       ],
       "leaders": [
         {
@@ -793,11 +794,11 @@
           "source": "https://www.kvraudio.com/product/impress3-by-tbproaudio"
         }
       ],
-      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its left, its right, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave or a wall (96 dB down 2.6 semitones past its corner, about 440 dB an octave, and no later than the 96 dB cut from four semitones in), each on both sides, the left, the right, the middle or the sides. One side alone and the walls are settings of the kit's own after all that had shipped, so no list a song was saved by has grown. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, with what goes into them and what comes out drawn behind the curve, and the strip then draws what is followed as the effect hears it, over what came in. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
-      "verdict": "under",
-      "gap": "The bands have no way to be heard one at a time: Hear plays all of what is followed. Pro-C 3's stereo link is a dial, from each side following its own through both following both to the middle or the sides alone; ours is a choice of parts with nothing between them. The strip in the sheet draws the bands that are on the part followed, or on both: with all of it followed it is of the middle, so a band on the left, the right or the sides alone is not drawn in it.",
-      "next": "Hearing one band of what is followed by itself, as the equaliser's own bands can be.",
-      "looked": "2026-12-26",
+      "ours": "kit_dsp::Follow takes the pair an effect follows and gives back the part it is to listen to: all of it, its left, its right, its middle or its sides, between a low edge and a high one of 24 dB an octave each, their memory in doubles, and nothing of it touches the sound or adds delay. Four shared settings go with kit::key (key_of or key_half, key_from, key_to, key_hear). follows() draws the Sidechain switch with a round button set inside it that opens the Sidechain sheet and is filled while what is followed has been narrowed: Input or Sidechain, the part, and a strip from 20 Hz to 20 kHz with how loud what is followed is at each pitch drawn behind and the two edges dragged on it, what they come to said in words in the bar. In front of that stand six bands of the kit's own equaliser (EqSet::Key, Follow::shape): any of its shapes, cuts to 96 dB an octave or a wall (96 dB down 2.6 semitones past its corner, about 440 dB an octave, and no later than the 96 dB cut from four semitones in), each on both sides, the left, the right, the middle or the sides. One side alone and the walls are settings of the kit's own after all that had shipped, so no list a song was saved by has grown. They are laid for every plugin with a sidechain with nothing written but one call, go with its presets, and with none of them on what is followed is what it was to the bit. Bands, in the sheet, opens them over the whole window on the equaliser's own glass, with what goes into them and what comes out drawn behind the curve, and the strip then draws what is followed as the effect hears it, over what came in. One band is heard alone by the headphones beside it, click or hold, as the equaliser's own bands are: what is followed after all of them, through a window at that band's pitch and on the part it works on, for as long as it is asked for and never in a render or a preset. The strip counts a band on a part that is half of what is followed for half its power, so none that works on it is left out. Hear plays what is followed by a click or for as long as it is held, from the sheet and from a pill among the listen pills on the glass. The suite holds every plugin with a sidechain to it: what Hear plays is what Follow makes of the sidechain, sample for sample, and a note outside the edges or in the half not chosen moves nothing.",
+      "verdict": "meets",
+      "gap": "Pro-C 3's stereo link is a dial, from each side worked by its own through both by both to the middle or the sides alone. It is how far two gains go together and not what is filtered, so it is judged with the effect that has two gains: here the ends of it are parts to choose from and nothing between them. The strip is an estimate where a band is on half of what is followed: the page is not told how that sound is spread.",
+      "next": null,
+      "looked": "2026-12-27",
       "proof": [
         "each_edge_falls_24_db_an_octave_and_is_flat_up_to_its_corner",
         "at_rest_what_is_followed_is_what_went_in_to_the_bit",
@@ -819,7 +820,12 @@
         "the Sidechain switch has the way into its sheet set inside it",
         "either edge of what is followed is dragged on its strip",
         "what is followed is heard while its pill is held, or until it is pressed again",
-        "bands go in front of what is followed, from the Sidechain sheet"
+        "bands go in front of what is followed, from the Sidechain sheet",
+        "one_band_heard_alone_is_what_is_at_its_pitch_and_no_more",
+        "a_band_on_one_part_is_heard_as_that_part_whatever_is_followed",
+        "a_band_let_go_again_leaves_what_went_in_to_the_bit_and_no_step",
+        "a_sidechain_whose_bands_cannot_be_heard_alone_is_caught",
+        "a band in front of what is followed counts for as much of the part followed as it works on"
       ]
     },
     {

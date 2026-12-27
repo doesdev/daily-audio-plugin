@@ -20,7 +20,7 @@
 //! not there at all: at rest what comes out is what went in, to the
 //! bit.
 
-use crate::{Eq, EqBand, Svf};
+use crate::{Eq, EqBand, EqPlace, Svf};
 
 /// All of what is followed: each side hears its own.
 pub const OF_STEREO: usize = 0;
@@ -40,6 +40,17 @@ pub const FOLLOW_TO: f32 = 20_000.0;
 
 // The two resonances of a fourth order Butterworth filter.
 const TURNS: [f32; 2] = [0.541_196_1, 1.306_563];
+
+/// How many bands may go in front of what is followed.
+pub const FOLLOW_BANDS: usize = 6;
+
+/// The bands in front of what is followed, and which of them the
+/// person wants to hear by itself, if any, counted from nought.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FollowBands {
+    pub bands: [EqBand; FOLLOW_BANDS],
+    pub alone: Option<usize>,
+}
 
 /// One sample of what is followed.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -106,6 +117,9 @@ pub struct Follow {
     leaving: u32,
     // Whether anything has gone through since it was set back.
     begun: bool,
+    // One of the bands is heard by itself, and works on one part of the
+    // pair only: it is that part that is played, whatever is followed.
+    on_a_part: bool,
 }
 
 impl Follow {
@@ -119,6 +133,7 @@ impl Follow {
             shaped: Some(0),
             leaving: (rate * LEAVING) as u32,
             begun: false,
+            on_a_part: false,
         }
     }
 
@@ -131,11 +146,19 @@ impl Follow {
     /// The bands in front of what is followed. Once a block, with all
     /// of them each time (`kit::Block::followed_bands`). With none on
     /// there is nothing there, and it costs nothing.
-    pub fn shape(&mut self, bands: &[EqBand]) {
-        for (n, band) in bands.iter().enumerate() {
+    ///
+    /// With one to be heard alone, what is followed is the sound after
+    /// all of them through a window at that band's pitch, as
+    /// `Eq::hear` gives it, on or off, for as long as it is asked for:
+    /// what Hear plays, and so what works the effect meanwhile.
+    pub fn shape(&mut self, with: &FollowBands) {
+        for (n, band) in with.bands.iter().enumerate() {
             self.bands.set(n, band);
         }
-        let on = bands.iter().any(|band| band.on);
+        let alone = with.alone.filter(|n| *n < FOLLOW_BANDS);
+        self.bands.hear(alone);
+        self.on_a_part = alone.is_some_and(|n| with.bands[n].place != EqPlace::Stereo);
+        let on = alone.is_some() || with.bands.iter().any(|band| band.on);
         self.shaped = match (on, self.shaped) {
             (true, _) => None,
             (false, None) if self.begun => Some(self.leaving),
@@ -170,7 +193,10 @@ impl Follow {
     /// `OF_LEFT`, `OF_RIGHT`) and between which pitches. Once a block is often enough. The
     /// high edge is never under the low one.
     pub fn set(&mut self, of: usize, from_hz: f32, to_hz: f32) {
-        let of = of.min(OF_RIGHT);
+        let of = match self.on_a_part {
+            true => OF_STEREO,
+            false => of.min(OF_RIGHT),
+        };
         let (cut_low, cut_high) = (from_hz > FOLLOW_FROM, to_hz < FOLLOW_TO);
         // An edge that was away comes back with nothing remembered,
         // and so does the second side when it is wanted again.
@@ -304,6 +330,127 @@ mod tests {
         }
     }
 
+    fn with(bands: &[EqBand]) -> FollowBands {
+        let mut all = FollowBands::default();
+        all.bands[..bands.len()].copy_from_slice(bands);
+        all
+    }
+
+    // How loud a note at `hz` is played on each side with the first of
+    // `bands` heard alone and `of` followed, in dB against how it went
+    // in: on the left as it is, and on the right `right` times that.
+    fn alone(bands: &[EqBand], of: usize, hz: f32, right: f32) -> [f32; 2] {
+        let mut follow = Follow::new(RATE);
+        let mut power = [0.0f32; 2];
+        for i in 0..48_000 {
+            if i % 256 == 0 {
+                follow.shape(&FollowBands {
+                    alone: Some(0),
+                    ..with(bands)
+                });
+                follow.set(of, FOLLOW_FROM, FOLLOW_TO);
+            }
+            let x = (TAU * (hz * i as f32 / RATE).fract()).sin();
+            let heard = follow.next(x, x * right);
+            if i > 24_000 {
+                power[0] += heard.left.powi(2);
+                power[1] += heard.right.powi(2);
+            }
+        }
+        power.map(|p| 10.0 * (p / 12_000.0).max(1e-12).log10())
+    }
+
+    #[test]
+    fn one_band_heard_alone_is_what_is_at_its_pitch_and_no_more() {
+        let bell = EqBand {
+            q: 2.0,
+            ..band(Shape::Bell, 1000.0, 0.0)
+        };
+        let off = EqBand { on: false, ..bell };
+        for bands in [[bell], [off]] {
+            let [at, _] = alone(&bands, OF_STEREO, 1000.0, 1.0);
+            let [low, _] = alone(&bands, OF_STEREO, 100.0, 1.0);
+            let [high, _] = alone(&bands, OF_STEREO, 10_000.0, 1.0);
+            assert!(at.abs() < 0.1, "at its pitch {at:.2} dB");
+            assert!(low < -20.0 && high < -20.0, "{low:.1} and {high:.1} dB");
+        }
+        // With what it does to the sound in it, and what the others do.
+        let lifted = [
+            EqBand {
+                gain_db: 6.0,
+                ..bell
+            },
+            band(Shape::Bell, 1000.0, 3.0),
+        ];
+        let [at, _] = alone(&lifted, OF_STEREO, 1000.0, 1.0);
+        assert!((at - 9.0).abs() < 0.2, "{at:.2} dB");
+    }
+
+    #[test]
+    fn a_band_on_one_part_is_heard_as_that_part_whatever_is_followed() {
+        let on = |place| {
+            [EqBand {
+                place,
+                ..band(Shape::Bell, 1000.0, 0.0)
+            }]
+        };
+        for of in [OF_STEREO, OF_MIDDLE, OF_SIDES, OF_LEFT] {
+            // A note on the right alone is all of a band on the right,
+            // and nothing of one on the left.
+            let mut follow = Follow::new(RATE);
+            let mut played = [0.0f32; 2];
+            for (n, place) in [EqPlace::Right, EqPlace::Left].into_iter().enumerate() {
+                for i in 0..24_000 {
+                    if i % 256 == 0 {
+                        follow.shape(&FollowBands {
+                            alone: Some(0),
+                            ..with(&on(place))
+                        });
+                        follow.set(of, FOLLOW_FROM, FOLLOW_TO);
+                    }
+                    let x = (TAU * (1000.0 * i as f32 / RATE).fract()).sin();
+                    let heard = follow.next(0.0, x);
+                    if i > 12_000 {
+                        played[n] = played[n].max(heard.left.abs()).max(heard.right.abs());
+                    }
+                }
+            }
+            assert!(played[0] > 0.7, "following {of}: {}", played[0]);
+            assert!(played[1] < 1e-3, "following {of}: {}", played[1]);
+        }
+        // One on both sides leaves the part that is followed to be it.
+        let [left, right] = alone(&on(EqPlace::Stereo), OF_LEFT, 1000.0, 0.0);
+        assert!(left.abs() < 0.1 && right.abs() < 0.1, "{left} and {right}");
+    }
+
+    #[test]
+    fn a_band_let_go_again_leaves_what_went_in_to_the_bit_and_no_step() {
+        let mut follow = Follow::new(RATE);
+        let off = EqBand {
+            on: false,
+            ..band(Shape::Bell, 200.0, 12.0)
+        };
+        let (mut last, mut step) = (0.0f32, 0.0f32);
+        for i in 0..48_000 {
+            if i % 256 == 0 {
+                follow.shape(&FollowBands {
+                    alone: (9_600..24_000).contains(&i).then_some(0),
+                    ..with(&[off])
+                });
+                follow.set(OF_STEREO, FOLLOW_FROM, FOLLOW_TO);
+            }
+            let x = 0.1 * (TAU * 200.0 * i as f32 / RATE).sin();
+            let heard = follow.next(x, x);
+            if !(9_600..30_000).contains(&i) {
+                assert_eq!(heard.left.to_bits(), x.to_bits(), "at {i}");
+            }
+            step = step.max((heard.left - last).abs());
+            last = heard.left;
+        }
+        // The note itself moves 0.0026 a sample.
+        assert!(step < 0.004, "{step}");
+    }
+
     // How loud a note comes out with `bands` in front, in dB against
     // how it went in, all of it in the middle or all on the sides.
     fn shaped(bands: &[EqBand], of: usize, hz: f32) -> f32 {
@@ -313,7 +460,7 @@ mod tests {
         let power = (0..48_000)
             .map(|i| {
                 if i % 256 == 0 {
-                    follow.shape(bands);
+                    follow.shape(&with(bands));
                 }
                 // In doubles: in singles the note's own turns are out
                 // by enough to be heard over what a steep cut leaves.
@@ -361,11 +508,11 @@ mod tests {
         let (mut last, mut step) = (0.0f32, 0.0f32);
         for i in 0..48_000 {
             if i % 256 == 0 {
-                follow.shape(&[if (9_600..24_000).contains(&i) {
+                follow.shape(&with(&[if (9_600..24_000).contains(&i) {
                     on
                 } else {
                     off
-                }]);
+                }]));
             }
             let x = 0.1 * (TAU * 200.0 * i as f32 / RATE).sin();
             let heard = follow.next(x, x);
@@ -472,7 +619,7 @@ mod tests {
                     let (mut dry, mut wet) = (Vec::new(), Vec::new());
                     for i in 0..96_000 {
                         if i % 64 == 0 {
-                            follow.shape(&[cut]);
+                            follow.shape(&with(&[cut]));
                         }
                         let x = (TAU * hz * i as f32 / RATE).sin();
                         dry.push(x * x);

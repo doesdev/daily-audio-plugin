@@ -124,7 +124,7 @@ pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
 /// again it keeps the distance it was left at. `default` makes `plain` where a
 /// setting starts from now on, for this plugin or, with `reach` as
 /// `all`, for every DAP plugin. `hear` with an equaliser's `set`
-/// (`eq`, `pre` or `post`) and a `band` from one has that band heard
+/// (`eq`, `pre`, `post` or `key`) and a `band` from one has that band heard
 /// alone, and with no band the whole sound again; with `how` of
 /// `change` it is only what that band adds or takes away. `around`
 /// with a `set` of `pre` or `post` says which of a plugin's two
@@ -224,6 +224,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
                     Some("eq") => (1, kit::EQ_BANDS),
                     Some("pre") => (2, kit::EQ_BANDS),
                     Some("post") => (3, kit::EQ_BANDS),
+                    // Those in front of what a plugin follows.
+                    Some("key") => (kit::HEARS_KEY, kit::KEY_BANDS),
                     // The Mix's own bands, which the runner sees to.
                     Some("mix") => (kit::HEARS_MIX, kit::MOST_BANDS),
                     _ => (0, 0),
@@ -765,6 +767,8 @@ mod tests {
             r#"{"type":"hear","set":"eq","band":2,"how":"change"}"#
         ));
         assert_eq!(scope.hearing(), 0x1_0000 | 1 << 8 | 2);
+        assert!(hear(r#"{"type":"hear","set":"key","band":6}"#));
+        assert_eq!(scope.hearing(), kit::HEARS_KEY << 8 | 6);
         assert!(hear(r#"{"type":"hear","set":"mix","band":6}"#));
         assert_eq!(scope.hearing(), kit::HEARS_MIX << 8 | 6);
         assert!(hear(
@@ -780,6 +784,7 @@ mod tests {
             r#"{"type":"hear","set":"eq","band":0}"#,
             r#"{"type":"hear","set":"mix","band":7,"how":"change"}"#,
             r#"{"type":"hear","set":"mix","band":null}"#,
+            r#"{"type":"hear","set":"key","band":7}"#,
             r#"{"type":"hear","set":"side","band":2}"#,
         ] {
             assert!(hear(r#"{"type":"hear","set":"pre","band":2}"#));

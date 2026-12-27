@@ -1267,7 +1267,21 @@ fn bursts(rate: f32, n: usize, hz: f32) -> Vec<f32> {
 // `wide` through the plugin with `settings` and `key` routed to its
 // sidechain, twice, and what came out the second time.
 fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>> {
+    keyed_hearing::<P>(settings, key, 0)
+}
+
+// The same with an editor that asks to hear something alone
+// (`kit::Scope::hear`), nought for nothing.
+fn keyed_hearing<P: Plugin>(
+    settings: &[(usize, f64)],
+    key: [&[f32]; 2],
+    hears: u32,
+) -> Vec<Vec<f32>> {
     let mut runner = Runner::<P>::new(RATE, 256);
+    let scope = std::sync::Arc::new(kit::Scope::default());
+    if hears > 0 {
+        runner.watch(scope.clone());
+    }
     for &(index, plain) in settings {
         runner.params[index] = Spec::of::<P>().params[index].normalized(plain);
     }
@@ -1275,8 +1289,13 @@ fn keyed<P: Plugin>(settings: &[(usize, f64)], key: [&[f32]; 2]) -> Vec<Vec<f32>
     let mut input = wide(RATE);
     let n = input[0].len();
     input.extend(key.iter().map(|k| k[..n].to_vec()));
-    runner.render(&input, n, 256);
-    runner.render(&input, n, 256)
+    // An editor asks again every second, and is believed for three.
+    let mut once = || {
+        scope.hear(hears);
+        runner.render(&input, n, 256)
+    };
+    once();
+    once()
 }
 
 /// A plugin with a sidechain plays what it follows when asked to
@@ -1348,7 +1367,8 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
         };
         let mut follow = kit_dsp::Follow::new(RATE);
         follow.set(part, edge(from, 300.0), edge(to, 3000.0));
-        follow.shape(&[kit_dsp::EqBand {
+        let mut shaped = kit_dsp::FollowBands::default();
+        shaped.bands[0] = kit_dsp::EqBand {
             on: true,
             hz: edge(band(kit::EQ_HZ), 900.0),
             gain_db: 9.0,
@@ -1360,7 +1380,8 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             },
             slope: if walled { kit_dsp::EQ_WALL } else { 12 },
             ..Default::default()
-        }]);
+        };
+        follow.shape(&shaped);
         let want: Vec<kit_dsp::Followed> = (0..2 * n)
             .map(|i| follow.next(routed[0][i % n], routed[1][i % n]))
             .collect();
@@ -1378,6 +1399,49 @@ pub fn hearing_what_is_followed_plays_it<P: Plugin>() {
             loudest(&out[0]) > 1e-3,
             "{name}: nothing is played of what is followed"
         );
+    }
+}
+
+/// One of the bands in front of what is followed can be heard alone
+/// from the editor, with Hear off: the plugin then plays what is
+/// followed at that band's pitch, both sides alike where it works on
+/// both, and with nothing more asked it plays its own sound again.
+pub fn hearing_one_band_of_what_is_followed_plays_it_alone<P: Plugin>() {
+    let Some([key, _, _, _, _]) = sidechain::<P>() else {
+        return;
+    };
+    if P::INFO.audio_out < 2 {
+        return;
+    }
+    let n = wide(RATE)[0].len();
+    let first = setting::<P>("key1_on").expect("the kit's own");
+    let settings = [
+        (key, 1.0),
+        (first, 1.0),
+        (first + kit::EQ_HZ, 1000.0),
+        (first + kit::EQ_Q, 4.0),
+    ];
+    let note = |hz: f64| -> Vec<f32> {
+        (0..n)
+            .map(|i| (0.25 * (std::f64::consts::TAU * hz * i as f64 / RATE as f64).sin()) as f32)
+            .collect()
+    };
+    let level = |out: &[f32]| {
+        let tail = &out[n / 2..];
+        (tail.iter().map(|v| v * v).sum::<f32>() / tail.len() as f32).sqrt()
+    };
+    let whole = level(&note(1000.0));
+    let first_band = kit::HEARS_KEY << 8 | 1;
+    for (hz, low, high) in [(1000.0, 0.9, 1.1), (100.0, 0.0, 0.1), (9000.0, 0.0, 0.1)] {
+        let note = note(hz);
+        let out = keyed_hearing::<P>(&settings, [&note, &note], first_band);
+        for (side, out) in out.iter().take(2).enumerate() {
+            let heard = level(out) / whole;
+            assert!(
+                (low..=high).contains(&heard),
+                "a band at 1 kHz heard alone: {heard:.2} of a note at {hz} Hz on side {side}"
+            );
+        }
     }
 }
 

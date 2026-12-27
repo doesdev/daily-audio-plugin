@@ -883,6 +883,7 @@ impl<const F: u8> Plugin for Keyed<F> {
 #[test]
 fn a_sidechain_that_follows_what_it_is_set_to_passes() {
     checks::hearing_what_is_followed_plays_it::<Keyed<1>>();
+    checks::hearing_one_band_of_what_is_followed_plays_it_alone::<Keyed<1>>();
     checks::only_what_it_is_set_to_follow_works_it::<Keyed<1>>();
 }
 
@@ -914,6 +915,12 @@ fn a_sidechain_worked_by_the_side_not_followed_is_caught() {
 #[should_panic(expected = "off what is followed")]
 fn a_sidechain_that_leaves_out_its_bands_is_caught() {
     checks::hearing_what_is_followed_plays_it::<Keyed<2>>();
+}
+
+#[test]
+#[should_panic(expected = "a band at 1 kHz heard alone")]
+fn a_sidechain_whose_bands_cannot_be_heard_alone_is_caught() {
+    checks::hearing_one_band_of_what_is_followed_plays_it_alone::<Keyed<2>>();
 }
 
 // A sidechain with a switch of its own and none of the kit's settings

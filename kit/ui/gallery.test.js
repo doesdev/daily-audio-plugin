@@ -3286,8 +3286,17 @@ test('bands go in front of what is followed, from the Sidechain sheet', async (a
       .innerText`)).includes('Follows level'), false)
     assert.deepEqual(await tab.evaluate(spills), [])
 
+    // It can be heard alone, and is let go when the bands are left.
+    const heard = `window.posted.filter((msg) => msg.type === 'hear')
+      .map(({ set, band }) => [set, band])`
+    await click(tab, '.kit-follow-bands .kit-eq-hear')
+    assert.deepEqual(await tab.evaluate(heard), [['key', 1]])
+    assert.is(await attr(tab, '.kit-follow-bands .kit-eq-hear',
+      'aria-pressed'), 'true')
+
     // Back on the sheet it says so, and shut, the way in is marked.
     await click(tab, '.kit-follow-back')
+    assert.deepEqual((await tab.evaluate(heard)).at(-1), ['key', null])
     assert.is(await tab.evaluate(panelOpen), 'follow')
     assert.is(await text(tab, pill), '1 band')
     assert.is(await attr(tab, pill, 'aria-pressed'), 'true')
