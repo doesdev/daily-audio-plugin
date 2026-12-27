@@ -1,6 +1,6 @@
 [package]
 name = "kit-chain"
-version = "0.5.0"
+version = "0.6.0"
 description = "Several plugins as one, in any order, changed as they play"
 edition.workspace = true
 license.workspace = true
@@ -38,6 +38,12 @@ crate-type = ["cdylib"]
 [[example]]
 name = "kit-chain-held-stranger"
 path = "examples/held-stranger.rs"
+crate-type = ["cdylib"]
+
+# An instrument, which is the one `kit-hold` is tested with.
+[[example]]
+name = "kit-chain-held-voice"
+path = "../../kit/hold/examples/voice.rs"
 crate-type = ["cdylib"]
 
 [dependencies]

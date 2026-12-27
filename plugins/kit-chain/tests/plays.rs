@@ -2,7 +2,7 @@
 //! what a chain itself does to the sound is all there is to see.
 
 use kit_chain::parts::{Kind, Parter};
-use kit_chain::plan::{Joint, Place, Plan, SEATS, STEPS, Seated};
+use kit_chain::plan::{Joint, LANES, Place, Plan, SEATS, STEPS, Seated};
 use kit_chain::stage::{Change, Ends, Plays, Post, Seat, Song, Stage, Who};
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -285,7 +285,11 @@ fn a_full_chain_never_takes_more_than_there_are_joints() {
     // Splits one after another, empty but for one lane each: were each
     // road kept apart there would be a thousand of them by the end.
     let places: Vec<Place> = (0..STEPS)
-        .map(|seat| Alike(vec![vec![seat], vec![], vec![], vec![]]))
+        .map(|seat| {
+            let mut lanes = vec![vec![]; LANES];
+            lanes[0].push(seat);
+            Alike(lanes)
+        })
         .collect();
     let lates: Vec<usize> = (0..STEPS).map(|i| i * 3).collect();
     let plan = Plan::of(&places, &seated(&lates), 0);
@@ -338,10 +342,16 @@ fn db(sound: impl Iterator<Item = f32>) -> f32 {
     10.0 * (sum / n as f64).max(1e-20).log10() as f32
 }
 
-const PITCH: Kind = Kind::Pitch {
-    bands: 4,
-    ends: [150.0, 900.0, 5000.0],
-};
+// By pitch, with a border at each of these.
+fn at(borders: &[f32]) -> Kind {
+    Kind::Pitch {
+        bands: borders.len() + 1,
+        ends: std::array::from_fn(|k| borders.get(k).copied().unwrap_or(1000.0)),
+    }
+}
+
+const FOUR: [f32; 3] = [150.0, 900.0, 5000.0];
+const EIGHT: [f32; 7] = [60.0, 120.0, 300.0, 700.0, 1800.0, 4500.0, 10_000.0];
 
 #[test]
 fn every_split_with_empty_lanes_adds_back_to_the_sound() {
@@ -355,14 +365,11 @@ fn every_split_with_empty_lanes_adds_back_to_the_sound() {
             [0.5 * hit + held, 0.3 * hit - 0.5 * held]
         })
         .collect();
-    let two = Kind::Pitch {
-        bands: 2,
-        ends: [200.0; 3],
-    };
     // What a single can hold of a sound this loud is about -150.
     for (kind, within) in [
-        (PITCH, -140.0),
-        (two, -140.0),
+        (at(&FOUR), -140.0),
+        (at(&[200.0]), -140.0),
+        (at(&EIGHT), -140.0),
         (Kind::MidSide, -140.0),
         (Kind::Hits, -130.0),
     ] {
@@ -393,10 +400,18 @@ fn each_lane_has_its_own_part_of_the_sound() {
         .map(|i| [if i == 12_000 { 1.0 } else { 0.0 }; 2])
         .collect();
     let cases = [
-        (PITCH, tone(60.0, 1.0), 0),
-        (PITCH, tone(400.0, 1.0), 1),
-        (PITCH, tone(2000.0, 1.0), 2),
-        (PITCH, tone(12_000.0, 1.0), 3),
+        (at(&FOUR), tone(60.0, 1.0), 0),
+        (at(&FOUR), tone(400.0, 1.0), 1),
+        (at(&FOUR), tone(2000.0, 1.0), 2),
+        (at(&FOUR), tone(12_000.0, 1.0), 3),
+        (at(&EIGHT), tone(30.0, 1.0), 0),
+        (at(&EIGHT), tone(90.0, 1.0), 1),
+        (at(&EIGHT), tone(200.0, 1.0), 2),
+        (at(&EIGHT), tone(500.0, 1.0), 3),
+        (at(&EIGHT), tone(1200.0, 1.0), 4),
+        (at(&EIGHT), tone(3000.0, 1.0), 5),
+        (at(&EIGHT), tone(7000.0, 1.0), 6),
+        (at(&EIGHT), tone(15_000.0, 1.0), 7),
         (Kind::MidSide, tone(500.0, 1.0), 0),
         (Kind::MidSide, tone(500.0, -1.0), 1),
         (Kind::Hits, hit, 0),
@@ -421,16 +436,13 @@ fn each_lane_has_its_own_part_of_the_sound() {
 
 #[test]
 fn the_borders_of_a_split_by_pitch_move_without_a_jump_and_without_being_later() {
-    let at = |hz: f32| Kind::Pitch {
-        bands: 2,
-        ends: [hz; 3],
-    };
+    let at = |hz: f32| at(&[hz]);
     assert!(at(400.0).turns_to(&at(700.0)));
     assert!(!at(400.0).turns_to(&at(60.0)), "that takes a longer filter");
     assert!(!at(400.0).turns_to(&Kind::MidSide));
     let mut parter = Parter::new(RATE, at(400.0));
     let late = parter.late();
-    let mut lanes: [[Vec<f32>; 2]; 4] =
+    let mut lanes: [[Vec<f32>; 2]; LANES] =
         std::array::from_fn(|_| std::array::from_fn(|_| vec![0.0; BLOCK]));
     let tone = |i: usize| (i as f32 * 550.0 / RATE * std::f32::consts::TAU).sin();
     let mut low = Vec::with_capacity(600 * BLOCK);
@@ -458,6 +470,21 @@ fn the_borders_of_a_split_by_pitch_move_without_a_jump_and_without_being_later()
     assert!(after > before + 6.0, "{before} then {after} dB");
     let steepest = low[2000..].windows(2).map(|w| (w[1] - w[0]).abs());
     assert!(steepest.fold(0.0f32, f32::max) < 0.08);
+}
+
+#[test]
+fn a_split_waits_as_long_as_the_narrowest_of_its_bands_needs_wherever_that_is() {
+    let late = |borders: &[f32]| Parter::new(RATE, at(borders)).late();
+    // One narrow band moved up among wide ones, however many there are.
+    let wide = [400.0, 1500.0, 3000.0, 5000.0, 8000.0, 11_000.0, 15_000.0];
+    assert!(late(&wide) < late(&[60.0]));
+    for k in 1..wide.len() {
+        let mut borders = wide;
+        borders[k] = borders[k - 1] + 80.0;
+        let narrow = late(&borders);
+        assert!(narrow > late(&wide), "{k}: {narrow}");
+        assert_eq!(narrow, late(&borders[k - 1..=k]), "{k}");
+    }
 }
 
 #[test]

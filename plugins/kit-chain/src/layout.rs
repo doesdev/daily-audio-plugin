@@ -119,6 +119,7 @@ fn read_wear(value: &Value) -> Wear {
         on: value["on"].as_bool().unwrap_or(fresh.on),
         matched: value["match"].as_bool().unwrap_or(fresh.matched),
         trim: within(&value["trim"], -24.0, 24.0, fresh.trim),
+        notes: value["notes"].as_bool().unwrap_or(fresh.notes),
         mix: BandMix {
             count: (whole(&mix["bands"]) as usize).clamp(1, MOST_BANDS),
             borders: numbers(&mix["at"], 0.0, 20_000.0, 1000.0),
@@ -197,7 +198,7 @@ fn read_split(value: &Value) -> Option<Split> {
 fn write_step(step: &Step) -> Value {
     let Step { which, wear, .. } = step;
     let ours = which.maker == kit::VENDOR;
-    json!({
+    let mut words = json!({
         "kind": if ours { "ours" } else { "other" },
         if ours { "plugin" } else { "name" }: which.name,
         "file": which.file,
@@ -219,7 +220,13 @@ fn write_step(step: &Step) -> Value {
             Hears::After(step) => json!(step),
         },
         "alone": step.alone,
-    })
+    });
+    // Said only where it is not as every step was before it could be
+    // said, so that a chain with none is written as it always was.
+    if !wear.notes {
+        words["notes"] = json!(false);
+    }
+    words
 }
 
 fn write_split(split: &Split) -> Value {
@@ -485,6 +492,43 @@ mod tests {
         let step = layout.steps().next().expect("it has one");
         assert_eq!(step.which.format, Format::Clap);
         assert_eq!(layout.write().to_string(), OLDER);
+    }
+
+    #[test]
+    fn a_step_that_is_told_no_notes_is_kept_so_and_any_other_is_as_it_was() {
+        let mut layout = Layout::parse(OLDER);
+        assert!(layout.steps().all(|step| step.wear.notes));
+        let steps = layout.items.iter_mut().flat_map(Item::steps_mut);
+        steps.for_each(|step| step.wear.notes = false);
+        let again = Layout::read(&layout.write());
+        assert_eq!(again, layout);
+        assert!(again.steps().all(|step| !step.wear.notes));
+    }
+
+    // A split of `lanes`, by pitch or not, as a song has it.
+    fn split(how: &str, lanes: usize) -> Value {
+        let at: Vec<f32> = (1..lanes).map(|k| k as f32 * 200.0).collect();
+        json!({
+            "form": 1, "last": 1, "solo": null, "hands": [], "end": { "kind": "itself" },
+            "steps": [{
+                "kind": "split", "key": 1, "split": how,
+                "at": if how == "pitch" { at } else { Vec::new() },
+                "lanes": vec![json!({ "steps": [] }); lanes],
+            }],
+        })
+    }
+
+    #[test]
+    fn a_split_of_as_many_lanes_as_there_can_be_or_fewer_is_kept_as_it_was() {
+        const { assert!(LANES == 8) }
+        for how in ["alike", "pitch"] {
+            for lanes in 2..=LANES {
+                let words = split(how, lanes);
+                assert_eq!(Layout::read(&words).write(), words, "{lanes} {how}");
+            }
+            let more = Layout::read(&split(how, LANES + 1)).write();
+            assert_eq!(more, split(how, LANES), "{how}");
+        }
     }
 
     #[test]

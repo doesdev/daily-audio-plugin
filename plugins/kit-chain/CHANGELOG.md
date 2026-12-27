@@ -1,5 +1,15 @@
 # Kit Chain: what changed
 
+## 0.6.0 (2026-12-27)
+
+- Instruments can go in the chain, CLAP or VST3. What one plays is added to the sound that reaches it, so nothing before it is lost and everything after it hears the two together.
+- Notes, pedals, bends and controllers your host sends to Kit Chain reach every plugin in the chain that takes them, on time however late the plugins before it make the sound. Move, rest or take out a plugin while keys are down and no note is left hanging.
+- Each instrument has Hears the notes, to play one of two and not the other. For any other plugin that takes notes, Keep the notes from it is under More.
+- The sound can be parted into up to eight lanes, side by side or by pitch, where it could be four. Each has a name, and every name still fits in the smallest window.
+- What would be missed counts what was played, so an instrument is told by what it adds.
+- A song with an instrument in the chain, or with more than four lanes, needs this version. An older one goes by the instrument and opens only the first four lanes, and loses the rest if you save. Every other song opens as it was.
+- Where lanes that share one sound part and meet, the picture is no brighter than the rest of the river.
+
 ## 0.5.0 (2026-12-27)
 
 - VST3 effects can go in the chain beside CLAPs, with their own editors, their settings and what they save. A plugin you have as both is one row in the list: press it for the CLAP, or choose the VST3 from the button at its end.
