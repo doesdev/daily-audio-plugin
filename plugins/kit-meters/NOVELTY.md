@@ -17,7 +17,7 @@ Round-ups of free metering plugins (MusicRadar, Hip Hop Makers, Dubspot's databa
 
 ## What would change this
 
-Nothing would make it new. It is worth having only if it is right and easy to read; it is tested against nine of the EBU's cases and no person has yet held it against Youlean's on a real mix. If the two disagree by more than a tenth on an ordinary track, this one is wrong until shown otherwise.
+Nothing would make it new. It is worth having only if it is right and easy to read; it is tested against twenty-four of the EBU's twenty-nine cases (not the one in five channels, nor the four recorded programmes) and no person has yet held it against Youlean's on a real mix. If the two disagree by more than a tenth on an ordinary track, this one is wrong until shown otherwise.
 
 ## Against the best of its kind
 

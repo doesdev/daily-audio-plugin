@@ -123,7 +123,9 @@ mount((ui) => [
     header(ui, { note: 'The kit\'s loudness meter, alone' }),
     stage(
       readouts(
-        meter(ui.m.input, { title: 'Peak' })),
+        // What goes out is what came in, and it is of what goes out
+        // that clipped samples are counted.
+        meter(ui.m.level, { title: 'Peak' })),
       picture(ui, draw(ui), {
         label: 'How loud the sound is, in LUFS: now, over three seconds ' +
           'and since the count began, with a dashed line at the ' +

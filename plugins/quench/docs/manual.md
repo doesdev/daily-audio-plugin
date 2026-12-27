@@ -122,7 +122,7 @@ Each note is kept in tune as it plays: a tank this loosely tuned is pulled flat 
 
 ### Stereo
 
-Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound; near 0 they have little in common; below 0 they work against each other, and the dot and the number turn red. It is only read.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it, measured over the last third of a second. At +1 both sides carry the same sound; near 0 they have little in common; below 0 they work against each other, and the dot and the number turn red. It is only read. Under it **Leans** says which side is louder and by how much, over the same third of a second: L 2.0 is the left by 2 dB. The ends of its line are 12 dB, and the number goes on past them.
 
 The round button before the line opens the Stereo sheet. Its picture draws left against right, turned so that a sound in the middle stands upright and a sound on the sides alone lies flat. Beside it are **Alike**, the peak levels of the **Middle** and the **Sides**, and **Mono**, which plays the middle alone.
 

@@ -12,7 +12,8 @@ import {
   differences, dragFrom, dragged, fitScale, fitted, held, nextDensity, normOf, nudged,
   otherTheme, parseValue, parts, plainOf, recorded, redone, reduce, snap,
   ringArc, ringTurn, spectrum, steady, themeFor, undone, zoneFills, zoneOf,
-  alikeOf, eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
+  alikeOf, clippedSays, clippedSince, clips, fanClips, leansOf, leansSays,
+  eased, peakDb, sidesOf, STEREO_FADES, stereoTrail, trailInk,
   sweep, heardSince, foldsFor,
   ALIKE_REMEMBERS, alikeTrace, fanOf, guardAt, spreadHz, spreadT,
   bandCurve, bandHz, bandLatency, bandMerge, bandOf, bandSplit, bandT, bandsKept,
@@ -1092,6 +1093,64 @@ test('alike runs from the same on both sides to opposite', (assert) => {
   assert.is(alikeOf([], []), 0)
 })
 
+test('which way a sound leans is told by its louder side and how much', (assert) => {
+  const tone = Array.from({ length: 2048 }, (_, i) => Math.sin(i * 0.2))
+  const by = (gain) => tone.map((v) => v * gain)
+  const cases = [
+    // left, right, said
+    [0.5, 0.5, '0.0'],
+    [0.25, 0.5, 'R 6.0'],
+    [0.5, 0.25, 'L 6.0'],
+    [0.5, 0.05, 'L 20'],
+    [0, 0.5, 'R only'],
+    [0.5, 0, 'L only'],
+    [0, 0, '0.0']
+  ]
+  cases.forEach(([left, right, want]) =>
+    assert.is(leansSays(leansOf(by(left), by(right))), want))
+  assert.is(leansSays(null), '')
+  // Too little to be a tenth of anything leans neither way.
+  assert.is(leansSays(-0.04), '0.0')
+})
+
+test('a level has clipped at full scale and not a hair under it', (assert) => {
+  // A ceiling holds a hundredth of a dB under, which is no clip.
+  assert.false(clips(1 - 0.01 / 60))
+  assert.true(clips(1))
+  assert.true(clips(1.1))
+})
+
+test('what has clipped is counted from where it was last put back', (assert) => {
+  const heard = (state, clipped) => reduce(state, {
+    type: 'signal', rate: 48000, scale: 1, input: [0], output: [0], clipped
+  })
+  const one = heard(EMPTY, 12)
+  assert.is(clippedSince(EMPTY), 0)
+  assert.is(clippedSince(one), 12)
+  const back = reduce(one, { type: 'unclip' })
+  assert.is(clippedSince(back), 0)
+  assert.is(clippedSince(heard(back, 15)), 3)
+  // A count that has gone back is another run of sound.
+  assert.is(clippedSince(heard(back, 2)), 2)
+  // One who says nothing of it has clipped nothing.
+  assert.is(clippedSince(heard(EMPTY, undefined)), 0)
+})
+
+test('a count of clipped samples is said in few letters however long it is', (assert) => {
+  const cases = [
+    [0, ''], [1, '1 clipped'], [9999, '9999 clipped'],
+    [10000, '10k clipped'], [345678, '345k clipped'],
+    [2345678, '2.3M clipped'], [123456789, '123M clipped']
+  ]
+  cases.forEach(([count, want]) => assert.is(clippedSays(count), want))
+})
+
+test('a ray of the fan is marked where a sample along it clipped', (assert) => {
+  // The left alone at full scale, and the middle under it.
+  const rays = fanClips([0.5, 0.9], [0.5, 0], 5)
+  assert.deepEqual(rays, [false, true, false, false, false])
+})
+
 test('how alike the plugin measured the sides to be comes with the sound', (assert) => {
   const msg = {
     type: 'signal', rate: 48000, scale: 16384, input: [0], output: [8192], side: [0]
@@ -1102,6 +1161,7 @@ test('how alike the plugin measured the sides to be comes with the sound', (asse
   // Said: kept as it came, with how much sound has gone by.
   const told = reduce(EMPTY, { ...msg, alike: -0.25, at: 96000 })
   assert.is(told.signal.alike, -0.25)
+  assert.is(reduce(EMPTY, { ...msg, leans: 1.5 }).signal.leans, 1.5)
   assert.is(told.signal.at, 96000)
 })
 

@@ -751,6 +751,17 @@ export const SCENES = [
     steps: [['sound', 0.1, 0.3], ['away']]
   },
   {
+    // Leaning left, with some samples over full scale: counted beside
+    // the lamp and red in the picture, among the dots where they were.
+    name: 'stereo-clipped',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-stereo-open'],
+      ['sound', 1.25, 0.35, 0.05, { leans: -2.4 }],
+      ['away']
+    ]
+  },
+  {
     name: 'stereo',
     page: 'tone',
     steps: [
@@ -772,7 +783,7 @@ export const SCENES = [
       ['click', '.kit-stereo-open'],
       ['widen'],
       ['slide', '[data-key="sides_from"] .kit-scrub', 49],
-      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160, leans: 1.2 }],
       ['away']
     ]
   },
@@ -785,7 +796,7 @@ export const SCENES = [
       ['widen'],
       ['click', '.kit-stereo-views .kit-option:last-child'],
       ['slide', '[data-key="sides_from"] .kit-scrub', 49],
-      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160 }],
+      ['sound', 0.3, 0.13, 0.02, { seconds: 10, guard: 160, leans: 1.2 }],
       ['away']
     ]
   },

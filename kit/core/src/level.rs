@@ -38,6 +38,13 @@ pub fn says(fraction: f64) -> String {
     }
 }
 
+/// Whether a sample is at full scale or over it, where a level meter's
+/// fraction is 1 and its lamp comes on: the one thing the kit calls a
+/// clip.
+pub fn clips(sample: f32) -> bool {
+    sample.abs() >= 1.0
+}
+
 /// The loudest sample of a block.
 pub fn peak(block: &[f32]) -> f32 {
     block.iter().fold(0.0, |m, s| m.max(s.abs()))
@@ -102,6 +109,16 @@ mod tests {
         assert!((to_fraction(db_to_gain(-30.0)) - 0.5).abs() < 1e-4);
         assert!((fraction_to_db(0.5) - -30.0).abs() < 1e-4);
         assert!((fraction_to_db(to_fraction(db_to_gain(3.2))) - 3.2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_sample_clips_where_its_meter_is_full() {
+        let under = db_to_gain(-0.01);
+        for (sample, clip) in [(0.5, false), (under, false), (1.0, true), (-1.2, true)] {
+            assert_eq!(clips(sample), clip, "{sample}");
+            assert_eq!(to_fraction(sample.abs()) >= 1.0, clip, "{sample}");
+        }
+        assert!(!clips(f32::NAN));
     }
 
     #[test]

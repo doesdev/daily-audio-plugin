@@ -231,7 +231,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 /// The feed that sends the latest of `link`'s scope while audio runs,
 /// and nothing while it does not.
 ///
-/// With it goes how alike the two sides were measured to be, and on
+/// With it goes how many samples have clipped since the first it was
+/// asked, which is when the editor opened, how alike the two sides were
+/// measured to be and which way they lean, and on
 /// every third sending, some ten times a second, how much of each
 /// pitch is on the sides, worked out here from the third of a second
 /// the scope keeps. Neither is sent for a plugin with one channel out.
@@ -242,6 +244,9 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
 pub fn signal(link: ScopeLink) -> Feed {
     let last = Cell::new(0);
     let sent = Cell::new(0usize);
+    // What had clipped before the editor opened is not news, as with a
+    // level's lamp.
+    let before = Cell::new(None);
     let samples = RefCell::new((Vec::new(), Vec::new(), Vec::new()));
     // Made when first wanted: it is a third of a megabyte.
     let spread: RefCell<Option<Spread>> = RefCell::new(None);
@@ -253,12 +258,15 @@ pub fn signal(link: ScopeLink) -> Feed {
         let link = link.borrow();
         let scope = link.as_ref()?;
         let now = scope.written();
+        let clipped = scope.clipped();
+        let from = before.get().unwrap_or(clipped);
+        before.set(Some(from));
         if now == last.replace(now) {
             return None;
         }
         let mut samples = samples.borrow_mut();
         let (input, output, apart) = &mut *samples;
-        let alike = scope.alike();
+        let alike = scope.alike().zip(scope.leans()).map(<[f32; 2]>::from);
         let turn = sent.replace(sent.get() + 1);
         let mut long = long.borrow_mut();
         let (far, wide, shares) = &mut *long;
@@ -310,6 +318,7 @@ pub fn signal(link: ScopeLink) -> Feed {
             output,
             apart,
             alike,
+            clipped.saturating_sub(from),
             shared,
             heard,
             &around,
@@ -321,6 +330,25 @@ pub fn signal(link: ScopeLink) -> Feed {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn what_has_clipped_is_counted_from_when_the_editor_opened() {
+        let scope = Arc::new(Scope::default());
+        scope.set_rate(48_000.0);
+        scope.clip(7);
+        let link: ScopeLink = Rc::new(RefCell::new(Some(scope.clone())));
+        let feed = signal(link);
+        let told = || -> Value { serde_json::from_str(&feed().expect("a message")).unwrap() };
+        assert_eq!(feed(), None, "it is asked as it opens");
+        scope.clip(2);
+        scope.push(1.0, 1.0, 0.0);
+        assert_eq!(told()["clipped"], 2);
+        scope.push(0.0, 0.0, 0.0);
+        assert_eq!(told()["clipped"], 2);
+        scope.clip(3);
+        scope.push(1.0, 1.0, 0.0);
+        assert_eq!(told()["clipped"], 5);
+    }
 
     #[test]
     fn it_sends_the_sound_while_it_moves_and_nothing_when_it_stops() {
@@ -362,6 +390,7 @@ mod tests {
         scope.push(0.0, 0.0, 0.0);
         let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
         assert_eq!(told["alike"], -1.0);
+        assert_eq!(told["leans"], 0.0);
         // And with it, on every third sending, how much of each pitch
         // is on the sides: nothing yet, there being too little sound.
         let shares = |told: &Value| told.get("spread").and_then(Value::as_array).cloned();

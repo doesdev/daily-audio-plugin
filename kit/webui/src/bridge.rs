@@ -308,7 +308,9 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// many samples of sound have ever gone by, so the page can tell
 /// which of these are new since the last it was sent. `alike` is how
 /// alike the left and the right are as the plugin measured it from
-/// every sample (`Scope::alike`), where it has two channels out, and
+/// every sample (`Scope::alike`), where it has two channels out, with
+/// how far the sound leans to the right, in dB (`Scope::leans`), and
+/// `clipped` how many samples have clipped since the editor opened.
 /// `spread`, when it is given, how much of each step of pitch is on
 /// the sides (`spread::Spread`). `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
@@ -320,7 +322,8 @@ pub fn signal(
     input: &[f32],
     output: &[f32],
     apart: &[f32],
-    alike: Option<f32>,
+    alike: Option<[f32; 2]>,
+    clipped: u64,
     spread: Option<&[i32]>,
     followed: Option<&[i32]>,
     around: &[(&str, [Vec<i32>; 2])],
@@ -339,10 +342,12 @@ pub fn signal(
         "input": whole(input),
         "output": whole(output),
         "side": whole(apart),
+        "clipped": clipped,
     });
-    if let Some(alike) = alike {
-        // To a thousandth: finer than it is read.
-        told["alike"] = json!((alike as f64 * 1000.0).round() / 1000.0);
+    if let Some(both) = alike {
+        // To a thousandth: finer than either is read.
+        let [alike, leans] = both.map(|v| json!((v as f64 * 1000.0).round() / 1000.0));
+        (told["alike"], told["leans"]) = (alike, leans);
     }
     if let Some(spread) = spread {
         told["spread"] = json!(spread);

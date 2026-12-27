@@ -65,6 +65,6 @@ pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role
 pub use runner::{
     Block, EVENTS, Event, HEARS_CHANGE, HEARS_MIX, Runner, Sample, Scale, Transport, source,
 };
-pub use scope::{Around, LONG, Levels, OnLater, SCOPE, Scope, long_for};
+pub use scope::{Around, LONG, Levels, MOST_LEANS, OnLater, SCOPE, Scope, long_for};
 pub use shared::{BEGIN, END, SET, Shared};
 pub use side::{Ask, Back, Common, Desk, Hand, Main, Others, Reach, Side};

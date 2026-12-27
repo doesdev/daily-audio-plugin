@@ -359,6 +359,7 @@ button { cursor: pointer; }
 /* ---- a level */
 
 .kit-meter {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -424,6 +425,18 @@ button { cursor: pointer; }
 .kit-zone-red { flex: 7 1 0; --z: var(--z-red); }
 .kit-zone-lamp { flex: 3 1 0; --z: var(--z-red); }
 button.kit-zone-lamp { padding: 0; border: 0; }
+
+/* How many samples have clipped, at the end of the name's own line:
+   nothing makes room for it, and there is none until there is news. */
+.kit-clipped {
+  position: absolute;
+  top: 0;
+  right: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--z-red);
+}
 .kit-meter[data-clipped] .kit-zone-lamp::before { width: 100%; }
 
 /* ---- the sheet */
@@ -2318,12 +2331,27 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 .kit-stereo-open .kit-icon { width: 16px; height: 16px; }
 
-.kit-alike-name { font-size: 12px; color: var(--g-soft); }
+/* Two lines in the height of the button before them, so the second
+   costs the glass no room. */
+.kit-alike-rows { flex: 1 1 0; min-width: 0; }
 
-.kit-alike-line {
+.kit-alike-row,
+.kit-leans-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 13px;
+  line-height: 13px;
+}
+
+.kit-alike-name,
+.kit-leans-name { flex: none; width: 32px; font-size: 12px; color: var(--g-soft); }
+
+.kit-alike-line,
+.kit-leans-line {
   position: relative;
   flex: 1 1 0;
-  height: 14px;
+  height: 13px;
 }
 
 /* From opposite at the left to the same at the right. The quarter
@@ -2339,7 +2367,17 @@ button.kit-zone-lamp { padding: 0; border: 0; }
     var(--g-line) 25%);
 }
 
-.kit-alike-middle {
+/* Neither side being the louder is a fault, so nothing is marked. */
+.kit-leans-track {
+  position: absolute;
+  inset: 6px 0 auto;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--g-line);
+}
+
+.kit-alike-middle,
+.kit-leans-middle {
   position: absolute;
   left: 50%;
   top: 2px;
@@ -2348,7 +2386,8 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background: var(--g-soft);
 }
 
-.kit-alike-dot {
+.kit-alike-dot,
+.kit-leans-dot {
   position: absolute;
   left: calc(var(--at, 0.5) * 100% - 4px);
   top: 3px;
@@ -2358,11 +2397,14 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   background: var(--g-ink);
 }
 
-.kit-alike-dot[hidden] { display: none; }
+.kit-alike-dot[hidden],
+.kit-leans-dot[hidden] { display: none; }
 
-.kit-alike-said {
+.kit-alike-said,
+.kit-leans-said {
   flex: none;
-  width: 30px;
+  width: 38px;
+  white-space: nowrap;
   text-align: right;
   font-size: 12px;
   font-weight: 500;

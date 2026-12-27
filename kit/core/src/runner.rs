@@ -5,6 +5,7 @@
 
 use crate::eq::{KEY_BAND_SETTINGS, KEY_BANDS};
 use crate::keep::{Keep, Made};
+use crate::level;
 use crate::plugin::key_rows;
 use crate::send::{self, Post};
 use crate::side::Back;
@@ -656,6 +657,8 @@ impl<P: Plugin> Runner<P> {
             }
             scope.push(mixed(&self.ins, k), mixed(&self.outs, k), apart(k))
         });
+        let clipped = |buf: &Vec<f32>| buf[..n].iter().filter(|x| level::clips(**x)).count();
+        scope.clip(self.outs.iter().map(clipped).sum::<usize>() as u64);
         if self.outs.len() == 2 {
             scope.compare((0..n).map(|k| (mixed(&self.outs, k), apart(k))));
         }
@@ -1825,6 +1828,26 @@ mod tests {
         // And then the same on both.
         runner.render(&[left.clone(), left], 48_000, 64);
         assert!(scope.alike().expect("measured") > 0.9);
+    }
+
+    #[test]
+    fn a_watched_runner_counts_every_sample_that_clips_on_each_side() {
+        // `Double` doubles: at half of full scale and over it clips.
+        let mut left = vec![0.1; 1000];
+        let mut right = vec![0.49999; 1000];
+        (left[3], left[4], left[999]) = (0.5, -0.7, 3.0);
+        right[4] = 0.6;
+        for block in [16, 64] {
+            let scope = Arc::new(Scope::default());
+            let mut runner = Runner::<Double>::new(48_000.0, 64);
+            runner.watch(scope.clone());
+            assert_eq!(scope.clipped(), 0);
+            runner.render(&[left.clone(), right.clone()], 1000, block);
+            assert_eq!(scope.clipped(), 4, "in blocks of {block}");
+            // And on from there.
+            runner.render(&[left.clone(), right.clone()], 1000, block);
+            assert_eq!(scope.clipped(), 8, "in blocks of {block}");
+        }
     }
 
     #[test]

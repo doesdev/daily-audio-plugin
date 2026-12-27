@@ -22,7 +22,7 @@ While a dot is held it turns purple with its shape filled in, and a pill over it
 
 ### The column beside the picture
 
-A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. Alike says how alike the left and the right are. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
+A band can work on the middle of the sound or on its sides, so the column shows the sound as those two halves. **Both**, **Mid** and **Side** choose what is heard. **Alike** says how alike the left and the right are, and **Leans** which of the two is louder and by how much. Each half has a bar, as long as that half is loud going out, with a tick where it came in. Under them are the levels in and out, and two small numbers to drag: Output and Balance.
 
 The arrow above the column puts it away, and the picture takes its width; the levels in and out stay as two thin bars. Press it again to bring the column back.
 

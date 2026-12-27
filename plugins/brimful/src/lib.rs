@@ -289,6 +289,7 @@ impl Plugin for Brimful {
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
+        ("/told.js", "text/javascript", include_str!("../ui/told.js")),
     ];
 
     fn new() -> Self {

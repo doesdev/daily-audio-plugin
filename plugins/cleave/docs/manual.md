@@ -23,7 +23,7 @@ The even numbers are drawn in ink and the odd ones soft, so the two kinds read a
 
 ![No note: the combs dashed, nothing cut](images/no-note.png)
 
-Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it.
+Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 The glass is also a control: drag it across for Split and up for Valve. Double-click it to put both back.
 
@@ -135,7 +135,7 @@ None of this filters the sound itself or makes it late: it changes only what the
 
 **Balance** weighs the middle against the sides, from -100 to 100%. Below 0% the sides are turned down, to nothing at -100%, which brings the two halves back towards the middle; above, the middle is.
 
-Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it. A note cut all the way reads near 0: the two sides share nothing but the colours.
+Under the Listen buttons a line shows how alike the left and the right are, from -1 to +1, with the number beside it. A note cut all the way reads near 0: the two sides share nothing but the colours. Under it **Leans** says which side is louder and by how much, over the same third of a second: L 2.0 is the left by 2 dB. The ends of its line are 12 dB, and the number goes on past them.
 
 The round button before that line opens the Stereo sheet: left against right, **Alike**, the peak levels of the **Middle** and the **Sides**, and **Mono**, which plays the middle alone.
 

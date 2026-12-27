@@ -24,7 +24,7 @@ With a long Settle the window stretches to it, and a single hit's lean is drawn 
 
 ![Settle at two seconds: one strike, still leaning at the end](images/settled.png)
 
-Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. The Inrush meter in the sheet shows how far the core is leaned right now, on the picture's own scale.
+Beside the picture, **In** and **Out** are the levels before and after: each number is the peak, and the segments under it break at -24, -12, -6, -3 and 0 dB. The last segment lights if the level clips, and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back. The Inrush meter in the sheet shows how far the core is leaned right now, on the picture's own scale.
 
 ### Setting things
 
