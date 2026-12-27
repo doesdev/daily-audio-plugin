@@ -52,6 +52,7 @@ mod transient_ongoing;
 mod transient_reference;
 mod transient_split;
 mod tube;
+mod two_lengths;
 mod valve_loop;
 mod wait;
 
@@ -101,6 +102,7 @@ pub use transient_split::{TransientKey, TransientParts, TransientSplit};
 pub use tube::{
     PENTODE, PLAYING_TURNS, RENDERING_TURNS, STRAPPED, TRIODE, Tube, TubeShape, tube_curve,
 };
+pub use two_lengths::{Length, TwoLengths};
 pub use valve_loop::{
     CONDUCTS, DEEPEST, EMISSION_KNEE, HISS, LEAST_Q, ValveLoop, follows_in, held_under, loop_gain,
     tank_q,
