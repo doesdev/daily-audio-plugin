@@ -259,6 +259,16 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **What it is not.** The bands work on both sides alike: the middle and the sides are not matched apart. The reference is a sound that is played, and not a file dropped on it. It matches how loud each pitch is on average and not how that moves.
 
+## Bands that turn only what stands out
+
+A band that follows the level goes by all it hears and moves as one: a note that rings takes everything round it down with it. With `EqDynamic::stands` it goes by each pitch in it by itself. `kit_dsp::EqStands` does it, after `Eq`, which plays such a band only as it is set.
+
+It works in frames of two lengths at once (`TwoLengths`): 85 ms under 1 kHz, where notes stand close, and 21 over it, where things are quick. In each, a pitch is turned as far as two things say together: how far its level is past the threshold, over the band's reach, and how far it stands out from the half octave either side of it, from nothing at 10 dB to all of it at 16. What is round it is a mean of levels and not of powers, so two notes a third apart at 200 Hz do not hide one another. The gain at each pitch is the band's own curve at the end of its range, so a bell still turns its middle most, and each pitch comes and goes at the band's attack and release, a frame at a time: nothing is quicker than the 21 ms a quarter of a long frame is, or the 5 of a short.
+
+Measured at 48 kHz with a band asked for 12 dB: a steady note comes down 11.99 at 300 Hz, 1 kHz and 3 kHz, one that slides an octave a second 11.8, one that wobbles half a semitone either way 12.0, and each of two notes side by side 11.5 at least. Loud white noise 40 dB over the threshold, with nothing standing out of it, is a tenth of a dB down and otherwise as it was to 20 dB; the same band going by its level as a whole takes that noise down with the note. It is 4,592 samples late, 96 ms, and 104 at 44.1 and 88.2 kHz, on top of what linear phase takes, and only while a band is set so. One such band costs 1.8% of a core and twenty-four 4.7%, and the slowest block of 64 takes 8% of its time with one and 28% with all of them.
+
+It hears the band's own sound and not a key, and what is loud and not what is quiet. What it changes cannot be heard alone, only the sound round it. A hit low down that is loud enough to stand out is turned over the whole of its frame, so some of the turn comes before it.
+
 ## A gain worked out from the bands
 
 Match holds the level out to the level in by measuring both, so it is right for the sound that is playing, late by as long as it listens, and moves with the song. **Auto gain** (`kit::auto_gain`, `kit_dsp::EqMakeUp`) is the other way: how much louder a set of bands makes a sound that is as loud at each pitch as music is on average, worked out from their curves, and taken back at once. It is one number that changes only when a band does.
@@ -289,7 +299,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 
 - **The steepest cut at the very top**: a 96 dB an octave high cut is within half a dB in its first 20 dB put up to 18 kHz at 44.1 kHz, and a dB put at 19.5 kHz. Everything else is no longer under on this count.
 - **Phase**: linear phase fits the smallest buffers to 680 ms at 48 kHz and 340 ms at 96 kHz, where Pro-Q 4 goes to 1.5 s. Bands that follow the level are linear in it only with a long filter each, only where the parts allow, and half a dB out on their sides at a range of 12. And no phase that matches an analog equaliser's (Pro-Q's Natural Phase, Kirchhoff's Analog), and none mixed between the two.
-- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. No learning a threshold from the sound. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. And nothing like Pro-Q 4's bands that work on single pitches inside a band.
+- **Dynamic bands**: bells, shelves and tilts only. Hearing ahead only in linear phase, where it is free. One threshold a band, moving either over it or under it, where Kirchhoff-EQ has both at once. No learning a threshold from the sound. The section that puts the top right is worked out for the band as set, not as moved, so a band moved far near the top is out there by what that section would have changed, a few tenths of a dB at most. Bands that turn only what stands out are late by a tenth of a second, take no key, and have no say in how narrow what they turn is, where Pro-Q 4 has a density for its own.
 - **Slopes**: cuts in steps of 6 dB an octave to 96 and then a wall; shelves at 6 or 12, the second with a width of its own. The leaders have any slope between, and steeper ones on every shape.
 - **Shapes**: no flat topped bell, no bell whose width follows its gain, no models of old equalisers. A straight tilt does not follow the level.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.

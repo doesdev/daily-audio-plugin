@@ -26,8 +26,10 @@ use std::f64::consts::PI;
 
 mod linear;
 mod make_up;
+mod stands;
 use linear::Linear;
 pub use make_up::EqMakeUp;
+pub use stands::EqStands;
 
 /// The most bands an equaliser has.
 pub const MOST_EQ_BANDS: usize = 24;
@@ -204,6 +206,12 @@ pub struct EqDynamic {
     /// that may not runs as a filter after, and leaves the filter
     /// for one that may.
     pub linear: bool,
+    /// Turns only the pitches in it that stand out from what is round
+    /// them, each by its own level, and leaves the rest as it is.
+    /// `EqStands` does that, after `Eq`, which plays such a band as it is
+    /// set. It hears itself, whatever `keyed` says, and what is loud,
+    /// whatever `below` says.
+    pub stands: bool,
 }
 
 impl Default for EqDynamic {
@@ -220,6 +228,7 @@ impl Default for EqDynamic {
             listen_hz: None,
             ahead_ms: 0.0,
             linear: true,
+            stands: false,
         }
     }
 }
@@ -286,6 +295,7 @@ impl EqBand {
                 listen_hz: None,
                 ahead_ms,
                 linear: true,
+                stands: false,
             }),
         }
     }
@@ -332,6 +342,12 @@ impl EqBand {
             _ => self.slope,
         };
         Self { slope, ..self }
+    }
+
+    /// Whether the band is one for `EqStands`: it follows the level a
+    /// pitch at a time, and is of a shape that can.
+    pub fn stands(&self) -> bool {
+        self.dynamic.is_some_and(|set| set.stands) && swings(self)
     }
 
     fn is_straight(&self) -> bool {
@@ -1353,6 +1369,7 @@ impl Swing {
                 listen_hz: None,
                 ahead_ms: 0.0,
                 linear: true,
+                stands: false,
             },
             now: [THROUGH; STEPS],
             mid: [THROUGH; STEPS],
@@ -2066,6 +2083,12 @@ impl Eq {
         let Some(lane) = self.lanes.get_mut(index) else {
             return;
         };
+        // One that goes by what stands out is here only as it was set.
+        let still = EqBand {
+            dynamic: None,
+            ..*band
+        };
+        let band = if band.stands() { &still } else { band };
         if lane.asked == *band {
             return;
         }
@@ -2453,6 +2476,7 @@ mod tests {
                 listen_hz: None,
                 ahead_ms: 10.0,
                 linear: true,
+                stands: false,
             })
         );
         // Off, it is a band that is not there, whatever else it says.

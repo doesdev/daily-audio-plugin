@@ -23,8 +23,8 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import {
-  EQ_STRAIGHT, EQ_WALL, alikeOf, clips, eqCurve, eqLive, eqMoved, leansOf,
-  plainOf, sidesOf
+  EQ_STRAIGHT, EQ_WALL, alikeOf, clips, eqCurve, eqDb, eqLive, eqMoved,
+  leansOf, plainOf, sidesOf
 } from '../kit/ui/kit.js'
 import { eachAlone } from './lib/browser.js'
 import { ROOT, exampleOf, pluginDir } from './lib/plugins.js'
@@ -336,12 +336,21 @@ const NOTES = [
 ]
 const PITCHES = Array.from({ length: 160 }, (_, i) =>
   20 * Math.pow(1000, (i + 0.5) / 160))
+const goesUnder = (hz) => -43 - 5 * Math.abs(Math.log2(hz / 70)) ** 0.9 +
+  2.5 * Math.sin(hz ** 0.45 * 5) + 1.5 * Math.sin(hz ** 0.3 * 23)
 const goesIn = (hz) => {
   const wide = 3.5 * Math.max(1, hz / 200)
-  const under = -43 - 5 * Math.abs(Math.log2(hz / 70)) ** 0.9 +
-    2.5 * Math.sin(hz ** 0.45 * 5) + 1.5 * Math.sin(hz ** 0.3 * 23)
-  return Math.max(under, ...NOTES.map(([at, db]) =>
+  return Math.max(goesUnder(hz), ...NOTES.map(([at, db]) =>
     db - 6 * ((hz - at) / wide) ** 2))
+}
+// What bands that go by what stands out take from it at a pitch: as much
+// as each has moved by, where a note is clear of what is under it.
+const standsBy = (bands, hz) => {
+  const clear = Math.min(1, Math.max(0, (goesIn(hz) - goesUnder(hz)) / 6))
+  return bands.reduce((all, { stands, moved, ...band }) => all + (stands
+    ? clear * (eqDb({ ...band, gain: band.gain + moved }, hz) -
+        eqDb(band, hz))
+    : 0), 0)
 }
 // What is on the sidechain, where there is something: another take of
 // it, louder, with more under it and over it and less between.
@@ -361,11 +370,15 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
       const follows = plain(`${key}follows`) === 1
       const at = meters.findIndex((row) => row.key === `${key}moved`)
       const shape = plain(`${key}shape`)
+      const stands = follows && plain(`${key}stands`) === 1
+      const moved = follows ? eqMoved(levels[at]) : 0
       return {
+        stands,
+        moved,
         on: plain(`${key}on`) === 1,
         shape,
         hz: plain(`${key}hz`),
-        gain: plain(`${key}gain`) + (follows ? eqMoved(levels[at]) : 0),
+        gain: plain(`${key}gain`) + (stands ? 0 : moved),
         q: plain(`${key}q`),
         slope: plain(`${key}wall`) === 1 && [3, 4].includes(shape)
           ? EQ_WALL
@@ -381,7 +394,8 @@ export const soundAround = ({ params, meters, values, levels }, keyed) => {
     .filter(([, bands]) => bands.length)
   return Object.fromEntries(sets.map(([set, bands]) => [set, [
     PITCHES.map((hz) => tenths(goesIn(hz))),
-    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz))),
+    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz) +
+      standsBy(eqLive(bands), hz))),
     ...(keyed && set === 'eq'
       ? [PITCHES.map((hz) => tenths(goesOver(hz)))]
       : [])

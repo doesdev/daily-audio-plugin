@@ -4,6 +4,9 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **A band that turns down only what stands out:** with **Stands out** on, a band that follows the level listens to each pitch in it by itself, and turns only those that stand clear of what is round them, so a ringing note comes down and the sound it rings in stays. It is about 100 ms late while any band is set so, and the header says so.
+- **Where a key comes from is shown with Key on:** the list of senders at the foot of an equaliser is there for a band that listens to the sidechain and not for one that does not, so the foot has room for what it says.
+- **For a plugin with bands:** `kit_dsp::EqStands`, run after `Eq`, is what turns what stands out, and `kit::eq_stands` its switch for each band.
 - **Auto gain for an equaliser:** it turns the sound back by as much as the bands make it louder or quieter, worked out from the bands and not from the sound, so it is there at once and never moves while the song plays. Its button says how much that is. Match, which measures, can be on with it. `kit::auto_gain` and `kit_dsp::EqMakeUp` are it for a plugin with bands.
 - **A wall for a cut:** a low or high cut in Kit EQ can be a **Wall**, where all that is three semitones past it is over 90 dB down, whatever its slope says. It rings at its pitch, and the foot says for how long. In linear phase it is as steep as the length has room for.
 - **A tilt that is one straight line:** **Straight line** makes a tilt the same number of dB for every octave, from the bottom of hearing to the top. The foot says how many.

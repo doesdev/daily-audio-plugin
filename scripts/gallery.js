@@ -295,6 +295,12 @@ export const EQ_PARAMS = [
       short: 'Width'
     }
   ]).flat(),
+  ...Array.from({ length: 8 }, (_, n) => ({
+    ...list(1340 + n, `eq${n + 1}_stands`, `Band ${n + 1} stands out`,
+      ['Off', 'On'], 'This band turns only the pitches in it that stand ' +
+      'out from what is round them'),
+    short: 'Stands out'
+  })),
   list(1330, 'auto_gain', 'Auto gain', ['Off', 'On'],
     'Turns the sound by as much as the bands make it louder or quieter, ' +
     'worked out from the bands as they are set'),
@@ -832,7 +838,7 @@ export const SCENES = [
   // width of its own, each with what is said of it.
   ...[['eq-wall', 1], ['eq-straight', 2], ['eq-shelf', 5]].map(([name, n]) => ({
     name,
-    page: 'eq',
+    page: 'gained',
     size: EQ_SIZE,
     steps: [
       ['set', 'auto_gain', 1],
@@ -851,6 +857,24 @@ export const SCENES = [
       ['away']
     ]
   })),
+  {
+    // One that turns only what stands out in it: its curve stays, and the
+    // pitches it has turned stand under their dashes.
+    name: 'eq-stands',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq4_hz', 900],
+      ['set', 'eq4_q', 0.5],
+      ['set', 'eq4_place', 0],
+      ['set', 'eq4_stands', 1],
+      ['click', '.kit-eq-row .kit-eq-select'],
+      ['click', { sel: '.kit-eq-list button[role=option]', text: '3' }],
+      ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
   {
     name: 'eq-settings',
     page: 'eq',

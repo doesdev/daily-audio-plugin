@@ -3849,6 +3849,8 @@ div.kit-others {
   font-size: calc(var(--num) * 0.54);
   white-space: nowrap;
 }
+/* A band that goes by what stands out in it hears itself, and no key. */
+.kit-eq-foot-level > [data-away='true'] { display: none; }
 /* What a wall or a straight line comes to, beside its switch. */
 .kit-eq-comes { color: var(--soft); white-space: nowrap; }
 .kit-eq-gain { font-variant-numeric: tabular-nums; }
@@ -3886,6 +3888,13 @@ div.kit-others {
 /* What a control is and does is said first; the band's switches stand
    at the end of the foot, as on the board. */
 .kit-eq-foot { order: 2; }
+/* How a band follows the level is up to five switches in a row: closer, as
+   a foot with the kit's follow pills is. */
+.kit-foot:has(.kit-eq-foot-level:not([hidden])),
+.kit-foot:has(.kit-eq-foot-level:not([hidden])) .kit-eq-foot,
+.kit-foot .kit-eq-foot-level { gap: 10px; }
+.kit-foot:has(.kit-eq-foot-level:not([hidden]))
+  .kit-option:not(.kit-follow) { padding: 0 15px; }
 .kit-chooser .kit-unit { font-size: 14px; font-weight: 400; letter-spacing: 0; }
 .kit-eq-phase { min-width: 0; flex: 0 1 auto; }
 .kit-eq-phase span { overflow: hidden; text-overflow: ellipsis; }

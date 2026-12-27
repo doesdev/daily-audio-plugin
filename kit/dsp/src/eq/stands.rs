@@ -1,0 +1,786 @@
+//! Bands that turn only what stands out: a frame at a time, each pitch
+//! in the band goes by its own level and not by the band's as a whole, so
+//! a ringing note is turned down and what lies either side of it is left.
+//! `Eq` runs a band whose level is followed as one gain over its whole
+//! curve; one with `EqDynamic::stands` it leaves as it was set, and gives
+//! to this, which comes after it.
+//!
+//! It is made on `TwoLengths`: long frames under a border, where notes
+//! stand close together, and short ones over it, where things are quick.
+//! That is what makes it late, and only while a plugin has such a band.
+
+use super::{EQ_GAIN, EqBand, MOST_EQ_BANDS, Place, analog_db};
+use crate::{Length, Spectra, TwoLengths};
+
+// The two lengths, in ms, and where they part, in Hz: at 48 kHz a bin is
+// 12 Hz wide under it and 47 over, a third of a semitone and as much at
+// the border.
+const LENGTHS_MS: (f32, f32) = (85.0, 21.0);
+const BORDER: f32 = 1000.0;
+// How far either side of a pitch is what it stands out from, as a ratio:
+// half an octave.
+const ROUND: f64 = std::f64::consts::SQRT_2;
+// How many dB over that a pitch has to be before any of it is taken, and
+// where it counts as standing out whole. Noise in one frame has peaks as
+// much as ten dB over its middle, and a note stands twenty and more.
+const STANDS: (f64, f64) = (10.0, 16.0);
+// How many bins the top of a steady tone is wide, in the window the
+// frames have: what is turned is turned that far either side.
+const TOP: usize = 2;
+// Where a band would turn a pitch by less than this at most, in dB, it is
+// not looked at.
+const LEAST_DB: f32 = 0.05;
+// And the least that what is round it is, in bins.
+const LEAST_ROUND: usize = 8;
+const SILENT: f64 = 1e-14;
+// From a natural logarithm of a power to dB, and three times one.
+const IN_DB: f64 = 10.0 / std::f64::consts::LN_10;
+const THREE_DB: f64 = 4.771_212_547;
+
+// What the sound as a whole is read over, in ms.
+const WHOLE_MS: f64 = 100.0;
+
+// What a band asks for, once it does: how it was set, and its place in
+// each lane's columns.
+#[derive(Debug, Clone, Copy)]
+struct Asks {
+    band: EqBand,
+    on: bool,
+    // How much of its columns is worked out for the band as it is now,
+    // and whether it has moved again since that was begun.
+    done: usize,
+    again: bool,
+}
+
+// How many pitches of a moved band are worked out for each sample: the
+// whole of one in some 7 ms, and nothing any buffer notices.
+const A_SAMPLE: usize = 2;
+
+// One length of frame, and what each band has done in it.
+struct Lane {
+    // The bins that are this lane's to look at, from the bottom.
+    bins: usize,
+    // How many Hz from one to the next.
+    wide: f64,
+    // For each, the first and one past the last of what is round it.
+    round: Vec<(usize, usize)>,
+    // What makes the power in three bins come to a tone's own, in dB, with what
+    // the parting of the two lengths took from it put back.
+    scale: Vec<f64>,
+    // From one frame to the next, in ms.
+    step_ms: f64,
+    // How far each band has turned each bin, 0 to 1, and by how many dB
+    // it turns it there at most. A band after another.
+    depth: Vec<f32>,
+    range: Vec<f32>,
+    // The most any bin is turned now, by band, in dB.
+    moved: [f32; MOST_EQ_BANDS],
+    power: Vec<f64>,
+    // The same as levels, summed from the bottom: how loud it is round a
+    // bin is two of them. Levels and not powers, so that another note near
+    // by is a few bins among many and does not hide this one.
+    sums: Vec<f64>,
+    // How loud each bin is, in dB, and how far it stands out, 0 to 1: the
+    // same for every band on a part, so worked out once for each part.
+    level: Vec<f32>,
+    out: Vec<f32>,
+    // What each bin asks for, and where in the columns each band does
+    // anything at all.
+    wants: Vec<f32>,
+    reach: [(usize, usize); MOST_EQ_BANDS],
+    // What each part of the sound is turned by, in dB, bin by bin.
+    turns: [Vec<f32>; 5],
+}
+
+const PLACES: [Place; 5] = [
+    Place::Stereo,
+    Place::Left,
+    Place::Right,
+    Place::Mid,
+    Place::Side,
+];
+
+impl Lane {
+    fn new(rate: f64, two: &TwoLengths, length: Length) -> Self {
+        let size = two.frames(length).size();
+        let wide = rate / size as f64;
+        // Past an octave over the border there is nothing in the long.
+        let bins = match length {
+            Length::Long => ((2.0 * BORDER as f64 / wide) as usize).min(size / 2 + 1),
+            Length::Short => size / 2 + 1,
+        };
+        let round = (0..bins)
+            .map(|k| {
+                let far = |to: f64| (k as f64 * to).round() as usize;
+                let from = far(1.0 / ROUND).min(k.saturating_sub(LEAST_ROUND));
+                (from, far(ROUND).max(k + LEAST_ROUND).min(bins - 1) + 1)
+            })
+            .collect();
+        let scale = (0..bins)
+            .map(|k| {
+                let share = two.share(length, k as f64 * wide).abs().max(0.25);
+                10.0 * (8.0 / (size as f64 * size as f64 * share * share)).log10()
+            })
+            .collect();
+        Self {
+            bins,
+            wide,
+            round,
+            scale,
+            step_ms: 1000.0 * two.frames(length).step() as f64 / rate,
+            depth: vec![0.0; bins * MOST_EQ_BANDS],
+            range: vec![0.0; bins * MOST_EQ_BANDS],
+            moved: [0.0; MOST_EQ_BANDS],
+            power: vec![0.0; bins],
+            sums: vec![0.0; bins + 1],
+            level: vec![0.0; bins],
+            out: vec![0.0; bins],
+            wants: vec![0.0; bins],
+            reach: [(0, 0); MOST_EQ_BANDS],
+            turns: std::array::from_fn(|_| vec![0.0; bins]),
+        }
+    }
+
+    // By how much band `n` turns each pitch at the end of its range: what
+    // it would do set there, less what it does as it is set.
+    fn ranged(&mut self, n: usize, band: &EqBand, bins: std::ops::Range<usize>) {
+        let far = band.dynamic.map_or(0.0, |d| d.range_db);
+        let still = EqBand {
+            dynamic: None,
+            ..*band
+        };
+        let moved = EqBand {
+            gain_db: (band.gain_db + far).clamp(-EQ_GAIN, EQ_GAIN),
+            ..still
+        };
+        for k in bins {
+            let hz = (k as f64 * self.wide).max(1.0);
+            let by = (analog_db(&moved, hz) - analog_db(&still, hz)) as f32;
+            let was = std::mem::replace(&mut self.range[n * self.bins + k], by);
+            if by.abs() >= LEAST_DB || was.abs() >= LEAST_DB {
+                let reach = &mut self.reach[n];
+                *reach = match reach.0 == reach.1 {
+                    true => (k, k + 1),
+                    false => (reach.0.min(k), reach.1.max(k + 1)),
+                };
+            }
+        }
+    }
+
+    // Where band `n` does anything, once all of it is worked out: only as
+    // far as it now reaches, and nothing left behind where it was.
+    fn gather(&mut self, n: usize) {
+        let column = n * self.bins..(n + 1) * self.bins;
+        let acts = |by: &f32| by.abs() >= LEAST_DB;
+        let range = &self.range[column.clone()];
+        let first = range.iter().position(acts).unwrap_or(0);
+        let last = range.iter().rposition(acts).map_or(first, |k| k + 1);
+        self.reach[n] = (first, last);
+        let depth = &mut self.depth[column];
+        depth[..first].fill(0.0);
+        depth[last..].fill(0.0);
+    }
+
+    fn change(&mut self, asks: &[Asks; MOST_EQ_BANDS], whole: f64, spectra: Spectra) {
+        let ((ar, ai), (br, bi)) = (spectra.first, spectra.second);
+        self.turns.iter_mut().for_each(|t| t.fill(0.0));
+        let mut used = [false; 5];
+        for (p, place) in PLACES.into_iter().enumerate() {
+            let on = |ask: &Asks| ask.on && ask.band.place == place;
+            if !asks.iter().any(on) {
+                continue;
+            }
+            used[p] = true;
+            self.measure(place, (ar, ai), (br, bi));
+            for (n, ask) in asks.iter().enumerate().filter(|(_, ask)| on(ask)) {
+                self.band(n, p, &ask.band, whole);
+            }
+        }
+        if used.contains(&true) {
+            for k in 0..self.bins {
+                let gain = |p: usize| match self.turns[p][k] {
+                    0.0 => 1.0,
+                    db => (db as f64 * std::f64::consts::LN_10 / 20.0).exp(),
+                };
+                let (left, right) = (gain(0) * gain(1), gain(0) * gain(2));
+                let (mid, side) = (gain(3), gain(4));
+                // Half the sum and half the difference, each turned, and
+                // put together again.
+                let (same, cross) = (0.5 * (mid + side), 0.5 * (mid - side));
+                for (a, b) in [(&mut ar[k], &mut br[k]), (&mut ai[k], &mut bi[k])] {
+                    let (l, r) = (*a * left, *b * right);
+                    (*a, *b) = (same * l + cross * r, cross * l + same * r);
+                }
+            }
+        }
+    }
+
+    // The power at each bin of one part of the sound, and its sums.
+    fn measure(&mut self, place: Place, (ar, ai): (&[f64], &[f64]), (br, bi): (&[f64], &[f64])) {
+        for k in 0..self.bins {
+            let of = |re: f64, im: f64| re * re + im * im;
+            self.power[k] = match place {
+                Place::Stereo => of(ar[k], ai[k]).max(of(br[k], bi[k])),
+                Place::Left => of(ar[k], ai[k]),
+                Place::Right => of(br[k], bi[k]),
+                Place::Mid => 0.25 * of(ar[k] + br[k], ai[k] + bi[k]),
+                Place::Side => 0.25 * of(ar[k] - br[k], ai[k] - bi[k]),
+            };
+            self.sums[k + 1] = self.sums[k] + self.power[k].max(SILENT).ln();
+        }
+        for k in 0..self.bins {
+            let near = k.saturating_sub(1)..(k + 2).min(self.bins);
+            let here = self.power[near].iter().sum::<f64>().max(SILENT).ln();
+            self.level[k] = (IN_DB * here + self.scale[k]) as f32;
+            let (from, to) = self.round[k];
+            let (low, high) = (k.saturating_sub(TOP), (k + TOP + 1).min(self.bins));
+            let others = (to - from).saturating_sub(high - low).max(1);
+            let sum = |from: usize, to: usize| self.sums[to] - self.sums[from];
+            let round = (sum(from, to) - sum(low, high)) / others as f64;
+            // Three bins of what is round it against the three here.
+            let out = IN_DB * (here - round) - THREE_DB;
+            self.out[k] = ((out - STANDS.0) / (STANDS.1 - STANDS.0)).clamp(0.0, 1.0) as f32;
+        }
+    }
+
+    // How far band `n` is to turn each bin of what was measured, moved
+    // towards at its own pace, and added to what its part is turned by.
+    fn band(&mut self, n: usize, p: usize, band: &EqBand, whole: f64) {
+        let Some(set) = band.dynamic else { return };
+        let bins = self.bins;
+        let threshold = set.threshold_db as f64 + if set.relative { whole } else { 0.0 };
+        // As far as its level is past the threshold, and as far as it
+        // stands out. A bin either side of the band is looked at with it,
+        // since the whole top of a tone goes together.
+        let (first, last) = self.reach[n];
+        let looked = first.saturating_sub(TOP)..(last + TOP).min(bins);
+        let reach = 1.0 / set.reach_db.max(0.1);
+        let threshold = threshold as f32;
+        for k in looked {
+            let over = ((self.level[k] - threshold) * reach).clamp(0.0, 1.0);
+            self.wants[k] = over * self.out[k];
+        }
+        let pace = |ms: f32| 1.0 - (-self.step_ms / ms.max(0.1) as f64).exp();
+        let (up, down) = (pace(set.attack_ms) as f32, pace(set.release_ms) as f32);
+        let mut most = 0.0f32;
+        for k in first..last {
+            let near = k.saturating_sub(TOP)..(k + TOP + 1).min(bins);
+            let want = self.wants[near].iter().fold(0.0, |a: f32, b| a.max(*b));
+            let depth = &mut self.depth[n * bins + k];
+            *depth += (want - *depth) * if want > *depth { up } else { down };
+            let db = *depth * self.range[n * bins + k];
+            self.turns[p][k] += db;
+            if db.abs() > most.abs() {
+                most = db;
+            }
+        }
+        self.moved[n] = most;
+    }
+}
+
+/// The bands of an equaliser that turn only what stands out in them, run
+/// after `Eq`, which has left them as they were set.
+pub struct EqStands {
+    two: TwoLengths,
+    long: Lane,
+    short: Lane,
+    asks: Box<[Asks; MOST_EQ_BANDS]>,
+    whole: f64,
+    quick: f64,
+    // Whether any band has moved and is still being worked out.
+    moving: bool,
+}
+
+impl EqStands {
+    /// Allocates.
+    pub fn new(rate: f32) -> Self {
+        let two = TwoLengths::new(rate, LENGTHS_MS, BORDER);
+        Self {
+            long: Lane::new(rate as f64, &two, Length::Long),
+            short: Lane::new(rate as f64, &two, Length::Short),
+            two,
+            asks: Box::new(
+                [Asks {
+                    band: EqBand::default(),
+                    on: false,
+                    done: 0,
+                    again: false,
+                }; MOST_EQ_BANDS],
+            ),
+            whole: 0.0,
+            quick: 1.0 - (-1000.0 / (WHOLE_MS * rate as f64)).exp(),
+            moving: false,
+        }
+    }
+
+    /// How late the sound comes out, in samples, whether or not a band
+    /// asks for anything.
+    pub fn latency(&self) -> usize {
+        self.two.delay()
+    }
+
+    pub fn reset(&mut self) {
+        self.two.reset();
+        self.whole = 0.0;
+        for lane in [&mut self.long, &mut self.short] {
+            lane.depth.fill(0.0);
+            lane.moved = [0.0; MOST_EQ_BANDS];
+        }
+    }
+
+    /// Band `index`, as it is given to `Eq`. One that does not go by what
+    /// stands out is nothing here.
+    pub fn set(&mut self, index: usize, band: &EqBand) {
+        let Some(ask) = self.asks.get_mut(index) else {
+            return;
+        };
+        let on = band.on && band.stands();
+        if !on && !ask.on || on && ask.on && ask.band == *band {
+            return;
+        }
+        // One moved while its last move is still being worked out is seen
+        // to the end and gone over again, or a band moved every block
+        // would never have its top looked at.
+        let all = self.long.bins + self.short.bins;
+        let midway = on && ask.on && ask.done < all;
+        let came = on != ask.on;
+        *ask = Asks {
+            band: *band,
+            on,
+            done: if midway { ask.done } else { 0 },
+            again: midway,
+        };
+        self.moving = true;
+        if came {
+            for lane in [&mut self.long, &mut self.short] {
+                let column = index * lane.bins..(index + 1) * lane.bins;
+                lane.depth[column.clone()].fill(0.0);
+                lane.range[column].fill(0.0);
+                lane.reach[index] = (0, 0);
+                lane.moved[index] = 0.0;
+            }
+        }
+    }
+
+    /// Every band as it is set, now and not over the next few samples:
+    /// for when the sound has not begun.
+    pub fn settle(&mut self) {
+        while self.moving {
+            self.work_out(usize::MAX);
+        }
+    }
+
+    // Up to `most` pitches more of the first band that has moved.
+    fn work_out(&mut self, most: usize) {
+        let (long, short) = (self.long.bins, self.short.bins);
+        let all = long + short;
+        let waits = |ask: &Asks| ask.on && ask.done < all;
+        let Some(n) = self.asks.iter().position(waits) else {
+            self.moving = false;
+            return;
+        };
+        let ask = &mut self.asks[n];
+        let (from, to) = (ask.done, ask.done.saturating_add(most).min(all));
+        self.long.ranged(n, &ask.band, from.min(long)..to.min(long));
+        self.short
+            .ranged(n, &ask.band, from.max(long) - long..to.max(long) - long);
+        ask.done = to;
+        if to == all {
+            if std::mem::take(&mut ask.again) {
+                ask.done = 0;
+            } else {
+                self.long.gather(n);
+                self.short.gather(n);
+            }
+        }
+    }
+
+    /// How far band `index` turns the pitch it turns most, in dB.
+    pub fn moved_db(&self, index: usize) -> f32 {
+        let of = |lane: &Lane| lane.moved.get(index).copied().unwrap_or(0.0);
+        let (long, short) = (of(&self.long), of(&self.short));
+        if long.abs() > short.abs() {
+            long
+        } else {
+            short
+        }
+    }
+
+    #[inline]
+    pub fn next(&mut self, left: f32, right: f32) -> (f32, f32) {
+        if self.moving {
+            self.work_out(A_SAMPLE);
+        }
+        let power = (left * left).max(right * right) as f64;
+        self.whole += (power - self.whole) * self.quick;
+        let whole = 10.0 * (2.0 * self.whole).max(SILENT).log10();
+        let Self {
+            two,
+            long,
+            short,
+            asks,
+            ..
+        } = self;
+        let (left, right) = two.next(left, right, &mut |length, spectra| match length {
+            Length::Long => long.change(asks, whole, spectra),
+            Length::Short => short.change(asks, whole, spectra),
+        });
+        (left as f32, right as f32)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{EqDynamic, Shape};
+    use super::*;
+
+    const RATE: f32 = 48_000.0;
+
+    // A bell over a good part of the middle, taking 12 dB from what
+    // stands out in it.
+    fn bell(hz: f32) -> EqBand {
+        EqBand {
+            on: true,
+            hz,
+            q: 0.7,
+            dynamic: Some(EqDynamic {
+                threshold_db: -50.0,
+                range_db: -12.0,
+                reach_db: 6.0,
+                attack_ms: 5.0,
+                release_ms: 100.0,
+                stands: true,
+                ..EqDynamic::default()
+            }),
+            ..EqBand::default()
+        }
+    }
+
+    fn noise(n: usize) -> impl Iterator<Item = f32> {
+        let mut x = 0x9e37_79b9u32;
+        (0..n).map(move |_| {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x as f32 / u32::MAX as f32 * 2.0 - 1.0
+        })
+    }
+
+    fn tone(hz: f32, size: f32, n: usize) -> Vec<f32> {
+        let turn = std::f64::consts::TAU * hz as f64 / RATE as f64;
+        (0..n)
+            .map(|i| size * (i as f64 * turn).sin() as f32)
+            .collect()
+    }
+
+    // How loud `x` is at `hz`, over its last half.
+    fn at(x: &[f32], hz: f32) -> f32 {
+        let from = x.len() / 2;
+        let n = (x.len() - from) as f64;
+        let turn = std::f64::consts::TAU * hz as f64 / RATE as f64;
+        let (re, im) = x[from..]
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(re, im), (i, x)| {
+                let window = 1.0 - (std::f64::consts::TAU * i as f64 / n).cos();
+                let (sin, cos) = (i as f64 * turn).sin_cos();
+                (re + *x as f64 * window * cos, im + *x as f64 * window * sin)
+            });
+        20.0 * (2.0 * re.hypot(im) / n).max(1e-9).log10() as f32
+    }
+
+    fn rms_db(x: &[f32]) -> f32 {
+        let from = x.len() / 2;
+        10.0 * (x[from..].iter().map(|x| x * x).sum::<f32>() / (x.len() - from) as f32).log10()
+    }
+
+    fn through(bands: &[EqBand], sound: &[f32]) -> (Vec<f32>, EqStands) {
+        let mut stands = EqStands::new(RATE);
+        bands.iter().enumerate().for_each(|(n, b)| stands.set(n, b));
+        stands.settle();
+        (
+            sound.iter().map(|x| stands.next(*x, *x).0).collect(),
+            stands,
+        )
+    }
+
+    #[test]
+    fn with_no_band_that_goes_by_what_stands_out_the_sound_is_only_later() {
+        let sound: Vec<f32> = noise(48_000).map(|x| x * 0.3).collect();
+        let plain = EqBand {
+            dynamic: None,
+            ..bell(1000.0)
+        };
+        let (out, stands) = through(&[plain], &sound);
+        let late = stands.latency();
+        for i in 24_000..48_000 {
+            assert!((out[i] - sound[i - late]).abs() < 1e-5);
+        }
+        println!("EQ stands out: {late} samples late at {RATE}");
+    }
+
+    #[test]
+    fn what_stands_out_is_turned_down_and_what_is_round_it_is_not() {
+        // A note in hiss, in the long frames, at the border and in the
+        // short, 30 dB over the hiss in a third of an octave.
+        for hz in [300.0f32, 1000.0, 3000.0] {
+            let hiss: Vec<f32> = noise(96_000).map(|x| x * 0.02).collect();
+            let sound: Vec<f32> = tone(hz, 0.2, 96_000)
+                .iter()
+                .zip(&hiss)
+                .map(|(a, b)| a + b)
+                .collect();
+            let (out, stands) = through(&[bell(hz)], &sound);
+            let took = at(&out, hz) - at(&sound, hz);
+            println!(
+                "EQ stands out, {hz} Hz: {took:.2} dB, moved {:.2}",
+                stands.moved_db(0)
+            );
+            assert!((took + 12.0).abs() < 0.7, "{hz} Hz: {took} dB");
+            // The hiss with it is as loud as it was: what is left once the
+            // note is taken away from both.
+            let (alone, _) = through(&[bell(hz)], &hiss);
+            let lost = rms_db(&alone) - rms_db(&hiss);
+            assert!(lost.abs() < 0.3, "{hz} Hz: the hiss by {lost} dB");
+        }
+    }
+
+    #[test]
+    fn a_note_under_the_threshold_is_let_be() {
+        let quiet = tone(700.0, 0.002, 96_000);
+        let (out, _) = through(&[bell(700.0)], &quiet);
+        assert!((at(&out, 700.0) - at(&quiet, 700.0)).abs() < 0.05);
+    }
+
+    #[test]
+    fn only_the_part_of_the_sound_a_band_works_on_is_turned() {
+        // A note on the left in the middle's band goes by the middle; one
+        // on the left alone in the right's band is let be.
+        let note = tone(600.0, 0.2, 96_000);
+        let cases = [
+            (Place::Left, (-12.0, 0.0)),
+            (Place::Right, (0.0, 0.0)),
+            (Place::Stereo, (-12.0, 0.0)),
+        ];
+        for (place, (left, _)) in cases {
+            let mut stands = EqStands::new(RATE);
+            stands.set(
+                0,
+                &EqBand {
+                    place,
+                    ..bell(600.0)
+                },
+            );
+            stands.settle();
+            let out: Vec<(f32, f32)> = note.iter().map(|x| stands.next(*x, 0.0)).collect();
+            let l: Vec<f32> = out.iter().map(|o| o.0).collect();
+            let took = at(&l, 600.0) - at(&note, 600.0);
+            assert!((took - left).abs() < 0.7, "{place:?}: {took} dB");
+            assert!(out.iter().all(|o| o.1.abs() < 1e-6), "{place:?}");
+        }
+        // The same on both sides is all middle, and none of it is sides.
+        for (place, want) in [(Place::Mid, -12.0), (Place::Side, 0.0)] {
+            let (out, _) = through(
+                &[EqBand {
+                    place,
+                    ..bell(600.0)
+                }],
+                &note,
+            );
+            let took = at(&out, 600.0) - at(&note, 600.0);
+            assert!((took - want).abs() < 0.7, "{place:?}: {took} dB");
+        }
+    }
+
+    #[test]
+    fn of_two_notes_only_the_one_in_the_band_is_turned() {
+        let mut sound = tone(500.0, 0.2, 96_000);
+        sound
+            .iter_mut()
+            .zip(tone(6000.0, 0.2, 96_000))
+            .for_each(|(a, b)| *a += b);
+        let narrow = EqBand {
+            q: 4.0,
+            ..bell(6000.0)
+        };
+        let (out, _) = through(&[narrow], &sound);
+        assert!((at(&out, 500.0) - at(&sound, 500.0)).abs() < 0.1);
+        assert!((at(&out, 6000.0) - at(&sound, 6000.0) + 12.0).abs() < 0.7);
+    }
+
+    #[test]
+    fn loud_noise_with_nothing_standing_out_of_it_is_let_be() {
+        // Far over the threshold at every pitch, where a band that goes by
+        // its level as a whole would take all it may.
+        let hiss: Vec<f32> = noise(192_000).map(|x| x * 0.5).collect();
+        for hz in [150.0f32, 1000.0, 6000.0] {
+            let mut wide = EqBand { q: 0.3, ..bell(hz) };
+            if let Some(set) = &mut wide.dynamic {
+                set.threshold_db = -70.0;
+            }
+            let (out, _) = through(&[wide], &hiss);
+            let late = 4592;
+            // What was changed, against the sound: a level alone would not
+            // tell a few pitches turned from none.
+            let from = 96_000;
+            let (mut off, mut all) = (0.0f64, 0.0f64);
+            for i in from..hiss.len() {
+                off += (out[i] - hiss[i - late]).powi(2) as f64;
+                all += hiss[i - late].powi(2) as f64;
+            }
+            let lost = rms_db(&out) - rms_db(&hiss);
+            let changed = 10.0 * (off / all).log10();
+            println!("EQ stands out, noise round {hz} Hz: {lost:.2} dB, changed {changed:.1} dB");
+            assert!(
+                lost.abs() < 0.3 && changed < -15.0,
+                "{hz} Hz: {lost} dB, {changed}"
+            );
+        }
+    }
+
+    #[test]
+    fn notes_side_by_side_do_not_hide_one_another() {
+        // Two a few semitones apart, each as loud: low down, where the
+        // frames have few bins between them, and high up.
+        for (one, other) in [(200.0f32, 252.0f32), (300.0, 357.0), (2000.0, 2378.0)] {
+            let mut sound = tone(one, 0.2, 96_000);
+            sound
+                .iter_mut()
+                .zip(tone(other, 0.2, 96_000).iter().zip(noise(96_000)))
+                .for_each(|(a, (b, hiss))| *a += b + 0.002 * hiss);
+            let wide = EqBand {
+                q: 0.4,
+                ..bell(one)
+            };
+            let (out, _) = through(&[wide], &sound);
+            for hz in [one, other] {
+                let took = at(&out, hz) - at(&sound, hz);
+                println!("EQ stands out, {one} with {other}: {took:.2} dB at {hz}");
+                assert!(took < -8.0, "{one} with {other}: {took} dB at {hz}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_note_that_slides_is_followed() {
+        // An octave a second, and a note sung with a wide wobble.
+        let turn = std::f64::consts::TAU / RATE as f64;
+        type Pitch = fn(f64) -> f64;
+        let slides: [(&str, Pitch); 2] = [
+            ("slide", |t| 700.0 * 2f64.powf(t)),
+            ("wobble", |t| {
+                1500.0 * 2f64.powf(0.5 / 12.0 * (std::f64::consts::TAU * 5.5 * t).sin())
+            }),
+        ];
+        for (what, hz) in slides {
+            let mut phase = 0.0;
+            let sound: Vec<f32> = (0..96_000)
+                .map(|i| {
+                    phase += turn * hz(i as f64 / RATE as f64);
+                    0.2 * phase.sin() as f32
+                })
+                .collect();
+            let wide = EqBand {
+                q: 0.2,
+                ..bell(1500.0)
+            };
+            let (out, _) = through(&[wide], &sound);
+            let took = rms_db(&out) - rms_db(&sound);
+            println!("EQ stands out, a {what}: {took:.2} dB");
+            assert!(took < -8.0, "{what}: {took} dB");
+        }
+    }
+
+    #[test]
+    fn a_band_moved_every_block_still_works_and_arrives_where_it_is_put() {
+        let note = tone(5000.0, 0.2, 96_000);
+        let mut stands = EqStands::new(RATE);
+        let mut out = Vec::new();
+        for (i, block) in note.chunks(64).enumerate() {
+            // To and fro about the note, and then left on it.
+            let hz = if i < 1000 {
+                4900.0 + (i % 9) as f32 * 25.0
+            } else {
+                5000.0
+            };
+            stands.set(0, &bell(hz));
+            out.extend(block.iter().map(|x| stands.next(*x, *x).0));
+        }
+        let moving = at(&out[32_000..62_000], 5000.0) - at(&note, 5000.0);
+        assert!((moving + 12.0).abs() < 1.0, "{moving} dB as it moves");
+        let at_rest = at(&out[70_000..], 5000.0) - at(&note, 5000.0);
+        assert!((at_rest + 12.0).abs() < 0.3, "{at_rest} dB");
+    }
+
+    // Not a check: what it costs, and the longest it holds a block of 64
+    // up. `DAP_MEASURE=1 cargo test --release -p kit-dsp what_going_by -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn what_going_by_what_stands_out_costs() {
+        if std::env::var_os("DAP_MEASURE").is_none() {
+            return;
+        }
+        let sound: Vec<f32> = noise(480_000).map(|x| x * 0.3).collect();
+        for (count, moves) in [(1, false), (4, false), (24, false), (4, true)] {
+            let mut stands = EqStands::new(RATE);
+            (0..count).for_each(|n| stands.set(n, &bell(100.0 * (n + 1) as f32)));
+            stands.settle();
+            let (mut each, mut sum) = (Vec::new(), 0.0);
+            for (i, block) in sound.chunks(64).enumerate() {
+                let began = std::time::Instant::now();
+                if moves {
+                    (0..count).for_each(|n| stands.set(n, &bell(100.0 * n as f32 + i as f32)));
+                }
+                sum += block.iter().map(|x| stands.next(*x, -*x).0).sum::<f32>();
+                each.push(began.elapsed().as_secs_f64());
+            }
+            // The longest but the worst thousandth, which is the machine's.
+            let all: f64 = each.iter().sum();
+            each.sort_by(f64::total_cmp);
+            let worst = each[each.len() * 999 / 1000];
+            let percent = |of: f64, seconds: f64| 100.0 * of / seconds;
+            println!(
+                "EQ stands out, {count} bands, moved {moves}: {:.2}% of a core, a block of 64 {:.0}% of its time at most ({sum:.1})",
+                percent(all, sound.len() as f64 / RATE as f64),
+                percent(worst, 64.0 / RATE as f64)
+            );
+        }
+    }
+
+    #[test]
+    fn every_band_at_any_setting_leaves_a_sound_that_is_finite() {
+        let mut dice = noise(100_000);
+        let mut roll =
+            move |lo: f32, hi: f32| lo + (hi - lo) * (0.5 + 0.5 * dice.next().unwrap_or(0.0));
+        for rate in [44_100.0, 88_200.0, 96_000.0, 192_000.0] {
+            let mut stands = EqStands::new(rate);
+            // The page says 100 ms whatever the rate (`EQ_STANDS_MS`).
+            let ms = 1000.0 * stands.latency() as f32 / rate;
+            println!("EQ stands out: {ms:.1} ms late at {rate}");
+            assert!((85.0..110.0).contains(&ms), "{ms} ms at {rate}");
+            for (i, x) in noise(60_000).enumerate() {
+                if i % 2000 == 0 {
+                    for n in 0..MOST_EQ_BANDS {
+                        let shape = [Shape::Bell, Shape::LowShelf, Shape::HighShelf, Shape::Tilt]
+                            [roll(0.0, 3.99) as usize];
+                        let mut band = EqBand {
+                            shape,
+                            gain_db: roll(-30.0, 30.0),
+                            q: roll(0.1, 40.0),
+                            place: PLACES[roll(0.0, 4.99) as usize],
+                            ..bell(roll(10.0, 30_000.0))
+                        };
+                        if let Some(set) = &mut band.dynamic {
+                            set.range_db = roll(-30.0, 0.0);
+                            set.threshold_db = roll(-80.0, 12.0);
+                            set.relative = roll(0.0, 1.0) > 0.5;
+                        }
+                        stands.set(n, &band);
+                    }
+                }
+                let (l, r) = stands.next(x, -x);
+                assert!(l.is_finite() && r.is_finite() && l.abs() < 100.0);
+            }
+        }
+    }
+}

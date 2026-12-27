@@ -2040,8 +2040,13 @@ export const eqWallSays = (hz, linear) => {
 }
 
 // What the phase pill says: how the equaliser runs and what it costs.
-export const eqPhaseSays = (linear, ms) =>
-  (linear ? `Linear, ${ms} ms` : 'As filters')
+// Bands that go by what stands out are later by `EQ_STANDS_MS`, however it
+// runs.
+export const EQ_STANDS_MS = 100
+export const eqPhaseSays = (linear, ms, stands) => {
+  const late = (linear ? ms : 0) + (stands ? EQ_STANDS_MS : 0)
+  return `${linear ? 'Linear' : 'As filters'}${late ? `, ${late} ms` : ''}`
+}
 
 // ---- what an effect with a sidechain follows (kit_dsp::Follow)
 
@@ -12165,6 +12170,10 @@ const eqRead = (ui, set, n) => {
   const slope = wall && isCut(shape)
     ? EQ_WALL
     : straight && shape === TILT ? EQ_STRAIGHT : sixes
+  const follows = at('follows')?.plain === 1
+  // One that goes by what stands out in it hears itself, and no key.
+  const stands = follows && at('stands')?.plain === 1 &&
+    eqCanFollow({ shape, slope })
   return {
     on: plain('on') === 1,
     shape: plain('shape'),
@@ -12174,17 +12183,18 @@ const eqRead = (ui, set, n) => {
     slope,
     ...(Math.abs(bend - EQ_FLAT) > 0.005 ? { bend } : {}),
     place: plain('place'),
-    follows: at('follows')?.plain === 1,
+    follows,
+    stands,
     range: at('range')?.plain ?? 0,
     bypass: at('bypass')?.plain === 1,
-    keyed: at('keyed')?.plain === 1
+    keyed: at('keyed')?.plain === 1 && !stands
   }
 }
 
 // The settings of how a band follows the level.
 const LEVELS = [
   'threshold', 'range', 'reach', 'attack', 'release', 'below', 'relative',
-  'keyed', 'linear'
+  'keyed', 'linear', 'stands'
 ]
 const awaySays = (count) => (count > 1
   ? `Take these ${count} bands away`
@@ -12218,10 +12228,12 @@ export const equaliser = (ui, opts = {}) => {
   let saying = null
   // What is heard while listening: the sound round the band, or only
   // what the band changes. In linear phase a band is not apart from
-  // the rest, and it is the sound round it.
+  // the rest, nor is one that goes by what stands out, and it is the sound
+  // round it.
   let how = 'round'
   const linearNow = () => ui.p.eq_phase?.plain === 1
-  const heardHow = () => (how === 'change' && !linearNow() ? 'change' : 'round')
+  const wholeOnly = () => linearNow() || (alone >= 0 && read(alone).stands)
+  const heardHow = () => (how === 'change' && !wholeOnly() ? 'change' : 'round')
   const hear = (n, again = false) => {
     if (n === alone && !again) return
     alone = n
@@ -12488,8 +12500,11 @@ export const equaliser = (ui, opts = {}) => {
       ? eqMoved(ui.m[`${set}${n + 1}_moved`]?.value)
       : 0))
     // As they are heard: a bypassed band is not in the curve.
+    // One that goes by what stands out is moved at a few pitches and not
+    // as a whole: its curve stays as it is set, and the sound over it
+    // shows what is turned.
     const now = eqLive(bands).map((band, n) =>
-      ({ ...band, gain: band.gain + moved[n] }))
+      ({ ...band, gain: band.gain + (band.stands ? 0 : moved[n]) }))
     const listening = alone >= 0 && alone === picked && bands[alone]?.on
     const x = (hz) => eqAcross(hz) * width
     const y = (db) => clamp((1 - eqUp(db, span)) * height, -6, height + 6)
@@ -12771,7 +12786,7 @@ export const equaliser = (ui, opts = {}) => {
         ctx.globalAlpha = 1
         return
       }
-      if (on && moved[i]) {
+      if (on && moved[i] && !one.stands) {
         // How far it has moved, as a stem from where it was set.
         ctx.strokeStyle = pen.ink
         ctx.lineWidth = 3
@@ -12937,7 +12952,8 @@ export const equaliser = (ui, opts = {}) => {
               eqHasGain(band.shape) ? eqSaysDb(band.gain) : '', more]
               .filter(Boolean).join('  ')
           : (down
-              ? `${Math.abs(moved[picked]).toFixed(1)} dB ` +
+              ? `${band.stands ? 'Up to ' : ''}` +
+                `${Math.abs(moved[picked]).toFixed(1)} dB ` +
                 `${moved[picked] < 0 ? 'down' : 'up'} now`
               : [`${named}${band.bypass ? ', off' : ''}`, more]
                   .filter(Boolean).join(' ')))
@@ -13510,10 +13526,13 @@ export const equaliser = (ui, opts = {}) => {
   const pitched = made.hz.querySelector('.kit-title')
   // Over or under the threshold sits among the numbers, written as
   // large as they are, so the foot has room for what it says.
+  const over = canMove
+    ? menu(chosen('below'), { ui, title: 'Moves when' })
+    : null
   const level = !canMove ? [] : [
     ...['threshold', 'range', 'reach', 'attack', 'release'].map((field) =>
       value(chosen(field), { ui, bipolar: field === 'range' })),
-    menu(chosen('below'), { ui, title: 'Moves when' })
+    over
   ]
   const empty = h('p.kit-eq-empty', {},
     'No bands yet. Double-click the glass to add one where you click, ' +
@@ -13532,11 +13551,15 @@ export const equaliser = (ui, opts = {}) => {
   // Where the sidechain a band listens to comes from: one for them
   // all, shown with a band that listens to it.
   const keyFrom = opts.key ? senderPick(ui, 0, { routed: true, title: 'Key from' }) : null
+  const keyFlag = opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null
+  // Whether it goes by each pitch in it and turns those that stand out.
+  const standsFlag = at(0, 'stands')
+    ? flag(chosen('stands'), { ui, title: 'Stands out' })
+    : null
   const footLevel = h('span.kit-eq-foot-level', {},
+    standsFlag,
     canMove ? flag(chosen('relative'), { ui, title: 'Whole sound' }) : null,
-    linearFlag,
-    opts.key ? flag(chosen('keyed'), { ui, title: 'Key' }) : null,
-    keyFrom)
+    linearFlag, keyFlag, keyFrom)
   const follow = canMove
     ? flag(chosen('follows'), { ui, title: 'Follows level' })
     : h('span')
@@ -13635,7 +13658,7 @@ export const equaliser = (ui, opts = {}) => {
       values.replaceChildren(...(none
         ? [empty]
         : (view === 'level'
-            ? level
+            ? level.filter((el) => el !== over || !band.stands)
             : [...eqShows(band.shape,
                 at(0, 'wall') && band.slope === EQ_WALL, {
                   straight: band.slope === EQ_STRAIGHT,
@@ -13649,11 +13672,18 @@ export const equaliser = (ui, opts = {}) => {
     showShape()
     showGain()
     // Which way is heard shows while listening, where there are two.
-    ways.hidden = alone < 0 || linearNow()
+    ways.hidden = alone < 0 || wholeOnly()
     wayButtons.forEach(([name, button]) =>
       button.setAttribute('aria-pressed', String(name === how)))
     footLevel.hidden = view !== 'level'
-    if (linearFlag) linearFlag.hidden = ui.p.eq_phase.plain !== 1
+    // What stands out is heard in the band itself, and is done in frames
+    // that are linear already.
+    const stands = Boolean(band?.stands)
+    if (linearFlag) {
+      linearFlag.hidden = stands || ui.p.eq_phase.plain !== 1
+    }
+    if (keyFlag) keyFlag.dataset.away = String(stands)
+    if (keyFrom) keyFrom.dataset.away = String(!band?.keyed)
     follow.hidden = !canFollow
   }
   watchers.add(show)
@@ -13661,7 +13691,7 @@ export const equaliser = (ui, opts = {}) => {
   // (the host, undo, a preset) is shown too.
   const WATCHED = [
     'on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall', 'straight',
-    'slope'
+    'slope', 'stands', 'keyed'
   ]
   store.on((state, prev) => {
     if (state.values === prev.values) return
@@ -13745,10 +13775,16 @@ const eqPhase = (ui) => {
   })
   pill.setAttribute('aria-haspopup', 'dialog')
   pill.append(icon('wave'), said, icon('chevron'))
+  const standing = Array.from({ length: 24 }, (_, n) => n)
+    .filter((n) => ui.p[`eq${n + 1}_stands`])
   const show = () => {
     const linear = phase.plain === 1
     const ms = parseInt(length?.text ?? '0', 10)
-    said.textContent = eqPhaseSays(linear, ms)
+    const stands = standing.some((n) => {
+      const band = eqRead(ui, 'eq', n)
+      return ui.p[`eq${n + 1}_on`].plain === 1 && band.stands
+    })
+    said.textContent = eqPhaseSays(linear, ms, stands)
     linearOnly.forEach((group) => { group.dataset.off = String(!linear) })
     const following = linears.filter((n) =>
       ui.p[`eq${n}_on`].plain === 1 && ui.p[`eq${n}_follows`].plain === 1)
@@ -13758,6 +13794,8 @@ const eqPhase = (ui) => {
   rows.forEach((handle) => handle.on(show))
   linears.forEach((n) => ['on', 'follows', 'linear'].forEach((field) =>
     ui.p[`eq${n}_${field}`].on(show)))
+  standing.forEach((n) => ['on', 'follows', 'stands', 'shape', 'straight']
+    .forEach((field) => ui.p[`eq${n + 1}_${field}`]?.on(show)))
   show()
   return tipped(pill, (help) => ({
     title: 'Phase and latency',

@@ -2260,6 +2260,8 @@ test('the peaks of a sound are where it stands clear of what is round it', (asse
 test('the phase pill says how the equaliser runs and what it costs', (assert) => {
   assert.is(eqPhaseSays(false, 85), 'As filters')
   assert.is(eqPhaseSays(true, 85), 'Linear, 85 ms')
+  assert.is(eqPhaseSays(false, 85, true), 'As filters, 100 ms')
+  assert.is(eqPhaseSays(true, 85, true), 'Linear, 185 ms')
 })
 
 test('a plugin\'s page and its own side have words of their own', async (

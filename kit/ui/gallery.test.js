@@ -5041,7 +5041,9 @@ test('the equaliser shows the lowest band first, with the numbers its shape is s
     await click(tab, '.kit-eq-round[aria-label="The band before"]')
     await click(tab, '.kit-eq-round[aria-label="The band before"]')
     assert.is(await eqBandSaid(tab), 'Band 5 of 5', 'and round to the last')
-    assert.deepEqual(await eqTitles(tab), ['Frequency', 'Gain', 'Slope', 'Shape'])
+    // A 12 dB an octave shelf, which has a width of its own.
+    assert.deepEqual(await eqTitles(tab),
+      ['Frequency', 'Gain', 'Slope', 'Width', 'Shape'])
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })
@@ -6029,11 +6031,44 @@ test('a 12 dB an octave shelf has a width of its own', async (assert) => {
   })
 })
 
+test('a band can go by what stands out in it, and says how late', async (assert) => {
+  const pill = { sel: '.kit-eq-foot .kit-option', text: 'Stands out' }
+  const shown = (tab, name) => tab.evaluate(`find({
+    sel: '.kit-eq-foot .kit-option', text: '${name}'
+  })?.checkVisibility() ?? false`)
+  await onEq([
+    ['set', 'eq2_follows', 1],
+    ['click', '.kit-eq-round[aria-label="The band after"]'],
+    ['click', { sel: '.kit-eq-row .kit-option', text: 'Level' }]
+  ], async (tab) => {
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 85 ms')
+    assert.true(await shown(tab, 'Linear'))
+    await click(tab, pill)
+    assert.is(await text(tab, '.kit-eq-phase'), 'Linear, 185 ms')
+    // It hears itself and is linear already, and goes by what is loud.
+    assert.false(await shown(tab, 'Linear'))
+    assert.false(await shown(tab, 'Key'))
+    assert.deepEqual(await eqTitles(tab),
+      ['Threshold', 'Range', 'Reach', 'Attack', 'Release'])
+    assert.deepEqual(await tab.evaluate(spills), [])
+    // What it changes is not apart from the rest, to be heard alone.
+    await STEPS.set(tab, ['eq_phase', 0])
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters, 100 ms')
+    await click(tab, '.kit-eq-hear')
+    assert.true(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    await click(tab, pill)
+    assert.false(await tab.evaluate(
+      'document.querySelector(".kit-eq-ways").hidden'))
+    assert.is(await text(tab, '.kit-eq-phase'), 'As filters')
+  })
+})
+
 test('auto gain says how much the bands are made up for, as they move', async (assert) => {
   const gain = { sel: '.kit-option', text: 'Auto gain' }
   const says = (tab) => tab.evaluate(
     `find(${JSON.stringify(gain)}).textContent`)
-  await onEq([], async (tab) => {
+  await onGallery('gained', [], async (tab) => {
     assert.is(await says(tab), 'Auto gain', 'off, it does nothing')
     await click(tab, gain)
     const before = await says(tab)

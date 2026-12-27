@@ -613,6 +613,60 @@ const fn eq_more(set: EqSet, id: u32, n: usize, k: usize) -> Param {
     }
 }
 
+macro_rules! stands_names {
+    ($set:literal, $said:literal, [$($n:literal),*]) => {
+        [$((concat!($set, $n, "_stands"), concat!($said, $n, " stands out"))),*]
+    };
+}
+const STANDS: [[(&str, &str); EQ_BANDS]; 3] = [
+    stands_names!(
+        "eq",
+        "Band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    stands_names!(
+        "pre",
+        "Before, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+    stands_names!(
+        "post",
+        "After, band ",
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24
+        ]
+    ),
+];
+
+/// Whether band `n` (from 1), when it follows the level, turns only what
+/// stands out in it. What it says goes in `kit_dsp::EqDynamic::stands`,
+/// for a plugin that has a `kit_dsp::EqStands` after its equaliser. That
+/// is late, so a plugin that offers this tells the host so while a band
+/// asks for it, and starts again when one first does or the last stops.
+pub const fn eq_stand(set: EqSet, id: u32, n: usize) -> Param {
+    let (key, title) = STANDS[of_a_plugin(set)][n - 1];
+    toggle(id, key, title, group(set), false)
+        .short("Stands out")
+        .about("This band follows each pitch in it by itself, and turns only those that stand out from what is round them. About 100 ms late, for as long as any band is set so")
+}
+
+/// One such setting for each of the first `N` bands, ids counting up from
+/// `first_id`.
+pub const fn eq_stands<const N: usize>(set: EqSet, first_id: u32) -> [Param; N] {
+    assert!(N <= EQ_BANDS);
+    let mut out = [eq_stand(set, first_id, 1); N];
+    let mut i = 0;
+    while i < N {
+        out[i] = eq_stand(set, first_id + i as u32, i + 1);
+        i += 1;
+    }
+    out
+}
+
 /// What a render to a file gets, for a plugin whose equaliser can be
 /// linear. Best makes every band that follows the level linear
 /// where the equaliser is, whatever each is set to: that costs time
@@ -819,6 +873,16 @@ mod tests {
         }
         let last: [Param; EQ_MORE * EQ_BANDS] = eq_mores(EqSet::After, 0);
         assert_eq!(last[EQ_MORE * EQ_BANDS - 1].key, "post24_shelf");
+    }
+
+    #[test]
+    fn each_band_can_go_by_what_stands_out_and_none_does_to_begin_with() {
+        let four: [Param; 4] = eq_stands(EqSet::Main, 920);
+        assert_eq!((four[0].key, four[0].id), ("eq1_stands", 920));
+        assert_eq!((four[3].key, four[3].id), ("eq4_stands", 923));
+        assert_eq!(four[1].title, "Band 2 stands out");
+        assert!(four.iter().all(|p| p.default == 0.0));
+        assert_eq!(eq_stand(EqSet::After, 0, 24).key, "post24_stands");
     }
 
     #[test]
