@@ -4,7 +4,7 @@
 
 - On steel, a coil pushed hard adds less that was never played.
 - Under Sides from in the Stereo sheet, Slope is how fast the sides fall away below it: 12, 24 or 48 dB an octave. Songs you have keep the 12.
-- A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs.
+- A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs, and keeps to one line, a little smaller where its words are long.
 - Makeup, beside Sides from, puts the bass it takes off the sides into the middle, so a bass that leans to one side or is out of phase is as strong as it was. The headphones beside it play only what is taken.
 - Laid over the whole window, the Stereo sheet shows how much bass was on the sides before Sides from as well as after it, so you see what it takes.
 - The Stereo sheet shows more. A faint line stays round all the sound has done since you opened it. Given the whole window, five bands say how alike the two sides are, the furthest each went, and which side was the louder over the last ten seconds; drag a line between two bands to move them.
@@ -13,7 +13,7 @@
 - Match catches up a second and a half after a big drop in level.
 - The presets Bifilar comes with are tagged by what they are for, and your own can be sorted into folders on disk. Rename a preset of your own where you tag it, and its tags go with its file when you send it to someone. Copy all the settings from the menu on the preset's name and paste them into another Bifilar, or drop a preset's file on the editor.
 - Fixed: with about thirty or more DAP plugins open at once on a busy Windows machine, one could bring the host down.
-- Every instance, in the header, has all the DAP plugins that are open, up to 256, in the order of your tracks. Each has a small live picture of what goes in and what comes out, its level and its main settings: bypass one, or choose one to have all it has in front of you. Pin the ones you are working on, show them alone, and keep a set of them under a name.
+- Every instance, in Settings and in the header where there is room, has all the DAP plugins that are open, up to 256, in the order of your tracks. Each has a small live picture of what goes in and what comes out, its level and its main settings: bypass one, or choose one to have all it has in front of you. Pin the ones you are working on, show them alone, and keep a set of them under a name.
 - A and B, and what you can undo, are saved with your project: open the song next week and B is still there, and so are the steps back. One of A and B can be copied to the other: right-click it, or press the button beside them where there is room.
 - Settings can have every DAP plugin render at Best, play at its lightest, or play with the least delay, whatever each one is set to, and each has its own choice back when you stop.
 - Teach your hardware once: in Settings, under Controllers, Keep these has every new instance start with the controllers this one follows. A button on your controller can turn a switch over, or go to the next in a list, with each press.

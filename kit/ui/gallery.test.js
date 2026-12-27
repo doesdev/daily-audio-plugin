@@ -2080,6 +2080,56 @@ test('a list among numbers stands on their line, dense or not', async (assert) =
   }
 })
 
+test('a list among numbers keeps its words on one line, drawn smaller where they are too wide', async (assert) => {
+  const list = '.kit-values > .kit-menu > .kit-chooser'
+  await onGallery('lists', [], async (tab) => {
+    const at = (width) => tab.evaluate(`(() => {
+      const list = document.querySelector('${list}')
+      const menu = list.parentElement
+      menu.style.cssText = 'width: ${width}px; flex: none; min-width: 0'
+      list.querySelector('.kit-chosen').textContent = 'High shelf'
+      window.dispatchEvent(new Event('resize'))
+      return new Promise((resolve) => requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          const words = list.querySelector('.kit-chosen')
+          const range = document.createRange()
+          range.selectNodeContents(words)
+          const line = document.querySelector('.kit-setting .kit-line')
+          resolve({
+            lines: range.getClientRects().length,
+            over: words.getBoundingClientRect().right -
+              list.querySelector('.kit-icon').getBoundingClientRect().left,
+            size: parseFloat(getComputedStyle(words).fontSize),
+            off: Math.abs(list.getBoundingClientRect().bottom -
+              line.getBoundingClientRect().bottom)
+          })
+        })))
+    })()`)
+    const [wide, narrow, least] = [await at(320), await at(150), await at(60)]
+    ;[wide, narrow].forEach((it) => {
+      assert.is(it.lines, 1)
+      assert.true(it.over <= 0)
+      assert.true(it.off <= 1)
+    })
+    assert.true(narrow.size < wide.size)
+    // Its neighbours keep their room: it is the words that give.
+    const across = await tab.evaluate(`(() => {
+      const menu = document.querySelector('${list}').parentElement
+      menu.style.cssText = ''
+      menu.parentElement.style.cssText =
+        'width: 460px; column-gap: 0; grid-template-columns: 1fr 1fr 1fr'
+      window.dispatchEvent(new Event('resize'))
+      return new Promise((resolve) => requestAnimationFrame(() =>
+        requestAnimationFrame(() =>
+          resolve(menu.getBoundingClientRect().width))))
+    })()`)
+    assert.true(across < 155, `${across} px of 460 in three`)
+    // With no room at any size that can be read they go on two lines.
+    assert.is(least.lines, 2)
+    assert.is(least.size, wide.size)
+  })
+})
+
 test('a choice of many opens a list in the house style', async (assert) => {
   const chosen = `${key('mode')} .kit-chosen`
   await onGallery('lists', [['click', '.kit-chooser']], async (tab) => {
@@ -3658,6 +3708,23 @@ test('a number too wide for its column is drawn smaller, not over its neighbour,
     ]
     assert.true(Math.abs(fitted - neighbour) < 0.5,
       `line at ${fitted}, its neighbour's at ${neighbour}`)
+  })
+})
+
+test('a number too wide for its column is drawn smaller on a tab opened later too', async (assert) => {
+  const texts = PARAMS.map((row, i) => (i === 1 ? '160000.0 Hz' : 'x'))
+  const state = { type: 'state', values: PARAMS.map((r) => r.default), texts }
+  await onGallery('groups', [['tell', state]], async (tab) => {
+    await tab.evaluate('document.querySelectorAll(".kit-tab")[0].click() ?? true')
+    await tab.evaluate(`new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`)
+    const over = await tab.evaluate(`(() => {
+      const of = (name) => document.querySelector('${key('tone')} ' + name)
+        .getBoundingClientRect()
+      return of('.kit-number').right + of('.kit-unit').width -
+        of('.kit-value').right
+    })()`)
+    assert.true(over <= 1, `${over} px past its column`)
   })
 })
 

@@ -818,12 +818,16 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   border-bottom: 3px solid var(--ink);
   border-radius: 0;
   background: transparent;
-  font-size: calc(var(--num) * 0.72);
+  font-size: calc(var(--num) * 0.72 * var(--fit, 1));
   font-weight: 500;
   letter-spacing: -0.03em;
   line-height: 1;
   text-align: left;
 }
+
+.kit-chooser[data-one-line] .kit-chosen { white-space: nowrap; }
+/* Its words give way to its column, not the columns to its words. */
+.kit-menu:has(> [data-one-line]) { min-width: 0; }
 
 .kit-chooser .kit-icon { align-self: center; flex: none; }
 

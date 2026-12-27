@@ -3818,6 +3818,33 @@ const overwrite = (out, { label, text, keep, show }) => (start) => {
   input.setSelectionRange(start.length, start.length)
 }
 
+const widthOf = (el) => el?.getBoundingClientRect().width ?? 0
+
+// Has `words` in `el` drawn smaller until they are no wider than
+// `room()`, and says whether they came to be.
+const fitWords = (el, words, room) => {
+  el.style.setProperty('--fit', 1)
+  let size = textFit(widthOf(words), room())
+  el.style.setProperty('--fit', size.toFixed(3))
+  // A typeface rounds its widths at each size, so what it comes to is
+  // read back and a little more taken off while it is still too wide.
+  while (size > LEAST_FIT && widthOf(words) > room()) {
+    size = Math.max(LEAST_FIT, size - 0.01)
+    el.style.setProperty('--fit', size.toFixed(3))
+  }
+  return widthOf(words) <= room()
+}
+
+// Runs `fit` when the room there is may have changed.
+const refits = (fit) => {
+  ;['resize', 'kit-density', 'kit-panel'].forEach((name) =>
+    window.addEventListener(name, () => requestAnimationFrame(fit)))
+  requestAnimationFrame(fit)
+  // What stood in for the typeface until it came was another width.
+  document.fonts?.ready.then(fit)
+  document.fonts?.addEventListener?.('loadingdone', fit)
+}
+
 // A value as its number drawn large and its unit small, which can be
 // typed over: double-click it, or press Enter on its control.
 const valueText = (handle) => {
@@ -3825,20 +3852,11 @@ const valueText = (handle) => {
   // A number too wide for its column is drawn smaller, not let run
   // into the next one.
   const fit = () => {
-    out.style.setProperty('--fit', 1)
     const number = out.querySelector('.kit-number')
     if (!out.isConnected || !number) return
     // Only the number is scaled: its unit keeps its size and its room.
-    const wide = (el) => el?.getBoundingClientRect().width ?? 0
-    const room = wide(out) - wide(out.querySelector('.kit-unit')) - 1
-    let size = textFit(wide(number), room)
-    out.style.setProperty('--fit', size.toFixed(3))
-    // A typeface rounds its widths at each size, so what it comes to is
-    // read back and a little more taken off while it is still too wide.
-    while (size > LEAST_FIT && wide(number) > room) {
-      size = Math.max(LEAST_FIT, size - 0.01)
-      out.style.setProperty('--fit', size.toFixed(3))
-    }
+    const room = widthOf(out) - widthOf(out.querySelector('.kit-unit')) - 1
+    fitWords(out, number, () => room)
   }
   const show = () => {
     if (out.dataset.editing) return
@@ -3849,12 +3867,7 @@ const valueText = (handle) => {
     )
     fit()
   }
-  ;['resize', 'kit-density', 'kit-panel'].forEach((name) =>
-    window.addEventListener(name, () => requestAnimationFrame(fit)))
-  requestAnimationFrame(fit)
-  // What stood in for the typeface until it came was another width.
-  document.fonts?.ready.then(fit)
-  document.fonts?.addEventListener?.('loadingdone', fit)
+  refits(fit)
   const edit = typeOver(out, handle, show)
   out.addEventListener('dblclick', (event) => {
     event.stopPropagation()
@@ -4109,6 +4122,10 @@ const withUnit = (text) => {
   return [number, h('span.kit-unit', {}, ` ${unit}`)]
 }
 
+const AMONG_NUMBERS = '.kit-values:has(> .kit-setting) > .kit-menu > *'
+// Between a list's words and its mark, as the stylesheet has it.
+const LIST_GAP = 10
+
 // A list as a menu, its choice written as large as a number: for more
 // choices than fit side by side.
 export const menu = (handle, opts = {}) => {
@@ -4138,8 +4155,25 @@ export const menu = (handle, opts = {}) => {
   })
   // `opts.says` turns a choice into what is shown for it, where its
   // name alone would not do: a number with its unit, say.
-  const show = () => said.replaceChildren(
-    ...(opts.says?.(choices[at()]) ?? [choices[at()]]))
+  // Among numbers it stays on one line, its foot level with theirs,
+  // drawn smaller for that where it must be. What would be too small to
+  // read goes on two.
+  const fit = () => {
+    if (!button.isConnected || !button.matches(AMONG_NUMBERS)) return
+    button.dataset.oneLine = 'true'
+    const mark = button.querySelector('.kit-icon')
+    const fits = fitWords(button, said, () =>
+      button.clientWidth - widthOf(mark) - LIST_GAP)
+    if (fits) return
+    delete button.dataset.oneLine
+    button.style.setProperty('--fit', 1)
+  }
+  const show = () => {
+    said.replaceChildren(
+      ...(opts.says?.(choices[at()]) ?? [choices[at()]]))
+    fit()
+  }
+  refits(fit)
   handle.on(show)
   show()
   return shell(handle, 'menu', opts,
@@ -7795,6 +7829,8 @@ export const groups = (ui, list, opts = {}) => {
   const show = () => {
     tabs.forEach((tab, i) => tab.setAttribute('aria-selected', i === at))
     body.replaceChildren(...panels[at])
+    // What was not on the page could not be measured, so it is now.
+    window.dispatchEvent(new Event('kit-panel'))
   }
   show()
   return [helpedTabs(h('div.kit-tabs', { role: 'tablist' }, tabs)), body]

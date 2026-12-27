@@ -23,7 +23,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - **Every instance shows how each one sounds:** a small live picture in every row, what goes in over what comes out, with its equaliser's curve where it has one, and beside its name the colour your host has its track in.
 - **Pin the ones you are working on** in Every instance, one by one, in a run with Shift, or all of a colour, show them alone, and keep a set of them under a name to have again, in any song that names its tracks the same.
 - **Tickler can keep time:** Quench on its Grid tab cuts the tank off at a pace set by hand or on a note of the song's tempo, so when each pulse comes is the clock's and how loud it gets is what the track has at its pitch. `kit_dsp::ValveLoop` has `set_quench` for it, with `quench_at` for where in a round it is, and is what it was where none is given.
-- A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs.
+- A setting chosen from a list, standing among numbers, has its line and its words on a level with theirs, and keeps to one line, a little smaller where its words are long.
+- A number too wide for its column is drawn smaller on every tab, not only on the one the editor opens at.
 - **A product with a page of its own can have the kit's tools on it:** undo, the two states, presets, level matching, Settings, every instance and help, placed where the page likes, and any control of the kit's beside its own. `attach({ pieces })` hands it the `ui` a page of the kit's is built from, `bar` is a strip of the glass for them that folds, and nothing of the kit's look reaches the page's own elements.
 - **Freeze the sound in an equaliser's picture:** a word at the top of it holds the sound still while you look and set bands by it.
 - **Grab a peak:** the pitches that stand out are ringed; press one and a narrow band is put there, and drag as you press to pull it down.
