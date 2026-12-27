@@ -474,6 +474,25 @@ fn a_keyed_band_moves_for_the_sidechain_and_says_how_far() {
 }
 
 #[test]
+fn the_editor_is_shown_the_sidechain_and_not_the_sound() {
+    let n = RATE as usize / 2;
+    let key = signals::sine(RATE, 0.5, 300.0, 0.25);
+    let own = signals::sine(RATE, 0.5, 5000.0, 0.5);
+    // In phase on both sides, and on the left alone at half the level.
+    for (right, by) in [(key.clone(), 1.0), (vec![0.0; n], 0.5)] {
+        let mut runner = with(&[]);
+        let scope = Arc::new(Scope::default());
+        runner.watch(scope.clone());
+        runner.render(&[own.clone(), own.clone(), key.clone(), right], n, 256);
+        let mut seen = Vec::new();
+        assert!(scope.followed(4096, &mut seen));
+        let want: Vec<f32> = key[n - 4096..].iter().map(|x| x * by).collect();
+        let off = apart(&seen, &want);
+        assert!(off < 1e-6, "{off} from what was routed there");
+    }
+}
+
+#[test]
 fn lifts_stacked_past_all_sense_stop_at_a_ceiling() {
     // Six bells of 30 dB on one pitch would be 180 dB.
     let settings: Vec<(usize, f64)> = (0..6)
