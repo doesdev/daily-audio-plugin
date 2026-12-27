@@ -2,7 +2,7 @@
 //! automation, the editor and the audio thread meet here, with no lock.
 
 use crate::link::Tied;
-use crate::{Scope, Spec};
+use crate::{PRESSES, Scope, Spec};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
 
@@ -15,6 +15,9 @@ pub struct Shared {
     values: Box<[AtomicU64]>,
     meters: Box<[AtomicU64]>,
     edits: Box<[AtomicU8]>,
+    // How many turns take a choice from its first to its last, and
+    // nought for a number: what a press of a button turns on.
+    turns: Box<[u32]>,
     dirty: AtomicBool,
     scope: Arc<Scope>,
 }
@@ -31,6 +34,17 @@ impl Shared {
                 .collect(),
             meters: spec.meters.iter().map(|_| AtomicU64::new(0)).collect(),
             edits: spec.params.iter().map(|_| AtomicU8::new(0)).collect(),
+            turns: spec
+                .params
+                .iter()
+                .map(|p| {
+                    if p.is_list() {
+                        p.steps().max(0) as u32
+                    } else {
+                        0
+                    }
+                })
+                .collect(),
             dirty: AtomicBool::new(true),
             scope,
         }
@@ -76,30 +90,47 @@ impl Shared {
 
     /// From the audio thread: MIDI controller `cc` moved to `value`, 0
     /// to 127. The setting that has learned it, if any, follows, and
-    /// the host hears of it as it would of a move in the editor.
+    /// the host hears of it as it would of a move in the editor. A
+    /// choice that is worked by a press goes on to its next one as the
+    /// controller is pressed, and round, and waits while it is let go.
     pub fn controller(&self, cc: u8, value: u8) {
-        if let Some(index) = self
+        let pressed = self.scope.learn.pressed(cc, value);
+        let Some(index) = self
             .scope
             .learn
             .heard(cc)
             .filter(|&i| i < self.values.len())
-        {
+        else {
+            return;
+        };
+        let turns = self.turns[index];
+        if turns == 0 || !self.scope.learn.presses(index) {
             self.set(index, f64::from(value.min(127)) / 127.0);
-            self.edit(index, BEGIN | SET | END);
+        } else if pressed {
+            let last = f64::from(turns);
+            let now = (self.value(index).unwrap_or(0.0) * last).round();
+            self.set(index, if now >= last { 0.0 } else { (now + 1.0) / last });
+        } else {
+            return;
         }
+        self.edit(index, BEGIN | SET | END);
     }
 
-    /// The controller each setting has learned, for saving.
+    /// The controller each setting has learned, for saving, with
+    /// `PRESSES` where a press of it turns the setting over.
     pub fn learnt(&self) -> Vec<Option<u8>> {
         (0..self.values.len())
-            .map(|i| self.scope.learn.cc(i))
+            .map(|i| self.scope.learn.bound(i))
             .collect()
     }
 
     /// Puts back what was saved.
     pub fn set_learnt(&self, ccs: &[Option<u8>]) {
         for (index, &cc) in ccs.iter().enumerate() {
-            self.scope.learn.bind(index, cc);
+            self.scope.learn.bind(index, cc.map(|cc| cc & !PRESSES));
+            self.scope
+                .learn
+                .press(index, cc.is_some_and(|cc| cc & PRESSES != 0));
         }
     }
 

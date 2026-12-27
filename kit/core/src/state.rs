@@ -35,7 +35,7 @@
 //! out, and every other part still loads.
 
 use crate::link::{self, Tied};
-use crate::{Adopted, Keep, Parts, Shared, Spec};
+use crate::{Adopted, Keep, PRESSES, Parts, Shared, Spec};
 
 const MAGIC: &[u8; 4] = b"KIT1";
 const PAIR: usize = 12;
@@ -357,11 +357,13 @@ pub fn linked(spec: &Spec, bytes: &[u8]) -> Vec<Tied> {
 
 /// As `encode`, with the controller each setting has learned.
 pub fn encode_learnt(spec: &Spec, values: &[f64], ccs: &[Option<u8>]) -> Vec<u8> {
-    let learnt = spec
-        .params
-        .iter()
-        .zip(ccs)
-        .filter_map(|(p, cc)| Some((p.id | LEARNT, f64::from((*cc)?))));
+    let learnt = spec.params.iter().zip(ccs).filter_map(|(p, cc)| {
+        let cc = (*cc)?;
+        // A half on top says a press turns it over. A build from
+        // before that drops the half and follows the controller.
+        let press = if cc & PRESSES == 0 { 0.0 } else { 0.5 };
+        Some((p.id | LEARNT, f64::from(cc & !PRESSES) + press))
+    });
     let pairs: Vec<(u32, f64)> = spec
         .params
         .iter()
@@ -380,7 +382,8 @@ pub fn encode_learnt(spec: &Spec, values: &[f64], ccs: &[Option<u8>]) -> Vec<u8>
     out
 }
 
-/// The controller each setting had learned when `bytes` was saved:
+/// The controller each setting had learned when `bytes` was saved,
+/// with `PRESSES` for one a press turns over:
 /// none, for a state that is not one or says nothing of it.
 pub fn learnt(spec: &Spec, bytes: &[u8]) -> Vec<Option<u8>> {
     let mut ccs = vec![None; spec.params.len()];
@@ -397,7 +400,7 @@ pub fn learnt(spec: &Spec, bytes: &[u8]) -> Vec<Option<u8>> {
             .filter(|id| id & LEARNT != 0)
             .and_then(|id| spec.setting_of(id & !LEARNT));
         if let Some(index) = index.filter(|_| (0.0..128.0).contains(&cc)) {
-            ccs[index] = Some(cc as u8);
+            ccs[index] = Some(cc as u8 | if cc.fract() == 0.0 { 0 } else { PRESSES });
         }
     }
     ccs
@@ -549,6 +552,60 @@ mod tests {
         other.set_learnt(&shared.learnt());
         other.controller(74, 127);
         assert_eq!(other.value(0), Some(1.0));
+    }
+
+    #[test]
+    fn a_press_of_a_controller_turns_a_choice_on_to_its_next() {
+        use crate::{BEGIN, END, SET, Shared};
+        const ON: Param = list(9, "on", "On", "", &["Off", "On"], 0);
+        let spec = spec(&[MIX, MODE, ON]);
+        let shared = Shared::new(&spec);
+        let learn = &shared.scope().learn;
+        learn.bind(1, Some(20));
+        learn.bind(2, Some(21));
+        learn.press(1, true);
+        learn.press(2, true);
+        shared.take_edit(2);
+
+        // Held, let go and held again, as a button that sends its
+        // number only while it is held does: one press, one turn.
+        for (value, want) in [(127, 1.0), (0, 1.0), (127, 0.0), (90, 0.0), (0, 0.0)] {
+            shared.controller(21, value);
+            assert_eq!(shared.value(2), Some(want), "{value}");
+        }
+        assert_eq!(shared.take_edit(2), BEGIN | SET | END);
+        // One of several goes on to the next, and round.
+        for want in [1.0, 0.0, 0.5] {
+            shared.controller(20, 127);
+            shared.controller(20, 0);
+            assert_eq!(shared.value(1), Some(want));
+        }
+
+        // It is kept with what was learned, and an older build, which
+        // reads whole numbers, finds the controller it would follow.
+        let saved = encode_learnt(&spec, &spec.defaults(), &shared.learnt());
+        assert_eq!(learnt(&spec, &saved), shared.learnt());
+        let older = saved[8..].as_chunks::<PAIR>().0.last().unwrap();
+        let read = f64::from_le_bytes(older[4..].try_into().unwrap());
+        assert_eq!((read as u8, read), (21, 21.5));
+        let other = Shared::new(&spec);
+        other.set_learnt(&learnt(&spec, &saved));
+        other.controller(21, 127);
+        other.controller(21, 0);
+        assert_eq!(other.value(2), Some(1.0));
+    }
+
+    #[test]
+    fn a_number_follows_its_controller_whatever_is_asked_of_a_press() {
+        use crate::Shared;
+        let spec = spec(&[MIX]);
+        let shared = Shared::new(&spec);
+        shared.scope().learn.bind(0, Some(7));
+        shared.scope().learn.press(0, true);
+
+        shared.controller(7, 127);
+        shared.controller(7, 0);
+        assert_eq!(shared.value(0), Some(0.0));
     }
 
     #[test]

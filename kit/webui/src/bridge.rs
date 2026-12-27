@@ -193,7 +193,8 @@ pub fn says(words: &[(String, String)]) -> String {
 }
 
 /// Which controller each setting has learned, by the setting's id, and
-/// the id of the one waiting for a controller to be moved.
+/// the id of the one waiting for a controller to be moved, and those a
+/// press of theirs turns over.
 pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
     let map: serde_json::Map<String, Value> = spec
         .params
@@ -201,11 +202,15 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
         .enumerate()
         .filter_map(|(index, p)| Some((p.id.to_string(), json!(learn.cc(index)?))))
         .collect();
+    let presses: Vec<u32> = (spec.params.iter().enumerate())
+        .filter(|&(index, _)| learn.presses(index))
+        .map(|(_, p)| p.id)
+        .collect();
     let waiting = learn
         .waiting()
         .and_then(|index| spec.params.get(index))
         .map(|p| p.id);
-    json!({ "type": "learn", "waiting": waiting, "map": map }).to_string()
+    json!({ "type": "learn", "waiting": waiting, "map": map, "presses": presses }).to_string()
 }
 
 /// Linking as the page shows it: this instance's number, the group

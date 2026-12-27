@@ -853,7 +853,9 @@ export const tagFor = (id, learn, locked, alone = false) => {
   const cc = learn?.map[id]
   const said = [
     learn?.waiting === id ? 'move a controller' : null,
-    cc == null ? null : `CC ${cc}`,
+    cc == null
+      ? null
+      : `CC ${cc}${learn.presses?.includes(id) ? ', by press' : ''}`,
     locked ? 'locked' : null,
     alone ? 'alone' : null
   ].filter(Boolean)
@@ -1692,7 +1694,15 @@ export const reduce = (state, msg) => {
     return { ...state, clippedFrom: state.signal?.clipped ?? 0 }
   }
   if (msg.type === 'learn') {
-    return { ...state, learn: { waiting: msg.waiting, map: msg.map ?? {} } }
+    return {
+      ...state,
+      learn: {
+        waiting: msg.waiting,
+        map: msg.map ?? {},
+        // Those a press of theirs turns over, where the host says.
+        ...(msg.presses ? { presses: msg.presses } : {})
+      }
+    }
   }
   if (msg.type === 'links') {
     const { me, groups = {}, keeps = [], alone = [], peers = [] } = msg
@@ -4127,6 +4137,17 @@ const backItem = (ui, handle) => {
     'undo', '', () => handle.set(away[1])]
 }
 
+// A button on a person's desk that sends its number only while it is
+// held has a switch on only while it is held: a press can turn it over.
+const pressItem = (row, learn) => {
+  const on = learn.presses.includes(row.id)
+  const turns = row.choices.length > 2
+    ? 'Go to the next with each press'
+    : 'Turn over with each press'
+  return [on ? `Follow controller ${learn.map[row.id]}` : turns, 'learn', '',
+    () => post({ type: 'press', id: row.id, on: !on })]
+}
+
 const settingMenu = (handle, type, ui, at) => {
   const { row } = handle
   // Presets, controllers and links are for the host's settings.
@@ -4164,6 +4185,7 @@ const settingMenu = (handle, type, ui, at) => {
       'learn', '', () => post({ type: 'learn', id: waiting ? null : row.id })],
     learn && cc != null && [`Forget controller ${cc}`, 'close', '',
       () => post({ type: 'forget', id: row.id })],
+    learn?.presses && cc != null && row.kind === 'list' && pressItem(row, learn),
     hosts && linkItem(ui, row.title, [handle]),
     hosts && aloneItem(ui, handle)
   ], at, 0, () => {
@@ -5339,10 +5361,30 @@ const boundRows = (ui) => {
   const { learn, params } = ui.store.get()
   if (!learn) return []
   const bound = params.filter((row) => learn.map[row.id] != null)
+  const forget = (row) => post({ type: 'forget', id: row.id })
+  const oneRow = (row) => {
+    const cc = learn.map[row.id]
+    const pressed = learn.presses?.includes(row.id)
+    // Only a choice can be worked by a press.
+    const ways = learn.presses && row.kind === 'list' ? ['Follow', 'Press'] : []
+    return [row.title,
+      !pressed
+        ? `Follows controller ${cc}`
+        : `${row.choices.length > 2 ? 'Next' : 'Turns over'} with each press of ${cc}`,
+      [...ways, 'Forget'],
+      ways.length ? ways[Number(pressed)] : null,
+      (pick) => (ways.includes(pick)
+        ? post({ type: 'press', id: row.id, on: pick === 'Press' })
+        : forget(row))]
+  }
   return bound.length
-    ? bound.map((row) => [row.title,
-        `Follows controller ${learn.map[row.id]}`, ['Forget'], null,
-        () => post({ type: 'forget', id: row.id })])
+    ? [
+        ...bound.map(oneRow),
+        ...(bound.length > 1
+          ? [['Every one of them', 'Let go of all at once', ['Forget all'], null,
+              () => bound.forEach(forget)]]
+          : [])
+      ]
     : [['None yet', 'Right-click any setting and choose Learn a controller',
         [], null]]
 }

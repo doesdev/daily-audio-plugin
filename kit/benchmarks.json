@@ -97,10 +97,10 @@
           "source": "https://www.fabfilter.com/help/pro-q/using/midilearn"
         }
       ],
-      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. Settings lists what is bound, each with the way to let it go. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host.",
-      "verdict": "under",
-      "gap": "A button that sends its number only while it is held turns a switch on only while it is held. Not tried with hardware in a real host.",
-      "next": "Tried with hardware in a real host, then a choice of how a button works a switch.",
+      "ours": "\"Learn a controller\" in the menu of every setting, bypass, level matching, modes and switches among them: the setting waits, shown beside its name; move a knob and it is bound, shown as its number; \"Forget\" frees it; Escape stops the waiting. The controller moves the setting on the audio thread and the host hears it as a gesture. What was learned is saved with the project. A switch or a list can go on to its next with each press instead of following, for a button that sends its number only while it is held; it is chosen in the menu or in Settings, stays when another button is learned, and is saved, and an older version of the plugin opens such a song and follows. Settings lists what is bound, each with the way to let it go, and all at once. One controller to a setting and a setting to a controller; channel is ignored; plain 7-bit controllers only, no pitch bend, aftertouch or 14-bit. In VST3 a controller arrives as a hidden parameter standing in for it, so it needs a host that asks for the mapping and sends the plugin MIDI. Tested in both formats' test hosts; not yet tried with hardware in a real host.",
+      "verdict": "meets",
+      "gap": "Not tried with hardware in a real host. One map to a song: no map that new instances start from.",
+      "next": "Tried with hardware in a real host.",
       "looked": "2026-12-26",
       "proof": [
         "a setting learns a controller from its menu, and says so",
@@ -113,7 +113,12 @@
         "a_learned_controller_moves_its_setting",
         "the_page_asks_a_setting_to_learn_by_its_id_and_to_forget",
         "what_is_learned_is_told_when_it_changes_and_again_now_and_then",
-        "a switch learns a controller, and Settings lists what is bound"
+        "a switch learns a controller, and Settings lists what is bound",
+        "a press of a button turns a switch over, chosen in its menu or in Settings",
+        "a_press_of_a_controller_turns_a_choice_on_to_its_next",
+        "a_number_follows_its_controller_whatever_is_asked_of_a_press",
+        "a_press_is_kept_for_the_next_controller_and_goes_with_the_last",
+        "a_press_is_the_moment_it_goes_down"
       ]
     },
     {
@@ -952,9 +957,14 @@
           "who": "Voxengo",
           "does": "Auto means the plain rate while playing and a fixed higher one when rendering: chosen by what the host is doing, not by the sound",
           "source": "https://www.kvraudio.com/forum/viewtopic.php?p=8398813"
+        },
+        {
+          "who": "Brainworx bx_limiter True Peak",
+          "does": "Selective Oversampling: oversamples only where that improves the signal and leaves it out where it was found to harm it. Neither its page nor its manual says what decides, whether the rate varies, what is kept of folding, or what it does in a render",
+          "source": "https://www.plugin-alliance.com/products/bx_limiter-true-peak"
         }
       ],
-      "ours": "From how far up the curve the sound reaches and how fast it moves, the lowest rate that keeps what folds 100 dB down, thought about again every sixteen samples; no leader was found that chooses by the sound. Under in one respect: a sudden brightening runs at the old rate for the two milliseconds the new one's filters take to fill and cross in; next is to look ahead by that much.",
+      "ours": "From how far up the curve the sound reaches and how fast it moves, the lowest rate that keeps what folds 100 dB down, thought about again every sixteen samples; one leader chooses by the sound as well, and says no more than that it does. Ours leaves oversampling out where the sound has no need of it, a bass driven hard among them, and says what it promises where it has. Under in one respect: a sudden brightening runs at the old rate for the two milliseconds the new one's filters take to fill and cross in; next is to look ahead by that much.",
       "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [

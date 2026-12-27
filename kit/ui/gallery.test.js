@@ -2362,6 +2362,49 @@ test('whatever shows a setting, a right-click opens the one menu', async (assert
     })))
 })
 
+test('a press of a button turns a switch over, chosen in its menu or in Settings', async (assert) => {
+  const told = (map, presses) => [{
+    type: 'learn', waiting: null, map, presses
+  }]
+  const last = async (tab) => (await posted(tab)).at(-1)
+  const items = (tab) => tab.evaluate(`[...document.querySelectorAll(
+    '.kit-pop button span')].map((el) => el.textContent)`)
+  await onGallery('main', [], async (tab) => {
+    const [bypass, drive] = await tab.evaluate(`['bypass', 'drive'].map((key) =>
+      window.kit.store.get().params.find((row) => row.key === key).id)`)
+    await STEPS.tell(tab, told({ [bypass]: 20, [drive]: 21 }, []))
+    await STEPS.menu(tab, ['.kit-power'])
+    await click(tab, {
+      sel: '.kit-pop button', text: 'Turn over with each press'
+    })
+    assert.deepEqual(await last(tab), { type: 'press', id: bypass, on: true })
+
+    await STEPS.tell(tab, told({ [bypass]: 20, [drive]: 21 }, [bypass]))
+    assert.is(await tab.evaluate(`document.querySelector('.kit-power')
+      .getAttribute('aria-description')`), '(CC 20, by press)')
+    await STEPS.menu(tab, ['.kit-power'])
+    await click(tab, { sel: '.kit-pop button', text: 'Follow controller 20' })
+    assert.deepEqual(await last(tab), { type: 'press', id: bypass, on: false })
+
+    // A number has nothing to turn over.
+    await STEPS.menu(tab, [`${key('drive')} .kit-scrub`])
+    assert.false((await items(tab)).some((name) => /press/.test(name)))
+    await STEPS.key(tab, ['Escape'])
+
+    await click(tab, '.kit-settings')
+    await click(tab, { sel: '.kit-drawer-tab', text: 'Controllers' })
+    assert.contains(await text(tab, '.kit-prefs'), 
+      'Turns over with each press of 20')
+    await click(tab, { sel: '.kit-prefs button', text: 'Follow' })
+    assert.deepEqual(await last(tab), { type: 'press', id: bypass, on: false })
+    const before = (await posted(tab)).length
+    await click(tab, { sel: '.kit-prefs button', text: 'Forget all' })
+    assert.deepEqual((await posted(tab)).slice(before), [
+      { type: 'forget', id: drive }, { type: 'forget', id: bypass }
+    ].sort((a, b) => (a.id === drive ? -1 : 1)))
+  })
+})
+
 test('a switch learns a controller, and Settings lists what is bound', async (assert) => {
   const told = (waiting, map) => [{ type: 'learn', waiting, map }]
   await onGallery('main', [], async (tab) => {
@@ -2384,7 +2427,8 @@ test('a switch learns a controller, and Settings lists what is bound', async (as
       .map((el) => el.innerText.replace(/\\s+/g, ' '))`
     assert.deepEqual(await tab.evaluate(rows), [
       'Bypass Follows controller 20',
-      'Match Follows controller 21'
+      'Match Follows controller 21',
+      'Every one of them Let go of all at once'
     ])
     await click(tab, { sel: '.kit-prefs button', text: 'Forget' })
     assert.deepEqual((await posted(tab)).at(-1), { type: 'forget', id: bypass })

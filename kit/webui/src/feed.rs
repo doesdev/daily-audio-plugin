@@ -115,7 +115,8 @@ pub fn steps(link: &ScopeLink) -> Option<Option<String>> {
 /// Does what the page asks of MIDI learn and of linking. `learn`
 /// with a setting's id has it wait for a controller, `learn` with
 /// none stops the waiting, and `forget` frees a setting from its
-/// controller. `tie` links a setting with the same one of the
+/// controller; `press` says whether a press of it turns the setting over
+/// (`on`) or the setting follows it. `tie` links a setting with the same one of the
 /// instance `peer`, and with `keeps` the two keep the distance between
 /// them where they would else be the same; `untie` takes that peer's out of the group, or
 /// with no peer this instance's own. `alone` has a linked setting, which
@@ -179,6 +180,10 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             }
             (Some("learn"), Some(scope), index) => scope.learn.listen(index),
             (Some("forget"), Some(scope), Some(index)) => scope.learn.bind(index, None),
+            (Some("press"), Some(scope), Some(index)) => {
+                let on = msg.get("on").and_then(|on| on.as_bool()) == Some(true);
+                scope.learn.press(index, on);
+            }
             (Some("tie"), Some(scope), Some(index)) => {
                 if let (Some(peer), Some(key)) = (peer, key) {
                     // A choice has no distance to keep: linked with
@@ -243,8 +248,8 @@ pub fn learner(spec: Spec, link: ScopeLink) -> Hear {
             }
             (
                 Some(
-                    "learn" | "forget" | "tie" | "untie" | "alone" | "default" | "hear" | "around"
-                    | "call" | "takes",
+                    "learn" | "forget" | "press" | "tie" | "untie" | "alone" | "default" | "hear"
+                    | "around" | "call" | "takes",
                 ),
                 _,
                 _,
@@ -726,6 +731,12 @@ mod tests {
         assert!(hear(r#"{"type":"forget","id":4}"#));
         assert_eq!(scope.learn.cc(0), None);
 
+        // A press that turns it over, or follows again.
+        assert!(hear(r#"{"type":"press","id":9,"on":true}"#));
+        assert!(scope.learn.presses(1));
+        assert!(hear(r#"{"type":"press","id":9,"on":false}"#));
+        assert!(!scope.learn.presses(1));
+
         // An id that is no setting's waits for nothing, and anything
         // else is not ours to answer.
         assert!(hear(r#"{"type":"learn","id":77}"#));
@@ -790,6 +801,9 @@ mod tests {
         let bound = told(feed()).unwrap();
         assert_eq!(bound["waiting"], Value::Null);
         assert_eq!(bound["map"], serde_json::json!({ "9": 74 }));
+        assert_eq!(bound["presses"], serde_json::json!([]));
+        scope.learn.press(1, true);
+        assert_eq!(told(feed()).unwrap()["presses"], serde_json::json!([9]));
 
         // Nothing changes, yet within a second it is said again.
         let again = (0..RETELL)

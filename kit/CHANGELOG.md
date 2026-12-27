@@ -4,6 +4,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A button on a controller can turn a switch over, or take a list on to its next, with each press. Before, a button that sends its number only while it is held had a switch on only while it was held. Choose it in the setting's menu, or under Controllers in Settings, which can also let go of every controller at once.
 - The pad is dragged from where its point stands, wherever it is taken hold of, finely with Shift, by the four arrows, and back by a double-click or Delete. It jumped to the press before. The number on a fader's cap is typed over by a double-click, either number over an opposed line can be typed, and the stretch between a span's ends is moved by the keys.
 - `kit/benchmarks.json`: `exceeds` needs `past`, a list of what ours does that none of its leaders does, each with a test, and no gap, two leaders and a source for each.
 - A test that opens a library from a folder of its own takes the folder from `kit::built::scratch`, among what cargo builds. In the system's temporary folder each stayed behind for good on Windows, some megabytes a run. Those already there can be deleted: `kit-chain-*` and `kit-hold-*`.

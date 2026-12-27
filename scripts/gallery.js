@@ -727,7 +727,9 @@ export const SCENES = [
   {
     name: 'controllers',
     steps: [
-      ['tell', { type: 'learn', waiting: null, map: { 4: 21, 5: 20 } }],
+      ['tell', {
+        type: 'learn', waiting: null, map: { 4: 21, 5: 20 }, presses: [4]
+      }],
       ['click', '.kit-settings'],
       ['click', { sel: '.kit-drawer-tab', text: 'Controllers' }],
       ['away']

@@ -47,7 +47,7 @@ pub use eq::{
 pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
-pub use learn::{LEARNABLE, Learn};
+pub use learn::{LEARNABLE, Learn, PRESSES};
 pub use link::{Links, Peer, Tied};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,
