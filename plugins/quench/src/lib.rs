@@ -42,6 +42,7 @@ pub const TUBE_SAG: usize = 18;
 pub const TUBE_GLOW: usize = 19;
 pub const OVERSAMPLING: usize = 20;
 pub const RENDER: usize = 21;
+pub const SLOPE: usize = 22;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const MID: usize = 1;
@@ -434,6 +435,7 @@ impl Plugin for Quench {
         kit::tube_glow(19),
         kit::oversampling(20),
         kit::render_quality(21),
+        kit::sides_slope(27),
     ];
 
     const METERS: &'static [Param] = &[
@@ -506,7 +508,7 @@ impl Plugin for Quench {
         let output = db_to_gain(block.value(OUTPUT));
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        self.halves.guard(block.value(GUARD));
+        self.halves.guard(block.value(GUARD), block.on(SLOPE));
         let quality = quality(
             block.choice(OVERSAMPLING),
             block.choice(RENDER),

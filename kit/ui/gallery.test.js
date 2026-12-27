@@ -649,6 +649,17 @@ test('how alike the sides are is on the glass, and its button opens Stereo', asy
     // The guard is a value like any other, and says Off at its lowest.
     assert.is(await text(tab, '[data-key="sides_from"] .kit-number'), 'Off')
 
+    // How fast it falls is one press, and says which it is at.
+    const steep = () => tab.evaluate(`(() => {
+      const el = document.querySelector('.kit-stereo .kit-steep')
+      return [el.textContent, el.getAttribute('aria-pressed')]
+    })()`)
+    assert.deepEqual(await steep(), ['Steep', 'false'])
+    await click(tab, '.kit-steep')
+    assert.deepEqual(await steep(), ['Steep', 'true'])
+    await click(tab, '.kit-steep')
+    assert.deepEqual(await steep(), ['Steep', 'false'])
+
     // Mono is the listen pills' Mid by another name, both ways.
     const heard = `[...document.querySelectorAll('.kit-listen .kit-option')]
       .find((el) => el.getAttribute('aria-pressed') === 'true').textContent`
@@ -956,6 +967,43 @@ test('the number over ten seconds keeps a moment under nought in sight', async (
   })
 })
 
+test('each band says how alike the sides are and which is louder', async (assert) => {
+  const cells = `[...document.querySelectorAll('.kit-spread-bands > span')]
+    .map((el) => [...el.children].map((part) => part.textContent).join(' '))`
+  const under = `[...document.querySelectorAll('.kit-band-alike')]
+    .map((el) => el.hasAttribute('data-under'))`
+  const labels = `[...document.querySelectorAll('.kit-spread-bands > span')]
+    .map((el) => el.getAttribute('aria-label'))`
+  const told = {
+    type: 'signal',
+    rate: 48000,
+    at: 2048,
+    scale: 1000,
+    input: [0, 0],
+    output: [0, 0],
+    side: [0, 0],
+    alike: 0.5,
+    leans: 0,
+    clipped: 0,
+    spread: Array(48).fill(100),
+    bands: [[1, 0], [0.42, -1.5], [-0.3, 2.25], [0, -60], null]
+  }
+  await onGallery('tone', [['click', '.kit-stereo-open'], ['widen']], async (tab) => {
+    assert.deepEqual(await tab.evaluate(cells), [' ', ' ', ' ', ' ', ' '])
+    await STEPS.tell(tab, [told])
+    assert.deepEqual(await tab.evaluate(cells),
+      ['+1.0 0.0', '+0.4 L 1.5', '-0.3 R 2.3', '+0.0 L only', ' '])
+    // Under nought is news, and red, as it is over time.
+    assert.deepEqual(await tab.evaluate(under),
+      [false, false, true, false, false])
+    const said = await tab.evaluate(labels)
+    assert.true(said[2].startsWith('320 hertz to 1.3 kilohertz: -0.3 alike. '),
+      said[2])
+    assert.is(said[4], '5 to 20 kilohertz: silent')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('the guard is put where the bass on the sides is seen to be', async (assert) => {
   const frames = `new Promise((r) => requestAnimationFrame(() =>
     requestAnimationFrame(() => r(true))))`
@@ -1003,6 +1051,10 @@ test('the guard is put where the bass on the sides is seen to be', async (assert
     await press(tab, 'mouseReleased', at(120), 0)
     assert.is(await tab.evaluate(guard), '120')
     assert.true((await tab.evaluate(label)).includes('Sides from: 120 Hz'))
+
+    // How fast it falls is told with it.
+    await click(tab, '.kit-steep')
+    assert.true((await tab.evaluate(label)).includes('120 Hz, 24 dB/oct'))
   })
 })
 
@@ -3156,6 +3208,59 @@ test('the Sidechain switch has the way into its sheet set inside it', async (ass
     assert.false(await has(tab, '.kit-follow[data-set]'))
     await STEPS.set(tab, ['key_of', 2])
     assert.true(await has(tab, '.kit-follow[data-set]'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('the left or the right alone is one of the parts that can be followed', async (assert) => {
+  const parts = `[...document.querySelectorAll(
+    '.kit-follow-sheet [aria-label="Part followed"] .kit-option')]
+    .map((el) => el.textContent + (el.getAttribute('aria-pressed') === 'true'
+      ? '*'
+      : '')).join(' ')`
+  const held = `['key_of', 'key_side'].map((key) => {
+    const { params, values } = window.kit.store.get()
+    return values[params.findIndex((row) => row.key === key)]
+  })`
+  const press = (tab, name) => click(tab,
+    { sel: '.kit-follow-sheet [aria-label="Part followed"] .kit-option', text: name })
+  await onGallery('tone', [['click', '.kit-follow-open']], async (tab) => {
+    assert.is(await tab.evaluate(parts), 'Stereo* Left Right Middle Sides')
+    // One side alone leaves the part as it was and takes its place, so
+    // what a host has automated keeps meaning what it meant.
+    await press(tab, 'Sides')
+    assert.deepEqual(await tab.evaluate(held), [1, 0])
+    await press(tab, 'Right')
+    assert.is(await tab.evaluate(parts), 'Stereo Left Right* Middle Sides')
+    assert.deepEqual(await tab.evaluate(held), [1, 1])
+    assert.true(await has(tab, '.kit-follow[data-set]'))
+    // Back to another part is both of them at once, and one undo.
+    await press(tab, 'Middle')
+    assert.is(await tab.evaluate(parts), 'Stereo Left Right Middle* Sides')
+    assert.deepEqual(await tab.evaluate(held), [0.5, 0])
+    await click(tab, '.kit-undo')
+    assert.deepEqual(await tab.evaluate(held), [1, 1])
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a cut in front of what is followed can be a wall', async (assert) => {
+  const names = `[...document.querySelectorAll(
+    '.kit-follow-bands .kit-eq-values .kit-title')]
+    .map((el) => el.textContent)`
+  const steps = [['click', '.kit-follow-open'], ['click', '.kit-follow-to-bands']]
+  await onGallery('tone', steps, async (tab) => {
+    await STEPS.set(tab, ['key1_on', 1])
+    await STEPS.set(tab, ['key1_shape', 3])
+    assert.deepEqual(await tab.evaluate(names),
+      ['Frequency', 'Slope', 'Ring', 'Wall', 'Shape'])
+    // With it on there is neither a slope nor a ring to set.
+    await STEPS.set(tab, ['key1_wall', 1])
+    assert.deepEqual(await tab.evaluate(names), ['Frequency', 'Wall', 'Shape'])
+    // Left on under a bell it is nothing to it.
+    await STEPS.set(tab, ['key1_shape', 0])
+    assert.deepEqual(await tab.evaluate(names),
+      ['Frequency', 'Gain', 'Width', 'Shape'])
     assert.deepEqual(await tab.evaluate(spills), [])
   })
 })

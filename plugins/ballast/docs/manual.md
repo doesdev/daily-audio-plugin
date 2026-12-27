@@ -65,9 +65,9 @@ A host lists them by band:
 
 ![The Sidechain sheet](images/sidechain.png)
 
-**Sidechain**, at the foot, is the switch: on, the key is the track routed to the sidechain; off, it is the sound itself. The button in it opens the sheet for what is followed. **Part followed** is all of it, its middle or its sides. **Followed from** and **Followed to** are the pitches it is followed between. **Hear followed** plays what is followed in place of the sound, to set those by ear.
+**Sidechain**, at the foot, is the switch: on, the key is the track routed to the sidechain; off, it is the sound itself. The button in it opens the sheet for what is followed. **Part followed** is all of it, its middle or its sides, and **Side followed** is its left or its right alone in place of those: the sheet has the five in one row. **Followed from** and **Followed to** are the pitches it is followed between. **Hear followed** plays what is followed in place of the sound, to set those by ear.
 
-**Bands**, in the sheet, opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as 96 dB an octave, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are:
+**Bands**, in the sheet, opens six bands of an equaliser that what is followed goes through first, for more than two edges can do: a cut as steep as a wall, or a lift or a dip at any pitch, each on both sides, the left, the right, the middle or the sides. A cut has a slope of up to 96 dB an octave, or **Wall**: with that on, all that is three semitones past it is gone, and nothing it keeps is turned down. Press the plus or double-click the glass to add one, and drag its dot. Behind the curve is what is followed, before the bands and after. The sound itself does not go through them. In a host's list they are:
 
 - **Followed, band 1**, **Followed, band 1 shape**, **Followed, band 1 frequency**, **Followed, band 1 gain**, **Followed, band 1 width**, **Followed, band 1 slope**, **Followed, band 1 part**;
 - **Followed, band 2**, **Followed, band 2 shape**, **Followed, band 2 frequency**, **Followed, band 2 gain**, **Followed, band 2 width**, **Followed, band 2 slope**, **Followed, band 2 part**;
@@ -75,6 +75,7 @@ A host lists them by band:
 - **Followed, band 4**, **Followed, band 4 shape**, **Followed, band 4 frequency**, **Followed, band 4 gain**, **Followed, band 4 width**, **Followed, band 4 slope**, **Followed, band 4 part**;
 - **Followed, band 5**, **Followed, band 5 shape**, **Followed, band 5 frequency**, **Followed, band 5 gain**, **Followed, band 5 width**, **Followed, band 5 slope**, **Followed, band 5 part**;
 - **Followed, band 6**, **Followed, band 6 shape**, **Followed, band 6 frequency**, **Followed, band 6 gain**, **Followed, band 6 width**, **Followed, band 6 slope**, **Followed, band 6 part**.
+- **Followed, band 1 wall**, **Followed, band 2 wall**, **Followed, band 3 wall**, **Followed, band 4 wall**, **Followed, band 5 wall**, **Followed, band 6 wall**.
 
 Nothing has to be routed for it. **Sent**, beside Sidechain in the Sidechain sheet, takes the sound of another DAP plugin: pick which one from the list. One marked "will send" is not sending yet and starts when you pick it. The bar says how late its sound arrives, or why none does. In a host's list this choice is **Sidechain source**, Routed or Sent.
 

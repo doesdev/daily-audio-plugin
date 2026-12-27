@@ -66,10 +66,12 @@ pub use coupling::Coupling;
 pub use delay::Delay;
 pub use dither::{DITHER_BITS, Dither, DitherShape};
 pub use eq::{
-    EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, Eq, EqBand, EqDynamic, MOST_EQ_BANDS,
+    EQ_BAND_SETTINGS, EQ_GAIN, EQ_Q, EQ_Q_FLAT, EQ_WALL, Eq, EqBand, EqDynamic, MOST_EQ_BANDS,
     Place as EqPlace, SLOPE_STEP, STEEPEST, Shape as EqShape, eq_analog_db, eq_band_db,
 };
-pub use follow::{FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_MIDDLE, OF_SIDES, OF_STEREO};
+pub use follow::{
+    FOLLOW_FROM, FOLLOW_TO, Follow, Followed, OF_LEFT, OF_MIDDLE, OF_RIGHT, OF_SIDES, OF_STEREO,
+};
 pub use follower::Follower;
 pub use frames::{Frames, Spectra};
 pub use habit::{AHEAD, Asked, CELLS, COLUMNS, FLOOR_DB, Habit, MOST_SLACK, STRANGE, gain_db};
@@ -78,7 +80,7 @@ pub use inductor::{
     COIL_FLOOR, CoilBand, CoilKind, CoilShape, Coils, Inductor, MOST_Q, Winding, coil_fill,
     coil_push,
 };
-pub(crate) use lag::{Breaks, Lag};
+pub(crate) use lag::{Breaking, Breaks, Lag};
 pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};

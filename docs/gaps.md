@@ -2,7 +2,7 @@
 
 From the audit of 26 December 2026, when every entry of `kit/benchmarks.json` and each `kit-*` plugin's `benchmark.json` was read against its tests and against what its leaders ship now. Of 83 entries, 30 meet the leaders, 53 are under and none is past them as a whole. Before it the count was 46, 37 and 1. Two moved up; most of those that moved down said in their own words that they were under.
 
-After the day's work 32 meet them and 51 are under.
+After the day's work 33 meet them and 50 are under.
 
 Each entry has its own gap and next. This is the order to take them in: first what is wrong today in plugins people have, then what a person would miss most for the least work. Strike one out when it is closed.
 
@@ -20,6 +20,8 @@ Closed the same day: the kit's equaliser in front of what a sidechain plugin fol
 
 1. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`). What it would take away is 39 samples, 0.8 ms at 48 kHz, and it asks for the dry sound to be bent in time with the wet in every plugin that has a Mix, so it is worth less than its place here until somebody plays through one live.
 2. Five plugins by other makers, CLAPs and VST3s, tried in Kit Chain (`held`), which is hours. It holds VST3s since the same day, tried with ours and with a strict one written for its tests.
+
+Taken further since: a coil on steel worked between the samples, so it folds as little as a transformer's core does, level matching sure of a big drop after a second and a half, a second slope for Sides from, the left or the right alone followed and a cut as steep as a wall in front of it, and how alike the sides are and which is louder in five bands. Of those only level matching now meets its leaders as a whole. What the others are still under is in their entries.
 
 ## Only a person or a real host can settle
 

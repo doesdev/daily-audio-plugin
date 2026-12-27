@@ -1219,6 +1219,8 @@ const EQ_FLAT = Math.SQRT1_2
 const [BELL, LOW_SHELF, HIGH_SHELF, LOW_CUT, HIGH_CUT, NOTCH, BAND_PASS, TILT] =
   [0, 1, 2, 3, 4, 5, 6, 7]
 
+// A cut's slope past all those: a wall, for a band that has it.
+export const EQ_WALL = Infinity
 const isCut = (shape) => shape === LOW_CUT || shape === HIGH_CUT
 const isShelf = (shape) =>
   shape === LOW_SHELF || shape === HIGH_SHELF || shape === TILT
@@ -1229,17 +1231,23 @@ export const eqHasGain = (shape) => shape === BELL || isShelf(shape)
 // The numbers a band of this shape is set by, in the order the sheet
 // shows them: a bell has a gain and a width, a shelf a gain and a
 // slope, a cut a slope and how much it rings, and the rest a width.
-export const eqShows = (shape) => {
-  if (isCut(shape)) return ['hz', 'slope', 'ring']
+// Where a cut can be a wall it says so last, and one that is has
+// neither slope nor ring.
+export const eqShows = (shape, wall) => {
+  if (isCut(shape)) {
+    return wall === true
+      ? ['hz', 'wall']
+      : ['hz', 'slope', 'ring', ...(wall === false ? ['wall'] : [])]
+  }
   if (isShelf(shape)) return ['hz', 'gain', 'slope']
   return shape === BELL ? ['hz', 'gain', 'q'] : ['hz', 'q']
 }
 
 // The slope a band of this shape really has: a cut any of the
-// sixteen, a shelf or a tilt 6 or 12, and the rest what they are.
+// sixteen or a wall, a shelf or a tilt 6 or 12, and the rest what they are.
 export const eqSlope = (shape, slope) => {
   const sixes = Math.max(1, Math.round(slope / 6)) * 6
-  if (isCut(shape)) return Math.min(96, sixes)
+  if (isCut(shape)) return slope === EQ_WALL ? slope : Math.min(96, sixes)
   return isShelf(shape) ? Math.min(12, sixes) : 12
 }
 
@@ -1260,6 +1268,24 @@ const cutPower = (low, order, q, x) => {
       : butterworth(order, 0) * q / EQ_FLAT), 1]))
   const odd = order % 2 ? (low ? x * x : 1) / (1 + x * x) : 1
   return pairs.reduce((all, one) => all * one, odd)
+}
+
+// A wall: where each pair of poles rings, how sharply, and where its
+// zeros are, against the corner of a high cut. The numbers are the
+// engine's own (`WALL` in kit/dsp/src/eq.rs, which says what they are).
+const WALL = [
+  [0.996747316, 25.733308045, 1.167641035],
+  [0.969269508, 7.521872418, 1.213662970],
+  [0.906118468, 3.532631435, 1.333335881],
+  [0.793269558, 1.809181312, 1.616004625],
+  [0.624819184, 0.952025605, 2.401390739],
+  [0.454504258, 0.553038879, 6.751763967]
+]
+const wallPower = (low, x) => {
+  const past = low ? 1 / x : x
+  return WALL.reduce((all, [ring, q, zero]) => all *
+    (1 - (past / zero) ** 2) ** 2 /
+    eqPower2(past / ring)([1, 1 / q, 1]), 1)
 }
 
 // What one band does at a pitch, as a ratio of powers.
@@ -1285,7 +1311,9 @@ const eqPower = (band, hz) => {
         : (root ** 2 + x * x) / (1 / root ** 2 + x * x)
     case LOW_CUT:
     case HIGH_CUT:
-      return cutPower(band.shape === LOW_CUT, slope / 6, q, x)
+      return slope === EQ_WALL
+        ? wallPower(band.shape === LOW_CUT, x)
+        : cutPower(band.shape === LOW_CUT, slope / 6, q, x)
     case NOTCH:
       return power([1, 0, 1]) / power([1, 1 / q, 1])
     case BAND_PASS:
@@ -1512,8 +1540,9 @@ export const eqSays = (band) => {
   if (band.bypass) return 'off'
   if (band.follows && eqHasGain(band.shape)) return 'follows level'
   if (eqHasGain(band.shape)) return eqSaysDb(band.gain)
+  const slope = eqSlope(band.shape, band.slope)
   return isCut(band.shape)
-    ? `${eqSlope(band.shape, band.slope)} dB/oct`
+    ? slope === EQ_WALL ? 'wall' : `${slope} dB/oct`
     : EQ_SHAPES[band.shape].toLowerCase()
 }
 
@@ -1697,6 +1726,11 @@ export const reduce = (state, msg) => {
         ...(msg.spread
           ? { spread: msg.spread.map((v) => (v < 0 ? null : v / 1000)) }
           : state.signal?.spread ? { spread: state.signal.spread } : {}),
+        // And with it how alike the two sides are in each of five bands
+        // and which is the louder: [alike, leans], or null for silence.
+        ...(msg.bands
+          ? { bands: msg.bands }
+          : state.signal?.bands ? { bands: state.signal.bands } : {}),
         // How loud what a sidechain plugin follows is at each of the
         // same steps, in dB: it comes and stands the same way.
         ...(msg.followed
@@ -8008,16 +8042,59 @@ const stereoTrace = (ui) => {
 // plugin has the guard for bass on the sides, its corner is a line on
 // this, and dragging anywhere along the strip puts it there: the bass
 // on the sides is seen where it is, and the guard is put under it.
-const stereoSpread = (ui, guard) => {
+// Under it, in five bands of the same pitches (`spread::WIDE`), is how
+// alike the two sides are and which of them is the louder.
+const SPREAD_BANDS = ['20 to 80 hertz', '80 to 320 hertz',
+  '320 hertz to 1.3 kilohertz', '1.3 to 5 kilohertz', '5 to 20 kilohertz']
+const spreadBands = (ui, el) => {
+  const cells = SPREAD_BANDS.map((band) => [
+    h('span.kit-band-alike'), h('span.kit-band-leans')])
+  const row = h('div.kit-spread-bands', { role: 'list' },
+    cells.map((both) => h('span', { role: 'listitem' }, both)))
+  let eases = SPREAD_BANDS.map(() => null)
+  let last
+  const show = (bands) => {
+    // Eased as the strip is, and a band gone silent says nothing.
+    eases = SPREAD_BANDS.map((_, i) => bands?.[i]
+      ? bands[i].map((v, k) => eased(eases[i]?.[k] ?? null, v, 0.4))
+      : null)
+    cells.forEach(([alike, leans], i) => {
+      const [far, by] = eases[i] ?? [null, null]
+      alike.textContent = far === null ? '' : signed(far)
+      alike.toggleAttribute('data-under', alike.textContent.startsWith('-') &&
+        alike.textContent !== '-0.0')
+      leans.textContent = leansSays(by)
+      alike.parentNode.setAttribute('aria-label', far === null
+        ? `${SPREAD_BANDS[i]}: silent`
+        : `${SPREAD_BANDS[i]}: ${signed(far)} alike. ${leansAloud(by)}`)
+    })
+  }
+  ui.store.on((state) => {
+    const bands = state.signal?.bands ?? null
+    if (bands === last || !el.isConnected) return
+    last = bands
+    show(bands)
+  })
+  show(null)
+  return tipped(row, (help) => ({
+    title: 'Alike and leans, by band',
+    text: help
+      ? 'How alike the two sides are in each band, from +1 for the same ' +
+        'to -1 for upside down, and which is louder by how many dB.'
+      : ''
+  }))
+}
+const stereoSpread = (ui, guard, slope) => {
   const canvas = h('canvas')
   const room = h('div.kit-strip-room', { role: 'img' }, canvas)
   const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
     h('div.kit-strip-name', {},
-      h('span', {}, 'On the sides, by pitch'),
+      h('span', {}, 'On the sides, by pitch; alike and leans, by band'),
       guard ? h('span', {}, 'Drag for Sides from') : null),
     room,
     h('div.kit-strip-ends', { 'aria-hidden': 'true' },
       ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
+  el.append(spreadBands(ui, el))
   let shown = null
   let from = null
   let held = false
@@ -8077,7 +8154,10 @@ const stereoSpread = (ui, guard) => {
       : `How much of the sound is on the sides at each pitch. Below 110 hertz, ` +
         `at most ${Math.round(bass * 100)} percent.` +
         (guard
-          ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}.`
+          ? ` Sides from: ${guard.text || describe(guard.row, guard.value)}` +
+            (slope && guard.plain > 0
+              ? `, ${slope.row.choices[slope.plain]}.`
+              : '.')
           : ''))
   }
   let last = null
@@ -8095,6 +8175,7 @@ const stereoSpread = (ui, guard) => {
   })
   if (guard) {
     guard.on(() => { says(); ask() })
+    slope?.on(says)
     room.dataset.drag = 'true'
     const to = (event) => {
       const box = room.getBoundingClientRect()
@@ -8140,13 +8221,33 @@ const stereoFigure = (name, key) => {
   }]
 }
 
+// The guard for bass on the sides as a value, with a pill under it for
+// the steeper of its two slopes (`kit::sides_slope`).
+const guardValue = (ui, guard, slope) => {
+  const at = value(guard, { ui })
+  if (!slope) return at
+  const steep = pill('Steep', false,
+    () => slope.set(slope.value > 0.5 ? 0 : 1), '.kit-steep')
+  const show = () =>
+    steep.setAttribute('aria-pressed', String(slope.value > 0.5))
+  slope.on(show)
+  show()
+  return h('div.kit-stereo-guard', {}, at, tipped(steep, (help) => ({
+    title: 'Steep',
+    text: help
+      ? 'The sides fall away below Sides from twice as fast: 24 dB an ' +
+        'octave in place of 12.'
+      : ''
+  })))
+}
+
 // The Stereo sheet: the picture of left against right, how alike the
 // two are, which of them is the louder, how loud the middle and the
 // sides are, the guard for bass on the sides where the plugin has one
 // (`kit::sides_from`), and Mono, which is the listen pills' Mid by
 // another name: the middle alone is exactly what a mono speaker plays.
 const stereoPanel = (ui) => () => {
-  const { listen: heard, sides_from: guard } = ui.p
+  const { listen: heard, sides_from: guard, sides_slope: slope } = ui.p
   const figures = [
     stereoFigure('Alike', 'alike'),
     stereoFigure('Leans', 'leans'),
@@ -8199,9 +8300,9 @@ const stereoPanel = (ui) => () => {
     h('div.kit-stereo-read', {},
       h('div.kit-values', { style: `--count: ${guard ? 5 : 4}` },
         figures.map(([el]) => el),
-        guard ? value(guard, { ui }) : null),
+        guard ? guardValue(ui, guard, slope) : null),
       h('div.kit-stereo-more', {}, stereoTrace(ui)),
-      h('div.kit-stereo-more', {}, stereoSpread(ui, guard))))
+      h('div.kit-stereo-more', {}, stereoSpread(ui, guard, slope))))
   const level = (says, db) => (db === null
     ? says('silent')
     : says(db.toFixed(0), 'dB'))
@@ -8277,15 +8378,51 @@ const hearPill = (ui, hear, name) => {
 // edges of what the effect listens to. Either is dragged; outside
 // them the strip is dimmed, since the effect does not hear it.
 // The bands in front of what is followed (`kit::KEY_BANDS`), and what
-// they do together to the part the effect listens to. One on the left
-// or the right alone is not in it: the picture is of the middle.
+// they do together to the part the effect listens to. One on another
+// part than that is not in it: with all of it followed the picture is
+// of the middle.
 const KEY_EQ = 'key'
 const followBands = (ui) => Array.from({ length: eqCount(ui, KEY_EQ) },
   (_, n) => eqRead(ui, KEY_EQ, n))
-const ofSides = (part) => part.row.choices[part.plain] === 'Sides'
+// What is followed is one choice to a person and two settings to a
+// host: the part, and one side alone (`kit::KEY_SIDE`), which came
+// after and takes the part's place.
+const followPart = (ui) => {
+  const { key_of: part, key_side: side } = ui.p
+  return side?.plain > 0
+    ? side.row.choices[side.plain]
+    : part.row.choices[part.plain]
+}
+const FOLLOW_PLACES = { Stereo: 3, Left: 1, Right: 2, Middle: 3, Sides: 4 }
 const followBandsDb = (ui, hz) => eqCurve(followBands(ui)
   .filter(({ place }) => place === 0 ||
-    place === (ofSides(ui.p.key_of) ? 4 : 3)), hz)
+    place === FOLLOW_PLACES[followPart(ui)]), hz)
+const partPills = (ui) => {
+  const { key_of: part, key_side: side } = ui.p
+  const names = side
+    ? ['Stereo', 'Left', 'Right', 'Middle', 'Sides']
+      .filter((name) => side.row.choices.includes(name) ||
+        part.row.choices.includes(name))
+    : part.row.choices
+  // One step to undo, whichever of the two it moves.
+  const pick = (name) => {
+    const alone = side?.row.choices.indexOf(name) ?? -1
+    moveAll([
+      ...(side ? [[side, normOf(side.row, Math.max(alone, 0))]] : []),
+      ...(alone > 0
+        ? []
+        : [[part, normOf(part.row, part.row.choices.indexOf(name))]])
+    ])
+  }
+  const pills = names.map((name) => pill(name, false, () => pick(name)))
+  const show = () => pills.forEach((el) => el.setAttribute('aria-pressed',
+    String(el.textContent === followPart(ui))))
+  ;[part, side].forEach((handle) => handle?.on(show))
+  show()
+  return h('div.kit-options', {
+    role: 'group', 'aria-label': part.row.title
+  }, pills)
+}
 
 const followStrip = (ui, from, to) => {
   const canvas = h('canvas')
@@ -8375,6 +8512,7 @@ const followStrip = (ui, from, to) => {
   })
   ;[from, to].forEach((edge) => edge.on(() => { says(); ask() }))
   ui.p.key_of.on(ask)
+  ui.p.key_side?.on(ask)
   eachKeyBand(ui, (handle) => handle.on(ask))
   const handles = { from, to }
   const move = (event) => {
@@ -8470,8 +8608,7 @@ const followBandsPanel = (ui, back) => () => {
 
 const followPanel = (ui, { own = '' } = {}) => () => {
   const {
-    key, key_sent: sent, key_of: part, key_from: from, key_to: to,
-    key_hear: hear
+    key, key_sent: sent, key_from: from, key_to: to, key_hear: hear
   } = ui.p
   // The three are one choice to a person and two settings to a host:
   // whether there is a sidechain, and where it comes from.
@@ -8487,7 +8624,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
     }))
   const sender = senderPick(ui)
   const said = h('span.kit-follow-said')
-  const parts = choice(part, { ui })
+  const parts = partPills(ui)
   const ownNote = h('p.kit-follow-own', {}, own)
   const again = () => togglePanel('follow', followPanel(ui, { own }))
   const bands = eqCount(ui, KEY_EQ)
@@ -8527,7 +8664,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
   onSends(ui, said, show)
   const body = h('div.kit-follow-sheet', {},
     h('div.kit-follow-row', {},
-      h('div.kit-follow-of', {},
+      h('div.kit-follow-of.kit-follow-from', {},
         h('span.kit-title', {}, 'Follows'),
         h('div.kit-options', { role: 'group', 'aria-label': 'Follows' },
           sources.map((el, i) => tipped(el, (help) => ({
@@ -8535,8 +8672,6 @@ const followPanel = (ui, { own = '' } = {}) => () => {
           }))),
           sender)),
       of,
-      bands && h('div.kit-follow-of', {},
-        h('span.kit-title', {}, 'Through'), bands),
       h('div.kit-values.kit-follow-more', { style: '--count: 2' },
         value(from, { ui }), value(to, { ui }))),
     followStrip(ui, from, to))
@@ -8545,6 +8680,7 @@ const followPanel = (ui, { own = '' } = {}) => () => {
       h('b.kit-panel-title', {}, 'Sidechain'),
       said,
       h('span.kit-space'),
+      bands,
       hearPill(ui, hear, 'Hear it'),
       pill('Done', false, closePanel, '.kit-done')),
     body
@@ -8558,7 +8694,10 @@ const followPanel = (ui, { own = '' } = {}) => () => {
 // being heard, so that is seen with the sheet shut. For any plugin
 // with `kit::key` and the four settings that go with it.
 export const follows = (ui, opts = {}) => {
-  const { key, key_of: part, key_from: from, key_to: to, key_hear: hear } = ui.p
+  const {
+    key, key_of: part, key_side: side, key_from: from, key_to: to,
+    key_hear: hear
+  } = ui.p
   const flip = h('button.kit-follow-switch', {
     type: 'button',
     onclick: () => key.set(key.value > 0.5 ? 0 : 1)
@@ -8583,11 +8722,12 @@ export const follows = (ui, opts = {}) => {
     flip.setAttribute('aria-pressed', String(keyed))
     el.dataset.on = String(keyed)
     const set = followNarrowed(from.plain, to.plain) ||
-      part.value !== part.row.default || hear.value > 0.5 ||
+      part.value !== part.row.default || side?.plain > 0 ||
+      hear.value > 0.5 ||
       followBands(ui).some(({ on }) => on)
     el.toggleAttribute('data-set', set)
   }
-  ;[key, part, from, to, hear].forEach((handle) => handle.on(show))
+  ;[key, part, side, from, to, hear].forEach((handle) => handle?.on(show))
   eachKeyBand(ui, (handle) => handle.on(show))
   show()
   window.addEventListener('kit-panel', () => {
@@ -9292,7 +9432,9 @@ const eqRead = (ui, set, n) => {
     hz: plain('hz'),
     gain: plain('gain'),
     q: plain('q'),
-    slope: (plain('slope') + 1) * 6,
+    slope: at('wall')?.plain === 1 && isCut(plain('shape'))
+      ? EQ_WALL
+      : (plain('slope') + 1) * 6,
     place: plain('place'),
     follows: at('follows')?.plain === 1,
     range: at('range')?.plain ?? 0,
@@ -9408,7 +9550,8 @@ export const equaliser = (ui, opts = {}) => {
     putAll(n, {
       ...eqNew(hz, db), q: 0.71, slope: 1, place: 0, on: 1,
       ...(canMove ? { follows: 0 } : {}),
-      ...(at(n, 'bypass') ? { bypass: 0 } : {})
+      ...(at(n, 'bypass') ? { bypass: 0 } : {}),
+      ...(at(n, 'wall') ? { wall: 0 } : {})
     })
     pick(n)
   }
@@ -9967,7 +10110,9 @@ export const equaliser = (ui, opts = {}) => {
         return [number, h('span.kit-unit', {}, ` ${unit}`)]
       }
     }),
-    shape: menu(chosen('shape'), { ui })
+    shape: menu(chosen('shape'), { ui }),
+    // Only the bands in front of what is followed can be one.
+    ...(at(0, 'wall') ? { wall: menu(chosen('wall'), { ui }) } : {})
   }
   // Over or under the threshold sits among the numbers, written as
   // large as they are, so the foot has room for what it says.
@@ -10046,7 +10191,8 @@ export const equaliser = (ui, opts = {}) => {
       ? [empty]
       : (view === 'level'
           ? level
-          : [...eqShows(band.shape).map((field) => made[field]), made.shape])))
+          : [...eqShows(band.shape, made.wall && band.slope === EQ_WALL)
+              .map((field) => made[field]), made.shape])))
     // Which way is heard shows while listening, where there are two.
     ways.hidden = alone < 0 || linearNow()
     wayButtons.forEach(([name, button]) =>
@@ -10058,7 +10204,7 @@ export const equaliser = (ui, opts = {}) => {
   watchers.add(show)
   // A band switched on or off, reshaped or set to follow from anywhere
   // (the host, undo, a preset) is shown too.
-  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows', 'bypass']
+  const WATCHED = ['on', 'shape', 'hz', 'place', 'follows', 'bypass', 'wall']
   store.on((state, prev) => {
     if (state.values === prev.values) return
     const moved = Array.from({ length: count }, (_, n) => n).some((n) =>

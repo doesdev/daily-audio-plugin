@@ -41,8 +41,8 @@ pub use eq::{
     EQ_FOLLOWS, EQ_GAIN, EQ_HZ, EQ_KEYED, EQ_LENGTH, EQ_LENGTHS_MS, EQ_MOVED_DB, EQ_ON, EQ_PHASE,
     EQ_PLACE, EQ_PLACES, EQ_Q, EQ_RANGE, EQ_REACH, EQ_RELATIVE, EQ_RELEASE, EQ_SHAPE, EQ_SHAPES,
     EQ_SLOPE, EQ_SLOPES, EQ_THRESHOLD, EqSet, KEY_BAND_SETTINGS, KEY_BANDS, KEY_IDS, KEY_ROWS,
-    eq_ahead, eq_band, eq_bands, eq_latency_ms, eq_length, eq_linear, eq_linears, eq_moved,
-    eq_moves, eq_phase, eq_render, joined,
+    KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_latency_ms, eq_length, eq_linear, eq_linears,
+    eq_moved, eq_moves, eq_phase, eq_render, joined,
 };
 pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
@@ -51,15 +51,16 @@ pub use learn::{LEARNABLE, Learn, PRESSES};
 pub use link::{Links, Peer, Tied};
 pub use param::{
     BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,
-    KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, balance, band_border, band_count,
-    band_mix, bypass, ceiling, ceiling_ahead, ceiling_between, coil_drive, coil_iron, coil_key,
-    coil_on, coil_share, coil_size, dither, dither_bits, dither_shape, held_file, held_follow,
-    held_playing, held_tones, held_way, input_level, iron_drive, iron_grip, iron_material,
-    iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear, key_of, key_to,
-    level_link, level_match, list, listen, meter, mix, output_level, oversampling, play_best,
-    quality, range, render_best, render_quality, renders_best, ride, ride_fall, ride_hold,
-    ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round, sides_from, takes_best, toggle,
-    tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
+    KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, SIDES_SLOPE, balance, band_border,
+    band_count, band_mix, bypass, ceiling, ceiling_ahead, ceiling_between, coil_drive, coil_iron,
+    coil_key, coil_on, coil_share, coil_size, dither, dither_bits, dither_shape, held_file,
+    held_follow, held_playing, held_tones, held_way, input_level, iron_drive, iron_grip,
+    iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
+    key_of, key_to, level_link, level_match, list, listen, meter, mix, output_level, oversampling,
+    play_best, quality, range, render_best, render_quality, renders_best, ride, ride_fall,
+    ride_hold, ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round, sides_from,
+    sides_slope, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid,
+    tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{

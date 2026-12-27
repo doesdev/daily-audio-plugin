@@ -2584,8 +2584,28 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-strip-ends { font-size: 11px; }
 
 .kit-strip-room { position: relative; height: 64px; }
-.kit-stereo-spread .kit-strip-room { height: 86px; }
+.kit-stereo-spread .kit-strip-room { height: 72px; }
 .kit-strip-room[data-drag] { cursor: ew-resize; touch-action: none; }
+
+/* How alike and which is louder, a fifth of the strip each and set
+   apart by a line where their borders are. */
+.kit-spread-bands {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 18px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.kit-spread-bands > span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.kit-spread-bands > span + span { border-left: 1px solid var(--track); }
+.kit-band-alike[data-under] { color: var(--z-red); }
+.kit-band-leans { color: var(--soft); }
 
 .kit-strip-room canvas {
   position: absolute;
@@ -2618,6 +2638,16 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 }
 
 .kit-figure .kit-value { font-variant-numeric: tabular-nums; }
+
+/* The guard has its line and its slope under its number, so with it
+   the names are what is lined up, and the numbers with them. */
+.kit-stereo .kit-values:has(.kit-stereo-guard) { align-items: start; }
+
+.kit-steep.kit-option {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+}
 
 /* ---- the sidechain: its switch with the way into its sheet set
    inside it, and the sheet (`follows`) */
@@ -2709,7 +2739,7 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-follow-row {
   display: flex;
   align-items: flex-end;
-  gap: 26px;
+  gap: 22px;
 }
 
 .kit-follow-of {
@@ -2718,12 +2748,20 @@ button.kit-zone-lamp { padding: 0; border: 0; }
   gap: 6px;
 }
 
+/* A sender with a long name gives way: its name is cut short, and none
+   of the parts leaves the sheet. */
+.kit-follow-of { flex: none; }
+.kit-follow-from { flex: 0 1 auto; min-width: 0; }
+.kit-follow-from .kit-options { min-width: 0; }
+.kit-follow-from .kit-option { flex: none; }
+.kit-follow-from .kit-sender-pick { flex: 0 1 auto; min-width: 64px; }
+
 .kit-follow-of .kit-title { font-size: 12px; color: var(--soft); }
 .kit-follow-of .kit-control > .kit-title { display: none; }
 
 .kit-follow-sheet .kit-option {
   height: calc(var(--target) - 8px);
-  padding: 0 14px;
+  padding: 0 11px;
 }
 
 .kit-follow-own {

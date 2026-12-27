@@ -39,6 +39,7 @@ pub const KEY_FROM: usize = 20;
 pub const KEY_TO: usize = 21;
 pub const KEY_HEAR: usize = 22;
 pub const BANDS: usize = 23;
+pub const SLOPE: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -196,6 +197,7 @@ impl Plugin for Roundabout {
         kit::band_mix(32, 4),
         kit::band_mix(33, 5),
         kit::band_mix(34, 6),
+        kit::sides_slope(35),
         // Ids 60 and up are the meters'.
     ];
 
@@ -303,10 +305,10 @@ impl Plugin for Roundabout {
         let hearing = block.on(KEY_HEAR);
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
-        self.halves.guard(block.value(GUARD));
+        self.halves.guard(block.value(GUARD), block.on(SLOPE));
         self.follow.shape(&block.followed_bands());
         self.follow.set(
-            OF_MIDDLE + block.choice(KEY_OF),
+            block.followed_part(OF_MIDDLE + block.choice(KEY_OF)),
             block.value(KEY_FROM),
             block.value(KEY_TO),
         );

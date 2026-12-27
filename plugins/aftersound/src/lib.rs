@@ -22,6 +22,7 @@ pub const BYPASS: usize = 7;
 pub const BALANCE: usize = 8;
 pub const LISTEN: usize = 9;
 pub const GUARD: usize = 10;
+pub const SLOPE: usize = 11;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const MID: usize = 1;
@@ -479,6 +480,7 @@ impl Plugin for Aftersound {
         kit::balance(11),
         kit::listen(12),
         kit::sides_from(13),
+        kit::sides_slope(14),
     ];
 
     const METERS: &'static [Param] = &[
@@ -543,7 +545,7 @@ impl Plugin for Aftersound {
         let balance = block.value(BALANCE) / 100.0;
         let listen = block.choice(LISTEN);
         // The guard for bass on the sides is set and left: once a block.
-        self.halves.guard(block.value(GUARD));
+        self.halves.guard(block.value(GUARD), block.on(SLOPE));
         for voice in self.voices.iter_mut().filter(|v| v.sounding) {
             voice.settle(&s);
         }

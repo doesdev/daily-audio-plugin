@@ -37,5 +37,6 @@ export const changed = (set) => {
 // Which halves the setting being dragged shapes: those are purple.
 export const heldBy = (key) => {
   const both = ['balance', 'listen', 'output'].includes(key)
-  return { mid: both, side: both || key === 'sides_from' }
+  const guard = ['sides_from', 'sides_slope'].includes(key)
+  return { mid: both, side: both || guard }
 }

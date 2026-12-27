@@ -175,6 +175,18 @@ The room is no longer the cost to chase: the velvet feedback matrix `docs/reverb
 
 `kit_dsp::Inductor` is 71 ns a sample: 0.34% of a core at 48 kHz for one band on one channel, with its core and steel's lag worked out twice a sample (58 ns before the lag). Through the oversampler at four times the rate that is about 1.4% a band a channel.
 
+Since 26 December 2026 steel's lag is worked between the samples in a coil too, which costs a coil on steel more at any one rate and lets Auto pick a lower one. Three coils (80 Hz, 700 Hz and 5 kHz, Drive 70%) on one channel of a made mix at 48 kHz, release build, the best of many runs on a machine with other work on it:
+
+| | Before | Now |
+| --- | --- | --- |
+| Nickel, either mix | 0.77% | the same, to within the noise |
+| Iron 30%, a mix with little on top | 0.77%, at 1x | 1.6%, at 1x |
+| Iron 30%, with a tone at 5.1 kHz | 5.4%, at 8x | 5.4%, at 4x |
+| Steel, a mix with little on top | 0.8%, at 1x | 1.1%, at 1x |
+| Steel, with a tone at 5.1 kHz | 1.5%, at 2x | 1.5%, at 1x |
+
+So it is dearer by up to twice where the plain rate did before and still does, and costs the same where it is pushed. A little iron costs more than all of it: its play is small, so the lag is always letting go. Print them again with `cargo test --release -p kit-dsp what_three_coils_cost -- --ignored --nocapture`.
+
 ## The equaliser
 
 `kit_dsp::Eq` costs 0.10% of a core for a bell on both sides at 48 kHz, 0.35% for eight and 0.98% for twenty-four, all in doubles; 0.05% of each is the one section that puts the top right. Making a bell's sections is about 110 ns, so a band set once a block is free; one set anew every sample is 1.09% a band, nearly all of it the making. A band that follows the level is 0.36%, and eight of them 2.8%. In linear phase it is 0.71% at 40 ms and 1.03% at 340 ms whatever the bands, twice that with a band on the middle or sides, and about 3% more while a change is worked out; the slowest 16 samples are within budget to 680 ms at 48 kHz and 340 ms at 96 kHz, now that the long filter's largest pieces are summed a little every block (`docs/eq.md`, "Linear phase"). A band that follows the level in linear phase costs as much again: 1.0% at 85 ms. Making a steep high cut put high takes 6 microseconds, against half of one lower down. Running a whole block through one band before the next was tried and was no quicker, so there is one way in, a sample at a time. `docs/eq.md` has the table.

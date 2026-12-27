@@ -107,6 +107,8 @@ range(20, 'tube_bias', 'Bias', [-100, 100, 0], '%',
       'Below this the sides are taken away', { step: 5, steps: 60 }),
     floor: 'Off'
   },
+  list(91, 'sides_slope', 'Sides slope', ['12 dB/oct', '24 dB/oct'],
+    'How fast the sides fall away below Sides from'),
   // A mix by band: the count, five borders and six mixes, as
   // kit::band_count and the eleven after it have them.
   range(50, 'bands', 'Bands', [1, 6, 1], '', 'How many bands the Mix is set by',
@@ -234,6 +236,14 @@ export const EQ_PARAMS = [
   // level itself (`kit::KEY_BANDS`).
   ...eqRows(1000, 6, 'key').filter(({ key }) =>
     /_(on|shape|hz|gain|q|slope|place)$/.test(key)),
+  // And what came after them: one side alone, and a wall for each.
+  list(1200, 'key_side', 'Side followed', ['Both', 'Left', 'Right'],
+    'The left or the right alone is followed, in place of the part chosen'),
+  ...Array.from({ length: 6 }, (_, n) => ({
+    ...list(1201 + n, `key${n + 1}_wall`, `Followed, band ${n + 1} wall`,
+      ['Off', 'On'], 'A cut falls as steeply as can be'),
+    short: 'Wall'
+  })),
   { ...list(400, 'eq_phase', 'Phase', ['As filters', 'Linear'],
     'As filters there is no latency. Linear, every pitch is equally late ' +
     'and the curve is exactly as drawn to the top'), default: 1 },
@@ -432,6 +442,12 @@ const KEY_BANDED = [
   ['set', 'key1_on', 1],
   ['set', 'key2_hz', 2600], ['set', 'key2_gain', 9], ['set', 'key2_q', 1.4],
   ['set', 'key2_on', 1]
+]
+const KEY_WALLED = [
+  ['set', 'key1_on', 1],
+  ['set', 'key1_shape', 3],
+  ['set', 'key1_hz', 60],
+  ['set', 'key1_wall', 1]
 ]
 
 export const SCENES = [
@@ -922,6 +938,33 @@ export const SCENES = [
       ['click', '.kit-follow-switch'],
       ['click', '.kit-follow-open'],
       ...KEY_BANDED,
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // The left alone followed, past a wall at 60 Hz.
+    name: 'sidechain-sheet-left',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ['set', 'key_side', 1],
+      ...KEY_WALLED,
+      ['sound', 0.3, 0.13, 0.13, { followed: true }],
+      ['away']
+    ]
+  },
+  {
+    // That wall, over the whole window.
+    name: 'sidechain-bands-wall',
+    page: 'tone',
+    steps: [
+      ['click', '.kit-follow-switch'],
+      ['click', '.kit-follow-open'],
+      ['set', 'key_side', 1],
+      ...KEY_WALLED,
+      ['click', '.kit-follow-to-bands'],
       ['sound', 0.3, 0.13, 0.13, { followed: true }],
       ['away']
     ]

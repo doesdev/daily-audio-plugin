@@ -53,7 +53,20 @@ A curve as smooth as a valve's makes harmonics that fall away by a steady ratio 
 
 So it was folding and not a difference of steps, and Auto chose 1x. A rate alone could not have mended it: 16 times did not reach the floor. The lag is now worked between the samples (`kit/dsp/src/lag.rs`): where the flux turned and where the lag let go are found on a curve through its samples, and the corner is rounded off over two samples either side. That needs the next two samples, which are guessed at from how the flux has been going. A guess that does not come true leaves a small bump, and is counted as if it folded. At 16 times a steel core sounds as it did: on a loud mix what changed is 108 dB under full scale or more on the whole and 79 at its worst instant. Nickel is the same to the bit, and so is every rate it is given.
 
-**How the rate is chosen for it.** The core counts the jumps it has lately made and how large, and what they fold at each rate follows from that: about 30 dB less for the first doubling and 20 or more for each after. The coils have the same lag, but there it goes into the current, so it makes a corner in the sound and not a jump. They only count theirs; their lag is still worked at the samples, and gains 12 to 14 dB a doubling. Over 640 cores and coils set at random, half of each, the rate chosen was the lowest that would do in 548. Where it was too low the loudest fold was 88 dB down, on a coil; five cores were left out of that, which had not settled enough to be measured.
+**How the rate is chosen for it.** The core counts the jumps it has lately made and how large, and what they fold at each rate follows from that: about 30 dB less for the first doubling and 20 or more for each after. Over 320 cores set at random the rate chosen was mostly the lowest that would do; five were left out of that, which had not settled enough to be measured.
+
+**A coil on steel** has the same lag, but there it goes into the current, and the current is the sound: where the lag lets go the sound turns a corner and does not jump. Since later on 26 December 2026 it is worked between the samples too, by the same code. A coil's lag is fed back round the band, so what is found between the samples is held to a fifth of a step from what the samples alone say: without that a wrong guess on a wild sound rang up without end. A bell of 15 dB, Q 3, on steel with the coil's Size at 100 Hz, in dB:
+
+| | 1x | 2x | 4x | 8x | 16x | Auto |
+| --- | --- | --- | --- | --- | --- | --- |
+| Band at 1 kHz, Drive 30%, a tone at 1,025 Hz, before | -68 | -76 | -93 | -103 | -116 | 8x |
+| now | -83 | -106 | -126 | -140 | -141 | 2x |
+| Band at 5 kHz, full Drive, a tone at 5,025 Hz, before | -47 | -59 | -69 | -82 | -100 | 16x |
+| now | -51 | -83 | -99 | -116 | -135 | 8x |
+| Band at 8 kHz, full Drive, a tone at 6,025 Hz, before | -48 | -59 | -71 | -81 | -91 | 16x |
+| now | -41 | -72 | -90 | -112 | -130 | 8x |
+
+Auto counts a corner rounded off that way for the little it folds, so it asks for half or a quarter of the rate it did. Over 533 coils set at random (bells and shelves, any size, Drive and Iron) the rate chosen was the lowest that would do in 468, higher in 60 and lower in 5, and where it was too low the loudest fold was 82 dB down. At 16 times a coil on steel sounds as it did: what changed is 121 dB under full scale or more on a made mix. On nickel nothing is changed.
 
 What is left between 4 times and 16 on a mix through steel (57 dB down at its worst instant, where the old Auto was 30) is level and timing at the very top and not folding: with the hiss made of harmonics, so that a fold can be told, what folds is at the floor.
 
@@ -132,7 +145,7 @@ It is not a path in doubles from end to end, and the register says so (`doubles`
 - **A sudden brightening is caught a moment late.** Auto takes up a rate at once, but the new rate's filters take about two milliseconds to fill and cross in, and until then the old rate is heard. A render at Best is not affected. Next: look ahead by that much.
 - **The top of the band at 44.1 kHz.** The filters leave everything up to 0.417 of the sample rate alone: 20 kHz at 48 kHz, 18.4 kHz at 44.1 kHz. Above that what the bend adds starts to fall, and what folds lands there too, out of hearing. The sound itself no longer meets the filters at all: only what the bend adds does (`docs/mid-side.md`), so its own level holds to the top.
 - **A hard grid, lifted and driven at the very top of the band** still leaves 80 dB down at 16 times, not 100: the curve has a join in it there that no rate here cures.
-- **Coils on steel in a high band.** A band at 5 kHz and up, on steel and pushed, is given 16 times and still folds 86 to 100 dB down. Wound Bells picks its rate from its settings alone and takes its coils for smooth ones, so on steel its high keys fold more than Auto promises. Next for both: the coil's lag worked between the samples, as the transformer's is.
+- **A rate picked from the settings alone does not know of steel.** Wound Bells picks its rate so, and takes its coils for smooth ones. It was to be told they are steel, and measured first: over 2,000 hard notes at random settings, what folds at the rate it picks was up to 93 dB down where the lag was the cause, and with the lag worked between the samples it is 100 or better everywhere the lag is the cause. A struck coil on steel loses its swing to the lag within a few turns and is then inside its play, where it makes no corner. So nothing is asked for that would not be heard, and its rate and cost are what they were.
 - **A render at Best is not sample for sample what was heard.** It is the same sound with less folded into it, and the editor's row says "Best". As playing is there for whoever wants the two alike.
 - **Only Undertow uses it so far**: it is the one plugin with a valve. The transformer can be run through it and has a test, and no plugin has one yet.
 - Not verified: any of this in a real host. That a host re-reads the lateness when it starts a render is the format's rule, and is what the kit's own test hosts do.

@@ -260,6 +260,20 @@ export const soundRun = (mid, side, from = side, more = {}) => {
       return Math.round(1000 * Math.min(1, hz < guard ? 0.02 : shaped))
     })
   }
+  // How alike the two are in each of the five bands and which way they
+  // lean, as the plugin works it out from the same transforms: here
+  // from the middle's share, with the lean of the whole.
+  const bands = (end) => {
+    const all = spread(end)
+    return Array.from({ length: 5 }, (_, band) => {
+      const steps = all.slice(Math.round(band * 9.6),
+        Math.round((band + 1) * 9.6))
+      const share = steps.reduce((sum, v) => sum + v, 0) /
+        steps.length / 1000
+      return [Math.round((1 - 2 * share) * 1000) / 1000,
+        (leans ?? 0) * band / 2]
+    })
+  }
   return Array.from({ length: count }, (_, k) => {
     const end = (k + 1) * TICK + 2048
     // All of it for the last second and a bit, which is all the
@@ -284,7 +298,7 @@ export const soundRun = (mid, side, from = side, more = {}) => {
       leans: told(leansOf),
       clipped: clippedBy(end),
       ...(k % 3 === 2 || k === count - 1
-        ? { spread: spread(end), ...(followed ? { followed: drum } : {}) }
+        ? { spread: spread(end), bands: bands(end), ...(followed ? { followed: drum } : {}) }
         : {})
     }
   })

@@ -4,6 +4,11 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- Coils on steel fold far less: where the core lets go is found between the samples, so a band at 5 kHz pushed hard folds less at 8 times the rate than it did at 16, and Auto picks a lower rate for it. With a little iron and nothing bright playing it costs up to twice what it did.
+- Match has the new answer a second and a half after a passage goes very quiet, where it took five seconds or more. Echoes and rooms that ring on are still left alone.
+- `kit::sides_slope(id)`: Steep, under Sides from in the Stereo sheet, has the sides fall at 24 dB an octave in place of 12, with the middle turned to match. `MidSide::guard` and `straighten` take the slope, and the suite holds every plugin with the guard to both.
+- What a sidechain plugin follows can be the left or the right alone, and a cut in front of it can be a wall: `Block::followed_part`, which every plugin that calls `Follow::set` puts its part through, and `EQ_WALL`. The settings are the kit's own and come after all that had shipped.
+- The Stereo sheet, given the whole window, says how alike the sides are and which is louder in five bands.
 - Full screen: F11, a button in the header where it has room, or a row in Settings gives an editor the whole screen, and Escape puts it back. Things stay near the size they were and the picture takes the room, or everything is drawn larger: choose which in Settings, for every plugin.
 - What a host offers for a setting in groups, such as every controller of every channel, opens in the setting's menu under each group's name. It was one long list, cut off at 200. The arrow keys walk any menu, right opens a group and left shuts it.
 - A button on a controller can turn a switch over, or take a list on to its next, with each press. Before, a button that sends its number only while it is held had a switch on only while it was held. Choose it in the setting's menu, or under Controllers in Settings, which can also let go of every controller at once.
