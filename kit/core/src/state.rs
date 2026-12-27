@@ -19,6 +19,14 @@
 //! an id it does not know, so there the setting opens where it was and
 //! linked to nothing.
 //!
+//! A range or a list has one more: its id with `MEANT` set, and its
+//! value in its own terms, a number of decibels or a choice's place. A
+//! list has its id with `NAMED` set too, and a sum of the choice's name.
+//! From 0 to 1 a value says where it was between the ends there were
+//! then, so a release that widens the range or puts in a choice would
+//! move it. Where they no longer agree it opens at what it was
+//! (`Param::meant`). A build from before reads past those too.
+//!
 //! After the pairs come the parts a plugin keeps beyond its settings
 //! (`Keep`), if it has any: `PART`, the length of what follows, then
 //! for each part its name's length and name, its length, a sum of
@@ -56,6 +64,12 @@ pub const APART: u32 = 0x0200_0000;
 pub const STANDS: u32 = 0x2200_0000;
 const TOP: u32 = 0xFF00_0000;
 
+/// Set in the ids of the pairs that hold a setting's value in its own
+/// terms, and what its choice is called. Neither has a bit of `LEARNT`
+/// or every bit of `LINKED`, and no setting's own id may have them.
+pub const MEANT: u32 = 0x0100_0000;
+pub const NAMED: u32 = 0x0300_0000;
+
 /// The fourth byte of every row of parts: no bit of `LEARNT`, and not
 /// every bit of `LINKED`.
 const ROW: u8 = 0x80;
@@ -85,8 +99,22 @@ pub fn encode_whole(
     parts: &Parts,
 ) -> Vec<u8> {
     let mut out = encode_linked(spec, values, ccs, ties);
+    let mut count = u32::from_le_bytes([out[4], out[5], out[6], out[7]]);
+    let mut pair = |id: u32, value: f64| {
+        out.extend_from_slice(&id.to_le_bytes());
+        out.extend_from_slice(&value.to_le_bytes());
+        count += 1;
+    };
+    for (param, value) in spec.params.iter().zip(values) {
+        if param.has_terms() {
+            pair(param.id | MEANT, param.plain(*value));
+        }
+        if let Some(named) = param.choice_sum(*value) {
+            pair(param.id | NAMED, named as f64);
+        }
+    }
+    out[4..8].copy_from_slice(&count.to_le_bytes());
     if parts.is_empty() {
-        // A plugin that keeps nothing saves what it always saved.
         return out;
     }
     let mut body = Vec::new();
@@ -419,12 +447,22 @@ pub fn decode(spec: &Spec, bytes: &[u8]) -> Option<Vec<f64>> {
     let pairs = &rest[..count.saturating_mul(PAIR).min(rest.len())];
 
     let mut values = spec.defaults();
+    let mut meant = vec![(None, None); values.len()];
     for pair in pairs.as_chunks::<PAIR>().0 {
         let id = u32::from_le_bytes(pair[..4].try_into().ok()?);
         let value = f64::from_le_bytes(pair[4..].try_into().ok()?);
         if let Some(index) = spec.setting_of(id).filter(|_| value.is_finite()) {
             values[index] = value.clamp(0.0, 1.0);
+        } else if let Some(index) = spec.setting_of(id & !TOP) {
+            match id & TOP {
+                MEANT => meant[index].0 = Some(value),
+                NAMED if value >= 0.0 => meant[index].1 = Some(value as u64),
+                _ => {}
+            }
         }
+    }
+    for ((value, param), (plain, named)) in values.iter_mut().zip(spec.params).zip(meant) {
+        *value = param.meant(*value, plain, named);
     }
     Some(values)
 }
@@ -479,6 +517,81 @@ mod tests {
         let bytes = encode(&spec, &[0.8, 1.0]);
 
         assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0]));
+    }
+
+    #[test]
+    fn a_setting_opens_at_what_it_was_when_its_range_has_grown_or_its_list_is_longer() {
+        const GAIN: Param = range(1, "gain", "Gain", "dB", (-12.0, 12.0, 0.0), "");
+        const WIDER: Param = range(1, "gain", "Gain", "dB", (-24.0, 36.0, 0.0), "");
+        const LESS: Param = range(1, "gain", "Gain", "dB", (-3.0, 3.0, 0.0), "");
+        const LONGER: Param = list(7, "mode", "Mode", "", &["A", "B", "C", "D", "E"], 1);
+        let was = spec(&[GAIN, MODE]);
+        let shown = |spec: &Spec, bytes: &[u8]| -> Vec<f64> {
+            let values = load(spec, |_| None, bytes).unwrap().values;
+            let plain = spec.params.iter().zip(values).map(|(p, v)| p.plain(v));
+            plain.map(|v| (v * 1e9).round() / 1e9).collect()
+        };
+        // Six decibels and the last choice.
+        let saved = encode_whole(&was, &[0.75, 1.0], &[], &[], &Parts::new());
+
+        assert_eq!(shown(&was, &saved), [6.0, 2.0]);
+        assert_eq!(shown(&spec(&[WIDER, LONGER]), &saved), [6.0, 2.0]);
+        assert_eq!(
+            shown(&spec(&[LESS, MODE]), &saved),
+            [3.0, 2.0],
+            "as near as it goes"
+        );
+        // A choice put in among the others moves none of them, and one
+        // that is called something else now is the one in its place.
+        for (choices, want) in [
+            (&["A", "New", "B", "C"][..], 3.0),
+            (&["C", "B", "A"], 0.0),
+            (&["A", "B", "See"], 2.0),
+            (&["A", "B", "See", "D"], 2.0),
+        ] {
+            let mode = list(7, "mode", "Mode", "", choices, 1);
+            let now = spec(Box::leak(Box::new([GAIN, mode])));
+            assert_eq!(shown(&now, &saved), [6.0, want], "{choices:?}");
+        }
+        // Saved before this was kept, it is where it was between the
+        // ends, as it always has been.
+        let older = encode(&was, &[0.75, 1.0]);
+        assert_eq!(shown(&spec(&[WIDER, MODE]), &older), [21.0, 2.0]);
+    }
+
+    #[test]
+    fn a_setting_whose_range_is_as_it_was_comes_back_to_the_bit() {
+        const HZ: Param = range(1, "hz", "Hz", "Hz", (20.0, 20_000.0, 440.0), "Hz").skew(3.0);
+        let spec = spec(&[HZ, MODE, MIX]);
+        for step in 0..=1000 {
+            let at = f64::from(step) / 1000.0;
+            let values = vec![at, at, at];
+            let saved = encode_whole(&spec, &values, &[], &[], &Parts::new());
+            assert_eq!(decode(&spec, &saved), Some(values));
+            // Spoiled where it says from 0 to 1, what it was still says.
+            let mut spoiled = saved.clone();
+            spoiled[12..20].copy_from_slice(&f64::NAN.to_le_bytes());
+            let read = decode(&spec, &spoiled).unwrap();
+            assert!((read[0] - at).abs() < 1e-9, "{at}: {}", read[0]);
+        }
+        // What an older build looks for by its bits, it does not find.
+        for ours in [MEANT, NAMED] {
+            assert_eq!(ours & LEARNT, 0);
+            assert!(ours & LINKED != LINKED && ours != APART && ours != STANDS);
+        }
+    }
+
+    #[test]
+    fn a_setting_whose_id_or_choices_a_project_could_not_tell_apart_is_a_problem() {
+        const FAR: Param = range(0x0100_0000, "far", "Far", "", (0.0, 1.0, 0.5), "");
+        const TWICE: Param = list(4, "twice", "Twice", "", &["A", "B", "A"], 0);
+        let found = |params| {
+            let all = spec(params).problems();
+            let of = |key: &str| all.iter().filter(|why| why.starts_with(key)).count();
+            (of("far"), of("twice"), of("mode"))
+        };
+        assert_eq!(found(&[MODE, TWICE, FAR]), (1, 1, 0));
+        assert_eq!(found(&[MODE]), (0, 0, 0));
     }
 
     #[test]
@@ -708,15 +821,9 @@ mod tests {
         assert_eq!(decode(&spec, &bytes), Some(vec![0.8, 1.0, 0.1]));
         assert_eq!(learnt(&spec, &bytes), [Some(74), None, Some(0)]);
         assert_eq!(linked(&spec, &bytes)[1], Tied::to(9));
-        // A plugin that keeps nothing saves, to the byte, what it
-        // saved before there were parts.
-        let plain = encode_linked(
-            &spec,
-            &[0.8, 1.0, 0.1],
-            &[Some(74), None, Some(0)],
-            &[Tied::default(), Tied::to(9), Tied::default()],
-        );
-        assert_eq!(whole(&spec, &Parts::new()), plain);
+        // A plugin that keeps nothing saves the pairs and no more.
+        let plain = whole(&spec, &Parts::new());
+        assert_eq!(past_the_pairs(&plain), Some(&[][..]));
         assert!(parts(&plain).is_empty());
         assert!(parts(b"junk").is_empty() && parts(b"").is_empty());
     }

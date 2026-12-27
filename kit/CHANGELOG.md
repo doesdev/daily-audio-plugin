@@ -4,6 +4,12 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- A list or a range may grow without moving anyone's song: projects and presets now keep each setting in its own terms too, six decibels or the choice called Tape, and open at that.
+- Settings has a word for every DAP plugin at once: every render at Best, or everything playing at its lightest, whatever each one is set to. Each keeps its own choice and has it back when you take the word away.
+- A slider says its number while you point at it, hold it or have the keyboard on it, and the number can be typed.
+- Kit: tasks can stand a tab apart in one window (`openTasks`), each waiting as it was left, with one transport beside them.
+- Kit: a live picture places each meter's reading at the moment it was read, breaks its line where the sound stopped, and asks for nothing while it is off the page.
+- Kit: a test's instances speak only to their own process, so a test can no longer reach a plugin open in a song on the same machine.
 - Coils on steel fold far less: where the core lets go is found between the samples, so a band at 5 kHz pushed hard folds less at 8 times the rate than it did at 16, and Auto picks a lower rate for it. With a little iron and nothing bright playing it costs up to twice what it did.
 - Match has the new answer a second and a half after a passage goes very quiet, where it took five seconds or more. Echoes and rooms that ring on are still left alone.
 - `kit::sides_slope(id)`: Steep, under Sides from in the Stereo sheet, has the sides fall at 24 dB an octave in place of 12, with the middle turned to match. `MidSide::guard` and `straighten` take the slope, and the suite holds every plugin with the guard to both.

@@ -1109,13 +1109,43 @@ export const sweep = (readings, { now, head, speed, y }) => {
   return { lines, tip }
 }
 
-// `readings` with one more, heard at `at`, and without those older
-// than a picture `seconds` wide shows: half a second past its edge is
-// kept, so a line runs off the edge and does not stop short of it.
-export const heardSince = (readings, value, at, seconds) => [
-  ...readings.filter((reading) => reading.at >= at - seconds - 0.5),
-  { at, value }
-]
+// The page's own clock, in seconds.
+const pageClock = () => window.performance.now() / 1000
+
+// Readings of the meters by the page's clock, each at the moment it
+// was read. The host side says when that was by a clock of its own, and
+// each comes a little late, some later than others: the least late of
+// them says how the two clocks stand. One that says no time is taken as
+// read when it came. `ran` says whether sound ran since the one before:
+// where it had stopped there is a break. Meters are not said while none
+// has moved, so where a while went by with nothing said the last one
+// held until just before the next.
+const READ_EVERY = 1 / 30
+export const makeReadings = (seconds = PAST_MOST / PAST_RATE) => {
+  let all = []
+  let apart = Infinity
+  const hear = (value, told, now, ran = true) => {
+    if (told !== null) apart = Math.min(apart, now - told / 1000)
+    const last = all.at(-1)
+    const at = Math.max(last?.at ?? 0, told === null ? now : told / 1000 + apart)
+    const held = last && at - last.at > READ_EVERY * 2
+      ? [{ at: at - READ_EVERY, value: ran ? last.value : null }]
+      : []
+    all = [...all.filter((one) => one.at >= at - seconds - 0.5),
+      ...(ran || !last ? [] : [{ at: last.at, value: null }]),
+      ...held, { at, value }]
+  }
+  return { hear, all: () => all }
+}
+
+// Those of `readings` that a picture `seconds` wide shows at `now`:
+// half a second past its edge is kept, so a line runs off the edge and
+// does not stop short of it, and the last one holds until now.
+export const heardTo = (readings, now, seconds) => {
+  const shown = readings.filter(({ at }) => at >= now - seconds - 0.5)
+  const last = readings.at(-1)
+  return last && last.at < now ? [...shown, { at: now, value: last.value }] : shown
+}
 
 // How much of its ink a moment that many seconds old still has: all
 // of it now and none once the picture has forgotten it, going fastest
@@ -1758,7 +1788,10 @@ export const reduce = (state, msg) => {
   }
   if (msg.type === 'links') {
     const { me, groups = {}, keeps = [], alone = [], peers = [] } = msg
-    return { ...state, links: { me, groups, keeps, alone, peers } }
+    const links = { me, groups, keeps, alone, peers }
+    // A person's standing word on quality, where the host has one.
+    const { everywhere = null } = msg
+    return { ...state, links, everywhere }
   }
   if (msg.type === 'sends') {
     const { type, ...sends } = msg
@@ -2642,6 +2675,7 @@ export const mount = (build, opts = {}) => {
   // last half a minute by the clock.
   const trail = []
   const past = makePast()
+  const readings = makeReadings()
   startPast()
   const store = makeStore()
   const session = makeSession(store)
@@ -2670,8 +2704,9 @@ export const mount = (build, opts = {}) => {
     const { at: gone, rate } = state.signal ?? {}
     const sound = gone === undefined ? null : gone / rate * 1000
     const told = then !== null && then.sound !== null && at !== null
-    past.hear(state.levels, at,
-      !told || sound - then.sound >= (at - then.at) / 2)
+    const ran = !told || sound - then.sound >= (at - then.at) / 2
+    past.hear(state.levels, at, ran)
+    readings.hear(state.levels, at, pageClock(), ran)
     then = { at, sound }
   })
   // Escape puts an open panel away, and only that: the keyboard goes
@@ -2720,6 +2755,8 @@ export const mount = (build, opts = {}) => {
       // A meter's readings over the last few seconds, oldest first:
       // the one live thing the page hears of the sound itself.
       trail: (handle) => trail.map((levels) => levels[handle.index] ?? 0),
+      // Each of them at the moment it was read, by the page's clock.
+      readings: readings.all,
       // The same by the clock and for longer (`makePast`), and how much
       // of it a person has chosen to see: `kit-past` is said on the
       // window when that changes.
@@ -3620,7 +3657,10 @@ const inkOf = (el) => {
 // `picture(ui, draw, { live: true, seconds })` is drawn every frame
 // instead of when something changes: its pen also has `now`, the
 // clock in seconds, and `heard(meter)`, that meter's readings over
-// the last `seconds` (6 unless said) as { at, value }, for `sweep`.
+// the last `seconds` (6 unless said, or `'chosen'` for as long as a
+// person has pictures of the past be) as { at, value }, for `sweep`:
+// each at the moment it was read, which is not when the page came to
+// hear of it, and null where the sound had stopped.
 // `pen.signal` is the sound itself while audio runs, or null: `{ rate,
 // input, output }`, the latest samples each way. `steady` finds where
 // to start drawing one so it stands still, and `spectrum` turns one
@@ -3660,24 +3700,29 @@ export const picture = (ui, draw, opts = {}) => {
     })
   }
   // A live picture is drawn every frame against the clock, for what
-  // moves whether or not anything is said: a line of what was heard.
-  // Each frame it notes every meter as it then stands, with the time,
-  // and hands the pen the clock and those readings.
-  let heard = []
-  const clock = () => window.performance.now() / 1000
+  // moves whether or not anything is said: a line of what was heard,
+  // which the page has kept since it opened (`readings`).
+  const seconds = () => (opts.seconds === 'chosen'
+    ? Number.parseFloat(ui.past.now())
+    : opts.seconds ?? 6)
   const live = () => {
     if (!opts.live) return {}
-    const now = clock()
-    heard = heardSince(heard, ui.store.get().levels, now, opts.seconds ?? 6)
+    const now = pageClock()
+    const heard = heardTo(ui.readings(), now, seconds())
     return {
       now,
+      seconds: seconds(),
       heard: (meter) => heard.map(({ at, value }) =>
-        ({ at, value: value[meter.index] ?? 0 }))
+        ({ at, value: value && (value[meter.index] ?? 0) }))
     }
   }
+  // Off the page it asks for no more frames, and goes on when it is
+  // back: its box is told of then.
+  let running = false
   const run = () => {
-    // Not while it is off the page or has no room: nothing to draw on.
-    if (el.isConnected && canvas.clientWidth) paint()
+    running = el.isConnected
+    if (!running) return
+    if (canvas.clientWidth) paint()
     requestAnimationFrame(run)
   }
   const ask = () => {
@@ -3696,7 +3741,10 @@ export const picture = (ui, draw, opts = {}) => {
   // Its box can change with the window unchanged: what sits beside it
   // may size itself once it is laid out, as the knob of two rings
   // does. Drawn again at the new size, it is never shown stretched.
-  new ResizeObserver(ask).observe(el)
+  new ResizeObserver(() => {
+    if (opts.live && !running && el.isConnected) run()
+    else ask()
+  }).observe(el)
   requestAnimationFrame(opts.live ? run : paint)
   // For a picture of something neither a setting nor a meter nor the
   // side's words: the product says when that has changed.
@@ -4013,6 +4061,53 @@ export const taskHeader = (name, opts = {}) =>
     h('button.kit-back', { type: 'button', onclick: closeTask }, 'Back'),
     h('h1.kit-task-name', {}, name),
     h('div.kit-task-extra', {}, opts.extra))
+
+// Several tasks a tab apart, in the one window: `tabs` is [{ name,
+// parts }], `parts(header)` laying one out under the header it is given
+// the first time it is gone to. From then on it waits as it was left
+// while another is shown, and Back or Escape puts them all away.
+// `opts.extra` stays in the header whichever is shown: a transport,
+// say. `opts.first` is the one it opens on.
+export const openTasks = (tabs, opts = {}) => {
+  const built = tabs.map(() => null)
+  const extra = [opts.extra].flat().filter(Boolean)
+  const make = (at) => {
+    const slot = h('div.kit-task-extra')
+    const heads = tabs.map(({ name }, i) => h('button.kit-drawer-tab', {
+      type: 'button',
+      role: 'tab',
+      'aria-selected': String(i === at),
+      tabindex: i === at ? 0 : -1,
+      onclick: () => { if (i !== at) show(i) }
+    }, name))
+    const list = h('div.kit-task-tabs', { role: 'tablist' }, heads)
+    list.addEventListener('keydown', (event) => {
+      const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+      if (!by) return
+      event.preventDefault()
+      show((at + by + tabs.length) % tabs.length)
+    })
+    const header = h('header.kit-header.kit-task-header', {},
+      h('button.kit-back', { type: 'button', onclick: closeTask }, 'Back'),
+      list, slot)
+    const parts = [tabs[at].parts(header)].flat(Infinity).filter(Boolean)
+    return { parts, slot, tab: heads[at] }
+  }
+  const show = (at) => {
+    const from = built.find((one) => one?.parts.some((el) => el.isConnected))
+    built[at] ??= make(at)
+    const { parts, slot, tab } = built[at]
+    slot.replaceChildren(...extra)
+    if (!from) return openTask(tabs[at].name, parts)
+    closePanel()
+    from.parts.forEach((part) => part.remove())
+    parts.forEach((part) => { part.dataset.task = tabs[at].name })
+    document.getElementById('app').prepend(...parts)
+    window.dispatchEvent(new Event('kit-task'))
+    tab.focus()
+  }
+  show(opts.first ?? 0)
+}
 
 // A pill that starts something: opening a task, say.
 export const starts = (name, run) =>
@@ -5488,6 +5583,36 @@ const QUALITY_NOTES = {
   render: 'To a file'
 }
 
+// A person's standing word on quality, over what every plugin of ours
+// is set to and leaving that as it is (`docs/quality.md`,
+// "Everywhere"): each one's name, what it is of, what it does, and the
+// settings it speaks for.
+const RULES = [
+  ['renders-best', 'When rendering, everywhere',
+    'Every DAP plugin, over what each is set to', 'Best', ['render']],
+  ['plays-light', 'While playing, everywhere',
+    'The least the processor can do. Never a render', 'Lightest',
+    ['oversampling', 'played']]
+]
+const AS_SET = 'As each is set'
+
+const ruleRows = (ui) => {
+  const { everywhere } = ui.store.get()
+  if (!everywhere) return []
+  return RULES.map(([name, title, note, on]) => [
+    title, note, [AS_SET, on], everywhere[name] ? on : AS_SET,
+    (pick) => post({ type: 'rule', name, on: pick === on })
+  ])
+}
+
+// What is over a setting now, in words, or nothing.
+const ruledBy = (ui, key) => {
+  const { everywhere } = ui.store.get()
+  const rule = RULES.find(([name, , , , keys]) =>
+    everywhere?.[name] && keys.includes(key))
+  return rule ? `${rule[3]} everywhere holds now` : null
+}
+
 const qualityRows = (ui, kept) => {
   const handles = QUALITY.map((key) => ui.p[key]).filter(Boolean)
   if (!handles.length) return []
@@ -5501,7 +5626,8 @@ const qualityRows = (ui, kept) => {
     kept.at = stands()
   }
   const choose = (handle) => [
-    handle.row.title, QUALITY_NOTES[handle.row.key], handle.row.choices,
+    handle.row.title, ruledBy(ui, handle.row.key) ??
+      QUALITY_NOTES[handle.row.key], handle.row.choices,
     handle.row.choices[handle.plain],
     (pick) => handle.set(normOf(handle.row, handle.row.choices.indexOf(pick))),
     // The first of them says whose these are: the rows above are for
@@ -5514,7 +5640,8 @@ const qualityRows = (ui, kept) => {
     ['Keep as default', 'New and open instances',
       Object.values(reaches),
       kept.at === stands() ? reaches[kept.reach] : null,
-      (pick) => keep(pick === reaches.all ? 'all' : 'plugin')]
+      (pick) => keep(pick === reaches.all ? 'all' : 'plugin')],
+    ...ruleRows(ui)
   ]
 }
 
@@ -5828,7 +5955,7 @@ const settingsPanel = (ui) => () => {
   window.addEventListener('kit-choices', follow)
   // So does a controller learned or let go, and the whole screen.
   const off = ui.store.on((state, prev) => {
-    if (state.learn === prev.learn && state.full === prev.full) return
+    if (['learn', 'full', 'everywhere'].every((it) => state[it] === prev[it])) return
     if (body.isConnected) draw()
     else off?.()
   })
@@ -6010,10 +6137,12 @@ export const fader = (handle, opts = {}) => {
 // ---- the slider: for a setting that is felt and not read
 
 // A line and a round thumb, with a word at each end where the ends
-// have names (`opts.from`, `opts.to`). It shows no number: a setting
-// whose number is worth reading is a value, which is the rule
+// have names (`opts.from`, `opts.to`). At rest it shows no number: a
+// setting whose number is worth reading is a value, which is the rule
 // (docs/design.md, "The controls"). This is for the few that are a
-// leaning between two things, where a number would only pretend.
+// leaning between two things. Under the pointer, held, or with the
+// keyboard on it, its number is beside its name and is typed over as
+// any other is.
 // The line and its thumb alone. `mark()` is the control that wears
 // the purple while it is moved, asked for when it is: it is made
 // after its track.
@@ -6038,9 +6167,18 @@ const sliderTrack = (handle, mark, ui, type) => {
 
 export const slider = (handle, opts = {}) => {
   const end = (word) => (word ? [h('span.kit-slider-end', {}, word)] : [])
-  const track = sliderTrack(handle, () => el, opts.ui)
-  const el = shell(handle, 'slider', opts,
-    h('span.kit-title', {}, opts.title ?? handle.row.short),
+  const said = h('output.kit-slider-said', { 'aria-hidden': 'true' })
+  const show = () => {
+    if (!said.dataset.editing) said.textContent = handle.text
+  }
+  const type = typeOver(said, handle, show)
+  said.addEventListener('dblclick', () => type())
+  handle.on(show)
+  show()
+  const track = sliderTrack(handle, () => el, opts.ui, type)
+  const el = shell(handle, 'slider', { ...opts, type },
+    h('div.kit-slider-head', {},
+      h('span.kit-title', {}, opts.title ?? handle.row.short), said),
     h('div.kit-slider-row', {}, ...end(opts.from), track, ...end(opts.to)))
   return el
 }

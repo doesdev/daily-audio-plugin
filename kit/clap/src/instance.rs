@@ -281,9 +281,10 @@ unsafe extern "C" fn activate<P: Plugin>(
     // for them, playing or rendering, and not for its defaults. A host
     // asked to start it again for a new latency does it here.
     this.core.shared.scope().sends.tend(&this.core.shared);
-    this.core.shared.snapshot(&mut runner.params);
+    let rendering = this.core.rendering.load(Ordering::Acquire);
+    this.core.shared.sounding(&mut runner.params, rendering);
     runner.watch(this.core.shared.scope());
-    match this.core.rendering.load(Ordering::Acquire) {
+    match rendering {
         true => runner.set_rendering(true),
         false => runner.settle(),
     }
@@ -672,7 +673,7 @@ unsafe extern "C" fn process<P: Plugin>(
         core.shared.controller(midi.data[1], midi.data[2]);
     }
     exchange(core, process.in_events, process.out_events);
-    core.shared.snapshot(&mut runner.params);
+    runner.hear(&core.shared);
     // Notes are only for a plugin that asked for them.
     for midi in keys(process.in_events).filter(|_| core.spec.info.midi_in) {
         runner.push(midi);

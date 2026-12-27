@@ -76,7 +76,8 @@ test('preferences fall back to their defaults, one by one', (assert) => {
       fine: 'With Shift',
       fall: 'Medium',
       before: 'Shown',
-      zoom: '1x'
+      zoom: '1x',
+      screen: 'Picture'
     })
   assert.is(fallFor('Fast'), 40 / 60)
   assert.is(fallFor('Medium'), 20 / 60)
@@ -360,6 +361,50 @@ test('quality is the plugin\'s own, and can be kept as the default', async (asse
     assert.deepEqual((await posted(tab)).slice(-3).map((m) => [m.type, m.id]),
       [['begin', 90], ['set', 90], ['end', 90]])
     assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
+test('a rule over every plugin\'s quality is given and taken back, and each says it holds', async (assert) => {
+  const row = (name) => `[data-setting="${name}"]`
+  const pick = (name, text) => ({ sel: `${row(name)} .kit-option`, text })
+  const pressed = (name) => `document.querySelector(
+    '${row(name)} .kit-option[aria-pressed="true"]').textContent`
+  const own = ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }]
+  const best = 'when-rendering,-everywhere'
+  const light = 'while-playing,-everywhere'
+  const told = (renders, plays) => ({
+    type: 'links',
+    me: '9',
+    everywhere: { 'renders-best': renders, 'plays-light': plays }
+  })
+  await onGallery('main', [['click', '.kit-settings'], own], async (tab) => {
+    const note = (name) => text(tab, `${row(name)} small`)
+    // A host from before it says nothing of it, and it is not offered.
+    assert.false(await has(tab, row(best)))
+    await STEPS.tell(tab, [told(false, false)])
+    await click(tab, own[1])
+    assert.is(await tab.evaluate(pressed(best)), 'As each is set')
+    assert.is(await note('when-rendering'), 'To a file')
+
+    await click(tab, pick(best, 'Best'))
+    await click(tab, pick(light, 'Lightest'))
+    assert.deepEqual((await posted(tab)).slice(-2), [
+      { type: 'rule', name: 'renders-best', on: true },
+      { type: 'rule', name: 'plays-light', on: true }
+    ])
+    // It shows once it holds, wherever it was given.
+    await STEPS.tell(tab, [told(true, true)])
+    assert.is(await tab.evaluate(pressed(best)), 'Best')
+    assert.is(await tab.evaluate(pressed(light)), 'Lightest')
+    assert.is(await note('when-rendering'), 'Best everywhere holds now')
+    assert.is(await note('oversampling'), 'Lightest everywhere holds now')
+    // This one's own is still there to be seen, and to be set.
+    assert.is(await tab.evaluate(pressed('oversampling')), 'Auto')
+    assert.deepEqual(await tab.evaluate(spills), [])
+
+    await click(tab, pick(best, 'As each is set'))
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'rule', name: 'renders-best', on: false })
   })
 })
 
@@ -1154,7 +1199,8 @@ test('settings are chosen in the drawer and kept for every editor', async (asser
         fine: 'With Shift',
         fall: 'Medium',
         before: 'Shown',
-        zoom: '1x'
+        zoom: '1x',
+        screen: 'Picture'
       })
     assert.deepEqual(await tab.evaluate(spills), [])
 
@@ -1241,7 +1287,7 @@ test('a fader is dragged up and down, as one gesture', async (assert) => {
   })
 })
 
-test('a slider is slid along as one gesture, and says no number', async (
+test('a slider is slid along as one gesture, and says its number only when touched', async (
   assert
 ) => {
   const track = `${key('cutoff')} .kit-slider-track`
@@ -1252,14 +1298,28 @@ test('a slider is slid along as one gesture, and says no number', async (
     return [dot.left >= line.left - 0.5, dot.right <= line.right + 0.5]
   })()`
   await onGallery('lists', [], async (tab) => {
-    assert.is(await tab.evaluate(said), 'FilterClosedOpen')
+    const number = `getComputedStyle(document.querySelector(
+      '${key('cutoff')} .kit-slider-said')).opacity`
+    await STEPS.away(tab)
+    assert.is(await tab.evaluate(number), '0')
+    await STEPS.hover(tab, [track])
+    assert.is(await tab.evaluate(number), '1')
     await STEPS.slide(tab, [track, 30])
     const sent = await posted(tab)
 
     assert.is(types(sent), 'begin set end')
     assert.is(sent[1].id, 12)
     assert.true(sent[1].value > PARAMS[12].default)
-    assert.is(await tab.evaluate(said), 'FilterClosedOpen')
+    // Its number is typed as any other is: a digit, with it in hand.
+    const pads = `${key('cutoff')} .kit-slider-said`
+    await STEPS.focus(tab, [track])
+    await STEPS.key(tab, ['4'])
+    assert.true(await has(tab, `${pads} .kit-entry`))
+    await STEPS.key(tab, ['Escape'])
+    await STEPS.dblclick(tab, [pads])
+    await STEPS.type(tab, ['40', 'Enter'])
+    assert.contains(await text(tab, pads), '40')
+    assert.contains(await tab.evaluate(said), 'Closed')
     // The thumb stays on its line at either end.
     await STEPS.slide(tab, [track, 900])
     assert.deepEqual(await tab.evaluate(thumb), [true, true])
@@ -5835,6 +5895,56 @@ test('a live picture is drawn every frame, with nothing said to it', async (
     assert.true(await tab.evaluate(drawn('live')) - live >= 5,
       `${await tab.evaluate(drawn('live'))} after ${live}`)
     assert.is(await tab.evaluate(drawn('still')), still)
+  })
+})
+
+test('a live picture off the page draws nothing, and goes on when it is back', async (assert) => {
+  const drawn = 'window.drawn.live'
+  await onGallery('live', [], async (tab) => {
+    await tab.evaluate(`(() => {
+      window.shelf = document.createElement('div')
+      window.one = [...document.querySelectorAll('.kit-picture')][0]
+      window.spot = window.one.parentElement
+      window.asked = 0
+      const ask = window.requestAnimationFrame.bind(window)
+      window.requestAnimationFrame = (fn) => { window.asked += 1; return ask(fn) }
+      window.one.remove()
+      return true
+    })()`)
+    await STEPS.wait(tab, [200])
+    const [asked, count] = await tab.evaluate(`[window.asked, ${drawn}]`)
+    await STEPS.wait(tab, [200])
+    assert.deepEqual(await tab.evaluate(`[window.asked, ${drawn}]`), [asked, count])
+    await tab.evaluate('window.spot.prepend(window.one) ?? true')
+    await STEPS.wait(tab, [300])
+    assert.true(await tab.evaluate(drawn) - count >= 5)
+  })
+})
+
+test('tasks a tab apart each wait as they were left, under one transport', async (assert) => {
+  const heads = `[...document.querySelectorAll('.kit-task-tabs [role="tab"]')]
+    .map((el) => [el.textContent, el.ariaSelected])`
+  await onGallery('product', [], async (tab) => {
+    await click(tab, { sel: '.kit-starts', text: 'Go through it' })
+    assert.deepEqual(await tab.evaluate(heads),
+      [['Notes', 'true'], ['Levels', 'false']])
+    await tab.evaluate('window.note = document.querySelector(\'[data-task]\')')
+    await click(tab, '.kit-task-extra .kit-play')
+    await click(tab, { sel: '.kit-task-tabs button', text: 'Levels' })
+    assert.true(await has(tab, `[data-task="Levels"] ${key('output')}`))
+    assert.false(await has(tab, '[data-task="Notes"]'))
+    // What is beside the tabs is the same one, still going.
+    assert.is(await tab.evaluate(`document.querySelector(
+      '.kit-task-extra .kit-play').getAttribute('aria-pressed')`), 'true')
+    // The arrows go from tab to tab, and the first is as it was.
+    await STEPS.key(tab, ['ArrowRight'])
+    assert.true(await tab.evaluate(
+      'window.note === document.querySelector(\'[data-task="Notes"]\')'))
+    assert.deepEqual(await tab.evaluate(spills), [])
+    await STEPS.key(tab, ['Escape'])
+    assert.false(await has(tab, '[data-task]'))
+    assert.is(await tab.evaluate('document.activeElement.textContent'),
+      'Go through it')
   })
 })
 

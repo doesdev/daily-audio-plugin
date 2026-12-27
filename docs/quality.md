@@ -92,6 +92,16 @@ A plugin with the guard for bass on the sides also does that with no turn of pha
 
 Two small files beside the presets, one for the plugin and one for every DAP plugin: a setting's key and its value on each line. A new instance reads them when it is made, the plugin's own after the one for all. Saying a default for all takes that setting out of every plugin's own file, so the last thing said is what holds. Instances open now are told over the same loopback channel linking uses.
 
+### Everywhere (`kit::everywhere`)
+
+A default is where an instance starts, and setting one moves the instances there are. A person may instead give a standing word over them all, in Settings: **when rendering, everywhere, Best**, or **while playing, everywhere, Lightest** (no oversampling, and Light where a plugin has When playing). It is put over an instance's own choices only where the sound reads them (`Shared::sounding`), so the host, the page, presets and projects go on having the instance's own, and have it again the moment the word is taken back. The row of a setting it is over says so.
+
+- Lightest never touches a render: one at As playing gets what was chosen for playing.
+- Lightest is the least work, not the least delay. A plugin that oversamples is as late at Off as at any rate.
+- It speaks for the kit's own three settings. The four depths Brimful, Kit Limiter and Kit Ceiling have on their faces are left alone, since there the choice is one of sound.
+- It is kept as a file that is there or is not beside the defaults, read when an instance is made, and told to those open now as a default is.
+- A test run's instances speak only to their own process (`link::magic`), so that no test can move a plugin open in someone's song.
+
 ## Doubles
 
 A float is a single or a double: seven digits or sixteen. A host gives a plugin singles and takes singles back, and a single holds a sound to 150 dB under itself, which is finer than any converter. So singles are enough for a sound passing through. They stop being enough in two places, and both were found by measuring, on 2026-12-01, when "rendering in doubles throughout" came up from the list of what was not done.

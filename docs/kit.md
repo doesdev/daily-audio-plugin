@@ -114,6 +114,7 @@ fn process(&mut self, block: &mut Block) {
 
 - The parts live in the instance's `Keep`, on the host's side. A save reads only that and never waits for the audio thread.
 - `process` reads what `build` made and cannot change it. The swap is one pointer; nothing is allocated or freed on the audio thread.
+- A later release may widen a range, bend it, or put a choice in anywhere in a list: every range and list is saved in its own terms as well as from 0 to 1, a choice by its name, and a project or a preset opens at what it was (`Param::meant`). Only for what was saved since 27 December 2026, and only for what is saved: automation a host has written is from 0 to 1 and goes with the new range, so a range is still widened only for a good reason. A choice may be called something else or be moved, but not both in one release.
 - A later release may move what a setting follows. `fn reopened(settings: &mut [f64], parts: &Parts)` is asked for every project saved on the kit, before anything reads it, and may put its settings where this release would have them. Change nothing in a project this release saved.
 - A plugin that was something else before it was built on the kit says how to read what it saved then: `fn adopt(bytes) -> Option<Adopted>`, settings by id and parts. The kit asks only when the bytes are not a state of its own.
 - A part's name is a short plain word (`a-z`, digits, `-`, `.`).

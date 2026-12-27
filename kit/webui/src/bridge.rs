@@ -12,7 +12,7 @@
 
 use crate::spread::Band;
 use kit::send::Stands;
-use kit::{Kind, Param, Spec};
+use kit::{Kind, Param, Rule, Spec};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
@@ -228,7 +228,8 @@ pub fn learn(spec: &Spec, learn: &kit::Learn) -> String {
 
 /// Linking as the page shows it: this instance's number, the group
 /// of each of its linked settings by id, and every other instance
-/// with the group of each of its settings by key. `keeps` is the ids of
+/// with the group of each of its settings by key. `everywhere` is which
+/// of a person's standing rules hold. `keeps` is the ids of
 /// those whose link keeps its distance, and of a peer whether it knows
 /// of such links; `alone` is those being moved without the others.
 /// Numbers this large go as text, since a page's numbers
@@ -275,6 +276,9 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
             })
         })
         .collect();
+    let rules =
+        Rule::ALL.map(|rule| (rule.name().to_string(), json!(links.everywhere.is_on(rule))));
+    let rules: serde_json::Map<String, Value> = rules.into_iter().collect();
     json!({
         "type": "links",
         "me": links.uid().to_string(),
@@ -282,6 +286,7 @@ pub fn links(spec: &Spec, links: &kit::Links) -> String {
         "keeps": keeps,
         "alone": alone,
         "peers": peers,
+        "everywhere": rules,
     })
     .to_string()
 }

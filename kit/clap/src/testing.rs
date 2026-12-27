@@ -3,6 +3,7 @@
 //! `block` itself never allocates and an allocation counted across it
 //! is the plugin's.
 
+use crate::instance::Core;
 use crate::place::{PLACE, Placed, Step};
 use crate::{Descriptor, create};
 use clap_sys::audio_buffer::clap_audio_buffer;
@@ -21,6 +22,7 @@ use clap_sys::version::CLAP_VERSION;
 use kit::{Event, Plugin, Spec};
 use std::cell::RefCell;
 use std::ffi::{CStr, c_char, c_void};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 // An event the host hands in: each starts with its header.
@@ -300,6 +302,14 @@ impl Host {
 
     fn raw(&self) -> &clap_plugin {
         unsafe { &*self.plugin }
+    }
+
+    /// What the instance shares with its editor.
+    pub fn scope(&self) -> Arc<kit::Scope> {
+        unsafe { Core::from(self.plugin) }
+            .expect("an instance")
+            .shared
+            .scope()
     }
 
     /// As a host does before it renders to a file, or goes back to

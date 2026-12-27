@@ -1,6 +1,7 @@
 //! Settings and meters as every thread may read them: the host's
 //! automation, the editor and the audio thread meet here, with no lock.
 
+use crate::everywhere::Rule;
 use crate::link::Tied;
 use crate::{PRESSES, Scope, Spec};
 use std::sync::Arc;
@@ -18,6 +19,9 @@ pub struct Shared {
     // How many turns take a choice from its first to its last, and
     // nought for a number: what a press of a button turns on.
     turns: Box<[u32]>,
+    // Each setting one of a person's standing rules speaks for, and
+    // where it puts it.
+    ruled: Box<[(usize, Rule, f64)]>,
     dirty: AtomicBool,
     scope: Arc<Scope>,
 }
@@ -26,7 +30,16 @@ impl Shared {
     pub fn new(spec: &Spec) -> Self {
         let scope = Arc::<Scope>::default();
         scope.know(spec);
+        let puts = |rule: Rule| {
+            let find = |key| spec.params.iter().position(|p| p.key == key && p.is_list());
+            let put = move |&(key, at)| {
+                let index = find(key)?;
+                Some((index, rule, spec.params[index].normalized(at as f64)))
+            };
+            rule.puts().iter().filter_map(put)
+        };
         Self {
+            ruled: Rule::ALL.into_iter().flat_map(puts).collect(),
             values: spec
                 .defaults()
                 .into_iter()
@@ -79,6 +92,21 @@ impl Shared {
     pub fn snapshot(&self, out: &mut [f64]) {
         for (slot, o) in self.values.iter().zip(out) {
             *o = f64::from_bits(slot.load(Ordering::Relaxed));
+        }
+    }
+
+    /// Every setting as the sound is to have it, for a block that is
+    /// `rendering` to a file or not: the instance's own, with a
+    /// person's standing word on quality over them
+    /// (`crate::everywhere`). No allocation.
+    pub fn sounding(&self, out: &mut [f64], rendering: bool) {
+        self.snapshot(out);
+        for &(index, rule, norm) in &self.ruled {
+            if self.scope.links.everywhere.over(rule, rendering)
+                && let Some(o) = out.get_mut(index)
+            {
+                *o = norm;
+            }
         }
     }
 

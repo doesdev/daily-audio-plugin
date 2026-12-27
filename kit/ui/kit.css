@@ -146,6 +146,8 @@ button { cursor: pointer; }
   white-space: nowrap;
 }
 
+.kit-task-tabs { display: flex; gap: 18px; }
+
 .kit-task-extra {
   flex: 1 1 0;
   min-width: 0;
@@ -1787,6 +1789,25 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 
 /* Among values it takes the room of two: its words need it. */
 .kit-values > .kit-slider { grid-column: span 2; min-width: 0; }
+
+/* The number is there to be read once the slider is touched. */
+.kit-slider-head { display: flex; align-items: baseline; gap: 8px; }
+
+.kit-slider-said {
+  position: relative;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  opacity: 0;
+  cursor: text;
+}
+
+.kit-glass .kit-slider-said { color: var(--g-ink); }
+
+.kit-slider:is(:hover, :focus-within, [data-held]) .kit-slider-said,
+.kit-slider-said[data-editing] { opacity: 1; }
+.kit-slider[data-held] .kit-slider-said { color: var(--touch); }
+.kit-glass .kit-slider[data-held] .kit-slider-said { color: var(--g-touch); }
 
 .kit-slider-row {
   display: flex;

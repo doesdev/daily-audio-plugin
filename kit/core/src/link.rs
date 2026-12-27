@@ -27,13 +27,14 @@
 //! An end can be moved alone (`Links::alone`): the others stay, and
 //! where it is put is its distance from then on.
 
+use crate::everywhere::{self, Everywhere, Rule};
 use crate::{BEGIN, END, SET, Shared};
 use crate::{Kind, Param, Spec};
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// How many settings can each be linked.
@@ -110,6 +111,18 @@ fn placed(param: &Param, stands: f64, apart: f64) -> f64 {
 }
 
 const MAGIC: &str = "DAP1";
+
+// What every message starts with. A test run speaks to its own process
+// and to no other: a plugin open in someone's song on this machine
+// listens at the same ports, and a test that sets a default for every
+// plugin would set that one's.
+fn magic() -> &'static str {
+    static WORD: OnceLock<String> = OnceLock::new();
+    WORD.get_or_init(|| match std::env::var_os("CARGO_MANIFEST_DIR") {
+        Some(_) => format!("{MAGIC} {}", std::process::id()),
+        None => MAGIC.to_string(),
+    })
+}
 // How often each says it is here, and how long one unheard is kept.
 const SAYS: Duration = Duration::from_millis(1000);
 const KEPT: Duration = Duration::from_millis(3500);
@@ -205,19 +218,26 @@ pub enum Said {
         key: String,
         plain: f64,
     },
+    /// A person's standing word on quality has been given, or taken
+    /// back (`crate::everywhere`).
+    Rule {
+        rule: Rule,
+        on: bool,
+    },
     /// Let the one with this number be looked at (`crate::look`):
     /// yourself, or one that you hold.
     Look(u64),
 }
 
 pub fn encode(said: &Said) -> String {
+    let magic = magic();
     match said {
         Said::Here(peer) => {
             let keys: Vec<String> = peer.keys.iter().map(|(k, g)| format!("{k}={g}")).collect();
             // What was added since comes last: an instance from before
             // it was told reads the rest and stops.
             format!(
-                "{MAGIC}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+                "{magic}\there\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
                 peer.uid,
                 peer.port,
                 peer.name.replace(['\t', '\n'], " "),
@@ -233,30 +253,33 @@ pub fn encode(said: &Said) -> String {
             key,
             plain,
             ago,
-        } => format!("{MAGIC}\tset\t{group}\t{key}\t{plain}\t{ago}"),
+        } => format!("{magic}\tset\t{group}\t{key}\t{plain}\t{ago}"),
         Said::Stands {
             group,
             key,
             stands,
             ago,
-        } => format!("{MAGIC}\tstands\t{group}\t{key}\t{stands}\t{ago}"),
+        } => format!("{magic}\tstands\t{group}\t{key}\t{stands}\t{ago}"),
         Said::Join { key, group, stands } => {
             let stands = stands.map_or(String::new(), |at| format!("\t{at}"));
-            format!("{MAGIC}\tjoin\t{key}\t{group}{stands}")
+            format!("{magic}\tjoin\t{key}\t{group}{stands}")
         }
-        Said::Leave { key } => format!("{MAGIC}\tleave\t{key}"),
+        Said::Leave { key } => format!("{magic}\tleave\t{key}"),
         Said::Take { plugin, key, plain } => {
             let plugin = plugin.replace(['\t', '\n'], " ");
-            format!("{MAGIC}\ttake\t{plugin}\t{key}\t{plain}")
+            format!("{magic}\ttake\t{plugin}\t{key}\t{plain}")
         }
-        Said::Look(uid) => format!("{MAGIC}\tlook\t{uid}"),
+        Said::Rule { rule, on } => {
+            format!("{magic}\trule\t{}\t{}", rule.name(), u8::from(*on))
+        }
+        Said::Look(uid) => format!("{magic}\tlook\t{uid}"),
     }
 }
 
 /// `None` for anything that is not one of ours, whoever sent it.
 pub fn decode(text: &str) -> Option<Said> {
     let mut parts = text.split('\t');
-    if parts.next()? != MAGIC {
+    if parts.next()? != magic() {
         return None;
     }
     let said = match parts.next()? {
@@ -307,6 +330,14 @@ pub fn decode(text: &str) -> Option<Said> {
             key: parts.next()?.to_string(),
             plain: parts.next()?.parse().ok()?,
         },
+        "rule" => Said::Rule {
+            rule: Rule::called(parts.next()?)?,
+            on: match parts.next()? {
+                "1" => true,
+                "0" => false,
+                _ => return None,
+            },
+        },
         "look" => Said::Look(parts.next()?.parse().ok()?),
         _ => return None,
     };
@@ -336,6 +367,9 @@ pub struct Links {
     kept: Mutex<Option<PathBuf>>,
     // Whether the others are to know nothing of it.
     quiet: AtomicBool,
+    /// A person's standing word on quality, as this instance has heard
+    /// it.
+    pub everywhere: Everywhere,
 }
 
 impl Default for Links {
@@ -355,6 +389,7 @@ impl Default for Links {
             tells: Mutex::default(),
             kept: Mutex::default(),
             quiet: AtomicBool::new(false),
+            everywhere: Everywhere::default(),
         }
     }
 }
@@ -608,11 +643,34 @@ impl Links {
 
     /// Where defaults are kept on this machine. Until this is said
     /// none are written, which is how a test leaves the machine as it
-    /// found it.
+    /// found it. A person's standing word on quality is kept there too,
+    /// and is taken up here.
     pub fn keep_in(&self, dir: Option<PathBuf>) {
+        if let Some(dir) = &dir {
+            self.everywhere.read(dir);
+        }
         if let Ok(mut kept) = self.kept.lock() {
             *kept = dir;
         }
+    }
+
+    /// From the editor: gives or takes back a person's standing word on
+    /// quality, here, for every instance open now and for those yet to
+    /// be made. Reads and writes a file, so never on the audio thread.
+    /// `false` if it could not be kept.
+    pub fn rule(&self, rule: Rule, on: bool) -> bool {
+        let dir = self.kept.lock().ok().and_then(|kept| kept.clone());
+        let kept = dir.is_none_or(|dir| everywhere::keep(&dir, rule, on).is_ok());
+        self.ruled(rule, on);
+        if let Ok(mut tells) = self.tells.lock() {
+            tells.push(Said::Rule { rule, on });
+        }
+        kept
+    }
+
+    fn ruled(&self, rule: Rule, on: bool) {
+        self.everywhere.set(rule, on);
+        self.changed();
     }
 
     /// From the editor: `plain` is where setting `key` is to start
@@ -870,6 +928,7 @@ impl Station {
                 }
                 self.announce(links);
             }
+            Said::Rule { rule, on } => links.ruled(rule, on),
             Said::Look(uid) if uid == links.own() => shared.scope().looks.wanted(),
             Said::Look(_) => {}
             Said::Leave { key } => {
@@ -1305,7 +1364,7 @@ pub fn linkable(kind: &Kind) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::{Info, Param, Role, list, range};
 
@@ -1337,7 +1396,27 @@ mod tests {
         range(9, "drive", "Drive", "", (0.0, 12.0, 0.0), "dB"),
     ];
 
-    fn spec(params: &'static [Param]) -> Spec {
+    // `text` as one in this test's own process would say it.
+    fn here(text: &str) -> String {
+        text.replacen(MAGIC, magic(), 1)
+    }
+
+    #[test]
+    fn a_test_speaks_to_no_plugin_that_a_person_has_open() {
+        let said = Said::Take {
+            plugin: String::new(),
+            key: "render".into(),
+            plain: 1.0,
+        };
+        // As a plugin in a host says it, and as this test does.
+        let live = "DAP1\ttake\t\trender\t1";
+        assert_eq!(decode(live), None);
+        assert_eq!(encode(&said), here(live));
+        assert_ne!(here(live), live);
+        assert_eq!(decode(&here(live)), Some(said));
+    }
+
+    pub(crate) fn spec(params: &'static [Param]) -> Spec {
         Spec {
             info: &INFO,
             params,
@@ -1475,12 +1554,14 @@ mod tests {
             "DAP1\tstands\t1\tdrive\tinf",
             "DAP1\tjoin\tdrive\t1\tNaN",
             "DAP2\tleave\tmix",
+            "DAP1\trule\tlouder\t1",
+            "DAP1\trule\trenders-best\tyes",
             "DAP1\there\t1\t2\tName\tdrive",
         ] {
-            assert_eq!(decode(junk), None, "{junk:?}");
+            assert_eq!(decode(&here(junk)), None, "{junk:?}");
         }
         // An instance from before tracks were told is still heard.
-        let old = decode("DAP1\there\t5\t6\tOld\tmix=0").expect("heard");
+        let old = decode(&here("DAP1\there\t5\t6\tOld\tmix=0")).expect("heard");
         assert_eq!(
             old,
             Said::Here(Peer {
@@ -1982,7 +2063,7 @@ mod tests {
                 plain: 3.0,
                 ago,
             };
-            assert_eq!(decode(text), Some(said), "{text}");
+            assert_eq!(decode(&here(text)), Some(said), "{text}");
         }
     }
 
@@ -2063,6 +2144,68 @@ mod tests {
         assert!(until(|| choice(&same) == 5 && choice(&other) == 5));
         std::thread::sleep(Duration::from_millis(100));
         assert_eq!((same.value(0), other.value(0)), (Some(0.0), Some(0.0)));
+    }
+
+    #[test]
+    fn a_rule_reaches_every_plugin_open_and_leaves_what_each_chose() {
+        use crate::{oversampling, render_best, render_quality};
+        const ONE: &[Param] = &[oversampling(1), render_quality(2)];
+        const TWO: &[Param] = &[render_best(7)];
+        let named = |name: &'static str, params: &'static [Param]| {
+            let info: &'static Info = Box::leak(Box::new(Info { name, ..INFO }));
+            let spec = Spec {
+                info,
+                ..spec(params)
+            };
+            let shared = Arc::new(Shared::new(&spec));
+            let running = start(&shared, spec).expect("a port");
+            (shared, running)
+        };
+        let ((a, _ra), (b, _rb)) = (named("One", ONE), named("Two", TWO));
+        // As playing, in both.
+        a.set(1, ONE[1].normalized(1.0));
+        b.set(0, TWO[0].normalized(1.0));
+        let (la, lb) = (a.scope(), b.scope());
+        assert!(until(|| la
+            .links
+            .peers()
+            .iter()
+            .any(|p| p.uid == lb.links.uid())));
+        let render = |shared: &Shared, params: &[Param], index: usize| {
+            let mut out = [0.0; 2];
+            shared.sounding(&mut out, true);
+            params[index].display(out[index])
+        };
+
+        let version = lb.links.version();
+        assert!(la.links.rule(Rule::RendersBest, true));
+        assert_eq!(render(&a, ONE, 1), "Best");
+        assert!(until(|| render(&b, TWO, 0) == "Best"));
+        assert!(lb.links.version() > version, "the page is told");
+        // Theirs are where they were, and nothing is said to a host.
+        assert_eq!((a.value(1), b.value(0)), (Some(1.0 / 6.0), Some(1.0)));
+        assert_eq!((a.take_edit(1), b.take_edit(0)), (0, 0));
+
+        lb.links.rule(Rule::RendersBest, false);
+        assert!(until(|| render(&a, ONE, 1) == "As playing"));
+        assert_eq!(render(&b, TWO, 0), "As playing");
+    }
+
+    #[test]
+    fn a_rule_holds_for_an_instance_made_after_it() {
+        let dir = std::env::temp_dir().join(format!("dap-link-rules-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let made = || {
+            let links = Links::default();
+            links.keep_in(Some(dir.clone()));
+            links
+        };
+        made().rule(Rule::PlaysLight, true);
+        assert!(made().everywhere.is_on(Rule::PlaysLight));
+        assert!(!made().everywhere.is_on(Rule::RendersBest));
+        made().rule(Rule::PlaysLight, false);
+        assert!(!made().everywhere.is_on(Rule::PlaysLight));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

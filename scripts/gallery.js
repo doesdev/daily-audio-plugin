@@ -455,6 +455,22 @@ export const SCENES = [
   // A wordmark and a transport beside the kit's own tools want a
   // wider window than a daily plugin's.
   { name: 'product', page: 'product', size: EQ_SIZE },
+  // Two tasks a tab apart, and a slider with its number out.
+  {
+    name: 'tasks',
+    page: 'product',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-starts', text: 'Go through it' }],
+      ['wait', 400],
+      ['away']
+    ]
+  },
+  {
+    name: 'slider',
+    page: 'lists',
+    steps: [['hover', '.kit-slider-track']]
+  },
   {
     name: 'task',
     page: 'product',
@@ -605,6 +621,20 @@ export const SCENES = [
     ]
   },
   { name: 'settings', steps: [['click', '.kit-settings'], ['away']] },
+  // A person's word on quality, over what this one is set to.
+  {
+    name: 'settings-quality',
+    steps: [
+      ['tell', {
+        type: 'links',
+        me: '9',
+        everywhere: { 'renders-best': true, 'plays-light': false }
+      }],
+      ['click', '.kit-settings'],
+      ['click', { sel: '.kit-drawer-tab', text: 'Gallery' }],
+      ['away']
+    ]
+  },
   // A theme being made, with what it says when words cannot be read.
   {
     name: 'theme-making',

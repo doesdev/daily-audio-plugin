@@ -528,6 +528,24 @@ impl Spec {
             if p.key.is_empty() || p.title.is_empty() {
                 out.push(format!("id {}: needs a key and a title", p.id));
             }
+            // What a project says of a setting beside its value is told
+            // by the top of its id (`crate::state`).
+            if !p.read_only() && p.id > 0x00FF_FFFF {
+                out.push(format!(
+                    "{}: id {} is past what a setting may have",
+                    p.key, p.id
+                ));
+            }
+            // And a choice is found again by what it is called.
+            let mut sums: Vec<_> = p
+                .choices()
+                .iter()
+                .map(|name| crate::name_sum(name))
+                .collect();
+            sums.sort_unstable();
+            if sums.windows(2).any(|two| two[0] == two[1]) {
+                out.push(format!("{}: two of its choices are called the same", p.key));
+            }
             let back = p.plain(p.default_norm());
             if !p.read_only() && (back - p.default).abs() > 1e-6 {
                 out.push(format!(

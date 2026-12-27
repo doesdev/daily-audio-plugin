@@ -18,6 +18,7 @@ pub mod built;
 pub mod defaults;
 pub mod denormal;
 mod eq;
+pub mod everywhere;
 mod home;
 mod keep;
 mod learn;
@@ -44,6 +45,7 @@ pub use eq::{
     KEY_SIDE, eq_ahead, eq_band, eq_bands, eq_latency_ms, eq_length, eq_linear, eq_linears,
     eq_moved, eq_moves, eq_phase, eq_render, joined,
 };
+pub use everywhere::Rule;
 pub use home::Home;
 pub use keep::{Build, Built, Keep, Parts};
 pub use kit_dsp::MOST_BANDS;
@@ -56,11 +58,11 @@ pub use param::{
     coil_key, coil_on, coil_share, coil_size, dither, dither_bits, dither_shape, held_file,
     held_follow, held_playing, held_tones, held_way, input_level, iron_drive, iron_grip,
     iron_material, iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear,
-    key_of, key_to, level_link, level_match, list, listen, meter, mix, output_level, oversampling,
-    play_best, quality, range, render_best, render_quality, renders_best, ride, ride_fall,
-    ride_hold, ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round, sides_from,
-    sides_slope, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid,
-    tube_sag, tube_stage,
+    key_of, key_to, level_link, level_match, list, listen, meter, mix, name_sum, output_level,
+    oversampling, play_best, quality, range, render_best, render_quality, renders_best, ride,
+    ride_fall, ride_hold, ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round,
+    sides_from, sides_slope, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow,
+    tube_grid, tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{

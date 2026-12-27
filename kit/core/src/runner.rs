@@ -667,6 +667,12 @@ impl<P: Plugin> Runner<P> {
         self.rendering
     }
 
+    /// Takes every setting as the sound is to have it
+    /// (`Shared::sounding`).
+    pub fn hear(&mut self, shared: &crate::Shared) {
+        shared.sounding(&mut self.params, self.rendering);
+    }
+
     // Swaps the block that came in for the one that came in as long
     // ago as the plugin is late, and with `fine` the same block in
     // doubles for its own.

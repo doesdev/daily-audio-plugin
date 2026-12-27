@@ -5,7 +5,7 @@
 import {
   mount, glass, header, stage, readouts, meter, picture, sheet, values,
   value, choice, foot, groups, fader, faders, linked, mirrored, opposed,
-  slider, play, record, openTask, taskHeader, starts, drawer, picker,
+  slider, play, record, openTask, openTasks, taskHeader, starts, drawer, picker,
   ownRow, ownRows, ownOptions, ownValue, ownList, ownFind,
   span, pairs, pad, notice, menu, toggle, column, listen, flag, levelled,
   follows, equaliser, eitherSide, attach, sweep
@@ -298,7 +298,22 @@ const PAGES = {
               value(ui.p.tone, { ui })),
             ownRows(snap()),
             foot(ui))
-        ]))))
+        ])), starts('Go through it', () => openTasks([
+          {
+            name: 'Notes',
+            parts: (head) => [
+              glass(head, stage(picture(ui, curve(ui)))),
+              sheet(values(value(ui.p.tone, { ui })), foot(ui))]
+          },
+          {
+            name: 'Levels',
+            parts: (head) => [
+              glass(head, stage(picture(ui, swept(ui, 'task'), {
+                live: true, seconds: 'chosen'
+              }))),
+              sheet(values(value(ui.p.output, { ui, bipolar: true })), foot(ui))]
+          }
+        ], { extra: button(play, 'play') }))))
     ]
   },
   tone: (ui) => [
@@ -343,7 +358,7 @@ const CLOSE = {
 // A line of the level as it was heard, swept across against the
 // clock, beside the same drawn only when something changes. Each
 // counts its draws, and the live one leaves what it heard to be read.
-window.drawn = { live: 0, still: 0 }
+window.drawn = { live: 0, still: 0, task: 0 }
 const swept = (ui, key) => (pen) => {
   const { ctx, width, height } = pen
   window.drawn[key] += 1

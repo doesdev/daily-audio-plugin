@@ -109,7 +109,7 @@ impl<P: Plugin> Processor<P> {
             return kResultOk;
         };
 
-        self.shared.snapshot(&mut runner.params);
+        runner.hear(&self.shared);
         if self.spec.info.midi_in {
             unsafe { self.read_played(data.inputParameterChanges, runner) };
         }
@@ -304,7 +304,7 @@ impl<P: Plugin> Processor<P> {
         let Some(runner) = slot.as_mut() else {
             return;
         };
-        self.shared.snapshot(&mut runner.params);
+        runner.hear(&self.shared);
         // Not while a control is held: some hosts ask how late a
         // plugin is whenever they like, and a drag is not to be cut
         // into for it.
@@ -608,7 +608,7 @@ impl<P: Plugin> IComponentTrait for Processor<P> {
         if let Ok(mut slot) = self.runner.lock()
             && let Some(runner) = slot.as_mut()
         {
-            self.shared.snapshot(&mut runner.params);
+            runner.hear(&self.shared);
             runner.tell_latency();
         }
         kResultOk
@@ -791,9 +791,10 @@ impl<P: Plugin> IAudioProcessorTrait for Processor<P> {
         // the plugin is prepared for them, playing or rendering, and
         // not for its defaults.
         self.shared.scope().sends.tend(&self.shared);
-        self.shared.snapshot(&mut runner.params);
+        let offline = setup.processMode == ProcessModes_::kOffline as i32;
+        self.shared.sounding(&mut runner.params, offline);
         runner.watch(self.shared.scope());
-        match setup.processMode == ProcessModes_::kOffline as i32 {
+        match offline {
             true => runner.set_rendering(true),
             false => runner.settle(),
         }
