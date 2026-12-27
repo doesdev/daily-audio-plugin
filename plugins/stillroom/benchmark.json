@@ -24,7 +24,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit, as Pro-R 2's top bar has; ValhallaRoom has neither. The kit forgets them when the editor closes, which Pro-R 2's manual does not say either way."
+      "note": "Undo, redo and A/B from the kit, as Pro-R 2's top bar has; ValhallaRoom has neither. Both are saved with the project, which Pro-R 2's manual does not say either way."
     },
     "explains": {
       "verdict": "meets",

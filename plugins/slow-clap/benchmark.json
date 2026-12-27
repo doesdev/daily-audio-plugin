@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo, A/B and Match from the kit; UltraTap's ribbon glides between two settings, which A/B does not. Forgotten when the editor closes, as everywhere in the kit. Nothing is random, so two settings can be compared on one take."
+      "note": "Undo, redo, A/B and Match from the kit; UltraTap's ribbon glides between two settings, which A/B does not. A and B and undo are saved with the project. Nothing is random, so two settings can be compared on one take."
     },
     "explains": {
       "verdict": "meets",

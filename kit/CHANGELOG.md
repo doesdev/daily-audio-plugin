@@ -105,6 +105,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - One end of a link can be moved without the others, and keeps the distance it is left at: a drag with Alt, or Move this one alone in its menu until it is told to move with the others again. It still follows them. A link at one value becomes one that keeps its distance for it (`Links::go_alone`, `go_with`).
 - An arrow key held down is one step to undo and one gesture for the host, as a run of the wheel is (`handle.press`). A percentage typed for a setting that is no share of anything is of what is there: "50%" halves it.
 - One of A and B can be copied to the other, by a button beside them or by a right-click where the header is full, and undo on that side brings back what it was. Undo, redo and both sides are still there when an editor is opened again, for as long as the instance lives (`Scope::steps`). A page that keeps something of its own with them gives `session.also` a `key`.
+- What is usual at each place in the bar now says how far under it a moment falls (`Habit::under`), so a hit that was left out is told from the usual hit played softly, whatever the gain is asked to do. It also says whether a hit usually begins near a moment (`Habit::starting`), so what is played in a hit's place can begin where the hit would have.
 
 ## 2026-12-26
 

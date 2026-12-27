@@ -29,7 +29,7 @@
     },
     "compare": {
       "verdict": "meets",
-      "note": "Undo, redo and A/B from the kit; forgotten when the editor closes, as everywhere in the kit."
+      "note": "Undo, redo and A/B from the kit, and saved with the project."
     },
     "explains": {
       "verdict": "meets",

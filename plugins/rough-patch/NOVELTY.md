@@ -38,7 +38,7 @@ The kind is valve saturation, a stage driven and coloured. The leaders are Decap
 
 - **The picture**: exceeds. The partials of what is sounding along a line of pitch, and an arch over each pair that rubs, as tall as the pair is rough, so a sour interval is seen as a cluster of tall arches and a fifth as a few low ones; beside them the reading on its scale, with From and To where the push starts and ends. Decapitator has a needle for the drive going in and Saturn bands over a spectrum; neither shows the harmony, nor why the drive moves.
 - **Precision**: meets: every setting is a kit value, and the one knob for the two levels.
-- **Compare and recover**: meets, with undo, redo and A/B; under where the kit is, as both are forgotten when the editor closes.
+- **Compare and recover**: meets, with undo, redo and A/B, and both are saved with the project.
 - **Explains itself**: meets: every setting has a line in the foot, and the glass says in words how rough the sound is and how hard that pushes.
 - **Fits the screen**: meets.
 - **Character**: meets: the house look.
