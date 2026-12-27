@@ -1622,6 +1622,11 @@ export const reduce = (state, msg) => {
         ...(msg.spread
           ? { spread: msg.spread.map((v) => (v < 0 ? null : v / 1000)) }
           : state.signal?.spread ? { spread: state.signal.spread } : {}),
+        // And with it how alike the two sides are in each of five bands
+        // and which is the louder: [alike, leans], or null for silence.
+        ...(msg.bands
+          ? { bands: msg.bands }
+          : state.signal?.bands ? { bands: state.signal.bands } : {}),
         // How loud what a sidechain plugin follows is at each of the
         // same steps, in dB: it comes and stands the same way.
         ...(msg.followed
@@ -7078,16 +7083,59 @@ const stereoTrace = (ui) => {
 // plugin has the guard for bass on the sides, its corner is a line on
 // this, and dragging anywhere along the strip puts it there: the bass
 // on the sides is seen where it is, and the guard is put under it.
+// Under it, in five bands of the same pitches (`spread::WIDE`), is how
+// alike the two sides are and which of them is the louder.
+const SPREAD_BANDS = ['20 to 80 hertz', '80 to 320 hertz',
+  '320 hertz to 1.3 kilohertz', '1.3 to 5 kilohertz', '5 to 20 kilohertz']
+const spreadBands = (ui, el) => {
+  const cells = SPREAD_BANDS.map((band) => [
+    h('span.kit-band-alike'), h('span.kit-band-leans')])
+  const row = h('div.kit-spread-bands', { role: 'list' },
+    cells.map((both) => h('span', { role: 'listitem' }, both)))
+  let eases = SPREAD_BANDS.map(() => null)
+  let last
+  const show = (bands) => {
+    // Eased as the strip is, and a band gone silent says nothing.
+    eases = SPREAD_BANDS.map((_, i) => bands?.[i]
+      ? bands[i].map((v, k) => eased(eases[i]?.[k] ?? null, v, 0.4))
+      : null)
+    cells.forEach(([alike, leans], i) => {
+      const [far, by] = eases[i] ?? [null, null]
+      alike.textContent = far === null ? '' : signed(far)
+      alike.toggleAttribute('data-under', alike.textContent.startsWith('-') &&
+        alike.textContent !== '-0.0')
+      leans.textContent = leansSays(by)
+      alike.parentNode.setAttribute('aria-label', far === null
+        ? `${SPREAD_BANDS[i]}: silent`
+        : `${SPREAD_BANDS[i]}: ${signed(far)} alike. ${leansAloud(by)}`)
+    })
+  }
+  ui.store.on((state) => {
+    const bands = state.signal?.bands ?? null
+    if (bands === last || !el.isConnected) return
+    last = bands
+    show(bands)
+  })
+  show(null)
+  return tipped(row, (help) => ({
+    title: 'Alike and leans, by band',
+    text: help
+      ? 'How alike the two sides are in each band, from +1 for the same ' +
+        'to -1 for upside down, and which is louder by how many dB.'
+      : ''
+  }))
+}
 const stereoSpread = (ui, guard, slope) => {
   const canvas = h('canvas')
   const room = h('div.kit-strip-room', { role: 'img' }, canvas)
   const el = h('div.kit-stereo-strip.kit-stereo-spread', {},
     h('div.kit-strip-name', {},
-      h('span', {}, 'On the sides, by pitch'),
+      h('span', {}, 'On the sides, by pitch; alike and leans, by band'),
       guard ? h('span', {}, 'Drag for Sides from') : null),
     room,
     h('div.kit-strip-ends', { 'aria-hidden': 'true' },
       ['20 Hz', '200', '2 kHz', '20 kHz'].map((at) => h('span', {}, at))))
+  el.append(spreadBands(ui, el))
   let shown = null
   let from = null
   let held = false

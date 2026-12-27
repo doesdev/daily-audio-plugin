@@ -10,6 +10,7 @@
 //! page: `ready`, `blur`, and a gesture on a setting as `begin`, `set`
 //! and `end`.
 
+use crate::spread::Band;
 use kit::send::Stands;
 use kit::{Kind, Param, Spec};
 use serde_json::{Value, json};
@@ -312,7 +313,9 @@ pub const SIGNAL_SCALE: f32 = 16384.0;
 /// how far the sound leans to the right, in dB (`Scope::leans`), and
 /// `clipped` how many samples have clipped since the editor opened.
 /// `spread`, when it is given, how much of each step of pitch is on
-/// the sides (`spread::Spread`). `followed`, when it is given, is how
+/// the sides (`spread::Spread`), and with it, for each of its wider
+/// bands, how alike the two sides are and how far they lean
+/// (`Spread::bands`). `followed`, when it is given, is how
 /// loud what a plugin with a sidechain follows is at each of the
 /// same steps, in dB (`Spread::levels`).
 #[allow(clippy::too_many_arguments)]
@@ -324,7 +327,7 @@ pub fn signal(
     apart: &[f32],
     alike: Option<[f32; 2]>,
     clipped: u64,
-    spread: Option<&[i32]>,
+    spread: Option<(&[i32], &[Band])>,
     followed: Option<&[i32]>,
     around: &[(&str, [Vec<i32>; 2])],
 ) -> String {
@@ -344,13 +347,15 @@ pub fn signal(
         "side": whole(apart),
         "clipped": clipped,
     });
+    // To a thousandth: finer than either is read.
+    let fine = |both: [f32; 2]| both.map(|v| (v as f64 * 1000.0).round() / 1000.0);
     if let Some(both) = alike {
-        // To a thousandth: finer than either is read.
-        let [alike, leans] = both.map(|v| json!((v as f64 * 1000.0).round() / 1000.0));
-        (told["alike"], told["leans"]) = (alike, leans);
+        let [alike, leans] = fine(both);
+        (told["alike"], told["leans"]) = (json!(alike), json!(leans));
     }
-    if let Some(spread) = spread {
+    if let Some((spread, bands)) = spread {
         told["spread"] = json!(spread);
+        told["bands"] = bands.iter().map(|band| json!(band.map(fine))).collect();
     }
     if let Some(followed) = followed {
         told["followed"] = json!(followed);

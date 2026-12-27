@@ -2481,8 +2481,28 @@ button.kit-zone-lamp { padding: 0; border: 0; }
 .kit-strip-ends { font-size: 11px; }
 
 .kit-strip-room { position: relative; height: 64px; }
-.kit-stereo-spread .kit-strip-room { height: 86px; }
+.kit-stereo-spread .kit-strip-room { height: 72px; }
 .kit-strip-room[data-drag] { cursor: ew-resize; touch-action: none; }
+
+/* How alike and which is louder, a fifth of the strip each and set
+   apart by a line where their borders are. */
+.kit-spread-bands {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: 18px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.kit-spread-bands > span {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.kit-spread-bands > span + span { border-left: 1px solid var(--track); }
+.kit-band-alike[data-under] { color: var(--z-red); }
+.kit-band-leans { color: var(--soft); }
 
 .kit-strip-room canvas {
   position: absolute;

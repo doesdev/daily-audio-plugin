@@ -3,7 +3,7 @@
 
 use crate::bridge;
 use crate::pitches::Pitches;
-use crate::spread::Spread;
+use crate::spread::{Spread, WIDE};
 use kit::send::Told;
 use kit::{EqSet, LONG, Scope, Spec, long_for};
 use std::cell::{Cell, RefCell};
@@ -280,15 +280,14 @@ pub fn signal(link: ScopeLink) -> Feed {
                 .levels(scope.rate(), raw, levels);
             &levels[..]
         });
+        let mut bands = [None; WIDE];
         let shared = (alike.is_some() && due).then(|| {
             scope.long(LONG, far, wide);
-            spread.borrow_mut().get_or_insert_with(Spread::default).of(
-                scope.rate(),
-                far,
-                wide,
-                shares,
-            );
-            &shares[..]
+            let mut spread = spread.borrow_mut();
+            let spread = spread.get_or_insert_with(Spread::default);
+            spread.of(scope.rate(), far, wide, shares);
+            bands.copy_from_slice(spread.bands());
+            (&shares[..], &bands[..])
         });
         let mut sides = sides.borrow_mut();
         let [went_in, came_out] = &mut *sides;
@@ -402,6 +401,13 @@ mod tests {
             (0..48_000).for_each(|i| scope.push(0.0, 0.0, (i as f32 * turn).sin() * 0.5));
             let told: Value = serde_json::from_str(&feed().expect("a message")).unwrap();
             seen.push(shares(&told));
+            // And how alike the sides are in each band, with it: a
+            // sound all on the sides is upside down, and leans to
+            // neither.
+            let bands = told.get("bands").cloned();
+            assert_eq!(bands.is_some(), shares(&told).is_some());
+            let want = serde_json::json!([null, null, [-1.0, 0.0], null, null]);
+            assert!(bands.is_none_or(|bands| bands == want));
         }
         let said: Vec<bool> = seen.iter().map(Option::is_some).collect();
         assert_eq!(said, [false, true, false, false, true, false]);

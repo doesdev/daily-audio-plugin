@@ -1220,6 +1220,12 @@ test('how much of each pitch is on the sides comes now and then, and is kept', (
   // was last said stands until the next.
   assert.deepEqual(reduce(told, msg).signal.spread, [0, 0.25, 1, null])
   assert.deepEqual(reduce(told, { ...msg, spread: [500] }).signal.spread, [0.5])
+  // How alike the sides are in each band comes and stands with it.
+  assert.false('bands' in told.signal)
+  const bands = [[0.9, -1.5], null]
+  const banded = reduce(told, { ...msg, spread: [500], bands })
+  assert.deepEqual(banded.signal.bands, bands)
+  assert.deepEqual(reduce(banded, msg).signal.bands, bands)
 })
 
 test('the number is remembered for ten seconds of sound', (assert) => {

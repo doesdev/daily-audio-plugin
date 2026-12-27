@@ -952,6 +952,43 @@ test('the number over ten seconds keeps a moment under nought in sight', async (
   })
 })
 
+test('each band says how alike the sides are and which is louder', async (assert) => {
+  const cells = `[...document.querySelectorAll('.kit-spread-bands > span')]
+    .map((el) => [...el.children].map((part) => part.textContent).join(' '))`
+  const under = `[...document.querySelectorAll('.kit-band-alike')]
+    .map((el) => el.hasAttribute('data-under'))`
+  const labels = `[...document.querySelectorAll('.kit-spread-bands > span')]
+    .map((el) => el.getAttribute('aria-label'))`
+  const told = {
+    type: 'signal',
+    rate: 48000,
+    at: 2048,
+    scale: 1000,
+    input: [0, 0],
+    output: [0, 0],
+    side: [0, 0],
+    alike: 0.5,
+    leans: 0,
+    clipped: 0,
+    spread: Array(48).fill(100),
+    bands: [[1, 0], [0.42, -1.5], [-0.3, 2.25], [0, -60], null]
+  }
+  await onGallery('tone', [['click', '.kit-stereo-open'], ['widen']], async (tab) => {
+    assert.deepEqual(await tab.evaluate(cells), [' ', ' ', ' ', ' ', ' '])
+    await STEPS.tell(tab, [told])
+    assert.deepEqual(await tab.evaluate(cells),
+      ['+1.0 0.0', '+0.4 L 1.5', '-0.3 R 2.3', '+0.0 L only', ' '])
+    // Under nought is news, and red, as it is over time.
+    assert.deepEqual(await tab.evaluate(under),
+      [false, false, true, false, false])
+    const said = await tab.evaluate(labels)
+    assert.true(said[2].startsWith('320 hertz to 1.3 kilohertz: -0.3 alike. '),
+      said[2])
+    assert.is(said[4], '5 to 20 kilohertz: silent')
+    assert.deepEqual(await tab.evaluate(spills), [])
+  })
+})
+
 test('the guard is put where the bass on the sides is seen to be', async (assert) => {
   const frames = `new Promise((r) => requestAnimationFrame(() =>
     requestAnimationFrame(() => r(true))))`

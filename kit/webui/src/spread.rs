@@ -8,18 +8,30 @@
 //! 20 Hz to 20 kHz what share of the sound in it is the sides'. A
 //! sound all in the middle is nought, one side alone is a half, and
 //! the same sound upside down on one side is all.
+//!
+//! From the same two transforms, for each of `WIDE` bands, how alike
+//! the left and the right are and which is the louder.
 
 use crate::fft::Fft;
-use kit::LONG;
+use kit::{LONG, MOST_LEANS};
 
 /// How many steps of pitch, each the same ratio wide: sixteen to a
 /// tenfold, which is about a fifth of an octave each.
 pub const BANDS: usize = 48;
+/// How many bands the two sides are told apart in: the same pitches in
+/// five equal parts, with borders near 80, 320, 1,260 and 5,020 Hz. A
+/// step is too narrow for it: in the lowest there is one line of the
+/// transform, and any one line of two sounds is alike or is not.
+pub const WIDE: usize = 5;
 const LOWEST_HZ: f64 = 20.0;
 const SPAN: f64 = 1000.0;
 // Under this there is nothing to share out: 80 dB down, which is
 // also above what a loud note spills into the steps far from it.
 const FLOOR: f64 = 1e-8;
+/// What one of those bands says: how alike the left and the right are,
+/// as `Scope::alike` has it, and how much louder the right is in dB, as
+/// `Scope::leans` has it. None where there is no sound to say it of.
+pub type Band = Option<[f32; 2]>;
 /// What a step with nothing in it is given.
 pub const NOTHING: i32 = -1;
 
@@ -31,7 +43,9 @@ pub struct Spread {
     fft: Fft,
     re: Vec<f32>,
     im: Vec<f32>,
-    mid: Vec<f64>,
+    // The middle's transform, kept while the sides' is worked out.
+    mid: Vec<[f64; 2]>,
+    bands: [Band; WIDE],
 }
 
 impl Default for Spread {
@@ -46,7 +60,8 @@ impl Default for Spread {
             fft: Fft::new(LONG),
             re: vec![0.0; LONG],
             im: vec![0.0; LONG],
-            mid: vec![0.0; LONG / 2],
+            mid: vec![[0.0; 2]; LONG / 2],
+            bands: [None; WIDE],
         }
     }
 }
@@ -59,13 +74,14 @@ impl Spread {
     /// two channels and `apart` half their difference.
     pub fn of(&mut self, rate: f32, output: &[f32], apart: &[f32], shares: &mut Vec<i32>) {
         shares.clear();
+        self.bands = [None; WIDE];
         if output.len() < LONG || apart.len() < LONG || rate <= 0.0 {
             shares.resize(BANDS, NOTHING);
             return;
         }
         self.power(&output[output.len() - LONG..]);
         for (kept, (re, im)) in self.mid.iter_mut().zip(self.re.iter().zip(&self.im)) {
-            *kept = (*re as f64).powi(2) + (*im as f64).powi(2);
+            *kept = [*re as f64, *im as f64];
         }
         self.power(&apart[apart.len() - LONG..]);
         // A full-scale note comes out of the windowed transform as a
@@ -81,7 +97,7 @@ impl Spread {
             }
             let (mut mid, mut side) = (0.0, 0.0);
             for k in from..to {
-                mid += self.mid[k];
+                mid += self.mid[k][0].powi(2) + self.mid[k][1].powi(2);
                 side += (self.re[k] as f64).powi(2) + (self.im[k] as f64).powi(2);
             }
             match (mid + side) / whole > FLOOR {
@@ -89,6 +105,42 @@ impl Spread {
                 false => NOTHING,
             }
         }));
+        self.bands = std::array::from_fn(|band| {
+            let edge = |k: usize| {
+                let hz = LOWEST_HZ * SPAN.powf(k as f64 / WIDE as f64);
+                ((hz / step).round() as usize).min(LONG / 2)
+            };
+            let (mut mid, mut side, mut both) = (0.0, 0.0, 0.0);
+            for k in edge(band)..edge(band + 1) {
+                let ([a, b], c, d) = (self.mid[k], self.re[k] as f64, self.im[k] as f64);
+                mid += a * a + b * b;
+                side += c * c + d * d;
+                both += a * c + b * d;
+            }
+            ((mid + side) / whole > FLOOR).then(|| {
+                // The left is the middle and the sides, the right the
+                // middle less them. What is less than this of the
+                // other is one side alone.
+                let least = (mid + side) * 1e-10;
+                let left = mid + side + 2.0 * both;
+                let right = mid + side - 2.0 * both;
+                let alike = match left.min(right) > least {
+                    true => (mid - side) / (left * right).sqrt(),
+                    false => 0.0,
+                };
+                let leans = 10.0 * (right.max(least) / left.max(least)).log10();
+                [
+                    alike.clamp(-1.0, 1.0) as f32,
+                    (leans as f32).clamp(-MOST_LEANS, MOST_LEANS),
+                ]
+            })
+        });
+    }
+
+    /// What each of the `WIDE` bands says of the sound last given to
+    /// `of`.
+    pub fn bands(&self) -> &[Band] {
+        &self.bands
     }
 
     /// How loud `sound` is at each step of pitch, in whole dB under
@@ -192,6 +244,62 @@ mod tests {
             assert_eq!(shares[band(300.0)], NOTHING, "{rate}");
             assert_eq!(shares[band(15_000.0)], NOTHING, "{rate}");
         }
+    }
+
+    #[test]
+    fn each_band_says_how_alike_the_sides_are_and_which_is_louder() {
+        for rate in [44_100.0, 48_000.0, 192_000.0] {
+            // A note a band, each as [left, right]: the same on both;
+            // half as loud on the right; the right upside down; the
+            // left alone; and nothing at all in the last.
+            let notes = [
+                (45.0, [0.2, 0.2], [1.0, 0.0]),
+                (150.0, [0.2, 0.1], [1.0, -6.02]),
+                (700.0, [0.1, -0.1], [-1.0, 0.0]),
+                (2500.0, [0.2, 0.0], [0.0, -60.0]),
+            ];
+            let mut both = [vec![0.0; LONG], vec![0.0; LONG]];
+            for (hz, levels, _) in notes {
+                for (side, level) in both.iter_mut().zip(levels) {
+                    *side = add(side, &tone(hz, level, rate));
+                }
+            }
+            let [left, right] = &both;
+            let half = |sign: f32| -> Vec<f32> {
+                let pairs = left.iter().zip(right);
+                pairs.map(|(l, r)| (l + sign * r) * 0.5).collect()
+            };
+            let mut spread = Spread::default();
+            spread.of(rate, &half(1.0), &half(-1.0), &mut Vec::new());
+            let got = spread.bands();
+            assert_eq!(got.len(), WIDE);
+            for ((hz, _, [alike, leans]), got) in notes.iter().zip(got) {
+                let [a, l] = got.expect("there is a note in it");
+                assert!(
+                    (a - alike).abs() < 0.01 && (l - leans).abs() < 0.05,
+                    "{rate}, {hz} Hz: {a} alike, leaning {l}"
+                );
+            }
+            assert_eq!(got[4], None, "{rate}: nothing in it to say it of");
+        }
+        // Two sounds with nothing in common are neither.
+        let hiss = |mut seed: u32| -> Vec<f32> {
+            (0..LONG)
+                .map(|_| {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    seed as f32 / u32::MAX as f32 - 0.5
+                })
+                .collect()
+        };
+        let mut spread = Spread::default();
+        spread.of(48_000.0, &hiss(1), &hiss(99), &mut Vec::new());
+        for band in &spread.bands()[1..] {
+            let [alike, leans] = band.expect("hiss is in all of them");
+            assert!(alike.abs() < 0.25 && leans.abs() < 2.5, "{alike} {leans}");
+        }
+        // And nothing is said of too little sound.
+        spread.of(48_000.0, &[0.5; 100], &[0.0; 100], &mut Vec::new());
+        assert_eq!(spread.bands(), [None; WIDE]);
     }
 
     #[test]
