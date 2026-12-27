@@ -741,6 +741,70 @@ export const SCENES = [
     size: EQ_SIZE,
     steps: [['click', '.kit-eq-row .kit-eq-select:last-child'], ['away']]
   },
+  // A box being drawn round some of the bands.
+  {
+    name: 'eq-box',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['pressAt', '.kit-eq-picture', [0.25, 0.12], 490, 170]
+    ]
+  },
+  // And those in it moved together.
+  {
+    name: 'eq-several',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['boxAt', '.kit-eq-picture', [0.25, 0.12], 490, 170],
+      ['pressAt', '.kit-eq-picture', [0.693, 0.357], 24, -24]
+    ]
+  },
+  // Its peaks marked, to put a band on one, with the sound held still.
+  {
+    name: 'eq-peaks',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['sound', 0.3, 0.13],
+      ['click', { sel: '.kit-eq-words button', text: 'Grab a peak' }],
+      ['away']
+    ]
+  },
+  // A band that goes by the sidechain, with the sound of that as a line.
+  {
+    name: 'eq-key',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['set', 'eq4_keyed', 1],
+      ['sound', 0.3, 0.13, undefined, { followed: true }],
+      ['clickAt', '.kit-eq-picture', [0.83, 0.5]],
+      ['click', { sel: '.kit-eq-words button', text: 'Freeze' }],
+      ['away']
+    ]
+  },
+  {
+    name: 'eq-settings',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [['click', '.kit-settings'], ['away'], ['wait', 200]]
+  },
+  // Broader columns and no piano, as it can be set.
+  {
+    name: 'eq-broad',
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['tell', {
+        type: 'choices', values: { grain: 'Medium', piano: 'Away' }
+      }],
+      ['sound', 0.3, 0.13],
+      ['away']
+    ]
+  },
   {
     name: 'eq-sides',
     page: 'sides',

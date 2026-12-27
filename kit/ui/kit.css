@@ -3632,6 +3632,52 @@ div.kit-others {
   color: var(--g-soft);
 }
 .kit-eq-grow:hover, .kit-eq-grow[aria-pressed='true'] { color: var(--g-ink); }
+/* What is done to the sound in the picture, as words on the glass with
+   no ground of their own. Each takes a press a little past what is
+   seen of it. */
+.kit-eq-words {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  gap: 14px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--g-soft);
+  white-space: nowrap;
+}
+.kit-eq-words button {
+  position: relative;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  text-align: left;
+}
+/* As wide pressed as not, so the word after it stays where it is. */
+.kit-eq-words button:nth-child(1) { min-width: 37px; }
+.kit-eq-words button:nth-child(2) { min-width: 65px; }
+.kit-eq-words button::before {
+  content: '';
+  position: absolute;
+  inset: -6px -7px;
+}
+.kit-eq-words button:hover:not(:disabled) { color: var(--g-ink); }
+.kit-eq-words button:disabled { opacity: 0.45; cursor: default; }
+.kit-eq-words button[aria-pressed='true'] {
+  color: var(--g-ink);
+  font-weight: 600;
+}
+.kit-title[data-note]::after {
+  content: attr(data-note);
+  margin-left: 8px;
+  opacity: 0.8;
+}
+
 /* With the picture as large as the window the sheet is its row and
    the band's numbers, small, in a line under it: still there to read
    and to drag. */
@@ -3685,6 +3731,8 @@ div.kit-others {
   background: var(--ink);
   color: var(--sheet);
 }
+/* As wide for one band as for several, so nothing beside it moves. */
+.kit-eq-which { min-width: 140px; justify-content: space-between; }
 .kit-eq-part { display: flex; align-items: center; gap: 8px; }
 
 /* On the glass, the pill that says how the equaliser runs. */

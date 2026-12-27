@@ -430,6 +430,16 @@ export const STEPS = {
     await mouse(tab, 'mousePressed', point)
     await mouse(tab, 'mouseMoved', { x: point.x + dx, y: point.y + dy })
   },
+  // The same, and let go: a box drawn on a picture.
+  boxAt: async (tab, args) => {
+    const [spec, [fx, fy], dx, dy] = args
+    await STEPS.pressAt(tab, args)
+    const [x, y] = await tab.evaluate(`(() => {
+      const r = window.find(${JSON.stringify(spec)}).getBoundingClientRect()
+      return [r.left + ${fx} * r.width, r.top + ${fy} * r.height]
+    })()`)
+    await mouse(tab, 'mouseReleased', { x: x + dx, y: y + dy })
+  },
   // The pointer over a share of an element's box, for what is read by
   // pointing. It is told and not moved: taking the shot moves the
   // browser's own pointer, which would leave again.

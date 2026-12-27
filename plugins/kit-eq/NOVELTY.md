@@ -25,7 +25,7 @@ Nothing would make it new. What would change whether it is worth giving away is 
 
 Against Pro-Q 4, Kirchhoff-EQ, ZL Equalizer 2 and TDR Nova, by `docs/design.md`'s seven:
 
-- The picture: the curve over the sound, a dot a band, and a following band drawn where it was set, where it goes and where it is now. Under Pro-Q 4 and Kirchhoff-EQ: one curve for every part together, the sound drawn before and after but not from the sidechain, no peak grabbed to make a band, no several bands moved at once.
+- The picture: the curve over the sound, a dot a band, and a following band drawn where it was set, where it goes and where it is now. A curve for each part bands work on, several bands moved as one, the sound held still, a peak of it grabbed to make a band, the sidechain drawn for a band that goes by it, and a piano along the bottom. Under Pro-Q 4: the analyser is no finer on request, no other track is shown in it, the sidechain is drawn in 48 steps from the mean of its two sides, and the sound is one spectrum for both sides and not one for each part.
 - Precision: every number typed, stepped and fine with Shift, and the curve drawn is the curve heard. Under them in that a pitch moves in whole Hz and slopes are in steps of 6 dB.
 - Comparing: undo, redo, A/B and Match, which is their auto gain. No EQ match. A band can be switched off and listened to alone.
 - Explaining itself: every setting says what it does at the foot, and the phase pill says what linear phase costs.

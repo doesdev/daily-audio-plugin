@@ -23,7 +23,8 @@ import {
   eqAcross, eqCurve, eqDb, eqFree, eqGain, eqHasGain, eqHz, eqMoved, eqNearest,
   EQ_WALL, eqNew, eqOrder, eqPhaseSays, eqSays, eqSaysDb, eqSaysHz, eqShows, eqSlope,
   eqSpan, eqSpot, eqUp, eqLive, eqWindowDb, eqHearSays, eqClear,
-  eqLinearSays, eqDot, eqColumns, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
+  eqLinearSays, eqDot, eqColumns, eqLines, eqNamesAt, eqParts, EQ_PLACES,
+  eqGoes, eqInBox, eqKeys, eqNote, eqPeaks, eqShifted, noteHz, kept, keep, eqPillAt, coilHardAt, coilBandDb, TONES,
   choicesFor, themesFrom, lookFor, leftFrom
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -2055,6 +2056,155 @@ test('a band\'s meter says how far it has moved', (assert) => {
   assert.is(eqMoved(undefined), 0)
   assert.true(Math.abs(eqMoved(0.5 - 5.2 / 60) + 5.2) < 1e-9)
   assert.is(eqMoved(1), 30)
+})
+
+test('where bands work on different parts each part has its own whole curve', (assert) => {
+  const hzs = [60, 300, 1000, 8000]
+  const parts = (bands) => eqParts(bands, eqLines(bands, hzs))
+  const said = (bands) => parts(bands).map(({ place }) => EQ_PLACES[place])
+  const both = eqBand({ hz: 1000, gain: 6 })
+  const mid = eqBand({ hz: 300, gain: -4, place: 3 })
+  const side = eqBand({ hz: 60, gain: 5, place: 4 })
+  const left = eqBand({ hz: 8000, gain: 3, place: 1 })
+  const cases = [
+    [[], ['Both']],
+    [[both], ['Both']],
+    [[both, mid], ['Mid', 'Side']],
+    [[both, left], ['Left', 'Right']],
+    [[left, side], ['Left', 'Right', 'Mid', 'Side']],
+    // The same on each half is the same for all of it.
+    [[mid, { ...mid, place: 4 }], ['Both']],
+    [[left, { ...left, place: 2 }, side], ['Mid', 'Side']],
+    // One that is off, or does nothing, parts nothing.
+    [[both, { ...mid, on: false }], ['Both']],
+    [[both, { ...mid, gain: 0 }], ['Both']]
+  ]
+  cases.forEach(([bands, want]) => assert.deepEqual(said(bands), want))
+
+  // Each is the bands on that part with those on both, and no other's.
+  const [middle, sides] = parts([both, mid, side])
+  hzs.forEach((hz, i) => {
+    const near = (a, b) => assert.true(Math.abs(a - b) < 1e-9, `${a} ${b}`)
+    near(middle.db[i], eqDb(both, hz) + eqDb(mid, hz))
+    near(sides.db[i], eqDb(both, hz) + eqDb(side, hz))
+  })
+  // What is the same on the left and the right is in the middle too.
+  const [m] = parts([left, { ...left, place: 2 }, side])
+  assert.true(Math.abs(m.db[3] - eqDb(left, 8000)) < 1e-9)
+})
+
+test('the name of a curve stands where it is furthest from the others', (assert) => {
+  const flat = [0, 0, 0, 0, 0, 0]
+  const bump = [0, 0, 0, 9, 2, 0]
+  // Which column, and over its curve or under it.
+  assert.deepEqual(eqNamesAt([flat, bump]), [[3, -1], [3, 1]])
+  // Somewhere something else is drawn is passed over.
+  assert.deepEqual(eqNamesAt([flat, bump], (k, i) => i !== 3),
+    [[4, -1], [4, 1]])
+  assert.deepEqual(eqNamesAt([flat, bump], () => false), [null, null])
+})
+
+test('bands moved together keep how far apart they are', (assert) => {
+  const hz = { lo: 10, hi: 30000, skew: 4 }
+  const gain = { lo: -30, hi: 30, skew: 1 }
+  const cases = [
+    // Pitches by the same ratio, so the distance heard is the same.
+    ['up an octave', hz, [100, 1000], 100, 200, [200, 2000]],
+    ['from one not among them', hz, [100, 1000], 50, 25, [50, 500]],
+    // Gains by the same dB.
+    ['up 3 dB', gain, [-2, 5], 5, 8, [1, 8]],
+    // One at the end of its range stops them all.
+    ['past the top', hz, [1000, 20000], 1000, 4000, [1500, 30000]],
+    ['past the bottom', gain, [-28, 5], 5, -5, [-30, 3]],
+    ['none', gain, [], 5, 8, []]
+  ]
+  cases.forEach(([said, row, froms, from, to, want]) =>
+    eqShifted(row, froms, from, to).forEach((v, i) =>
+      assert.true(Math.abs(v - want[i]) < 1e-6, `${said}: ${v}`)))
+})
+
+test('a box drawn on the picture holds the bands whose dots are in it', (assert) => {
+  const bands = [
+    eqBand({ hz: 200, gain: 6 }), eqBand({ hz: 2000, gain: -6 }),
+    eqBand({ hz: 2000, gain: 6 }), eqBand({ hz: 2000, on: false })
+  ]
+  const inside = (from, to) => eqInBox(bands, 21, from, to, [300, 200])
+  assert.deepEqual(inside([0, 0], [300, 200]), [0, 1, 2])
+  // Drawn either way round.
+  assert.deepEqual(inside([300, 100], [150, 0]), [2])
+  assert.deepEqual(inside([0, 0], [20, 20]), [])
+})
+
+test('the sound in an equaliser goes as quickly as a person chose', (assert) => {
+  // Quick: up at once, and down no faster than the eye follows.
+  assert.is(eqGoes('Quick', 0.2, 0.8, 0.03), 0.8)
+  assert.is(eqGoes('Quick', 0.8, 0.2, 0.03), 0.77)
+  // The slower, the less of the way it goes in the same time.
+  const by = (pace) => eqGoes(pace, 0, 1, 0.1)
+  assert.true(by('Medium') > by('Slow') && by('Slow') > 0)
+  // However many times it is drawn in that time.
+  const twice = eqGoes('Slow', eqGoes('Slow', 0, 1, 0.05), 1, 0.05)
+  assert.true(Math.abs(twice - by('Slow')) < 1e-9)
+  // The first there is of it stands where it is.
+  assert.is(eqGoes('Slow', undefined, 0.6, 0.1), 0.6)
+})
+
+test('a pitch is said as a note, which can be typed as it is said', (assert) => {
+  const cases = [
+    [440, 'A4'], [261.63, 'C4'], [41.2, 'E1'], [220, 'A3'],
+    [2400, 'D7 +37'], [450, 'A4 +39'], [430, 'A4 -40'], [20, 'D#0 +49'],
+    [415.3, 'G#4']
+  ]
+  cases.forEach(([hz, want]) => {
+    assert.is(eqNote(hz), want)
+    const back = noteHz(want.toLowerCase().replace(' ', ''))
+    assert.true(Math.abs(1200 * Math.log2(back / hz)) < 2, want)
+  })
+})
+
+test('the keys of the piano stand at their own pitches', (assert) => {
+  const keys = eqKeys()
+  const at = (hz) => keys.filter(({ from, to }) =>
+    eqAcross(hz) >= from && eqAcross(hz) < to)
+  // A black key lies over two white ones, which leave no gap.
+  assert.deepEqual(at(440).map(({ black }) => black), [false])
+  assert.is(at(440)[0].name, 'A4')
+  assert.true(at(466.16).some(({ name }) => name === 'A#4'))
+  const white = keys.filter(({ black }) => !black)
+  white.slice(1).forEach(({ from }, i) =>
+    assert.true(Math.abs(from - white[i].to) < 1e-9))
+  assert.is(white[0].from, 0)
+  assert.is(white.at(-1).to, 1)
+  // Seven white and five black to an octave.
+  assert.is(keys.filter(({ name }) => /4$/.test(name)).length, 12)
+  assert.is(keys.filter(({ name, black }) => black && /4$/.test(name)).length,
+    5)
+})
+
+test('the peaks of a sound are where it stands clear of what is round it', (assert) => {
+  const step = (hz) => Math.round(eqAcross(hz) * 160 - 0.5)
+  const levels = Array.from({ length: 160 }, () => -60)
+  const note = (hz, db, beside = db - 10) => {
+    levels[step(hz)] = db
+    levels[step(hz) - 1] = levels[step(hz) + 1] = beside
+  }
+  note(110, -20)
+  note(440, -30)
+  note(3000, -57)
+  const found = eqPeaks(levels)
+  assert.is(found.length, 2, 'three dB is no peak')
+  found.forEach(({ hz }, i) => {
+    const off = 12 * Math.log2(hz / [110, 440][i])
+    assert.true(Math.abs(off) < 0.5, `${off} semitones off`)
+  })
+  assert.is(found[0].db, -20)
+  // Louder on one side, it is toward that side.
+  levels[step(440) + 1] = -33
+  assert.true(eqPeaks(levels)[1].hz > found[1].hz)
+  // The loudest are kept where there are many, and silence has none.
+  assert.deepEqual(eqPeaks(levels, 1).map(({ db }) => db), [-20])
+  assert.deepEqual(eqPeaks(levels.map(() => null)), [])
+  assert.deepEqual(eqPeaks(undefined), [])
 })
 
 test('the phase pill says how the equaliser runs and what it costs', (assert) => {

@@ -313,6 +313,9 @@ impl Plugin for KitEq {
             let key = |ch: usize| block.key(ch).and_then(|k| k.get(i)).copied().unwrap_or(0.0);
             let ins = [at(0), at(1)];
             let keys = (key(0), key(1));
+            // For the editor, which draws it behind a band that
+            // listens there.
+            block.follow(i, (keys.0 + keys.1) * 0.5);
             let eq = &mut self.eq;
             let (left, right) = match &mut self.twice {
                 // The key is not taken up with the sound: a band
