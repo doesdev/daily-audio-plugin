@@ -3,17 +3,38 @@
 //! meters the plugin itself wrote, playing it.
 
 use fall_in::law::{BAR, DRUM, WIRE};
-use fall_in::{BODY, BRIGHT, FallIn, HOLD, PULL, SETTLE, STRAY};
+use fall_in::{BODY, BRIGHT, DECAY, FallIn, HOLD, OWN, PULL, SETTLE, STRAY};
 use kit::level::says;
-use kit::{Event, Plugin, Runner, Transport};
+use kit::{Event, Keep, Plugin, Runner, Transport};
+use kit_sound::{card, starter, starters};
 use std::fmt::Write;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 480;
 
 // The `tell` step for `key` struck and heard for `seconds`.
 fn tell(key: u8, seconds: f64, settings: &[(usize, f64)]) -> String {
+    tell_of(None, key, seconds, settings)
+}
+
+// The step that says one of the kit's own sounds is in.
+fn brought(key: &str) -> String {
+    let sound = starter(key).expect("one of the kit's own").sound();
+    let said = serde_json::json!({
+        "now": card(key, &sound), "busy": false, "starters": starters(),
+    });
+    format!(r#"["tell",{{"type":"side","data":{{"sound":{said}}}}}]"#)
+}
+
+// The same with one of the kit's own sounds brought in.
+fn tell_of(sound: Option<&str>, key: u8, seconds: f64, settings: &[(usize, f64)]) -> String {
     let mut runner = Runner::<FallIn>::new(RATE, BLOCK);
+    if let Some(one) = sound.and_then(starter) {
+        let keep = Arc::new(Keep::of::<FallIn>());
+        keep.load(one.sound().parts());
+        runner.keep(keep);
+    }
     for &(index, plain) in settings {
         runner.params[index] = FallIn::PARAMS[index].normalized(plain);
     }
@@ -87,6 +108,19 @@ fn main() -> std::fmt::Result {
         ],
     );
 
+    let of_a_gong = [
+        (OWN, 1.0),
+        (PULL, 100.0),
+        (SETTLE, 5000.0),
+        (DECAY, 14.0),
+        (STRAY, 100.0),
+    ];
+    let gong = format!(
+        "{},{}",
+        brought("gong"),
+        tell_of(Some("gong"), 57, 2.4, &of_a_gong)
+    );
+
     let press = |key: &str| format!(r#"["press","[data-key=\"{key}\"] .kit-scrub",30]"#);
     let tab = |n: usize| format!(r#"["click",".kit-tab:nth-child({n})"]"#);
     let dense = r#"["click",".kit-density"],["click",".kit-density"],["away"]"#;
@@ -126,6 +160,20 @@ fn main() -> std::fmt::Result {
             light,
             r#""pull":100,"settle":700,"hold":100,"bright":70"#,
             &hard,
+            "",
+        ),
+        scene(
+            "gong",
+            "",
+            r#""own":true,"pull":100,"settle":5000,"decay":14,"stray":100"#,
+            &gong,
+            "",
+        ),
+        scene(
+            "gong-light",
+            light,
+            r#""own":true,"pull":100,"settle":5000,"decay":14,"stray":100"#,
+            &gong,
             "",
         ),
         scene("reach", "", "", &format!("{falling},{}", press("pull")), ""),

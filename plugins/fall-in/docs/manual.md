@@ -10,6 +10,8 @@ The overtones not yet caught stand apart to the left and right, and each comes t
 
 ![The editor at its defaults, a note struck almost a second ago](images/editor.png)
 
+What is struck can also be a sound of your own: see [Striking a sound](#striking-a-sound).
+
 ## Getting started
 
 Put Fall In on an instrument track and play a note, then hold it and listen. At the defaults a bowl is struck, and over about three seconds two of its overtones are pulled onto harmonics while a third never quite gets there. Then:
@@ -42,9 +44,27 @@ Each body looks different on the glass. A bar has three overtones under the nint
 
 ![A wire, pulled only part of the way: two of its overtones are never caught](images/wire.png)
 
+### Striking a sound
+
+Let go of a sound file anywhere on the window, or press **Sound** at the foot to choose one. WAV, AIFF, FLAC, MP3, Ogg and M4A files can be read. It takes up to a second and a half, from where the sound starts.
+
+From then on a key strikes that sound in place of the body. The twelve overtones heard most in it are found, and each starts where it was in the sound, tuned to the key, as loud as it was and dying as soon as it did. Then they are pulled onto the harmonics by the same rule as any other. A gong, a pan lid, a glass or a bell is the most fun, since its overtones have the furthest to go. A string or a voice is nearly in tune from the start, and mostly just rings.
+
+The **Own** pill at the foot goes between the two: on, a key strikes your sound; off, or with a body pressed, it strikes the body. It is switched on for you when you bring a sound in. With no sound in, it does nothing.
+
+![A gong brought in, two and a half seconds after it was struck](images/gong.png)
+
+![The same in the light theme](images/gong-light.png)
+
+The picture draws its overtones as it does a body's. Several can share a harmonic. One below the note is pulled up to the note itself.
+
+**Bright** and **Damp** at their defaults leave the sound's own balance and rings alone, at a middling strike. Above and below them they do to it what they do to a body. **Decay** is how long the main note rings, whatever it was in the file.
+
+Press **Sound** to see it closer, with its note and how long it is; to choose a file; to take it out; or to have one of the six that come with Fall In: Glass, Gong, Wood, String, Voice and Snare. The sound is kept whole in your project, and in a preset you save, so the file can be moved or thrown away. A preset made with no sound leaves the one you have where it is. Bringing a sound in is one step to undo, and **A** and **B** can each have their own.
+
 ### Setting things
 
-The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it: the paths for Pull, Settle and Hold, and the starting circles for Body. While you hold **Pull**, a band about each harmonic shows how far it reaches: an overtone that starts inside its band will be caught.
+The numbers are the controls. Drag a number, or the line under it, left and right. While you hold it, it turns purple, the ends of its range and a mark at its default appear, and what it shapes on the glass turns purple with it: the paths for Pull, Settle and Hold, and the starting circles for Body and Own. While you hold **Pull**, a band about each harmonic shows how far it reaches: an overtone that starts inside its band will be caught.
 
 ![Pull being dragged: the band each harmonic catches within](images/reach.png)
 
@@ -80,6 +100,12 @@ The menu at the top left of the glass holds Fall In's own presets and your own. 
 - **Wide while it settles**: a slow pull with the strays all the way out, so each note starts wide and narrows.
 - **Never quite in**: a bar whose far overtones are only drawn nearer, beating for as long as it rings.
 - **Quick and in tune**: caught at once; a plain, short struck tone.
+
+These three bring a sound with them:
+
+- **Gong comes to order**: a gong whose overtones fall in one after another over nine seconds, wide until they do.
+- **Glass, a hair out**: a struck glass with a pull that catches some of its overtones and leaves two beating.
+- **Blocks that find a note**: a wood block that is in tune before it has died.
 
 ![Hard strikes hold out, in the light theme](images/hard.png)
 
@@ -118,6 +144,8 @@ The theme button switches the sheet between light and dark; the glass is dark in
 **Release** is how long a note takes to die once it is let go, from 20 ms to 5 s. The sustain pedal holds notes as a piano's does.
 
 ### Strike
+
+**Own** strikes the sound you bring in, in place of the body. See [Striking a sound](#striking-a-sound).
 
 **Body** is what a key strikes, at the foot of the sheet:
 

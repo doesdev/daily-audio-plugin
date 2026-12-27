@@ -4,6 +4,8 @@
 
 An instrument whose struck notes tune themselves as they ring. Each key strikes a body whose overtones lie between the harmonics (a bar, a bowl, a drumhead or a stiff wire), and from the strike on every overtone is pulled towards the harmonic of the note nearest it, harder and harder over Settle, by the rule that pulls one clock into step with another (Adler's, the one-sided form of Kuramoto's). An overtone near its harmonic is caught early, one further off later, and one too far off for the pull is never caught at all and goes on beating against it, so a note begins as a clang and falls into a tone one overtone at a time, each audibly sliding and snapping onto its place, and a harder strike holds out longer. The overtones not yet caught stand apart to the left and right and come to the middle as each is caught, so the clang is on the sides and the tone in the middle, and in mono only the tone and its tuning are heard.
 
+What is struck can be a sound of a person's own. Its overtones are found, each with its loudness and how long it rang, and those are what is pulled into tune: a recorded gong comes to order, one overtone at a time.
+
 ## Nearest existing things
 
 - **Harmor (Image-Line)**, https://www.image-line.com/fl-studio-learning/fl-studio-online-manual/html/plugins/Harmor.htm. Its Prism "shifts the position of the partials from their original relationship to the fundamental frequency", and its amount is a target of the articulator envelopes, so a sound can be drawn from inharmonic to harmonic over a note. That is a morph: every partial moves together along the one curve, and all arrive at once. In Fall In nothing is drawn by hand: each overtone is caught at a moment of its own set by how far off it began, it beats and slides as it is pulled, and the ones too far off are never caught. The nearest thing found by what it sounds like.
@@ -31,8 +33,9 @@ An instrument, plugin or published patch whose overtones are each pulled onto a 
 
 `benchmark.json` sets it beside Chromaphone 3 and Harmor. Where it is under:
 
-- **Presets.** Chromaphone 3 has over a thousand and Harmor ships hundreds; Fall In has eight, one for each thing worth hearing it do.
+- **Presets.** Chromaphone 3 has over a thousand and Harmor ships hundreds; Fall In has eleven, one for each thing worth hearing it do.
 - **Depth.** Chromaphone has two layers of two coupled resonators, a mallet and noise exciter and effects; Harmor has two parts and a whole additive engine. Fall In has one body a key and the pull, on purpose, and nothing after it.
+- **A sound of your own.** Twelve overtones of it are struck, those heard most, and not the hit it began with or its noise. A bell or a gong comes back as itself; a drum loses its slap.
 - **The kit's own gaps** (`docs/design.md`): A and B and the undo history are forgotten when the editor closes, and nothing moves a setting for you.
 
 Where it is over: neither leader draws where each overtone is. Fall In's picture is the ladder of a note's harmonics with every overtone's path onto it drawn from the settings by the same rule the sound follows, and each overtone of the last note struck where it is now.

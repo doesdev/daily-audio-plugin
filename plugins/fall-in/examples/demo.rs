@@ -5,10 +5,12 @@
 //! body as it rings by itself, and then falling in.
 
 use fall_in::law::{BAR, BOWL, DRUM, WIRE};
-use fall_in::{BODY, BRIGHT, DECAY, FallIn, HOLD, PULL, SETTLE, STRAY};
-use kit::{Event, Plugin, Runner, Transport};
+use fall_in::{BODY, BRIGHT, DECAY, FallIn, HOLD, OWN, PULL, SETTLE, STRAY};
+use kit::{Event, Keep, Plugin, Runner, Transport};
+use kit_sound::starter;
 use kit_test::wav;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const RATE: f32 = 48_000.0;
 const BLOCK: usize = 512;
@@ -42,8 +44,13 @@ const RUN: &[Note] = &[
     (8.0, 4.0, 57, 110),
 ];
 
-fn played(settings: &[(usize, f64)], notes: &[Note]) -> [Vec<f32>; 2] {
+fn played(settings: &[(usize, f64)], notes: &[Note], sound: Option<&str>) -> [Vec<f32>; 2] {
     let mut runner = Runner::<FallIn>::new(RATE, BLOCK);
+    if let Some(one) = sound.and_then(starter) {
+        let keep = Arc::new(Keep::of::<FallIn>());
+        keep.load(one.sound().parts());
+        runner.keep(keep);
+    }
     for &(index, plain) in settings {
         runner.params[index] = FallIn::PARAMS[index].normalized(plain);
     }
@@ -140,14 +147,30 @@ fn main() -> std::io::Result<()> {
         if beside {
             let mut free = settings.clone();
             free.push((PULL, 0.0));
-            for (whole, x) in whole.iter_mut().zip(played(&free, notes)) {
+            for (whole, x) in whole.iter_mut().zip(played(&free, notes, None)) {
                 whole.extend(x);
             }
         }
-        for (whole, x) in whole.iter_mut().zip(played(&settings, notes)) {
+        for (whole, x) in whole.iter_mut().zip(played(&settings, notes, None)) {
             whole.extend(x);
         }
         let file = out.join(format!("{name}.wav"));
+        wav::write(&file, RATE as u32, &whole)?;
+        println!("{}", file.display());
+    }
+    // A bowl, then each of the kit's sounds: as it rings by itself, and
+    // falling in.
+    for one in &kit_sound::STARTERS {
+        let settle = [(PULL, 100.0), (SETTLE, 3000.0), (DECAY, 10.0)];
+        let own = [settle.as_slice(), &[(OWN, 1.0)]].concat();
+        let free = [own.as_slice(), &[(PULL, 0.0)]].concat();
+        let mut whole = played(&settle, LINE, None);
+        for more in [&free, &own] {
+            for (whole, x) in whole.iter_mut().zip(played(more, LINE, Some(one.key))) {
+                whole.extend(x);
+            }
+        }
+        let file = out.join(format!("a-bowl-then-{}.wav", one.key));
         wav::write(&file, RATE as u32, &whole)?;
         println!("{}", file.display());
     }

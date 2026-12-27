@@ -28,6 +28,15 @@ const BODIES = [
 export const ratios = (body) =>
   Array.from({ length: PARTIALS }, (_, k) => BODIES[body](k))
 
+// Those of a sound brought in, whose modes are in the order they are
+// heard most of: as many as a key strikes, from the lowest up.
+export const ownRatios = (modes) => modes.slice(0, PARTIALS)
+  .map(([ratio]) => ratio)
+  .sort((a, b) => a - b)
+
+// Whether an overtone is the note itself, to half a semitone.
+export const isNote = (ratio) => Math.abs(ratio - 1) < 0.03
+
 // The harmonic an overtone is pulled towards.
 export const harmonic = (ratio) => Math.max(1, Math.round(ratio))
 
@@ -53,10 +62,11 @@ export const caughtAt = (off, pull, settle) => {
   return pull > 0 ? settle * Math.abs(off) / pull : 0
 }
 
-// Each overtone of a body as the picture needs it: where it starts,
-// the rung it is pulled to and when it lands there.
-export const overtones = ({ body, pull, settle }) =>
-  ratios(body).map((ratio) => {
+// Each overtone of a body, or of the modes of a sound in its place, as
+// the picture needs it: where it starts, the rung it is pulled to and
+// when it lands there.
+export const overtones = ({ body, own, pull, settle }) =>
+  (own ? ownRatios(own) : ratios(body)).map((ratio) => {
     const rung = harmonic(ratio)
     const off = rung - ratio
     return { ratio, rung, off, caught: caughtAt(off, pull, settle) }
