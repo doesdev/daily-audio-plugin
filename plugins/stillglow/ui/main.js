@@ -186,10 +186,12 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Lead line: runs clear, long notes bloom',
+    tags: ['Lead'],
     values: { moving: 0, held: 12, lean: 50, settle: 600, let_go: 120 }
   },
   {
     name: 'Vocal: a warm swell on held vowels',
+    tags: ['Voice'],
     values: {
       moving: 3,
       held: 9,
@@ -204,6 +206,7 @@ const PRESETS = [
   },
   {
     name: 'Held notes burn',
+    tags: ['Strong'],
     values: {
       moving: 6,
       held: 22,
@@ -216,6 +219,7 @@ const PRESETS = [
   },
   {
     name: 'A guitar glows with the singer',
+    tags: ['Guitar', 'Follows'],
     values: { key: 1, moving: 0, held: 15, lean: 60, settle: 500 }
   }
 ]

@@ -693,6 +693,51 @@ export const presetValues = (params, values = {}) => params.map((row) => {
   return at < 0 ? row.default : normOf(row, at)
 })
 
+// A preset as words that can be sent to someone: what its file on disk
+// is, each setting from 0 to 1 and in its own terms.
+export const presetWords = (plugin, params, name, values) => {
+  const rows = params.map((row, i) => [row, values[i]])
+  const meant = rows.filter(([row]) => ['list', 'range'].includes(row.kind))
+    .map(([row, norm]) => {
+      const is = plainOf(row, norm)
+      return [row.key, row.kind === 'list'
+        ? { is, name: row.choices[is] }
+        : { is }]
+    })
+  return JSON.stringify({
+    plugin,
+    name,
+    meant: Object.fromEntries(meant),
+    values: Object.fromEntries(rows.map(([row, norm]) => [row.key, norm]))
+  }, null, 2)
+}
+
+// The preset in `text`, or null where it is none of ours: its settings
+// from 0 to 1, each as it was meant where it says.
+export const presetIn = (text, params) => {
+  const said = (() => { try { return JSON.parse(text) } catch { return null } })()
+  if (typeof said?.name !== 'string' || typeof said.values !== 'object' ||
+    !said.values) return null
+  const meantBy = (row, { is, name }) => {
+    if (row.kind !== 'list') return Number.isFinite(is) ? normOf(row, is) : null
+    const at = row.choices.indexOf(name)
+    return at < 0 ? null : normOf(row, at)
+  }
+  const values = Object.entries(said.values)
+    .filter(([, norm]) => Number.isFinite(norm))
+    .map(([key, norm]) => {
+      const row = params.find((one) => one.key === key)
+      const meant = row && meantBy(row, said.meant?.[key] ?? {})
+      return [key, clamp(meant ?? norm)]
+    })
+  return {
+    name: said.name.trim().slice(0, 80) || 'Pasted',
+    plugin: said.plugin,
+    carries: Boolean(said.parts),
+    values: Object.fromEntries(values)
+  }
+}
+
 // What a preset looks like at a glance: its first four numbers.
 export const fingerprint = (params, values) => params
   .map((row, i) => [row, values[i]])
@@ -4720,12 +4765,14 @@ const makePresets = (store, session, plugin, factory) => {
       name: preset.name,
       by: 'Factory',
       values: presetValues(params(), preset.values),
+      tags: preset.tags,
       unknown: unknown(preset.values)
     })),
     ...mine().map((preset) => ({
       name: preset.name,
       by: 'Mine',
       values: fromKeys(preset.values),
+      folder: preset.folder,
       unknown: unknown(preset.values),
       ...holding(preset, { own: preset.name })
     })),
@@ -4752,7 +4799,7 @@ const makePresets = (store, session, plugin, factory) => {
   const settle = (preset, more = []) => {
     session.apply(placed(preset.values), more)
     at = preset.name
-    loaded = preset.by === 'Songs' ? preset : null
+    loaded = ['Songs', 'Pasted'].includes(preset.by) ? preset : null
     mark = more.length ? carried?.() : null
     noted()
     tell()
@@ -4815,6 +4862,17 @@ const makePresets = (store, session, plugin, factory) => {
     return () => have([...mine(), ...out],
       out.map(({ name }) => ({ type: 'preset-back', name })))
   }
+  // What a preset is tagged with: as a person has it, or as the plugin's
+  // own come until they do.
+  const tagsOf = (name) => tags()[name] ??
+    factory.find((one) => one.name === name)?.tags ?? []
+  // And with the folder its file is in: what a list is narrowed by.
+  const kinds = ({ name, folder }) => {
+    const tagged = tagsOf(name)
+    return folder && !tagged.includes(folder) ? [folder, ...tagged] : tagged
+  }
+  const kindsIn = (all) =>
+    Object.fromEntries(all.map((one) => [one.name, kinds(one)]))
   const api = {
     on: (fn) => { listeners.add(fn); return () => listeners.delete(fn) },
     list,
@@ -4874,8 +4932,8 @@ const makePresets = (store, session, plugin, factory) => {
     // One that has to ask first is passed over.
     step: (by) => {
       endPreview()
-      const all = presetsTagged(presetsIn(list(), view, starred()),
-        tags(), wanted)
+      const viewed = presetsIn(list(), view, starred())
+      const all = presetsTagged(viewed, kindsIn(viewed), wanted)
         .filter((p) => !p.unknown?.length)
       const to = presetBy(all, at, by)
       if (to) api.load(to)
@@ -4883,8 +4941,11 @@ const makePresets = (store, session, plugin, factory) => {
     get view () { return view },
     set view (name) { view = name },
     // What each is tagged with, and the tags the list is narrowed to.
-    get tags () { return tags() },
-    tagsOf: (name) => tags()[name] ?? [],
+    kinds,
+    kindsIn,
+    // Whether a person has sorted this one, by a tag or a folder.
+    sorted: ({ name, folder }) => Boolean(folder || tags()[name]),
+    tagsOf,
     get wanted () { return wanted },
     set wanted (now) { wanted = now },
     tag: (name, now) => {
@@ -4968,6 +5029,51 @@ const makePresets = (store, session, plugin, factory) => {
       have([...rest, preset], [{ type: 'preset-save', ...preset }])
       if (hosted()) saving = { ...preset, over: Boolean(was) }
       return called
+    },
+    // The settings as they are now, as words for the clipboard. What
+    // is more than settings never comes to the page, so a plugin with
+    // that in its presets has no words for them.
+    get words () {
+      if (carried) return null
+      const rows = params().map((row, i) => [row, store.get().values[i]])
+        .filter(([row]) => !leaves(row))
+      return presetWords(plugin, rows.map(([row]) => row), at,
+        rows.map(([, value]) => value))
+    },
+    // Loads what such words say, and gives back why where it does not.
+    take: (text) => {
+      const one = text ? presetIn(text, params()) : null
+      if (!one) return 'There is no preset in that'
+      if (one.plugin && one.plugin !== plugin) {
+        return `That is a preset for ${one.plugin}`
+      }
+      if (one.carries) {
+        return 'That one holds more than settings: put its file in the folder'
+      }
+      api.load({
+        name: one.name,
+        by: 'Pasted',
+        values: fromKeys(one.values),
+        unknown: unknown(one.values)
+      })
+      return null
+    },
+    // One of a person's own by another name, unless that is taken.
+    rename: (name, to) => {
+      const one = mine().find((p) => p.name === name)
+      if (!one || !to || list().some((p) => p.name === to)) return false
+      const { [name]: tagged, ...rest } = tags()
+      if (!hosted()) {
+        ownTags = tagged ? { ...rest, [to]: tagged } : rest
+        keep(tagsKey, ownTags)
+        ownStars = ownStars.map((star) => star === name ? to : star)
+        keep(starsKey, ownStars)
+      }
+      if (at === name) at = to
+      noted()
+      have(mine().map((p) => p.name === name ? { ...p, name: to } : p),
+        [{ type: 'preset-rename', name, to }])
+      return true
     },
     // One a song used, as a preset is loaded: named by where it was.
     used: (one) => ({
@@ -5352,6 +5458,10 @@ const pill = (name, on, onclick, kind = '') => h(`button.kit-option${kind}`, {
   type: 'button', 'aria-pressed': on, onclick
 }, name)
 
+// How many presets a list has before the tags they came with are put
+// over it. A person's own always are.
+const WORTH_NARROWING = 7
+
 // The preset browser: find one, hear it by pointing at it, press to
 // keep it. Each one's bars are its first four numbers, so two can be
 // told apart before either is tried.
@@ -5374,17 +5484,24 @@ const presetBrowser = (ui) => () => {
   const bar = h('div.kit-panel-bar')
   const rows = h('div.kit-preset-list')
   // Under its name: what it holds beside its settings, and its tags.
-  const under = ({ name, holds }) => {
-    const said = [holds, presets.tagsOf(name).join(', ')].filter(Boolean)
+  const under = (preset) => {
+    const said = [preset.holds, presets.kinds(preset).join(', ')]
+      .filter(Boolean)
     return said.length ? h('small', {}, said.join('. ')) : null
   }
   // Every tag of those in the view, for the line of them and to be
   // written the same way twice.
   const tagsAmong = (list) =>
-    [...new Set(list.flatMap(({ name }) => presets.tagsOf(name)))]
+    [...new Set(list.flatMap(presets.kinds))]
       .sort((a, b) => a.localeCompare(b))
   const tagLine = (preset) => {
-    const typed = h('input.kit-find', {
+    // One of a person's own is called something else there too.
+    const called = preset.by !== 'Mine'
+      ? null
+      : h('input.kit-find.kit-preset-called', {
+        type: 'text', value: preset.name, 'aria-label': `Name of ${preset.name}`
+      })
+    const typed = h('input.kit-find.kit-preset-tags', {
       type: 'text',
       value: presets.tagsOf(preset.name).join(', '),
       placeholder: 'Tags, with commas between',
@@ -5394,19 +5511,26 @@ const presetBrowser = (ui) => () => {
       if (tagging !== preset.name) return
       tagging = null
       if (keep) {
-        presets.tag(preset.name,
-          tagsFrom(typed.value, tagsAmong(presets.list())))
+        const now = tagsFrom(typed.value, tagsAmong(presets.list()))
+        const was = presets.tagsOf(preset.name)
+        if (now.join() !== was.join()) presets.tag(preset.name, now)
+        const to = called?.value.trim()
+        if (to && to !== preset.name) presets.rename(preset.name, to)
       }
       draw()
     }
-    typed.addEventListener('keydown', (event) => {
+    const line = h('div.kit-preset-row.kit-preset-tagging', {},
+      called ?? h('span.kit-preset-name', {}, preset.name), typed)
+    line.addEventListener('keydown', (event) => {
       event.stopPropagation()
       if (event.key === 'Enter') done(true)
       if (event.key === 'Escape') done(false)
     })
-    typed.addEventListener('blur', () => done(true))
-    return h('div.kit-preset-row.kit-preset-tagging', {},
-      h('span.kit-preset-name', {}, preset.name), typed)
+    // Going from one of the two to the other is not being done.
+    line.addEventListener('focusout', (event) => {
+      if (!line.contains(event.relatedTarget)) done(true)
+    })
+    return line
   }
   const row = (preset) => h('div.kit-preset-row', {
     'data-on': String(preset.name === presets.name)
@@ -5432,7 +5556,7 @@ const presetBrowser = (ui) => () => {
   h('button.kit-preset-star.kit-preset-tag', {
     type: 'button',
     'aria-label': `Tag ${preset.name}`,
-    title: 'Tag it',
+    title: preset.by === 'Mine' ? 'Name it or tag it' : 'Tag it',
     onclick: () => { tagging = preset.name; draw() }
   }, icon('tag')),
   // One that holds more than settings is loaded by hand alone.
@@ -5626,8 +5750,8 @@ const presetBrowser = (ui) => () => {
     const among = tagsAmong(inView)
     presets.wanted = presets.wanted.filter((one) => among.includes(one))
     const { wanted } = presets
-    const shown = presetsTagged(inView, presets.tags, wanted)
-      .filter(({ name }) => [name, ...presets.tagsOf(name)]
+    const shown = presetsTagged(inView, presets.kindsIn(inView), wanted)
+      .filter((one) => [one.name, ...presets.kinds(one)]
         .some((words) => words.toLowerCase().includes(typed)))
     const entry = naming ? save() : null
     bar.replaceChildren(
@@ -5650,7 +5774,9 @@ const presetBrowser = (ui) => () => {
             pill('Put back', false, presets.putBack, '.kit-put-back'))]
         : []),
       ...(said ? [h('p.kit-song-none', { role: 'status' }, said)] : []),
-      ...(among.length
+      // A list seen whole at a glance is not worth narrowing.
+      ...(among.length && (inView.length >= WORTH_NARROWING ||
+        wanted.length || inView.some(presets.sorted))
         ? [h('div.kit-tags', { role: 'group', 'aria-label': 'Tags' },
             among.map((one) => pill(one, wanted.includes(one), () => {
               presets.wanted = wanted.includes(one)
@@ -5661,7 +5787,7 @@ const presetBrowser = (ui) => () => {
         : []),
       ...shown.map((p) => p.name === tagging ? tagLine(p) : row(p)))
     rows.scrollTop = top
-    rows.querySelector('.kit-preset-tagging input')?.focus()
+    rows.querySelector('.kit-preset-tags')?.focus()
   }
   find.addEventListener('input', draw)
   find.addEventListener('keydown', (event) => {
@@ -5674,8 +5800,8 @@ const presetBrowser = (ui) => () => {
   // Redrawn when the list or the one chosen changes, not as values move.
   const listed = () => JSON.stringify([
     presets.name, presets.lost, presets.unsaved, presets.opens,
-    presets.list().map(({ name, holds }) =>
-      [name, holds, presets.isStarred(name), presets.tagsOf(name)])])
+    presets.list().map((one) =>
+      [one.name, one.holds, presets.isStarred(one.name), presets.kinds(one)])])
   const stopSongs = ui.store.on((state, prev) => {
     if (state.songs !== prev.songs && filter === 'Songs') draw()
   })
@@ -5698,6 +5824,43 @@ const presetBrowser = (ui) => () => {
   return [bar, rows]
 }
 
+// All the settings as they are, to and from the clipboard: into another
+// of the same plugin, a message to someone, or back.
+const copyPreset = (ui) => {
+  clip = ui.presets.words
+  navigator.clipboard?.writeText(clip).catch(() => {})
+  ui.hint('Copied', 'All the settings as they are now. Paste them into ' +
+    `another ${ui.name}, or send them to someone.`)
+}
+
+const takePreset = (ui, text) => {
+  const why = ui.presets.take(text)
+  if (why) ui.hint('Not pasted', why)
+}
+
+const pastePreset = async (ui) => {
+  const text = await navigator.clipboard?.readText?.().catch(() => null)
+  takePreset(ui, text || clip)
+}
+
+// A preset's file let go of anywhere on the editor is loaded and not
+// saved. No file is ever opened in the page's place.
+const takesFiles = (ui) => {
+  const files = (event) => event.dataTransfer?.types.includes('Files')
+  window.addEventListener('dragover', (event) => {
+    if (!files(event)) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  })
+  window.addEventListener('drop', async (event) => {
+    if (!files(event)) return
+    event.preventDefault()
+    const [file] = event.dataTransfer.files
+    // A preset is a few thousand letters. What is far longer is not one.
+    takePreset(ui, file && file.size < 1e6 ? await file.text() : null)
+  })
+}
+
 // The name of what is loaded, beside the plugin's own: it opens the
 // browser, and wears a dot once the settings are no longer the preset's.
 // Beside it are the ways to the one before and the next.
@@ -5716,6 +5879,22 @@ const presetPill = (ui) => {
   }
   ui.presets.on(show)
   show()
+  button.addEventListener('contextmenu', (event) => {
+    event.preventDefault()
+    if (ui.presets.words === null) return
+    popup([
+      ['Copy these settings', 'copy', 'Ctrl C', () => copyPreset(ui)],
+      ['Paste settings', 'paste', 'Ctrl V', () => pastePreset(ui)]
+    ], [event.clientX, event.clientY])
+  })
+  button.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey)) return
+    const run = { c: copyPreset, v: pastePreset }[event.key.toLowerCase()]
+    if (!run || ui.presets.words === null) return
+    event.preventDefault()
+    run(ui)
+  })
+  takesFiles(ui)
   const stepping = (glyph, label, by) => h('button.kit-preset-step', {
     type: 'button', 'aria-label': label, onclick: () => ui.presets.step(by)
   }, icon(glyph))

@@ -213,18 +213,29 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Shaken on the backbeat',
+    tags: ['Drums', 'Rhythm'],
     values: { shake: 50, pitch: 2800, ring: 0.4, sway: 50, ping: 40 }
   },
   {
     name: 'A loose wire',
+    tags: ['Gentle'],
     values: { sway: 100, shake: 70, ring: 1.2, ping: 20 }
   },
   {
     name: 'Low and wide',
+    tags: ['Bass', 'Wide'],
     values: { pitch: 900, spread: 100, sway: 80 }
   },
-  { name: 'On the edge', values: { shake: 70, ping: 55, ring: 0.6 } },
-  { name: 'Howl', values: { shake: 100, ping: 70, sway: 30 } }
+  {
+    name: 'On the edge',
+    tags: ['Strong'],
+    values: { shake: 70, ping: 55, ring: 0.6 }
+  },
+  {
+    name: 'Howl',
+    tags: ['Strong'],
+    values: { shake: 100, ping: 70, sway: 30 }
+  }
 ]
 
 // The note under the name says what shakes the wire.

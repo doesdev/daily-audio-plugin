@@ -230,18 +230,22 @@ const dragged = (ui) => (el) => {
 const PRESETS = [
   {
     name: 'A large steel choke',
+    tags: ['Strong'],
     values: { coil_drive: 60, coil_size: 60, coil_iron: 90 }
   },
   {
     name: 'A small nickel coil',
+    tags: ['Bright'],
     values: { coil_drive: 50, coil_size: 300, coil_iron: 5 }
   },
   {
     name: 'Each on a core of its own',
+    tags: ['Clean'],
     values: { coil_drive: 60, coil_share: 0 }
   },
   {
     name: 'The kick ducks the air',
+    tags: ['Drums', 'Follows'],
     values: {
       coil_drive: 80,
       coil_share: 100,
@@ -254,6 +258,7 @@ const PRESETS = [
   },
   {
     name: 'Pushed until it sings',
+    tags: ['Strong'],
     values: { coil_drive: 90, coil_iron: 60, gain_in: 9, top_q: 5 }
   }
 ]

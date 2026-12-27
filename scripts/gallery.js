@@ -1150,6 +1150,24 @@ export const SCENES = [
       ['away']
     ]
   },
+  // Presets as a plugin tags its own, one of a person's in a folder, and
+  // that one being named.
+  {
+    name: 'presets-tagged',
+    page: 'tagged',
+    steps: [
+      ['tell', {
+        type: 'presets',
+        list: [{ name: 'A late one', folder: 'Tuesday', values: { drive: 0.4 } }],
+        tags: { 'A late one': ['Slow'] },
+        dir: 'C:/Presets'
+      }],
+      ['click', '.kit-preset'],
+      ['click', { sel: '.kit-tags .kit-option', text: 'Tuesday' }],
+      ['click', '[aria-label="Tag A late one"]'],
+      ['away']
+    ]
+  },
   { name: 'lists', page: 'lists', steps: [['click', '.kit-chooser']] },
   {
     name: 'unknown',

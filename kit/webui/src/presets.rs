@@ -35,6 +35,50 @@ pub fn file_name(name: &str) -> Option<String> {
     (!kept.is_empty()).then(|| format!("{kept}.json"))
 }
 
+// Every preset's file, and the folder within `dir` it is in where it is
+// in one: a person may sort them so, and one folder deep is as far as is
+// looked. Those in none come first, then by folder.
+fn files(dir: &Path) -> Vec<(PathBuf, Option<String>)> {
+    let within = |dir: &Path| {
+        let mut all: Vec<_> = fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
+        all.sort();
+        all
+    };
+    let presets = |dir: &Path, folder: Option<&str>| -> Vec<_> {
+        let mut all = within(dir);
+        all.retain(|path| path.extension().is_some_and(|e| e == "json"));
+        all.into_iter()
+            .map(|path| (path, folder.map(String::from)))
+            .collect()
+    };
+    let mut all = presets(dir, None);
+    for path in within(dir).iter().filter(|path| path.is_dir()) {
+        let folder = path.file_name().and_then(|name| name.to_str());
+        if let Some(folder) = folder.filter(|name| !name.starts_with('.')) {
+            all.extend(presets(path, Some(folder)));
+        }
+    }
+    all
+}
+
+// Where the preset called `name` is, in whichever folder, or where a
+// new one of that name goes.
+fn place(dir: &Path, name: &str) -> Option<PathBuf> {
+    let file = file_name(name)?;
+    let new = dir.join(&file);
+    if new.exists() {
+        return Some(new);
+    }
+    let is = |path: &PathBuf| path.file_name().is_some_and(|name| name == file.as_str());
+    let found = files(dir).into_iter().map(|(path, _)| path).find(is);
+    Some(found.unwrap_or(new))
+}
+
 /// The settings of a preset as the page may send them: by key, each a
 /// number from 0 to 1. Anything else is left out.
 fn settings(values: &Value) -> Map<String, Value> {
@@ -106,30 +150,28 @@ pub(crate) fn told_of(row: &mut Value, spec: Option<&Spec>, parts: &Parts) {
     }
 }
 
-/// Every preset in `dir`, by name. A file that is not one is skipped.
+/// Every preset in `dir` and the folders in it, by name. A file that is
+/// not one is skipped, and so is a second of a name.
 pub fn list(spec: &Spec, dir: &Path) -> Vec<Value> {
-    let read = |path: PathBuf| {
+    let read = |(path, folder): (PathBuf, Option<String>)| {
         let preset: Value = serde_json::from_str(&fs::read_to_string(path).ok()?).ok()?;
         let name = preset.get("name")?.as_str()?.to_owned();
         let mut row = json!({ "name": name, "values": settings_in(spec, &preset)? });
         told_of(&mut row, Some(spec), &parts_in(&preset));
+        if let Some(folder) = folder {
+            row["folder"] = json!(folder);
+        }
         Some(row)
     };
-    let mut found: Vec<Value> = fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|e| e == "json"))
-        .filter_map(read)
-        .collect();
+    let mut found: Vec<Value> = files(dir).into_iter().filter_map(read).collect();
     found.sort_by_key(|preset| preset["name"].as_str().map(str::to_lowercase));
+    found.dedup_by(|b, a| a["name"] == b["name"]);
     found
 }
 
 /// What the preset called `name` carries.
 pub fn parts_of(spec: &Spec, dir: &Path, name: &str) -> Option<Parts> {
-    let words = fs::read_to_string(dir.join(file_name(name)?)).ok()?;
+    let words = fs::read_to_string(place(dir, name)?).ok()?;
     spec.carried(&parts_in(&serde_json::from_str(&words).ok()?))
 }
 
@@ -147,7 +189,7 @@ pub fn save(
     values: &Value,
     parts: Option<&Parts>,
 ) -> io::Result<()> {
-    let file = file_name(name).ok_or(io::ErrorKind::InvalidInput)?;
+    let path = place(dir, name).ok_or(io::ErrorKind::InvalidInput)?;
     let values = settings(values);
     let mut preset = json!({
         "plugin": spec.info.name,
@@ -164,7 +206,6 @@ pub fn save(
         preset["parts"] = parts.iter().map(written).collect::<Map<_, _>>().into();
     }
     // Saved over, it is still tagged as it was.
-    let path = dir.join(file);
     let tagged = read_preset(&path)
         .and_then(|was| tags_in(&was))
         .or_else(|| Some(tags(dir).into_iter().find(|(one, _)| one == name)?.1));
@@ -176,8 +217,7 @@ pub fn save(
 }
 
 pub fn delete(dir: &Path, name: &str) -> io::Result<()> {
-    let file = file_name(name).ok_or(io::ErrorKind::InvalidInput)?;
-    fs::remove_file(dir.join(file))
+    fs::remove_file(place(dir, name).ok_or(io::ErrorKind::InvalidInput)?)
 }
 
 // Which are starred, a name to a line, beside them: the plugin's own
@@ -290,11 +330,7 @@ fn tags(dir: &Path) -> Vec<(String, Vec<String>)> {
 // Every preset's tags, those in the files of a person's own first.
 fn all_tags(dir: &Path) -> BTreeMap<String, Vec<String>> {
     let mut all: BTreeMap<_, _> = tags(dir).into_iter().collect();
-    let files = fs::read_dir(dir).into_iter().flatten().flatten();
-    for path in files.map(|entry| entry.path()) {
-        if path.extension().is_none_or(|e| e != "json") {
-            continue;
-        }
+    for (path, _) in files(dir) {
         let Some(preset) = read_preset(&path) else {
             continue;
         };
@@ -314,8 +350,7 @@ pub fn tag(dir: &Path, name: &str, with: &[&str]) -> io::Result<()> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let kept = few_and_short(with.iter().copied());
-    let file = file_name(name).map(|file| dir.join(file));
-    let own = file.and_then(|file| Some((read_preset(&file)?, file)));
+    let own = place(dir, name).and_then(|file| Some((read_preset(&file)?, file)));
     let own = own.filter(|(preset, _)| preset.get("name").and_then(Value::as_str) == Some(name));
     let mut all = tags(dir);
     all.retain(|(one, _)| one != name);
@@ -327,11 +362,59 @@ pub fn tag(dir: &Path, name: &str, with: &[&str]) -> io::Result<()> {
         None if !kept.is_empty() => all.push((name.into(), kept)),
         None => {}
     }
+    write_tags(dir, &all)
+}
+
+fn write_tags(dir: &Path, all: &[(String, Vec<String>)]) -> io::Result<()> {
     let lines = all
         .iter()
         .map(|(name, tags)| format!("{name}\t{}\n", tags.join("\t")));
     fs::create_dir_all(dir)?;
     fs::write(dir.join(TAGS), lines.collect::<String>())
+}
+
+/// Has a person's own preset called `name` be called `to`, where it is:
+/// its star, its tags and its being what a new instance opens with go
+/// with it. Refused where there is one called that.
+pub fn rename(dir: &Path, name: &str, to: &str) -> io::Result<()> {
+    let to = to.trim();
+    let was = place(dir, name).ok_or(io::ErrorKind::InvalidInput)?;
+    let file = file_name(to).ok_or(io::ErrorKind::InvalidInput)?;
+    let new = was.with_file_name(&file);
+    // A name that differs only in its capitals is the same file here.
+    let same = was
+        .file_name()
+        .and_then(|f| f.to_str())
+        .map(str::to_lowercase)
+        == Some(file.to_lowercase());
+    let taken = place(dir, to).is_some_and(|path| path.exists());
+    if to.contains(char::is_control) || (taken && !same) {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    let mut preset = read_preset(&was).ok_or(io::ErrorKind::InvalidData)?;
+    preset["name"] = json!(to);
+    write_pretty(&was, &preset)?;
+    fs::rename(&was, new)?;
+    if starred(dir).iter().any(|one| one == name) {
+        star(dir, name, false)?;
+        star(dir, to, true)?;
+    }
+    let mut lines = tags(dir);
+    for (one, _) in &mut lines {
+        if one == name {
+            *one = to.into();
+        }
+    }
+    write_tags(dir, &lines)?;
+    let opens = opens_file(dir);
+    if let Some(mut kept) = read_preset(&opens)
+        && kept["name"] == name
+        && kept.get("values").is_none()
+    {
+        kept["name"] = json!(to);
+        write_pretty(&opens, &kept)?;
+    }
+    Ok(())
 }
 
 // Which preset a new instance opens with, kept beside the folder of
@@ -357,7 +440,7 @@ fn opens(spec: &Spec, dir: &Path) -> Option<(String, Map<String, Value>)> {
     let values = match kept.get("values") {
         Some(_) => settings_in(spec, &kept)?,
         None => {
-            let preset = read(dir.join(file_name(name)?))?;
+            let preset = read(place(dir, name)?)?;
             if preset.get("parts").is_some() {
                 return None;
             }
@@ -429,10 +512,10 @@ pub fn message(spec: &Spec, dir: &Path) -> String {
 }
 
 /// The presets deleted or saved over from one editor, each as its file
-/// was, the last of a name on top, for as long as the editor is open:
+/// was and where, the last of a name on top, while the editor is open:
 /// a page can have them back, and with all they carried, which it never
 /// had itself.
-pub type Deleted = RefCell<HashMap<String, Vec<Vec<u8>>>>;
+pub type Deleted = RefCell<HashMap<String, Vec<(Vec<u8>, PathBuf)>>>;
 
 /// Does what a preset message from the page asks and answers with the
 /// presets as they now are; `None` if `text` is not a preset message.
@@ -446,9 +529,11 @@ pub fn handle(
 ) -> Option<String> {
     let msg: Value = serde_json::from_str(text).ok()?;
     let name = || msg.get("name").and_then(Value::as_str);
-    let file_of = |name: &str| file_name(name).map(|file| dir.join(file));
-    let was = |name: &str| fs::read(file_of(name)?).ok();
-    let remember = |name: &str, was: Vec<u8>| {
+    let was = |name: &str| {
+        let path = place(dir, name)?;
+        Some((fs::read(&path).ok()?, path))
+    };
+    let remember = |name: &str, was: (Vec<u8>, PathBuf)| {
         deleted
             .borrow_mut()
             .entry(name.into())
@@ -478,15 +563,18 @@ pub fn handle(
         }
         "preset-back" => {
             let name = name()?;
-            let path = file_of(name)?;
+            let path = place(dir, name)?;
             // One saved over is put back over what took its place; one
             // deleted never is over one made since.
             let over = msg.get("over") == Some(&json!(true));
             if (over || !path.exists())
-                && let Some(was) = deleted.borrow_mut().get_mut(name).and_then(Vec::pop)
+                && let Some((was, path)) = deleted.borrow_mut().get_mut(name).and_then(Vec::pop)
             {
                 let _ = fs::write(path, was);
             }
+        }
+        "preset-rename" => {
+            let _ = rename(dir, name()?, msg.get("to")?.as_str()?);
         }
         "preset-star" => {
             let on = msg.get("on") == Some(&json!(true));
@@ -875,6 +963,81 @@ mod tests {
         );
         assert_eq!(list(&spec, &dir), Vec::<Value>::new());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn presets_sorted_into_folders_are_found_and_stay_where_they_are() {
+        let (dir, spec, deleted) = (scratch("folders"), spec(), Deleted::default());
+        let tell = |said: Value| told(&spec, &dir, &deleted, &said.to_string());
+        let save = |name: &str, to: f64| {
+            tell(json!({ "type": "preset-save", "name": name, "values": { "a": to } }))
+        };
+        save("Kick", 0.1);
+        save("Snare", 0.2);
+        // By hand, as a person does: into a folder, and one a level too
+        // deep, and a copy of another left behind.
+        fs::create_dir_all(dir.join("Drums/Old")).unwrap();
+        fs::rename(dir.join("Kick.json"), dir.join("Drums/Kick.json")).unwrap();
+        fs::copy(dir.join("Snare.json"), dir.join("Drums/Snare.json")).unwrap();
+        fs::copy(dir.join("Snare.json"), dir.join("Drums/Old/Tom.json")).unwrap();
+        let rows = |all: &Value| -> Vec<(String, Value, f64)> {
+            let row = |row: &Value| {
+                let name = row["name"].as_str().unwrap().to_owned();
+                (
+                    name,
+                    row["folder"].clone(),
+                    row["values"]["a"].as_f64().unwrap(),
+                )
+            };
+            all["list"].as_array().unwrap().iter().map(row).collect()
+        };
+        let drums = json!("Drums");
+        let snare = ("Snare".to_owned(), Value::Null, 0.2);
+        // Saved over, tagged and deleted, and put back, where it is.
+        let all = save("Kick", 0.7);
+        assert_eq!(
+            rows(&all),
+            [("Kick".into(), drums.clone(), 0.7), snare.clone()]
+        );
+        assert!(!dir.join("Kick.json").exists());
+        let all = tell(json!({ "type": "preset-tag", "name": "Kick", "tags": ["Low"] }));
+        assert_eq!(all["tags"]["Kick"], json!(["Low"]));
+        let all = tell(json!({ "type": "preset-opens", "name": "Kick" }));
+        assert_eq!(all["opens"], "Kick");
+        let all = tell(json!({ "type": "preset-delete", "name": "Kick" }));
+        assert_eq!(rows(&all), [snare.clone()]);
+        let all = tell(json!({ "type": "preset-back", "name": "Kick" }));
+        assert_eq!(rows(&all), [("Kick".into(), drums, 0.7), snare]);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_preset_is_called_something_else_and_keeps_all_it_had() {
+        let (dir, spec, deleted) = (scratch("rename"), spec(), Deleted::default());
+        let tell = |said: Value| told(&spec, &dir, &deleted, &said.to_string());
+        for name in ["Kick", "Snare"] {
+            tell(json!({ "type": "preset-save", "name": name, "values": { "a": 0.3 } }));
+        }
+        tell(json!({ "type": "preset-star", "name": "Kick", "on": true }));
+        tell(json!({ "type": "preset-tag", "name": "Kick", "tags": ["Low"] }));
+        tell(json!({ "type": "preset-opens", "name": "Kick" }));
+        let call = |name: &str, to: &str| {
+            let all = tell(json!({ "type": "preset-rename", "name": name, "to": to }));
+            let names = all["list"].as_array().unwrap().iter();
+            let names: Vec<_> = names.map(|row| row["name"].as_str().unwrap()).collect();
+            (names.join(" "), all.clone())
+        };
+        let (names, all) = call("Kick", "Boom");
+        assert_eq!(names, "Boom Snare");
+        assert_eq!(all["starred"], json!(["Boom"]));
+        assert_eq!(all["tags"], json!({ "Boom": ["Low"] }));
+        assert_eq!(all["opens"], "Boom");
+        // Only its capitals; and not over another, or to no name.
+        assert_eq!(call("Boom", "BOOM").0, "BOOM Snare");
+        for to in ["Snare", " ", "///"] {
+            assert_eq!(call("BOOM", to).0, "BOOM Snare", "{to}");
+        }
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

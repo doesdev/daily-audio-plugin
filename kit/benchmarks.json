@@ -182,11 +182,9 @@
           "source": "https://u-he.com/downloads/manuals/plugins/zebra3/Zebra3%20user%20guide.pdf"
         }
       ],
-      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. Any, the plugin's own as well, can be what a new instance opens with. Any can be tagged, in words of one's own typed on its row; the search finds by them, and a line of every tag there is narrows the list, by several at once, and the arrows keep to what is left. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page. The tags of one of a person's own are in its file, so they go where it is sent.",
-      "verdict": "under",
-      "gap": "No folders and no colours of star, and the plugins' own presets come without tags. One that carries more than settings cannot be what a new instance opens with. In a narrow window the arrows are folded away with the list still there. Hearing one by pointing at it, and finding what another song used, are past the leaders.",
-      "next": "Tags on the plugins' own presets.",
-      "looked": "2026-12-26",
+      "ours": "A browser over the sheet: search, the plugin's own and one's own, a four-bar picture of each, hear one by pointing at it, press to keep it, save and delete one's own, lock a setting against them. Arrows beside the name load the one before and the next of whichever view was last open (all, one's own, or the starred), and never move however long the name is. Any can be starred, the plugin's own as well. Any, the plugin's own as well, can be what a new instance opens with. The plugin's own come tagged, by what they are for and how they are. Any can be tagged, in words of one's own typed on its row, which take the place of the ones it came with; the search finds by them, and a line of every tag there is narrows the list, by several at once, and the arrows keep to what is left. The last one deleted or saved over is named above the list with a way to put it back, one after another for as long as the editor is open, and a save the disk refuses is said to have failed. One's own are files, one JSON file a preset, in a folder under the application data, so they can be copied and shared; where a host keeps none the page keeps them, and hands them over when it can. A preset naming settings this version lacks asks first. Where a plugin's sound is more than its settings (Kit Chain's plugins), a preset carries that too, says in words what is in it, and loads whole as one step to undo; such a one is loaded by a press and not tried by pointing. The path through a real webview is run on Windows (kit/webui/tests/carried.rs), its messages and not the browser on the page. The tags of one of a person's own are in its file, so they go where it is sent. They can be sorted into folders by hand, one deep, and a folder is one more thing to narrow by; one in a folder is saved over, tagged, renamed, deleted and put back where it is. One's own is called something else on the row its tags are typed on, and its star, its tags and its being what a new instance opens with go with it. All the settings go to the clipboard as words, from the name's menu or Ctrl C on it, and are pasted into another instance or a message; a preset's file let go of anywhere on the editor is loaded and not saved, and one for another plugin says so. Said by reading: Zebra's favourites have eight colours where ours is one star with tags beside it; Pro-Q 4 loads by MIDI program change and keeps an author and a description, which ours do not. Pasting between two instances and a file dropped have been tried in a headless page and not in a host. Neither leader's manual has hearing one by pointing at it (Zebra has a button that goes back to the one before), or a way to have back what a save went over (Zebra can number each save so that none does; Pro-Q 4 asks first).",
+      "verdict": "exceeds",
+      "looked": "2026-12-27",
       "proof": [
         "a preset names settings in their own terms and leaves the rest",
         "pointing at a preset tries it, and leaving puts things back",
@@ -209,7 +207,23 @@
         "tags are read from what was typed, and narrow a list together",
         "a preset is tagged, and the list and the arrows are narrowed by a tag",
         "tags_are_kept_for_any_preset_and_are_few_and_short",
-        "a_presets_tags_go_where_its_file_is_sent"
+        "a_presets_tags_go_where_its_file_is_sent",
+        "a plugin's own presets come tagged, and a folder is one more to narrow by",
+        "presets_sorted_into_folders_are_found_and_stay_where_they_are",
+        "a preset's words say each setting as it was meant, and nothing else is one",
+        "all the settings go to the clipboard and come back, and a file is let go of",
+        "a preset of one's own is called something else",
+        "a_preset_is_called_something_else_and_keeps_all_it_had"
+      ],
+      "past": [
+        {
+          "what": "One is heard by pointing at it, with nothing pressed, and going off it puts everything back as it was. In both leaders a preset is heard by loading it",
+          "proof": "pointing at a preset tries it, and leaving puts things back"
+        },
+        {
+          "what": "What a save went over is had back in a press, one save after another. Pro-Q 4 asks before it, and Zebra can be set never to save over",
+          "proof": "a preset deleted or saved over is put back in a press"
+        }
       ]
     },
     {

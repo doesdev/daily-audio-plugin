@@ -138,21 +138,29 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'For playing quietly', values: { bass: 8, top: 5, coil_drive: 70 } },
+  {
+    name: 'For playing quietly',
+    tags: ['Mix'],
+    values: { bass: 8, top: 5, coil_drive: 70 }
+  },
   {
     name: 'A little, that goes early',
+    tags: ['Mix', 'Gentle'],
     values: { bass: 5, top: 3, coil_drive: 90 }
   },
   {
     name: 'Bass only',
+    tags: ['Bass'],
     values: { top: 0, bass: 9, under: 120 }
   },
   {
     name: 'On steel, easing gently',
+    tags: ['Mix', 'Slow'],
     values: { coil_iron: 100, coil_drive: 60 }
   },
   {
     name: 'Two plain shelves',
+    tags: ['Mix', 'Clean'],
     values: { coil_drive: 0 }
   }
 ]

@@ -4,6 +4,10 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- The presets a plugin comes with are tagged by what they are for: Bass, Drums, Voice, Gentle. Where there are enough of them the tags stand over the list to narrow it.
+- Sort your presets into folders on disk and each folder is one more thing to narrow the list by.
+- Rename a preset of your own where you tag it. Its star, its tags and its being what new ones open with go with it.
+- Copy all of a plugin's settings from the menu on the preset's name, or with Ctrl C on it, and paste them into another or into a message. Drop a preset's file on the editor to try it.
 - A limiter's picture goes further back: All shows everything since you opened it, and the wheel goes closer to the moment you point at, down to a thirtieth of a second, or out to two minutes.
 - An editor opens on what was heard in the two minutes before you opened it, and no longer on an empty picture.
 - Settings has which levels a limiter's picture draws: in and out, one of them, or only what was taken.

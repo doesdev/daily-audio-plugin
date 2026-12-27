@@ -112,10 +112,26 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Streaming, -14', values: { target: -14 } },
-  { name: 'Broadcast in Europe, -23', values: { target: -23 } },
-  { name: 'Broadcast in America, -24', values: { target: -24 } },
-  { name: 'Podcast, -16', values: { target: -16 } }
+  {
+    name: 'Streaming, -14',
+    tags: ['Music'],
+    values: { target: -14 }
+  },
+  {
+    name: 'Broadcast in Europe, -23',
+    tags: ['Broadcast'],
+    values: { target: -23 }
+  },
+  {
+    name: 'Broadcast in America, -24',
+    tags: ['Broadcast'],
+    values: { target: -24 }
+  },
+  {
+    name: 'Podcast, -16',
+    tags: ['Speech'],
+    values: { target: -16 }
+  }
 ]
 
 mount((ui) => [

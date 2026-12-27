@@ -210,18 +210,22 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'The iron sings',
+    tags: ['Strong'],
     values: { sing: 50, stack: 600, stack_decay: 120, loose: 30 }
   },
   {
     name: 'A clean hum',
+    tags: ['Clean'],
     values: { sing: 60, stack: 240, stack_decay: 400, loose: 0 }
   },
   {
     name: 'Loose on the loud notes',
+    tags: ['Strong'],
     values: { sing: 55, loose: 80, iron_drive: 80 }
   },
   {
     name: 'Steel, full and ringing',
+    tags: ['Strong'],
     values: {
       sing: 50, stack: 1200, stack_decay: 600, iron_material: 100,
       iron_drive: 100
@@ -229,6 +233,7 @@ const PRESETS = [
   },
   {
     name: 'The kick plays the iron',
+    tags: ['Drums'],
     values: { sing: 60, loose: 40, key: 1 }
   }
 ]

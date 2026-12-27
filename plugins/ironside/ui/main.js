@@ -198,18 +198,22 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Bass makes room',
+    tags: ['Bass', 'Drums'],
     values: { fill: 50, corner: 30, ceiling: 1.2, recover: 5 }
   },
   {
     name: 'Grain on every swing',
+    tags: ['Mix', 'Strong'],
     values: { fill: 80, corner: 40, ceiling: 3, recover: 0 }
   },
   {
     name: 'Slow steel',
+    tags: ['Mix', 'Slow'],
     values: { fill: 40, recover: 180, iron_material: 100, iron_drive: 30 }
   },
   {
     name: 'Gentle thinning',
+    tags: ['Mix', 'Gentle'],
     values: { fill: 30, corner: 20, ceiling: 0.4, recover: 40, mix: 70 }
   }
 ]

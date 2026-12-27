@@ -16,6 +16,13 @@ import {
 
 const page = new URLSearchParams(window.location.search).get('page') ?? 'main'
 
+// Enough of them to be worth narrowing, tagged as a plugin tags its own.
+const TAGGED = ['Bass', 'Drums', 'Voice'].flatMap((tag, i) =>
+  ['Gentle', 'Strong', 'Wide'].map((how, k) => ({
+    name: `${how} on the ${tag.toLowerCase()}`,
+    values: { drive: 4 * i + k },
+    tags: [tag, how]
+  })))
 const PRESETS = [
   { name: 'Warm tape', values: { drive: 18, tone: 3200, mix: 80 } },
   { name: 'Broken radio', values: { drive: 34, tone: 1800, shape: 'Fold' } },
@@ -409,6 +416,6 @@ const own = () => {
 if (page === 'own') own()
 else {
   mount(PAGES[page] ?? PAGES.main, {
-    presets: PRESETS, densities: CLOSE[page]
+    presets: page === 'tagged' ? TAGGED : PRESETS, densities: CLOSE[page]
   })
 }

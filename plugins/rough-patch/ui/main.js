@@ -176,22 +176,27 @@ const draw = (ui, latest) => (pen) => {
 const PRESETS = [
   {
     name: 'Sour notes bite',
+    tags: ['Keys', 'Strong'],
     values: { smooth: 0, rough: 15, from: 25, to: 125 }
   },
   {
     name: 'Sweet chords bloom',
+    tags: ['Keys', 'Gentle'],
     values: { smooth: 15, rough: -6, from: 25, to: 125, tube_stage: 'Triode' }
   },
   {
     name: 'A gentle edge on the rub',
+    tags: ['Gentle'],
     values: { smooth: 0, rough: 6, from: 40, to: 160, rise: 120, fall: 600 }
   },
   {
     name: 'Two voices out of tune',
+    tags: ['Strong'],
     values: { smooth: 0, rough: 18, from: 15, to: 80, rise: 20, fall: 200 }
   },
   {
     name: 'The pad drives the guitar',
+    tags: ['Guitar', 'Pads'],
     values: { key: 1, smooth: 3, rough: 20, from: 30, to: 150 }
   }
 ]

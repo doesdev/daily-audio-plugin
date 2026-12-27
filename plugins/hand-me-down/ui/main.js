@@ -162,14 +162,24 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'One note late', values: { hit: 30, fade: 20 } },
+  {
+    name: 'One note late',
+    tags: ['Lead'],
+    values: { hit: 30, fade: 20 }
+  },
   {
     name: 'Two back, slow to let go',
+    tags: ['Keys', 'Slow'],
     values: { back: 'Two', hit: 60, fade: 80 }
   },
-  { name: 'The old ring out wide', values: { into: 'Sides', hit: 25 } },
+  {
+    name: 'The old ring out wide',
+    tags: ['Wide', 'Slow'],
+    values: { into: 'Sides', hit: 25 }
+  },
   {
     name: 'Drums pass it on',
+    tags: ['Drums'],
     values: { hit: 12, fade: 8, threshold: 6, gap: 60 }
   }
 ]

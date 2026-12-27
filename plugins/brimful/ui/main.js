@@ -203,30 +203,37 @@ const LOUD = { push_low: 4.1, push_middle: -0.5, push_top: 2.2, output: -1 }
 const PRESETS = [
   {
     name: 'A loud mix, ridden',
+    tags: ['Mix', 'Loud'],
     values: { ...LOUD }
   },
   {
     name: 'Ridden gently',
+    tags: ['Mix', 'Gentle'],
     values: { ...LOUD, rise: 1, ride: 75 }
   },
   {
     name: 'Ridden hard, nothing round',
+    tags: ['Mix', 'Loud'],
     values: { ...LOUD, ride: 90, round: 0 }
   },
   {
     name: 'The balance held',
+    tags: ['Mix', 'Loud'],
     values: { ...LOUD, hold: 100 }
   },
   {
     name: 'Half the lean',
+    tags: ['Mix', 'Loud'],
     values: { ...LOUD, hold: 50 }
   },
   {
     name: 'A plain ceiling',
+    tags: ['Mix', 'Clean'],
     values: { output: -1, ride: 0, round: 100 }
   },
   {
     name: 'The low end kept down',
+    tags: ['Mix', 'Bass'],
     values: { ...LOUD, push_low: 6, fall: 200 }
   }
 ]

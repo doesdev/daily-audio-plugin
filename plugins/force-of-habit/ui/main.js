@@ -137,26 +137,32 @@ const draw = (ui, latest) => (pen) => {
 const PRESETS = [
   {
     name: 'Even drummer',
+    tags: ['Drums'],
     values: { tame: 100, lift: 70, memory: 4 }
   },
   {
     name: 'Peaks only',
+    tags: ['Drums', 'Gentle'],
     values: { tame: 100, lift: 0, range: 8 }
   },
   {
     name: 'Steady bass',
+    tags: ['Bass'],
     values: { tame: 80, lift: 80, memory: 8, ease: 12, slack: 12 }
   },
   {
     name: 'Ride the part',
+    tags: ['Mix'],
     values: { tame: 70, lift: 70, ease: 120, memory: 8, round: '2 bars' }
   },
   {
     name: 'Fills forward',
+    tags: ['Drums'],
     values: { tame: -60, lift: 60, new_hits: 40, range: 5 }
   },
   {
     name: 'Restless',
+    tags: ['Slow'],
     values: { tame: -100, lift: -100, range: 9 }
   }
 ]

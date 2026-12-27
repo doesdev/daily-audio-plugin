@@ -226,17 +226,24 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'Halo on the bass', values: { throw: 2, push: 0, cone: 80 } },
+  {
+    name: 'Halo on the bass',
+    tags: ['Bass'],
+    values: { throw: 2, push: 0, cone: 80 }
+  },
   {
     name: 'Seasick pads',
+    tags: ['Pads', 'Slow'],
     values: { throw: 8, push: 6, cone: 50, damping: 40 }
   },
   {
     name: 'Ringing woofer',
+    tags: ['Bass', 'Strong'],
     values: { throw: 5, push: 3, cone: 45, damping: 5 }
   },
   {
     name: 'One speaker for all',
+    tags: ['Mix'],
     values: { rides: 'Both', throw: 3, push: 0, cone: 70 }
   }
 ]

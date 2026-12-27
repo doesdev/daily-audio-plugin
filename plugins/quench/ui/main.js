@@ -230,22 +230,27 @@ const draw = (ui, foresee) => (pen) => {
 const PRESETS = [
   {
     name: 'Quench',
+    tags: ['Gentle'],
     values: { regen: 340, leak: 150, charge: 2, ring: 15, touch: 50 }
   },
   {
     name: 'Motorboat',
+    tags: ['Strong', 'Slow'],
     values: { regen: 400, leak: 70, charge: 1, ring: 15, touch: 30 }
   },
   {
     name: 'Held steady',
+    tags: ['Clean'],
     values: { regen: 180, leak: 5, charge: 2, ring: 40, touch: 0 }
   },
   {
     name: 'Walking sides',
+    tags: ['Wide'],
     values: { tie: 0, spread: 100, leak: 250, release: 1 }
   },
   {
     name: 'Slow triode',
+    tags: ['Slow'],
     values: { tube_stage: 'Triode', leak: 700, ring: 60, touch: 100 }
   }
 ]

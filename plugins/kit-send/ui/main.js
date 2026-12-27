@@ -113,11 +113,31 @@ const only = (borders, mixes) => ({
   ])
 })
 const PRESETS = [
-  { name: 'All of it', values: { send_bands: 1, send_mix: 100 } },
-  { name: 'Only the lows', values: only([150], [100, 0]) },
-  { name: 'Without the lows', values: only([120], [0, 100]) },
-  { name: 'The middle, where a voice is', values: only([300, 4000], [0, 100, 0]) },
-  { name: 'Only the top', values: only([5000], [0, 100]) }
+  {
+    name: 'All of it',
+    tags: ['Whole'],
+    values: { send_bands: 1, send_mix: 100 }
+  },
+  {
+    name: 'Only the lows',
+    tags: ['Bass'],
+    values: only([150], [100, 0])
+  },
+  {
+    name: 'Without the lows',
+    tags: ['Voice'],
+    values: only([120], [0, 100])
+  },
+  {
+    name: 'The middle, where a voice is',
+    tags: ['Voice'],
+    values: only([300, 4000], [0, 100, 0])
+  },
+  {
+    name: 'Only the top',
+    tags: ['Bright'],
+    values: only([5000], [0, 100])
+  }
 ]
 
 mount((ui) => {

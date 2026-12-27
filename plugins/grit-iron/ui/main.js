@@ -201,24 +201,29 @@ const draw = (ui) => (pen) => {
 const PRESETS = [
   {
     name: 'Grit on the bass',
+    tags: ['Bass'],
     values: { crackle: 50, pinning: 0.3, grain: 40, tone: 3500 }
   },
   {
     name: 'Only the loud swings',
+    tags: ['Drums', 'Gentle'],
     values: { crackle: 70, pinning: 0.8, grain: 50, iron_drive: 60 }
   },
   {
     name: 'Few big pops',
+    tags: ['Drums', 'Strong'],
     values: { crackle: 45, pinning: 0.2, grain: 100, tone: 1500 }
   },
   {
     name: 'Fine fizz on steel',
+    tags: ['Bright', 'Gentle'],
     values: {
       crackle: 55, grain: 0, tone: 7000, iron_material: 100, iron_drive: 70
     }
   },
   {
     name: 'The kick crackles it',
+    tags: ['Drums', 'Bass'],
     values: { crackle: 60, pinning: 0.2, key: 1 }
   }
 ]

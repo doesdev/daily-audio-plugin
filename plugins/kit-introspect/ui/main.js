@@ -189,18 +189,22 @@ const captureParts = (seen) => {
 const PRESETS = [
   {
     name: 'What an equaliser does',
+    tags: ['Tone'],
     values: { view: 'Tone', from: 'The music', look_back: 3 }
   },
   {
     name: 'What a compressor does',
+    tags: ['Dynamics'],
     values: { view: 'Level', from: 'Tests', test_level: -18 }
   },
   {
     name: 'What a drive adds',
+    tags: ['Drive'],
     values: { view: 'Distortion', test_level: -12 }
   },
   {
     name: 'What I just changed',
+    tags: ['Changes'],
     values: { view: 'Changes', follow: 1 }
   }
 ]

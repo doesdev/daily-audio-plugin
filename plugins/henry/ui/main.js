@@ -153,18 +153,29 @@ const draw = (ui) => (pen) => {
 }
 
 const PRESETS = [
-  { name: 'A quack on every note', values: { coil_drive: 90, q: 7 } },
+  {
+    name: 'A quack on every note',
+    tags: ['Bass', 'Lead'],
+    values: { coil_drive: 90, q: 7 }
+  },
   {
     name: 'Low and slow to open',
+    tags: ['Slow'],
     values: { rest: 280, coil_drive: 50, coil_size: 600, q: 4 }
   },
-  { name: 'One peak, as a pedal has', values: { upper: 0, peak: 16, q: 6 } },
+  {
+    name: 'One peak, as a pedal has',
+    tags: ['Guitar'],
+    values: { upper: 0, peak: 16, q: 6 }
+  },
   {
     name: 'Two voices, level',
+    tags: ['Voice'],
     values: { rest: 380, peak: 12, upper: 12, q: 8 }
   },
   {
     name: 'On steel, soft and early',
+    tags: ['Gentle'],
     values: { coil_iron: 100, coil_drive: 80, q: 3.5 }
   }
 ]

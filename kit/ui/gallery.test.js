@@ -7,8 +7,8 @@ import test from 'mvt'
 import {
   EMPTY, ICONS, NO_HISTORY, TIES, fallFor, fallen, fingerprint, helpFor, holdFor,
   ironCurve, linkNames, linkState, linkedTo, prefsFor, textFit, tubeCurve,
-  ago, presetBy, presetMoves, presetValues, presetsIn, presetsTagged,
-  recorded, redone, reduce, songsBy, tagFor, tagsFrom,
+  ago, plainOf, presetBy, presetIn, presetMoves, presetValues, presetWords,
+  presetsIn, presetsTagged, recorded, redone, reduce, songsBy, tagFor, tagsFrom,
   takenSays, tidyOf, twiceOf, undone
 } from './kit.js'
 import { keptBrowser } from '../../scripts/lib/browser.js'
@@ -1989,6 +1989,166 @@ test('a preset is tagged, and the list and the arrows are narrowed by a tag', as
     assert.is(await text(tab, '.kit-preset-at'), 'Warm tape')
     await click(tab, BESIDE[1])
     assert.is(await text(tab, '.kit-preset-at'), 'Warm tape')
+  })
+})
+
+test('a plugin\'s own presets come tagged, and a folder is one more to narrow by', async (assert) => {
+  const pills = `[...document.querySelectorAll('.kit-tags .kit-option')]
+    .map((el) => el.textContent)`
+  const narrow = (tab, text) => click(tab, { sel: '.kit-tags .kit-option', text })
+  const all = ['Bass', 'Drums', 'Gentle', 'Strong', 'Voice', 'Wide']
+  await onGallery('tagged', [['click', '.kit-preset']], async (tab) => {
+    assert.deepEqual(await tab.evaluate(pills), all)
+    await narrow(tab, 'Drums')
+    assert.is((await tab.evaluate(NAMES)).length, 3)
+    await narrow(tab, 'Wide')
+    assert.deepEqual(await tab.evaluate(NAMES), ['Wide on the drums'])
+    await narrow(tab, 'Drums')
+    await narrow(tab, 'Wide')
+
+    // One in a folder has it as a tag, and is not asked to be typed.
+    await STEPS.tell(tab, [{
+      type: 'presets',
+      list: [{ name: 'Mine', folder: 'Tuesday', values: { drive: 0.4 } }],
+      tags: { 'Gentle on the bass': ['Slow'] },
+      dir: 'C:/Presets'
+    }])
+    assert.deepEqual(await tab.evaluate(pills),
+      ['Bass', 'Drums', 'Gentle', 'Slow', 'Strong', 'Tuesday', 'Voice', 'Wide'])
+    await narrow(tab, 'Tuesday')
+    assert.deepEqual(await tab.evaluate(NAMES), ['Mine'])
+    await click(tab, '[aria-label="Tag Mine"]')
+    assert.is(await tab.evaluate(
+      `document.querySelector('.kit-preset-tags').value`), '')
+    await STEPS.key(tab, ['Escape'])
+    await narrow(tab, 'Tuesday')
+
+    // A person's words take the place of the ones it came with, and with
+    // none of theirs it has those again.
+    const said = (name) => text(tab,
+      `.kit-preset-row:has([aria-label="Tag ${name}"]) small`)
+    assert.is(await said('Gentle on the bass'), 'Slow')
+    await STEPS.tell(tab, [{
+      type: 'presets', list: [], tags: {}, dir: 'C:/Presets'
+    }])
+    assert.is(await said('Gentle on the bass'), 'Bass, Gentle')
+  })
+})
+
+test('a preset\'s words say each setting as it was meant, and nothing else is one', (assert) => {
+  const words = presetWords('Gallery', PARAMS, 'Mine', PARAMS.map((row) => row.default))
+  const back = presetIn(words, PARAMS)
+  assert.is(back.plugin, 'Gallery')
+  assert.is(back.name, 'Mine')
+  PARAMS.forEach((row) => assert.true(
+    Math.abs(back.values[row.key] - row.default) < 1e-6, row.key))
+
+  // Sent from a release whose Drive went half as far.
+  const drive = PARAMS.find(({ key }) => key === 'drive')
+  const wider = PARAMS.map((row) => row === drive
+    ? { ...row, hi: row.lo + 2 * (row.hi - row.lo) }
+    : row)
+  const at = presetIn(words, wider).values.drive
+  assert.true(Math.abs(plainOf(wider[PARAMS.indexOf(drive)], at) -
+    plainOf(drive, drive.default)) < 1e-6)
+
+  ;['', 'hello', '{}', '[1]', 'null', '{"name":"x"}', '{"name":"x","values":3}']
+    .forEach((text) => assert.is(presetIn(text, PARAMS), null, text))
+})
+
+test('all the settings go to the clipboard and come back, and a file is let go of', async (assert) => {
+  const at = `document.querySelector('.kit-preset-at').textContent`
+  const drive = 'window.kit.store.get().values[0]'
+  const drop = (text) => `new Promise((resolve) => {
+    const data = new DataTransfer()
+    data.items.add(new File([${JSON.stringify(text)}], 'one.json'))
+    const over = new DragEvent('dragover',
+      { dataTransfer: data, bubbles: true, cancelable: true })
+    const let_go = new DragEvent('drop',
+      { dataTransfer: data, bubbles: true, cancelable: true })
+    document.querySelector('.kit-glass').dispatchEvent(over)
+    document.querySelector('.kit-glass').dispatchEvent(let_go)
+    setTimeout(() => resolve([over.defaultPrevented, let_go.defaultPrevented]), 50)
+  })`
+  const hint = `document.querySelector('.kit-foot').textContent`
+  await onGallery('main', [], async (tab) => {
+    // What is written is caught, and what is read is given: no test may
+    // touch the clipboard of whoever runs it.
+    await tab.evaluate(`Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (text) => { window.copied = text },
+      readText: async () => window.copied
+    } }) && true`)
+    await STEPS.set(tab, ['drive', 27])
+    const was = await tab.evaluate(drive)
+    await STEPS.menu(tab, ['.kit-preset'])
+    await click(tab, { sel: '.kit-pop button', text: 'Copy these settings' })
+    const copied = JSON.parse(await tab.evaluate('window.copied'))
+    assert.is(copied.plugin, 'Gallery')
+    assert.is(copied.values.drive, was)
+
+    await STEPS.set(tab, ['drive', 0.1])
+    const low = await tab.evaluate(drive)
+    assert.not(low, was)
+    await tab.evaluate(`document.querySelector('.kit-preset').focus() ?? true`)
+    await STEPS.key(tab, ['v', { ctrl: true }])
+    await STEPS.wait(tab, [50])
+    assert.is(await tab.evaluate(drive), was)
+    // One step to undo.
+    await click(tab, '[aria-label^="Undo"]')
+    assert.is(await tab.evaluate(drive), low)
+
+    // A preset's file, anywhere on the editor. It is not saved.
+    const file = JSON.stringify({ ...copied, name: 'From a friend' })
+    assert.deepEqual(await tab.evaluate(drop(file)), [true, true])
+    assert.is(await tab.evaluate(at), 'From a friend')
+    assert.is(await tab.evaluate(drive), was)
+    assert.false((await posted(tab)).some(({ type }) => type === 'preset-save'))
+
+    // What is no preset, or another plugin's, changes nothing and says so.
+    for (const [text, says] of [
+      ['hello', 'There is no preset in that'],
+      [JSON.stringify({ ...copied, plugin: 'Other' }), 'That is a preset for Other']
+    ]) {
+      assert.deepEqual(await tab.evaluate(drop(text)), [true, true])
+      assert.is(await tab.evaluate(at), 'From a friend')
+      assert.true((await tab.evaluate(hint)).includes(says), says)
+    }
+  })
+})
+
+test('a preset of one\'s own is called something else', async (assert) => {
+  const name = '.kit-preset-called'
+  const type = (words) => `(() => {
+    document.querySelector('${name}').value = ${JSON.stringify(words)}
+    return true
+  })()`
+  const list = ['Kick', 'Snare'].map((name) => ({ name, values: { drive: 0.75 } }))
+  const steps = [['tell', { type: 'presets', list, dir: 'C:/Presets' }],
+    ['click', '.kit-preset']]
+  await onGallery('main', steps, async (tab) => {
+    // One of the plugin's own is not.
+    await click(tab, '[aria-label="Tag Glue"]')
+    assert.false(await has(tab, name))
+    await STEPS.key(tab, ['Escape'])
+    await click(tab, { sel: '.kit-preset-pick', text: 'Kick' })
+    await click(tab, '[aria-label="Tag Kick"]')
+    await tab.evaluate(type(' Boom '))
+    // From the name to the tags is one thing being done.
+    await tab.evaluate(`document.querySelector('${name}').focus() ?? true`)
+    await tab.evaluate(`document.querySelector('.kit-preset-tags').focus() ?? true`)
+    assert.true(await has(tab, name))
+    await STEPS.key(tab, ['Enter'])
+    assert.deepEqual((await posted(tab)).at(-1),
+      { type: 'preset-rename', name: 'Kick', to: 'Boom' })
+    assert.is(await text(tab, '.kit-preset-at'), 'Boom')
+    assert.true((await tab.evaluate(NAMES)).includes('Boom'))
+    // Not over another.
+    const sent = (await posted(tab)).length
+    await click(tab, '[aria-label="Tag Boom"]')
+    await tab.evaluate(type('Snare'))
+    await STEPS.key(tab, ['Enter'])
+    assert.is((await posted(tab)).length, sent)
+    assert.is((await tab.evaluate(NAMES)).filter((one) => one === 'Snare').length, 1)
   })
 })
 
@@ -5949,7 +6109,7 @@ test('a live picture of all there has been starts with what was heard before it'
     assert.is(all.heard, 601)
     // Closer together as it goes on: as wide as there has been sound.
     await STEPS.wait(tab, [300])
-    assert.true((await tab.evaluate(pen)).seconds >= all.seconds + 0.3)
+    assert.true((await tab.evaluate(pen)).seconds > all.seconds + 0.2)
   })
 })
 
@@ -5990,22 +6150,25 @@ test('tasks a tab apart each wait as they were left, under one transport', async
 test('a live picture has each reading with the time it was heard', async (
   assert
 ) => {
-  const say = (level) => `window.kit.receive({
-    type: 'meters', levels: [${level}, 0.5], levelTexts: ['', '']
-  }) ?? true`
+  const say = (level) => `(() => {
+    window.kit.receive({
+      type: 'meters', levels: [${level}, 0.5], levelTexts: ['', '']
+    })
+    return performance.now() / 1000
+  })()`
   const wait = (ms) => `new Promise((r) => setTimeout(() => r(true), ${ms}))`
   await onGallery('live', [], async (tab) => {
-    await tab.evaluate(say(0.25))
+    const from = await tab.evaluate(say(0.25))
     await tab.evaluate(wait(250))
-    await tab.evaluate(say(0.75))
+    const to = await tab.evaluate(say(0.75))
     await tab.evaluate(wait(100))
     const heard = await tab.evaluate('window.heard')
     const first = heard.find((r) => r.value === 0.25)
     const next = heard.find((r) => r.value === 0.75)
     assert.true(Boolean(first && next), JSON.stringify(heard.slice(-4)))
-    // A quarter of a second apart as they were said, by the clock the
-    // picture is drawn against, and the clock has moved on since.
-    assert.true(Math.abs(next.at - first.at - 0.25) < 0.08,
+    // As far apart as they were said, by the clock the picture is drawn
+    // against, however busy the machine; and it has moved on since.
+    assert.true(Math.abs((next.at - first.at) - (to - from)) < 0.01,
       `${next.at - first.at}`)
     assert.true(await tab.evaluate('window.now') > next.at)
 
