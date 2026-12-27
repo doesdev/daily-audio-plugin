@@ -20,7 +20,7 @@
 
 use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
-use kit_dsp::{Bend, Need, Oversampled, Smooth, iron_curve};
+use kit_dsp::{Bend, Filters, Need, Oversampled, Smooth, iron_curve};
 
 // Indexes into PARAMS, for `Block`.
 pub const FILL: usize = 0;
@@ -36,6 +36,7 @@ pub const OUTPUT: usize = 9;
 pub const BYPASS: usize = 10;
 pub const OVERSAMPLING: usize = 11;
 pub const RENDER: usize = 12;
+pub const FILTERS: usize = 13;
 // Indexes into METERS: the level, how full the fullest core is, then
 // each voice's flux: where its swing is centred, how far it swings,
 // and its key.
@@ -448,6 +449,9 @@ struct Settings {
 pub struct Inrush {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     render_best: bool,
     bank: Oversampled<Bank>,
     voices: [Voice; VOICES],
@@ -654,6 +658,7 @@ impl Plugin for Inrush {
         kit::bypass(10),
         kit::oversampling(11),
         kit::render_quality(12),
+        kit::filters(39),
     ];
 
     const METERS: &'static [Param] = &[
@@ -695,6 +700,7 @@ impl Plugin for Inrush {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
             render_best: true,
             bank: Oversampled::new(48_000.0, false, Bank::new(48_000.0)),
             voices: [Voice::default(); VOICES],
@@ -715,19 +721,26 @@ impl Plugin for Inrush {
     // The steeper filters are later, so where When rendering stands
     // decides how late a render is.
     fn settle(&mut self, settings: &[f64]) {
-        self.render_best = Self::latency_key(settings) == 1;
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+        let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
+        self.render_best = render.round() as usize == 0;
     }
 
     fn latency_key(settings: &[f64]) -> u32 {
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
-        (render.round() as usize == 0) as u32
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * ((render.round() as usize == 0) as u32) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
         let steep = self.rendering && self.render_best;
-        self.bank = Oversampled::new(rate, steep, Bank::new(rate));
+        self.bank = Oversampled::new(
+            rate,
+            Filters::of(steep, self.soon && !self.rendering),
+            Bank::new(rate),
+        );
         self.voices = [Voice::default(); VOICES];
         self.kept = [0.0; 128];
         self.sustain = false;

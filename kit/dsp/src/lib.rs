@@ -86,7 +86,7 @@ pub use least::{Depth, LeastChange, TONE};
 pub use level_match::Match;
 pub use loudness::{Loudness, SILENT};
 pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, mid_side_gains};
-pub use oversample::{Bend, FLOOR, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
+pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
 pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};

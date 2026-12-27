@@ -15,8 +15,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, Follower, IronShape, MOST_LEAN, Match, Need, Oversampled,
-    Smooth, Transformer, TransientShape, Transients, pole,
+    BandMix, Bands, Delay, Filters, Follow, Follower, IronShape, MOST_LEAN, Match, Need,
+    Oversampled, Smooth, Transformer, TransientShape, Transients, pole,
 };
 
 // Indexes into PARAMS, for `Block`. The ids skip the meters'.
@@ -45,6 +45,7 @@ pub const KEY_OF: usize = 31;
 pub const KEY_FROM: usize = 32;
 pub const KEY_TO: usize = 33;
 pub const KEY_HEAR: usize = 34;
+pub const FILTERS: usize = 35;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -96,6 +97,9 @@ fn weighed(rate: f32) -> f64 {
 pub struct Switchgear {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     render_best: bool,
     // The Mix, plain or by band, and what it was last settled to.
     bands: Bands,
@@ -203,6 +207,7 @@ impl Plugin for Switchgear {
         kit::key_from(35),
         kit::key_to(36),
         kit::key_hear(37),
+        kit::filters(38),
     ];
 
     // A sidechain: another track's hits can switch this core.
@@ -224,6 +229,7 @@ impl Plugin for Switchgear {
         Self {
             rate,
             rendering: false,
+            soon: false,
             render_best: true,
             bands: Bands::new(48_000.0, 0),
             band_start: BandMix::plain(1.0),
@@ -252,6 +258,7 @@ impl Plugin for Switchgear {
     // are later, so where When rendering stands decides how late a
     // render is.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
@@ -264,7 +271,8 @@ impl Plugin for Switchgear {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         let bands = BandMix::read(at, MIX, BANDS).latency_ms();
         let render = Self::PARAMS[RENDER].plain(settings[RENDER]);
-        bands * 2 + (render.round() as usize == 0) as u32
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * (bands * 2 + (render.round() as usize == 0) as u32) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -273,7 +281,13 @@ impl Plugin for Switchgear {
         self.bands = Bands::new(rate, self.band_start.latency_ms());
         self.bands.start(self.band_start);
         let steep = self.rendering && self.render_best;
-        self.cores = std::array::from_fn(|_| Oversampled::new(rate, steep, Transformer::new(rate)));
+        self.cores = std::array::from_fn(|_| {
+            Oversampled::new(
+                rate,
+                Filters::of(steep, self.soon && !self.rendering),
+                Transformer::new(rate),
+            )
+        });
         self.needs = [Need::new(rate); 2];
         self.detector = Transients::new(rate);
         self.level = Follower::new(LEVEL_UP_MS, LEVEL_DOWN_MS, rate);

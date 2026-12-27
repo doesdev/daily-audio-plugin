@@ -112,6 +112,8 @@ A core that fills adds harmonics, and the ones above half the sample rate would 
 
 **When rendering** is what an export to a file gets. **Best** is 16 times with the finest of everything else, **As playing** is whatever Oversampling says, and the rest fix it.
 
+**Filters**, in Settings beside them, is for playing through Kit Iron live. **In step**, where it starts, is Kit Iron as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Kit Iron adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 Kit Iron comes out a little late for this: 39 samples while playing and 65 when rendering. It tells your host, which lines the other tracks up with it.
 
 ### Left and right

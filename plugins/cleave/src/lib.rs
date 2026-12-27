@@ -13,9 +13,9 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, list, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Delay, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE, Oversampled,
-    PLAYING_TURNS, Pitch, PitchRead, RENDERING_TURNS, STILL_SURE, Smooth, Transformer, Tube,
-    TubeShape, decode, encode,
+    BandMix, Bands, Delay, Filters, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE,
+    Oversampled, PLAYING_TURNS, Pitch, PitchRead, RENDERING_TURNS, STILL_SURE, Smooth, Transformer,
+    Tube, TubeShape, decode, encode,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -56,6 +56,7 @@ pub const BALANCE: usize = 44;
 pub const GUARD: usize = 45;
 pub const SLOPE: usize = 46;
 pub const SIDES_MAKEUP: usize = 47;
+pub const FILTERS: usize = 48;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -127,6 +128,9 @@ const EASE_MS: f32 = 20.0;
 pub struct Cleave {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     valve: Box<Oversampled<Tube>>,
     core: Box<Oversampled<Transformer>>,
     needs: [Need; 2],
@@ -245,6 +249,7 @@ impl Plugin for Cleave {
         kit::sides_from(45),
         kit::sides_slope(50),
         kit::sides_makeup(51),
+        kit::filters(52),
     ];
 
     // A sidechain: another track's notes can be the ones that cut.
@@ -271,6 +276,7 @@ impl Plugin for Cleave {
         Self {
             rate,
             rendering: false,
+            soon: false,
             valve: Box::new(Oversampled::new(rate, false, Tube::new(rate))),
             core: Box::new(Oversampled::new(rate, false, Transformer::new(rate))),
             needs: [Need::new(rate); 2],
@@ -308,6 +314,7 @@ impl Plugin for Cleave {
     }
 
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
@@ -323,14 +330,23 @@ impl Plugin for Cleave {
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        *self.valve = Oversampled::new(rate, self.rendering, Tube::new(rate));
-        *self.core = Oversampled::new(rate, self.rendering, Transformer::new(rate));
+        *self.valve = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Tube::new(rate),
+        );
+        *self.core = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Transformer::new(rate),
+        );
         self.needs = [Need::new(rate); 2];
         self.line = vec![0.0; (rate / LOWEST_HZ) as usize + 8];
         self.line_at = 0;

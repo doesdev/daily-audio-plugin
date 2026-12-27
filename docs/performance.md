@@ -119,6 +119,8 @@ Built on 2026-11-28 (`docs/quality.md`). One valve, mono, at 48 kHz, as a share 
 
 The steeper filters for rendering cost within a tenth of these. The valve is three quarters of the cost at every rate: it is a `tanh` for every sample, and a faster stand-in for `tanh` is a trade of quality for speed that is not made here. Auto is what keeps the cost down: a bass, or anything gently driven, runs at the plain rate.
 
+The filters with the least delay (`docs/quality.md`, "The least delay") cost about a third less than those with no turn of phase. Both timed in the same run on 27 December 2026 on another machine, the filters alone: 0.16% of a core for 0.23% at 2 times, 0.32% for 0.45% at 4, 0.60% for 0.95% at 8 and 1.3% for 1.8% at 16.
+
 Taking the valve's offset off (`docs/tone.md`, "The offset") adds about a sixth to these, measured on 25 December 2026 on another machine, before and after: 0.02% of a core at the plain rate, 0.10% at 4 times, 0.18% at 8 and 0.35% at 16. The same for the other two that have it, on a 55 Hz note with noise in both channels: Ironside from 0.52% to 0.59% as it opens and 3.4% to 4.0% in a render at its best, and Small Hours from 1.0% to 1.2% and 15.5% to 18.2%. Yoke EQ, for its shelves, goes from 1.3% to 1.4% and 20.1% to 21.3%.
 
 Steel costs more at Auto since 26 December 2026, when Auto began to give it the rate it needs (`docs/quality.md`, "Auto"). One channel of a loud made mix at 48 kHz, release build, the old code and the new timed by turns on a machine with other work on it, the best of many runs:

@@ -12,8 +12,8 @@
 use kit::level::{db_to_gain, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, TubeShape, ValveLoop,
-    tube_curve,
+    Filters, MidSide, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, TubeShape,
+    ValveLoop, tube_curve,
 };
 // The oscillator is the kit's (`kit_dsp::ValveLoop`), and what the
 // picture works out is said in its terms.
@@ -44,6 +44,7 @@ pub const OVERSAMPLING: usize = 20;
 pub const RENDER: usize = 21;
 pub const SLOPE: usize = 22;
 pub const SIDES_MAKEUP: usize = 23;
+pub const FILTERS: usize = 24;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const MID: usize = 1;
@@ -193,7 +194,7 @@ struct Voice {
 }
 
 impl Voice {
-    fn new(rate: f32, rendering: bool, index: usize) -> Self {
+    fn new(rate: f32, filters: Filters, index: usize) -> Self {
         // Both sides hear the one hiss, so two sides set alike are the
         // same note.
         let seed = |_side: u32| 0x9E37_79B9u32.wrapping_mul(index as u32 + 1);
@@ -207,8 +208,8 @@ impl Voice {
             level: 0.0,
             swung: 0.0,
             sides: [
-                Oversampled::new(rate, rendering, ValveLoop::new(rate, seed(0))),
-                Oversampled::new(rate, rendering, ValveLoop::new(rate, seed(1))),
+                Oversampled::new(rate, filters, ValveLoop::new(rate, seed(0))),
+                Oversampled::new(rate, filters, ValveLoop::new(rate, seed(1))),
             ],
             needs: [Need::new(rate); 2],
         }
@@ -247,6 +248,9 @@ fn hz_of(key: u8) -> f32 {
 pub struct Quench {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     voices: Vec<Voice>,
     sustain: bool,
     halves: MidSide,
@@ -438,6 +442,7 @@ impl Plugin for Quench {
         kit::render_quality(21),
         kit::sides_slope(27),
         kit::sides_makeup(28),
+        kit::filters(29),
     ];
 
     const METERS: &'static [Param] = &[
@@ -462,6 +467,7 @@ impl Plugin for Quench {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
             voices: Vec::new(),
             sustain: false,
             halves: MidSide::new(48_000.0),
@@ -476,13 +482,19 @@ impl Plugin for Quench {
         self.rendering = on;
     }
 
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let rendering = self.rendering;
-        self.voices = (0..VOICES)
-            .map(|i| Voice::new(rate, rendering, i))
-            .collect();
+        let filters = Filters::of(self.rendering, self.soon);
+        self.voices = (0..VOICES).map(|i| Voice::new(rate, filters, i)).collect();
         self.sustain = false;
         self.halves = MidSide::new(rate);
         self.output = Smooth::new(db_to_gain(at(OUTPUT)), EASE_MS, rate);

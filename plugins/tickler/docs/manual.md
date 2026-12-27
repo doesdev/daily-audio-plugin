@@ -78,6 +78,8 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 **Oversampling** and **When rendering**, in Settings, set the rate the valve runs at. **Oversampling** is the rate while you play: **Auto**, **Off**, or 2, 4, 8 or 16 times; Auto follows how far up its curve the valve is driven. **When rendering** is what an export to a file gets: **Best** is 16 times with finer filters and a more exact valve, **As playing** uses the Oversampling setting.
 
+**Filters**, in Settings beside them, is for playing through Tickler live. **In step**, where it starts, is Tickler as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Tickler adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 The oversampler makes Tickler a fixed few samples late, which it tells your host. The output never goes past 18 dB over full scale.
 
 When the track stops, the valve is let go after half a second and cools over half a second more, so a silent track leaves no pulse running on its own.

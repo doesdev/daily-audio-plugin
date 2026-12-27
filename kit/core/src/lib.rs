@@ -50,17 +50,18 @@ pub use kit_dsp::MOST_BANDS;
 pub use learn::{LEARNABLE, Learn, PRESSES};
 pub use link::{Links, Peer, Tied};
 pub use param::{
-    BAND_SETTINGS, BANDS, BYPASS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM, KEY_HEAR, KEY_OF,
-    KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, SIDES_MAKEUP, SIDES_SLOPE, balance,
-    band_border, band_count, band_mix, bypass, ceiling, ceiling_ahead, ceiling_auto,
-    ceiling_between, ceiling_sides, coil_drive, coil_iron, coil_key, coil_on, coil_share,
-    coil_size, dither, dither_bits, dither_shape, held_file, held_follow, held_playing, held_tones,
-    held_way, input_level, iron_drive, iron_grip, iron_material, iron_ring, iron_size, iron_source,
-    iron_top, key, key_from, key_half, key_hear, key_of, key_to, level_link, level_match, list,
-    listen, meter, mix, output_level, oversampling, play_best, quality, range, render_best,
-    render_quality, renders_best, ride, ride_fall, ride_hold, ride_low_to, ride_middle_to,
-    ride_push, ride_rise, ride_round, sides_from, sides_makeup, sides_slope, takes_best, toggle,
-    tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid, tube_sag, tube_stage,
+    BAND_SETTINGS, BANDS, BYPASS, FILTERS, HELD_LIGHT, HELD_PRISTINE, HELD_WAYS, KEY_FROM,
+    KEY_HEAR, KEY_OF, KEY_TO, Kind, MATCH, MIX, Param, Quality, Rate, SIDES_FROM, SIDES_MAKEUP,
+    SIDES_SLOPE, balance, band_border, band_count, band_mix, bypass, ceiling, ceiling_ahead,
+    ceiling_auto, ceiling_between, ceiling_sides, coil_drive, coil_iron, coil_key, coil_on,
+    coil_share, coil_size, dither, dither_bits, dither_shape, filters, held_file, held_follow,
+    held_playing, held_tones, held_way, input_level, iron_drive, iron_grip, iron_material,
+    iron_ring, iron_size, iron_source, iron_top, key, key_from, key_half, key_hear, key_of, key_to,
+    level_link, level_match, list, listen, meter, mix, output_level, oversampling, play_best,
+    quality, range, render_best, render_quality, renders_best, ride, ride_fall, ride_hold,
+    ride_low_to, ride_middle_to, ride_push, ride_rise, ride_round, sides_from, sides_makeup,
+    sides_slope, takes_best, toggle, tube_bias, tube_bloom, tube_feedback, tube_glow, tube_grid,
+    tube_sag, tube_stage,
 };
 pub use plugin::{Adopted, Asset, Carries, Category, Info, OPENS_AT, Plugin, Role, Spec, opens_at};
 pub use runner::{

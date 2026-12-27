@@ -78,6 +78,8 @@ Drag a number to change it, hold Shift for fine, double-click it to type one, or
 
 **Oversampling** and **When rendering**, in Settings, set the rate the cores run at. The stretch is a curve squared, and at a higher rate what it adds does not fold back into hearing. Auto chooses the rate from the settings alone, as the hardest start on the highest key would need it, so a note that is sounding is never moved to another rate by what is played. A render at Best runs at the highest rate, and a render at As playing is what was heard.
 
+**Filters**, in Settings beside them, is for playing through Inrush live. **In step**, where it starts, is Inrush as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Inrush adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 **Bypass** is the power button.
 
 ## What it cannot do

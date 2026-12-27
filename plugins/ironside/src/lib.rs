@@ -9,8 +9,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    BandMix, Bands, Bend, Coupling, Delay, Follow, IronShape, Match, MidSide, Need, OF_MIDDLE,
-    Oversampled, Smooth, Transformer, pole,
+    BandMix, Bands, Bend, Coupling, Delay, Filters, Follow, IronShape, Match, MidSide, Need,
+    OF_MIDDLE, Oversampled, Smooth, Transformer, pole,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -44,6 +44,7 @@ pub const KEY_TO: usize = 37;
 pub const KEY_HEAR: usize = 38;
 pub const SLOPE: usize = 39;
 pub const SIDES_MAKEUP: usize = 40;
+pub const FILTERS: usize = 41;
 // Indexes into METERS.
 pub const INPUT: usize = 0;
 pub const LEVEL: usize = 1;
@@ -172,6 +173,9 @@ pub struct Ironside {
     follow: Follow,
     halves: MidSide,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     // The middle's own core, heard, and the same core again read by
     // the sides' winding at the plain rate.
     heard: Oversampled<Transformer>,
@@ -273,6 +277,7 @@ impl Plugin for Ironside {
         kit::key_hear(41),
         kit::sides_slope(42),
         kit::sides_makeup(43),
+        kit::filters(44),
     ];
 
     // A sidechain: another track's bass can fill the core.
@@ -302,6 +307,7 @@ impl Plugin for Ironside {
             follow: Follow::new(rate),
             halves: MidSide::new(rate),
             rendering: false,
+            soon: false,
             heard: Oversampled::new(rate, false, Transformer::new(rate)),
             core: Transformer::new(rate),
             choke: Oversampled::new(rate, false, Choke::new(rate)),
@@ -324,6 +330,7 @@ impl Plugin for Ironside {
     // The Mix by band is late by what its bands need, and only as
     // they stood when the plugin was last started.
     fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
         self.band_start = BandMix::read(at, MIX, BANDS);
         // Rendering at its best, the guard for bass on the sides is
@@ -339,7 +346,8 @@ impl Plugin for Ironside {
 
     fn latency_key(settings: &[f64]) -> u32 {
         let at = |i: usize| Self::PARAMS[i].plain(settings[i]) as f32;
-        BandMix::read(at, MIX, BANDS).latency_ms()
+        let soon = (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32;
+        2 * (BandMix::read(at, MIX, BANDS).latency_ms()) + soon
     }
 
     fn prepare(&mut self, rate: f32, _max_block: usize) {
@@ -354,9 +362,17 @@ impl Plugin for Ironside {
         self.halves = MidSide::new(rate);
         let (guard, slope) = self.guard_start;
         self.halves.straighten(guard, slope);
-        self.heard = Oversampled::new(rate, self.rendering, Transformer::new(rate));
+        self.heard = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Transformer::new(rate),
+        );
         self.core = Transformer::new(rate);
-        self.choke = Oversampled::new(rate, self.rendering, Choke::new(rate));
+        self.choke = Oversampled::new(
+            rate,
+            Filters::of(self.rendering, self.soon),
+            Choke::new(rate),
+        );
         self.needs = [Need::new(rate); 2];
         let late = self.heard.delay() + 1;
         self.waiting = std::array::from_fn(|_| Delay::new(late));

@@ -129,6 +129,8 @@ A core bent by a lean adds harmonics, and pushed hard it adds them high enough t
 
 **When rendering** is what an export to a file gets. **Best** is 16 times with finer filters. **As playing** uses the Oversampling setting, and the rest are a rate by hand. Best is where nothing about the sound is made cheaper while it plays: what you hear is what the render takes.
 
+**Filters**, in Settings beside them, is for playing through Switchgear live. **In step**, where it starts, is Switchgear as it always was. **Least delay** makes it 34 samples sooner while you play, 0.7 ms at 48 kHz, and tells your host so. The price is at the very top, and only in what Switchgear adds: at 10 kHz that is turned in phase by up to an eighteenth of a turn, and by more above it, so a bright sound driven hard can be up to a decibel different at 15 kHz. The sound itself goes round the filters either way, so nothing is lost where the two are mixed. A render has the time, and never uses it.
+
 **Keep as default** makes the two, as they stand, where every new Switchgear starts, and sets every Switchgear open in the project to match: **For Switchgear**. **For every DAP plugin** does the same for all of ours that have these settings.
 
 ![Quality, in Settings](images/quality.png)

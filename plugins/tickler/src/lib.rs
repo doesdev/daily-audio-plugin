@@ -15,8 +15,8 @@
 use kit::level::{db_to_gain, peak, to_fraction};
 use kit::{Asset, Block, Info, Param, Plugin, Rate, Role, meter, quality, range};
 use kit_dsp::{
-    Delay, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf, TubeShape,
-    ValveLoop, tank_q,
+    Delay, Filters, Match, Need, Oversampled, PLAYING_TURNS, RENDERING_TURNS, Smooth, Svf,
+    TubeShape, ValveLoop, tank_q,
 };
 
 // Indexes into PARAMS, for `Block`.
@@ -42,6 +42,7 @@ pub const TUBE_BLOOM: usize = 18;
 pub const TUBE_FEEDBACK: usize = 19;
 pub const TUBE_SAG: usize = 20;
 pub const TUBE_GLOW: usize = 21;
+pub const FILTERS: usize = 22;
 // Indexes into METERS.
 pub const LEVEL: usize = 0;
 pub const INPUT: usize = 1;
@@ -97,6 +98,9 @@ pub fn tuned_q(ring_ms: f32, hz: f32) -> f32 {
 pub struct Tickler {
     rate: f32,
     rendering: bool,
+    // Whether the filters for playing are the soonest there are, as the
+    // setting stood when the plugin was last started.
+    soon: bool,
     // A tank a side, each run at whatever rate the valve needs.
     sides: [Oversampled<ValveLoop>; 2],
     needs: [Need; 2],
@@ -202,6 +206,7 @@ impl Plugin for Tickler {
         kit::tube_feedback(19),
         kit::tube_sag(20),
         kit::tube_glow(21),
+        kit::filters(27),
     ];
 
     const METERS: &'static [Param] = &[
@@ -226,6 +231,7 @@ impl Plugin for Tickler {
         let mut me = Self {
             rate: 48_000.0,
             rendering: false,
+            soon: false,
             sides: std::array::from_fn(|_| {
                 Oversampled::new(48_000.0, false, ValveLoop::new(48_000.0, 1))
             }),
@@ -247,16 +253,24 @@ impl Plugin for Tickler {
         self.rendering = on;
     }
 
+    fn settle(&mut self, settings: &[f64]) {
+        self.soon = Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5;
+    }
+
+    fn latency_key(settings: &[f64]) -> u32 {
+        (Self::PARAMS[FILTERS].plain(settings[FILTERS]) > 0.5) as u32
+    }
+
     fn prepare(&mut self, rate: f32, _max_block: usize) {
         let at = |index: usize| Self::PARAMS[index].default as f32;
         self.rate = rate;
-        let rendering = self.rendering;
+        let filters = Filters::of(self.rendering, self.soon);
         // Each side hears its own hiss, so two sides set alike still
         // build a little apart until Tie joins them.
         self.sides = std::array::from_fn(|side| {
             Oversampled::new(
                 rate,
-                rendering,
+                filters,
                 ValveLoop::new(rate, 0x9E37_79B9u32.wrapping_mul(side as u32 + 1)),
             )
         });
