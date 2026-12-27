@@ -8,10 +8,11 @@
 //! out loud, and only when asked.
 
 use crate::live::Live;
-use kit::look::{Answer, Look};
+use crate::mine::Mine;
+use kit::look::{Answer, Look, TRIAL};
 use kit_probe::{
-    Burst, Bursted, Hush, Hushed, Pair, Stepped, Steps, Stereo, Sweep, Swept, Tone, Tones, db_amp,
-    find_late, find_whole,
+    Burst, Bursted, Hush, Hushed, POINTS, Pair, Paired, Scan, Scanned, Shape, Stepped, Steps,
+    Stereo, Sweep, Swept, Tone, Tones, db_amp, find_late, find_whole,
 };
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -39,7 +40,30 @@ pub enum Job {
     Block(usize),
     /// The sweep with one setting at one of `FAN` places.
     Fan(usize, usize),
+    /// The sweep again at one of `MAP` levels.
+    Level(usize),
+    /// Every pitch that comes out for every one that goes in.
+    Scan,
+    /// A sound of the person's own.
+    Mine,
 }
+
+/// The tests that take longest, each run only while its picture is
+/// looked at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deep {
+    /// Each harmonic by pitch and by level.
+    Map,
+    Scan,
+}
+
+/// How many levels a map is made at, and each of them, in dB.
+pub const MAP: usize = 11;
+pub fn map_db(k: usize) -> f64 {
+    6.0 * k as f64 - 60.0
+}
+/// How many steps of pitch it has.
+pub const STEPS: usize = 60;
 
 /// Everything there is to try on a copy, the quickest to tell first.
 pub fn all() -> Vec<Job> {
@@ -58,7 +82,7 @@ pub fn all() -> Vec<Job> {
 }
 
 /// And what is worth sitting through out loud.
-pub const ALOUD: [Job; 4] = [Job::Sweep, Job::Tones, Job::Steps, Job::Burst];
+pub const ALOUD: [Job; 5] = [Job::Sweep, Job::Tones, Job::Steps, Job::Pair, Job::Burst];
 
 impl Job {
     pub fn title(self) -> &'static str {
@@ -72,6 +96,9 @@ impl Job {
             Job::Rendered => "As a render",
             Job::Block(_) => "What it costs",
             Job::Fan(..) => "One setting, five ways",
+            Job::Level(_) => "Every pitch at every level",
+            Job::Scan => "Note by note",
+            Job::Mine => "Your own sound",
         }
     }
 }
@@ -89,6 +116,8 @@ enum Made {
     Burst(Burst),
     Hush(Hush),
     Noise(Stereo),
+    Scan(Scan),
+    Mine(Arc<Mine>),
 }
 
 // Half a second of the same noise every time.
@@ -113,9 +142,22 @@ fn noise(rate: f64, level_db: f64) -> Stereo {
 const OVER_DB: f64 = 8.0;
 
 impl Made {
+    // `None` for a sound of the person's own where there is none.
+    fn of(job: Job, test: &Readings, mine: Option<&Arc<Mine>>) -> Option<Self> {
+        match job {
+            Job::Mine => mine.cloned().map(Self::Mine),
+            _ => Some(Self::new(job, test.rate, test.level_db, test.aloud)),
+        }
+    }
+
     fn new(job: Job, rate: f64, level_db: f64, aloud: bool) -> Self {
         let most = (level_db + OVER_DB).min(0.0);
         match job {
+            // The lowest notes need the longer glide: a short one reads
+            // as bent where nothing is.
+            Job::Level(k) => Self::Sweep(Sweep::new(rate, 3.0, map_db(k))),
+            Job::Scan => Self::Scan(Scan::new(rate, level_db, TRIAL)),
+            Job::Mine => Self::Mine(Arc::default()),
             Job::Sweep | Job::Rendered | Job::Fan(..) => {
                 Self::Sweep(Sweep::new(rate, 1.5, level_db))
             }
@@ -144,6 +186,8 @@ impl Made {
             Self::Burst(made) => made.sound(),
             Self::Hush(made) => made.sound(),
             Self::Noise(sound) => sound.clone(),
+            Self::Scan(made) => made.sound(),
+            Self::Mine(mine) => mine.given(),
         }
     }
 }
@@ -154,6 +198,37 @@ pub struct Fan {
     pub row: usize,
     /// Where it was put, from 0 to 1, and the gain there.
     pub lines: Vec<(f64, Vec<f32>)>,
+}
+
+/// What is done to every pitch at one level.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Level {
+    pub level_db: f64,
+    /// The worse of the two sides in each step of pitch: the second
+    /// harmonic up to the seventh, in dB against the sound itself.
+    pub harmonics_db: Vec<Vec<f32>>,
+}
+
+impl Level {
+    fn of(level_db: f64, [left, right]: &[Swept; 2]) -> Self {
+        let worst = |a: &[f32], b: &[f32]| -> Vec<f32> {
+            let each = POINTS / STEPS;
+            let most = |of: &[f32]| of.iter().copied().fold(f32::MIN, f32::max);
+            a.chunks(each)
+                .zip(b.chunks(each))
+                .map(|(a, b)| most(a).max(most(b)))
+                .collect()
+        };
+        Self {
+            level_db,
+            harmonics_db: left
+                .harmonics_db
+                .iter()
+                .zip(&right.harmonics_db)
+                .map(|(a, b)| worst(a, b))
+                .collect(),
+        }
+    }
 }
 
 /// What the tests have told so far.
@@ -170,7 +245,9 @@ pub struct Readings {
     /// the pitch where it does most.
     pub rendered: Option<(f32, f64)>,
     pub tones: Vec<Tone>,
-    pub pair_db: Option<f64>,
+    /// The shape the wave of each of those notes is given.
+    pub shapes: Vec<Shape>,
+    pub pair: Option<Paired>,
     pub steps: Vec<Stepped>,
     pub burst: Option<Bursted>,
     pub hush: Option<[Hushed; 2]>,
@@ -180,6 +257,9 @@ pub struct Readings {
     /// out at this one, in dB against it.
     pub blocks_apart_db: Option<f64>,
     pub fan: Option<Fan>,
+    /// The loudest last.
+    pub map: Vec<Level>,
+    pub scan: Vec<Scanned>,
 }
 
 /// The gain of both sides together.
@@ -253,6 +333,10 @@ pub struct Trials {
     pub readings: Readings,
     // What came out at the first block size.
     at_first: Option<Stereo>,
+    /// A sound of the person's own to try, and what came of it last,
+    /// with how late that is.
+    pub mine: Option<Arc<Mine>>,
+    pub came: Option<(Arc<Mine>, Stereo, usize)>,
     /// Why there is nothing, in words, if something went wrong.
     pub trouble: Option<&'static str>,
 }
@@ -290,6 +374,45 @@ impl Trials {
         self.readings.fan = None;
     }
 
+    /// Has what one of the longest tests tells read, if it has not been
+    /// and is not about to be: next, since someone is waiting for it.
+    pub fn want(&mut self, deep: Deep) {
+        let test = &self.readings;
+        let known = match deep {
+            Deep::Map => !test.map.is_empty(),
+            Deep::Scan => !test.scan.is_empty(),
+        };
+        let is = |job: Job| match deep {
+            Deep::Map => matches!(job, Job::Level(_)),
+            Deep::Scan => job == Job::Scan,
+        };
+        let under_way = self.going.as_ref().is_some_and(|going| is(going.job));
+        if known
+            || under_way
+            || self.due.iter().any(|job| is(*job))
+            || test.aloud
+            || test.swept.is_none()
+            || self.trouble.is_some()
+        {
+            return;
+        }
+        match deep {
+            // The loudest first: it is what there is most to see of.
+            Deep::Map => (0..MAP).for_each(|k| self.due.push_front(Job::Level(k))),
+            Deep::Scan => self.due.push_front(Job::Scan),
+        }
+    }
+
+    /// Has the person's own sound tried next, and `None` never again.
+    pub fn try_mine(&mut self, mine: Option<Arc<Mine>>) {
+        self.due.retain(|job| *job != Job::Mine);
+        let aloud = matches!(self.how, Some(How::Aloud(_)));
+        if mine.is_some() && !aloud {
+            self.due.push_front(Job::Mine);
+        }
+        (self.mine, self.came, self.trouble) = (mine, None, None);
+    }
+
     pub fn stop(&mut self) {
         self.due.clear();
         if let Some(going) = self.going.take()
@@ -304,6 +427,11 @@ impl Trials {
             How::Aloud(look) => Some(look.clone()),
             How::Copies(copies) => copies.get(stage).map(|one| one.look.clone()),
         }
+    }
+
+    /// Whether there is something it is to be tried through yet.
+    pub fn began(&self) -> bool {
+        self.how.is_some()
     }
 
     /// What is being tried now, if anything is.
@@ -414,6 +542,9 @@ impl Trials {
 
     fn ask(&self, job: Job, stage: usize, sound: [&[f32]; 2]) -> Option<u64> {
         match self.how.as_ref()? {
+            // Whatever else goes wrong, a person's own sound is never
+            // played for all to hear.
+            How::Aloud(_) if job == Job::Mine => None,
             How::Aloud(look) => look.play_out(sound),
             How::Copies(copies) => {
                 let one = copies.get(stage)?;
@@ -437,8 +568,10 @@ impl Trials {
         let Some(job) = self.due.front().copied() else {
             return false;
         };
-        let readings = &self.readings;
-        let made = Made::new(job, readings.rate, readings.level_db, readings.aloud);
+        let Some(made) = Made::of(job, &self.readings, self.mine.as_ref()) else {
+            self.due.pop_front();
+            return false;
+        };
         let sound = made.sound();
         // Nothing if another is looking too, and has one under way.
         let Some(asked) = self.ask(job, 0, [&sound[0], &sound[1]]) else {
@@ -476,11 +609,19 @@ impl Trials {
                     fan.lines.push((place(k), gain));
                 }
             }
-            (Made::Sweep(made), _) => to.swept = Some(made.read(&back, late as f64)),
-            (Made::Tones(made), _) => to.tones = made.read(&back[0], late),
-            (Made::Pair(made), _) => {
-                to.pair_db = made.read(&back[0], late).map(|pair| pair.moved_db);
+            (Made::Sweep(made), Job::Level(k)) => {
+                let level = Level::of(map_db(k), &made.read(&back, late as f64));
+                to.map.push(level);
+                to.map.sort_by(|a, b| a.level_db.total_cmp(&b.level_db));
             }
+            (Made::Sweep(made), _) => to.swept = Some(made.read(&back, late as f64)),
+            (Made::Scan(made), _) => to.scan = made.read(&back[0], late),
+            (Made::Mine(mine), _) => self.came = Some((mine.clone(), back, late)),
+            (Made::Tones(made), _) => {
+                to.tones = made.read(&back[0], late);
+                to.shapes = made.shapes(&back[0], late);
+            }
+            (Made::Pair(made), _) => to.pair = made.read(&back[0], late),
             (Made::Steps(made), _) => to.steps = made.read(&back[0], late),
             (Made::Burst(made), _) => to.burst = made.read(&back[0], late),
             (Made::Hush(made), _) => to.hush = Some([made.read(&back[0]), made.read(&back[1])]),

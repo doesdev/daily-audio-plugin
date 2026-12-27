@@ -108,3 +108,17 @@ export const canDiffer = ({ live, who, chain }) =>
 
 const NTH = ['2nd', '3rd', '4th', '5th', '6th', '7th']
 export const nth = (i) => NTH[i]
+
+// Which step of `from` a level has reached, the softest the first: -1
+// for one under them all.
+export const stepOf = (db, from) => from.findLastIndex((least) => db >= least)
+
+// Which of `values` is the nearest to `to`.
+export const nearestOf = (values, to) => values.reduce((best, v, i) =>
+  Math.abs(v - to) < Math.abs(values[best] - to) ? i : best, 0)
+
+// A height of the wave, of which full scale is one.
+export const heightSaid = (v) => {
+  const most = Math.abs(v)
+  return `${+v.toFixed(most >= 0.1 ? 2 : most >= 0.01 ? 3 : 4)}`
+}

@@ -13,6 +13,7 @@ mod capture;
 mod ends;
 mod found;
 mod live;
+mod mine;
 mod moves;
 mod said;
 mod trials;
@@ -81,7 +82,7 @@ impl Plugin for KitIntrospect {
         )
         .about("What the glass shows"),
         list(1, "from", "Read from", "Look", &["The music", "Tests"], 0).about(
-            "Whether what is shown is read from what is playing, or from sounds put through a copy that nobody hears",
+            "Whether what is shown is read from what is playing, or a sound of your own, or from sounds put through a copy that nobody hears",
         ),
         list(
             2,
@@ -110,6 +111,9 @@ impl Plugin for KitIntrospect {
     const ASSETS: &'static [Asset] = &[
         ("/main.js", "text/javascript", include_str!("../ui/main.js")),
         ("/draw.js", "text/javascript", include_str!("../ui/draw.js")),
+        ("/deep.js", "text/javascript", include_str!("../ui/deep.js")),
+        ("/zoom.js", "text/javascript", include_str!("../ui/zoom.js")),
+        ("/mine.js", "text/javascript", include_str!("../ui/mine.js")),
         ("/read.js", "text/javascript", include_str!("../ui/read.js")),
         ("/style.css", "text/css", include_str!("../ui/style.css")),
     ];

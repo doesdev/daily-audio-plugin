@@ -3021,10 +3021,10 @@
           "source": "https://bedroomproducersblog.com/2026/12/02/od-examer/"
         }
       ],
-      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
-      "verdict": "under",
-      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. There is no two dimensional sweep, no waveshape, no picture of intermodulation, and no test with a file of the person's own. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. Its pictures cannot be zoomed. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
-      "next": "A waveshape and a two dimensional sweep, both from the tests a copy is already put through; then pictures that zoom.",
+      "ours": "Any plugin of ours can be looked at where it stands, with no instance either side of it: the runner writes what came in and what went out side by side, lined up, with each setting's moves and the moment they were made (docs/decisions/0018). It is measured from the music that is playing, and from sounds of the looker's own put through a silent copy of the plugin at the settings it has now, while the music goes on. Tests draw a waveshape, a bend as its powers to the seventh, a low note and a high one together, each harmonic by pitch and by level, and every pitch that comes out for every one that goes in, with what folded back worked out and marked. A sound file of the person's own is read by the page and put through the copy, never played and never sent. Every picture but the cost and the changes is seen closer, by a box, the wheel or the keys. Anything else in a chain is measured between a Kit Send and the one looking, and tested with a sound played out loud when asked. Past the leaders in nothing having to be loaded or placed for ours, in music and test beside one another, and in the settings lying beside the sound. The whole road, from finding a plugin to its curve, its test and its moves, is held by the tests of Kit Introspect. A plugin of another maker's in a Kit Chain is looked at the same way: Kit Chain holds it, so it reads it from the music, tries it on a copy nobody hears at any setting, times it, and tells its settings and what moving one did. Only what a plugin or a whole Kit Chain changes can be heard where it stands: what goes out less what came in, lined up, with the level matched first or not, faded in and out, never in a render, and whole again within a second and a half of nobody asking.",
+      "verdict": "meets",
+      "gap": "Another maker's plugin that is not in a Kit Chain can only be tested out loud, and what it costs cannot be seen. The notes of a test cannot be set, only its level. One chain cannot be taken from another and the rest drawn, and there is no hardware loop. What a chain that starts at a Kit Send changes cannot be heard as a whole. An unlinked plugin past the first sixty-four cannot be looked at. A step that is not ours has been held to this only with a stand-in of our own, not with another maker's plugin.",
+      "next": "What a chain that starts at a Kit Send changes, heard as a whole; then one chain taken from another.",
       "looked": "2026-12-27",
       "proof": [
         "looked_at_it_is_what_it_was",
@@ -3039,7 +3039,19 @@
         "a_step_that_is_not_ours_is_tried_on_a_copy_at_any_setting",
         "one_of_another_makers_that_is_held_is_looked_at_as_one_of_ours_is",
         "only_what_it_changes_is_heard_by_whoever_looks_as_it_is_or_as_loud",
-        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it"
+        "only_what_is_changed_is_heard_as_loud_of_one_that_is_held_and_of_all_that_hold_it",
+        "the_shape_a_wave_is_bent_into_is_read_as_it_is_on_paper",
+        "a_bend_is_told_apart_into_the_powers_that_make_it",
+        "a_low_note_that_moves_a_high_one_is_measured",
+        "a_harmonic_stands_where_it_belongs_and_a_fold_is_marked_as_one",
+        "a_bend_is_shown_as_a_shape_as_powers_by_level_and_note_by_note",
+        "how_much_a_low_note_moves_a_high_one_is_told_with_every_pitch_it_moves_it_to",
+        "a_sound_of_ones_own_is_tried_on_a_copy_read_as_the_music_is_and_never_heard",
+        "a_sound_of_ones_own_is_never_played_for_all_to_hear",
+        "a sound of ones own is read in the page and handed to the plugin",
+        "any picture is seen closer by a box, by the wheel and by the keys",
+        "a bend is drawn five ways and each is marked as what it is",
+        "the shape of a wave is read off a steady note of any pitch"
       ]
     },
     {
