@@ -97,7 +97,7 @@ pub use mid_side::{BOTH, MID, MidSide, SIDE, SideCut, decode, encode, leak_db, m
 pub use oversample::{Bend, FLOOR, Filters, Halved, MOST, Need, Oversampled, Reach, Twice, dot};
 pub use partials::{PartialShape, find_partials};
 pub use pitch::{Pitch, PitchRead};
-pub use reverb::{Decay, PREDELAY_MS, Point, Predelay, Reverb, Room};
+pub use reverb::{DUCK_DB, Decay, MakeWay, PREDELAY_MS, Point, Predelay, Reverb, Room, Way};
 pub use shift::{SHIFT, Shift};
 pub use smooth::Smooth;
 pub use still_pitch::{HEARS_CHORDS, HEARS_ONE, STRIKES_DB, StillPitch};
