@@ -498,7 +498,7 @@ pub fn signal(
     clipped: Clips,
     spread: Option<Spread>,
     followed: Option<&[i32]>,
-    around: &[(&str, [Vec<i32>; 2])],
+    around: &[(&str, Vec<Vec<i32>>)],
 ) -> String {
     let whole = |samples: &[f32]| -> Vec<i32> {
         samples
@@ -536,7 +536,7 @@ pub fn signal(
     if !around.is_empty() {
         told["around"] = around
             .iter()
-            .map(|(set, [before, after])| (set.to_string(), json!([before, after])))
+            .map(|(set, ways)| (set.to_string(), json!(ways)))
             .collect::<serde_json::Map<_, _>>()
             .into();
     }
@@ -544,7 +544,7 @@ pub fn signal(
 }
 
 /// The kit's own page, the same for every plugin.
-const KIT: [kit::Asset; 7] = [
+const KIT: [kit::Asset; 8] = [
     (
         "/index.html",
         "text/html",
@@ -575,6 +575,11 @@ const KIT: [kit::Asset; 7] = [
         "/kit/limit.js",
         "text/javascript",
         include_str!("../../ui/limit.js"),
+    ),
+    (
+        "/kit/tone.js",
+        "text/javascript",
+        include_str!("../../ui/tone.js"),
     ),
 ];
 
@@ -796,6 +801,7 @@ mod tests {
             ("/kit/page.css", Some("text/css")),
             ("/kit/look.css", Some("text/css")),
             ("/kit/limit.js", Some("text/javascript")),
+            ("/kit/tone.js", Some("text/javascript")),
             ("/kit/fonts.css", Some("text/css")),
             ("/main.js", Some("text/javascript")),
             ("/test.js", None),

@@ -88,6 +88,7 @@ export const STEPS = [
   ['the setup\'s page', node('setup/ui/test.js')],
   ['the page', node('kit/ui/test.js')],
   ['a limiter\'s page', node('kit/ui/limit.test.js')],
+  ['one tone made like another', node('kit/ui/tone.test.js')],
   ['the rest of the page, on the gallery', node('kit/ui/gallery.test.js')],
   ['each plugin\'s own page', pages],
   ['what may leave a capture', node('scripts/captures.test.js')],

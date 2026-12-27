@@ -3661,6 +3661,7 @@ div.kit-others {
 /* As wide pressed as not, so the word after it stays where it is. */
 .kit-eq-words button:nth-child(1) { min-width: 37px; }
 .kit-eq-words button:nth-child(2) { min-width: 65px; }
+.kit-eq-words button:nth-child(3) { min-width: 66px; }
 .kit-eq-words button::before {
   content: '';
   position: absolute;
@@ -3690,7 +3691,13 @@ div.kit-others {
   line-height: 24px;
 }
 [data-kit-home][data-full='true'] .kit-eq-values .kit-number { font-size: 22px; }
+/* No ends are said under a number here, so a list keeps no room for them
+   and has its line where theirs is. */
 [data-kit-home][data-full='true'] .kit-eq-values .kit-chooser {
+  flex: none;
+  min-height: 31px;
+  margin-bottom: 0;
+  padding-bottom: 5px;
   font-size: 22px;
   border-bottom-width: 2px;
 }
@@ -3830,6 +3837,23 @@ div.kit-others {
 }
 .kit-eq-values[data-view='level'] .kit-chooser {
   font-size: calc(var(--num) * 0.62);
+}
+/* While a tone is matched: what has been heard of each sound, with what
+   hears it under it where a number has its line. */
+.kit-eq-heard .kit-options { align-self: flex-start; }
+.kit-eq-heard .kit-option { height: 28px; padding: 0 12px; font-size: 12px; }
+.kit-eq-tone-name { font-weight: 600; }
+.kit-eq-tone-said {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.kit-eq-place:not(:disabled) {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--on-chosen);
 }
 .kit-eq-empty {
   grid-column: 1 / -1;

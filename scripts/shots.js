@@ -342,7 +342,13 @@ const goesIn = (hz) => {
   return Math.max(under, ...NOTES.map(([at, db]) =>
     db - 6 * ((hz - at) / wide) ** 2))
 }
-export const soundAround = ({ params, meters, values, levels }) => {
+// What is on the sidechain, where there is something: another take of
+// it, louder, with more under it and over it and less between.
+const goesOver = (hz) => goesIn(hz) + 3 +
+  4 * Math.exp(-((Math.log2(hz / 60) / 0.8) ** 2)) -
+  4 * Math.exp(-((Math.log2(hz / 420) / 1.1) ** 2)) +
+  7 * Math.exp(-((Math.log2(hz / 9000) / 1.6) ** 2))
+export const soundAround = ({ params, meters, values, levels }, keyed) => {
   const plain = (key) => {
     const i = params.findIndex((row) => row.key === key)
     return i < 0 ? undefined : plainOf(params[i], values[i])
@@ -368,7 +374,10 @@ export const soundAround = ({ params, meters, values, levels }) => {
     .filter(([, bands]) => bands.length)
   return Object.fromEntries(sets.map(([set, bands]) => [set, [
     PITCHES.map((hz) => tenths(goesIn(hz))),
-    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz)))
+    PITCHES.map((hz) => tenths(goesIn(hz) + eqCurve(eqLive(bands), hz))),
+    ...(keyed && set === 'eq'
+      ? [PITCHES.map((hz) => tenths(goesOver(hz)))]
+      : [])
   ]]))
 }
 
@@ -526,7 +535,7 @@ export const STEPS = {
     const around = soundAround(await tab.evaluate(`(() => {
       const { params, meters, values, levels } = window.kit.store.get()
       return { params, meters, values, levels }
-    })()`))
+    })()`), more?.followed)
     const run = soundRun(mid, side, from ?? side, more)
       .map((msg) => (Object.keys(around).length ? { ...msg, around } : msg))
     return tab.evaluate(`${JSON.stringify(run)}.forEach((msg) =>

@@ -18,6 +18,11 @@
 // `ui.p` holds a handle for each setting by its key and `ui.m` one for
 // each meter. `mount(auto)` lays every setting out with no more said.
 
+import {
+  heardFrom, heardKept, heardOn, toneBands, toneHz,
+  toneLine, toneTarget, unheard
+} from './tone.js'
+
 export const VERSION = 2
 
 // ---- values: pure, so they run under node as well
@@ -2095,9 +2100,9 @@ export const EMPTY = {
 // tenths of a dB and a floor for nothing, in dB with null for nothing.
 const aroundOf = (told) => Object.fromEntries(Object.entries(told)
   .map(([set, ways]) => {
-    const [before, after] = ways.map((levels) =>
+    const [before, after, key] = ways.map((levels) =>
       levels.map((v) => (v <= -1200 ? null : v / 10)))
-    return [set, { before, after }]
+    return [set, { before, after, ...(key ? { key } : {}) }]
   }))
 
 // How many samples of what goes out have clipped since the count was
@@ -11852,6 +11857,236 @@ const COLUMN_GAP = 2
 const eqCount = (ui, set) => Array.from({ length: 24 }, (_, n) => n)
   .filter((n) => ui.p[`${set}${n + 1}_on`]).length
 
+// ---- one sound's tone made like another's (tone.js)
+
+// The last sound that was heard to be matched, as every equaliser finds
+// it: heard in one, it can be matched in another.
+const TONE_KEPT = 'Equaliser: the sound to match'
+// How long each is heard before there is anything to go by, in seconds,
+// and how often the bands are worked out again while one is.
+const TONE_LEAST = 1
+const TONE_EVERY = 400
+const TONE_MOST = 12
+
+// What an equaliser's sheet shows while a tone is being matched, and
+// what has been heard for it. `sound(signal)` is what goes in and comes
+// out, `free()` how many bands are, `keyed` whether there is a
+// sidechain, `place(bands)` puts them there, `leave()` goes back, and
+// `tell()` has the page look again. Nothing of it is a setting until
+// the bands are placed, so nothing of it is a step to undo.
+const makeTone = (ui, { sound, free, keyed, place, leave, tell }) => {
+  let open = false
+  let like = unheard()
+  let now = unheard()
+  // What is being heard: 'key', the sidechain and this sound with it,
+  // 'input', what comes in as what to match, 'now', or nothing.
+  let hears = null
+  let at = null
+  let [most, amount] = [6, 100]
+  let found = null
+  let worked = 0
+  const moved = new Set()
+  const heard = ({ seconds }) => seconds >= TONE_LEAST
+  const work = () => {
+    worked = performance.now()
+    const target = heard(like) && heard(now) ? toneTarget(like, now) : null
+    if (!target) {
+      found = null
+      return
+    }
+    found = toneBands(target, {
+      most: Math.min(most, free()), amount: amount / 100
+    })
+    // Drawn where the bands put it: how loud it all is is no part of it.
+    found.target = target.db.map((db, i) =>
+      (target.heed[i] > 0.05 ? db * amount / 100 + found.even : null))
+    found.line = toneLine(found.bands)
+  }
+  const hear = (what) => {
+    // What was being heard is kept once it is enough to go by.
+    if ((hears === 'key' || hears === 'input') && heard(like)) {
+      keep(TONE_KEPT, heardKept(like))
+    }
+    hears = what === hears ? null : what
+    at = null
+    if (hears === 'key' || hears === 'input') like = unheard()
+    if (hears === 'key' || hears === 'now') now = unheard()
+    work()
+    show()
+    tell()
+  }
+  ui.store.on((state, prev) => {
+    if (!open) return
+    // With a band moved, what comes out is another sound.
+    if (state.values !== prev.values && now.seconds) {
+      const other = state.params.some(({ key }, i) =>
+        /^eq\d+_/.test(key) && state.values[i] !== prev.values[i])
+      if (other) {
+        now = unheard()
+        work()
+        show()
+      }
+    }
+    if (!hears || state.signal === prev.signal) return
+    const { signal } = state
+    const ways = sound(signal)
+    if (!ways) return
+    const since = at === null || signal?.at === undefined
+      ? 1 / 30
+      : (signal.at - at) / signal.rate
+    at = signal?.at ?? null
+    const seconds = clamp(since, 0, 0.25)
+    if (hears === 'key') like = heardOn(like, ways.key, seconds)
+    if (hears === 'input') like = heardOn(like, ways.before, seconds)
+    if (hears !== 'input') now = heardOn(now, ways.after, seconds)
+    if (performance.now() - worked >= TONE_EVERY) work()
+    show()
+  })
+
+  // ---- what the sheet shows
+  const quiet = {
+    begun: () => 0,
+    record: () => {},
+    turn: (handle, norm) => handle.set(norm),
+    press: (handle, move) => move()
+  }
+  const own = (row, now, put) => ownHandle(quiet, row, {
+    now,
+    put: (to) => {
+      put(to)
+      work()
+      moved.forEach((fn) => fn())
+      show()
+      tell()
+    },
+    on: (fn) => { moved.add(fn); return () => moved.delete(fn) }
+  })
+  const pill = (title, what, about) => {
+    const button = helped(h('button.kit-option', {
+      type: 'button', 'aria-pressed': 'false', onclick: () => hear(what)
+    }, title), title, about)
+    return [what, button]
+  }
+  const tile = (title, pills) => {
+    const [number, unit] = [h('span.kit-number'), h('span.kit-unit')]
+    const el = h('div.kit-setting.kit-eq-heard', {},
+      h('span.kit-title', {}, title),
+      h('span.kit-value', {}, number, unit),
+      h('div.kit-options', { role: 'group', 'aria-label': title },
+        pills.map(([, button]) => button)))
+    return {
+      el,
+      says: ({ seconds }) => {
+        number.textContent = String(Math.floor(seconds))
+        unit.textContent = seconds >= TONE_LEAST ? ' s heard' : ' s'
+      }
+    }
+  }
+  const likes = [
+    ...(keyed
+      ? [pill('Sidechain', 'key', 'Hears what is sent to the sidechain as ' +
+        'what to sound like, and this sound with it, both at once. Press ' +
+        'again when enough of the song has gone by.')]
+      : []),
+    pill('This input', 'input', 'Hears what comes in here, before the ' +
+      'bands, as what to sound like: play the other sound through this ' +
+      'track, and press again when enough has gone by. It is kept, for ' +
+      'this equaliser and for any other.')
+  ]
+  const nows = [pill('Hear', 'now', 'Hears the sound that is to be ' +
+    'changed, as it comes out of the bands there are now. Press again when ' +
+    'enough has gone by.')]
+  const [likeTile, nowTile] = [tile('Sound like', likes),
+    tile('This sound', nows)]
+  const said = h('span.kit-eq-tone-said', { 'aria-live': 'polite' })
+  const placer = helped(h('button.kit-eq-select.kit-eq-place', {
+    type: 'button',
+    onclick: () => { if (found?.bands.length) place(found.bands) }
+  }), 'Place the bands', 'Puts them in the equaliser as bands like any ' +
+    'other, beside those there are, to hear and to change. One undo takes ' +
+    'them all away.')
+  const leaver = helped(h('button.kit-eq-select', {
+    type: 'button', onclick: () => leave()
+  }, 'Leave'), 'Leave', 'Back to the bands with nothing placed. Escape ' +
+    'does it too.')
+  const row = [h('span.kit-eq-tone-name', {}, 'Match tone'), said,
+    h('span.kit-eq-gap'), leaver, placer]
+  const values = [likeTile.el, nowTile.el]
+  const words = () => {
+    if (hears === 'key' && !like.seconds) return 'The sidechain is silent'
+    if (hears === 'input' && !like.seconds) {
+      return 'Play the sound to match through here'
+    }
+    if (hears && hears !== 'input' && !now.seconds) return 'Play this sound'
+    if (!heard(like)) return 'Hear what it is to sound like'
+    if (!heard(now)) return 'Then hear this sound'
+    if (!found) return 'The two have too little in common'
+    if (!found.bands.length) return 'No band is worth placing'
+    return `Within ${found.out.toFixed(1)} dB of what is asked, on average`
+  }
+  const show = () => {
+    if (!open) return
+    likeTile.says(like)
+    nowTile.says(now)
+    ;[...likes, ...nows].forEach(([what, button]) =>
+      button.setAttribute('aria-pressed', String(what === hears)))
+    const says = words()
+    if (said.textContent !== says) said.textContent = says
+    const count = found?.bands.length ?? 0
+    const places = count === 1 ? 'Place 1 band' : `Place ${count || ''} bands`
+    if (placer.textContent !== places) {
+      placer.textContent = places.replace('  ', ' ')
+    }
+    placer.disabled = !count
+  }
+  return {
+    get open () { return open },
+    get found () { return found },
+    row,
+    values,
+    start: () => {
+      open = true
+      hears = null
+      like = heardFrom(kept(TONE_KEPT)) ?? like
+      now = unheard()
+      const room = Math.min(TONE_MOST, free())
+      most = Math.min(most, room)
+      // Made each time, as how many bands are free is an end of one.
+      moved.clear()
+      values.splice(2, 2,
+        value(own({
+          key: 'tone-most',
+          title: 'Bands',
+          about: 'The most bands it may use. It uses fewer where more ' +
+            'would bring it no nearer.',
+          kind: 'range',
+          lo: 1,
+          hi: Math.max(2, room),
+          step: 1,
+          default: Math.min(6, room)
+        }, () => most, (to) => { most = to }), { ui }),
+        value(own({
+          key: 'tone-amount',
+          title: 'How much',
+          about: 'How much of the difference is made up: all of it at 100%.',
+          kind: 'range',
+          lo: 0,
+          hi: 100,
+          step: 1,
+          unit: '%',
+          default: 100
+        }, () => amount, (to) => { amount = to }), { ui }))
+      work()
+      show()
+    },
+    stop: () => {
+      if (hears) hear(hears)
+      open = false
+      found = null
+    }
+  }
+}
+
 // The equaliser of a plugin: `opts.set` is which (`eq`, `pre` or
 // `post`), `opts.key` whether the plugin has a sidechain for a band
 // to listen to, and `opts.label` what the picture is called. Returns
@@ -11941,11 +12176,13 @@ export const equaliser = (ui, opts = {}) => {
     tell()
   })
   window.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || (alone < 0 && !also.size && !grab)) return
+    const none = alone < 0 && !also.size && !grab && !tone?.open
+    if (event.key !== 'Escape' || none) return
     // One press puts one thing away.
     if (event.defaultPrevented || !pic.checkVisibility()) return
     event.preventDefault()
     if (grab) reach(false)
+    else if (tone?.open) match(false)
     else if (alone >= 0) hear(-1)
     else choose([picked])
   })
@@ -12113,6 +12350,44 @@ export const equaliser = (ui, opts = {}) => {
     else pick(n)
   }
 
+  // Matching the tone of another sound, which the plugin's one equaliser
+  // can: its sheet is then what that needs.
+  const tone = set === 'eq' && !opts.sound
+    ? makeTone(ui, {
+      sound: (signal) => signal?.around?.[set],
+      free: () => all().filter((band) => !band.on).length,
+      keyed: Boolean(opts.key),
+      tell,
+      leave: () => match(false),
+      place: (bands) => {
+        const free = all().flatMap((band, n) => (band.on ? [] : [n]))
+        const each = bands.slice(0, free.length)
+          .map((band, i) => [free[i], fresh(free[i], band)])
+        match(false)
+        session.rest()
+        putAll(each)
+        choose(each.map(([n]) => n))
+      }
+    })
+    : null
+  const match = (on) => {
+    if (on === tone.open) return
+    if (on) {
+      if (grab) reach(false)
+      if (alone >= 0) hear(-1)
+      tone.start()
+      row.replaceChildren(...tone.row)
+      values.dataset.view = 'tone'
+      values.dataset.off = 'false'
+      values.replaceChildren(...tone.values)
+    } else {
+      tone.stop()
+      row.replaceChildren(...rowParts)
+    }
+    foot.hidden = on
+    tell()
+  }
+
   // ---- the picture
   // How tall each column stands, of what goes in and what comes out,
   // and when they were last moved.
@@ -12127,7 +12402,8 @@ export const equaliser = (ui, opts = {}) => {
     : signal?.around?.[set])
   const hold = (on) => {
     const { signal } = store.get()
-    still = on ? { sound: soundOf(signal), key: signal?.followed } : null
+    const sound = soundOf(signal)
+    still = on ? { sound, key: sound?.key ?? signal?.followed } : null
   }
   const heldBand = (touched) => {
     const found = touched?.match(new RegExp(`^${set}(\\d+)_`))
@@ -12136,7 +12412,9 @@ export const equaliser = (ui, opts = {}) => {
   const draw = (pen) => {
     const { ctx, width, height } = pen
     const bands = all()
-    const span = eqSpan(bands)
+    const made = tone?.open ? tone.found : null
+    const span = eqSpan([...bands,
+      ...(made?.bands ?? []).map((band) => ({ ...band, on: true }))])
     const moved = bands.map((band, n) => (band.on && band.follows &&
       !band.bypass
       ? eqMoved(ui.m[`${set}${n + 1}_moved`]?.value)
@@ -12308,7 +12586,9 @@ export const equaliser = (ui, opts = {}) => {
         ? db.map((all, i) => all - lines[picked][i] + own[i])
         : null
     }
-    if (listening && heardHow() === 'change') {
+    if (tone?.open) {
+      // What is there now stands back for what is being chosen.
+    } else if (listening && heardHow() === 'change') {
       // Dark but for what the band does, which is its own shape.
       ctx.fillStyle = token('--glass')
       ctx.globalAlpha = 0.72
@@ -12377,11 +12657,12 @@ export const equaliser = (ui, opts = {}) => {
     const own = shown && curves.some(({ place }) => place === band.place)
       ? band.place
       : null
-    const faint = ({ place }) => listening || (own !== null && place !== own)
+    const faint = ({ place }) => listening || tone?.open ||
+      (own !== null && place !== own)
     ;[...curves].sort((a, b) => faint(b) - faint(a)).forEach((curve) => {
       ctx.strokeStyle = faint(curve) ? pen.soft : pen.ink
       ctx.lineWidth = faint(curve) ? 1.5 : 2
-      ctx.globalAlpha = listening ? 0.5 : 1
+      ctx.globalAlpha = listening || tone?.open ? 0.5 : 1
       line(curve.db)
     })
     ctx.globalAlpha = 1
@@ -12413,7 +12694,7 @@ export const equaliser = (ui, opts = {}) => {
         }
         return
       }
-      if (listening && !on) {
+      if ((listening && !on) || tone?.open) {
         ctx.fillStyle = pen.soft
         ctx.globalAlpha = 0.45
         ctx.beginPath()
@@ -12442,6 +12723,38 @@ export const equaliser = (ui, opts = {}) => {
         ctx.stroke()
       }
     })
+
+    // A tone being matched: what is asked at each pitch as a dotted line,
+    // nothing where there is nothing to go by, the curve of the bands that
+    // come nearest over it, and a ring for each of them.
+    if (made) {
+      ctx.strokeStyle = pen.ink
+      ctx.lineWidth = 2
+      const tallness = toneHz.map((hz, i) => [x(hz), made.target[i]])
+      ctx.setLineDash([1, 6])
+      ctx.beginPath()
+      tallness.forEach(([px, db], i) => {
+        if (db === null) return
+        const from = i && tallness[i - 1][1] !== null
+        ;(from ? ctx.lineTo : ctx.moveTo).call(ctx, px, y(db))
+      })
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.beginPath()
+      made.line.forEach((db, i) => (i ? ctx.lineTo : ctx.moveTo)
+        .call(ctx, x(toneHz[i]), y(db)))
+      ctx.stroke()
+      made.bands.forEach((band) => {
+        const [across, up] = eqSpot({ ...band, on: true, place: 0 }, span)
+        const [px, py] = [across * width, (1 - up) * height]
+        ctx.fillStyle = token('--glass')
+        ctx.beginPath()
+        ctx.arc(px, py, 6, 0, Math.PI * 2)
+        ctx.fill()
+        ctx.stroke()
+        drawn.push([px - 10, py - 10, px + 10, py + 10])
+      })
+    }
 
     // The peaks that can be taken: a ring on each, and by the one that
     // is pointed at, its note.
@@ -12538,7 +12851,7 @@ export const equaliser = (ui, opts = {}) => {
       return
     }
     // What the chosen band is, in a pill over it.
-    if (!shown) {
+    if (!shown || tone?.open) {
       place(null)
       return
     }
@@ -12566,10 +12879,16 @@ export const equaliser = (ui, opts = {}) => {
   }
   // What is drawn, for who cannot see it: which parts have a curve.
   const says = (curves) => {
-    const said = curves.length > 1
-      ? `A curve each for ${curves.map(({ place }) =>
+    const said = tone?.open
+      ? (tone.found
+          ? 'What would make the one sound stand like the other as a ' +
+            `dotted line, and over it what ${tone.found.bands.length} ` +
+            'bands would do'
+          : 'Nothing to match yet')
+      : curves.length > 1
+        ? `A curve each for ${curves.map(({ place }) =>
           EQ_PLACES[place]).join(', ')}`
-      : 'One curve for all of the sound'
+        : 'One curve for all of the sound'
     if (pic.getAttribute('aria-description') !== said) {
       pic.setAttribute('aria-description', said)
     }
@@ -12587,7 +12906,10 @@ export const equaliser = (ui, opts = {}) => {
   // The foot says how it is worked while it is pointed at.
   const worked = 'Drag a dot to move it. Double-click to add one. ' +
     'Shift-click them, or draw a box, to choose several.'
-  pic.addEventListener('pointerenter', () => ui.hint?.('The bands', worked))
+  pic.addEventListener('pointerenter', () => tone?.open
+    ? ui.hint?.('What is asked, and what the bands would do', 'Dotted, the ' +
+      'difference between the two sounds; the line is the bands.')
+    : ui.hint?.('The bands', worked))
   pic.addEventListener('pointerleave', () => ui.hint?.())
   // With `opts.grow`, a button over the picture gives it the whole
   // window: the sheet keeps its row and puts its numbers away. It
@@ -12662,16 +12984,21 @@ export const equaliser = (ui, opts = {}) => {
     'Press one of them to put a narrow band there, and drag as you press to ' +
     'turn it up or down. From the keyboard, the arrows go from one to the ' +
     'next and Enter takes it. Escape leaves it.', () => reach(!grab))
+  const matcher = wordly('Match tone', 'Sets bands so that this sound ' +
+    'stands like another at every pitch: one on the sidechain, or one that ' +
+    'came in here a moment ago. How loud the two are makes no difference. ' +
+    'The bands are shown before they are placed.', () => match(!tone.open))
   const wordSaid = h('span.kit-eq-said', { 'aria-live': 'polite' })
   const words = opts.sound
     ? null
     : h('div.kit-eq-words', {
       role: 'group', 'aria-label': 'The sound in the picture'
-    }, freezer, grabber, wordSaid)
+    }, freezer, grabber, ...(tone ? [matcher] : []), wordSaid)
   // While a peak is looked for the sound stands still under the hand,
   // and goes on after if it did before.
   const reach = (on) => {
     if (on === Boolean(grab)) return
+    if (on && tone?.open) match(false)
     if (on) {
       const was = Boolean(still)
       if (!was) hold(true)
@@ -12685,18 +13012,28 @@ export const equaliser = (ui, opts = {}) => {
     }
     tell()
   }
-  const keyNow = () =>
-    (still ? still.key : store.get().signal?.followed) ?? []
+  // The sidechain at every pitch, or for a plugin that says no more of
+  // it, what is followed in coarser steps.
+  const keyNow = () => {
+    const { signal } = store.get()
+    return (still ? still.key : soundOf(signal)?.key ?? signal?.followed) ?? []
+  }
   const showWords = () => {
     if (!words) return
     const listens = listensToKey()
-    const says = grab
-      ? (grab.peaks.length ? '' : 'No peak stands out')
-      : (!listens
-          ? ''
-          : (keyNow().some((db) => db !== null)
-              ? 'The stepped line is the sidechain'
-              : 'The sidechain is silent'))
+    const says = tone?.open
+      ? ''
+      : grab
+        ? (grab.peaks.length ? '' : 'No peak stands out')
+        : (!listens
+            ? ''
+            : (keyNow().some((db) => db !== null)
+                ? 'The stepped line is the sidechain'
+                : 'The sidechain is silent'))
+    if (tone) {
+      matcher.setAttribute('aria-pressed', String(tone.open))
+      matcher.disabled = !tone.open && eqFree(all()) < 0
+    }
     freezer.setAttribute('aria-pressed', String(Boolean(still && !grab)))
     grabber.setAttribute('aria-pressed', String(Boolean(grab)))
     grabber.disabled = !grab && eqFree(all()) < 0
@@ -12766,7 +13103,7 @@ export const equaliser = (ui, opts = {}) => {
     grab.peaks = []
   }
   pic.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return
+    if (event.button !== 0 || tone?.open) return
     if (grab) {
       const i = peakUnder(event)
       if (i >= 0) {
@@ -12898,6 +13235,7 @@ export const equaliser = (ui, opts = {}) => {
   // A double-click on a dot puts its gain back to nothing; on the
   // glass it adds a band there.
   pic.addEventListener('dblclick', (event) => {
+    if (tone?.open) return
     const n = under(event)
     const [[px, py], [width, height]] = where(event)
     if (n >= 0) {
@@ -12907,7 +13245,7 @@ export const equaliser = (ui, opts = {}) => {
     add(eqHz(px / width), eqGain(1 - py / height, eqSpan(all())))
   })
   pic.addEventListener('wheel', (event) => {
-    const n = under(event)
+    const n = tone?.open ? -1 : under(event)
     if (n < 0) return
     event.preventDefault()
     // Over one of several it is the width of them all.
@@ -12918,7 +13256,7 @@ export const equaliser = (ui, opts = {}) => {
     }
   }, { passive: false })
   pic.addEventListener('contextmenu', (event) => {
-    const n = under(event)
+    const n = tone?.open ? -1 : under(event)
     if (n < 0) return
     event.preventDefault()
     if (!members().includes(n)) pick(n)
@@ -12937,7 +13275,7 @@ export const equaliser = (ui, opts = {}) => {
   // band, or with Shift too choose one more.
   const [moveHz, moveGain] = ['hz', 'gain'].map((field) => chosen(field))
   pic.addEventListener('keydown', (event) => {
-    if (event.target !== pic) return
+    if (event.target !== pic || tone?.open) return
     const mod = event.ctrlKey || event.metaKey
     const by = ARROWS[event.key]
     if (grab?.peaks.length && (by || event.key === 'Enter')) {
@@ -13075,11 +13413,12 @@ export const equaliser = (ui, opts = {}) => {
     'Alt and a click on its dot is the same')
   switcher.classList.add('kit-eq-switch')
   const hasSwitches = Boolean(at(0, 'bypass'))
-  const row = h('div.kit-eq-row', {},
+  const rowParts = [
     before, bandPill, after, adder, remover,
     h('span.kit-eq-gap'), tabGroup,
     ...(hasSwitches || set === KEY_EQ ? [listener] : []),
-    ...(hasSwitches ? [switcher] : []), partPill)
+    ...(hasSwitches ? [switcher] : []), partPill]
+  const row = h('div.kit-eq-row', {}, rowParts)
 
   // ---- the numbers: the band's own, and how it follows the level
   const made = {
@@ -13173,7 +13512,7 @@ export const equaliser = (ui, opts = {}) => {
     switcher.setAttribute('aria-pressed', String(!off))
     const these = also.size ? 'These bands are' : 'This band is'
     switcher.setAttribute('aria-label', `${these} ${off ? 'off' : 'on'}`)
-    values.dataset.off = String(off)
+    if (!tone?.open) values.dataset.off = String(off)
     // What listening goes by wears the colour of a thing held.
     const lit = !none && alone === picked
     ;[made.hz, made.q].forEach((el) => {
@@ -13184,13 +13523,15 @@ export const equaliser = (ui, opts = {}) => {
     tabGroup.hidden = !(canFollow && band.follows)
     tabs.forEach((tab) => tab.setAttribute('aria-pressed',
       String(tab.textContent.toLowerCase() === view)))
-    values.dataset.view = none ? 'none' : view
-    values.replaceChildren(...(none
-      ? [empty]
-      : (view === 'level'
-          ? level
-          : [...eqShows(band.shape, made.wall && band.slope === EQ_WALL)
-              .map((field) => made[field]), made.shape])))
+    if (!tone?.open) {
+      values.dataset.view = none ? 'none' : view
+      values.replaceChildren(...(none
+        ? [empty]
+        : (view === 'level'
+            ? level
+            : [...eqShows(band.shape, made.wall && band.slope === EQ_WALL)
+                .map((field) => made[field]), made.shape])))
+    }
     // Which way is heard shows while listening, where there are two.
     ways.hidden = alone < 0 || linearNow()
     wayButtons.forEach(([name, button]) =>

@@ -225,6 +225,20 @@ The picture draws the sound coming out of the equaliser as dim columns, and acro
 
 **What is still under.** The longest stretch is a third of a second, so a bass note takes about that long to stand at its full height, and there is no choosing between finer and quicker. 40 and 45 Hz are not told apart. No sound from the side input, no other track, no holding the picture still, and no peak taken hold of to make a band.
 
+## One sound's tone made like another's
+
+**Match tone** on the page (`kit/ui/tone.js`) places ordinary bands so that one sound stands as another does. It is worked out on the page, as nothing in it is heard until the bands are placed: the sound code is asked for nothing it did not have, but for a ring of the sidechain (`Scope::key`), read into pitches exactly as what goes in and comes out are.
+
+**Hearing.** What to sound like comes from the sidechain or from what comes into this equaliser. The sidechain is heard at the same time as the sound itself, so both have the same stretch of the song. What comes in is heard first, for a reference played through the track, and kept on the machine, so it can be matched in another place later. Each is averaged by power over all that was heard, silence left out. What is compared is that average evened out over about half an octave, which is its tone and not which notes were played.
+
+**What is asked for.** The difference between the two, less its own mean over the pitches that count, so how loud either is asks for nothing. The bands are free to come out louder or quieter than that as a whole too, since a band spent on putting every pitch up alike is a band wasted, and the dotted line is drawn at the level they do. A pitch counts only where both have something there: from 60 dB under a sound's loudest pitch it counts less and from 80 not at all, with 3 dB an octave allowed for the fall every sound has toward the top. The two ends of hearing count for less and less, under 40 Hz and over 14 kHz, down to nothing: a record's rumble is no part of its tone. So a reference with no bass asks for no cut without end, and hiss is not turned up to be cymbals. No more than 18 dB is asked for at any pitch.
+
+**The bands.** One is added at a time, a bell or a shelf, where it takes most of what is left, and after each all of them are moved together to come nearer (Levenberg and Marquardt's least squares on pitch, gain and width). It stops at the number chosen, or sooner where one more brings the whole less than 0.05 dB nearer. A band's gain has a small price, so two do not pull against each other to save a hundredth.
+
+**How near.** Over twenty made-up differences, each two to six random bells and shelves of up to 8 dB, six bands are 0.07 dB out on average (root mean square over the pitches, against what is asked) and 0.12 at worst, and three are 0.11. A fit takes about 12 ms and at worst 29 on the machine this was written on, on the page's thread, at most two and a half times a second while it hears. The page says how far out the bands it offers are.
+
+**What it is not.** The bands work on both sides alike: the middle and the sides are not matched apart. The reference is a sound that is played, and not a file dropped on it. It matches how loud each pitch is on average and not how that moves.
+
 ## What it costs
 
 On the daily run's machine, at 48 kHz, both sides:
@@ -251,7 +265,7 @@ Against FabFilter Pro-Q 4 and Kirchhoff-EQ, plainly:
 - **Slopes**: cuts in steps of 6 dB an octave to 96; shelves at 6 or 12, with no width of their own. A wall is there for what an effect follows and not for the sound itself (see "A wall"). The leaders have any slope, to a brick wall, on every shape.
 - **Shapes**: no level tilt across the whole spectrum, no flat topped bell, no bell whose width follows its gain, no models of old equalisers.
 - **Bands**: 24, as Pro-Q; Kirchhoff-EQ has 32.
-- **No matching to another sound.** The matching of level came with its face.
+- **Matching to another sound** places bands on both sides alike and hears a reference only as it plays: no file is dropped on it, and the middle and the sides are not matched apart.
 - **Stereo only**: no surround.
 
 ## The inductor

@@ -574,7 +574,8 @@ export const withGallery = async (fn) => {
   try {
     mkdirSync(join(site, 'kit'))
     const files = [
-      'kit.js', 'limit.js', 'page.css', 'kit.css', 'look.css', 'fonts.css'
+      'kit.js', 'limit.js', 'tone.js', 'page.css', 'kit.css', 'look.css',
+      'fonts.css'
     ]
     files.forEach((file) =>
       cpSync(join(UI, file), join(site, 'kit', file)))
@@ -786,6 +787,21 @@ export const SCENES = [
       ['away']
     ]
   },
+  // A tone being matched to what is on the sidechain: what is asked, and
+  // the bands that come nearest, before they are placed. And then placed.
+  ...['eq-tone', 'eq-toned'].map((name) => ({
+    name,
+    page: 'eq',
+    size: EQ_SIZE,
+    steps: [
+      ['click', { sel: '.kit-eq-words button', text: 'Match tone' }],
+      ['click', { sel: '.kit-eq-heard .kit-option', text: 'Sidechain' }],
+      ['sound', 0.3, 0.13, undefined, { seconds: 4.5, followed: true }],
+      ['click', { sel: '.kit-eq-heard .kit-option', text: 'Sidechain' }],
+      ...(name === 'eq-toned' ? [['click', '.kit-eq-place']] : []),
+      ['away']
+    ]
+  })),
   {
     name: 'eq-settings',
     page: 'eq',

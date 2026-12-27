@@ -4,6 +4,8 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 
 ## 2026-12-27
 
+- **Make one sound stand like another:** **Match tone**, over the picture of an equaliser that is the whole plugin, hears what you want it to sound like, from the sidechain or from what comes in here, then hears this sound, and works out the bands that bring the one to the other. What is asked is drawn as a dotted line with the bands' own curve over it. Choose how many bands and how much of the difference, and place them: they are bands like any other, and one undo takes them all away. How loud the two are is left out of it. What was heard is kept, so it can be heard in one song and matched in another.
+- **The sidechain in an equaliser's picture is drawn as finely as the sound,** 160 steps where it was 48, and one that is only between its two sides is seen.
 - **Hear a render before you make it, in every plugin that oversamples:** When playing, in Settings, has As rendered beside Light. It plays the steeper filters, the 16 times and the whole solve a render at Best gets, and a render is then what you heard. It is heavier and a little later, and starts at Light, as before.
 - **For plugins to come:** a pitch can be followed sooner (a note over 280 Hz in about 10 ms) and through a breathy voice, and moved with its throat left alone or moved by itself, 5 to 11 ms late. No plugin sounds different for it yet.
 - **Every instance shows how each one sounds:** a small live picture in every row, what goes in over what comes out, with its equaliser's curve where it has one, and beside its name the colour your host has its track in.
