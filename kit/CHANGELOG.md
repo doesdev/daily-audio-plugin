@@ -117,6 +117,7 @@ What changed in the kit every plugin is built on, for whoever writes one. An ent
 - An arrow key held down is one step to undo and one gesture for the host, as a run of the wheel is (`handle.press`). A percentage typed for a setting that is no share of anything is of what is there: "50%" halves it.
 - One of A and B can be copied to the other, by a button beside them or by a right-click where the header is full, and undo on that side brings back what it was. Undo, redo and both sides are still there when an editor is opened again, for as long as the instance lives (`Scope::steps`). A page that keeps something of its own with them gives `session.also` a `key`.
 - What is usual at each place in the bar now says how far under it a moment falls (`Habit::under`), so a hit that was left out is told from the usual hit played softly, whatever the gain is asked to do. It also says whether a hit usually begins near a moment (`Habit::starting`), so what is played in a hit's place can begin where the hit would have.
+- **An effect that takes notes is timed as an effect:** the suite's check on what silence costs told an instrument by its notes, and now by its having no sound coming in. No other plugin's limit moved.
 
 ## 2026-12-26
 

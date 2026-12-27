@@ -266,13 +266,16 @@ fn an_effect_filed_as_an_instrument_is_caught() {
 // the extra work itself, since what a denormal costs is the
 // processor's business: on some it is eight times, on the machines
 // CI runs on next to nothing, and a check must bite on both.
-struct Restless {
+struct Restless<const NOTES: bool> {
     held: f32,
 }
 
-impl Plugin for Restless {
+impl<const NOTES: bool> Plugin for Restless<NOTES> {
     const CATEGORY: kit::Category = kit::Category::Tools;
-    const INFO: &'static Info = &info("dev.kit.restless", 302);
+    const INFO: &'static Info = &Info {
+        midi_in: NOTES,
+        ..info("dev.kit.restless", 302)
+    };
     const PARAMS: &'static [Param] = &[GAIN];
 
     fn new() -> Self {
@@ -300,7 +303,13 @@ impl Plugin for Restless {
 #[test]
 #[should_panic(expected = "silence after a sound costs")]
 fn a_tail_that_costs_more_than_the_sound_is_caught() {
-    checks::a_tail_costs_no_more_than_the_sound::<Restless>();
+    checks::a_tail_costs_no_more_than_the_sound::<Restless<false>>();
+}
+
+#[test]
+#[should_panic(expected = "silence after a sound costs")]
+fn a_tail_that_costs_more_is_caught_in_an_effect_that_takes_notes_too() {
+    checks::a_tail_costs_no_more_than_the_sound::<Restless<true>>();
 }
 
 // The other half: that nothing a plugin does in the runner meets a
