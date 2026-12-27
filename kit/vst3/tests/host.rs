@@ -362,8 +362,9 @@ fn the_track_a_host_names_is_what_other_instances_hear() {
 #[test]
 fn the_colour_a_host_has_the_track_in_is_what_other_instances_hear() {
     let host = Host::load::<Gain>(48_000.0, 64);
-    let heard = heard_peer("Kit");
-    assert!(host.colour_track("Kit", 0xFF_E0_40_7F));
+    // A name no other test here gives a track: each hears them all.
+    let heard = heard_peer("Painted");
+    assert!(host.colour_track("Painted", 0xFF_E0_40_7F));
     assert_eq!(heard().and_then(|p| p.colour), Some(0xE0_40_7F));
 }
 
