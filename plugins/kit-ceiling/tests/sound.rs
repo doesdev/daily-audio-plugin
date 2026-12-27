@@ -360,3 +360,16 @@ fn what_each_way_costs_to_play() {
         }
     }
 }
+
+// By the sample it holds to full scale to the bit, hundreds of times a
+// second, and nothing is lost there: the lamp must not say so.
+#[test]
+fn held_at_full_scale_it_does_not_say_that_it_clips() {
+    let x = mix(RATE, 2.0, 12.0);
+    for true_peak in [0.0, 1.0] {
+        let settings = [(TRUE_PEAK, true_peak), (OUTPUT, 0.0), (GAIN_IN, 6.0)];
+        let out = render(&mut with(&settings), &x);
+        let clipped = out[0].iter().filter(|x| kit::level::clips(**x)).count();
+        assert_eq!(clipped, 0, "true peak {true_peak}");
+    }
+}

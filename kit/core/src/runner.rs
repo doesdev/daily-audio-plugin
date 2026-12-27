@@ -1832,10 +1832,10 @@ mod tests {
 
     #[test]
     fn a_watched_runner_counts_every_sample_that_clips_on_each_side() {
-        // `Double` doubles: at half of full scale and over it clips.
+        // `Double` doubles: over half of full scale clips.
         let mut left = vec![0.1; 1000];
-        let mut right = vec![0.49999; 1000];
-        (left[3], left[4], left[999]) = (0.5, -0.7, 3.0);
+        let mut right = vec![0.5; 1000];
+        (left[3], left[4], left[999]) = (0.51, -0.7, 3.0);
         right[4] = 0.6;
         for block in [16, 64] {
             let scope = Arc::new(Scope::default());

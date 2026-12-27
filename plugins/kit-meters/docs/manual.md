@@ -36,7 +36,7 @@ Before any sound has come in, each says **Nothing yet**, and there is no highest
 
 ![Before any sound](images/empty.png)
 
-On the left, **Peak** is the ordinary sample peak of what is coming in. If a sample reaches full scale the last segment under it lights, and how many have is counted in red beside the name. Both stay until you click there. That count is not part of the loudness count, so pressing play does not start it again.
+On the left, **Peak** is the ordinary sample peak of what is coming in. If a sample goes over full scale the last segment under it lights, and how many have is counted in red beside the name. Both stay until you click there. That count is not part of the loudness count, so pressing play does not start it again.
 
 ### Setting things
 

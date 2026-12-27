@@ -107,7 +107,7 @@ One stray hit teaches it nothing. A place that is well off its usual level, by m
 
 **Output** sets the level after everything else, from -24 to +12 dB.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
+**In** and **Out** on the glass show the peak level before and after. If the level going out goes over full scale, the last segment lights and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting.
 

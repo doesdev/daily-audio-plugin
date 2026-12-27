@@ -74,6 +74,8 @@ Coil, at the foot, opens the core by itself: Drive, Size and Iron, the same thre
 
 **Listen**, the three pills over the knob, plays both halves, the middle alone or the sides alone. The Stereo sheet, from the header, has **Sides from**: below that pitch the sides are taken away, to keep bass in the middle.
 
+Under the pills **Alike** says how alike the left and the right are, from -1 to +1, over the last third of a second. Below 0 they work against each other, and it turns red: on a single speaker some of the sound will vanish. **Leans** says which side is louder and by how much: L 2.0 is the left by 2 dB. Both only read the sound.
+
 **Input** and **Output** are the knob of two rings beside the meters, and **Link levels** ties them so that pushing the input harder does not make it louder. **Match**, the two bars on the header, holds how loud it goes out to how loud it came in. **Bypass** is the power button.
 
 **Oversampling** and **When rendering**, in Settings, set the rate the coils run at. Both halves always run at the same rate, so neither is later than the other.

@@ -110,7 +110,7 @@ Drag the window's corner to make the whole editor bigger or smaller. Every setti
 
 **Output** sets the level after everything else, from -24 to +12 dB.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it, and beside **Out** is how many samples have clipped, put back by the same click: bring First or Output down.
+**In** and **Out** on the glass show the peak level before and after. If the level going out goes over full scale, the last segment lights and stays lit until you click it, and beside **Out** is how many samples have clipped, put back by the same click: bring First or Output down.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting.
 

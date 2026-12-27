@@ -99,7 +99,7 @@ In a host's automation list these are **Bands**, the count of bands; **Border 1*
 
 **Output** sets the level after everything else, from -24 to +12 dB.
 
-**In** and **Out** on the glass show the peak level before and after. If the level going out reaches full scale, the last segment lights and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back. Back gives the hits back what a limiter or a compressor took, so it raises the peaks that chain was there to hold: on one song, Back at 100% on the drums raised the mix's peak between 2.6 and 5.6 dB. Bring Output down, turn on Match, or put a limiter after Hindsight.
+**In** and **Out** on the glass show the peak level before and after. If the level going out goes over full scale, the last segment lights and stays lit until you click it. Beside **Out** is how many samples have clipped, and the same click puts that back. Back gives the hits back what a limiter or a compressor took, so it raises the peaks that chain was there to hold: on one song, Back at 100% on the drums raised the mix's peak between 2.6 and 5.6 dB. Bring Output down, turn on Match, or put a limiter after Hindsight.
 
 **Bypass** passes the sound through unchanged. It is the On button at the top right, and your host's own bypass for the plugin: the two are the same setting. Going in and out takes a hundredth of a second, so it can be automated without a click.
 

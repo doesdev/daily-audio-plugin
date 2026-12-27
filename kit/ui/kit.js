@@ -352,7 +352,7 @@ export const nextDensity = (density, offered = DENSITIES) =>
 // ---- meters: six segments, and a peak that holds for a moment
 
 // A level is a fraction of the 60 dB under full scale. Each zone ends
-// at `to` dB; the last is the clip lamp, lit at full scale alone. One
+// at `to` dB; the last is the clip lamp, lit only over that. One
 // over full scale comes as more than 1 (`kit::level`), which only a
 // number is made of: to whatever draws a level it is full.
 export const ZONES = [
@@ -364,9 +364,9 @@ export const ZONES = [
   { name: 'lamp', to: 0 }
 ]
 
-// Whether a level, or a sample, is at full scale or over it: the one
-// thing the kit calls a clip, as `level::clips` in Rust has it.
-export const clips = (level) => Math.abs(level) >= 1
+// Whether a level, or a sample, is over full scale: the one thing the
+// kit calls a clip, as `level::clips` in Rust has it.
+export const clips = (level) => Math.abs(level) > 1
 
 // How full each of the six segments is, 0 to 1, for a level.
 export const zoneFills = (level) => {

@@ -652,13 +652,13 @@ test('the foot of the sheet says what the pointer is over', async (assert) => {
 })
 
 test('a clip lights a lamp that stays lit until clicked', async (assert) => {
-  const hot = { type: 'meters', levels: [1, 0.5], levelTexts: ['0 dB', '-30 dB'] }
+  const hot = { type: 'meters', levels: [1.02, 0.5], levelTexts: ['+1.2 dB', '-30 dB'] }
   const calm = { type: 'meters', levels: [0.5, 0.5], levelTexts: ['-30 dB', '-30 dB'] }
   const clipped = `document.querySelector('[data-key="level"]').dataset.clipped ?? null`
   await onPage([['tell', hot], ['tell', calm]], async (tab) => {
     assert.is(await tab.evaluate(clipped), 'true')
     // The number is the peak that is held, not the reading after it.
-    assert.is(await text(tab, '[data-key="level"] .kit-value'), '0 dB')
+    assert.is(await text(tab, '[data-key="level"] .kit-value'), '+1.2 dB')
     assert.is(await tab.evaluate(
       `document.querySelector('[data-key="input"]').dataset.clipped ?? null`
     ), null)
@@ -1113,10 +1113,11 @@ test('which way a sound leans is told by its louder side and how much', (assert)
   assert.is(leansSays(-0.04), '0.0')
 })
 
-test('a level has clipped at full scale and not a hair under it', (assert) => {
-  // A ceiling holds a hundredth of a dB under, which is no clip.
+test('a level has clipped over full scale and not at it', (assert) => {
+  // A ceiling at 0 dB holds to full scale itself, which is no clip.
   assert.false(clips(1 - 0.01 / 60))
-  assert.true(clips(1))
+  assert.false(clips(1))
+  assert.true(clips(1 + 0.01 / 60))
   assert.true(clips(1.1))
 })
 
@@ -1146,8 +1147,8 @@ test('a count of clipped samples is said in few letters however long it is', (as
 })
 
 test('a ray of the fan is marked where a sample along it clipped', (assert) => {
-  // The left alone at full scale, and the middle under it.
-  const rays = fanClips([0.5, 0.9], [0.5, 0], 5)
+  // The left alone over full scale, and the middle at it.
+  const rays = fanClips([0.55, 1], [0.55, 0], 5)
   assert.deepEqual(rays, [false, true, false, false, false])
 })
 

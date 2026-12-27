@@ -2,6 +2,8 @@
 
 From the audit of 26 December 2026, when every entry of `kit/benchmarks.json` and each `kit-*` plugin's `benchmark.json` was read against its tests and against what its leaders ship now. Of 83 entries, 30 meet the leaders, 53 are under and none is past them as a whole. Before it the count was 46, 37 and 1. Two moved up; most of those that moved down said in their own words that they were under.
 
+After the day's work 32 meet them and 51 are under.
+
 Each entry has its own gap and next. This is the order to take them in: first what is wrong today in plugins people have, then what a person would miss most for the least work. Strike one out when it is closed.
 
 ## Wrong today
@@ -10,11 +12,11 @@ All of these were mended the same day: a core thrown off by a change of rate, le
 
 ## A day or less, and met every day
 
-Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, a preset of one's own to open with, the host's own items in a setting's menu, and tags on presets.
+Closed the same day: the window's size, one menu on every setting, stepping through presets and putting one back, a band of the mix heard alone, a level past 0 dB, predelay in the kit's room, only what a plugin changes played, from its own Mix or from Kit Introspect, a preset of one's own to open with, the host's own items in a setting's menu, tags on presets, level matching weighed as the ear has it, notes and sums typed for a value, a run of the wheel as one undo, links that keep a distance, the highest loudness and PLR in the kit, which side is louder, and a count of clipped samples.
 
 ## Days
 
-Closed the same day: the kit's equaliser in front of what a sidechain plugin follows, a limiter's picture with a time to choose, the most taken held and any moment read, and what went into an equaliser drawn behind what came out.
+Closed the same day: the kit's equaliser in front of what a sidechain plugin follows, a limiter's picture with a time to choose, the most taken held and any moment read, what went into an equaliser drawn behind what came out, and Wound Bells heard as a render will have it.
 
 1. Oversampling with next to no delay for playing, and Best to be heard while playing (`oversampling`, `played-as-rendered`). What it would take away is 39 samples, 0.8 ms at 48 kHz, and it asks for the dry sound to be bent in time with the wet in every plugin that has a Mix, so it is worth less than its place here until somebody plays through one live.
 2. VST3 plugins held by Kit Chain (`held`), the largest here. First, five CLAPs by other makers tried in it, which is hours.
