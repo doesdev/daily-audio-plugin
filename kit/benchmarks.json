@@ -2383,17 +2383,15 @@
           "source": "https://goodhertz.com/vulf-comp/manual/?v=3.10"
         }
       ],
-      "ours": "The page says each choice as it is made and the host side keeps it in one small file of plain words on the machine, each under its own name; an editor is told what the file holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. A person can read the file and change it by hand, and an open editor follows that too. It is written whole beside and then named, so a reader never finds half of one; a file that is not ours to read holds nothing and the next choice mends it. The page keeps its own copy as before, so nothing flickers and a plugin with nowhere to keep a file behaves as it did. The first editor to open brings what the person had chosen. None of the file's work is on the host's thread or the audio's: it is an editor's own thread, and the songs' thread as a project is saved (docs/decisions/0015).",
-      "verdict": "under",
-      "gap": "Not run in a host: the thread, the file and the page are each tested, and the Windows editor that joins them is only compiled and opened by CI's WebView2 tests. Two editors that write in the same instant leave one of the two files, so one choice of the two is made again. Two hosts that had been set differently take whichever a person opens first. An editor's size is not one of the choices, so each opens at the size it was laid out for.",
-      "next": "The owner opens two hosts with the setup's plugins and changes the theme in one; then a theme by name, for one product or for all, and the window's size as a choice",
+      "ours": "The page says each choice as it is made and the host side keeps it in one small file of plain words on the machine, each under its own name; an editor is told what the file holds when it opens and within a quarter of a second of another editor, in this host or any other, changing one, and follows without saying it back. A person can read the file and change it by hand, and an open editor follows that too. It is written whole beside and then named, so a reader never finds half of one, and held while it is changed, so two editors that choose in the same instant both have their say; a file that is not ours to read holds nothing and the next choice mends it. The page keeps its own copy as before, so nothing flickers and a plugin with nowhere to keep a file behaves as it did. The first editor to open brings what the person had chosen. The size a window was left at is among them (fits-the-window), and a theme can be one plugin's alone (theme-jobs). None of the file's work is on the host's thread or the audio's: it is an editor's own thread, and the songs' thread as a project is saved (docs/decisions/0015). What joins the thread, the file and the page has been run in the test hosts and in a WebView2, not yet by a person with two real hosts open.",
+      "verdict": "meets",
       "looked": "2026-12-26",
       "proof": [
         "a_choice_made_in_one_editor_reaches_the_others_and_is_not_said_back",
         "an_editor_that_opens_is_told_what_is_kept_even_when_that_is_nothing",
         "the_file_is_plain_words_a_person_can_read_and_change_by_hand",
         "a_file_that_is_not_ours_holds_nothing_and_the_next_choice_mends_it",
-        "editors_writing_at_once_leave_a_whole_file_and_nothing_beside_it",
+        "editors_writing_at_once_each_have_their_choice_kept",
         "with_nowhere_to_keep_a_file_an_editor_is_told_nothing_and_closes_at_once",
         "what_is_not_a_choice_to_keep_never_reaches_the_file_or_a_page",
         "what another editor chose is followed and not said back",
